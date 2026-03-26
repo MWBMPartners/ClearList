@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key>
+			<array>
+				<string>AppIcon</string>
+			</array>
+		</dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>AppIconDark</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconDark</string></array>
+			</dict>
+			<key>AppIconMinimal</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconMinimal</string></array>
+			</dict>
+			<key>AppIconColorful</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconColorful</string></array>
+			</dict>
+			<key>AppIconMonochrome</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array><string>AppIconMonochrome</string></array>
+			</dict>
+		</dict>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>NSCalendarsUsageDescription</key>
+	<string>ClearList scans your calendar for upcoming trips to suggest smart packing lists.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Clearlist uses the camera to scan handwritten lists and recipes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Clearlist accesses your photo library so you can import lists from screenshots.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Clearlist uses the microphone so you can add items by speaking.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Clearlist uses speech recognition to convert your voice into item names.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ClearList uses your location to detect when you arrive at a store and remind you to start shopping.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>ClearList uses background location to notify you when you arrive at a saved store, even when the app is closed.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.mwbm.Clearlist.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>clearlist</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

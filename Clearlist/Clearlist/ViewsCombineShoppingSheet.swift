@@ -1,0 +1,181 @@
+//
+//  ViewsCombineShoppingSheet.swift
+//  Clearlist
+//
+//  Sheet that lets users pick multiple grocery lists to combine
+//  into a single shopping session.
+//
+
+import SwiftUI
+import SwiftData
+
+struct CombineShoppingSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @Query(
+        filter: #Predicate<ClearList> { $0.isArchived == false },
+        sort: \ClearList.updatedAt, order: .reverse
+    ) private var allLists: [ClearList]
+
+    @State private var selectedIDs: Set<UUID>
+
+    let primaryList: ClearList
+    let onStartSolo: () -> Void
+    let onStartCombined: (CombinedShoppingSession) -> Void
+
+    init(
+        primaryList: ClearList,
+        onStartSolo: @escaping () -> Void,
+        onStartCombined: @escaping (CombinedShoppingSession) -> Void
+    ) {
+        self.primaryList = primaryList
+        self.onStartSolo = onStartSolo
+        self.onStartCombined = onStartCombined
+        _selectedIDs = State(initialValue: [primaryList.id])
+    }
+
+    /// Other grocery/shopping lists with unchecked items.
+    private var combinableLists: [ClearList] {
+        allLists.filter { list in
+            list.id != primaryList.id &&
+            list.listType == .grocery &&
+            list.items.contains(where: { !$0.isChecked })
+        }
+    }
+
+    private var selectedLists: [ClearList] {
+        allLists.filter { selectedIDs.contains($0.id) }
+    }
+
+    private var totalUnchecked: Int {
+        selectedLists.reduce(0) { $0 + $1.uncheckedCount }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                // Primary list (always selected)
+                Section {
+                    listRow(primaryList, locked: true)
+                } header: {
+                    Text("Current List")
+                }
+
+                // Other lists
+                if !combinableLists.isEmpty {
+                    Section {
+                        ForEach(combinableLists) { list in
+                            listRow(list, locked: false)
+                        }
+                    } header: {
+                        Text("Combine With")
+                    } footer: {
+                        Text("Items with the same name will be merged and quantities added together.")
+                    }
+                }
+
+                // Preview
+                if selectedIDs.count > 1 {
+                    Section("Summary") {
+                        HStack {
+                            Text("Lists")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(selectedIDs.count)")
+                                .fontWeight(.semibold)
+                        }
+                        HStack {
+                            Text("Total items")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(totalUnchecked)")
+                                .fontWeight(.semibold)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Start Shopping")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 10) {
+                    Divider()
+
+                    if selectedIDs.count > 1 {
+                        Button {
+                            let session = CombinedShoppingSession(lists: selectedLists)
+                            dismiss()
+                            onStartCombined(session)
+                        } label: {
+                            Text("Start Combined (\(totalUnchecked) items)")
+                                .accentButton(color: Color(hex: primaryList.accentColorHex))
+                        }
+                    }
+
+                    Button {
+                        dismiss()
+                        onStartSolo()
+                    } label: {
+                        if selectedIDs.count > 1 {
+                            Text("Just \(primaryList.name)")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Start Shopping (\(primaryList.uncheckedCount) items)")
+                                .accentButton(color: Color(hex: primaryList.accentColorHex))
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.systemGroupedBackground)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func listRow(_ list: ClearList, locked: Bool) -> some View {
+        Button {
+            guard !locked else { return }
+            if selectedIDs.contains(list.id) {
+                _ = selectedIDs.remove(list.id)
+            } else {
+                selectedIDs.insert(list.id)
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Text(list.emoji)
+                    .font(.system(size: 28))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(list.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text("\(list.uncheckedCount) items")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Image(systemName: selectedIDs.contains(list.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundStyle(
+                        selectedIDs.contains(list.id)
+                            ? Color(hex: list.accentColorHex)
+                            : Color.systemGray3
+                    )
+            }
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
+        .disabled(locked)
+    }
+}

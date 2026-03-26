@@ -1,0 +1,24 @@
+{
+  "info": "Emoji dictionary for smart item suggestions in Clearlist",
+  "version": "1.0",
+  "mappings": {
+    "produce": {
+      "keywords": ["apple", "banana", "orange", "tomato", "lettuce", "carrot"],
+      "emoji": "🥬"
+    },
+    "dairy": {
+      "keywords": ["milk", "cheese", "yogurt", "butter", "cream"],
+      "emoji": "🥛"
+    },
+    "meat": {
+      "keywords": ["chicken", "beef", "pork", "fish", "turkey"],
+      "emoji": "🍗"
+    },
+    "bakery": {
+      "keywords": ["bread", "bagel", "croissant", "muffin", "cake"],
+      "emoji": "🍞"
+    }
+  },
+  "items": {
+  }
+}

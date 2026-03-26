@@ -1,0 +1,699 @@
+# ClearList — Development Log
+
+> **Last updated**: 2026-03-26 (Session 11)
+> **App version**: pre-1.0 (internal / TestFlight)
+> **Bundle ID**: `com.mwbm.Clearlist`
+> **Deployment target**: iOS 26.2
+> **Architecture**: SwiftUI + SwiftData + CloudKit + Supabase
+
+---
+
+## Table of Contents
+1. [What ClearList Is](#what-clearlist-is)
+2. [Full Feature Inventory](#full-feature-inventory)
+3. [Architecture Deep-Dive](#architecture-deep-dive)
+4. [File Naming Convention](#file-naming-convention)
+5. [Session-by-Session Change Log](#session-by-session-change-log)
+6. [Known Patterns & Gotchas (Xcode 26 SDK)](#known-patterns--gotchas-xcode-26-sdk)
+7. [API Key Security Architecture](#api-key-security-architecture)
+8. [Supabase Architecture](#supabase-architecture)
+9. [Roadmap & Suggested Next Features](#roadmap--suggested-next-features)
+
+---
+
+## What ClearList Is
+
+ClearList is a premium, AI-powered shopping & list management app for iPhone, Apple Watch, and iPad. It sits at the intersection of *a grocery list*, *a spending tracker*, *a household planner*, and *a receipt scanner*. The key differentiator is that every interaction is enriched by past purchase data — suggesting items, predicting quantities, tracking price history, and nudging budget behaviour — all on-device with CloudKit sync and optional Claude AI features.
+
+**Core user journey:**
+1. Create a list (grocery, packing, gift, todo, meal plan, general)
+2. Add items (text, voice, quick chips, bulk paste, recipe import, Siri, Share Extension)
+3. Shop (shopping mode optimises routing; Watch app lets you shop hands-free)
+4. Check off items → auto-tracked in PurchaseHistory
+5. Scan the receipt → AI extracts items, prices, store name
+6. Analytics surfaces spending trends, price changes, category breakdowns
+7. Over time, the app learns: quantities, preferred stores, aisle layouts, budget patterns
+
+---
+
+## Full Feature Inventory
+
+### Lists
+- **List types**: grocery, todo, packing, gift, general
+- **Per-list budget**: optional spend target; shown as a colour-coded progress bar on the card (green → orange → red) and a banner inside the list
+- **Smart budget suggestions**: based on the average of last 5 receipts for the same list type (see `AnalyticsService.suggestedBudget`)
+- **Budget carryover** (permanent lists): weekly spend is tracked; savings/overage roll into the next week
+- **Pinning**: swipe-right to pin; pinned lists always appear first
+- **Archiving**: soft-delete with optional reason ("Completed", "Seasonal", "On Hold", "Replaced", or custom); browse & restore via the archive sheet
+- **Auto-archive nudge**: when a non-permanent list reaches 100% completion and stays there for 30+ minutes, a nudge card appears in HomeView
+- **Permanent / reuse mode**: checked items are deleted 5 min after checking so the list resets for next use
+- **CloudKit sharing**: invite collaborators; real-time sync (Phase 1 live; Phase 2 sync engine in progress)
+- **Split shopping**: assign items to household members; "My Items Only" mode on device
+
+### Item Entry
+- **Text add bar**: emoji auto-match, live suggestions, receipt variant chips
+- **Voice input**: SFSpeechRecognizer + AVAudioEngine on-device; natural language parse ("2 litres of milk and 4 apples")
+- **Bulk paste**: paste/type 2+ lines or 3+ CSV values → bulk-confirm sheet
+- **OCR scan** (legacy): on-device Vision text recognition
+- **Receipt scanner**: photos or files → Claude Vision AI or fallback on-device OCR → ReceiptReviewView → auto-check-off grocery list
+- **Quick-add chips**: frequency-sorted pool from PurchaseHistory + SuggestionBankService
+- **Shake to suggest**: shake device → personalised item suggestions sheet
+- **Recipe import**: URL or paste → extract ingredients → add to list
+- **Share Extension**: share text/URLs from any app → add to list
+- **AppIntent / Siri Shortcuts**: 19 intents covering add, check, read, analytics, meal plans, and more
+- **Deep links**: `clearlist://addItems`, `clearlist://list`
+
+### Receipt Scanning
+- **Two-tier OCR**: Claude Vision (primary, structured JSON extraction) → on-device Vision OCR (fallback)
+- **Receipt Review**: edit store name, date, payment method, loyalty card, household member; edit each item (name, emoji, category, quantity, price); confidence indicators (green ✓ / orange ⚠); totals reconciliation with mismatch warning
+- **Confidence indicators**: each ReceiptItem has a `confidence: Double` (0–1); items below 0.85 are flagged for manual review; shown as colour-coded icons in ReceiptReviewView
+- **Auto check-off**: after saving a receipt, matching grocery-list items are checked automatically
+- **Receipt history**: browse by month, search, sort; full detail view with image
+- **PurchaseHistory**: every saved receipt item creates a PurchaseHistory record for future suggestions
+
+### Analytics
+- **Spending overview**: total, trip count, average per trip for any date range
+- **Spend over time**: line/area chart; daily/weekly/monthly interval
+- **Category breakdown**: donut/bar chart showing spend share per AisleCategory
+- **Store comparison**: average and total spend per store
+- **Top items**: most-purchased and highest-spend items
+- **Price changes**: items with 5%+ price movement between visits
+- **Monthly projection**: budget vs. projected spend with days remaining
+- **Item price history**: per-item trend with min/max/average
+- **Check-off frequency**: how often items are actually bought (cross-references PurchaseHistory + receipts)
+- **Frequently bought together**: items that co-occur across receipts (surfaced as suggestions in ListDetailView)
+- **Loyalty points**: summary and trend per card
+- **Household breakdown**: spend by member
+- **Nutrition analytics**: NutriScore trends, NOVA score distribution, macro breakdown, category/item nutrition leaderboard
+- **Siri intents for analytics**: spending data, item price history, full export, nutrition profile
+
+### Shopping Mode
+- **Solo mode**: `ShoppingModeView` — optimised route-based view
+- **Combined mode**: `CombinedShoppingModeView` — shop multiple lists in one session
+- **Basket tracker**: live spend tally as you add items
+- **Travel detection**: auto-detect trips from share extension → generate packing lists
+
+### Household
+- HouseholdMember model with colour assignment and `isCurrentUser` flag
+- Spending breakdown per member in analytics
+- Loyalty card management
+- Split shopping assignment
+
+### Watch App
+- `WatchConnectivityService` syncs lists to watchOS
+- `WatchHomeView`: list picker
+- `WatchListDetailView`: item check-off
+- `WatchCompletionView`: celebration when all items checked
+
+### Widget
+- Home screen and Lock Screen widgets
+- Shows list items with check/uncheck intents
+- `ShoppingActivityWidget` (Live Activity) — in progress
+
+### Settings
+- Colour scheme preference (system / light / dark)
+- Default list type
+- Receipt AI section: Anthropic API key (stored in Keychain) **or** proxy URL for distribution builds
+- Smart suggestions toggle
+
+---
+
+## Architecture Deep-Dive
+
+### Data Layer (SwiftData)
+
+```
+ClearList ──┬── [ListItem]           (cascade delete)
+            ├── [Recipe]             (cascade delete)
+            └── StoreLayout?
+
+Receipt ────── [ReceiptItem]         (cascade delete)
+
+PurchaseHistory (standalone — references item/store/list by ID or name)
+HouseholdMember, LoyaltyCard, NutritionCache, DetectedTrip,
+AisleMemory, LearnedStoreLayout, CustomEmojiMapping, StoreLocation,
+TrackedBasket, UserCustomItem
+```
+
+**Schema declared in `ClearlistApp.swift`** — 18 models (MealPlan/MealSlot/MealIngredient removed in Session 10). CloudKit is enabled (`cloudKitDatabase: .automatic`) with a silent fallback to local-only on init failure.
+
+**Important**: SwiftData does NOT support sorting `@Query` by `Bool` properties. Pattern: split into two `@Query` properties (pinned/unpinned), combine in a computed `var lists`.
+
+### Service Layer
+
+| Service | Purpose |
+|---|---|
+| `ClaudeReceiptService` | Anthropic API / proxy receipt parsing |
+| `ReceiptScannerService` | On-device Vision OCR fallback |
+| `AnalyticsService` | All spending/nutrition analytics queries |
+| `EmojiMatchingService` | Emoji + category inference from item name |
+| `CustomEmojiService` | User-overridden emoji per item name |
+| `CategorizationService` | AisleCategory inference |
+| `CollaborationService` | CloudKit sharing (CKShare) |
+| `VoiceInputService` | SFSpeechRecognizer on-device STT |
+| `PurchaseHistoryService` | Query + suggest from PurchaseHistory |
+| `SuggestionBankService` | Curated quick-add chip pool per list type |
+| `AisleMemoryService` | Learn + recall store-specific aisle orders |
+| `LocationService` | Geo-fence store detection |
+| `NutritionService` | Off-device nutrition lookup + cache |
+| `RecipeImportService` | URL scrape → ingredient extraction |
+| `ExportService` | Text/CSV/JSON list export |
+| `AIExportService` | AI-optimised export for Siri intents |
+| `WatchConnectivityService` | WCSession sync to Apple Watch |
+| `TravelDetectionService` | Detect trips from share extension text |
+| `PackingListGenerator` | Generate packing lists from DetectedTrip |
+| `SplitListService` | Manage item assignments for split shopping |
+| `ShoppingActivityService` | Live Activity management |
+| `ReceiptProxyService` | Route receipt images through backend proxy (for distribution) |
+| `SupabaseManager` | Auth, Edge Function calls, recipe import, receipt backup |
+
+### Receipt Processing Pipeline
+
+```
+User picks image/PDF
+       │
+       ▼
+ReceiptScannerView
+       │
+       ├── ClaudeReceiptService.parse(image:)
+       │         │ (primary — if API key or proxy URL configured)
+       │         │ Sends image to proxy → proxy calls Anthropic
+       │         │ Returns structured JSON
+       │         │
+       │         └─[on error]─▶ ReceiptScannerService.recogniseText()
+       │                                (on-device Vision OCR)
+       │
+       ▼
+ReceiptReviewView (user edits, verifies, saves)
+       │
+       ▼
+Receipt + [ReceiptItem] saved to SwiftData
+       │
+       ├── PurchaseHistory entries created per item
+       ├── NutritionService background fetch
+       └── Auto-check-off matching grocery list items
+```
+
+### Budget Tracking Flow
+
+```
+List has budget: Double?
+       │
+       ├── budgetUsageRatio = estimatedTotal / budget
+       ├── budgetStatusColor: green (< 80%) → orange (80–99%) → red (≥ 100%)
+       │
+       └── For permanent lists:
+               weeklyBudgetResetDate: Date?
+               budgetCarryover: Double?
+               │
+               └── ContentView.resetPermanentListBudgetsIfNeeded()
+                       Runs on every foreground
+                       If resetDate < start of current week:
+                         log carryover (saved or overspent)
+                         update resetDate
+```
+
+### API Key Security (Distribution)
+
+See [API Key Security Architecture](#api-key-security-architecture) below.
+
+---
+
+## File Naming Convention
+
+All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping to their logical folder:
+
+| Prefix | Folder concept |
+|---|---|
+| `Models*` | SwiftData models |
+| `Services*` | Business logic / services |
+| `Utilities*` | Helpers, constants, extensions, sample data |
+| `ViewModels*` | ObservableObject view models |
+| `Views*` | SwiftUI views |
+| `ViewsComponents*` | Reusable UI components |
+| `ViewsList*` | List-specific views |
+| `AppIntents*` | Siri / Shortcuts intents |
+
+---
+
+## Session-by-Session Change Log
+
+### Session 11 — Real Supabase Project + Apple Auth + List Sync (2026-03-26)
+
+#### New Supabase Project
+- **Migrated to a dedicated ClearList Supabase project**: `awflqeelefizohkgcopn` (eu-west-1).
+- Updated `SupabaseManager.Config.supabaseURL` and `SupabaseManager.Config.anonKey` with real credentials.
+- Old placeholder project (`puuyawhfjpttffyqfbrb`, eu-west-2) retired.
+- Edge Function URL updated: `https://awflqeelefizohkgcopn.supabase.co/functions/v1/parse-receipt`
+
+#### Sign in with Apple
+- **`ViewsAuthView.swift`** — new screen shown when no Supabase session exists:
+  - `SignInWithAppleButton` (SwiftUI AuthenticationServices, multiplatform)
+  - Secure nonce flow: `randomNonceString()` → `sha256(nonce)` sent to Apple → raw nonce sent to Supabase
+  - Apple identity token (`ASAuthorizationAppleIDCredential.identityToken`) exchanged at Supabase `/auth/v1/token?grant_type=id_token`
+  - Full name forwarded to `clearlist_profiles` upsert on first sign-in (Apple only provides it once)
+  - "Continue without signing in" skip option — sets `clearlist.skippedAuth` AppStorage flag; receipt AI and sync won't work but local lists do
+  - Error handling with user-visible message; hides error on Apple cancel (`.canceled` code)
+
+- **`SupabaseManager.signInWithApple(identityToken:rawNonce:fullName:)`** — new method:
+  - POSTs to `/auth/v1/token?grant_type=id_token` with provider + id_token + raw nonce
+  - Decodes standard `AuthResponse` → persists `SupabaseSession` to Keychain
+  - Calls `createOrUpdateProfile(userId:displayName:email:token:)` inline
+
+- **`SupabaseManager.createOrUpdateProfile(userId:displayName:email:token:)`** — private helper:
+  - POSTs to `/rest/v1/clearlist_profiles` with upsert `Prefer` header
+  - Profile row is auto-created by the DB trigger on `auth.users` insert; this call enriches it with the Apple display name
+
+- **`ClearlistApp`** updated:
+  - `@ObservedObject private var supabase = SupabaseManager.shared` — reactive to session changes
+  - `@AppStorage("clearlist.skippedAuth")` skip flag
+  - `WindowGroup` body: `if supabase.isAuthenticated || hasSkippedAuth { ContentView() } else { AuthView() }`
+  - `ContentView` passed `.environmentObject(supabase)` so views can access auth state
+
+#### List Sync (Write-Through + Pull on Launch)
+- **`SupabaseManager.syncList(...)`** — upserts a list row to `grocery_lists`. Non-fatal.
+- **`SupabaseManager.syncListItem(...)`** — upserts an item row to `list_items`. Non-fatal.
+- **`SupabaseManager.deleteList(id:)`** — soft-deletes (sets `is_archived = true`). Preserves analytics.
+- **`SupabaseManager.deleteListItem(id:)`** — hard-deletes item from `list_items`.
+- **`SupabaseSyncService.syncAll(context:)`** — bulk upserts all non-archived lists + items concurrently using `withTaskGroup`.
+- **`SupabaseSyncService.syncList(_:)`** — convenience for single-list write-through sync.
+- **`ContentView`** calls `SupabaseSyncService.syncAll` as a detached background task on:
+  1. App launch (`.task {}`)
+  2. Every foreground resume (`.onChange(of: scenePhase)`)
+- Sync is **no-op when not authenticated** — never blocks or errors for unauthenticated users.
+
+#### Receipt Scanning — Edge Function
+- `ClaudeReceiptService` routing unchanged (Supabase → Cloudflare → direct).
+- Updated `SupabaseManager.parseReceipt(imageBase64:mimeType:)` now correctly targets the new project's edge function URL automatically (uses `Config.edgeFunctionURL`).
+
+#### Recipe Deep Link — Wired Up
+- `ContentView.handleRecipeLink(_:)` now handles `clearlist://recipe?code=XXXXXX`:
+  - Fetches recipe + ingredients from Supabase
+  - Adds ingredients as `ListItem`s to the user's first active grocery list
+  - Records the import via `SupabaseManager.recordRecipeImport(recipeId:listId:)`
+  - Navigates to the list after import
+
+#### ServicesSupabaseService.swift — Rewritten
+- **Previous version** had duplicate type definitions (`SupabaseError`, `SupabaseSession`, `SupabaseConfig`, `SupabaseHTTP`, `KeychainHelper`) that conflicted with `ServicesSupabaseManager.swift` and would cause compile errors.
+- **New version** is a clean supplement: only `SupabaseSyncService` and `SupabaseRecipeService`, both delegating to `SupabaseManager.shared`. No auth, no competing types.
+- Fixed `KeychainHelper` references (non-existent type) → removed entirely.
+
+#### Xcode Setup Required for Apple Sign-In
+1. Signing & Capabilities → add **Sign in with Apple** capability to the main Clearlist target.
+2. Supabase Dashboard → Authentication → Providers → Apple → enable and add your Apple Services ID + team ID + private key.
+3. No additional entitlements file changes needed — the capability handles it.
+
+
+
+### Session 1 — Foundation (2026-02-24)
+- Created app from scratch: SwiftUI + SwiftData
+- `ClearList`, `ListItem`, `StoreLayout`, `PurchaseHistory` models
+- `HomeView`, `ListDetailView`, `NewListSheet`, `ItemEditSheet`
+- `EmojiMatchingService`, `CategorizationService`
+- CloudKit setup (`.automatic`)
+- `SampleData` + previews
+
+### Session 2 — Smart Features
+- Voice input (`VoiceInputService`, SFSpeechRecognizer)
+- Quick-add chips from `PurchaseHistoryService`
+- `SuggestionBankService` per list type
+- Bulk paste detection → confirm sheet
+- Undo-on-delete toast
+- Emoji picker sheet
+
+### Session 3 — Receipt Scanning
+- `ReceiptScannerService` (on-device Vision OCR)
+- `Receipt`, `ReceiptItem` SwiftData models
+- `ReceiptScannerView`, `ReceiptReviewView`
+- `ReceiptsHistoryView`, `ReceiptDetailView`
+- Auto-check-off grocery list from receipt
+- `PurchaseHistory` recording on receipt save
+
+### Session 4 — Analytics
+- `AnalyticsService` (static, all receipt-based)
+- `AnalyticsView` with Swift Charts (line, area, sector, bar)
+- Spending overview, category breakdown, store comparison, top items, price changes
+- Monthly budget projection
+
+### Session 5 — Claude AI Receipt
+- `ClaudeReceiptService` using Anthropic vision API (`claude-sonnet-4-6`)
+- Keychain storage for API key (migrated from UserDefaults)
+- Settings UI for Anthropic API key
+- Graceful fallback to on-device OCR on Claude error
+- Confidence indicators in `ReceiptReviewView`
+
+### Session 6 — Budget Tracking
+- `budget: Double?` + `archiveReason: String?` added to `ClearList`
+- `budgetUsageRatio`, `budgetStatusColor` computed properties
+- Budget banner in `ListDetailView`
+- Budget progress bar on `ListCard`
+
+### Session 7 — Advanced Features
+- Receipt variant strip in `ListDetailView` (pulls product variants from receipt history)
+- Global search in `HomeView` (list-level + item-level matches)
+- Archive system: soft-delete with reason, `ArchivedListsView`
+- CloudKit collaboration: Phase 1 (CKShare + UICloudSharingController)
+- `AppGroup` sync for Share Extension, AppIntent, Widget, Watch
+- Watch app (WatchKit + WatchConnectivity)
+
+### Session 8 — Ecosystem & AI Intents
+- 19 AppIntents for Siri Shortcuts
+- Widget (home screen, lock screen, Live Activity)
+- Share Extension (ClearlistShare target)
+- Meal plan view + `MealPlan`, `MealSlot`, `MealIngredient` models
+- Nutrition analytics (NutriScore, NOVA, macros)
+- Household member tracking + loyalty cards
+- Travel detection + packing list generator
+- Shake-to-suggest feature
+- Aisle memory learning (`AisleMemoryService`)
+
+### Session 10 — Meal Planner Removal + Supabase Integration (2026-03-26)
+
+#### Meal Planner Removed
+- Removed `case mealPlan` from `ListType` enum (`ModelsEnums.swift`) and all exhaustive switch arms across `UtilitiesTheme.swift`, `ServicesSuggestionBankService.swift`, `ViewsSettingsView.swift`, and `AppIntentsCreateListIntent.swift`
+- Removed `MealPlan.self`, `MealSlot.self`, `MealIngredient.self` from the preview container schema in `UtilitiesSampleData.swift` (the models had been referenced but never implemented — ghost references that would cause compile errors)
+- The meal planner moves to a separate Recipe app that will share the Supabase `recipes` / `recipe_ingredients` tables
+
+#### Supabase Infrastructure
+- **`supabase/config.toml`** — project config (ID: `puuyawhfjpttffyqfbrb`, region: eu-west-2)
+- **`supabase/migrations/001_clearlist_schema.sql`** — full 14-table schema:
+  - `clearlist_profiles` — user prefs; auto-created on `auth.users` insert via trigger
+  - `grocery_lists` — CloudKit-backed list backup with `cloudkit_record_id`
+  - `list_items` — item backup with `source` enum (manual/recipe/receipt/suggestion/siri/share)
+  - `purchase_history` — receipt header backup; optional image in Supabase Storage
+  - `purchase_items` — receipt line items with `raw_name`, `normalized_name`, `variant_label`, `confidence`
+  - `item_variants` — learned product variants per user (drives ReceiptVariantStrip UI)
+  - `budget_history` — weekly budget carryover ledger with generated `delta` column
+  - `frequently_bought_together` — co-occurrence cache (alphabetically ordered pairs)
+  - `recipes` — shared recipes for ClearList + future Recipe app; `share_code` for deep links
+  - `recipe_ingredients` — with `grocery_category` mapped to `AisleCategory` raw values
+  - `recipe_imports` — tracks imports; auto-increments `recipe.import_count` via trigger
+  - `recipe_saves` — bookmarks; auto-syncs `recipe.save_count` via trigger
+  - `shared_lists` — Supabase-native collaborative shopping (Phase 2 alternative to CloudKit shares)
+  - `clearlist_api_usage` — rate-limiting log; service_role-only insert; 90-day auto-cleanup
+  - RLS enabled on all tables; convenience views: `user_spending_summary`, `user_top_items`
+
+#### Supabase Edge Function
+- **`supabase/functions/parse-receipt/index.ts`** — Deno-based receipt parsing function:
+  - Validates Supabase JWT on every request
+  - 30 scans/user/day rate limit via `clearlist_api_usage` table
+  - Calls `claude-sonnet-4-6` with the same structured receipt prompt
+  - Returns `{receipt: {...}, scansUsedToday, scansRemaining}`
+  - Anthropic API key stored as `ANTHROPIC_API_KEY` Deno env secret — never in client binary
+  - Deploy: `supabase secrets set ANTHROPIC_API_KEY=sk-ant-...` then `supabase functions deploy parse-receipt`
+
+#### iOS Supabase Client
+- **`ServicesSupabaseManager.swift`** — `@MainActor` singleton, zero external dependencies:
+  - Auth: `signUp`, `signIn`, `signOut`, `refreshSession` — all using Supabase REST auth API
+  - Session stored as base64 JSON blob in Keychain; auto-refreshed when expired
+  - `parseReceipt(imageBase64:)` — calls the Edge Function with the user's JWT
+  - `fetchRecipe(shareCode:)` + `fetchIngredients(for:)` — public recipe reads (anon key)
+  - `recordRecipeImport(recipeId:listId:)` — non-fatal post to `recipe_imports`
+  - `backupReceipt(...)` — upserts receipt header to `purchase_history` (opt-in backup)
+
+#### ClaudeReceiptService — Updated Routing
+- New priority chain in `parse(image:)`:
+  1. **Supabase Edge Function** (if `SupabaseManager.shared.isAuthenticated`)
+  2. **Cloudflare Worker proxy** (if `ReceiptProxyService.isAvailable`)
+  3. **Direct Anthropic API** (user's own Keychain key)
+- `isConfigured` now also returns `true` when Supabase session is active
+
+---
+
+### Session 9 — Security, Budget Intelligence & More (2026-03-26)
+- **Smart budget suggestions**: `AnalyticsService.suggestedBudget(for:in:)` — averages last 5 receipts, shown as a pill in `NewListSheet` and budget edit alert
+- **Budget carryover**: `weeklyBudgetResetDate` + `budgetCarryover` on `ClearList`; `ContentView.resetPermanentListBudgetsIfNeeded()` computes weekly savings/overage
+- **Auto-archive nudge**: `completedAt: Date?` on `ClearList`; `HomeView` shows a dismissible nudge card when a list stays at 100% for 30+ minutes
+- **Frequently bought together**: `AnalyticsService.frequentlyBoughtTogether(with:in:)` — co-occurrence analysis across receipts; surfaced as suggestion chips in `ListDetailView`
+- **API key security architecture**: Cloudflare Worker proxy (`cloudflare-worker.js`); `ReceiptProxyService.swift` on iOS; `ClaudeReceiptService` routes to proxy when proxy URL configured — raw Anthropic key never ships in the binary
+
+---
+
+## Known Patterns & Gotchas (Xcode 26 SDK)
+
+### Semantic system colours
+**Never** use `Color(.systemBackground)` — the Xcode 26 type checker can't resolve it. Use the static extensions in `UtilitiesExtensions.swift`:
+```swift
+Color.systemBackground
+Color.secondarySystemBackground
+Color.systemGroupedBackground
+Color.systemFill
+Color.systemGray3
+Color.systemGray4
+```
+Platform bridging lives exclusively in `UtilitiesExtensions.swift` under `#if canImport(UIKit)` / `#elseif canImport(AppKit)`. Never `import UIKit` in a view file.
+
+### iOS-only modifiers
+Wrap these in `#if canImport(UIKit)`:
+- `.navigationBarTitleDisplayMode(.inline)`
+- `.keyboardType(.decimalPad)`
+- `.pickerStyle(.navigationLink)`
+- `ToolbarItem(placement: .topBarTrailing)` — use `.automatic` on macOS
+
+### @Query + Bool SortDescriptor
+`Bool` is not `Comparable` in Swift. Never do `SortDescriptor(\ClearList.isPinned)`. Split into two `@Query` properties instead.
+
+### Set.remove() in closures
+`Set.remove()` returns `Element?`, not `Void`. Discard it: `withAnimation { _ = mySet.remove(x) }`
+
+### UIKit-dependent structs
+For structs that depend on `UIKit` (e.g. services that take `UIImage`): put non-UIKit config/types outside `#if canImport(UIKit)`, extend inside:
+```swift
+struct MyService {
+    static let someConfig = "..."
+}
+#if canImport(UIKit)
+extension MyService {
+    static func parse(image: UIImage) async throws -> ... { ... }
+}
+#endif
+```
+
+---
+
+## API Key Security Architecture
+
+### The Problem
+Shipping the Anthropic API key in the app binary (even in Keychain for the *user's own* key) is fine for Xav's personal use. But for **App Store distribution**, the key must:
+- Never appear in the app binary
+- Not be extractable by users via proxy tools (Charles, mitmproxy)
+- Rate-limit usage per device so one user can't exhaust the quota
+- Reject requests that aren't receipt-image scans (prevent general Claude API abuse)
+
+### The Solution: Cloudflare Worker Proxy
+
+```
+iPhone (ClearList)
+    │
+    │  POST /scan-receipt
+    │  Headers: X-Device-Token: <per-install UUID>
+    │  Body: { "imageBase64": "...", "mimeType": "image/jpeg" }
+    │  (HTTPS — TLS terminates at Cloudflare edge)
+    │
+    ▼
+Cloudflare Worker (cloudflare-worker.js)
+    │
+    ├── Validate request structure
+    ├── Rate-limit: max 20 scans/device/day (KV store)
+    ├── Check device token is not banned
+    │
+    ├── Build Anthropic API request (adds the real API key from env var)
+    │
+    ▼
+Anthropic API
+    │
+    ▼
+Cloudflare Worker (returns JSON to app)
+    │
+    ▼
+iPhone — ReceiptReviewView
+```
+
+**What ships in the app binary:**
+- The proxy URL (e.g. `https://receipt-proxy.yourworker.workers.dev`) — obfuscated but not secret
+- A per-install UUID (generated on first launch, stored in Keychain) — identifies the device for rate limiting
+
+**What never ships in the app binary:**
+- The Anthropic API key — lives only in Cloudflare Worker environment variables
+
+**Why Cloudflare Workers specifically?**
+- Free tier: 100,000 requests/day
+- KV store for per-device rate limiting
+- Deployed globally in seconds
+- No server to manage
+- TLS is handled automatically
+- Alternatives: Supabase Edge Functions, AWS Lambda, Vercel Functions — all viable
+
+**Configuration in the iOS app:**
+```
+Settings → Receipt AI
+  ┌────────────────────────────────────────────┐
+  │  [○] Use shared AI (app default)           │  ← uses proxy URL built into app
+  │  [○] Use my own API key                    │  ← enters key, stored in Keychain
+  └────────────────────────────────────────────┘
+```
+
+`ReceiptProxyService.swift` handles the proxy path. `ClaudeReceiptService.swift` checks which mode is active and routes accordingly.
+
+### Request signing (future hardening)
+For stronger security, the app can sign each request with an HMAC using a shared secret. The Worker verifies the signature. This prevents replay attacks and blocks non-app clients even if someone discovers the proxy URL. Not implemented yet — worth adding before high-volume launch.
+
+---
+
+## Supabase Architecture
+
+### Overview
+
+Supabase serves as the **backend layer** for two apps: ClearList and the future Recipe App. It is **additive to CloudKit** — SwiftData + CloudKit remain the source of truth for list/item sync on Apple devices. Supabase adds:
+
+1. **AI proxy** — Anthropic API key lives in Supabase secrets; iOS never holds it
+2. **Receipt + purchase backup** — cloud backup with server-side analytics
+3. **Recipe platform** — public/private recipe sharing across both apps
+4. **User accounts** — opt-in auth for cross-device access outside the Apple ecosystem
+
+### File Structure
+
+```
+supabase/
+  migrations/
+    001_initial_schema.sql   — All tables, indexes, RLS policies, views
+    002_functions.sql        — Stored procedures (resolve_recipe_share, rate limits)
+  functions/
+    receipt-scan/
+      index.ts               — Edge Function: Claude API proxy with rate limiting
+```
+
+### Database Schema (15 tables)
+
+```
+auth.users  (Supabase-managed)
+    │
+    ├── profiles             (1:1 extension — display name, tier, currency)
+    │
+    ├── lists                (ClearList backup — mirrors SwiftData ClearList)
+    │     └── list_items     (mirrors SwiftData ListItem)
+    │
+    ├── receipts             (mirrors SwiftData Receipt)
+    │     └── receipt_items  (mirrors SwiftData ReceiptItem)
+    │
+    ├── purchase_history     (mirrors SwiftData PurchaseHistory)
+    ├── item_variants        (receipt scanner variant tracking per store)
+    ├── receipt_scan_log     (rate limiting for AI proxy)
+    │
+    └── [RECIPE PLATFORM]
+          recipes            (public/private/link_only)
+          ├── recipe_ingredients
+          ├── recipe_steps
+          ├── recipe_tags
+          ├── recipe_shares  (share tokens → ClearList deep links)
+          ├── recipe_likes
+          └── recipe_imports (audit trail when ClearList imports a recipe)
+```
+
+### Receipt Scan Pipeline (updated)
+
+```
+iPhone (ClearList)
+    │
+    │  POST /functions/v1/receipt-scan
+    │  Headers: Authorization: Bearer <user-JWT-or-anon>
+    │           X-Device-Token: <per-install UUID>
+    │  Body: { imageBase64, mimeType }
+    │
+    ▼
+Supabase Edge Function (receipt-scan/index.ts)
+    │
+    ├── Validate JWT (if present) → extract user_id
+    ├── Rate limit: check_scan_rate_limit() — 20/user/day in Postgres
+    ├── Build Anthropic request (ANTHROPIC_API_KEY from Supabase secrets)
+    │
+    ▼
+Anthropic claude-sonnet-4-6
+    │
+    ▼
+Edge Function — logs scan, returns structured JSON
+    │
+    ▼
+iPhone — ReceiptReviewView
+```
+
+### Recipe Share Flow
+
+```
+Recipe App (future)
+    │  User taps "Share to ClearList"
+    │  → recipe_shares row created (16-byte random token)
+    │  → share link: clearlist://importRecipe?token=<hex>
+    │
+    ▼
+ClearList
+    │  Receives deep link
+    │  → POST /rest/v1/rpc/resolve_recipe_share { p_token: "..." }
+    │  → Returns recipe + ingredients JSON
+    │  → User picks a list → ingredients added as ListItems
+    │  → recipe_imports row logged
+```
+
+### iOS Client (`ServicesSupabaseService.swift`)
+
+Four namespaced enums — no third-party SDK dependency:
+
+| Enum | Purpose |
+|---|---|
+| `SupabaseAuthService` | Email sign-up / sign-in, session in Keychain |
+| `SupabaseReceiptProxy` | Sends images to Edge Function (replaces Cloudflare Worker) |
+| `SupabaseSyncService` | Upserts lists + purchase history rows |
+| `SupabaseRecipeService` | Browse public recipes, resolve share tokens |
+
+### Setup Instructions (one-time)
+
+1. Create a Supabase project at supabase.com
+2. Open the SQL Editor and run `001_initial_schema.sql` then `002_functions.sql`
+3. Create a Storage bucket named `receipts` (private) and `recipe-images` (public)
+4. Deploy the Edge Function: `supabase functions deploy receipt-scan`
+5. Set the secret: `supabase secrets set ANTHROPIC_API_KEY=sk-ant-...`
+6. In `ServicesSupabaseService.swift`, fill in `SupabaseConfig.url` and `SupabaseConfig.anonKey`
+7. Call `SupabaseAuthService.restoreSession()` in `ClearlistApp.init` or app startup
+
+### CloudKit vs. Supabase Responsibilities
+
+| Concern | CloudKit | Supabase |
+|---|---|---|
+| iPhone ↔ iPad ↔ Mac sync | ✅ Primary | — |
+| Offline-first | ✅ SwiftData | — |
+| Cross-platform (Android/web) | ❌ | ✅ |
+| AI proxy / secret management | ❌ | ✅ |
+| Server-side analytics | ❌ | ✅ |
+| Recipe sharing between users | ❌ | ✅ |
+| User accounts + subscriptions | Partial | ✅ |
+
+---
+
+## Roadmap & Suggested Next Features
+
+### Near-term (next 1–2 sessions)
+- [ ] **Barcode scanning**: Use AVCaptureSession to scan product barcodes → auto-fill item name, price, nutrition from Open Food Facts API
+- [ ] **Price alerts**: "Milk hasn't been this cheap in 6 weeks" — compare current receipt item prices against historical median
+- [ ] **Recurring list auto-archive + recreate**: When a permanent list completes a cycle, archive it and create a fresh copy with the same items unchecked
+- [ ] **Widget: budget progress ring**: Show budget status directly on the home screen widget
+- [ ] **Shopping Mode improvements**: Show running subtotal; voice read-out of next item; AirPods motion detect to auto-advance
+
+### Medium-term
+- [ ] **Community recipe sharing** via Supabase
+- [ ] **Family plan pricing** with Supabase Auth + RevenueCat
+- [ ] **Barcode price database** — build a crowdsourced UK price index
+- [ ] **Carbon footprint tracking** per item category
+- [ ] **Suggested shop day**: "Based on your patterns, you usually run out of milk on Tuesday — shop Sunday"
+- [ ] **Multi-currency support** (£, €, $) for travel lists
+- [ ] **Siri conversational receipts**: "How much did I spend on meat last month?"
+- [ ] **StoreKit In-App Purchases**: Pro tier for AI features (receipt scanning, analytics, suggestions)
+
+### Longer-term
+- [ ] **Android / web app** (SwiftUI → Compose / React; Supabase as backend)
+- [ ] **Smart home integration**: Shopping list → Amazon Fresh auto-order
+- [ ] **Dietitian mode**: Flag items against dietary restrictions, suggest swaps
+- [ ] **Group shopping challenges**: Compete with friends to stay under budget
+
+---
+
+*This document is maintained by Claude Code across sessions. Update the "Last updated" date and add a new section to "Session-by-Session Change Log" whenever significant features are added.*

@@ -1,0 +1,192 @@
+//
+//  ListCard.swift
+//  Clearlist
+//
+//  Created by Xavi Manasse on 24/02/2026.
+//
+
+import SwiftUI
+
+// MARK: - Progress Ring
+
+struct ProgressRing: View {
+    let progress: Double   // 0.0 … 1.0
+    let color: Color
+    var lineWidth: CGFloat = 3.5
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(color.opacity(0.18), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: max(0, min(1, progress)))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeInOut(duration: 0.35), value: progress)
+        }
+    }
+}
+
+// MARK: - List Card
+
+struct ListCard: View {
+    let list: ClearList
+
+    private var accentColor: Color { Color(hex: list.accentColorHex) }
+    private var hasBudgetBar: Bool {
+        list.budget != nil && list.estimatedTotal != nil
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // ── Main row ──────────────────────────────────────────────
+            HStack(alignment: .center, spacing: 12) {
+
+                // Emoji badge
+                ZStack {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(accentColor.opacity(0.14))
+                        .frame(width: 54, height: 54)
+                    Text(list.emoji)
+                        .font(.system(size: 30))
+                }
+
+                // Name + counts
+                VStack(alignment: .leading, spacing: 4) {
+
+                    HStack(spacing: 5) {
+                        Text(list.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        if list.isPinned {
+                            Image(systemName: "pin.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(accentColor)
+                        }
+                    }
+
+                    Text(itemCountText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 10))
+                        Text(list.updatedAt.relativeFormatted)
+                            .font(.system(size: 12))
+
+                        Spacer()
+
+                        // Shared indicator — shown when list has an active CKShare
+                        if list.cloudShareRecordName != nil {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(accentColor.opacity(0.7))
+                        }
+                    }
+                    .foregroundStyle(.tertiary)
+                }
+
+                // Progress ring
+                ProgressRing(progress: list.progress, color: accentColor)
+                    .frame(width: 40, height: 40)
+                    .overlay {
+                        if list.totalCount > 0 {
+                            Text("\(list.checkedCount)")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(accentColor)
+                        }
+                    }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 13)
+            .padding(.bottom, hasBudgetBar ? 10 : 13)
+
+            // ── Budget bar (only when budget + estimated total are set) ──
+            if let ratio = list.budgetUsageRatio,
+               let budget = list.budget,
+               let spent = list.estimatedTotal {
+                budgetBar(ratio: ratio, spent: spent, budget: budget)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
+            }
+        }
+        .cardStyle(accentColor: accentColor)
+    }
+
+    // MARK: Budget Bar
+
+    @ViewBuilder
+    private func budgetBar(ratio: Double, spent: Double, budget: Double) -> some View {
+        let barColor = Color(hex: list.budgetStatusColor)
+        let clampedRatio = min(ratio, 1.0)
+
+        VStack(spacing: 5) {
+            HStack {
+                HStack(spacing: 3) {
+                    Image(systemName: ratio >= 1.0
+                          ? "exclamationmark.triangle.fill"
+                          : "sterlingsign.circle.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(barColor)
+                    Text("£\(spent, specifier: "%.2f") of £\(budget, specifier: "%.2f")")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(barColor)
+                }
+                Spacer()
+                Text(ratio >= 1.0 ? "Over budget" : "\(Int((1.0 - ratio) * 100))% left")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(barColor.opacity(0.15))
+                        .frame(height: 5)
+                    Capsule()
+                        .fill(barColor)
+                        .frame(width: geo.size.width * clampedRatio, height: 5)
+                        .animation(.easeInOut(duration: 0.35), value: clampedRatio)
+                }
+            }
+            .frame(height: 5)
+        }
+    }
+
+    private var itemCountText: String {
+        let total = list.totalCount
+        guard total > 0 else { return "No items yet" }
+        return "\(list.checkedCount) of \(total) \(total == 1 ? "item" : "items")"
+    }
+}
+
+// MARK: - Preview
+
+#Preview("List Card") {
+    VStack(spacing: 12) {
+        ListCard(list: ClearList(
+            name: "Weekly Groceries",
+            emoji: "🛒",
+            listType: .grocery,
+            accentColorHex: "#34C759"
+        ))
+        ListCard(list: ClearList(
+            name: "Holiday Packing",
+            emoji: "🧳",
+            listType: .packing,
+            accentColorHex: "#007AFF",
+            isPinned: true
+        ))
+        ListCard(list: ClearList(
+            name: "Home Supplies",
+            emoji: "🏠",
+            listType: .general,
+            accentColorHex: "#FF9500"
+        ))
+    }
+    .padding()
+    .background(Color.secondarySystemBackground)
+}

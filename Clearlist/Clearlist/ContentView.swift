@@ -1,0 +1,477 @@
+//
+//  ContentView.swift
+//  Clearlist
+//
+//  Created by Xavi Manasse on 24/02/2026.
+//
+
+import SwiftUI
+import SwiftData
+import WidgetKit
+
+struct ContentView: View {
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID: String = ""
+
+    /// Drives the TabView selection so deep links (e.g. from widgets) can switch tabs.
+    @State private var selectedTab = 0
+
+    /// Written here, observed by HomeView to trigger list navigation from widgets.
+    @AppStorage("clearlist.openListID") private var openListID: String = ""
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            HomeView()
+                .tabItem { Label("Lists",     systemImage: "list.bullet") }
+                .tag(0)
+            NavigationStack {
+                AnalyticsView()
+            }
+                .tabItem { Label("Analytics", systemImage: "chart.bar.fill") }
+                .tag(1)
+        }
+        .task {
+            ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+            seedNativeGroceryListIfNeeded()
+            clearCollectedFromPermanentLists()
+            resetPermanentListBudgetsIfNeeded()
+            updateListCompletionDates()
+            syncListsToAppGroup()
+            syncSpendingSummary()
+            AIExportService.syncAIExport(in: modelContext)
+            processImportQueue()
+            processToggleQueue()
+            processTravelImportQueue()
+            processCreateListQueue()
+            // Configure location service for geo-fenced store detection
+            LocationService.shared.configure(with: modelContext)
+            LocationService.shared.registerGeofences()
+            // Push all local lists to Supabase as initial backup (no-op if not signed in)
+            Task.detached(priority: .background) {
+                await SupabaseSyncService.syncAll(context: modelContext)
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                clearCollectedFromPermanentLists()
+                resetPermanentListBudgetsIfNeeded()
+                updateListCompletionDates()
+                syncListsToAppGroup()
+                syncSpendingSummary()
+                // Background Supabase sync on every foreground — idempotent upserts
+                Task.detached(priority: .background) {
+                    await SupabaseSyncService.syncAll(context: modelContext)
+                }
+            }
+        }
+        .onOpenURL { url in
+            handleDeepLink(url)
+        }
+    }
+
+    // MARK: - First Launch
+
+    private func seedNativeGroceryListIfNeeded() {
+        guard nativeGroceryListID.isEmpty else { return }
+        let list = ClearList(
+            name:           "Groceries",
+            emoji:          "🛒",
+            listType:       .grocery,
+            accentColorHex: "#34C759"
+        )
+        list.isPinned = true
+        modelContext.insert(list)
+        nativeGroceryListID = list.id.uuidString
+    }
+
+    // MARK: - Clear Collected Items
+
+    /// Deletes checked items from permanent (reuse) lists on every foreground.
+    /// 5-minute grace period protects against accidental taps.
+    private func clearCollectedFromPermanentLists() {
+        let descriptor = FetchDescriptor<ClearList>(
+            predicate: #Predicate<ClearList> { $0.isPermanent == true }
+        )
+        guard let permanentLists = try? modelContext.fetch(descriptor) else { return }
+
+        let cutoff = Date().addingTimeInterval(-300) // 5 minutes ago
+        var didDelete = false
+
+        for list in permanentLists {
+            let staleChecked = list.items.filter {
+                $0.isChecked && ($0.checkedAt ?? .distantPast) < cutoff
+            }
+            for item in staleChecked {
+                modelContext.delete(item)
+                didDelete = true
+            }
+        }
+
+        if didDelete {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    // MARK: - App Group Sync
+
+    /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
+    /// (for widget) to the shared App Group UserDefaults, then reloads widget timelines.
+    private func syncListsToAppGroup() {
+        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+
+        // List summaries — Share Extension / AppIntent picker
+        AppGroupService.syncLists(allLists.map {
+            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex)
+        })
+
+        // Full snapshots — widget rendering
+        AppGroupService.writeWidgetData(allLists.map { list in
+            WidgetListSnapshot(
+                id:             list.id.uuidString,
+                name:           list.name,
+                emoji:          list.emoji,
+                accentColorHex: list.accentColorHex,
+                isPinned:       list.isPinned,
+                items:          list.items.map { item in
+                    WidgetItemSnapshot(
+                        id:        item.id.uuidString,
+                        name:      item.name,
+                        emoji:     item.emoji,
+                        quantity:  item.quantity,
+                        unit:      item.unit,
+                        isChecked: item.isChecked,
+                        category:  item.category.rawValue
+                    )
+                }
+            )
+        })
+
+        // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
+        AppGroupService.writeGroceryListID(nativeGroceryListID)
+
+        WidgetCenter.shared.reloadAllTimelines()
+
+        // Push latest data to Apple Watch
+        WatchConnectivityService.shared.sendListsToWatch()
+    }
+
+    // MARK: - Budget Carryover
+
+    /// For permanent lists with a budget, checks whether the weekly window has rolled over.
+    /// If so, records the difference (savings or overage) into `budgetCarryover` and
+    /// advances `weeklyBudgetResetDate` to the start of the current week.
+    private func resetPermanentListBudgetsIfNeeded() {
+        let calendar = Calendar.current
+        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: .now)?.start else { return }
+
+        let descriptor = FetchDescriptor<ClearList>(
+            predicate: #Predicate<ClearList> { $0.isPermanent == true && $0.isArchived == false }
+        )
+        guard let permanentLists = try? modelContext.fetch(descriptor) else { return }
+
+        for list in permanentLists {
+            guard let budget = list.budget, budget > 0 else { continue }
+
+            // First time setting up the reset date
+            if list.weeklyBudgetResetDate == nil {
+                list.weeklyBudgetResetDate = weekStart
+                continue
+            }
+
+            guard let resetDate = list.weeklyBudgetResetDate,
+                  resetDate < weekStart else { continue }
+
+            // A new week has started — compute the carryover for the completed week
+            let spent = list.estimatedTotal ?? 0
+            let weekDelta = budget - spent  // positive = saved, negative = overspent
+            let previous = list.budgetCarryover ?? 0
+            list.budgetCarryover = previous + weekDelta
+            list.weeklyBudgetResetDate = weekStart
+        }
+    }
+
+    // MARK: - List Completion Tracking
+
+    /// Sets `completedAt` on lists that just became 100% complete, and clears it
+    /// if items have been unchecked. Skips permanent lists (they self-reset).
+    private func updateListCompletionDates() {
+        let descriptor = FetchDescriptor<ClearList>(
+            predicate: #Predicate<ClearList> { $0.isArchived == false && $0.isPermanent == false }
+        )
+        guard let activeLists = try? modelContext.fetch(descriptor) else { return }
+
+        for list in activeLists {
+            guard !list.items.isEmpty else {
+                list.completedAt = nil
+                continue
+            }
+            let isComplete = list.progress >= 1.0
+            if isComplete && list.completedAt == nil {
+                list.completedAt = Date()
+            } else if !isComplete && list.completedAt != nil {
+                list.completedAt = nil
+            }
+        }
+    }
+
+    // MARK: - Spending Summary Sync
+
+    /// Pre-computes spending data for Siri intents so they don't need SwiftData.
+    private func syncSpendingSummary() {
+        let calendar = Calendar.current
+        guard let monthInterval = calendar.dateInterval(of: .month, for: .now),
+              let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthInterval.start),
+              let weekInterval = calendar.dateInterval(of: .weekOfYear, for: .now)
+        else { return }
+
+        let thisMonthTotal = AnalyticsService.totalSpend(
+            from: monthInterval.start, to: .now, in: modelContext
+        )
+        let lastMonthTotal = AnalyticsService.totalSpend(
+            from: lastMonthStart, to: monthInterval.start, in: modelContext
+        )
+        let thisWeekTotal = AnalyticsService.totalSpend(
+            from: weekInterval.start, to: .now, in: modelContext
+        )
+        let thisMonthTripCount = AnalyticsService.tripCount(
+            from: monthInterval.start, to: .now, in: modelContext
+        )
+
+        AppGroupService.writeSpendingSummary(SpendingSummary(
+            thisMonthTotal: thisMonthTotal,
+            lastMonthTotal: lastMonthTotal,
+            thisWeekTotal: thisWeekTotal,
+            thisMonthTripCount: thisMonthTripCount,
+            currency: "GBP",
+            syncedAt: .now
+        ))
+    }
+
+    // MARK: - Import Queue
+
+    /// Processes items queued by the Share Extension or AppIntent into SwiftData.
+    private func processImportQueue() {
+        let queue = AppGroupService.readQueue()
+        guard !queue.isEmpty else { return }
+
+        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        for entry in queue {
+            guard let list = allLists.first(where: { $0.id.uuidString == entry.listID }) else { continue }
+            for imp in entry.items {
+                // Apply remembered unit/quantity from purchase history if import uses defaults
+                var qty = imp.quantity
+                var unit = imp.unit
+                if qty == 1 && unit == "each" {
+                    unit = PurchaseHistoryService.suggestedUnit(for: imp.name, in: modelContext) ?? "each"
+                    qty = PurchaseHistoryService.suggestedQuantity(for: imp.name, in: modelContext)?.quantity ?? 1
+                }
+                let item = ListItem(
+                    name:         imp.name,
+                    emoji:        CustomEmojiService.bestEmoji(for: imp.name, in: modelContext),
+                    quantity:     qty,
+                    unit:         unit,
+                    category:     EmojiMatchingService.bestCategory(for: imp.name),
+                    recipeSource: entry.recipeSource
+                )
+                item.list = list
+                modelContext.insert(item)
+            }
+            list.markAsUpdated()
+        }
+        AppGroupService.clearQueue()
+    }
+
+    // MARK: - Widget Toggle Queue
+
+    /// Applies item check/uncheck taps made inside the widget to SwiftData.
+    private func processToggleQueue() {
+        let queue = AppGroupService.readToggleQueue()
+        guard !queue.isEmpty else { return }
+
+        let allItems = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
+        for toggle in queue {
+            guard let item = allItems.first(where: { $0.id.uuidString == toggle.itemID }) else { continue }
+            item.isChecked = toggle.targetChecked
+            if toggle.targetChecked {
+                item.checkedAt = toggle.requestedAt
+            } else {
+                item.checkedAt = nil
+                item.checkedBy = nil
+            }
+        }
+        AppGroupService.clearToggleQueue()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // MARK: - Travel Import Queue
+
+    /// Processes travel bookings shared from the Share Extension into DetectedTrips + packing lists.
+    private func processTravelImportQueue() {
+        let travelItems = AppGroupService.readTravelQueue()
+        guard !travelItems.isEmpty else { return }
+
+        for item in travelItems {
+            let trip = DetectedTrip(
+                destination: item.destination,
+                startDate: item.startDate ?? .now,
+                endDate: item.endDate ?? Calendar.current.date(byAdding: .day, value: 7, to: .now)!,
+                tripTypeRaw: item.tripTypeRaw,
+                weatherCategoryRaw: item.weatherCategoryRaw,
+                source: "shareSheet",
+                rawText: item.rawText
+            )
+            modelContext.insert(trip)
+
+            let list = PackingListGenerator.generate(for: trip, in: modelContext)
+            trip.isConvertedToList = true
+            trip.convertedListID = list.id
+        }
+
+        AppGroupService.clearTravelQueue()
+    }
+
+    // MARK: - Create List Queue
+
+    /// Processes list-creation requests queued by AI intents.
+    private func processCreateListQueue() {
+        let queue = AppGroupService.readCreateListQueue()
+        guard !queue.isEmpty else { return }
+
+        for entry in queue {
+            let listType = ListType(rawValue: entry.listTypeRaw) ?? .general
+            let emoji = entry.emoji ?? listType.defaultEmoji
+            let list = ClearList(
+                name: entry.name,
+                emoji: emoji,
+                listType: listType,
+                accentColorHex: "#007AFF"
+            )
+            modelContext.insert(list)
+
+            for (index, itemName) in entry.itemNames.enumerated() {
+                let item = ListItem(
+                    name:      itemName,
+                    emoji:     CustomEmojiService.bestEmoji(for: itemName, in: modelContext),
+                    category:  EmojiMatchingService.bestCategory(for: itemName),
+                    sortOrder: index
+                )
+                item.list = list
+                modelContext.insert(item)
+            }
+        }
+        AppGroupService.clearCreateListQueue()
+    }
+
+    // MARK: - Deep Link Handler
+
+    private func handleDeepLink(_ url: URL) {
+        guard
+            url.scheme?.lowercased() == "clearlist",
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return }
+
+        switch url.host?.lowercased() {
+        case "additems": handleAddItemsLink(comps)
+        case "list":     handleOpenListLink(comps)
+        case "recipe":   handleRecipeLink(comps)
+        default: break
+        }
+    }
+
+    /// `clearlist://addItems?listId=UUID&items=item1,item2&recipe=RecipeName`
+    private func handleAddItemsLink(_ comps: URLComponents) {
+        var params: [String: String] = [:]
+        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
+
+        guard
+            let listId     = params["listId"], !listId.isEmpty,
+            let itemsParam = params["items"],  !itemsParam.isEmpty
+        else { return }
+
+        let recipe   = params["recipe"].flatMap { $0.isEmpty ? nil : $0 }
+        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard let list = allLists.first(where: { $0.id.uuidString == listId }) else { return }
+
+        itemsParam
+            .components(separatedBy: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .forEach { name in
+                let item = ListItem(
+                    name:         name,
+                    emoji:        CustomEmojiService.bestEmoji(for: name, in: modelContext),
+                    category:     EmojiMatchingService.bestCategory(for: name),
+                    recipeSource: recipe
+                )
+                item.list = list
+                modelContext.insert(item)
+            }
+        list.markAsUpdated()
+    }
+
+    /// `clearlist://list?id=UUID` — tapping a widget opens the specific list.
+    private func handleOpenListLink(_ comps: URLComponents) {
+        var params: [String: String] = [:]
+        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
+        guard let id = params["id"], !id.isEmpty else { return }
+        selectedTab = 0    // Switch to Lists tab
+        openListID  = id   // HomeView observes and navigates
+    }
+
+    /// `clearlist://recipe?code=XXXXXX` — imports a shared recipe's ingredients.
+    /// Fetches recipe + ingredients from Supabase and adds them to the user's
+    /// primary grocery list (or prompts for list selection — Phase 2).
+    private func handleRecipeLink(_ comps: URLComponents) {
+        var params: [String: String] = [:]
+        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
+        guard let code = params["code"], !code.isEmpty else { return }
+
+        Task {
+            do {
+                let recipe      = try await SupabaseManager.shared.fetchRecipe(shareCode: code)
+                let ingredients = try await SupabaseManager.shared.fetchIngredients(for: recipe.id)
+
+                // Find primary grocery list or first available list
+                let allLists  = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+                guard let list = allLists.first(where: {
+                    $0.listType == .grocery && !$0.isArchived
+                }) ?? allLists.first(where: { !$0.isArchived }) else { return }
+
+                for ingredient in ingredients {
+                    let item = ListItem(
+                        name:         ingredient.name,
+                        emoji:        ingredient.emoji
+                            ?? EmojiMatchingService.bestEmoji(for: ingredient.normalizedName),
+                        quantity:     ingredient.quantity ?? 1,
+                        unit:         ingredient.unit ?? "each",
+                        category:     AisleCategory(rawValue: ingredient.groceryCategory) ?? .other,
+                        recipeSource: recipe.title
+                    )
+                    item.list = list
+                    modelContext.insert(item)
+                }
+                list.markAsUpdated()
+
+                // Log the import and navigate to the list
+                await SupabaseManager.shared.recordRecipeImport(
+                    recipeId: recipe.id,
+                    listId:   list.id.uuidString
+                )
+
+                await MainActor.run {
+                    selectedTab = 0
+                    openListID  = list.id.uuidString
+                }
+            } catch {
+                print("[DeepLink] Recipe import failed: \(error.localizedDescription)")
+            }
+        }
+    }
+}
+
+#Preview {
+    ContentView()
+        .modelContainer(.preview)
+}

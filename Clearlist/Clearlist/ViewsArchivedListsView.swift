@@ -1,0 +1,221 @@
+//
+//  ArchivedListsView.swift
+//  Clearlist
+//
+//  Created by Xavi Manasse on 24/02/2026.
+//
+//  Fills the UX gap where users can archive a list (swipe action / context menu)
+//  but previously had no way to retrieve or permanently delete archived lists.
+//
+
+import SwiftUI
+import SwiftData
+
+// MARK: - Archived Lists View
+
+struct ArchivedListsView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    // Two @Query properties — Bool SortDescriptor not allowed (see CLAUDE.md)
+    @Query(
+        filter: #Predicate<ClearList> { $0.isArchived == true && $0.isPinned == true },
+        sort: \ClearList.updatedAt, order: .reverse
+    ) private var archivedPinned: [ClearList]
+
+    @Query(
+        filter: #Predicate<ClearList> { $0.isArchived == true && $0.isPinned == false },
+        sort: \ClearList.updatedAt, order: .reverse
+    ) private var archivedRegular: [ClearList]
+
+    private var archived: [ClearList] { archivedPinned + archivedRegular }
+
+    @State private var pendingDelete: ClearList?
+    @State private var showDeleteConfirmation = false
+
+    // MARK: Body
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if archived.isEmpty {
+                    emptyState
+                } else {
+                    listContent
+                }
+            }
+            .navigationTitle("Archive")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.large)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .confirmationDialog(
+                "Delete "\(pendingDelete?.name ?? "")"?",
+                isPresented: $showDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Delete Permanently", role: .destructive) {
+                    if let list = pendingDelete {
+                        modelContext.delete(list)
+                        pendingDelete = nil
+                    }
+                }
+                Button("Cancel", role: .cancel) { pendingDelete = nil }
+            } message: {
+                Text("This will permanently remove the list and all its items. This cannot be undone.")
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    // MARK: List Content
+
+    private var listContent: some View {
+        List {
+            Section {
+                ForEach(archived) { list in
+                    archivedRow(for: list)
+                }
+            } header: {
+                Text("\(archived.count) archived \(archived.count == 1 ? "list" : "lists")")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                    .tracking(0.5)
+            }
+            .listSectionSeparator(.hidden)
+        }
+        .listStyle(.plain)
+        .scrollIndicators(.hidden)
+    }
+
+    // MARK: Row Builder
+
+    @ViewBuilder
+    private func archivedRow(for list: ClearList) -> some View {
+        let accentColor = Color(hex: list.accentColorHex)
+
+        HStack(spacing: 12) {
+            // Emoji badge — muted to signal archived state
+            ZStack {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(accentColor.opacity(0.10))
+                    .frame(width: 48, height: 48)
+                Text(list.emoji)
+                    .font(.system(size: 26))
+                    .opacity(0.7)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(list.name)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                HStack(spacing: 6) {
+                    let total = list.totalCount
+                    Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+
+                    if let reason = list.archiveReason {
+                        Text("·")
+                            .foregroundStyle(.tertiary)
+                        Text(reason)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(accentColor.opacity(0.8))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(accentColor.opacity(0.08), in: Capsule())
+                    }
+                }
+
+                Text("Archived \(list.updatedAt.relativeFormatted)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer()
+
+            // Restore button — inline, clearly labelled
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                    restore(list)
+                }
+            } label: {
+                Text("Restore")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(accentColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(accentColor.opacity(0.1),
+                                in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 6)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        // Swipe to delete permanently
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                pendingDelete = list
+                showDeleteConfirmation = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        // Swipe to restore
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                withAnimation { restore(list) }
+            } label: {
+                Label("Restore", systemImage: "arrow.uturn.left")
+            }
+            .tint(.green)
+        }
+    }
+
+    // MARK: Empty State
+
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "archivebox")
+                .font(.system(size: 52, weight: .thin))
+                .foregroundStyle(.secondary)
+            Text("Nothing archived")
+                .font(.system(size: 20, weight: .semibold))
+            Text("Swipe left on a list and tap Archive to store it here.")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            Spacer()
+            Spacer()
+        }
+    }
+
+    // MARK: Actions
+
+    private func restore(_ list: ClearList) {
+        list.isArchived = false
+        list.markAsUpdated()
+        #if canImport(UIKit) && !os(watchOS)
+        HapticFeedback.notification(.success)
+        #endif
+    }
+}
+
+// MARK: - Preview
+
+#Preview("Archived Lists") {
+    ArchivedListsView()
+        .modelContainer(.preview)
+}

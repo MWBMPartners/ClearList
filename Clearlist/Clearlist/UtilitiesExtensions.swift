@@ -1,0 +1,151 @@
+//
+//  Extensions.swift
+//  Clearlist
+//
+//  Created by Xavi Manasse on 24/02/2026.
+//
+
+import Foundation
+import SwiftUI
+
+// MARK: - Color + Semantic System Colors
+//
+// Problem: Color(.systemBackground) shorthand fails in Xcode 26 SDK — the type
+// checker can't resolve UIColor members without explicit context. Additionally,
+// Xcode may compile this target for macOS destinations (e.g. "My Mac (Designed
+// for iPad)") where UIKit doesn't exist. Both platforms are handled here so
+// every source file compiles cleanly everywhere.
+
+#if canImport(UIKit) && !os(watchOS)
+import UIKit
+extension Color {
+    static let systemBackground          = Color(UIColor.systemBackground)
+    static let secondarySystemBackground = Color(UIColor.secondarySystemBackground)
+    static let systemGroupedBackground   = Color(UIColor.systemGroupedBackground)
+    static let systemFill                = Color(UIColor.systemFill)
+    static let systemGray3               = Color(UIColor.systemGray3)
+    static let systemGray4               = Color(UIColor.systemGray4)
+}
+#elseif os(watchOS)
+extension Color {
+    static let systemBackground          = Color.black
+    static let secondarySystemBackground = Color(white: 0.11)
+    static let systemGroupedBackground   = Color.black
+    static let systemFill                = Color(white: 0.24)
+    static let systemGray3               = Color(white: 0.43)
+    static let systemGray4               = Color(white: 0.37)
+}
+#elseif canImport(AppKit)
+import AppKit
+extension Color {
+    static let systemBackground          = Color(NSColor.windowBackgroundColor)
+    static let secondarySystemBackground = Color(NSColor.controlBackgroundColor)
+    static let systemGroupedBackground   = Color(NSColor.windowBackgroundColor)
+    static let systemFill                = Color(NSColor.controlColor)
+    static let systemGray3               = Color(NSColor.systemGray).opacity(0.5)
+    static let systemGray4               = Color(NSColor.systemGray).opacity(0.35)
+}
+#endif
+
+// MARK: - Color + Hex
+
+extension Color {
+    /// Creates a Color from a hex string, e.g. "#FF6B00" or "FF6B00".
+    init(hex: String) {
+        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&int)
+        let a, r, g, b: UInt64
+        switch hex.count {
+        case 3:  // #RGB shorthand
+            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+        case 6:  // #RRGGBB
+            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
+        case 8:  // #AARRGGBB
+            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
+        default:
+            (a, r, g, b) = (255, 128, 128, 128)
+        }
+        self.init(
+            .sRGB,
+            red:     Double(r) / 255,
+            green:   Double(g) / 255,
+            blue:    Double(b) / 255,
+            opacity: Double(a) / 255
+        )
+    }
+}
+
+// MARK: - UIImage + JPEG Compression
+
+#if canImport(UIKit)
+extension UIImage {
+    /// Compresses the image to JPEG, iteratively reducing quality until the data
+    /// fits within `maxBytes`. Returns `nil` only if encoding fails entirely.
+    func compressedJPEG(maxBytes: Int = 1_048_576, initialQuality: CGFloat = 0.6) -> Data? {
+        var quality = initialQuality
+        while quality > 0.1 {
+            if let data = jpegData(compressionQuality: quality), data.count <= maxBytes {
+                return data
+            }
+            quality -= 0.1
+        }
+        return jpegData(compressionQuality: 0.1)
+    }
+}
+#endif
+
+// MARK: - Haptic Feedback
+
+#if canImport(UIKit) && !os(watchOS)
+enum HapticFeedback {
+    static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+    static func notification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        UINotificationFeedbackGenerator().notificationOccurred(type)
+    }
+}
+#endif
+
+// MARK: - Shimmer Modifier
+
+struct ShimmerModifier: ViewModifier {
+    @State private var phase: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                LinearGradient(
+                    colors: [.clear, .white.opacity(0.4), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .rotationEffect(.degrees(30))
+                .offset(x: phase)
+                .mask(content)
+            )
+            .onAppear {
+                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
+                    phase = 300
+                }
+            }
+    }
+}
+
+extension View {
+    func shimmering() -> some View {
+        modifier(ShimmerModifier())
+    }
+}
+
+// MARK: - Date + Relative Formatting
+
+extension Date {
+    /// A human-readable relative time string, e.g. "2 hr. ago", "just now".
+    var relativeFormatted: String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        return formatter.localizedString(for: self, relativeTo: .now)
+    }
+}

@@ -1,0 +1,750 @@
+//
+//  ViewsReceiptReviewView.swift
+//  Clearlist
+//
+//  Created by Xavi Manasse on 25/02/2026.
+//
+
+#if canImport(UIKit)
+import SwiftUI
+import SwiftData
+import Combine
+
+// MARK: - Receipt Review View
+
+struct ReceiptReviewView: View {
+
+    let parsed: ParsedReceipt
+    let image: UIImage
+    let accentColor: Color
+
+    @Environment(\.dismiss)      private var dismiss
+    @Environment(\.modelContext) private var modelContext
+
+    // Editable header fields
+    @State private var storeName: String
+    @State private var receiptDate: Date
+    @State private var paymentMethod: String
+
+    // Editable items
+    @State private var items: [EditableReceiptItem]
+
+    // Editable totals
+    @State private var subtotalText: String
+    @State private var taxText: String
+    @State private var totalText: String
+
+    // UI state
+    @State private var showImage = false
+    @State private var editingItemID: UUID?
+    @State private var showSaveAlert = false
+    @State private var showGroceryCheckOff = false
+    @State private var savedReceipt: Receipt?
+    @State private var matchedGroceryCount = 0
+    @State private var selectedLoyaltyCardId: UUID?
+    @State private var selectedHouseholdMemberId: UUID?
+
+    @Query(filter: #Predicate<ClearList> { $0.isPermanent == true })
+    private var permanentLists: [ClearList]
+
+    @Query(sort: \LoyaltyCard.createdAt) private var loyaltyCards: [LoyaltyCard]
+    @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]
+
+    private let paymentOptions = [
+        "", "Card", "Cash", "Contactless", "Apple Pay",
+        "Card (Visa)", "Card (Mastercard)", "Debit Card", "Credit Card"
+    ]
+
+    init(parsed: ParsedReceipt, image: UIImage, accentColor: Color) {
+        self.parsed = parsed
+        self.image = image
+        self.accentColor = accentColor
+
+        _storeName = State(initialValue: parsed.storeName)
+        _receiptDate = State(initialValue: parsed.receiptDate)
+        _paymentMethod = State(initialValue: parsed.paymentMethod ?? "")
+        _items = State(initialValue: parsed.items.map { EditableReceiptItem(from: $0) })
+        _subtotalText = State(initialValue: parsed.subtotal.map { String(format: "%.2f", $0) } ?? "")
+        _taxText = State(initialValue: parsed.tax.map { String(format: "%.2f", $0) } ?? "")
+        _totalText = State(initialValue: parsed.total.map { String(format: "%.2f", $0) } ?? "")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    receiptImageSection
+                    headerSection
+                    itemsSection
+                    totalsSection
+                    Color.clear.frame(height: 120)
+                }
+            }
+            .scrollIndicators(.hidden)
+
+            bottomBar
+        }
+        .background(Color.systemGroupedBackground.ignoresSafeArea())
+        .navigationTitle("Review Receipt")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
+        }
+        .alert("Check off grocery items?", isPresented: $showGroceryCheckOff) {
+            Button("Check Off \(matchedGroceryCount) Items") {
+                checkOffGroceryItems()
+                dismiss()
+            }
+            Button("Skip", role: .cancel) { dismiss() }
+        } message: {
+            Text("Found \(matchedGroceryCount) matching items in your grocery list.")
+        }
+    }
+
+    // MARK: - Receipt Image Section
+
+    private var receiptImageSection: some View {
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(.spring(response: 0.3)) { showImage.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(accentColor)
+                    Text(showImage ? "Hide Receipt Image" : "Show Receipt Image")
+                    Spacer()
+                    Image(systemName: showImage ? "chevron.up" : "chevron.down")
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+            }
+            .buttonStyle(.plain)
+
+            if showImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxHeight: 300)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 16)
+            }
+        }
+        .background(Color.systemBackground)
+    }
+
+    // MARK: - Header Section
+
+    private var headerSection: some View {
+        VStack(spacing: 0) {
+            sectionLabel("STORE DETAILS")
+
+            VStack(spacing: 12) {
+                HStack {
+                    Text("Store")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 70, alignment: .leading)
+                    TextField("Store name", text: $storeName)
+                        .font(.system(size: 16))
+                        .textFieldStyle(.plain)
+                }
+
+                Divider()
+
+                HStack {
+                    Text("Date")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 70, alignment: .leading)
+                    DatePicker("", selection: $receiptDate, displayedComponents: .date)
+                        .labelsHidden()
+                    Spacer()
+                }
+
+                Divider()
+
+                HStack {
+                    Text("Payment")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 70, alignment: .leading)
+                    Picker("", selection: $paymentMethod) {
+                        ForEach(paymentOptions, id: \.self) { option in
+                            Text(option.isEmpty ? "Unknown" : option).tag(option)
+                        }
+                    }
+                    .labelsHidden()
+                    Spacer()
+                }
+
+                if !loyaltyCards.isEmpty {
+                    Divider()
+
+                    HStack {
+                        Text("Card")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 70, alignment: .leading)
+                        Picker("", selection: $selectedLoyaltyCardId) {
+                            Text("None").tag(UUID?.none)
+                            ForEach(loyaltyCards) { card in
+                                Text("\(card.emoji) \(card.cardName)").tag(UUID?.some(card.id))
+                            }
+                        }
+                        .labelsHidden()
+                        Spacer()
+                    }
+                }
+
+                if householdMembers.count > 1 {
+                    Divider()
+
+                    HStack {
+                        Text("By")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 70, alignment: .leading)
+                        Picker("", selection: $selectedHouseholdMemberId) {
+                            Text("—").tag(UUID?.none)
+                            ForEach(householdMembers) { member in
+                                Text("\(member.emoji) \(member.name)").tag(UUID?.some(member.id))
+                            }
+                        }
+                        .labelsHidden()
+                        Spacer()
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .background(Color.systemBackground)
+            .onAppear { autoSuggestLoyaltyCard() }
+        }
+    }
+
+    // MARK: - Items Section
+
+    private var itemsSection: some View {
+        VStack(spacing: 0) {
+            sectionLabel("ITEMS (\(items.count))")
+
+            VStack(spacing: 0) {
+                ForEach($items) { $item in
+                    VStack(spacing: 0) {
+                        receiptItemRow(item: $item)
+
+                        if editingItemID == item.id {
+                            itemEditView(item: $item)
+                        }
+
+                        Divider().padding(.leading, 52)
+                    }
+                }
+
+                Button {
+                    let newItem = EditableReceiptItem(
+                        name: "",
+                        unitPrice: 0,
+                        confidence: 1.0,
+                        needsReview: false
+                    )
+                    withAnimation {
+                        items.append(newItem)
+                        editingItemID = newItem.id
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(accentColor)
+                        Text("Add Missing Item")
+                            .font(.system(size: 15, weight: .medium))
+                    }
+                    .foregroundStyle(accentColor)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                }
+                .buttonStyle(.plain)
+            }
+            .background(Color.systemBackground)
+        }
+    }
+
+    private func receiptItemRow(item: Binding<EditableReceiptItem>) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.25)) {
+                editingItemID = editingItemID == item.id ? nil : item.id
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Text(item.wrappedValue.emoji)
+                    .font(.system(size: 28))
+                    .frame(width: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.wrappedValue.name.isEmpty ? "New Item" : item.wrappedValue.name)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+
+                    if item.wrappedValue.quantity > 1 {
+                        Text("\(item.wrappedValue.quantity)x @ \(item.wrappedValue.formattedUnitPrice)")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                Spacer()
+
+                Text(item.wrappedValue.formattedTotalPrice)
+                    .font(.system(size: 16, weight: .semibold))
+                    .monospacedDigit()
+
+                // Confidence indicator
+                if item.wrappedValue.isVerified {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .font(.system(size: 18))
+                } else if item.wrappedValue.needsReview {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.system(size: 18))
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+            item.wrappedValue.needsReview && !item.wrappedValue.isVerified
+                ? Color.orange.opacity(0.06)
+                : Color.clear
+        )
+    }
+
+    private func itemEditView(item: Binding<EditableReceiptItem>) -> some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Name")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 60, alignment: .leading)
+                TextField("Item name", text: item.name)
+                    .font(.system(size: 15))
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: item.wrappedValue.name) { _, newValue in
+                        item.wrappedValue.emoji = EmojiMatchingService.bestEmoji(for: newValue)
+                        item.wrappedValue.category = EmojiMatchingService.bestCategory(for: newValue)
+                    }
+            }
+
+            HStack {
+                Text("Qty")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 60, alignment: .leading)
+
+                Button {
+                    if item.wrappedValue.quantity > 1 {
+                        item.wrappedValue.quantity -= 1
+                        item.wrappedValue.recalcTotal()
+                    }
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(item.wrappedValue.quantity > 1 ? accentColor : Color.systemGray4)
+                }
+                .buttonStyle(.plain)
+
+                Text("\(item.wrappedValue.quantity)")
+                    .font(.system(size: 17, weight: .semibold))
+                    .monospacedDigit()
+                    .frame(width: 40)
+
+                Button {
+                    item.wrappedValue.quantity += 1
+                    item.wrappedValue.recalcTotal()
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(accentColor)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Text("Unit Price")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                TextField("0.00", text: item.unitPriceText)
+                    .font(.system(size: 15))
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.decimalPad)
+                    .frame(width: 80)
+                    .onChange(of: item.wrappedValue.unitPriceText) { _, _ in
+                        item.wrappedValue.recalcFromUnitPrice()
+                    }
+            }
+
+            HStack {
+                Text("Category")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 60, alignment: .leading)
+
+                Picker("", selection: item.category) {
+                    ForEach(AisleCategory.allCases) { cat in
+                        Text("\(cat.emoji) \(cat.displayName)").tag(cat)
+                    }
+                }
+                .labelsHidden()
+                .tint(.primary)
+
+                Spacer()
+
+                Button {
+                    item.wrappedValue.isVerified = true
+                    item.wrappedValue.needsReview = false
+                    HapticFeedback.notification(.success)
+                    withAnimation(.spring(response: 0.25)) { editingItemID = nil }
+                } label: {
+                    Label("Verified", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.green, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button(role: .destructive) {
+                withAnimation {
+                    items.removeAll { $0.id == item.id }
+                    editingItemID = nil
+                }
+            } label: {
+                Label("Remove Item", systemImage: "trash")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .background(Color.systemGroupedBackground)
+    }
+
+    // MARK: - Totals Section
+
+    private var totalsSection: some View {
+        VStack(spacing: 0) {
+            sectionLabel("TOTALS")
+
+            VStack(spacing: 12) {
+                totalRow(label: "Subtotal", text: $subtotalText)
+                Divider()
+                totalRow(label: "Tax/VAT", text: $taxText)
+                Divider()
+                totalRow(label: "Total", text: $totalText, bold: true)
+
+                // Mismatch warning
+                if let total = Double(totalText), !items.isEmpty {
+                    let itemSum = items.reduce(0) { $0 + $1.totalPrice }
+                    let diff = abs(itemSum - total)
+                    if diff > 0.02 {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.yellow)
+                            Text("Items total (£\(String(format: "%.2f", itemSum))) doesn't match receipt total (£\(String(format: "%.2f", total)))")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Add Difference") {
+                                let miscItem = EditableReceiptItem(
+                                    name: "Miscellaneous",
+                                    unitPrice: total - itemSum,
+                                    confidence: 1.0,
+                                    needsReview: false
+                                )
+                                withAnimation { items.append(miscItem) }
+                            }
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(accentColor)
+                        }
+                        .padding(12)
+                        .background(Color.yellow.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            .background(Color.systemBackground)
+        }
+    }
+
+    private func totalRow(label: String, text: Binding<String>, bold: Bool = false) -> some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 15, weight: bold ? .bold : .regular))
+                .foregroundStyle(bold ? .primary : .secondary)
+                .frame(width: 70, alignment: .leading)
+            Text("£")
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+            TextField("0.00", text: text)
+                .font(.system(size: bold ? 18 : 16, weight: bold ? .bold : .regular))
+                .keyboardType(.decimalPad)
+                .textFieldStyle(.plain)
+                .monospacedDigit()
+        }
+    }
+
+    // MARK: - Bottom Bar
+
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+
+            VStack(spacing: 10) {
+                let reviewCount = items.filter { $0.needsReview && !$0.isVerified }.count
+                if reviewCount > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("\(reviewCount) item\(reviewCount == 1 ? "" : "s") need\(reviewCount == 1 ? "s" : "") review")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        markAllVerified()
+                    } label: {
+                        Text("Mark All Verified")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(accentColor)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(accentColor.opacity(0.12),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        saveReceipt()
+                    } label: {
+                        Text("Save Receipt")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(accentColor,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 28)
+        }
+        .background(.regularMaterial)
+    }
+
+    // MARK: - Helpers
+
+    private func sectionLabel(_ title: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
+    }
+
+    private func markAllVerified() {
+        HapticFeedback.notification(.success)
+        withAnimation {
+            for i in items.indices {
+                items[i].isVerified = true
+                items[i].needsReview = false
+            }
+        }
+    }
+
+    // MARK: - Save
+
+    private func saveReceipt() {
+        HapticFeedback.notification(.success)
+
+        let imageData = image.jpegData(compressionQuality: 0.7)
+
+        let receipt = Receipt(
+            storeName: storeName,
+            receiptDate: receiptDate,
+            total: Double(totalText) ?? items.reduce(0) { $0 + $1.totalPrice },
+            receiptImageData: imageData,
+            subtotal: Double(subtotalText),
+            tax: Double(taxText),
+            paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod,
+            isFullyVerified: items.allSatisfy(\.isVerified),
+            loyaltyCardId: selectedLoyaltyCardId,
+            householdMemberId: selectedHouseholdMemberId
+                ?? householdMembers.first(where: \.isCurrentUser)?.id
+        )
+
+        modelContext.insert(receipt)
+
+        for item in items where !item.name.isEmpty {
+            let receiptItem = ReceiptItem(
+                name: item.name,
+                normalizedName: item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
+                emoji: item.emoji,
+                category: item.category,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                totalPrice: item.totalPrice,
+                confidence: item.confidence,
+                needsReview: item.needsReview,
+                isVerified: item.isVerified
+            )
+            receiptItem.receipt = receipt
+            modelContext.insert(receiptItem)
+
+            // Feed into purchase history
+            let history = PurchaseHistory(
+                itemName: item.name,
+                quantity: Double(item.quantity),
+                unit: "each",
+                purchasedAt: receiptDate,
+                storeName: storeName,
+                listName: nil
+            )
+            modelContext.insert(history)
+        }
+
+        savedReceipt = receipt
+
+        // Background nutrition fetch
+        let container = modelContext.container
+        let receiptId = receipt.id
+        Task.detached {
+            let bgContext = ModelContext(container)
+            let descriptor = FetchDescriptor<Receipt>(
+                predicate: #Predicate<Receipt> { $0.id == receiptId }
+            )
+            guard let bgReceipt = try? bgContext.fetch(descriptor).first else { return }
+            await NutritionService.fetchNutritionForReceipt(bgReceipt, in: bgContext)
+            try? bgContext.save()
+        }
+
+        // Check if we can auto-match against grocery list
+        if let groceryList = permanentLists.first(where: { $0.listType == .grocery }) {
+            let receiptNames = Set(items.map { $0.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) })
+            let matchCount = groceryList.items.filter { item in
+                !item.isChecked && receiptNames.contains(item.name.lowercased())
+            }.count
+
+            if matchCount > 0 {
+                matchedGroceryCount = matchCount
+                showGroceryCheckOff = true
+                return
+            }
+        }
+
+        dismiss()
+    }
+
+    private func checkOffGroceryItems() {
+        guard let groceryList = permanentLists.first(where: { $0.listType == .grocery }) else { return }
+        let receiptNames = Set(items.map { $0.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) })
+
+        for item in groceryList.items where !item.isChecked {
+            if receiptNames.contains(item.name.lowercased()) {
+                item.isChecked = true
+                item.checkedAt = Date()
+            }
+        }
+        groceryList.markAsUpdated()
+    }
+
+    private func autoSuggestLoyaltyCard() {
+        guard selectedLoyaltyCardId == nil else { return }
+        let store = storeName.lowercased()
+        if let match = loyaltyCards.first(where: { store.contains($0.storeName.lowercased()) }) {
+            selectedLoyaltyCardId = match.id
+        }
+        // Default household member to current user
+        if selectedHouseholdMemberId == nil {
+            selectedHouseholdMemberId = householdMembers.first(where: \.isCurrentUser)?.id
+        }
+    }
+}
+
+// MARK: - Editable Receipt Item
+
+struct EditableReceiptItem: Identifiable {
+    let id: UUID
+    var name: String
+    var emoji: String
+    var category: AisleCategory
+    var quantity: Int
+    var unitPrice: Double
+    var unitPriceText: String
+    var totalPrice: Double
+    var confidence: Double
+    var needsReview: Bool
+    var isVerified: Bool
+
+    init(from parsed: ParsedReceiptItem) {
+        self.id = parsed.id
+        self.name = parsed.name
+        self.emoji = parsed.emoji
+        self.category = parsed.category
+        self.quantity = parsed.quantity
+        self.unitPrice = parsed.unitPrice
+        self.unitPriceText = String(format: "%.2f", parsed.unitPrice)
+        self.totalPrice = parsed.totalPrice
+        self.confidence = parsed.confidence
+        self.needsReview = parsed.needsReview
+        self.isVerified = false
+    }
+
+    init(name: String, unitPrice: Double, confidence: Double, needsReview: Bool) {
+        self.id = UUID()
+        self.name = name
+        self.emoji = name.isEmpty ? "📦" : EmojiMatchingService.bestEmoji(for: name)
+        self.category = name.isEmpty ? .other : EmojiMatchingService.bestCategory(for: name)
+        self.quantity = 1
+        self.unitPrice = unitPrice
+        self.unitPriceText = String(format: "%.2f", unitPrice)
+        self.totalPrice = unitPrice
+        self.confidence = confidence
+        self.needsReview = needsReview
+        self.isVerified = false
+    }
+
+    mutating func recalcTotal() {
+        totalPrice = Double(quantity) * unitPrice
+    }
+
+    mutating func recalcFromUnitPrice() {
+        unitPrice = Double(unitPriceText) ?? unitPrice
+        recalcTotal()
+    }
+
+    var formattedTotalPrice: String { "£\(String(format: "%.2f", totalPrice))" }
+    var formattedUnitPrice: String { "£\(String(format: "%.2f", unitPrice))" }
+}
+
+#endif

@@ -1,0 +1,274 @@
+//
+//  ItemRow.swift
+//  Clearlist
+//
+//  Created by Xavi Manasse on 24/02/2026.
+//
+
+import SwiftUI
+
+// MARK: - Item Row
+
+struct ItemRow: View {
+    let item: ListItem
+    let accentColor: Color
+    /// True when this item was just added by a collaborator — triggers a glow pulse on appear.
+    var isNewFromCollaborator: Bool = false
+    /// Show "Added X ago" timestamp line below the subtitle. Defaults to true; disable in compact contexts.
+    var showTimestamp: Bool = true
+    /// Hex color for the assignee dot when in split mode. Nil hides the assignee indicator.
+    var assigneeColorHex: String? = nil
+    let onToggle: () -> Void
+
+    @State private var glowOpacity: Double = 0
+
+    var body: some View {
+        HStack(spacing: 12) {
+
+            // ── Emoji ──────────────────────────────────────────────────
+            Text(item.emoji)
+                .font(.system(size: 32))
+                .frame(width: 44)
+                .opacity(item.isChecked ? 0.45 : 1)
+                .overlay(alignment: .bottomTrailing) {
+                    if item.photoData != nil {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.secondary)
+                            .padding(3)
+                            .background(Color.systemBackground, in: Circle())
+                            .offset(x: 2, y: 2)
+                    }
+                }
+
+            // ── Name + attribution / category ──────────────────────────
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(item.isChecked ? .secondary : .primary)
+                    .strikethrough(item.isChecked, color: .secondary)
+                    .lineLimit(1)
+
+                subtitleText
+
+                if showTimestamp && !item.isChecked {
+                    timestampText
+                }
+            }
+
+            Spacer()
+
+            // ── Quantity badge ─────────────────────────────────────────
+            if !item.quantityText.isEmpty {
+                Text(item.quantityText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.secondarySystemBackground, in: Capsule())
+            }
+
+            // ── Checkbox ───────────────────────────────────────────────
+            CheckboxButton(isChecked: item.isChecked, color: accentColor, onToggle: onToggle)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.systemBackground)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(item.category.color.opacity(item.isChecked ? 0.02 : 0.05))
+            // Collaborator pulse glow — fades out over 1 second
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(accentColor.opacity(glowOpacity))
+        }
+        .animation(.easeInOut(duration: 0.2), value: item.isChecked)
+        .onAppear {
+            guard isNewFromCollaborator else { return }
+            glowOpacity = 0.22
+            withAnimation(.easeOut(duration: 1.0).delay(0.15)) {
+                glowOpacity = 0
+            }
+        }
+    }
+
+    // MARK: Subtitle
+
+    @ViewBuilder
+    private var subtitleText: some View {
+        if let assignedTo = item.assignedTo, !item.isChecked {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(Color(hex: assigneeColorHex ?? "#8E8E93"))
+                    .frame(width: 8, height: 8)
+                Text(assignedTo)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+        } else if !item.isChecked, !showTimestamp, let addedBy = item.addedBy {
+            // Collaborator-added item (only when timestamp line is hidden, otherwise timestamp shows attribution)
+            Text("Added by \(addedBy)")
+                .font(.system(size: 12))
+                .foregroundStyle(.tertiary)
+        } else if !item.isChecked, let recipe = item.recipeSource {
+            // Recipe-imported item
+            HStack(spacing: 3) {
+                Image(systemName: "fork.knife")
+                    .font(.system(size: 10, weight: .medium))
+                Text(recipe)
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+        } else if item.isChecked, let checkedBy = item.checkedBy {
+            // Collaborator-checked item
+            HStack(spacing: 3) {
+                Text("✅")
+                    .font(.system(size: 10))
+                Text("by \(checkedBy)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+            }
+        } else {
+            // Default: category name
+            Text(item.category.displayName)
+                .font(.system(size: 13))
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    // MARK: Timestamp
+
+    @ViewBuilder
+    private var timestampText: some View {
+        if let addedBy = item.addedBy {
+            Text("Added by \(addedBy) · \(item.createdAt.relativeFormatted)")
+                .font(.system(size: 12))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        } else {
+            Text("Added \(item.createdAt.relativeFormatted)")
+                .font(.system(size: 12))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Checkbox Button
+
+struct CheckboxButton: View {
+    let isChecked: Bool
+    let color: Color
+    let onToggle: () -> Void
+
+    @State private var bouncing      = false
+    @State private var showConfetti  = false
+
+    var body: some View {
+        Button {
+            bouncing = true
+            #if canImport(UIKit)
+            HapticFeedback.impact(isChecked ? .light : .medium)
+            #endif
+            onToggle()
+            if !isChecked {
+                showConfetti = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    showConfetti = false
+                }
+            }
+        } label: {
+            ZStack {
+                Circle()
+                    .stroke(
+                        isChecked ? color : Color.systemGray4,
+                        lineWidth: 2
+                    )
+                    .frame(width: 26, height: 26)
+
+                if isChecked {
+                    Circle()
+                        .fill(color)
+                        .frame(width: 26, height: 26)
+                        .transition(.scale.combined(with: .opacity))
+
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .transition(.scale.combined(with: .opacity))
+                }
+
+                if showConfetti {
+                    ConfettiView(color: color)
+                }
+            }
+            .scaleEffect(bouncing ? 1.25 : 1.0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.45), value: bouncing)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isChecked)
+            .onChange(of: bouncing) {
+                if bouncing {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        bouncing = false
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Confetti View
+
+private struct ConfettiView: View {
+    let color: Color
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { i in
+                let angle = Double(i) * 72 * .pi / 180
+                Circle()
+                    .fill(color.opacity(0.85))
+                    .frame(width: 5, height: 5)
+                    .offset(
+                        x: progress * 22 * CGFloat(cos(angle)),
+                        y: progress * 22 * CGFloat(sin(angle))
+                    )
+                    .opacity(Double(1 - progress))
+                    .scaleEffect(1 - progress * 0.4)
+            }
+        }
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.38)) { progress = 1 }
+        }
+    }
+}
+
+// MARK: - Preview
+
+#Preview("Item Rows") {
+    VStack(spacing: 8) {
+        ItemRow(
+            item: ListItem(name: "Broccoli", emoji: "🥦", category: .produce),
+            accentColor: .green,
+            onToggle: {}
+        )
+        ItemRow(
+            item: ListItem(name: "Cheddar Cheese", emoji: "🧀", quantity: 2, unit: "each",
+                           category: .dairy, isChecked: true),
+            accentColor: .blue,
+            onToggle: {}
+        )
+        ItemRow(
+            item: ListItem(name: "Orange Juice", emoji: "🧃", quantity: 1.5, unit: "L",
+                           category: .beverages),
+            accentColor: .orange,
+            onToggle: {}
+        )
+    }
+    .padding()
+    .background(Color.secondarySystemBackground)
+}
