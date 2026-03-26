@@ -44,6 +44,9 @@ struct ReceiptReviewView: View {
     @State private var selectedLoyaltyCardId: UUID?
     @State private var selectedHouseholdMemberId: UUID?
 
+    // Price alerts: item ID → % change vs historical median (positive = more expensive)
+    @State private var priceDeltas: [UUID: Double] = [:]
+
     @Query(filter: #Predicate<ClearList> { $0.isPermanent == true })
     private var permanentLists: [ClearList]
 
@@ -91,6 +94,9 @@ struct ReceiptReviewView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
             }
+        }
+        .task {
+            await loadPriceDeltas()
         }
         .alert("Check off grocery items?", isPresented: $showGroceryCheckOff) {
             Button("Check Off \(matchedGroceryCount) Items") {
@@ -300,9 +306,28 @@ struct ReceiptReviewView: View {
 
                 Spacer()
 
-                Text(item.wrappedValue.formattedTotalPrice)
-                    .font(.system(size: 16, weight: .semibold))
-                    .monospacedDigit()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(item.wrappedValue.formattedTotalPrice)
+                        .font(.system(size: 16, weight: .semibold))
+                        .monospacedDigit()
+
+                    // Price alert badge — shown when price moved ≥ 5% vs historical median
+                    if let delta = priceDeltas[item.wrappedValue.id] {
+                        HStack(spacing: 2) {
+                            Image(systemName: delta > 0 ? "arrow.up" : "arrow.down")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("\(abs(delta), specifier: "%.0f")%")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(delta > 0 ? .red : .green)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            (delta > 0 ? Color.red : Color.green).opacity(0.12),
+                            in: Capsule()
+                        )
+                    }
+                }
 
                 // Confidence indicator
                 if item.wrappedValue.isVerified {
@@ -688,6 +713,25 @@ struct ReceiptReviewView: View {
         if selectedHouseholdMemberId == nil {
             selectedHouseholdMemberId = householdMembers.first(where: \.isCurrentUser)?.id
         }
+    }
+
+    /// Compares each item's price against its 6-month historical median.
+    /// Populates `priceDeltas` with % changes for items that moved ≥ 5%.
+    private func loadPriceDeltas() async {
+        var deltas: [UUID: Double] = [:]
+        for item in items {
+            let normalizedName = item.name.lowercased()
+                .trimmingCharacters(in: .whitespaces)
+            guard !normalizedName.isEmpty else { continue }
+            if let median = AnalyticsService.recentMedianPrice(for: normalizedName, in: modelContext),
+               median > 0 {
+                let delta = ((item.unitPrice - median) / median) * 100
+                if abs(delta) >= 5 {
+                    deltas[item.id] = delta
+                }
+            }
+        }
+        priceDeltas = deltas
     }
 }
 

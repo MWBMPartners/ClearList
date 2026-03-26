@@ -776,6 +776,27 @@ struct AnalyticsService {
         )
     }
 
+    // MARK: Price Alert
+
+    /// Returns the median unit price for an item from the last 6 months of receipt history.
+    /// Needs ≥ 2 data points to be reliable; returns nil otherwise.
+    static func recentMedianPrice(for normalizedName: String, in context: ModelContext) -> Double? {
+        let sixMonthsAgo = Calendar.current.date(byAdding: .month, value: -6, to: .now) ?? .distantPast
+        let receipts = fetchReceipts(from: sixMonthsAgo, to: .now, in: context)
+        var prices: [Double] = []
+        for receipt in receipts {
+            for item in receipt.items where item.normalizedName == normalizedName {
+                prices.append(item.unitPrice)
+            }
+        }
+        guard prices.count >= 2 else { return nil }
+        let sorted = prices.sorted()
+        let mid = sorted.count / 2
+        return sorted.count.isMultiple(of: 2)
+            ? (sorted[mid - 1] + sorted[mid]) / 2.0
+            : sorted[mid]
+    }
+
     // MARK: - Private Helpers
 
     private static func fetchReceipts(from startDate: Date, to endDate: Date, in context: ModelContext) -> [Receipt] {

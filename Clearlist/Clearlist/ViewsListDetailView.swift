@@ -113,6 +113,9 @@ struct ListDetailView: View {
     // ── OCR scanning ──────────────────────────────────────────────────
     @State private var showScanSheet = false
 
+    // ── Barcode scanning ─────────────────────────────────────────────
+    @State private var showBarcodeScanner = false
+
     // ── Receipt scanning ─────────────────────────────────────────────
     @State private var showReceiptScanner = false
 
@@ -471,6 +474,15 @@ struct ListDetailView: View {
         .sheet(isPresented: $showScanSheet) {
             OCRScanSheet(accentColor: accentColor) { names in
                 processBulkAdd(names: names)
+            }
+        }
+        .fullScreenCover(isPresented: $showBarcodeScanner) {
+            BarcodeScannerSheet { result in
+                addItem(
+                    name:     result.name,
+                    emoji:    result.emoji,
+                    category: result.category
+                )
             }
         }
         #if canImport(UIKit)
@@ -1053,13 +1065,14 @@ struct ListDetailView: View {
 
             // Add bar
             AddItemBar(
-                text:        $newItemText,
-                liveEmoji:   liveEmoji,
-                focused:     _addBarFocused,
-                onSubmit:    addItemFromBar,
-                isRecording: isMicRecording,
-                onMicTap:    { handleMicTap() },
-                onCameraTap: { showScanSheet = true }
+                text:         $newItemText,
+                liveEmoji:    liveEmoji,
+                focused:      _addBarFocused,
+                onSubmit:     addItemFromBar,
+                isRecording:  isMicRecording,
+                onMicTap:     { handleMicTap() },
+                onCameraTap:  { showScanSheet = true },
+                onBarcodeTap: { showBarcodeScanner = true }
             )
 
             // Tip label — shown first 5 times the view is opened
@@ -1469,7 +1482,7 @@ struct ListDetailView: View {
         guard list.listType == .grocery else { return }
         // Don't trigger when another sheet / modal is already open
         guard !showShakeSuggest, !showShoppingMode, !showBulkSheet,
-              !showScanSheet, detailItem == nil, !showActivityFeed else { return }
+              !showScanSheet, !showBarcodeScanner, detailItem == nil, !showActivityFeed else { return }
         // Rate limit: 60 s if the user dismissed 3× without adding; otherwise 10 s
         let cooldown: TimeInterval = shakeDismissNoAdd >= 3 ? 60.0 : 10.0
         guard Date().timeIntervalSince1970 - shakeLastTrigger >= cooldown else { return }
@@ -1639,6 +1652,7 @@ private struct AddItemBar: View {
     var isRecording: Bool = false
     var onMicTap: () -> Void = {}
     var onCameraTap: () -> Void = {}
+    var onBarcodeTap: () -> Void = {}
 
     @State private var micPulse: CGFloat = 1.0
 
@@ -1661,6 +1675,14 @@ private struct AddItemBar: View {
             #if canImport(UIKit)
             Button(action: onCameraTap) {
                 Image(systemName: "camera")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.secondary)
+            }
+            .frame(width: 36, height: 36)
+
+            // Barcode scanner button
+            Button(action: onBarcodeTap) {
+                Image(systemName: "barcode.viewfinder")
                     .font(.system(size: 18))
                     .foregroundStyle(Color.secondary)
             }

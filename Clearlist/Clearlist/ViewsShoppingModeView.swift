@@ -72,6 +72,15 @@ struct ShoppingModeView: View {
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
+    /// Running basket total from checked items that have an estimated price.
+    private var basketSubtotal: Double {
+        list.items.filter(\.isChecked).compactMap(\.estimatedPrice).reduce(0, +)
+    }
+
+    private var hasBasketPrices: Bool {
+        list.items.contains { $0.isChecked && $0.estimatedPrice != nil }
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -308,6 +317,30 @@ struct ShoppingModeView: View {
         VStack(spacing: 0) {
             Divider()
 
+            // Live basket subtotal — only shown when at least one checked item has a price
+            if hasBasketPrices {
+                HStack {
+                    Label("Basket", systemImage: "cart.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text("£\(basketSubtotal, specifier: "%.2f")")
+                        .font(.system(size: 22, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: basketSubtotal)
+
+                    if let budget = list.budget, budget > 0 {
+                        Text("of £\(budget, specifier: "%.0f")")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            }
+
             Button {
                 summaryCollected = list.checkedCount
                 summaryTotal     = list.totalCount
@@ -321,7 +354,7 @@ struct ShoppingModeView: View {
                     .accentButton(color: accentColor)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 14)
+            .padding(.top, hasBasketPrices ? 8 : 14)
             .padding(.bottom, 28)
         }
         .background(.regularMaterial)
