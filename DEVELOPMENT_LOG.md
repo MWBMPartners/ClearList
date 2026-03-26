@@ -1,6 +1,6 @@
 # ClearList — Development Log
 
-> **Last updated**: 2026-03-26 (Session 11)
+> **Last updated**: 2026-03-26 (Session 12)
 > **App version**: pre-1.0 (internal / TestFlight)
 > **Bundle ID**: `com.mwbm.Clearlist`
 > **Deployment target**: iOS 26.2
@@ -237,6 +237,50 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 ---
 
 ## Session-by-Session Change Log
+
+### Session 12 — Git/GitHub + Barcode Scanner + Basket Subtotal + Price Alerts (2026-03-26)
+
+#### Git & GitHub
+- Initialised git repo at project root (removed nested `.git` inside `Clearlist/`)
+- Created private GitHub repo: `https://github.com/xm987/ClearList`
+- `.gitignore` covers Xcode artefacts, DerivedData, `*.p8`, `.env`, Pods, node_modules, `.ipa`
+- Initial commit: 195 files, all Sessions 1–11 history
+
+#### Barcode Scanner
+- **`ServicesBarcodeScannerService.swift`** — `BarcodeScannerService.lookup(barcode:)`:
+  - Queries Open Food Facts API (`world.openfoodfacts.org/api/v2/product/{barcode}.json`) — free, no API key
+  - Maps OFF taxonomy tags to `AisleCategory` with a 10-level priority chain
+  - Falls back to `EmojiMatchingService` for emoji + category when tags are sparse
+  - `BarcodeProductResult` struct: name, emoji, category, brand, caloriesPer100g, nutriScore
+- **`ViewsBarcodeScannerSheet.swift`** — full-screen `AVCaptureSession` camera:
+  - `BarcodeCameraView: UIViewRepresentable` — detects EAN-13, EAN-8, UPC-E, Code-128
+  - `ScannerOverlay` — corner-bracket viewfinder with dim mask outside target zone
+  - Error auto-clears after 2.5 s for retry; de-duplicates same barcode read
+- **`ViewsListDetailView`** — wired up:
+  - `showBarcodeScanner` state + `onBarcodeTap` in `AddItemBar`
+  - `barcode.viewfinder` button added to the add bar (between camera and mic)
+  - `.fullScreenCover` → `BarcodeScannerSheet` → calls `addItem(name:emoji:category:)`
+
+#### Shopping Mode Basket Subtotal
+- **`ViewsShoppingModeView`** — `basketSubtotal` computed property sums `estimatedPrice` of all checked items
+- Live total shown in the bottom bar above "Done Shopping"; hidden when no item has a price
+- Animated with `.contentTransition(.numericText())` for smooth number transitions
+- Shows "of £X budget" suffix when the list has a budget set
+
+#### Price Alerts in ReceiptReviewView
+- **`AnalyticsService.recentMedianPrice(for:in:)`** — new static method:
+  - Scans last 6 months of `ReceiptItem` records for the matching `normalizedName`
+  - Returns median unit price; returns nil if fewer than 2 data points
+- **`ViewsReceiptReviewView`** — `priceDeltas: [UUID: Double]` state:
+  - Loaded asynchronously in `.task {}` — zero blocking on appear
+  - Items that moved ≥ 5% vs median show a coloured capsule badge next to their price
+  - Red ↑ for price increases, green ↓ for decreases
+  - No effect when the user has no receipt history
+
+#### Near-term Roadmap (updated)
+- [x] ~~Barcode scanning~~
+- [x] ~~Shopping Mode: running subtotal~~
+- [x] ~~Price alerts~~
 
 ### Session 11 — Real Supabase Project + Apple Auth + List Sync (2026-03-26)
 
@@ -672,11 +716,13 @@ Four namespaced enums — no third-party SDK dependency:
 ## Roadmap & Suggested Next Features
 
 ### Near-term (next 1–2 sessions)
-- [ ] **Barcode scanning**: Use AVCaptureSession to scan product barcodes → auto-fill item name, price, nutrition from Open Food Facts API
-- [ ] **Price alerts**: "Milk hasn't been this cheap in 6 weeks" — compare current receipt item prices against historical median
+- [x] **Barcode scanning** ✅ Session 12
+- [x] **Price alerts** ✅ Session 12
+- [x] **Shopping Mode: running basket subtotal** ✅ Session 12
 - [ ] **Recurring list auto-archive + recreate**: When a permanent list completes a cycle, archive it and create a fresh copy with the same items unchecked
 - [ ] **Widget: budget progress ring**: Show budget status directly on the home screen widget
-- [ ] **Shopping Mode improvements**: Show running subtotal; voice read-out of next item; AirPods motion detect to auto-advance
+- [ ] **Shopping Mode further improvements**: Voice read-out of next item; AirPods motion detect to auto-advance
+- [ ] **HMAC request signing for Cloudflare Worker**: Prevents replay attacks before high-volume launch (see API Key Security section)
 
 ### Medium-term
 - [ ] **Community recipe sharing** via Supabase
