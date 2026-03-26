@@ -144,7 +144,9 @@ struct ContentView: View {
                         isChecked: item.isChecked,
                         category:  item.category.rawValue
                     )
-                }
+                },
+                budget:         list.budget,
+                estimatedTotal: list.estimatedTotal
             )
         })
 

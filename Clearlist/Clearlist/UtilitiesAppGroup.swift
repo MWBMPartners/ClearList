@@ -70,12 +70,28 @@ struct WidgetListSnapshot: Codable {
     let accentColorHex: String
     let isPinned:       Bool
     var items:          [WidgetItemSnapshot]   // var — ToggleItemIntent mutates this
+    let budget:         Double?         // nil if no budget set
+    let estimatedTotal: Double?         // nil if no items have prices
 
     var checkedCount: Int  { items.filter { $0.isChecked }.count }
     var totalCount:   Int  { items.count }
     var progress:     Double {
         guard totalCount > 0 else { return 0 }
         return Double(checkedCount) / Double(totalCount)
+    }
+
+    /// Ratio of estimated spend to budget (0.0–1.0+). Nil when budget not set.
+    var budgetRatio: Double? {
+        guard let b = budget, b > 0, let spent = estimatedTotal else { return nil }
+        return spent / b
+    }
+
+    /// Hex colour matching the budget status: green < 80%, orange 80–99%, red ≥ 100%.
+    var budgetStatusHex: String? {
+        guard let ratio = budgetRatio else { return nil }
+        if ratio >= 1.0 { return "#FF3B30" }
+        if ratio >= 0.8 { return "#FF9500" }
+        return "#34C759"
     }
 }
 
@@ -112,7 +128,9 @@ extension WidgetListSnapshot {
                 WidgetItemSnapshot(id: "6", name: "Orange Juice", emoji: "🧃", quantity: 1,   unit: "L",    isChecked: false, category: "beverages"),
                 WidgetItemSnapshot(id: "7", name: "Pasta",        emoji: "🍝", quantity: 500, unit: "g",    isChecked: false, category: "cannedPantry"),
                 WidgetItemSnapshot(id: "8", name: "Tomatoes",     emoji: "🍅", quantity: 4,   unit: "each", isChecked: false, category: "produce"),
-            ]
+            ],
+            budget: 60.0,
+            estimatedTotal: 27.50
         )
     }
 }

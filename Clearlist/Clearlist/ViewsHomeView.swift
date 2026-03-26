@@ -102,6 +102,18 @@ struct HomeView: View {
         }
     }
 
+    /// Permanent lists that are 100% checked — offer a fresh-cycle restart.
+    private var permanentCompletionLists: [ClearList] {
+        lists.filter { list in
+            guard list.isPermanent,
+                  !list.items.isEmpty,
+                  list.progress >= 1.0,
+                  !dismissedNudgeIDs.contains(list.id.uuidString)
+            else { return false }
+            return true
+        }
+    }
+
     // Travel Detection
     @State private var travelService = TravelDetectionService()
     @Query(
@@ -143,6 +155,12 @@ struct HomeView: View {
                     // Auto-archive nudge: one card per completed list, up to 2
                     ForEach(completionNudgeLists.prefix(2)) { list in
                         completionNudgeCard(for: list)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+
+                    // Permanent list cycle-complete nudge
+                    ForEach(permanentCompletionLists.prefix(2)) { list in
+                        permanentCycleCard(for: list)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
 
@@ -339,6 +357,60 @@ struct HomeView: View {
                 }
             } label: {
                 Text("Archive")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color(hex: list.accentColorHex), in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            // Dismiss
+            Button {
+                withAnimation { _ = dismissedNudgeIDs.insert(list.id.uuidString) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12)
+        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+    }
+
+    // MARK: Permanent Cycle Card
+
+    /// Banner for a permanent list that just hit 100% — offers to archive the
+    /// current cycle and start a fresh copy with all items reset.
+    @ViewBuilder
+    private func permanentCycleCard(for list: ClearList) -> some View {
+        HStack(spacing: 12) {
+            Text("🔁")
+                .font(.system(size: 24))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(list.emoji) \(list.name) complete!")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                Text("Archive this cycle and start fresh?")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            // Restart button
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                    startFreshCycle(list)
+                }
+            } label: {
+                Text("Restart")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
@@ -812,6 +884,68 @@ struct HomeView: View {
     private func togglePermanent(_ list: ClearList) {
         list.isPermanent.toggle()
         list.markAsUpdated()
+    }
+
+    /// Archives the completed cycle and creates a fresh copy with all items unchecked.
+    private func startFreshCycle(_ list: ClearList) {
+        // Snapshot items while they still exist (before the 5-min deletion timer fires)
+        struct ItemSnap {
+            let name: String, emoji: String, quantity: Double, unit: String
+            let category: AisleCategory, sortOrder: Int, estimatedPrice: Double?
+            let notes: String?, isRecurring: Bool, recurringInterval: RecurringInterval?
+        }
+        let snapshots = list.items.map { item in
+            ItemSnap(
+                name: item.name, emoji: item.emoji,
+                quantity: item.quantity, unit: item.unit,
+                category: item.category, sortOrder: item.sortOrder,
+                estimatedPrice: item.estimatedPrice,
+                notes: item.notes, isRecurring: item.isRecurring,
+                recurringInterval: item.recurringInterval
+            )
+        }
+
+        // Archive this cycle (preserves history + analytics)
+        list.isArchived = true
+        list.archiveReason = "Cycle completed"
+        list.markAsUpdated()
+
+        // Create the next cycle — same identity, all items unchecked
+        let newList = ClearList(
+            name: list.name,
+            emoji: list.emoji,
+            listType: list.listType,
+            accentColorHex: list.accentColorHex,
+            isPinned: list.isPinned,
+            isPermanent: true
+        )
+        newList.budget = list.budget
+        modelContext.insert(newList)
+
+        for snap in snapshots {
+            let item = ListItem(
+                name: snap.name,
+                emoji: snap.emoji,
+                quantity: snap.quantity,
+                unit: snap.unit,
+                category: snap.category,
+                notes: snap.notes,
+                estimatedPrice: snap.estimatedPrice,
+                isRecurring: snap.isRecurring,
+                recurringInterval: snap.recurringInterval,
+                sortOrder: snap.sortOrder
+            )
+            item.list = newList
+            modelContext.insert(item)
+        }
+
+        _ = dismissedNudgeIDs.insert(list.id.uuidString)
+
+        #if canImport(UIKit) && !os(watchOS)
+        HapticFeedback.notification(.success)
+        #endif
+
+        selectedList = newList
     }
 }
 

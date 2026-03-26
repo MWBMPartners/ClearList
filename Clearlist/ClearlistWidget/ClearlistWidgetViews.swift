@@ -34,17 +34,32 @@ struct SmallWidgetView: View {
 
     var body: some View {
         if let s = entry.snapshot {
+            let hasBudget = s.budgetRatio != nil
             VStack(spacing: 10) {
-                // Progress ring
+                // Progress ring — dual when budget is set, single otherwise
                 ZStack {
+                    // Outer budget ring (only when budget is set)
+                    if let ratio = s.budgetRatio, let statusHex = s.budgetStatusHex {
+                        Circle()
+                            .stroke(Color(hex: statusHex).opacity(0.14), lineWidth: 4)
+                        Circle()
+                            .trim(from: 0, to: CGFloat(min(ratio, 1.0)))
+                            .stroke(Color(hex: statusHex),
+                                    style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+
+                    // Inner item-completion ring
                     Circle()
                         .stroke(accent(s).opacity(0.18), lineWidth: 7)
-
+                        .padding(hasBudget ? 10 : 0)
                     Circle()
                         .trim(from: 0, to: s.progress)
                         .stroke(accent(s), style: StrokeStyle(lineWidth: 7, lineCap: .round))
                         .rotationEffect(.degrees(-90))
+                        .padding(hasBudget ? 10 : 0)
 
+                    // Center text
                     VStack(spacing: 0) {
                         Text("\(s.checkedCount)")
                             .font(.system(size: 24, weight: .bold, design: .rounded))
@@ -117,11 +132,38 @@ struct MediumWidgetView: View {
 
                 Spacer(minLength: 4)
 
-                // ── Accent line ──────────────────────────────────────────
-                accent(s)
-                    .frame(height: 3)
-                    .clipShape(Capsule())
-                    .opacity(0.65)
+                // ── Budget bar (when budget set) or accent line ──────────
+                if let ratio = s.budgetRatio, let statusHex = s.budgetStatusHex {
+                    VStack(spacing: 3) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color(hex: statusHex).opacity(0.14))
+                                Capsule()
+                                    .fill(Color(hex: statusHex))
+                                    .frame(width: max(0, geo.size.width * CGFloat(min(ratio, 1.0))))
+                            }
+                        }
+                        .frame(height: 4)
+
+                        if let spent = s.estimatedTotal, let budget = s.budget {
+                            HStack {
+                                Text("£\(String(format: "%.0f", spent)) of £\(String(format: "%.0f", budget))")
+                                    .font(.system(size: 9, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("\(Int(min(ratio * 100, 100)))%")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(Color(hex: statusHex))
+                            }
+                        }
+                    }
+                } else {
+                    accent(s)
+                        .frame(height: 3)
+                        .clipShape(Capsule())
+                        .opacity(0.65)
+                }
             }
             .widgetURL(listURL(s))
         } else {
