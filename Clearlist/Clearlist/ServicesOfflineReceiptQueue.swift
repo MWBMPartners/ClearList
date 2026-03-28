@@ -110,7 +110,7 @@ final class OfflineReceiptQueue: @unchecked Sendable {
         // Route 1: Supabase
         if await SupabaseManager.shared.isAuthenticated {
             let response = try await SupabaseManager.shared.parseReceipt(ocrText: ocrText)
-            return convertSupabaseResponse(response)
+            return ClaudeReceiptService.convertSupabaseResponse(response)
         }
 
         // Route 2: Direct API
@@ -196,40 +196,6 @@ final class OfflineReceiptQueue: @unchecked Sendable {
             receiptItem.receipt = receipt
             context.insert(receiptItem)
         }
-    }
-
-    // MARK: - Supabase Response Conversion
-
-    private func convertSupabaseResponse(_ response: SupabaseReceiptResponse) -> ParsedReceipt {
-        let sr = response.receipt
-        var receiptDate = Date()
-        if let dateStr = sr.date {
-            receiptDate = DateFormatter.yyyyMMdd.date(from: dateStr) ?? .now
-        }
-
-        let items = sr.items.map { item in
-            ParsedReceiptItem(
-                name: item.name,
-                normalizedName: item.normalizedName.isEmpty ? item.name.lowercased() : item.normalizedName,
-                emoji: EmojiMatchingService.bestEmoji(for: item.normalizedName),
-                category: EmojiMatchingService.bestCategory(for: item.normalizedName),
-                quantity: item.quantity,
-                unitPrice: item.unitPrice,
-                totalPrice: item.totalPrice,
-                confidence: item.confidence,
-                needsReview: item.confidence < 0.85
-            )
-        }
-
-        return ParsedReceipt(
-            storeName: sr.storeName,
-            receiptDate: receiptDate,
-            items: items,
-            subtotal: sr.subtotal,
-            tax: sr.tax,
-            total: sr.total ?? items.reduce(0) { $0 + $1.totalPrice },
-            paymentMethod: sr.paymentMethod
-        )
     }
 
     // MARK: - Storage

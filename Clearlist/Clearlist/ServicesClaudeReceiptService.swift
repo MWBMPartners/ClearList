@@ -162,6 +162,12 @@ extension ClaudeReceiptService {
     /// Calls the Supabase Edge Function with OCR text and converts its response to a `ParsedReceipt`.
     private static func parseViaSupabase(ocrText: String) async throws -> ParsedReceipt {
         let response = try await SupabaseManager.shared.parseReceipt(ocrText: ocrText)
+        return convertSupabaseResponse(response)
+    }
+
+    /// Converts a SupabaseReceiptResponse into a ParsedReceipt.
+    /// Also used by OfflineReceiptQueue.
+    static func convertSupabaseResponse(_ response: SupabaseReceiptResponse) -> ParsedReceipt {
         let sr = response.receipt
 
         var receiptDate = Date()
@@ -170,13 +176,14 @@ extension ClaudeReceiptService {
         }
 
         let items = sr.items.map { item in
-            ParsedReceiptItem(
+            let normName = item.normalizedName.isEmpty
+                ? ReceiptScannerService.publicNormalizeName(item.name)
+                : item.normalizedName
+            return ParsedReceiptItem(
                 name:           item.name,
-                normalizedName: item.normalizedName.isEmpty
-                    ? ReceiptScannerService.publicNormalizeName(item.name)
-                    : item.normalizedName,
-                emoji:          EmojiMatchingService.bestEmoji(for: item.normalizedName),
-                category:       EmojiMatchingService.bestCategory(for: item.normalizedName),
+                normalizedName: normName,
+                emoji:          EmojiMatchingService.bestEmoji(for: normName),
+                category:       EmojiMatchingService.bestCategory(for: normName),
                 quantity:       item.quantity,
                 unitPrice:      item.unitPrice,
                 totalPrice:     item.totalPrice,
