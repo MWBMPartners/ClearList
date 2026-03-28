@@ -159,34 +159,7 @@ struct ListDetailView: View {
     // MARK: Derived data
 
     private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        let unchecked = list.items.filter { !$0.isChecked }
-        let grouped   = Dictionary(grouping: unchecked) { $0.category }
-
-        // 3-tier aisle ordering: Manual > Learned > Default
-        let baseOrder: [AisleCategory]
-        if let layout = list.storeLayout, !layout.aisleOrder.isEmpty {
-            baseOrder = layout.aisleOrder
-        } else if let learned = learnedLayout,
-                  learned.confidence >= AisleMemoryService.confidenceThreshold,
-                  !learned.aisleOrder.isEmpty {
-            baseOrder = learned.aisleOrder
-        } else {
-            baseOrder = AisleCategory.defaultOrder
-        }
-
-        let ordered = baseOrder.filter { grouped[$0] != nil }
-        let extra   = grouped.keys.filter { !baseOrder.contains($0) }.sorted { $0.rawValue < $1.rawValue }
-        return (ordered + extra).compactMap { cat in
-            guard let items = grouped[cat] else { return nil }
-            let sorted: [ListItem] = {
-                switch sortOrder {
-                case .category: return items.sorted { $0.sortOrder < $1.sortOrder }
-                case .name:     return items.sorted { $0.name.lowercased() < $1.name.lowercased() }
-                case .added:    return items.sorted { $0.createdAt < $1.createdAt }
-                }
-            }()
-            return (cat, sorted)
-        }
+        groupByCategory(list.items.filter { !$0.isChecked })
     }
 
     private var checkedItems: [ListItem] {
@@ -1273,13 +1246,17 @@ struct ListDetailView: View {
         )
     }
 
-    private func addItem(
+    /// Creates, inserts, and appends a ListItem to the current list.
+    /// Shared by addItem, processVoiceTranscript, processBulkAdd, and quickAddFromBank.
+    @discardableResult
+    private func insertItem(
         name: String,
         emoji: String,
         category: AisleCategory,
         quantity: Double = 1,
-        unit: String = "each"
-    ) {
+        unit: String = "each",
+        animated: Bool = true
+    ) -> ListItem {
         let item = ListItem(
             name: name,
             emoji: emoji,
@@ -1290,9 +1267,24 @@ struct ListDetailView: View {
             sortOrder: nextSortOrder
         )
         modelContext.insert(item)
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
+        if animated {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
+                list.items.append(item)
+            }
+        } else {
             list.items.append(item)
         }
+        return item
+    }
+
+    private func addItem(
+        name: String,
+        emoji: String,
+        category: AisleCategory,
+        quantity: Double = 1,
+        unit: String = "each"
+    ) {
+        insertItem(name: name, emoji: emoji, category: category, quantity: quantity, unit: unit)
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
@@ -1329,17 +1321,7 @@ struct ListDetailView: View {
             withAnimation { existing.quantity += 1 }
         } else {
             let (qty, unit) = resolvedQuantityUnit(for: bankItem.name)
-            let item = ListItem(
-                name: bankItem.name,
-                emoji: bankItem.emoji,
-                quantity: qty,
-                unit: unit,
-                category: bankItem.category,
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
-            )
-            modelContext.insert(item)
-            withAnimation { list.items.append(item) }
+            insertItem(name: bankItem.name, emoji: bankItem.emoji, category: bankItem.category, quantity: qty, unit: unit)
         }
         list.markAsUpdated()
     }
@@ -1501,19 +1483,13 @@ struct ListDetailView: View {
             guard !trimmed.isEmpty else { continue }
             let match = EmojiMatchingService.suggestions(for: trimmed, limit: 1).first
             let (qty, unit) = resolvedQuantityUnit(for: trimmed)
-            let item = ListItem(
-                name:      trimmed,
-                emoji:     match?.emoji    ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext),
-                quantity:  qty,
-                unit:      unit,
-                category:  match?.category ?? EmojiMatchingService.bestCategory(for: trimmed),
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
+            insertItem(
+                name:     trimmed,
+                emoji:    match?.emoji    ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext),
+                category: match?.category ?? EmojiMatchingService.bestCategory(for: trimmed),
+                quantity: qty,
+                unit:     unit
             )
-            modelContext.insert(item)
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
-                list.items.append(item)
-            }
         }
         HapticFeedback.notification(.success)
         list.markAsUpdated()
@@ -1535,19 +1511,13 @@ struct ListDetailView: View {
             guard !trimmed.isEmpty else { continue }
             let match = EmojiMatchingService.suggestions(for: trimmed, limit: 1).first
             let (qty, unit) = resolvedQuantityUnit(for: trimmed)
-            let item = ListItem(
-                name:      trimmed,
-                emoji:     match?.emoji    ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext),
-                quantity:  qty,
-                unit:      unit,
-                category:  match?.category ?? EmojiMatchingService.bestCategory(for: trimmed),
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
+            insertItem(
+                name:     trimmed,
+                emoji:    match?.emoji    ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext),
+                category: match?.category ?? EmojiMatchingService.bestCategory(for: trimmed),
+                quantity: qty,
+                unit:     unit
             )
-            modelContext.insert(item)
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
-                list.items.append(item)
-            }
         }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
@@ -1565,17 +1535,7 @@ struct ListDetailView: View {
             withAnimation { existing.quantity += 1 }
         } else {
             let (qty, unit) = resolvedQuantityUnit(for: chip.name)
-            let item = ListItem(
-                name: chip.name,
-                emoji: chip.emoji,
-                quantity: qty,
-                unit: unit,
-                category: chip.category,
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
-            )
-            modelContext.insert(item)
-            withAnimation { list.items.append(item) }
+            insertItem(name: chip.name, emoji: chip.emoji, category: chip.category, quantity: qty, unit: unit)
         }
         list.markAsUpdated()
 

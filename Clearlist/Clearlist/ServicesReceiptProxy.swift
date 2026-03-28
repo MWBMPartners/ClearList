@@ -196,7 +196,6 @@ struct ReceiptProxyService {
 
 enum ReceiptProxyError: LocalizedError {
     case notConfigured
-    case imageCompressionFailed
     case encodingFailed
     case invalidResponse
     case rateLimited(String)
@@ -207,7 +206,6 @@ enum ReceiptProxyError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured:            return "Receipt proxy is not configured."
-        case .imageCompressionFailed:   return "Could not compress the receipt image."
         case .encodingFailed:           return "Failed to encode the request."
         case .invalidResponse:          return "Invalid response from the receipt proxy."
         case .rateLimited(let msg):     return msg

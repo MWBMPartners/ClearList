@@ -345,7 +345,6 @@ extension ClaudeReceiptService {
 enum ClaudeReceiptError: LocalizedError {
     case noAPIKey
     case ocrFailed
-    case imageEncodingFailed
     case requestBuildFailed
     case invalidResponse
     case apiError(statusCode: Int, body: String)
@@ -358,8 +357,6 @@ enum ClaudeReceiptError: LocalizedError {
             return "No Anthropic API key configured. Add one in Settings → Receipt AI."
         case .ocrFailed:
             return "Could not read any text from the receipt image. Try a clearer photo."
-        case .imageEncodingFailed:
-            return "Could not compress the receipt image for upload."
         case .requestBuildFailed:
             return "Could not build the API request."
         case .invalidResponse:
