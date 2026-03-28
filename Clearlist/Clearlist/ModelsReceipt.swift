@@ -141,6 +141,16 @@ extension Receipt {
 // MARK: - Image Cleanup
 
 extension Receipt {
+    /// Fetches receipts in a date range, sorted by date descending.
+    /// Shared helper used by analytics, export, inflation, and price comparison services.
+    static func fetchInRange(from start: Date, to end: Date, in context: ModelContext) -> [Receipt] {
+        let descriptor = FetchDescriptor<Receipt>(
+            predicate: #Predicate<Receipt> { $0.receiptDate >= start && $0.receiptDate <= end },
+            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
     /// Strips `receiptImageData` from receipts older than 30 days that already have
     /// parsed items stored, freeing significant storage. The raw OCR text is kept
     /// so receipts can still be re-parsed if needed.

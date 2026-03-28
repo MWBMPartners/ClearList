@@ -766,13 +766,7 @@ struct AnalyticsService {
     // MARK: - Private Helpers
 
     private static func fetchReceipts(from startDate: Date, to endDate: Date, in context: ModelContext) -> [Receipt] {
-        let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> {
-                $0.receiptDate >= startDate && $0.receiptDate <= endDate
-            },
-            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
+        Receipt.fetchInRange(from: startDate, to: endDate, in: context)
     }
 
     /// Compute average days between sorted dates. Returns nil if fewer than 2 dates.

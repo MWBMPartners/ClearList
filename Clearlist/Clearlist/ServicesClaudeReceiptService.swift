@@ -166,10 +166,7 @@ extension ClaudeReceiptService {
 
         var receiptDate = Date()
         if let dateStr = sr.date {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd"
-            fmt.locale = Locale(identifier: "en_GB")
-            receiptDate = fmt.date(from: dateStr) ?? .now
+            receiptDate = DateFormatter.yyyyMMdd.date(from: dateStr) ?? .now
         }
 
         let items = sr.items.map { item in
@@ -302,10 +299,7 @@ extension ClaudeReceiptService {
         receipt.paymentMethod = dict["paymentMethod"] as? String
 
         if let dateStr = dict["date"] as? String {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd"
-            fmt.locale = Locale(identifier: "en_GB")
-            receipt.receiptDate = fmt.date(from: dateStr) ?? .now
+            receipt.receiptDate = DateFormatter.yyyyMMdd.date(from: dateStr) ?? .now
         }
 
         if let itemsArray = dict["items"] as? [[String: Any]] {

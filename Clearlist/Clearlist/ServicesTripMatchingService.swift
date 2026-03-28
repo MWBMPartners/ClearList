@@ -138,13 +138,11 @@ struct TripMatchingService {
 
     private static func groupIntoTrips(_ receipts: [Receipt]) -> [ShoppingTrip] {
         let calendar = Calendar.current
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
 
         // Group by store name (lowercased) + date
         var groups = [String: [Receipt]]()
         for receipt in receipts {
-            let dateStr = dateFormatter.string(from: receipt.receiptDate)
+            let dateStr = DateFormatter.yyyyMMdd.string(from: receipt.receiptDate)
             let storeLower = receipt.storeName.lowercased()
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             let key = "\(storeLower)|\(dateStr)"

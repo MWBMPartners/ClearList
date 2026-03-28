@@ -217,10 +217,6 @@ struct StorePriceComparisonService {
 
     private static func fetchReceipts(lookbackDays: Int, in context: ModelContext) -> [Receipt] {
         let start = Calendar.current.date(byAdding: .day, value: -lookbackDays, to: .now) ?? .distantPast
-        let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> { $0.receiptDate >= start },
-            sortBy: [SortDescriptor(\Receipt.receiptDate, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
+        return Receipt.fetchInRange(from: start, to: .now, in: context)
     }
 }

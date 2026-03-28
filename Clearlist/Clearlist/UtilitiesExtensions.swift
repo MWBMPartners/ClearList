@@ -149,3 +149,23 @@ extension Date {
         return formatter.localizedString(for: self, relativeTo: .now)
     }
 }
+
+// MARK: - Shared DateFormatters
+
+extension DateFormatter {
+    /// Shared "yyyy-MM-dd" formatter for parsing receipt/API date strings.
+    /// DateFormatter is expensive to construct — reuse this static instance.
+    static let yyyyMMdd: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_GB")
+        return f
+    }()
+
+    /// Shared "MMM yyyy" formatter for period labels (e.g. "Mar 2026").
+    static let monthYear: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MMM yyyy"
+        return f
+    }()
+}

@@ -203,11 +203,8 @@ struct InflationTrackerService {
 
             let change = previousTotal > 0 ? ((currentTotal - previousTotal) / previousTotal) * 100 : 0
 
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MMM yyyy"
-
             results.append(BasketInflation(
-                periodLabel: formatter.string(from: monthStart),
+                periodLabel: DateFormatter.monthYear.string(from: monthStart),
                 startDate: monthStart,
                 endDate: monthEnd,
                 basketCost: currentTotal,
@@ -284,10 +281,6 @@ struct InflationTrackerService {
     }
 
     private static func fetchReceipts(from start: Date, to end: Date, in context: ModelContext) -> [Receipt] {
-        let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> { $0.receiptDate >= start && $0.receiptDate <= end },
-            sortBy: [SortDescriptor(\Receipt.receiptDate, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
+        Receipt.fetchInRange(from: start, to: end, in: context)
     }
 }

@@ -159,9 +159,7 @@ struct ReceiptProxyService {
         // Convert date string to Date
         var receiptDate = Date()
         if let dateStr = pr.receiptDate {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd"
-            receiptDate = formatter.date(from: dateStr) ?? Date()
+            receiptDate = DateFormatter.yyyyMMdd.date(from: dateStr) ?? Date()
         }
 
         // Build ParsedReceipt (same struct ClaudeReceiptService returns)
