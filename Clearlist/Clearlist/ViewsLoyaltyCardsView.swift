@@ -211,7 +211,9 @@ private struct AddLoyaltyCardSheet: View {
                     TextField("Card Name", text: $cardName)
                     TextField("Store Name", text: $storeName)
                     TextField("Card Number (optional)", text: $cardNumber)
+                        #if canImport(UIKit)
                         .keyboardType(.numberPad)
+                        #endif
                 }
 
                 Section("Points System") {
@@ -221,7 +223,9 @@ private struct AddLoyaltyCardSheet: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         TextField("1.0", text: $pointsPerPound)
+                            #if canImport(UIKit)
                             .keyboardType(.decimalPad)
+                            #endif
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
                     }
@@ -230,7 +234,9 @@ private struct AddLoyaltyCardSheet: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         TextField("1.0", text: $pointValue)
+                            #if canImport(UIKit)
                             .keyboardType(.decimalPad)
+                            #endif
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
                     }
