@@ -507,23 +507,24 @@ final class SupabaseManager: ObservableObject {
 
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
 
-    /// Sends a base64 receipt image to the Supabase Edge Function.
+    /// Sends OCR-extracted text from a receipt to the Supabase Edge Function for
+    /// semantic parsing by Claude (text-only, no image).
     /// Returns the parsed receipt response including scan counts.
     ///
     /// Throws `SupabaseError.rateLimited` if the daily limit is reached.
     /// Throws `SupabaseError.notAuthenticated` if no valid session exists.
-    func parseReceipt(imageBase64: String, mimeType: String = "image/jpeg") async throws -> SupabaseReceiptResponse {
+    func parseReceipt(ocrText: String) async throws -> SupabaseReceiptResponse {
         let token = try await validToken()
         guard let url = URL(string: "\(Config.edgeFunctionURL)/parse-receipt") else {
             throw SupabaseError.invalidURL
         }
 
-        let bodyDict: [String: String] = ["imageBase64": imageBase64, "mimeType": mimeType]
+        let bodyDict: [String: String] = ["ocrText": ocrText]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
             throw SupabaseError.encodingFailed
         }
 
-        var request = URLRequest(url: url, timeoutInterval: 90)
+        var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.httpBody   = bodyData
         request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")

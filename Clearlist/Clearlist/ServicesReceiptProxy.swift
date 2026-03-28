@@ -83,25 +83,19 @@ struct ReceiptProxyService {
         return token
     }
 
-    // MARK: - Parse via Proxy
+    // MARK: - Parse via Proxy (Text-Based)
 
-    /// Sends `image` to the proxy and returns a ParsedReceipt.
+    /// Sends OCR-extracted text to the proxy for Claude text parsing.
+    /// Stage 1 (Vision OCR) is done client-side; this is Stage 2.
     /// Throws `ReceiptProxyError` on failure.
-    static func parse(image: UIImage) async throws -> ParsedReceipt {
+    static func parseText(ocrText: String) async throws -> ParsedReceipt {
         guard let urlString = proxyURL, let url = URL(string: urlString + "/scan-receipt") else {
             throw ReceiptProxyError.notConfigured
         }
 
-        // Compress the image to max 4 MB JPEG
-        guard let imageData = image.compressedJPEG(maxBytes: 4_000_000) else {
-            throw ReceiptProxyError.imageCompressionFailed
-        }
-        let base64 = imageData.base64EncodedString()
-
-        // Build request body
+        // Build request body with OCR text instead of image
         let payload: [String: Any] = [
-            "imageBase64": base64,
-            "mimeType":    "image/jpeg",
+            "ocrText":     ocrText,
             "deviceToken": deviceToken
         ]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
@@ -149,6 +143,7 @@ struct ReceiptProxyService {
         }
         struct ProxyItem: Decodable {
             let name: String
+            let normalizedName: String?
             let quantity: Int?
             let unitPrice: Double
             let totalPrice: Double
@@ -171,12 +166,19 @@ struct ReceiptProxyService {
 
         // Build ParsedReceipt (same struct ClaudeReceiptService returns)
         let parsedItems = pr.items.map { item in
-            ParsedReceiptItem(
-                name:       item.name,
-                quantity:   item.quantity ?? 1,
-                unitPrice:  item.unitPrice,
-                totalPrice: item.totalPrice,
-                confidence: item.confidence ?? 0.9
+            let normName = (item.normalizedName ?? "").isEmpty
+                ? ReceiptScannerService.publicNormalizeName(item.name)
+                : item.normalizedName!.lowercased().trimmingCharacters(in: .whitespaces)
+            return ParsedReceiptItem(
+                name:           item.name,
+                normalizedName: normName,
+                emoji:          EmojiMatchingService.bestEmoji(for: normName),
+                category:       EmojiMatchingService.bestCategory(for: normName),
+                quantity:       item.quantity ?? 1,
+                unitPrice:      item.unitPrice,
+                totalPrice:     item.totalPrice,
+                confidence:     item.confidence ?? 0.95,
+                needsReview:    (item.confidence ?? 0.95) < 0.85
             )
         }
 
