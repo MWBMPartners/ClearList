@@ -21,6 +21,8 @@ struct ParsedReceipt {
     var tax: Double?
     var total: Double?
     var paymentMethod: String?
+    /// Raw OCR text from Vision — stored on the Receipt model so images can be deleted later.
+    var rawOCRText: String?
 }
 
 struct ParsedReceiptItem: Identifiable {

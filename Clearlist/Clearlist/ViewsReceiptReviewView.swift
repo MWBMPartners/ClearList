@@ -628,6 +628,7 @@ struct ReceiptReviewView: View {
                 ?? householdMembers.first(where: \.isCurrentUser)?.id
         )
 
+        receipt.rawOCRText = parsed.rawOCRText
         modelContext.insert(receipt)
 
         for item in items where !item.name.isEmpty {

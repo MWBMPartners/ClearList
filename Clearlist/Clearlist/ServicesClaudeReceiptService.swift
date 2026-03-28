@@ -100,12 +100,16 @@ extension ClaudeReceiptService {
         // ── Stage 2: Send extracted text to Claude for semantic parsing ──────
         // Route 1: Supabase Edge Function (authenticated users)
         if await SupabaseManager.shared.isAuthenticated {
-            return try await parseViaSupabase(ocrText: ocrText)
+            var result = try await parseViaSupabase(ocrText: ocrText)
+            result.rawOCRText = ocrText
+            return result
         }
 
         // Route 2: Cloudflare Worker proxy (distribution)
         if ReceiptProxyService.isAvailable {
-            return try await ReceiptProxyService.parseText(ocrText: ocrText)
+            var result = try await ReceiptProxyService.parseText(ocrText: ocrText)
+            result.rawOCRText = ocrText
+            return result
         }
 
         // Route 3: Direct Anthropic API (user's own key)
@@ -132,7 +136,9 @@ extension ClaudeReceiptService {
         }
 
         let claudeText = try extractTextFromResponse(data: data)
-        return try parseReceiptJSON(claudeText)
+        var result = try parseReceiptJSON(claudeText)
+        result.rawOCRText = ocrText
+        return result
     }
 
     /// Formats OCR lines into a structured text block for Claude.

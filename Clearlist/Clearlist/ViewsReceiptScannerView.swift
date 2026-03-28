@@ -238,12 +238,14 @@ struct ReceiptScannerView: View {
 
                     let lines = await ReceiptScannerService.recogniseText(in: image)
                     parsed = ReceiptScannerService.parse(lines: lines)
+                    parsed.rawOCRText = lines.map(\.string).joined(separator: "\n")
                 }
             } else {
                 // No API key — use on-device Vision OCR
                 let lines = await ReceiptScannerService.recogniseText(in: image)
                 ShoppingActivityService.shared.updateReceiptScan(itemsFound: lines.count, storeName: nil)
                 parsed = ReceiptScannerService.parse(lines: lines)
+                parsed.rawOCRText = lines.map(\.string).joined(separator: "\n")
             }
 
             ShoppingActivityService.shared.updateReceiptScan(

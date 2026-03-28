@@ -45,6 +45,8 @@ struct ContentView: View {
             processToggleQueue()
             processTravelImportQueue()
             processCreateListQueue()
+            // Auto-delete receipt images older than 30 days (OCR text + parsed data kept)
+            Receipt.cleanUpOldImages(in: modelContext)
             // Configure location service for geo-fenced store detection
             LocationService.shared.configure(with: modelContext)
             LocationService.shared.registerGeofences()

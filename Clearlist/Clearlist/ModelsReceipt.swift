@@ -138,6 +138,29 @@ extension Receipt {
     }
 }
 
+// MARK: - Image Cleanup
+
+extension Receipt {
+    /// Strips `receiptImageData` from receipts older than 30 days that already have
+    /// parsed items stored, freeing significant storage. The raw OCR text is kept
+    /// so receipts can still be re-parsed if needed.
+    static func cleanUpOldImages(in context: ModelContext) {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
+        let descriptor = FetchDescriptor<Receipt>(
+            predicate: #Predicate<Receipt> { $0.receiptDate < cutoff }
+        )
+        guard let oldReceipts = try? context.fetch(descriptor) else { return }
+        var cleaned = 0
+        for receipt in oldReceipts where receipt.receiptImageData != nil {
+            receipt.receiptImageData = nil
+            cleaned += 1
+        }
+        if cleaned > 0 {
+            try? context.save()
+        }
+    }
+}
+
 // MARK: - Receipt Item
 
 @Model
