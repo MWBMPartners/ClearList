@@ -153,6 +153,7 @@ final class LocationService: NSObject, ObservableObject {
             listName = (try? context.fetch(listDescriptor))?.first?.name
         }
 
+        guard EngagementTracker.shared.shouldShow(.storeArrival) else { return }
         sendStoreArrivalNotification(
             storeName: store.name,
             listName: listName,

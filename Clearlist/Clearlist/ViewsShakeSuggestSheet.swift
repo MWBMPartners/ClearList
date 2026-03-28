@@ -41,6 +41,7 @@ struct ShakeSuggestSheet: View {
     let onAdd: (ShakeSuggestion) -> Void
     let onDismiss: () -> Void
 
+    private let engagement = EngagementTracker.shared
     private let columns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
@@ -73,6 +74,7 @@ struct ShakeSuggestSheet: View {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
                             items[idx].isAdded = true
                         }
+                        engagement.record(.interacted, for: .shakeSuggest)
                         onAdd(items[idx])
                     }
                 }
@@ -83,7 +85,12 @@ struct ShakeSuggestSheet: View {
 
             // ── Dismiss / Done button ─────────────────────────────────────
             let addedCount = items.filter(\.isAdded).count
-            Button(action: onDismiss) {
+            Button {
+                if addedCount == 0 {
+                    engagement.record(.dismissed, for: .shakeSuggest)
+                }
+                onDismiss()
+            } label: {
                 Text(addedCount == 0 ? "Dismiss" : "Done · \(addedCount) added")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(addedCount == 0 ? Color.secondary : .white)

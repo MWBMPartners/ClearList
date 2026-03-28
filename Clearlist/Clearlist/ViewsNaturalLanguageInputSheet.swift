@@ -264,6 +264,7 @@ struct NaturalLanguageInputSheet: View {
     }
 
     private func addSelectedItems() {
+        EngagementTracker.shared.record(.interacted, for: .nlInputHint)
         let itemsToAdd = parsedItems.filter { selectedItems.contains($0.id) }
 
         for parsed in itemsToAdd {

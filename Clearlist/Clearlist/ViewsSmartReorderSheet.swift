@@ -73,7 +73,12 @@ struct SmartReorderSheet: View {
             .toolbar {
                 #if canImport(UIKit)
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if selectedItems.isEmpty {
+                            EngagementTracker.shared.record(.dismissed, for: .smartReorder)
+                        }
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if !selectedItems.isEmpty {
@@ -83,7 +88,12 @@ struct SmartReorderSheet: View {
                 }
                 #else
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if selectedItems.isEmpty {
+                            EngagementTracker.shared.record(.dismissed, for: .smartReorder)
+                        }
+                        dismiss()
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if !selectedItems.isEmpty {
@@ -287,6 +297,7 @@ struct SmartReorderSheet: View {
     }
 
     private func addSelectedItems() {
+        EngagementTracker.shared.record(.interacted, for: .smartReorder)
         for name in selectedItems {
             let existing = targetList.items.first {
                 $0.name.lowercased() == name.lowercased()

@@ -33,6 +33,14 @@ struct AIHintBanner: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
+                    // Track engagement for known hint features
+                    if dismissKey.contains("nl") || dismissKey.contains("naturalLanguage") {
+                        EngagementTracker.shared.record(.dismissed, for: .nlInputHint)
+                    } else if dismissKey.contains("receipt") {
+                        EngagementTracker.shared.record(.dismissed, for: .receiptScanHint)
+                    } else if dismissKey.contains("price") {
+                        EngagementTracker.shared.record(.dismissed, for: .priceComparisonHint)
+                    }
                     withAnimation { isDismissed = true }
                 } label: {
                     Image(systemName: "xmark")

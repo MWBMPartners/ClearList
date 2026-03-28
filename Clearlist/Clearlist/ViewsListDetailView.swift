@@ -1116,12 +1116,13 @@ struct ListDetailView: View {
             }
 
             // Frequently bought together — shown after adding an item, before typing the next
-            if !fbtSuggestions.isEmpty && newItemText.isEmpty {
+            if !fbtSuggestions.isEmpty && newItemText.isEmpty && EngagementTracker.shared.shouldShow(.frequentlyBought) {
                 FrequentlyBoughtStrip(
                     sourceName: fbtSourceName,
                     suggestions: fbtSuggestions,
                     accentColor: accentColor,
                     onSelect: { fbt in
+                        EngagementTracker.shared.record(.interacted, for: .frequentlyBought)
                         addItem(
                             name:     fbt.name,
                             emoji:    fbt.emoji,
@@ -1131,7 +1132,10 @@ struct ListDetailView: View {
                             fbtSuggestions.remove(at: $0)
                         }
                     },
-                    onDismiss: { fbtSuggestions = [] }
+                    onDismiss: {
+                        EngagementTracker.shared.record(.dismissed, for: .frequentlyBought)
+                        fbtSuggestions = []
+                    }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
