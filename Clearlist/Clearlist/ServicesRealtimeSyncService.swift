@@ -77,7 +77,6 @@ final class RealtimeSyncService: ObservableObject {
     private var channelTopics: [String: String] = [:]
 
     private let supabase = SupabaseManager.shared
-    private let decoder = JSONDecoder()
 
     private init() {}
 

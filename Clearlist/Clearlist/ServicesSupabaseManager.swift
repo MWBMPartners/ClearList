@@ -391,36 +391,16 @@ final class SupabaseManager: ObservableObject {
         budget:         Double?,
         updatedAt:      Date
     ) async {
-        guard let token  = try? await validToken(),
-              let userId = currentUserId,
-              let url    = URL(string: "\(Config.supabaseURL)/rest/v1/grocery_lists") else { return }
-
-        let iso = ISO8601DateFormatter()
+        guard let userId = currentUserId else { return }
         var body: [String: Any] = [
-            "id":           id,
-            "user_id":      userId,
-            "name":         name,
-            "emoji":        emoji,
-            "list_type":    listType,
-            "accent_color": accentColorHex,
-            "is_pinned":    isPinned,
-            "is_archived":  isArchived,
+            "id": id, "user_id": userId, "name": name, "emoji": emoji,
+            "list_type": listType, "accent_color": accentColorHex,
+            "is_pinned": isPinned, "is_archived": isArchived,
             "is_permanent": isPermanent,
-            "updated_at":   iso.string(from: updatedAt)
+            "updated_at": ISO8601DateFormatter().string(from: updatedAt)
         ]
         if let b = budget { body["budget"] = b }
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await post("grocery_lists", body: body, upsert: true)
     }
 
     /// Upserts a list item to `list_items`. Call after any item save or check-off.
@@ -438,71 +418,28 @@ final class SupabaseManager: ObservableObject {
         recipeSource: String?,
         sortOrder:    Int
     ) async {
-        guard let token  = try? await validToken(),
-              let userId = currentUserId,
-              let url    = URL(string: "\(Config.supabaseURL)/rest/v1/list_items") else { return }
-
-        let iso = ISO8601DateFormatter()
+        guard let userId = currentUserId else { return }
         var body: [String: Any] = [
-            "id":         id,
-            "list_id":    listId,
-            "user_id":    userId,
-            "name":       name,
-            "emoji":      emoji,
-            "quantity":   quantity,
-            "unit":       unit,
-            "category":   category,
-            "is_checked": isChecked,
-            "source":     "manual",
-            "sort_order": sortOrder,
-            "updated_at": iso.string(from: Date())
+            "id": id, "list_id": listId, "user_id": userId,
+            "name": name, "emoji": emoji, "quantity": quantity,
+            "unit": unit, "category": category, "is_checked": isChecked,
+            "source": "manual", "sort_order": sortOrder,
+            "updated_at": ISO8601DateFormatter().string(from: Date())
         ]
         if let n = notes,        !n.isEmpty { body["notes"] = n }
         if let p = price                    { body["price"] = p }
         if let r = recipeSource             { body["recipe_source"] = r }
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await post("list_items", body: body, upsert: true)
     }
 
     /// Marks a list as archived in Supabase (soft delete — preserves data for analytics).
     func deleteList(id: String) async {
-        guard let token = try? await validToken(),
-              let url   = URL(string: "\(Config.supabaseURL)/rest/v1/grocery_lists?id=eq.\(id)") else { return }
-
-        let body = ["is_archived": true]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await patch("grocery_lists?id=eq.\(id)", body: ["is_archived": true])
     }
 
     /// Hard-deletes a list item from Supabase.
     func deleteListItem(id: String) async {
-        guard let token = try? await validToken(),
-              let url   = URL(string: "\(Config.supabaseURL)/rest/v1/list_items?id=eq.\(id)") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "DELETE"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,    forHTTPHeaderField: "apikey")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await delete("list_items?id=eq.\(id)")
     }
 
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
@@ -603,22 +540,9 @@ final class SupabaseManager: ObservableObject {
     /// Records that the authenticated user imported a recipe into a list.
     /// Non-fatal: if this fails, the import still succeeds — only the counter is affected.
     func recordRecipeImport(recipeId: String, listId: String?) async {
-        guard let token = try? await validToken() else { return }
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/recipe_imports") else { return }
-
         var body: [String: Any] = ["recipe_id": recipeId]
         if let listId { body["list_id"] = listId }
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=minimal",   forHTTPHeaderField: "Prefer")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await post("recipe_imports", body: body)
     }
 
     // ── MARK: List Sync (Backup to Supabase) ─────────────────────────────────
@@ -638,9 +562,6 @@ final class SupabaseManager: ObservableObject {
         total: Double?,
         paymentMethod: String?
     ) async {
-        guard let token = try? await validToken() else { return }
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/purchase_history") else { return }
-
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
 
@@ -651,19 +572,7 @@ final class SupabaseManager: ObservableObject {
             "total":              total,
             "payment_method":     paymentMethod
         ]
-        let bodyClean = body.compactMapValues { $0 }
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyClean) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // Upsert on CloudKit record ID — idempotent
-        request.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await post("purchase_history", body: body.compactMapValues { $0 }, upsert: true)
     }
 
     // ── MARK: Private Helpers ────────────────────────────────────────────────
@@ -705,6 +614,160 @@ final class SupabaseManager: ObservableObject {
             )
         } catch {
             throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+    }
+
+    // ── Shared REST Helpers ────────────────────────────────────────────────
+
+    /// Shared ISO-8601 JSON decoder used by all Supabase services.
+    static let sharedDecoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+
+    /// Convenience: build an authenticated GET request and decode the response.
+    func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/\(path)") else {
+            throw SupabaseError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SupabaseError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                message: "GET \(path) failed"
+            )
+        }
+        return try Self.sharedDecoder.decode(type, from: data)
+    }
+
+    /// Convenience: build an authenticated POST (insert/upsert) request.
+    /// Set `upsert` to true for upsert-on-conflict behavior.
+    @discardableResult
+    func post(_ path: String, body: [String: Any], upsert: Bool = false) async throws -> (Data, HTTPURLResponse) {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/\(path)"),
+              let bodyData = try? JSONSerialization.data(withJSONObject: body)
+        else { throw SupabaseError.encodingFailed }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            upsert ? "resolution=merge-duplicates" : "return=minimal",
+            forHTTPHeaderField: "Prefer"
+        )
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SupabaseError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                message: "POST \(path) failed"
+            )
+        }
+        return (data, http)
+    }
+
+    /// Convenience: build an authenticated PATCH (update) request.
+    @discardableResult
+    func patch(_ path: String, body: [String: Any]) async throws -> (Data, HTTPURLResponse) {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/\(path)"),
+              let bodyData = try? JSONSerialization.data(withJSONObject: body)
+        else { throw SupabaseError.encodingFailed }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SupabaseError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                message: "PATCH \(path) failed"
+            )
+        }
+        return (data, http)
+    }
+
+    /// Convenience: build an authenticated PATCH with custom Prefer header.
+    /// Returns the raw HTTPURLResponse so callers can inspect headers (e.g., Content-Range for conflict detection).
+    @discardableResult
+    func patchReturningResponse(_ path: String, body: [String: Any], prefer: String) async throws -> HTTPURLResponse {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/\(path)"),
+              let bodyData = try? JSONSerialization.data(withJSONObject: body)
+        else { throw SupabaseError.encodingFailed }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(prefer,             forHTTPHeaderField: "Prefer")
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw SupabaseError.httpError(statusCode: 0, message: "PATCH \(path) failed")
+        }
+        return http
+    }
+
+    /// Convenience: POST to a Supabase Edge Function. Fire-and-forget safe.
+    @discardableResult
+    func edgeFunctionPost(_ functionName: String, body: [String: Any], timeout: TimeInterval = 30) async throws -> (Data, HTTPURLResponse) {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.edgeFunctionURL)/\(functionName)"),
+              let bodyData = try? JSONSerialization.data(withJSONObject: body)
+        else { throw SupabaseError.encodingFailed }
+
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SupabaseError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                message: "Edge function \(functionName) failed"
+            )
+        }
+        return (data, http)
+    }
+
+    /// Convenience: build an authenticated DELETE request.
+    func delete(_ path: String) async throws {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/\(path)") else {
+            throw SupabaseError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SupabaseError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                message: "DELETE \(path) failed"
+            )
         }
     }
 

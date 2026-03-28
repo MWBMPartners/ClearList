@@ -120,36 +120,18 @@ struct NaturalLanguageInputService {
     // MARK: - Supabase Route
 
     private static func parseViaSupabase(_ text: String) async throws -> ParsedNLResponse {
-        guard let token = try? await SupabaseManager.shared.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.edgeFunctionURL)/parse-natural-language")
-        else { return simpleParse(text) }
-
-        let requestBody: [String: Any] = ["text": text]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: requestBody) else {
-            return simpleParse(text)
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 30
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        do {
+            let (data, _) = try await SupabaseManager.shared.edgeFunctionPost(
+                "parse-natural-language", body: ["text": text], timeout: 30
+            )
+            if let parsed = try? JSONDecoder().decode(ParsedNLResponse.self, from: data) {
+                return parsed
+            }
+        } catch {
             // Fall back to direct API if Supabase function doesn't exist yet
             if let apiKey = ClaudeReceiptService.apiKey {
                 return try await parseViaDirect(text, apiKey: apiKey)
             }
-            return simpleParse(text)
-        }
-
-        let decoder = JSONDecoder()
-        if let parsed = try? decoder.decode(ParsedNLResponse.self, from: data) {
-            return parsed
         }
         return simpleParse(text)
     }

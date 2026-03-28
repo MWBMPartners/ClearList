@@ -112,11 +112,6 @@ final class SupabaseShareService: ObservableObject {
     @Published var isLoading = false
 
     private let supabase = SupabaseManager.shared
-    private let decoder: JSONDecoder = {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }()
 
     private init() {}
 
@@ -131,365 +126,123 @@ final class SupabaseShareService: ObservableObject {
         message: String? = nil
     ) async throws {
         let collaboratorId = try await lookupUserByEmail(collaboratorEmail)
-
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists")
-        else { throw SupabaseError.notAuthenticated }
+        guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
 
         let iso = ISO8601DateFormatter()
         let expiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
 
         var body: [String: Any] = [
-            "list_id": listId,
-            "owner_id": userId,
-            "collaborator_id": collaboratorId,
-            "role": role,
+            "list_id": listId, "owner_id": userId,
+            "collaborator_id": collaboratorId, "role": role,
             "expires_at": iso.string(from: expiry)
         ]
-        if let message, !message.isEmpty {
-            body["invite_message"] = message
-        }
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Failed to share list")
-        }
+        if let message, !message.isEmpty { body["invite_message"] = message }
+        try await supabase.post("shared_lists", body: body)
     }
 
     // MARK: - Decline Invitation
 
     /// Decline a pending invitation. Sets `declined_at` to now.
     func declineInvitation(id: String) async throws {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
-        else { throw SupabaseError.notAuthenticated }
-
-        let iso = ISO8601DateFormatter()
-        let body: [String: Any] = ["declined_at": iso.string(from: .now)]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        _ = try await URLSession.shared.data(for: request)
+        try await supabase.patch("shared_lists?id=eq.\(id)", body: [
+            "declined_at": ISO8601DateFormatter().string(from: .now)
+        ])
         await fetchPendingInvitations()
     }
 
-    // MARK: - Resend Invitation
-
-    /// Resend a pending invitation — resets expiry to 7 days from now.
     func resendInvitation(id: String) async throws {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
-        else { throw SupabaseError.notAuthenticated }
-
         let iso = ISO8601DateFormatter()
         let newExpiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
-        let body: [String: Any] = [
+        try await supabase.patch("shared_lists?id=eq.\(id)", body: [
             "expires_at": iso.string(from: newExpiry),
             "last_resent_at": iso.string(from: .now),
-            "declined_at": NSNull()  // Clear declined state if re-inviting
-        ]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        _ = try await URLSession.shared.data(for: request)
+            "declined_at": NSNull()
+        ])
         await fetchActiveShares()
     }
 
-    // MARK: - Revoke Access
-
-    /// Revoke a collaborator's access (owner removes an accepted share).
     func revokeAccess(id: String) async throws {
         try await removeShare(id: id)
     }
 
-    // MARK: - Update Role
-
-    /// Change a collaborator's role (editor ↔ viewer).
     func updateRole(id: String, newRole: String) async throws {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
-        else { throw SupabaseError.notAuthenticated }
-
-        let body: [String: Any] = ["role": newRole]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        _ = try await URLSession.shared.data(for: request)
+        try await supabase.patch("shared_lists?id=eq.\(id)", body: ["role": newRole])
         await fetchActiveShares()
     }
 
-    // MARK: - Fetch Pending Invitations Sent (Owner)
-
-    /// Fetch invitations the current user sent that are still pending.
     func fetchSentInvitations() async -> [SharedListInvitation] {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?owner_id=eq.\(userId)&accepted_at=is.null&declined_at=is.null&select=*")
-        else { return [] }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let invitations = try? decoder.decode([SharedListInvitation].self, from: data)
-        else { return [] }
-
+        guard let userId = supabase.currentUserId else { return [] }
+        let invitations: [SharedListInvitation] = (try? await supabase.get(
+            "shared_lists?owner_id=eq.\(userId)&accepted_at=is.null&declined_at=is.null&select=*",
+            as: [SharedListInvitation].self
+        )) ?? []
         return invitations.filter { !$0.isExpired }
     }
 
     // MARK: - Fetch Invitations
 
-    /// Fetch pending invitations for the current user (collaborator side).
     func fetchPendingInvitations() async {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?collaborator_id=eq.\(userId)&accepted_at=is.null&select=*")
-        else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let invitations = try? decoder.decode([SharedListInvitation].self, from: data)
-        else { return }
-
-        pendingInvitations = invitations
+        guard let userId = supabase.currentUserId else { return }
+        pendingInvitations = (try? await supabase.get(
+            "shared_lists?collaborator_id=eq.\(userId)&accepted_at=is.null&select=*",
+            as: [SharedListInvitation].self
+        )) ?? []
     }
 
-    // MARK: - Fetch Active Shares
-
-    /// Fetch all lists shared with or by the current user (accepted invitations).
     func fetchActiveShares() async {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId
-        else { return }
+        guard let userId = supabase.currentUserId else { return }
 
-        // Fetch as collaborator (accepted)
-        guard let url1 = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?collaborator_id=eq.\(userId)&accepted_at=not.is.null&select=*")
-        else { return }
+        async let asCollaborator: [SharedListInvitation] = (try? supabase.get(
+            "shared_lists?collaborator_id=eq.\(userId)&accepted_at=not.is.null&select=*",
+            as: [SharedListInvitation].self
+        )) ?? []
+        async let asOwner: [SharedListInvitation] = (try? supabase.get(
+            "shared_lists?owner_id=eq.\(userId)&select=*",
+            as: [SharedListInvitation].self
+        )) ?? []
 
-        var req1 = URLRequest(url: url1)
-        req1.httpMethod = "GET"
-        req1.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req1.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        // Fetch as owner
-        guard let url2 = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?owner_id=eq.\(userId)&select=*")
-        else { return }
-
-        var req2 = URLRequest(url: url2)
-        req2.httpMethod = "GET"
-        req2.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req2.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        async let result1 = URLSession.shared.data(for: req1)
-        async let result2 = URLSession.shared.data(for: req2)
-
-        var allShares: [SharedListInvitation] = []
-
-        if let (data1, _) = try? await result1,
-           let shares1 = try? decoder.decode([SharedListInvitation].self, from: data1) {
-            allShares.append(contentsOf: shares1)
-        }
-        if let (data2, _) = try? await result2,
-           let shares2 = try? decoder.decode([SharedListInvitation].self, from: data2) {
-            allShares.append(contentsOf: shares2)
-        }
-
-        // Deduplicate by ID
+        let all = await asCollaborator + asOwner
         var seen = Set<String>()
-        activeShares = allShares.filter { seen.insert($0.id).inserted }
+        activeShares = all.filter { seen.insert($0.id).inserted }
     }
 
-    // MARK: - Accept Invitation
-
-    /// Accept a pending invitation. Sets `accepted_at` to now.
     func acceptInvitation(id: String) async throws {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
-        else { throw SupabaseError.notAuthenticated }
-
-        let iso = ISO8601DateFormatter()
-        let body: [String: Any] = ["accepted_at": iso.string(from: .now)]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Failed to accept invitation")
-        }
-
-        // Refresh lists
+        try await supabase.patch("shared_lists?id=eq.\(id)", body: [
+            "accepted_at": ISO8601DateFormatter().string(from: .now)
+        ])
         await fetchPendingInvitations()
         await fetchActiveShares()
     }
 
-    // MARK: - Remove Share
-
-    /// Remove a collaborator from a shared list (owner action) or leave a shared list (collaborator action).
     func removeShare(id: String) async throws {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
-        else { throw SupabaseError.notAuthenticated }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "DELETE"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Failed to remove share")
-        }
-
+        try await supabase.delete("shared_lists?id=eq.\(id)")
         await fetchActiveShares()
     }
 
-    // MARK: - Fetch Shared List Items
-
-    /// Fetch items for a shared list (collaborator reading owner's items).
     func fetchSharedListItems(listId: String) async throws -> [SharedListItem] {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items?list_id=eq.\(listId)&order=sort_order.asc&select=id,list_id,name,emoji,quantity,unit,category,is_checked,sort_order,version,last_modified_by,last_modified_at")
-        else { throw SupabaseError.notAuthenticated }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Failed to fetch shared items")
-        }
-
-        return try decoder.decode([SharedListItem].self, from: data)
+        try await supabase.get(
+            "list_items?list_id=eq.\(listId)&order=sort_order.asc&select=id,list_id,name,emoji,quantity,unit,category,is_checked,sort_order,version,last_modified_by,last_modified_at",
+            as: [SharedListItem].self
+        )
     }
 
-    // MARK: - Update Shared Item (Collaborator writes)
-
-    /// Toggle check state of a shared list item (editor role required).
     func toggleSharedItem(itemId: String, isChecked: Bool) async throws {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items?id=eq.\(itemId)")
-        else { throw SupabaseError.notAuthenticated }
-
-        let body: [String: Any] = ["is_checked": isChecked]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        _ = try await URLSession.shared.data(for: request)
+        try await supabase.patch("list_items?id=eq.\(itemId)", body: ["is_checked": isChecked])
     }
 
-    // MARK: - Add Item to Shared List (Editor)
-
-    /// Add a new item to a shared list (editor role).
     func addItemToSharedList(
-        listId: String,
-        name: String,
-        emoji: String,
-        quantity: Double = 1,
-        unit: String = "each",
-        category: String = "other"
+        listId: String, name: String, emoji: String,
+        quantity: Double = 1, unit: String = "each", category: String = "other"
     ) async throws {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items")
-        else { throw SupabaseError.notAuthenticated }
-
-        let body: [String: Any] = [
-            "id": UUID().uuidString,
-            "list_id": listId,
-            "name": name,
-            "emoji": emoji,
-            "quantity": quantity,
-            "unit": unit,
-            "category": category,
-            "is_checked": false,
-            "sort_order": 0,
-            "version": 1,
+        guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
+        try await supabase.post("list_items", body: [
+            "id": UUID().uuidString, "list_id": listId,
+            "name": name, "emoji": emoji, "quantity": quantity,
+            "unit": unit, "category": category,
+            "is_checked": false, "sort_order": 0, "version": 1,
             "last_modified_by": userId,
             "last_modified_at": ISO8601DateFormatter().string(from: .now)
-        ]
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw SupabaseError.httpError(
-                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
-                message: "Failed to add item"
-            )
-        }
-
-        // Record activity
+        ])
         await ActivityPersistenceService.shared.recordAddItem(
             listId: listId, itemName: name, emoji: emoji
         )
@@ -507,77 +260,45 @@ final class SupabaseShareService: ObservableObject {
         listId: String,
         itemName: String
     ) async throws -> Bool {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              // Only update if version matches (optimistic concurrency)
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items?id=eq.\(itemId)&version=eq.\(currentVersion)")
-        else { throw SupabaseError.notAuthenticated }
+        guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
 
-        let body: [String: Any] = [
-            "is_checked": isChecked,
-            "version": currentVersion + 1,
-            "last_modified_by": userId,
-            "last_modified_at": ISO8601DateFormatter().string(from: .now)
-        ]
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=headers-only", forHTTPHeaderField: "Prefer")
-
-        let (_, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { return false }
+        let http = try await supabase.patchReturningResponse(
+            "list_items?id=eq.\(itemId)&version=eq.\(currentVersion)",
+            body: [
+                "is_checked": isChecked,
+                "version": currentVersion + 1,
+                "last_modified_by": userId,
+                "last_modified_at": ISO8601DateFormatter().string(from: .now)
+            ],
+            prefer: "return=headers-only"
+        )
 
         // If no rows were updated, version has changed (conflict)
         let contentRange = http.value(forHTTPHeaderField: "Content-Range")
         let isConflict = contentRange?.contains("0/0") == true || contentRange?.hasPrefix("*/0") == true
+        guard !isConflict else { return false }
 
-        if isConflict {
-            return false
-        }
-
-        // Record activity
         let action = isChecked ? "check_item" : "uncheck_item"
         await ActivityPersistenceService.shared.record(
-            listId: listId,
-            action: action,
-            itemName: itemName,
-            itemId: itemId
+            listId: listId, action: action, itemName: itemName, itemId: itemId
         )
-
         return true
     }
 
     // MARK: - Fetch Collaborators
 
-    /// Fetch profiles of all collaborators for a given list.
     func fetchCollaborators(for listId: String) async -> [CollaboratorProfile] {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?list_id=eq.\(listId)&select=collaborator_id")
-        else { return [] }
+        guard let userId = supabase.currentUserId else { return [] }
 
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+        struct CollabRow: Decodable { let collaborator_id: String }
+        let rows: [CollabRow] = (try? await supabase.get(
+            "shared_lists?list_id=eq.\(listId)&select=collaborator_id",
+            as: [CollabRow].self
+        )) ?? []
 
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-        else { return [] }
-
-        let collaboratorIds = rows.compactMap { $0["collaborator_id"] as? String }
-            .filter { $0 != userId }
-
+        let ids = rows.map(\.collaborator_id).filter { $0 != userId }
         var profiles: [CollaboratorProfile] = []
-        for collabId in collaboratorIds {
+        for collabId in ids {
             if let profile = await fetchProfile(userId: collabId) {
                 profiles.append(profile)
             }
@@ -588,42 +309,26 @@ final class SupabaseShareService: ObservableObject {
     // MARK: - Private
 
     private func lookupUserByEmail(_ email: String) async throws -> String {
-        // Use the profiles table to find user by email
-        guard let token = try? await supabase.validToken(),
-              let encoded = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/clearlist_profiles?email=eq.\(encoded)&select=user_id&limit=1")
-        else { throw SupabaseError.notAuthenticated }
+        guard let encoded = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+        else { throw SupabaseError.encodingFailed }
 
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        let (data, _) = try await URLSession.shared.data(for: request)
-        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-              let first = rows.first,
-              let userId = first["user_id"] as? String
-        else { throw SupabaseError.httpError(statusCode: 404, message: "No user found with email \(email)") }
-
-        return userId
+        struct Row: Decodable { let user_id: String }
+        let rows = try await supabase.get(
+            "clearlist_profiles?email=eq.\(encoded)&select=user_id&limit=1",
+            as: [Row].self
+        )
+        guard let first = rows.first else {
+            throw SupabaseError.httpError(statusCode: 404, message: "No user found with email \(email)")
+        }
+        return first.user_id
     }
 
     private func fetchProfile(userId: String) async -> CollaboratorProfile? {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/clearlist_profiles?user_id=eq.\(userId)&select=user_id,display_name,email&limit=1")
-        else { return nil }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let profiles = try? decoder.decode([CollaboratorProfile].self, from: data),
-              let profile = profiles.first
-        else { return nil }
-
-        return profile
+        let profiles: [CollaboratorProfile]? = try? await supabase.get(
+            "clearlist_profiles?user_id=eq.\(userId)&select=user_id,display_name,email&limit=1",
+            as: [CollaboratorProfile].self
+        )
+        return profiles?.first
     }
 }
 

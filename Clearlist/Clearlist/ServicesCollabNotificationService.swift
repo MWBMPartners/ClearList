@@ -92,33 +92,15 @@ final class CollabNotificationService {
         senderName: String?,
         itemName: String? = nil
     ) async {
-        // Don't notify yourself
         guard recipientId != supabase.currentUserId else { return }
 
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.edgeFunctionURL)/collab-notify")
-        else { return }
-
-        var body: [String: String] = [
-            "event": event,
-            "listId": listId,
-            "recipientId": recipientId
+        var body: [String: Any] = [
+            "event": event, "listId": listId, "recipientId": recipientId
         ]
         if let listName { body["listName"] = listName }
         if let senderName { body["senderName"] = senderName }
         if let itemName { body["itemName"] = itemName }
 
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 10
-
-        // Fire and forget — don't block on notification delivery
-        _ = try? await URLSession.shared.data(for: request)
+        try? await supabase.edgeFunctionPost("collab-notify", body: body, timeout: 10)
     }
 }

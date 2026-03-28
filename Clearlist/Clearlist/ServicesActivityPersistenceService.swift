@@ -2,9 +2,8 @@
 //  ServicesActivityPersistenceService.swift
 //  Clearlist
 //
-//  Persists collaboration activity to the Supabase `shared_list_activity` table.
-//  Records actions like adding, checking, unchecking, removing, and editing items.
-//  Also fetches activity history so collaborators can see what changed.
+//  Persists collaboration activity to Supabase `shared_list_activity`.
+//  Uses SupabaseManager REST helpers for all API calls.
 //
 
 import Foundation
@@ -18,31 +17,29 @@ struct PersistedActivity: Identifiable, Codable {
     let action: String
     let itemName: String?
     let itemId: String?
-    let metadata: String?      // JSON string — decoded by caller if needed
+    let metadata: String?
     let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case id, action, metadata
         case listId = "list_id"
         case userId = "user_id"
-        case action
         case itemName = "item_name"
         case itemId = "item_id"
-        case metadata
         case createdAt = "created_at"
     }
 
-    /// Human-readable description for the activity feed.
     var actionDescription: String {
+        let name = itemName ?? "an item"
         switch action {
-        case "add_item":     return "added \(itemName ?? "an item")"
-        case "check_item":   return "checked off \(itemName ?? "an item")"
-        case "uncheck_item": return "unchecked \(itemName ?? "an item")"
-        case "remove_item":  return "removed \(itemName ?? "an item")"
-        case "edit_item":    return "edited \(itemName ?? "an item")"
-        case "add_comment":  return "commented on \(itemName ?? "an item")"
+        case "add_item":      return "added \(name)"
+        case "check_item":    return "checked off \(name)"
+        case "uncheck_item":  return "unchecked \(name)"
+        case "remove_item":   return "removed \(name)"
+        case "edit_item":     return "edited \(name)"
+        case "add_comment":   return "commented on \(name)"
         case "update_budget": return "updated budget spending"
-        default:             return action.replacingOccurrences(of: "_", with: " ")
+        default:              return action.replacingOccurrences(of: "_", with: " ")
         }
     }
 }
@@ -53,107 +50,47 @@ struct PersistedActivity: Identifiable, Codable {
 final class ActivityPersistenceService {
 
     static let shared = ActivityPersistenceService()
-
     private let supabase = SupabaseManager.shared
-    private let decoder: JSONDecoder = {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }()
-
     private init() {}
 
-    // MARK: - Record Activity
+    // MARK: - Record
 
-    /// Record an activity event to Supabase.
-    func record(
-        listId: String,
-        action: String,
-        itemName: String? = nil,
-        itemId: String? = nil,
-        metadata: [String: Any]? = nil
-    ) async {
-        guard let token = try? await supabase.validToken(),
-              let userId = supabase.currentUserId,
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_list_activity")
-        else { return }
-
-        var body: [String: Any] = [
-            "list_id": listId,
-            "user_id": userId,
-            "action": action
-        ]
+    func record(listId: String, action: String, itemName: String? = nil,
+                itemId: String? = nil, metadata: [String: Any]? = nil) async {
+        guard let userId = supabase.currentUserId else { return }
+        var body: [String: Any] = ["list_id": listId, "user_id": userId, "action": action]
         if let itemName { body["item_name"] = itemName }
         if let itemId { body["item_id"] = itemId }
-        if let metadata,
-           let metaData = try? JSONSerialization.data(withJSONObject: metadata),
-           let metaString = String(data: metaData, encoding: .utf8) {
-            body["metadata"] = metaString
+        if let metadata, let data = try? JSONSerialization.data(withJSONObject: metadata),
+           let str = String(data: data, encoding: .utf8) {
+            body["metadata"] = str
         }
-
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-
-        _ = try? await URLSession.shared.data(for: request)
+        try? await supabase.post("shared_list_activity", body: body)
     }
 
-    // MARK: - Fetch Activity
+    // MARK: - Fetch
 
-    /// Fetch recent activity for a shared list (last 50 entries).
     func fetchActivity(for listId: String, limit: Int = 50) async -> [PersistedActivity] {
-        guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_list_activity?list_id=eq.\(listId)&order=created_at.desc&limit=\(limit)&select=*")
-        else { return [] }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let activities = try? decoder.decode([PersistedActivity].self, from: data)
-        else { return [] }
-
-        return activities
+        (try? await supabase.get(
+            "shared_list_activity?list_id=eq.\(listId)&order=created_at.desc&limit=\(limit)&select=*",
+            as: [PersistedActivity].self
+        )) ?? []
     }
 
-    /// Fetch activity since a given date (for incremental sync).
     func fetchActivitySince(listId: String, since: Date) async -> [PersistedActivity] {
         let iso = ISO8601DateFormatter().string(from: since)
-        guard let token = try? await supabase.validToken(),
-              let encoded = iso.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_list_activity?list_id=eq.\(listId)&created_at=gt.\(encoded)&order=created_at.desc&select=*")
-        else { return [] }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let activities = try? decoder.decode([PersistedActivity].self, from: data)
-        else { return [] }
-
-        return activities
+        guard let encoded = iso.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return [] }
+        return (try? await supabase.get(
+            "shared_list_activity?list_id=eq.\(listId)&created_at=gt.\(encoded)&order=created_at.desc&select=*",
+            as: [PersistedActivity].self
+        )) ?? []
     }
 
     // MARK: - Convenience
 
     func recordAddItem(listId: String, itemName: String, itemId: String? = nil, emoji: String? = nil) async {
-        await record(
-            listId: listId,
-            action: "add_item",
-            itemName: itemName,
-            itemId: itemId,
-            metadata: emoji.map { ["emoji": $0] }
-        )
+        await record(listId: listId, action: "add_item", itemName: itemName, itemId: itemId,
+                     metadata: emoji.map { ["emoji": $0] })
     }
 
     func recordCheckItem(listId: String, itemName: String, itemId: String? = nil) async {
@@ -169,11 +106,7 @@ final class ActivityPersistenceService {
     }
 
     func recordComment(listId: String, itemName: String, comment: String) async {
-        await record(
-            listId: listId,
-            action: "add_comment",
-            itemName: itemName,
-            metadata: ["comment": comment]
-        )
+        await record(listId: listId, action: "add_comment", itemName: itemName,
+                     metadata: ["comment": comment])
     }
 }
