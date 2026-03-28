@@ -437,11 +437,6 @@ final class SupabaseManager: ObservableObject {
         try? await patch("grocery_lists?id=eq.\(id)", body: ["is_archived": true])
     }
 
-    /// Hard-deletes a list item from Supabase.
-    func deleteListItem(id: String) async {
-        try? await delete("list_items?id=eq.\(id)")
-    }
-
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
 
     /// Sends OCR-extracted text from a receipt to the Supabase Edge Function for
@@ -543,36 +538,6 @@ final class SupabaseManager: ObservableObject {
         var body: [String: Any] = ["recipe_id": recipeId]
         if let listId { body["list_id"] = listId }
         try? await post("recipe_imports", body: body)
-    }
-
-    // ── MARK: List Sync (Backup to Supabase) ─────────────────────────────────
-    //
-    // These methods are intentionally minimal — CloudKit is the authoritative sync.
-    // Supabase sync is opt-in backup. The pattern is:
-    //   1. User enables "Backup to cloud" in Settings.
-    //   2. After every successful receipt scan, the parsed receipt is upserted here.
-    //   3. iOS-to-iOS sync still happens via CloudKit exclusively.
-
-    /// Upserts a receipt record to Supabase after a successful scan.
-    /// Returns silently on error — this is a non-critical backup operation.
-    func backupReceipt(
-        cloudkitRecordId: String,
-        storeName: String,
-        receiptDate: Date,
-        total: Double?,
-        paymentMethod: String?
-    ) async {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-
-        let body: [String: Any?] = [
-            "cloudkit_record_id": cloudkitRecordId,
-            "store_name":         storeName,
-            "receipt_date":       formatter.string(from: receiptDate),
-            "total":              total,
-            "payment_method":     paymentMethod
-        ]
-        try? await post("purchase_history", body: body.compactMapValues { $0 }, upsert: true)
     }
 
     // ── MARK: Private Helpers ────────────────────────────────────────────────

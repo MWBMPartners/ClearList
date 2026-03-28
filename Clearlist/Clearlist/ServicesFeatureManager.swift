@@ -135,12 +135,6 @@ final class FeatureManager: ObservableObject {
         !disabledFeatures.contains(feature.rawValue)
     }
 
-    /// Record that a feature was used (for usage stats in settings).
-    func recordUsage(_ feature: FeatureGroup) {
-        usageCounts[feature.rawValue, default: 0] += 1
-        persistUsage()
-    }
-
     /// Number of times a feature has been used.
     func usageCount(_ feature: FeatureGroup) -> Int {
         usageCounts[feature.rawValue] ?? 0
