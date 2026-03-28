@@ -161,64 +161,10 @@ final class OfflineReceiptQueue: @unchecked Sendable {
             throw ClaudeReceiptError.responseParsingFailed
         }
 
-        return try parseJSON(text)
+        return try ClaudeReceiptService.parseReceiptJSON(text)
         #else
         throw ClaudeReceiptError.noAPIKey
         #endif
-    }
-
-    // MARK: - JSON Parsing
-
-    private func parseJSON(_ json: String) throws -> ParsedReceipt {
-        let cleaned = json
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "```json", with: "")
-            .replacingOccurrences(of: "```", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let data = cleaned.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ClaudeReceiptError.jsonParseFailed
-        }
-
-        var receipt = ParsedReceipt()
-        receipt.storeName = dict["storeName"] as? String ?? "Unknown Store"
-        receipt.subtotal = dict["subtotal"] as? Double
-        receipt.tax = dict["tax"] as? Double
-        receipt.total = dict["total"] as? Double
-        receipt.paymentMethod = dict["paymentMethod"] as? String
-
-        if let dateStr = dict["date"] as? String {
-            receipt.receiptDate = DateFormatter.yyyyMMdd.date(from: dateStr) ?? .now
-        }
-
-        if let itemsArray = dict["items"] as? [[String: Any]] {
-            receipt.items = itemsArray.compactMap { itemDict in
-                guard let name = itemDict["name"] as? String,
-                      let totalPrice = itemDict["totalPrice"] as? Double else { return nil }
-                let rawNorm = itemDict["normalizedName"] as? String ?? ""
-                let normName = rawNorm.isEmpty ? name.lowercased() : rawNorm.lowercased()
-                let quantity = max((itemDict["quantity"] as? Int) ?? 1, 1)
-                let unitPrice = (itemDict["unitPrice"] as? Double) ?? (totalPrice / Double(quantity))
-                return ParsedReceiptItem(
-                    name: name,
-                    normalizedName: normName,
-                    emoji: EmojiMatchingService.bestEmoji(for: normName),
-                    category: EmojiMatchingService.bestCategory(for: normName),
-                    quantity: quantity,
-                    unitPrice: unitPrice,
-                    totalPrice: totalPrice,
-                    confidence: 0.95,
-                    needsReview: false
-                )
-            }
-        }
-
-        if receipt.total == nil, !receipt.items.isEmpty {
-            receipt.total = receipt.items.reduce(0) { $0 + $1.totalPrice }
-        }
-
-        return receipt
     }
 
     // MARK: - Save to SwiftData

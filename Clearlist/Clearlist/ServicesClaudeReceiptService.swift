@@ -277,7 +277,9 @@ extension ClaudeReceiptService {
 
     // MARK: - JSON → ParsedReceipt
 
-    private static func parseReceiptJSON(_ json: String) throws -> ParsedReceipt {
+    /// Parses a JSON string (from Claude's response) into a ParsedReceipt.
+    /// Also used by OfflineReceiptQueue to avoid duplicating the same logic.
+    static func parseReceiptJSON(_ json: String) throws -> ParsedReceipt {
         // Strip any markdown fences Claude may have included despite instructions
         let cleaned = json
             .trimmingCharacters(in: .whitespacesAndNewlines)
