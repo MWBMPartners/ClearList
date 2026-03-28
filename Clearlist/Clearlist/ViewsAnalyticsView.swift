@@ -166,6 +166,30 @@ struct AnalyticsView: View {
         }
     }
 
+    private var intervalPicker: some View {
+        HStack(spacing: 6) {
+            ForEach(TimeInterval_.allCases) { interval in
+                Button {
+                    withAnimation { selectedInterval = interval }
+                } label: {
+                    Text(interval.label)
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            selectedInterval == interval
+                                ? accentColor.opacity(0.15) : Color.clear,
+                            in: Capsule()
+                        )
+                        .foregroundStyle(
+                            selectedInterval == interval ? accentColor : .secondary
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
     // MARK: - Overview Section
 
     private var overviewSection: some View {
@@ -559,27 +583,7 @@ struct AnalyticsView: View {
                         Text("Nutri-Score Trend")
                             .font(.system(size: 17, weight: .bold))
 
-                        HStack(spacing: 6) {
-                            ForEach(TimeInterval_.allCases) { interval in
-                                Button {
-                                    withAnimation { selectedInterval = interval }
-                                } label: {
-                                    Text(interval.label)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(
-                                            selectedInterval == interval
-                                                ? accentColor.opacity(0.15) : Color.clear,
-                                            in: Capsule()
-                                        )
-                                        .foregroundStyle(
-                                            selectedInterval == interval ? accentColor : .secondary
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                        intervalPicker
 
                         Chart(trend) { point in
                             LineMark(
@@ -1074,27 +1078,7 @@ struct AnalyticsView: View {
                 }
 
                 // Interval picker
-                HStack(spacing: 6) {
-                    ForEach(TimeInterval_.allCases) { interval in
-                        Button {
-                            withAnimation { selectedInterval = interval }
-                        } label: {
-                            Text(interval.label)
-                                .font(.system(size: 12, weight: .medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    selectedInterval == interval
-                                        ? accentColor.opacity(0.15) : Color.clear,
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(
-                                    selectedInterval == interval ? accentColor : .secondary
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                intervalPicker
             }
             .padding(16)
             .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1561,27 +1545,19 @@ struct AnalyticsView: View {
         .background(Color.systemGroupedBackground, in: RoundedRectangle(cornerRadius: 8))
     }
 
-    // MARK: - Price Comparison Section
+    // MARK: - Feature Navigation Rows
 
-    @ViewBuilder
-    private var priceComparisonSection: some View {
-        NavigationLink {
-            StorePriceComparisonView()
-        } label: {
+    private func analyticsNavRow<D: View>(icon: String, title: String, subtitle: String, @ViewBuilder destination: () -> D) -> some View {
+        NavigationLink(destination: destination) {
             HStack {
-                Image(systemName: "tag.fill")
+                Image(systemName: icon)
                     .foregroundStyle(accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Store Price Comparison")
-                        .font(.headline)
-                    Text("See which stores offer the best prices for your regular items")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(title).font(.headline)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
             }
             .padding(14)
             .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
@@ -1589,82 +1565,24 @@ struct AnalyticsView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Inflation Section
+    private var priceComparisonSection: some View {
+        analyticsNavRow(icon: "tag.fill", title: "Store Price Comparison",
+                        subtitle: "See which stores offer the best prices for your regular items") { StorePriceComparisonView() }
+    }
 
-    @ViewBuilder
     private var inflationSection: some View {
-        NavigationLink {
-            InflationTrackerView()
-        } label: {
-            HStack {
-                Image(systemName: "chart.line.uptrend.xyaxis.circle")
-                    .foregroundStyle(accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Price Trends & Inflation")
-                        .font(.headline)
-                    Text("Track how your grocery costs are changing over time")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
+        analyticsNavRow(icon: "chart.line.uptrend.xyaxis.circle", title: "Price Trends & Inflation",
+                        subtitle: "Track how your grocery costs are changing over time") { InflationTrackerView() }
     }
 
     private var tripsSection: some View {
-        NavigationLink {
-            ShoppingTripsView()
-        } label: {
-            HStack {
-                Image(systemName: "cart.fill")
-                    .foregroundStyle(accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Shopping Trips")
-                        .font(.headline)
-                    Text("Receipts grouped by store and day — see your trip patterns")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
+        analyticsNavRow(icon: "cart.fill", title: "Shopping Trips",
+                        subtitle: "Receipts grouped by store and day — see your trip patterns") { ShoppingTripsView() }
     }
 
     private var seasonalSection: some View {
-        NavigationLink {
-            SeasonalItemsView()
-        } label: {
-            HStack {
-                Image(systemName: "calendar.badge.clock")
-                    .foregroundStyle(accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Seasonal Items")
-                        .font(.headline)
-                    Text("Items you buy more at certain times of year")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
+        analyticsNavRow(icon: "calendar.badge.clock", title: "Seasonal Items",
+                        subtitle: "Items you buy more at certain times of year") { SeasonalItemsView() }
     }
 }
 
