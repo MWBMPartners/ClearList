@@ -311,26 +311,6 @@ struct AnalyticsService {
         return changes.sorted { abs($0.changePercent) > abs($1.changePercent) }
     }
 
-    // MARK: Monthly Budget
-
-    static func monthlyProjection(
-        budgetAmount: Double?,
-        in context: ModelContext
-    ) -> (spent: Double, projected: Double, daysRemaining: Int)? {
-        let calendar = Calendar.current
-        guard let monthInterval = calendar.dateInterval(of: .month, for: .now) else { return nil }
-
-        let spent = totalSpend(from: monthInterval.start, to: .now, in: context)
-        let daysSoFar = max(1, calendar.dateComponents([.day], from: monthInterval.start, to: .now).day ?? 1)
-        let totalDays = calendar.dateComponents([.day], from: monthInterval.start, to: monthInterval.end).day ?? 30
-        let daysRemaining = totalDays - daysSoFar
-
-        let dailyRate = spent / Double(daysSoFar)
-        let projected = dailyRate * Double(totalDays)
-
-        return (spent: spent, projected: projected, daysRemaining: daysRemaining)
-    }
-
     // MARK: Loyalty Points
 
     struct LoyaltyPointsSummary: Identifiable {
@@ -443,20 +423,6 @@ struct AnalyticsService {
                 favouriteStore: favStore
             )
         }.sorted { $0.totalSpend > $1.totalSpend }
-    }
-
-    /// Fetch receipts filtered by household member.
-    static func totalSpendByMember(
-        memberId: UUID?,
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> Double {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        if let memberId {
-            return receipts.filter { $0.householdMemberId == memberId }.reduce(0) { $0 + $1.total }
-        }
-        return receipts.reduce(0) { $0 + $1.total }
     }
 
     // MARK: - Nutrition Analytics
