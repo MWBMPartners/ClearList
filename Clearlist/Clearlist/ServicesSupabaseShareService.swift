@@ -26,10 +26,20 @@ struct SharedListInvitation: Identifiable, Codable {
     let role: String
     let invitedAt: Date
     let acceptedAt: Date?
+    let declinedAt: Date?
+    let expiresAt: Date?
+    let inviteMessage: String?
+    let lastResentAt: Date?
     var listName: String?
     var ownerName: String?
 
     var isAccepted: Bool { acceptedAt != nil }
+    var isDeclined: Bool { declinedAt != nil }
+    var isExpired: Bool {
+        guard let exp = expiresAt else { return false }
+        return exp < Date()
+    }
+    var isPending: Bool { acceptedAt == nil && declinedAt == nil && !isExpired }
     var isEditor: Bool { role == "editor" }
     var isViewer: Bool { role == "viewer" }
 
@@ -41,6 +51,10 @@ struct SharedListInvitation: Identifiable, Codable {
         case role
         case invitedAt = "invited_at"
         case acceptedAt = "accepted_at"
+        case declinedAt = "declined_at"
+        case expiresAt = "expires_at"
+        case inviteMessage = "invite_message"
+        case lastResentAt = "last_resent_at"
     }
 }
 
@@ -54,6 +68,9 @@ struct SharedListItem: Identifiable, Codable {
     let category: String
     let isChecked: Bool
     let sortOrder: Int
+    let version: Int?
+    let lastModifiedBy: String?
+    let lastModifiedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -61,6 +78,9 @@ struct SharedListItem: Identifiable, Codable {
         case name, emoji, quantity, unit, category
         case isChecked = "is_checked"
         case sortOrder = "sort_order"
+        case version
+        case lastModifiedBy = "last_modified_by"
+        case lastModifiedAt = "last_modified_at"
     }
 }
 
@@ -102,14 +122,14 @@ final class SupabaseShareService: ObservableObject {
 
     // MARK: - Share a List
 
-    /// Invite a user to collaborate on a list by their Supabase user ID.
-    /// The collaborator will see the invitation next time they fetch.
+    /// Invite a user to collaborate on a list by their email.
+    /// Includes optional message and 7-day expiry.
     func shareList(
         listId: String,
         collaboratorEmail: String,
-        role: String = "editor"
+        role: String = "editor",
+        message: String? = nil
     ) async throws {
-        // First, look up the collaborator's user ID by email
         let collaboratorId = try await lookupUserByEmail(collaboratorEmail)
 
         guard let token = try? await supabase.validToken(),
@@ -117,12 +137,20 @@ final class SupabaseShareService: ObservableObject {
               let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists")
         else { throw SupabaseError.notAuthenticated }
 
-        let body: [String: Any] = [
+        let iso = ISO8601DateFormatter()
+        let expiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
+
+        var body: [String: Any] = [
             "list_id": listId,
             "owner_id": userId,
             "collaborator_id": collaboratorId,
-            "role": role
+            "role": role,
+            "expires_at": iso.string(from: expiry)
         ]
+        if let message, !message.isEmpty {
+            body["invite_message"] = message
+        }
+
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
             throw SupabaseError.encodingFailed
         }
@@ -139,6 +167,113 @@ final class SupabaseShareService: ObservableObject {
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Failed to share list")
         }
+    }
+
+    // MARK: - Decline Invitation
+
+    /// Decline a pending invitation. Sets `declined_at` to now.
+    func declineInvitation(id: String) async throws {
+        guard let token = try? await supabase.validToken(),
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
+        else { throw SupabaseError.notAuthenticated }
+
+        let iso = ISO8601DateFormatter()
+        let body: [String: Any] = ["declined_at": iso.string(from: .now)]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            throw SupabaseError.encodingFailed
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        _ = try await URLSession.shared.data(for: request)
+        await fetchPendingInvitations()
+    }
+
+    // MARK: - Resend Invitation
+
+    /// Resend a pending invitation — resets expiry to 7 days from now.
+    func resendInvitation(id: String) async throws {
+        guard let token = try? await supabase.validToken(),
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
+        else { throw SupabaseError.notAuthenticated }
+
+        let iso = ISO8601DateFormatter()
+        let newExpiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
+        let body: [String: Any] = [
+            "expires_at": iso.string(from: newExpiry),
+            "last_resent_at": iso.string(from: .now),
+            "declined_at": NSNull()  // Clear declined state if re-inviting
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            throw SupabaseError.encodingFailed
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        _ = try await URLSession.shared.data(for: request)
+        await fetchActiveShares()
+    }
+
+    // MARK: - Revoke Access
+
+    /// Revoke a collaborator's access (owner removes an accepted share).
+    func revokeAccess(id: String) async throws {
+        try await removeShare(id: id)
+    }
+
+    // MARK: - Update Role
+
+    /// Change a collaborator's role (editor ↔ viewer).
+    func updateRole(id: String, newRole: String) async throws {
+        guard let token = try? await supabase.validToken(),
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?id=eq.\(id)")
+        else { throw SupabaseError.notAuthenticated }
+
+        let body: [String: Any] = ["role": newRole]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            throw SupabaseError.encodingFailed
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        _ = try await URLSession.shared.data(for: request)
+        await fetchActiveShares()
+    }
+
+    // MARK: - Fetch Pending Invitations Sent (Owner)
+
+    /// Fetch invitations the current user sent that are still pending.
+    func fetchSentInvitations() async -> [SharedListInvitation] {
+        guard let token = try? await supabase.validToken(),
+              let userId = supabase.currentUserId,
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/shared_lists?owner_id=eq.\(userId)&accepted_at=is.null&declined_at=is.null&select=*")
+        else { return [] }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let invitations = try? decoder.decode([SharedListInvitation].self, from: data)
+        else { return [] }
+
+        return invitations.filter { !$0.isExpired }
     }
 
     // MARK: - Fetch Invitations
@@ -264,7 +399,7 @@ final class SupabaseShareService: ObservableObject {
     /// Fetch items for a shared list (collaborator reading owner's items).
     func fetchSharedListItems(listId: String) async throws -> [SharedListItem] {
         guard let token = try? await supabase.validToken(),
-              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items?list_id=eq.\(listId)&order=sort_order.asc&select=id,list_id,name,emoji,quantity,unit,category,is_checked,sort_order")
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items?list_id=eq.\(listId)&order=sort_order.asc&select=id,list_id,name,emoji,quantity,unit,category,is_checked,sort_order,version,last_modified_by,last_modified_at")
         else { throw SupabaseError.notAuthenticated }
 
         var request = URLRequest(url: url)
@@ -301,6 +436,123 @@ final class SupabaseShareService: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         _ = try await URLSession.shared.data(for: request)
+    }
+
+    // MARK: - Add Item to Shared List (Editor)
+
+    /// Add a new item to a shared list (editor role).
+    func addItemToSharedList(
+        listId: String,
+        name: String,
+        emoji: String,
+        quantity: Double = 1,
+        unit: String = "each",
+        category: String = "other"
+    ) async throws {
+        guard let token = try? await supabase.validToken(),
+              let userId = supabase.currentUserId,
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items")
+        else { throw SupabaseError.notAuthenticated }
+
+        let body: [String: Any] = [
+            "id": UUID().uuidString,
+            "list_id": listId,
+            "name": name,
+            "emoji": emoji,
+            "quantity": quantity,
+            "unit": unit,
+            "category": category,
+            "is_checked": false,
+            "sort_order": 0,
+            "version": 1,
+            "last_modified_by": userId,
+            "last_modified_at": ISO8601DateFormatter().string(from: .now)
+        ]
+
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            throw SupabaseError.encodingFailed
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw SupabaseError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                message: "Failed to add item"
+            )
+        }
+
+        // Record activity
+        await ActivityPersistenceService.shared.recordAddItem(
+            listId: listId, itemName: name, emoji: emoji
+        )
+    }
+
+    // MARK: - Toggle With Conflict Resolution
+
+    /// Toggle check state with optimistic concurrency — includes version check.
+    /// Returns true if successful, false if a conflict was detected.
+    @discardableResult
+    func toggleSharedItemWithVersion(
+        itemId: String,
+        isChecked: Bool,
+        currentVersion: Int,
+        listId: String,
+        itemName: String
+    ) async throws -> Bool {
+        guard let token = try? await supabase.validToken(),
+              let userId = supabase.currentUserId,
+              // Only update if version matches (optimistic concurrency)
+              let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/list_items?id=eq.\(itemId)&version=eq.\(currentVersion)")
+        else { throw SupabaseError.notAuthenticated }
+
+        let body: [String: Any] = [
+            "is_checked": isChecked,
+            "version": currentVersion + 1,
+            "last_modified_by": userId,
+            "last_modified_at": ISO8601DateFormatter().string(from: .now)
+        ]
+
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+            throw SupabaseError.encodingFailed
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.httpBody = bodyData
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=headers-only", forHTTPHeaderField: "Prefer")
+
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return false }
+
+        // If no rows were updated, version has changed (conflict)
+        let contentRange = http.value(forHTTPHeaderField: "Content-Range")
+        let isConflict = contentRange?.contains("0/0") == true || contentRange?.hasPrefix("*/0") == true
+
+        if isConflict {
+            return false
+        }
+
+        // Record activity
+        let action = isChecked ? "check_item" : "uncheck_item"
+        await ActivityPersistenceService.shared.record(
+            listId: listId,
+            action: action,
+            itemName: itemName,
+            itemId: itemId
+        )
+
+        return true
     }
 
     // MARK: - Fetch Collaborators

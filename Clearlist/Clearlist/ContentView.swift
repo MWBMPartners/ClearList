@@ -56,6 +56,10 @@ struct ContentView: View {
                 NotificationService.shared.checkBudgetAlerts(in: modelContext)
                 NotificationService.shared.scheduleRestockReminders(in: modelContext)
             }
+            // Sync household members to Supabase (if authenticated)
+            if FeatureManager.shared.isEnabled(.sharedLists) {
+                await HouseholdSyncService.shared.syncLocalToRemote(in: modelContext)
+            }
             // Process any offline receipt scans queued while network was unavailable
             #if canImport(UIKit)
             let offlineProcessed = await OfflineReceiptQueue.shared.processQueue(in: modelContext)

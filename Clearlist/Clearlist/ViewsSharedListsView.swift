@@ -102,7 +102,7 @@ struct SharedListsView: View {
                 .font(.headline)
                 .padding(.bottom, 4)
 
-            ForEach(shareService.pendingInvitations) { invitation in
+            ForEach(shareService.pendingInvitations.filter(\.isPending)) { invitation in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(invitation.listName ?? "Shared List")
@@ -110,9 +110,22 @@ struct SharedListsView: View {
                         Text("From \(invitation.ownerName ?? "someone")")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(invitation.role.capitalized)
-                            .font(.system(size: 11))
-                            .foregroundStyle(accentColor)
+                        HStack(spacing: 6) {
+                            Text(invitation.role.capitalized)
+                                .font(.system(size: 11))
+                                .foregroundStyle(accentColor)
+                            if let exp = invitation.expiresAt {
+                                Text("Expires \(exp.relativeFormatted)")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        if let msg = invitation.inviteMessage, !msg.isEmpty {
+                            Text("\"\(msg)\"")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .italic()
+                        }
                     }
 
                     Spacer()
@@ -133,7 +146,7 @@ struct SharedListsView: View {
 
                     Button("Decline") {
                         Task {
-                            try? await shareService.removeShare(id: invitation.id)
+                            try? await shareService.declineInvitation(id: invitation.id)
                         }
                     }
                     .buttonStyle(.bordered)
@@ -221,6 +234,7 @@ struct ShareListSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var role = "editor"
+    @State private var message = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var success = false
@@ -249,6 +263,10 @@ struct ShareListSheet: View {
                     #else
                     .pickerStyle(.menu)
                     #endif
+                }
+
+                Section("Message (Optional)") {
+                    TextField("e.g. Can you pick these up?", text: $message)
                 }
 
                 if let error = errorMessage {
@@ -301,7 +319,8 @@ struct ShareListSheet: View {
                 try await SupabaseShareService.shared.shareList(
                     listId: listId,
                     collaboratorEmail: email.trimmingCharacters(in: .whitespaces).lowercased(),
-                    role: role
+                    role: role,
+                    message: message.isEmpty ? nil : message
                 )
                 success = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dismiss() }
@@ -313,80 +332,4 @@ struct ShareListSheet: View {
     }
 }
 
-// MARK: - Shared List Detail View
-
-struct SharedListDetailView: View {
-    let share: SharedListInvitation
-
-    @State private var items: [SharedListItem] = []
-    @State private var isLoading = true
-
-    private let accentColor = Color(hex: "#2DD4BF")
-
-    var body: some View {
-        Group {
-            if isLoading {
-                ProgressView("Loading...")
-            } else if items.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "tray")
-                        .font(.system(size: 40))
-                        .foregroundStyle(.secondary)
-                    Text("No items yet")
-                        .font(.headline)
-                }
-            } else {
-                List {
-                    ForEach(items) { item in
-                        HStack {
-                            Text(item.emoji)
-                            Text(item.name)
-                                .strikethrough(item.isChecked)
-                                .foregroundStyle(item.isChecked ? .secondary : .primary)
-                            if item.quantity > 1 {
-                                Text("x\(Int(item.quantity))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if share.isEditor {
-                                Button {
-                                    toggleItem(item)
-                                } label: {
-                                    Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(item.isChecked ? accentColor : .secondary)
-                                }
-                                .buttonStyle(.plain)
-                            } else {
-                                Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(item.isChecked ? accentColor : .secondary)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .navigationTitle(share.listName ?? "Shared List")
-        #if canImport(UIKit)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .task { await loadItems() }
-        .refreshable { await loadItems() }
-    }
-
-    private func loadItems() async {
-        isLoading = true
-        items = (try? await SupabaseShareService.shared.fetchSharedListItems(listId: share.listId)) ?? []
-        isLoading = false
-    }
-
-    private func toggleItem(_ item: SharedListItem) {
-        Task {
-            try? await SupabaseShareService.shared.toggleSharedItem(
-                itemId: item.id,
-                isChecked: !item.isChecked
-            )
-            await loadItems()
-        }
-    }
-}
+// SharedListDetailView moved to ViewsSharedListDetailView.swift
