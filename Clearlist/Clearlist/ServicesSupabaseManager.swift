@@ -631,7 +631,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(
-            upsert ? "resolution=merge-duplicates" : "return=minimal",
+            upsert ? "resolution=merge-duplicates,return=minimal" : "return=minimal",
             forHTTPHeaderField: "Prefer"
         )
 
@@ -659,6 +659,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=minimal",   forHTTPHeaderField: "Prefer")
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {

@@ -190,16 +190,16 @@ final class SupabaseShareService: ObservableObject {
     func fetchActiveShares() async {
         guard let userId = supabase.currentUserId else { return }
 
-        async let asCollaborator: [SharedListInvitation] = (try? supabase.get(
+        async let asCollaborator: [SharedListInvitation]? = try? supabase.get(
             "shared_lists?collaborator_id=eq.\(userId)&accepted_at=not.is.null&select=*",
             as: [SharedListInvitation].self
-        )) ?? []
-        async let asOwner: [SharedListInvitation] = (try? supabase.get(
+        )
+        async let asOwner: [SharedListInvitation]? = try? supabase.get(
             "shared_lists?owner_id=eq.\(userId)&select=*",
             as: [SharedListInvitation].self
-        )) ?? []
+        )
 
-        let all = await asCollaborator + asOwner
+        let all = (await asCollaborator ?? []) + (await asOwner ?? [])
         var seen = Set<String>()
         activeShares = all.filter { seen.insert($0.id).inserted }
     }
