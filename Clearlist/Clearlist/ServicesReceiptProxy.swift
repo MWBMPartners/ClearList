@@ -67,18 +67,18 @@ struct ReceiptProxyService {
     /// Stored in Keychain so it survives app updates but not fresh installs.
     static var deviceToken: String {
         // Try Keychain first
-        if let stored = KeychainService.load(account: keychainAccount) {
+        if let stored = KeychainService.get(account: keychainAccount) {
             return stored
         }
         // Try UserDefaults migration
         if let legacy = UserDefaults.standard.string(forKey: deviceTokenKey),
            !legacy.isEmpty {
-            KeychainService.save(legacy, account: keychainAccount)
+            KeychainService.set(legacy, forAccount: keychainAccount)
             return legacy
         }
         // Generate a new token
         let token = UUID().uuidString
-        KeychainService.save(token, account: keychainAccount)
+        KeychainService.set(token, forAccount: keychainAccount)
         UserDefaults.standard.set(token, forKey: deviceTokenKey)
         return token
     }

@@ -52,6 +52,13 @@ struct ContentView: View {
             NotificationService.shared.requestAuthorization()
             NotificationService.shared.checkBudgetAlerts(in: modelContext)
             NotificationService.shared.scheduleRestockReminders(in: modelContext)
+            // Process any offline receipt scans queued while network was unavailable
+            #if canImport(UIKit)
+            let offlineProcessed = await OfflineReceiptQueue.shared.processQueue(in: modelContext)
+            if offlineProcessed > 0 {
+                print("[OfflineQueue] Processed \(offlineProcessed) queued receipt(s)")
+            }
+            #endif
             // Push all local lists to Supabase as initial backup (no-op if not signed in)
             Task.detached(priority: .background) {
                 await SupabaseSyncService.syncAll(context: modelContext)
@@ -67,6 +74,13 @@ struct ContentView: View {
                 // Check for budget alerts and restock reminders on every foreground
                 NotificationService.shared.checkBudgetAlerts(in: modelContext)
                 NotificationService.shared.scheduleRestockReminders(in: modelContext)
+                // Process offline receipt queue on every foreground
+                #if canImport(UIKit)
+                Task {
+                    let count = await OfflineReceiptQueue.shared.processQueue(in: modelContext)
+                    if count > 0 { print("[OfflineQueue] Processed \(count) queued receipt(s)") }
+                }
+                #endif
                 // Background Supabase sync on every foreground — idempotent upserts
                 Task.detached(priority: .background) {
                     await SupabaseSyncService.syncAll(context: modelContext)

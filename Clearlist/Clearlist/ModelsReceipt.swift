@@ -32,6 +32,11 @@ final class Receipt {
     var estimatedTotalCalories: Double? = nil
     var nutritionDataAvailable: Bool = false
 
+    /// Raw OCR text extracted by Vision during receipt scanning.
+    /// Stored so receipts can be re-parsed when the parsing prompt improves,
+    /// without needing the original photo.
+    var rawOCRText: String? = nil
+
     @Relationship(deleteRule: .cascade, inverse: \ReceiptItem.receipt)
     var items: [ReceiptItem] = []
 

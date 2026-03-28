@@ -128,6 +128,13 @@ struct ListDetailView: View {
     // ── Natural Language Input ───────────────────────────────────────
     @State private var showNLInput = false
 
+    // ── Smart suggestions (day/time) ────────────────────────────────
+    @State private var timeSuggestions: [TimeSuggestion] = []
+    @State private var showTimeSuggestions = true
+
+    // ── Duplicate detection ──────────────────────────────────────────
+    @State private var duplicateWarning: DuplicateMatch?
+
     // ── Aisle memory ────────────────────────────────────────────────────
     @State private var learnedLayout: LearnedStoreLayout?
 
@@ -279,6 +286,49 @@ struct ListDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            // Smart time-based suggestions
+            if showTimeSuggestions && !timeSuggestions.isEmpty && list.listType == .grocery {
+                SmartSuggestionsBanner(
+                    suggestions: timeSuggestions,
+                    onAdd: { suggestion in
+                        addItem(
+                            name: suggestion.itemName,
+                            emoji: suggestion.emoji,
+                            category: AisleCategory(rawValue: suggestion.category) ?? .other
+                        )
+                        withAnimation { timeSuggestions.removeAll { $0.id == suggestion.id } }
+                    },
+                    onDismiss: {
+                        withAnimation { showTimeSuggestions = false }
+                    }
+                )
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            // Duplicate item warning
+            if let dupe = duplicateWarning {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("\(dupe.existingEmoji) \"\(dupe.existingItem)\" \(dupe.matchType.rawValue.lowercased())")
+                        .font(.system(size: 13))
+                    Spacer()
+                    Button { duplicateWarning = nil } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal, 12)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             Group {
                 if list.items.isEmpty {
                     emptyState
@@ -383,6 +433,14 @@ struct ListDetailView: View {
                 frequentNames: frequent,
                 limit: 20
             )
+
+            // Load smart time-based suggestions for grocery lists
+            if list.listType == .grocery {
+                timeSuggestions = SmartSuggestionsService.allTimeSuggestions(
+                    in: modelContext,
+                    existingItems: onList
+                )
+            }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !participants.isEmpty {
@@ -614,6 +672,19 @@ struct ListDetailView: View {
             )
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if list.budget != nil && list.isPermanent {
+                NavigationLink {
+                    BudgetHistoryView(list: list)
+                } label: {
+                    Label("Budget History", systemImage: "chart.bar.fill")
+                }
+            }
+            if let carryover = list.budgetCarryover, carryover != 0 {
+                let sign = carryover >= 0 ? "+" : ""
+                Text("Carryover: \(sign)£\(String(format: "%.2f", carryover))")
+            }
+        }
     }
 
     // MARK: Empty State
@@ -1167,6 +1238,18 @@ struct ListDetailView: View {
     private func addItemFromBar() {
         let name = newItemText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
+
+        // Duplicate detection — warn but don't block
+        let existingItems = list.items.filter { !$0.isChecked }.map { (name: $0.name, emoji: $0.emoji) }
+        if let dupe = DuplicateDetectionService.findDuplicate(newName: name, existingItems: existingItems) {
+            withAnimation { duplicateWarning = dupe }
+            // Auto-dismiss after 4 seconds
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(4))
+                withAnimation { duplicateWarning = nil }
+            }
+        }
+
         let suggestion = EmojiMatchingService.suggestions(for: name, limit: 1).first
         let (qty, unit) = resolvedQuantityUnit(for: name)
         addItem(

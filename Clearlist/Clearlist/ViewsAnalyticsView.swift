@@ -62,6 +62,8 @@ struct AnalyticsView: View {
                 case .household:        householdSection
                 case .priceComparison:  priceComparisonSection
                 case .inflation:        inflationSection
+                case .trips:            tripsSection
+                case .seasonal:         seasonalSection
                 }
 
                 Color.clear.frame(height: 20)
@@ -1614,12 +1616,62 @@ struct AnalyticsView: View {
         }
         .buttonStyle(.plain)
     }
+
+    private var tripsSection: some View {
+        NavigationLink {
+            ShoppingTripsView()
+        } label: {
+            HStack {
+                Image(systemName: "cart.fill")
+                    .foregroundStyle(accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Shopping Trips")
+                        .font(.headline)
+                    Text("Receipts grouped by store and day — see your trip patterns")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var seasonalSection: some View {
+        NavigationLink {
+            SeasonalItemsView()
+        } label: {
+            HStack {
+                Image(systemName: "calendar.badge.clock")
+                    .foregroundStyle(accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Seasonal Items")
+                        .font(.headline)
+                    Text("Items you buy more at certain times of year")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 // MARK: - Supporting Types
 
 enum AnalyticsSection: String, CaseIterable, Identifiable {
-    case overview, spending, categories, stores, items, nutrition, loyaltyPoints, household, priceComparison, inflation
+    case overview, spending, categories, stores, items, nutrition, loyaltyPoints, household, priceComparison, inflation, trips, seasonal
 
     var id: String { rawValue }
 
@@ -1635,6 +1687,8 @@ enum AnalyticsSection: String, CaseIterable, Identifiable {
         case .household:        return "Household"
         case .priceComparison:  return "Prices"
         case .inflation:        return "Trends"
+        case .trips:            return "Trips"
+        case .seasonal:         return "Seasonal"
         }
     }
 
@@ -1650,6 +1704,8 @@ enum AnalyticsSection: String, CaseIterable, Identifiable {
         case .household:        return "person.2.fill"
         case .priceComparison:  return "tag.fill"
         case .inflation:        return "chart.line.uptrend.xyaxis.circle"
+        case .trips:            return "cart.fill"
+        case .seasonal:         return "calendar.badge.clock"
         }
     }
 }
