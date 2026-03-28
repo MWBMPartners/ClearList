@@ -128,13 +128,12 @@ final class SupabaseShareService: ObservableObject {
         let collaboratorId = try await lookupUserByEmail(collaboratorEmail)
         guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
 
-        let iso = ISO8601DateFormatter()
         let expiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
 
         var body: [String: Any] = [
             "list_id": listId, "owner_id": userId,
             "collaborator_id": collaboratorId, "role": role,
-            "expires_at": iso.string(from: expiry)
+            "expires_at": SupabaseManager.iso8601.string(from: expiry)
         ]
         if let message, !message.isEmpty { body["invite_message"] = message }
         try await supabase.post("shared_lists", body: body)
@@ -145,17 +144,16 @@ final class SupabaseShareService: ObservableObject {
     /// Decline a pending invitation. Sets `declined_at` to now.
     func declineInvitation(id: String) async throws {
         try await supabase.patch("shared_lists?id=eq.\(id)", body: [
-            "declined_at": ISO8601DateFormatter().string(from: .now)
+            "declined_at": SupabaseManager.iso8601.string(from: .now)
         ])
         await fetchPendingInvitations()
     }
 
     func resendInvitation(id: String) async throws {
-        let iso = ISO8601DateFormatter()
         let newExpiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
         try await supabase.patch("shared_lists?id=eq.\(id)", body: [
-            "expires_at": iso.string(from: newExpiry),
-            "last_resent_at": iso.string(from: .now),
+            "expires_at": SupabaseManager.iso8601.string(from: newExpiry),
+            "last_resent_at": SupabaseManager.iso8601.string(from: .now),
             "declined_at": NSNull()
         ])
         await fetchActiveShares()
@@ -208,7 +206,7 @@ final class SupabaseShareService: ObservableObject {
 
     func acceptInvitation(id: String) async throws {
         try await supabase.patch("shared_lists?id=eq.\(id)", body: [
-            "accepted_at": ISO8601DateFormatter().string(from: .now)
+            "accepted_at": SupabaseManager.iso8601.string(from: .now)
         ])
         await fetchPendingInvitations()
         await fetchActiveShares()
@@ -241,7 +239,7 @@ final class SupabaseShareService: ObservableObject {
             "unit": unit, "category": category,
             "is_checked": false, "sort_order": 0, "version": 1,
             "last_modified_by": userId,
-            "last_modified_at": ISO8601DateFormatter().string(from: .now)
+            "last_modified_at": SupabaseManager.iso8601.string(from: .now)
         ])
         await ActivityPersistenceService.shared.recordAddItem(
             listId: listId, itemName: name, emoji: emoji
@@ -268,7 +266,7 @@ final class SupabaseShareService: ObservableObject {
                 "is_checked": isChecked,
                 "version": currentVersion + 1,
                 "last_modified_by": userId,
-                "last_modified_at": ISO8601DateFormatter().string(from: .now)
+                "last_modified_at": SupabaseManager.iso8601.string(from: .now)
             ],
             prefer: "return=headers-only"
         )

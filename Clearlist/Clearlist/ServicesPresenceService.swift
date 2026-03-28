@@ -80,7 +80,7 @@ final class PresenceService: ObservableObject {
             "list_id": listId,
             "user_id": userId,
             "status": status,
-            "last_seen_at": ISO8601DateFormatter().string(from: .now)
+            "last_seen_at": SupabaseManager.iso8601.string(from: .now)
         ]
         if let displayName { body["display_name"] = displayName }
         try? await supabase.post("shared_list_presence", body: body, upsert: true)

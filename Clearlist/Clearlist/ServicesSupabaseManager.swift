@@ -397,7 +397,7 @@ final class SupabaseManager: ObservableObject {
             "list_type": listType, "accent_color": accentColorHex,
             "is_pinned": isPinned, "is_archived": isArchived,
             "is_permanent": isPermanent,
-            "updated_at": ISO8601DateFormatter().string(from: updatedAt)
+            "updated_at": Self.iso8601.string(from: updatedAt)
         ]
         if let b = budget { body["budget"] = b }
         try? await post("grocery_lists", body: body, upsert: true)
@@ -424,7 +424,7 @@ final class SupabaseManager: ObservableObject {
             "name": name, "emoji": emoji, "quantity": quantity,
             "unit": unit, "category": category, "is_checked": isChecked,
             "source": "manual", "sort_order": sortOrder,
-            "updated_at": ISO8601DateFormatter().string(from: Date())
+            "updated_at": Self.iso8601.string(from: Date())
         ]
         if let n = notes,        !n.isEmpty { body["notes"] = n }
         if let p = price                    { body["price"] = p }
@@ -625,6 +625,9 @@ final class SupabaseManager: ObservableObject {
         d.dateDecodingStrategy = .iso8601
         return d
     }()
+
+    /// Shared ISO-8601 date formatter — avoids re-allocating on every API call.
+    static let iso8601: ISO8601DateFormatter = ISO8601DateFormatter()
 
     /// Convenience: build an authenticated GET request and decode the response.
     func get<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {

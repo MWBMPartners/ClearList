@@ -41,7 +41,7 @@ final class CollaborativeBudgetService {
             "list_id": listId, "user_id": userId,
             "display_name": displayName ?? "You",
             "amount": amount,
-            "updated_at": ISO8601DateFormatter().string(from: .now)
+            "updated_at": SupabaseManager.iso8601.string(from: .now)
         ], upsert: true)
     }
 
@@ -52,8 +52,4 @@ final class CollaborativeBudgetService {
         )) ?? []
     }
 
-    func totalSpending(for listId: String) async -> Double {
-        let spending = await fetchSpending(for: listId)
-        return spending.reduce(0) { $0 + $1.amount }
-    }
 }

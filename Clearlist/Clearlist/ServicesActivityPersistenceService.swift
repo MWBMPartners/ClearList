@@ -78,7 +78,7 @@ final class ActivityPersistenceService {
     }
 
     func fetchActivitySince(listId: String, since: Date) async -> [PersistedActivity] {
-        let iso = ISO8601DateFormatter().string(from: since)
+        let iso = SupabaseManager.iso8601.string(from: since)
         guard let encoded = iso.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return [] }
         return (try? await supabase.get(
             "shared_list_activity?list_id=eq.\(listId)&created_at=gt.\(encoded)&order=created_at.desc&select=*",

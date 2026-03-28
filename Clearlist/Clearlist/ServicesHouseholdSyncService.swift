@@ -47,7 +47,7 @@ final class HouseholdSyncService {
                 "name": member.name, "emoji": member.emoji,
                 "color_hex": member.colorHex,
                 "is_current_user": member.isCurrentUser,
-                "created_at": ISO8601DateFormatter().string(from: member.createdAt)
+                "created_at": SupabaseManager.iso8601.string(from: member.createdAt)
             ], upsert: true)
         }
     }
