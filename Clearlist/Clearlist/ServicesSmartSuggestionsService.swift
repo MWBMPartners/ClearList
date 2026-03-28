@@ -49,7 +49,7 @@ struct SmartSuggestionsService {
 
     /// Returns items the user typically buys on the current day of the week.
     /// Requires 3+ purchases on the same weekday to surface a suggestion.
-    static func dayOfWeekSuggestions(
+    private static func dayOfWeekSuggestions(
         in context: ModelContext,
         existingItems: Set<String> = []
     ) -> [TimeSuggestion] {
@@ -105,7 +105,7 @@ struct SmartSuggestionsService {
     }
 
     /// Returns items typically bought at the start, middle, or end of the month.
-    static func timeOfMonthSuggestions(
+    private static func timeOfMonthSuggestions(
         in context: ModelContext,
         existingItems: Set<String> = []
     ) -> [TimeSuggestion] {

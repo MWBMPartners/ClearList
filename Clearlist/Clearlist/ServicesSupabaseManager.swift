@@ -182,7 +182,6 @@ enum SupabaseError: LocalizedError {
     case httpError(statusCode: Int, message: String)
     case decodingFailed(String)
     case rateLimited(String)
-    case missingConfig
 
     var errorDescription: String? {
         switch self {
@@ -192,7 +191,6 @@ enum SupabaseError: LocalizedError {
         case .httpError(let c, let m): return "Supabase error \(c): \(m)"
         case .decodingFailed(let s):   return "Could not decode Supabase response: \(s)"
         case .rateLimited(let m):      return m
-        case .missingConfig:           return "Supabase anon key is not configured."
         }
     }
 }

@@ -108,33 +108,6 @@ final class TravelDetectionService: ObservableObject {
     }
     #endif
 
-    // MARK: - Text-Based Parsing (for Share Extension)
-
-    static func parseTrip(from text: String) -> DetectedTrip? {
-        let lower = text.lowercased()
-
-        guard isTravelText(lower) else { return nil }
-
-        let destination = extractDestinationFromText(text)
-        let dates = extractDates(from: text)
-        let startDate = dates.start ?? Date()
-        let endDate = dates.end ?? Calendar.current.date(byAdding: .day, value: 5, to: startDate)!
-        let month = Calendar.current.component(.month, from: startDate)
-
-        let tripType = inferTripType(from: text)
-        let weather = inferWeather(destination: destination, month: month)
-
-        return DetectedTrip(
-            destination: destination,
-            startDate: startDate,
-            endDate: endDate,
-            tripTypeRaw: tripType.rawValue,
-            weatherCategoryRaw: weather.rawValue,
-            source: "shareSheet",
-            rawText: text
-        )
-    }
-
     // MARK: - Travel Detection Keywords
 
     private static let airlineKeywords: Set<String> = [
@@ -299,7 +272,7 @@ final class TravelDetectionService: ObservableObject {
 
     // MARK: - Trip Type Inference
 
-    static func inferTripType(from text: String) -> TripType {
+    private static func inferTripType(from text: String) -> TripType {
         let lower = text.lowercased()
 
         let mapping: [(keywords: [String], type: TripType)] = [
@@ -324,7 +297,7 @@ final class TravelDetectionService: ObservableObject {
 
     // MARK: - Weather Inference
 
-    static let destinationWeatherMap: [String: WeatherCategory] = [
+    private static let destinationWeatherMap: [String: WeatherCategory] = [
         // Tropical
         "Hawaii": .tropical, "Honolulu": .tropical, "Maui": .tropical,
         "Bali": .tropical, "Cancun": .tropical, "Maldives": .tropical,
@@ -355,7 +328,7 @@ final class TravelDetectionService: ObservableObject {
         "Tromsø": .arctic, "Svalbard": .arctic, "Rovaniemi": .arctic,
     ]
 
-    static func inferWeather(destination: String, month: Int) -> WeatherCategory {
+    private static func inferWeather(destination: String, month: Int) -> WeatherCategory {
         // Check known destinations
         for (place, weather) in destinationWeatherMap {
             if destination.lowercased().contains(place.lowercased()) {
