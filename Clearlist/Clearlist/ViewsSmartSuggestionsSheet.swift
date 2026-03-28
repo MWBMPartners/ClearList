@@ -17,8 +17,10 @@ struct SmartSuggestionsBanner: View {
     let onAdd: (TimeSuggestion) -> Void
     let onDismiss: () -> Void
 
+    private let engagement = EngagementTracker.shared
+
     var body: some View {
-        if !suggestions.isEmpty {
+        if !suggestions.isEmpty && engagement.shouldShow(.timeSuggestions) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Image(systemName: "lightbulb.fill")
@@ -26,7 +28,10 @@ struct SmartSuggestionsBanner: View {
                     Text(bannerTitle)
                         .font(.system(size: 14, weight: .semibold))
                     Spacer()
-                    Button { onDismiss() } label: {
+                    Button {
+                        engagement.record(.dismissed, for: .timeSuggestions)
+                        onDismiss()
+                    } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
@@ -36,8 +41,11 @@ struct SmartSuggestionsBanner: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(suggestions.prefix(6)) { suggestion in
-                            Button { onAdd(suggestion) } label: {
+                        ForEach(suggestions.prefix(engagement.isFullProminence(.timeSuggestions) ? 6 : 3)) { suggestion in
+                            Button {
+                                engagement.record(.interacted, for: .timeSuggestions)
+                                onAdd(suggestion)
+                            } label: {
                                 HStack(spacing: 4) {
                                     Text(suggestion.emoji)
                                         .font(.system(size: 14))

@@ -48,10 +48,12 @@ struct ContentView: View {
             // Configure location service for geo-fenced store detection
             LocationService.shared.configure(with: modelContext)
             LocationService.shared.registerGeofences()
-            // Request notification authorization and schedule reminders
-            NotificationService.shared.requestAuthorization()
-            NotificationService.shared.checkBudgetAlerts(in: modelContext)
-            NotificationService.shared.scheduleRestockReminders(in: modelContext)
+            // Request notification authorization and schedule reminders (if feature enabled)
+            if FeatureManager.shared.isEnabled(.notifications) {
+                NotificationService.shared.requestAuthorization()
+                NotificationService.shared.checkBudgetAlerts(in: modelContext)
+                NotificationService.shared.scheduleRestockReminders(in: modelContext)
+            }
             // Process any offline receipt scans queued while network was unavailable
             #if canImport(UIKit)
             let offlineProcessed = await OfflineReceiptQueue.shared.processQueue(in: modelContext)

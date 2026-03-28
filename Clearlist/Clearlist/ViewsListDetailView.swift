@@ -315,7 +315,10 @@ struct ListDetailView: View {
                     Text("\(dupe.existingEmoji) \"\(dupe.existingItem)\" \(dupe.matchType.rawValue.lowercased())")
                         .font(.system(size: 13))
                     Spacer()
-                    Button { duplicateWarning = nil } label: {
+                    Button {
+                        EngagementTracker.shared.record(.dismissed, for: .duplicateWarnings)
+                        duplicateWarning = nil
+                    } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
@@ -1239,14 +1242,19 @@ struct ListDetailView: View {
         let name = newItemText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
 
-        // Duplicate detection — warn but don't block
-        let existingItems = list.items.filter { !$0.isChecked }.map { (name: $0.name, emoji: $0.emoji) }
-        if let dupe = DuplicateDetectionService.findDuplicate(newName: name, existingItems: existingItems) {
-            withAnimation { duplicateWarning = dupe }
-            // Auto-dismiss after 4 seconds
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(4))
-                withAnimation { duplicateWarning = nil }
+        // Duplicate detection — warn but don't block (respects engagement)
+        if EngagementTracker.shared.shouldShow(.duplicateWarnings) {
+            let existingItems = list.items.filter { !$0.isChecked }.map { (name: $0.name, emoji: $0.emoji) }
+            if let dupe = DuplicateDetectionService.findDuplicate(newName: name, existingItems: existingItems) {
+                withAnimation { duplicateWarning = dupe }
+                // Auto-dismiss after 4 seconds (counts as ignored if user doesn't act)
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(4))
+                    if duplicateWarning != nil {
+                        EngagementTracker.shared.record(.ignored, for: .duplicateWarnings)
+                    }
+                    withAnimation { duplicateWarning = nil }
+                }
             }
         }
 

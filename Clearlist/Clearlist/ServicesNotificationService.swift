@@ -179,11 +179,18 @@ final class NotificationService: ObservableObject {
 
     /// Schedule restock reminders for items that are past their predicted reorder date.
     /// Called periodically (e.g., on app foreground) — deduplicates automatically.
+    /// Respects engagement tracking: reduces notification frequency when user dismisses them.
     func scheduleRestockReminders(in context: ModelContext) {
+        // Check feature manager and engagement tracker
+        guard FeatureManager.shared.isEnabled(.notifications) else { return }
+        let limit = EngagementTracker.shared.dailyLimit(for: .restockReminders)
+        guard limit > 0 else { return }
+
         let overdueItems = SmartReorderService.overdueItems(excluding: [], in: context)
 
-        // Only notify for the top 3 most overdue items to avoid notification spam
-        for item in overdueItems.prefix(3) {
+        // Limit based on engagement (full: 3, reduced: 3, minimal: 1, suppressed: 0)
+        let maxItems = min(3, limit)
+        for item in overdueItems.prefix(maxItems) {
             let key = "restock-\(item.itemName)"
             let lastSent = UserDefaults.standard.double(forKey: "clearlist.notification.\(key)")
             let daysSinceLast = (Date.now.timeIntervalSince1970 - lastSent) / 86400
@@ -216,7 +223,11 @@ final class NotificationService: ObservableObject {
     // MARK: - Budget Check (Batch)
 
     /// Check all lists with budgets and send alerts for those approaching limits.
+    /// Respects engagement tracking: reduces alerts when user dismisses them.
     func checkBudgetAlerts(in context: ModelContext) {
+        guard FeatureManager.shared.isEnabled(.notifications) else { return }
+        guard EngagementTracker.shared.shouldShow(.budgetAlerts) else { return }
+
         let descriptor = FetchDescriptor<ClearList>(
             predicate: #Predicate<ClearList> { $0.isArchived == false }
         )

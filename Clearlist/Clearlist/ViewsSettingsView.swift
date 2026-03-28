@@ -110,6 +110,7 @@ struct SettingsView: View {
                 #if canImport(UIKit)
                 travelSection
                 #endif
+                featureManagerSection
                 listsSection
                 dataSection
                 aboutSection
@@ -568,6 +569,31 @@ struct SettingsView: View {
         }
     }
     #endif
+
+    // MARK: – Feature Manager
+
+    private var featureManagerSection: some View {
+        Section {
+            NavigationLink {
+                FeatureSettingsView()
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Feature Manager")
+                        Text("\(FeatureManager.shared.activeFeatureCount) of \(FeatureGroup.allCases.count) active")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+            }
+        } header: {
+            Label("Performance", systemImage: "gauge.with.dots.needle.33percent")
+        } footer: {
+            Text("Disable unused features to reduce memory usage and simplify the app.")
+        }
+    }
 
     // MARK: – Lists
 
