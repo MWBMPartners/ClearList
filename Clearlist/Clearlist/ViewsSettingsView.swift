@@ -105,6 +105,8 @@ struct SettingsView: View {
                 featuresSection
                 receiptAISection
                 aiAutomationSection
+                notificationsSection
+                sharingSection
                 #if canImport(UIKit)
                 travelSection
                 #endif
@@ -489,6 +491,38 @@ struct SettingsView: View {
             } else {
                 Text("Enable to allow Siri, Apple Shortcuts, and AI apps to interact with your lists and data.")
             }
+        }
+    }
+
+    // MARK: – Notifications
+
+    private var notificationsSection: some View {
+        Section {
+            NavigationLink {
+                NotificationSettingsView()
+            } label: {
+                Label("Notifications & Reminders", systemImage: "bell.badge")
+            }
+        } header: {
+            Label("Notifications", systemImage: "bell")
+        } footer: {
+            Text("Configure store arrival alerts, budget warnings, and smart restock reminders.")
+        }
+    }
+
+    // MARK: – Sharing
+
+    private var sharingSection: some View {
+        Section {
+            NavigationLink {
+                SharedListsView()
+            } label: {
+                Label("Shared Lists", systemImage: "person.2.fill")
+            }
+        } header: {
+            Label("Sharing", systemImage: "square.and.arrow.up")
+        } footer: {
+            Text("Share lists with anyone — even non-Apple users — via Supabase cloud sync.")
         }
     }
 

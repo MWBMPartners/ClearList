@@ -668,7 +668,7 @@ final class SupabaseManager: ObservableObject {
     // ── MARK: Private Helpers ────────────────────────────────────────────────
 
     /// Returns a valid access token, refreshing if needed.
-    private func validToken() async throws -> String {
+    func validToken() async throws -> String {
         guard let s = session else { throw SupabaseError.notAuthenticated }
         if s.isExpired {
             return try await refreshSession().accessToken

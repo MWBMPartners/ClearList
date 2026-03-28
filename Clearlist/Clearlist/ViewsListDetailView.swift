@@ -122,6 +122,12 @@ struct ListDetailView: View {
     // ── Recipe import ───────────────────────────────────────────────
     @State private var showRecipeImport = false
 
+    // ── Smart Reorder ────────────────────────────────────────────────
+    @State private var showSmartReorder = false
+
+    // ── Natural Language Input ───────────────────────────────────────
+    @State private var showNLInput = false
+
     // ── Aisle memory ────────────────────────────────────────────────────
     @State private var learnedLayout: LearnedStoreLayout?
 
@@ -492,6 +498,12 @@ struct ListDetailView: View {
         #endif
         .sheet(isPresented: $showRecipeImport) {
             RecipeImportSheet(list: list)
+        }
+        .sheet(isPresented: $showSmartReorder) {
+            SmartReorderSheet(targetList: list)
+        }
+        .sheet(isPresented: $showNLInput) {
+            NaturalLanguageInputSheet(targetList: list)
         }
         .sheet(isPresented: $showShakeSuggest, onDismiss: {
             let added = shakeSuggestions.filter(\.isAdded).count
@@ -887,6 +899,18 @@ struct ListDetailView: View {
                 // Recipe URL import
                 Button { showRecipeImport = true } label: {
                     Image(systemName: "fork.knife")
+                }
+
+                // Smart Reorder (grocery lists)
+                if list.listType == .grocery {
+                    Button { showSmartReorder = true } label: {
+                        Image(systemName: "arrow.clockwise.heart")
+                    }
+                }
+
+                // Natural Language / AI Add
+                Button { showNLInput = true } label: {
+                    Image(systemName: "sparkles")
                 }
 
                 // Activity feed

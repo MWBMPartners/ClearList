@@ -26,3 +26,6 @@ file_size_limit = "50MiB"
 
 [functions.parse-receipt]
 verify_jwt = true   # The function validates JWT internally, but also enforce at edge
+
+[functions.parse-natural-language]
+verify_jwt = true   # Requires Supabase auth to prevent abuse

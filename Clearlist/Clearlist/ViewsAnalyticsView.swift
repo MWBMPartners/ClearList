@@ -52,14 +52,16 @@ struct AnalyticsView: View {
                 }
 
                 switch selectedSection {
-                case .overview:       overviewSection
-                case .spending:       spendingSection
-                case .categories:     categoriesSection
-                case .stores:         storesSection
-                case .items:          itemsSection
-                case .nutrition:      nutritionSection
-                case .loyaltyPoints:  loyaltyPointsSection
-                case .household:      householdSection
+                case .overview:         overviewSection
+                case .spending:         spendingSection
+                case .categories:       categoriesSection
+                case .stores:           storesSection
+                case .items:            itemsSection
+                case .nutrition:        nutritionSection
+                case .loyaltyPoints:    loyaltyPointsSection
+                case .household:        householdSection
+                case .priceComparison:  priceComparisonSection
+                case .inflation:        inflationSection
                 }
 
                 Color.clear.frame(height: 20)
@@ -1556,38 +1558,98 @@ struct AnalyticsView: View {
         .padding(10)
         .background(Color.systemGroupedBackground, in: RoundedRectangle(cornerRadius: 8))
     }
+
+    // MARK: - Price Comparison Section
+
+    @ViewBuilder
+    private var priceComparisonSection: some View {
+        NavigationLink {
+            StorePriceComparisonView()
+        } label: {
+            HStack {
+                Image(systemName: "tag.fill")
+                    .foregroundStyle(accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Store Price Comparison")
+                        .font(.headline)
+                    Text("See which stores offer the best prices for your regular items")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Inflation Section
+
+    @ViewBuilder
+    private var inflationSection: some View {
+        NavigationLink {
+            InflationTrackerView()
+        } label: {
+            HStack {
+                Image(systemName: "chart.line.uptrend.xyaxis.circle")
+                    .foregroundStyle(accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Price Trends & Inflation")
+                        .font(.headline)
+                    Text("Track how your grocery costs are changing over time")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 // MARK: - Supporting Types
 
 enum AnalyticsSection: String, CaseIterable, Identifiable {
-    case overview, spending, categories, stores, items, nutrition, loyaltyPoints, household
+    case overview, spending, categories, stores, items, nutrition, loyaltyPoints, household, priceComparison, inflation
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .overview:       return "Overview"
-        case .spending:       return "Spending"
-        case .categories:     return "Categories"
-        case .stores:         return "Stores"
-        case .items:          return "Items"
-        case .nutrition:      return "Nutrition"
-        case .loyaltyPoints:  return "Points"
-        case .household:      return "Household"
+        case .overview:         return "Overview"
+        case .spending:         return "Spending"
+        case .categories:       return "Categories"
+        case .stores:           return "Stores"
+        case .items:            return "Items"
+        case .nutrition:        return "Nutrition"
+        case .loyaltyPoints:    return "Points"
+        case .household:        return "Household"
+        case .priceComparison:  return "Prices"
+        case .inflation:        return "Trends"
         }
     }
 
     var icon: String {
         switch self {
-        case .overview:       return "chart.bar.fill"
-        case .spending:       return "chart.line.uptrend.xyaxis"
-        case .categories:     return "chart.pie.fill"
-        case .stores:         return "building.2.fill"
-        case .items:          return "basket.fill"
-        case .nutrition:      return "leaf.fill"
-        case .loyaltyPoints:  return "star.fill"
-        case .household:      return "person.2.fill"
+        case .overview:         return "chart.bar.fill"
+        case .spending:         return "chart.line.uptrend.xyaxis"
+        case .categories:       return "chart.pie.fill"
+        case .stores:           return "building.2.fill"
+        case .items:            return "basket.fill"
+        case .nutrition:        return "leaf.fill"
+        case .loyaltyPoints:    return "star.fill"
+        case .household:        return "person.2.fill"
+        case .priceComparison:  return "tag.fill"
+        case .inflation:        return "chart.line.uptrend.xyaxis.circle"
         }
     }
 }

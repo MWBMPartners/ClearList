@@ -48,6 +48,10 @@ struct ContentView: View {
             // Configure location service for geo-fenced store detection
             LocationService.shared.configure(with: modelContext)
             LocationService.shared.registerGeofences()
+            // Request notification authorization and schedule reminders
+            NotificationService.shared.requestAuthorization()
+            NotificationService.shared.checkBudgetAlerts(in: modelContext)
+            NotificationService.shared.scheduleRestockReminders(in: modelContext)
             // Push all local lists to Supabase as initial backup (no-op if not signed in)
             Task.detached(priority: .background) {
                 await SupabaseSyncService.syncAll(context: modelContext)
@@ -60,6 +64,9 @@ struct ContentView: View {
                 updateListCompletionDates()
                 syncListsToAppGroup()
                 syncSpendingSummary()
+                // Check for budget alerts and restock reminders on every foreground
+                NotificationService.shared.checkBudgetAlerts(in: modelContext)
+                NotificationService.shared.scheduleRestockReminders(in: modelContext)
                 // Background Supabase sync on every foreground — idempotent upserts
                 Task.detached(priority: .background) {
                     await SupabaseSyncService.syncAll(context: modelContext)
