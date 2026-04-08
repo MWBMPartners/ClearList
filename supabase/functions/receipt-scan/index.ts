@@ -209,8 +209,19 @@ Deno.serve(async (req: Request) => {
 
     const rawText = anthropicData.content?.[0]?.text ?? "";
 
-    // Parse the JSON Claude returned
-    claudeResult = JSON.parse(rawText);
+    // Strip markdown code fences if present, then parse JSON
+    let jsonStr = rawText;
+    const fenceMatch = rawText.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (fenceMatch) {
+      jsonStr = fenceMatch[1].trim();
+    } else {
+      const braceMatch = rawText.match(/\{[\s\S]*\}/);
+      if (braceMatch) {
+        jsonStr = braceMatch[0];
+      }
+    }
+
+    claudeResult = JSON.parse(jsonStr);
     scanSuccess = true;
 
   } catch (err) {

@@ -23,7 +23,7 @@ SELECT
     COUNT(*) AS purchase_count,
     MAX(ph.receipt_date) AS last_purchased
 FROM purchase_items pi
-JOIN purchase_history ph ON pi.purchase_id = ph.id
+JOIN purchase_history ph ON pi.receipt_id = ph.id
 WHERE ph.deleted_at IS NULL
 GROUP BY pi.normalized_name, ph.store_name
 HAVING COUNT(*) >= 1;
@@ -40,7 +40,7 @@ SELECT
     AVG(pi.unit_price) AS avg_price,
     COUNT(*) AS data_points
 FROM purchase_items pi
-JOIN purchase_history ph ON pi.purchase_id = ph.id
+JOIN purchase_history ph ON pi.receipt_id = ph.id
 WHERE ph.deleted_at IS NULL
 GROUP BY pi.normalized_name, DATE_TRUNC('month', ph.receipt_date);
 
@@ -62,7 +62,7 @@ SELECT
         ELSE NULL
     END AS avg_days_between
 FROM purchase_items pi
-JOIN purchase_history ph ON pi.purchase_id = ph.id
+JOIN purchase_history ph ON pi.receipt_id = ph.id
 WHERE ph.deleted_at IS NULL
 GROUP BY ph.user_id, pi.normalized_name;
 

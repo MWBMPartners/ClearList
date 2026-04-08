@@ -1,7 +1,7 @@
 -- =============================================================================
 -- ClearList + Recipe App — Full Database Schema
 -- Migration: 001_clearlist_schema.sql
--- Supabase project: puuyawhfjpttffyqfbrb  (eu-west-2)
+-- Supabase project: awflqeelefizohkgcopn  (eu-west-1)
 -- =============================================================================
 --
 -- DESIGN PRINCIPLES

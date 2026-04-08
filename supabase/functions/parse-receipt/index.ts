@@ -223,9 +223,10 @@ serve(async (req: Request) => {
 
     if (!anthropicRes.ok) {
       const errBody = await anthropicRes.text();
+      console.error(`Anthropic API error ${anthropicRes.status}: ${errBody}`);
       // Log the failed attempt (success = false)
       await logUsage(supabase, userId, MODEL, 0, 0, latencyMs, false, `HTTP_${anthropicRes.status}`);
-      return jsonError(502, `Anthropic API error ${anthropicRes.status}: ${errBody}`);
+      return jsonError(502, "Receipt parsing temporarily unavailable");
     }
 
     const anthropicJson = await anthropicRes.json();
@@ -238,8 +239,9 @@ serve(async (req: Request) => {
     try {
       receipt = parseReceiptJson(rawText);
     } catch (parseErr) {
+      console.error("JSON parse error:", parseErr);
       await logUsage(supabase, userId, MODEL, inputTokens, outputTokens, latencyMs, false, "JSON_PARSE_ERROR");
-      return jsonError(500, `Could not parse Claude's response: ${parseErr}`);
+      return jsonError(500, "Receipt parsing returned an unexpected format");
     }
 
     // ── 6. Log successful usage ───────────────────────────────────────────

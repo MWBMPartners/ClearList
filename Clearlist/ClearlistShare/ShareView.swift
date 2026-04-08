@@ -138,9 +138,13 @@ struct ShareView: View {
                 ForEach($items) { $item in
                     HStack {
                         Toggle(isOn: $item.isSelected) {
-                            Text(item.name)
-                                .strikethrough(!item.isSelected, color: .secondary)
-                                .foregroundStyle(item.isSelected ? .primary : .secondary)
+                            if item.name.isEmpty {
+                                TextField("Item name", text: $item.name)
+                            } else {
+                                Text(item.name)
+                                    .strikethrough(!item.isSelected, color: .secondary)
+                                    .foregroundStyle(item.isSelected ? .primary : .secondary)
+                            }
                         }
                         .toggleStyle(.checkmark)
                     }

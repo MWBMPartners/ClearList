@@ -2,11 +2,14 @@ name            = "clearlist-receipt-proxy"
 main            = "cloudflare-worker.js"
 compatibility_date = "2024-01-01"
 
-# After running:  wrangler kv:namespace create "RATE_LIMIT"
-# paste the returned id below:
+# REQUIRED: Run `wrangler kv:namespace create "RATE_LIMIT"` and paste the
+# returned id below. The worker will fail to deploy without a valid KV id.
+# Example: id = "abc123def456..."
 [[kv_namespaces]]
 binding = "RATE_LIMIT"
-id      = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+id      = "bebf68df876f4c9b9cfa89f2d053ddfb"
 
-# Secrets are set via `wrangler secret put ANTHROPIC_API_KEY`
+# Secrets are set via `wrangler secret put <NAME>`
 # They are NEVER stored in this file.
+#   wrangler secret put ANTHROPIC_API_KEY    — Anthropic API key
+#   wrangler secret put PROXY_AUTH_SECRET    — shared secret the iOS app sends in X-Proxy-Secret header

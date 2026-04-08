@@ -7,6 +7,7 @@
 // Response: { "items": [...], "list_name": "Taco Night" }
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const MODEL = "claude-sonnet-4-6";
@@ -50,6 +51,28 @@ serve(async (req: Request) => {
   }
 
   try {
+    // Authenticate the caller via the JWT in the Authorization header
+    const authHeader = req.headers.get("authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Missing authorization header" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const authClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: { user }, error: authError } = await authClient.auth.getUser();
+    if (authError || !user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     if (!ANTHROPIC_API_KEY) {
       return new Response(JSON.stringify({ error: "ANTHROPIC_API_KEY not configured" }), {
         status: 500,
@@ -83,7 +106,8 @@ serve(async (req: Request) => {
 
     if (!response.ok) {
       const errorBody = await response.text();
-      return new Response(JSON.stringify({ error: `Claude API error: ${response.status}`, details: errorBody }), {
+      console.error("Claude API error:", response.status, errorBody);
+      return new Response(JSON.stringify({ error: "AI parsing temporarily unavailable" }), {
         status: 502,
         headers: { "Content-Type": "application/json" },
       });
@@ -120,7 +144,7 @@ serve(async (req: Request) => {
       },
     });
   } catch (error) {
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: "Failed to parse input" }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
     });

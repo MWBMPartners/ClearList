@@ -7,8 +7,8 @@
 //
 
 import SwiftUI
-import Combine
 import SwiftData
+import Combine
 
 struct StoreLocationsView: View {
     @Environment(\.modelContext) private var modelContext
@@ -21,7 +21,7 @@ struct StoreLocationsView: View {
         sort: \ClearList.updatedAt, order: .reverse
     ) private var lists: [ClearList]
 
-    @StateObject private var locationService = LocationService.shared
+    @ObservedObject private var locationService = LocationService.shared
 
     @State private var showAddStore = false
     @State private var newStoreName = ""

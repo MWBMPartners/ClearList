@@ -1,6 +1,6 @@
 # Supabase project config
-# Project ID: puuyawhfjpttffyqfbrb
-# Region:     eu-west-2
+# Project ID: awflqeelefizohkgcopn
+# Region:     eu-west-1
 
 [api]
 enabled = true
@@ -29,3 +29,9 @@ verify_jwt = true   # The function validates JWT internally, but also enforce at
 
 [functions.parse-natural-language]
 verify_jwt = true   # Requires Supabase auth to prevent abuse
+
+[functions.receipt-scan]
+verify_jwt = false  # Supports both authenticated and anonymous (device-token) callers
+
+[functions.collab-notify]
+verify_jwt = true   # Requires Supabase auth — validated in function code
