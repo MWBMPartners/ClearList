@@ -1548,7 +1548,7 @@ struct AnalyticsView: View {
     // MARK: - Feature Navigation Rows
 
     private func analyticsNavRow<D: View>(icon: String, title: String, subtitle: String, @ViewBuilder destination: () -> D) -> some View {
-        NavigationLink(destination: destination) {
+        NavigationLink(destination: destination()) {
             HStack {
                 Image(systemName: icon)
                     .foregroundStyle(accentColor)
