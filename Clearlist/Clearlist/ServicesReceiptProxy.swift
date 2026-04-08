@@ -48,6 +48,10 @@ struct ReceiptProxyService {
     /// the user explicitly deletes the app; prevents easy rate-limit reset).
     private static let keychainAccount = "receiptProxyDeviceToken"
 
+    /// Keychain account for the shared proxy auth secret. Must match the value
+    /// set on the worker via `wrangler secret put PROXY_AUTH_SECRET`.
+    private static let authSecretKeychainAccount = "receiptProxyAuthSecret"
+
     /// Default proxy URL shipped in the binary (obfuscated — not secret).
     /// Override in Settings for staging/dev. Empty = no shared proxy.
     static let defaultProxyURL: String = ""  // Set this to your deployed Worker URL
@@ -61,8 +65,24 @@ struct ReceiptProxyService {
         return active.isEmpty ? nil : active
     }
 
-    /// Whether the proxy (shared AI) path is available.
-    static var isAvailable: Bool { proxyURL != nil }
+    /// Whether the proxy (shared AI) path is available. Requires both a URL and
+    /// the shared auth secret — without the secret the worker returns 401.
+    static var isAvailable: Bool { proxyURL != nil && proxyAuthSecret != nil }
+
+    /// The shared secret the worker requires in the X-Proxy-Secret header.
+    /// Stored in the Keychain. Set via `setProxyAuthSecret(_:)` from Settings.
+    static var proxyAuthSecret: String? {
+        KeychainService.get(account: authSecretKeychainAccount)
+    }
+
+    /// Persist the shared proxy auth secret to the Keychain. Pass nil to clear.
+    static func setProxyAuthSecret(_ secret: String?) {
+        if let secret, !secret.isEmpty {
+            KeychainService.set(secret, forAccount: authSecretKeychainAccount)
+        } else {
+            KeychainService.delete(account: authSecretKeychainAccount)
+        }
+    }
 
     /// A stable per-install UUID used by the proxy for rate limiting.
     /// Stored in Keychain so it survives app updates but not fresh installs.
@@ -103,10 +123,15 @@ struct ReceiptProxyService {
             throw ReceiptProxyError.encodingFailed
         }
 
+        guard let secret = proxyAuthSecret else {
+            throw ReceiptProxyError.notConfigured
+        }
+
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod  = "POST"
         request.httpBody    = bodyData
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(secret,             forHTTPHeaderField: "X-Proxy-Secret")
 
         let (data, response) = try await URLSession.shared.data(for: request)
 
