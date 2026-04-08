@@ -36,6 +36,11 @@ struct SettingsView: View {
     @State private var anthropicAPIKey: String = ""
     @State private var apiKeySaved = false
 
+    // ── Receipt Proxy (Cloudflare worker) ───────────────────────────────
+    @State private var proxyURLInput: String = ""
+    @State private var proxySecretInput: String = ""
+    @State private var proxySaved = false
+
     // ── AI & Automation ─────────────────────────────────────────────────
     // Stored in the shared App Group suite so App Intents can read them.
     private static let aiSuite = UserDefaults(suiteName: AppGroup.identifier)
@@ -105,6 +110,9 @@ struct SettingsView: View {
                 learnedLayoutsSection
                 featuresSection
                 receiptAISection
+                #if canImport(UIKit)
+                receiptProxySection
+                #endif
                 aiAutomationSection
                 notificationsSection
                 sharingSection
@@ -463,6 +471,88 @@ struct SettingsView: View {
             withAnimation { apiKeySaved = false }
         }
     }
+
+    // MARK: – Receipt Proxy (Cloudflare worker)
+
+    #if canImport(UIKit)
+    private var receiptProxySection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "cloud.fill")
+                        .foregroundStyle(.blue)
+                        .font(.system(size: 14))
+                    Text("Worker URL")
+                        .font(.system(size: 15))
+                    Spacer()
+                    if ReceiptProxyService.isAvailable {
+                        Text("Active")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.green, in: Capsule())
+                    }
+                }
+
+                TextField("https://your-worker.workers.dev", text: $proxyURLInput)
+                    .font(.system(size: 14, design: .monospaced))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+                    .padding(10)
+                    .background(Color.secondarySystemBackground,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                Text("Shared Secret")
+                    .font(.system(size: 15))
+
+                SecureField("X-Proxy-Secret value", text: $proxySecretInput)
+                    .font(.system(size: 14, design: .monospaced))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .padding(10)
+                    .background(Color.secondarySystemBackground,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                HStack {
+                    Spacer()
+                    Button {
+                        saveProxyConfig()
+                    } label: {
+                        Text(proxySaved ? "Saved ✓" : "Save")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(proxySaved ? .green : .blue)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(proxyURLInput.trimmingCharacters(in: .whitespaces).isEmpty
+                              || proxySecretInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(.vertical, 4)
+            .onAppear {
+                proxyURLInput = UserDefaults.standard.string(forKey: ReceiptProxyService.proxyURLKey) ?? ""
+                // Don't pre-populate the secret — show empty for security; user re-enters to change.
+            }
+        } header: {
+            Label("Receipt Proxy (Shared AI)", systemImage: "cloud")
+        } footer: {
+            Text("Routes receipt scans through your own Cloudflare Worker so the Anthropic API key stays on the server. Configure both fields together: paste the worker URL and the same X-Proxy-Secret value you set with `wrangler secret put PROXY_AUTH_SECRET`. Leave blank to disable.")
+        }
+    }
+
+    private func saveProxyConfig() {
+        let url = proxyURLInput.trimmingCharacters(in: .whitespaces)
+        let secret = proxySecretInput.trimmingCharacters(in: .whitespaces)
+        UserDefaults.standard.set(url.isEmpty ? nil : url, forKey: ReceiptProxyService.proxyURLKey)
+        ReceiptProxyService.setProxyAuthSecret(secret.isEmpty ? nil : secret)
+        proxySecretInput = "" // clear so it's not visible after save
+        withAnimation { proxySaved = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            withAnimation { proxySaved = false }
+        }
+    }
+    #endif
 
     // MARK: – AI & Automation
 
