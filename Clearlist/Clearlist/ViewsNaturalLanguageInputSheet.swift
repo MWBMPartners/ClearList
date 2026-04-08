@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 import SwiftData
 
 // MARK: - Natural Language Input Sheet

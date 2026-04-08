@@ -7,6 +7,7 @@
 
 #if canImport(UIKit)
 import Foundation
+import Combine
 import Vision
 import UIKit
 

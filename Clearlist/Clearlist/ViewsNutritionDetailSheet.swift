@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct NutritionDetailSheet: View {
     let cache: NutritionCache

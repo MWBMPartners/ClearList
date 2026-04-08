@@ -276,7 +276,7 @@ struct HomeView: View {
             #endif
             // Archive-reason picker — shown when user archives a list
             .confirmationDialog(
-                "Archive "\(listToArchive?.name ?? "")"?",
+                "Archive \"\(listToArchive?.name ?? "")\"?",
                 isPresented: $showArchiveReasonDialog,
                 titleVisibility: .visible
             ) {
@@ -548,7 +548,7 @@ struct HomeView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 40, weight: .thin))
                         .foregroundStyle(.secondary)
-                    Text("No results for "\(searchText)"")
+                    Text("No results for \"\(searchText)\"")
                         .font(.system(size: 17, weight: .semibold))
                     Text("Try a different list name or item.")
                         .font(.system(size: 14))

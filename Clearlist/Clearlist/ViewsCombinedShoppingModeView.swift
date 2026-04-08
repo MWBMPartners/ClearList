@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 import SwiftData
 
 struct CombinedShoppingModeView: View {
@@ -131,29 +132,26 @@ struct CombinedShoppingModeView: View {
 
     private var itemList: some View {
         ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+            LazyVStack(spacing: 0) {
 
-                ForEach(uncheckedSections, id: \.category) { group in
-                    Section {
-                        ForEach(group.items) { item in
-                            SwipeableShoppingRow(
-                                isChecked: false,
-                                onSwipeConfirm: { checkItem(item) }
-                            ) {
-                                CombinedItemRow(
-                                    item: item,
-                                    isFlashing: justCheckedIDs.contains(item.id)
-                                )
-                            }
-                            .transition(.asymmetric(
-                                insertion: .identity,
-                                removal: .move(edge: .leading).combined(with: .opacity)
-                            ))
-
-                            Divider().padding(.leading, 84)
+                SwiftUI.ForEach(uncheckedSections, id: \.category) { group in
+                    CombinedSectionHeader(category: group.category)
+                    SwiftUI.ForEach(group.items, id: \.id) { item in
+                        SwipeableShoppingRow(
+                            isChecked: false,
+                            onSwipeConfirm: { checkItem(item) }
+                        ) {
+                            CombinedItemRow(
+                                item: item,
+                                isFlashing: justCheckedIDs.contains(item.id)
+                            )
                         }
-                    } header: {
-                        CombinedSectionHeader(category: group.category)
+                        .transition(.asymmetric(
+                            insertion: .identity,
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
+
+                        Divider().padding(.leading, 84)
                     }
                 }
 

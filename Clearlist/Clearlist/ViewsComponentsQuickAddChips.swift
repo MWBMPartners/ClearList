@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 import SwiftData
 
 // MARK: - Quick Add Chips Row
@@ -110,12 +111,11 @@ struct QuickAddMoreSheet: View {
         NavigationStack {
             List {
                 ForEach(filteredSections, id: \.subcategory) { section in
-                    Section {
-                        ForEach(section.items, id: \.name) { item in
-                            itemRow(item)
-                        }
-                    } header: {
-                        Text(section.subcategory)
+                    Text(section.subcategory)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    ForEach(section.items, id: \.name) { item in
+                        itemRow(item)
                     }
                 }
             }

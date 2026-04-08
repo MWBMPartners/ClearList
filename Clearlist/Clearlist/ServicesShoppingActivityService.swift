@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import Combine
 
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit

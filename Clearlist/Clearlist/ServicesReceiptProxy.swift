@@ -28,6 +28,7 @@
 //
 
 import Foundation
+import Combine
 #if canImport(UIKit)
 import UIKit
 
@@ -183,11 +184,11 @@ struct ReceiptProxyService {
         return ParsedReceipt(
             storeName:     pr.storeName ?? "Unknown Store",
             receiptDate:   receiptDate,
+            items:         parsedItems,
             subtotal:      pr.subtotal,
             tax:           pr.tax,
             total:         pr.total,
-            paymentMethod: pr.paymentMethod ?? "unknown",
-            items:         parsedItems
+            paymentMethod: pr.paymentMethod ?? "unknown"
         )
     }
 }

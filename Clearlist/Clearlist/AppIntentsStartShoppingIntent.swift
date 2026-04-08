@@ -7,6 +7,7 @@
 //
 
 import AppIntents
+import Combine
 import Foundation
 
 struct StartShoppingIntent: AppIntent {

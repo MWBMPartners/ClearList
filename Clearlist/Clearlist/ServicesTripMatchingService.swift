@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import Combine
 import SwiftData
 
 // MARK: - Shopping Trip
@@ -58,7 +59,7 @@ struct TripMatchingService {
 
     /// Groups all receipts into shopping trips (same store + same day = one trip).
     static func allTrips(in context: ModelContext) -> [ShoppingTrip] {
-        let descriptor = FetchDescriptor<Receipt>(sort: [SortDescriptor(\.receiptDate, order: .reverse)])
+        let descriptor = FetchDescriptor<Receipt>(sortBy: [SortDescriptor(\Receipt.receiptDate, order: .reverse)])
         guard let receipts = try? context.fetch(descriptor) else { return [] }
         return groupIntoTrips(receipts)
     }

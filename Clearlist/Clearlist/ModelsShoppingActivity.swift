@@ -8,6 +8,7 @@
 
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
+import Combine
 import Foundation
 
 struct ShoppingActivityAttributes: ActivityAttributes {

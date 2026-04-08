@@ -8,6 +8,7 @@
 
 #if canImport(UIKit)
 import SwiftUI
+import Combine
 import Vision
 
 // MARK: - Scanned Item Model

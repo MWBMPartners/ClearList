@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import Combine
 
 // MARK: - Parsed NL Item
 
@@ -65,7 +66,7 @@ struct NaturalLanguageInputService {
     private static let model = "claude-sonnet-4-6"
 
     /// True when any AI path is available for NL parsing.
-    static var isAvailable: Bool {
+    @MainActor static var isAvailable: Bool {
         SupabaseManager.shared.isAuthenticated || ClaudeReceiptService.apiKey != nil
     }
 

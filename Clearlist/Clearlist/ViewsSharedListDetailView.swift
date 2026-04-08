@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 
 // MARK: - Shared List Detail View
 
@@ -73,8 +74,8 @@ struct SharedListDetailView: View {
             Task { await presence.leaveList(share.listId) }
         }
         .refreshable { await loadAll() }
-        .onChange(of: realtimeSync.lastItemChange) { _, change in
-            guard let change, change.listId == share.listId else { return }
+        .onChange(of: realtimeSync.lastItemChange?.id) { _, _ in
+            guard let change = realtimeSync.lastItemChange, change.listId == share.listId else { return }
             Task { await loadItems() }
         }
         .sheet(isPresented: $showActivityFeed) {

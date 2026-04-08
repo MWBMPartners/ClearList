@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import Combine
 
 // MARK: - API Response Types (Codable, Foundation only)
 

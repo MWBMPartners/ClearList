@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct AIShortcutsPackView: View {
     private let shortcuts = ShortcutConcept.all

@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct SwipeableShoppingRow<Content: View>: View {
     let isChecked: Bool

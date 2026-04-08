@@ -12,6 +12,7 @@
 
 #if canImport(UIKit)
 import SwiftUI
+import Combine
 import AVFoundation
 
 // MARK: - Barcode Scanner Sheet

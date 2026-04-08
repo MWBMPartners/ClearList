@@ -12,6 +12,7 @@
 //  Terms: Open Database License (ODbL). Attribution required in UI.
 
 import Foundation
+import Combine
 
 // MARK: - Barcode Product Result
 

@@ -26,6 +26,7 @@
 //    by #if canImport(UIKit).
 
 import Foundation
+import Combine
 
 // MARK: - Claude Receipt Service
 
@@ -44,7 +45,7 @@ struct ClaudeReceiptService {
     ///   - Supabase auth session (Edge Function)
     ///   - Cloudflare Worker proxy
     ///   - User's own Anthropic API key
-    static var isConfigured: Bool {
+    @MainActor static var isConfigured: Bool {
         SupabaseManager.shared.isAuthenticated || apiKey != nil || ReceiptProxyService.isAvailable
     }
 
@@ -195,11 +196,11 @@ extension ClaudeReceiptService {
         return ParsedReceipt(
             storeName:     sr.storeName,
             receiptDate:   receiptDate,
+            items:         items,
             subtotal:      sr.subtotal,
             tax:           sr.tax,
             total:         sr.total ?? items.reduce(0) { $0 + $1.totalPrice },
-            paymentMethod: sr.paymentMethod ?? "unknown",
-            items:         items
+            paymentMethod: sr.paymentMethod ?? "unknown"
         )
     }
 

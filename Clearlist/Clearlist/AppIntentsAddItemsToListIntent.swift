@@ -8,6 +8,7 @@
 //
 
 import AppIntents
+import Combine
 import Foundation
 
 // MARK: - Add Items Intent

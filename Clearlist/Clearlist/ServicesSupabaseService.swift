@@ -19,6 +19,7 @@
 //
 
 import Foundation
+import Combine
 import SwiftData
 
 // MARK: - Bulk Sync Service
@@ -34,7 +35,7 @@ enum SupabaseSyncService {
     /// Push every non-archived list and its items to Supabase.
     /// Safe to call on every foreground — upserts are idempotent.
     static func syncAll(context: ModelContext) async {
-        guard SupabaseManager.shared.isAuthenticated else { return }
+        guard await SupabaseManager.shared.isAuthenticated else { return }
 
         let lists = (try? context.fetch(
             FetchDescriptor<ClearList>(
@@ -107,7 +108,7 @@ enum SupabaseSyncService {
     /// Convenience: sync a single list and all its items immediately.
     /// Call this right after a list or item is saved in SwiftData for write-through behaviour.
     static func syncList(_ list: ClearList) async {
-        guard SupabaseManager.shared.isAuthenticated else { return }
+        guard await SupabaseManager.shared.isAuthenticated else { return }
 
         await SupabaseManager.shared.syncList(
             id:             list.id.uuidString,
@@ -212,7 +213,7 @@ enum SupabaseRecipeService {
         request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json",              forHTTPHeaderField: "Content-Type")
         // Use user JWT if available, else anon
-        if let session = SupabaseManager.shared.session {
+        if let session = await SupabaseManager.shared.session {
             request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         } else {
             request.setValue("Bearer \(SupabaseManager.Config.anonKey)", forHTTPHeaderField: "Authorization")

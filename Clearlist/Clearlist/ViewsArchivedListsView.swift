@@ -9,6 +9,7 @@
 //
 
 import SwiftUI
+import Combine
 import SwiftData
 
 // MARK: - Archived Lists View
@@ -54,7 +55,7 @@ struct ArchivedListsView: View {
                 }
             }
             .confirmationDialog(
-                "Delete "\(pendingDelete?.name ?? "")"?",
+                "Delete \"\(pendingDelete?.name ?? "")\"?",
                 isPresented: $showDeleteConfirmation,
                 titleVisibility: .visible
             ) {

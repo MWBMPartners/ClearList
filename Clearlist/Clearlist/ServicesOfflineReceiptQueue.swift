@@ -11,6 +11,7 @@
 
 #if canImport(UIKit)
 import Foundation
+import Combine
 import SwiftData
 import Network
 

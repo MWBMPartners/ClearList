@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 import SwiftData
 
 // MARK: - Shopping Mode View
@@ -108,7 +109,7 @@ struct ShoppingModeView: View {
             .task {
                 // Load learned layout for this store (if no manual layout exists)
                 if list.storeLayout == nil {
-                    let storeName = list.storeLayout?.storeName ?? list.name
+                    let storeName = list.name
                     learnedLayout = AisleMemoryService.learnedLayout(for: storeName, in: modelContext)
                 }
             }
@@ -230,31 +231,28 @@ struct ShoppingModeView: View {
 
     private var itemList: some View {
         ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+            LazyVStack(spacing: 0) {
 
                 // ── Active (unchecked + flashing) sections ────────────────
-                ForEach(uncheckedSections, id: \.category) { group in
-                    Section {
-                        ForEach(group.items) { item in
-                            SwipeableShoppingRow(
-                                isChecked: false,
-                                onSwipeConfirm: { checkItem(item) }
-                            ) {
-                                ShoppingItemRow(
-                                    item:       item,
-                                    isFlashing: justCheckedIDs.contains(item.id)
-                                )
-                            }
-                            .transition(.asymmetric(
-                                insertion: .identity,
-                                removal:   .move(edge: .leading).combined(with: .opacity)
-                            ))
-
-                            Divider()
-                                .padding(.leading, 84)
+                SwiftUI.ForEach(uncheckedSections, id: \.category) { group in
+                    ShoppingSectionHeader(category: group.category)
+                    SwiftUI.ForEach(group.items, id: \.id) { item in
+                        SwipeableShoppingRow(
+                            isChecked: false,
+                            onSwipeConfirm: { checkItem(item) }
+                        ) {
+                            ShoppingItemRow(
+                                item:       item,
+                                isFlashing: justCheckedIDs.contains(item.id)
+                            )
                         }
-                    } header: {
-                        ShoppingSectionHeader(category: group.category)
+                        .transition(.asymmetric(
+                            insertion: .identity,
+                            removal:   .move(edge: .leading).combined(with: .opacity)
+                        ))
+
+                        Divider()
+                            .padding(.leading, 84)
                     }
                 }
 
@@ -284,7 +282,7 @@ struct ShoppingModeView: View {
                         .buttonStyle(.plain)
 
                         if showCollected {
-                            ForEach(checkedItems) { item in
+                            SwiftUI.ForEach(checkedItems, id: \.id) { item in
                                 SwipeableShoppingRow(
                                     isChecked: true,
                                     onSwipeConfirm: { uncheckItem(item) }

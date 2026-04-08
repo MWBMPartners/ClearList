@@ -11,6 +11,7 @@
 //
 
 import AppIntents
+import Combine
 
 struct ClearlistShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
