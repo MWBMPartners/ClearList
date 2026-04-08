@@ -111,11 +111,10 @@ struct QuickAddMoreSheet: View {
         NavigationStack {
             List {
                 ForEach(filteredSections, id: \.subcategory) { section in
-                    Text(section.subcategory)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    ForEach(section.items, id: \.name) { item in
-                        itemRow(item)
+                    Section(header: Text(section.subcategory)) {
+                        ForEach(section.items, id: \.name) { item in
+                            itemRow(item)
+                        }
                     }
                 }
             }
