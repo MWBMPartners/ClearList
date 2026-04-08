@@ -6,8 +6,7 @@
  * Acts as a secure intermediary between the ClearList iOS app and the Anthropic
  * API. The real API key is stored in a Cloudflare Worker secret (env var), never
  * in the app binary. The worker:
- *   1. Validates that the request looks like a genuine receipt scan (not a
- *      general-purpose Claude API call)
+ *   1. Authenticates the caller via a shared secret (PROXY_AUTH_SECRET)
  *   2. Rate-limits each device to MAX_SCANS_PER_DAY per 24-hour rolling window
  *      using Cloudflare KV
  *   3. Forwards the image to Anthropic and returns the structured JSON response
@@ -18,8 +17,10 @@
  * 2. Log in:          wrangler login
  * 3. Create KV ns:    wrangler kv:namespace create "RATE_LIMIT"
  *    Copy the id into wrangler.toml (see below)
- * 4. Set your secret: wrangler secret put ANTHROPIC_API_KEY
- *    (paste your key when prompted — never committed to source control)
+ * 4. Set your secrets:
+ *      wrangler secret put ANTHROPIC_API_KEY
+ *      wrangler secret put PROXY_AUTH_SECRET
+ *    (paste your keys when prompted — never committed to source control)
  * 5. Deploy:          wrangler deploy
  *
  * WRANGLER.TOML (create alongside this file)
@@ -34,8 +35,9 @@
  *
  * ENVIRONMENT VARIABLES (set via `wrangler secret put`)
  * ------------------------------------------------------
- * ANTHROPIC_API_KEY   — your Anthropic API key (required)
- * ALLOWED_BUNDLE_ID   — optional; e.g. "com.mwbm.Clearlist" (set to "" to skip)
+ * ANTHROPIC_API_KEY    — your Anthropic API key (required)
+ * PROXY_AUTH_SECRET    — shared secret the iOS app sends in X-Proxy-Secret header (required)
+ * ALLOWED_ORIGINS      — optional comma-separated allowed origins (default: block all browser requests)
  */
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -82,46 +84,56 @@ Rules:
 
 export default {
   async fetch(request, env, ctx) {
-    // Only accept POST /scan-receipt
     const url = new URL(request.url);
+
+    // CORS preflight — only allow configured origins (no wildcard)
+    if (request.method === "OPTIONS") {
+      return corsResponse(env, request, null, 204);
+    }
+
+    // Only accept POST /scan-receipt
     if (request.method !== "POST" || url.pathname !== "/scan-receipt") {
       return new Response("Not found", { status: 404 });
     }
 
-    // CORS preflight
-    if (request.method === "OPTIONS") {
-      return corsResponse(null, 204);
-    }
-
     try {
-      // 1. Parse and validate the request body
+      // 1. Authenticate — require shared secret in header
+      const proxySecret = request.headers.get("x-proxy-secret");
+      if (!env.PROXY_AUTH_SECRET || !proxySecret) {
+        return errorResponse(env, request, 401, "Missing authentication");
+      }
+      if (!timingSafeEqual(proxySecret, env.PROXY_AUTH_SECRET)) {
+        return errorResponse(env, request, 403, "Invalid authentication");
+      }
+
+      // 2. Parse and validate the request body
       let body;
       try {
         body = await request.json();
       } catch {
-        return errorResponse(400, "Invalid JSON body");
+        return errorResponse(env, request, 400, "Invalid JSON body");
       }
 
       const { imageBase64, mimeType, deviceToken } = body;
 
       if (!imageBase64 || typeof imageBase64 !== "string") {
-        return errorResponse(400, "Missing or invalid imageBase64");
+        return errorResponse(env, request, 400, "Missing or invalid imageBase64");
       }
       if (!deviceToken || typeof deviceToken !== "string" || deviceToken.length < 8) {
-        return errorResponse(400, "Missing or invalid deviceToken");
+        return errorResponse(env, request, 400, "Missing or invalid deviceToken");
       }
 
-      // 2. Validate image size (base64 inflates ~33%, so ×0.75 gives raw bytes)
+      // 3. Validate image size (base64 inflates ~33%, so ×0.75 gives raw bytes)
       const estimatedBytes = (imageBase64.length * 3) / 4;
       if (estimatedBytes > MAX_IMAGE_BYTES) {
-        return errorResponse(413, "Image too large — max 5 MB");
+        return errorResponse(env, request, 413, "Image too large — max 5 MB");
       }
 
-      // 3. Validate MIME type
+      // 4. Validate MIME type
       const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
       const safeMime = allowedTypes.includes(mimeType) ? mimeType : "image/jpeg";
 
-      // 4. Rate limiting — per-device rolling 24-hour window using KV
+      // 5. Rate limiting — per-device rolling 24-hour window using KV
       const rateLimitKey = `ratelimit:${deviceToken}`;
       const now = Date.now();
       const windowStart = now - 24 * 60 * 60 * 1000; // 24 h ago
@@ -139,7 +151,7 @@ export default {
 
       if (scanLog.length >= MAX_SCANS_PER_DAY) {
         const resetAt = new Date(Math.min(...scanLog) + 24 * 60 * 60 * 1000).toISOString();
-        return errorResponse(429, `Daily scan limit reached (${MAX_SCANS_PER_DAY}/day). Resets at ${resetAt}.`);
+        return errorResponse(env, request, 429, `Daily scan limit reached (${MAX_SCANS_PER_DAY}/day). Resets at ${resetAt}.`);
       }
 
       // Record this scan
@@ -149,7 +161,7 @@ export default {
         env.RATE_LIMIT.put(rateLimitKey, JSON.stringify(scanLog), { expirationTtl: 90000 })
       );
 
-      // 5. Forward to Anthropic
+      // 6. Forward to Anthropic
       const anthropicPayload = {
         model: ANTHROPIC_MODEL,
         max_tokens: 2048,
@@ -187,12 +199,12 @@ export default {
       if (!anthropicResponse.ok) {
         const errText = await anthropicResponse.text();
         console.error("Anthropic error:", anthropicResponse.status, errText);
-        return errorResponse(502, "Receipt AI unavailable — please try again");
+        return errorResponse(env, request, 502, "Receipt AI unavailable — please try again");
       }
 
       const anthropicData = await anthropicResponse.json();
 
-      // 6. Extract the text content and validate it's JSON
+      // 7. Extract the text content and validate it's JSON
       const textContent = anthropicData?.content?.find(c => c.type === "text")?.text ?? "";
       const cleaned = textContent.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
 
@@ -201,31 +213,68 @@ export default {
         parsedReceipt = JSON.parse(cleaned);
       } catch {
         console.error("Failed to parse Anthropic response as JSON:", cleaned.slice(0, 200));
-        return errorResponse(502, "Receipt AI returned an unexpected response format");
+        return errorResponse(env, request, 502, "Receipt AI returned an unexpected response format");
       }
 
-      // 7. Return the structured receipt data to the iOS app
-      return corsResponse({ receipt: parsedReceipt, scansUsed: scanLog.length, scansRemaining: MAX_SCANS_PER_DAY - scanLog.length }, 200);
+      // 8. Return the structured receipt data to the iOS app
+      return corsResponse(env, request, { receipt: parsedReceipt, scansUsed: scanLog.length, scansRemaining: MAX_SCANS_PER_DAY - scanLog.length }, 200);
 
     } catch (err) {
       console.error("Unhandled error:", err);
-      return errorResponse(500, "Internal error");
+      return errorResponse(env, request, 500, "Internal error");
     }
   }
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function corsResponse(body, status = 200) {
+/**
+ * Returns the allowed CORS origin for this request, or null if not allowed.
+ * Native iOS apps don't send an Origin header, so they always pass through.
+ * Browser requests are blocked unless ALLOWED_ORIGINS is configured.
+ */
+function getAllowedOrigin(env, request) {
+  const origin = request.headers.get("origin");
+  // Native apps don't send Origin — allow these through
+  if (!origin) return null;
+  // If ALLOWED_ORIGINS is configured, check against the list
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean);
+  if (allowed.length > 0 && allowed.includes(origin)) return origin;
+  // Block all other browser origins
+  return null;
+}
+
+function corsResponse(env, request, body, status = 200) {
+  const origin = getAllowedOrigin(env, request);
   const headers = {
     "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type"
   };
+  // Only add CORS headers if the origin is explicitly allowed
+  if (origin) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, X-Proxy-Secret";
+    headers["Vary"] = "Origin";
+  }
   return new Response(body ? JSON.stringify(body) : null, { status, headers });
 }
 
-function errorResponse(status, message) {
-  return corsResponse({ error: message }, status);
+function errorResponse(env, request, status, message) {
+  return corsResponse(env, request, { error: message }, status);
+}
+
+/**
+ * Constant-time string comparison to prevent timing attacks on the shared secret.
+ */
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const encoder = new TextEncoder();
+  const aBuf = encoder.encode(a);
+  const bBuf = encoder.encode(b);
+  if (aBuf.length !== bBuf.length) return false;
+  let result = 0;
+  for (let i = 0; i < aBuf.length; i++) {
+    result |= aBuf[i] ^ bBuf[i];
+  }
+  return result === 0;
 }

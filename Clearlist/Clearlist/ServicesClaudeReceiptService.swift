@@ -49,6 +49,13 @@ struct ClaudeReceiptService {
         SupabaseManager.shared.isAuthenticated || apiKey != nil || ReceiptProxyService.isAvailable
     }
 
+    /// True when the user must sign in to use AI receipt scanning.
+    /// Returns true only when no other AI path (own API key, Cloudflare proxy) is available
+    /// AND the user is not authenticated with Supabase.
+    @MainActor static var requiresSignIn: Bool {
+        !SupabaseManager.shared.isAuthenticated && apiKey == nil && !ReceiptProxyService.isAvailable
+    }
+
     // MARK: Migration
 
     /// One-time migration: moves a previously UserDefaults-stored key into the Keychain.

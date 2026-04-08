@@ -16,15 +16,15 @@ struct ClearlistWidgetControl: ControlWidget {
             provider: Provider()
         ) { value in
             ControlWidgetToggle(
-                "Start Timer",
+                "Shopping Mode",
                 isOn: value,
-                action: StartTimerIntent()
-            ) { isRunning in
-                Label(isRunning ? "On" : "Off", systemImage: "timer")
+                action: ToggleShoppingIntent()
+            ) { isActive in
+                Label(isActive ? "Shopping" : "Idle", systemImage: isActive ? "cart.fill" : "cart")
             }
         }
-        .displayName("Timer")
-        .description("A an example control that runs a timer.")
+        .displayName("Shopping Mode")
+        .description("Quickly toggle shopping mode for your grocery list.")
     }
 }
 
@@ -35,20 +35,22 @@ extension ClearlistWidgetControl {
         }
 
         func currentValue() async throws -> Bool {
-            let isRunning = true // Check if the timer is running
-            return isRunning
+            // Check App Group for active shopping session
+            let defaults = UserDefaults(suiteName: "group.com.mwbm.Clearlist")
+            return defaults?.bool(forKey: "clearlist.isShoppingActive") ?? false
         }
     }
 }
 
-struct StartTimerIntent: SetValueIntent {
-    static let title: LocalizedStringResource = "Start a timer"
+struct ToggleShoppingIntent: SetValueIntent {
+    static let title: LocalizedStringResource = "Toggle Shopping Mode"
 
-    @Parameter(title: "Timer is running")
+    @Parameter(title: "Shopping is active")
     var value: Bool
 
     func perform() async throws -> some IntentResult {
-        // Start / stop the timer based on `value`.
+        let defaults = UserDefaults(suiteName: "group.com.mwbm.Clearlist")
+        defaults?.set(value, forKey: "clearlist.isShoppingActive")
         return .result()
     }
 }

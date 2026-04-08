@@ -7,7 +7,6 @@
 
 #if canImport(UIKit)
 import SwiftUI
-import Combine
 import SwiftData
 
 // MARK: - Receipt Scanner View
@@ -102,6 +101,10 @@ struct ReceiptScannerView: View {
                     .multilineTextAlignment(.center)
             }
 
+            if ClaudeReceiptService.requiresSignIn {
+                signInRequiredBanner
+            }
+
             VStack(spacing: 12) {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button {
@@ -150,6 +153,26 @@ struct ReceiptScannerView: View {
 
             Spacer()
         }
+    }
+
+    // MARK: Sign In Required Banner
+
+    private var signInRequiredBanner: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark")
+                .font(.system(size: 28))
+                .foregroundStyle(.orange)
+            Text("Sign in required")
+                .font(.system(size: 16, weight: .semibold))
+            Text("Sign in with Apple to use AI receipt scanning.")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 32)
     }
 
     // MARK: Processing
@@ -225,26 +248,26 @@ struct ReceiptScannerView: View {
         Task {
             var parsed: ParsedReceipt
 
-            if ClaudeReceiptService.isConfigured {
-                do {
-                    // Primary path: Claude Vision — far more accurate for complex receipts
-                    parsed = try await ClaudeReceiptService.parse(image: image)
-                } catch {
-                    // Graceful fallback: log the error, use on-device OCR instead
-                    let msg = (error as? ClaudeReceiptError)?.errorDescription
-                        ?? error.localizedDescription
-                    claudeError = msg
-                    showClaudeErrorBanner = true
-                    usingClaudeVision = false
+            if ClaudeReceiptService.requiresSignIn {
+                // User not signed in — block and show error
+                claudeError = "Sign in with Apple to scan receipts."
+                showClaudeErrorBanner = true
+                phase = .pickSource
+                return
+            }
 
-                    let lines = await ReceiptScannerService.recogniseText(in: image)
-                    parsed = ReceiptScannerService.parse(lines: lines)
-                    parsed.rawOCRText = lines.map(\.text).joined(separator: "\n")
-                }
-            } else {
-                // No API key — use on-device Vision OCR
+            do {
+                // AI-powered parsing via Supabase Edge Function or direct API key
+                parsed = try await ClaudeReceiptService.parse(image: image)
+            } catch {
+                // Graceful fallback: log the error, use on-device OCR instead
+                let msg = (error as? ClaudeReceiptError)?.errorDescription
+                    ?? error.localizedDescription
+                claudeError = msg
+                showClaudeErrorBanner = true
+                usingClaudeVision = false
+
                 let lines = await ReceiptScannerService.recogniseText(in: image)
-                ShoppingActivityService.shared.updateReceiptScan(itemsFound: lines.count, storeName: nil)
                 parsed = ReceiptScannerService.parse(lines: lines)
                 parsed.rawOCRText = lines.map(\.text).joined(separator: "\n")
             }
@@ -292,6 +315,7 @@ private struct ReceiptImagePickerView: UIViewControllerRepresentable {
 // MARK: - Document Picker (Files app — images & PDFs)
 
 import UniformTypeIdentifiers
+import Combine
 
 private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
     let onImage: (UIImage?) -> Void
