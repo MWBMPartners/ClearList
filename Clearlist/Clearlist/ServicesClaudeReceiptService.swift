@@ -43,17 +43,16 @@ struct ClaudeReceiptService {
 
     /// True when any AI receipt path is available:
     ///   - Supabase auth session (Edge Function)
-    ///   - Cloudflare Worker proxy
     ///   - User's own Anthropic API key
     @MainActor static var isConfigured: Bool {
-        SupabaseManager.shared.isAuthenticated || apiKey != nil || ReceiptProxyService.isAvailable
+        SupabaseManager.shared.isAuthenticated || apiKey != nil
     }
 
     /// True when the user must sign in to use AI receipt scanning.
-    /// Returns true only when no other AI path (own API key, Cloudflare proxy) is available
-    /// AND the user is not authenticated with Supabase.
+    /// Returns true only when the user is not authenticated with Supabase
+    /// AND has no own API key.
     @MainActor static var requiresSignIn: Bool {
-        !SupabaseManager.shared.isAuthenticated && apiKey == nil && !ReceiptProxyService.isAvailable
+        !SupabaseManager.shared.isAuthenticated && apiKey == nil
     }
 
     // MARK: Migration
@@ -90,10 +89,9 @@ extension ClaudeReceiptService {
     ///
     /// Routing priority for Stage 2 (most secure → least secure):
     ///  1. Supabase Edge Function — user is authenticated; key lives in Supabase secrets.
-    ///  2. Cloudflare Worker proxy — API key lives on the Cloudflare server.
-    ///  3. User's own Anthropic API key stored in Keychain — direct call.
+    ///  2. User's own Anthropic API key stored in Keychain — direct call.
     ///
-    /// Throws `ClaudeReceiptError` (or bridged `SupabaseError` / `ReceiptProxyError`) on failure.
+    /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure.
     /// The caller should catch and fall back to `ReceiptScannerService.parse(lines:)` (fully on-device).
     static func parse(image: UIImage) async throws -> ParsedReceipt {
         // ── Stage 1: On-device Vision OCR ───────────────────────────────────
@@ -113,14 +111,7 @@ extension ClaudeReceiptService {
             return result
         }
 
-        // Route 2: Cloudflare Worker proxy (distribution)
-        if ReceiptProxyService.isAvailable {
-            var result = try await ReceiptProxyService.parseText(ocrText: ocrText)
-            result.rawOCRText = ocrText
-            return result
-        }
-
-        // Route 3: Direct Anthropic API (user's own key)
+        // Route 2: Direct Anthropic API (user's own key)
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
 
         let bodyData = try buildTextRequestBody(ocrText: ocrText)
