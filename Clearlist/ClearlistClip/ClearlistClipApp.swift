@@ -22,7 +22,7 @@ struct ClearlistClipApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ClipRootView(listID: listID)
+            ClipRootView(listID: $listID)
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     guard let url = activity.webpageURL,
                           let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
