@@ -4,18 +4,13 @@
 //
 //  Created by Xavi Manasse on 26/03/2026.
 //
-//  Two-stage receipt parsing pipeline:
-//    Stage 1: Apple Vision framework (VNRecognizeTextRequest) extracts raw text lines
-//             from the receipt image — fast, free, on-device.
-//    Stage 2: The extracted text is sent to Claude (text-only, no image) for semantic
-//             parsing — item/price differentiation, quantity extraction, normalization.
+//  Receipt parsing pipeline:
+//    Direct API path: sends the receipt image to Claude Vision for best accuracy —
+//    Claude can see the full spatial layout (columns, alignment, multi-line items).
+//    Apple Vision OCR runs in parallel and is included as supplementary context.
 //
-//  This approach is superior to single-stage Claude Vision because:
-//    • Vision excels at OCR — accurate text extraction from receipts with varied fonts,
-//      crumpled paper, and poor lighting.
-//    • Claude excels at semantic understanding — parsing columns, matching names to
-//      prices, handling multi-line items, and normalizing shorthand.
-//    • Text tokens are ~100× cheaper and faster than image tokens.
+//    Supabase path (authenticated users): OCR text only — the edge function
+//    constraint means we can't send raw image bytes through it.
 //
 //  Architecture note:
 //  • The struct and its configuration properties (apiKey, isConfigured, keychainAccount)
@@ -81,40 +76,32 @@ extension ClaudeReceiptService {
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     private static let model    = "claude-sonnet-4-6"
 
-    // MARK: - Parse Receipt Image (Two-Stage Pipeline)
+    // MARK: - Parse Receipt Image
 
-    /// Parses a receipt image using a two-stage pipeline:
-    ///   Stage 1: Apple Vision OCR extracts raw text lines from the image (on-device).
-    ///   Stage 2: The OCR text is sent to Claude (text-only) for semantic parsing.
+    /// Parses a receipt image via Claude Vision (direct API) or Supabase Edge Function.
     ///
-    /// Routing priority for Stage 2 (most secure → least secure):
-    ///  1. Supabase Edge Function — user is authenticated; key lives in Supabase secrets.
-    ///  2. User's own Anthropic API key stored in Keychain — direct call.
+    /// Routing priority (most secure → least secure):
+    ///  1. Supabase Edge Function — user is authenticated; sends OCR text (edge function constraint).
+    ///  2. User's own Anthropic API key — sends image directly to Claude Vision for best accuracy.
     ///
     /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure.
     /// The caller should catch and fall back to `ReceiptScannerService.parse(lines:)` (fully on-device).
     static func parse(image: UIImage) async throws -> ParsedReceipt {
-        // ── Stage 1: On-device Vision OCR ───────────────────────────────────
+        // Always run Vision OCR — needed for Supabase route and as supplementary context for Vision
         let ocrLines = await ReceiptScannerService.recogniseText(in: image)
-        guard !ocrLines.isEmpty else {
-            throw ClaudeReceiptError.ocrFailed
-        }
-
-        // Format OCR lines for Claude — include confidence so it can weigh uncertain lines
         let ocrText = formatOCRLines(ocrLines)
 
-        // ── Stage 2: Send extracted text to Claude for semantic parsing ──────
-        // Route 1: Supabase Edge Function (authenticated users)
+        // Route 1: Supabase Edge Function (authenticated users) — sends image for full Vision quality
         if await SupabaseManager.shared.isAuthenticated {
-            var result = try await parseViaSupabase(ocrText: ocrText)
+            var result = try await parseViaSupabase(image: image, ocrText: ocrText)
             result.rawOCRText = ocrText
             return result
         }
 
-        // Route 2: Direct Anthropic API (user's own key)
+        // Route 2: Direct Anthropic API — send image to Claude Vision for best accuracy
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
 
-        let bodyData = try buildTextRequestBody(ocrText: ocrText)
+        let bodyData = try buildImageRequestBody(image: image, ocrText: ocrText)
 
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
@@ -158,9 +145,9 @@ extension ClaudeReceiptService {
 
     // MARK: - Supabase Route
 
-    /// Calls the Supabase Edge Function with OCR text and converts its response to a `ParsedReceipt`.
-    private static func parseViaSupabase(ocrText: String) async throws -> ParsedReceipt {
-        let response = try await SupabaseManager.shared.parseReceipt(ocrText: ocrText)
+    /// Calls the Supabase Edge Function with the receipt image (+ OCR as context) and converts its response.
+    private static func parseViaSupabase(image: UIImage, ocrText: String) async throws -> ParsedReceipt {
+        let response = try await SupabaseManager.shared.parseReceipt(image: image, ocrText: ocrText)
         return convertSupabaseResponse(response)
     }
 
@@ -202,31 +189,20 @@ extension ClaudeReceiptService {
         )
     }
 
-    // MARK: - Request Builder (Text-Only)
+    // MARK: - Request Builder (Image + OCR context)
 
-    /// The prompt for Stage 2: Claude receives raw OCR text lines (not an image) and
-    /// must parse them into structured receipt JSON. This is more reliable than image
-    /// parsing because Vision has already handled the hard OCR work — Claude only needs
-    /// to understand the semantic structure.
     private static let receiptParsingPrompt = """
-    You are a receipt parser. You will receive raw OCR text lines extracted from a receipt photo by Apple Vision. \
-    Your job is to understand the receipt structure and extract structured data.
-
-    Lines marked [low confidence] or [uncertain] may contain OCR errors — use context to correct obvious mistakes \
-    (e.g. "Mi1k" → "Milk", "£4.5O" → "£4.50").
+    You are a receipt parser. Look at the receipt image and extract all purchased items with their prices.
 
     CRITICAL RULES:
     1. Return ONLY a valid JSON object — no markdown, no code fences, no explanation.
-    2. Receipt lines typically follow the pattern: ITEM NAME ... PRICE. The price is usually the last number on a line.
-    3. On UK receipts, prices appear at the end of the line (right-aligned). Item names are everything before the price.
-    4. Include EVERY line item that has an associated price. Do not skip any products.
-    5. For item names: reconstruct the FULL name from the OCR text (e.g. "Tesco 2% Fat Greek Style Yogurt 500g").
-    6. For normalizedName: strip weights, sizes, pack counts, and brand names to get the core ingredient (e.g. "greek yogurt").
-    7. If a quantity prefix exists like "3 x", "x2", or "QTY 3", capture it in the quantity field.
-    8. unitPrice = totalPrice / quantity (calculate it).
-    9. Watch for multi-line items where the description wraps to a second line before the price.
-    10. Ignore loyalty points lines, VAT-code letters (A/B/D), EAN barcodes, cashier names, and store headers.
-    11. Use null for fields that are genuinely absent — never 0 for missing totals.
+    2. Include EVERY line item that has an associated price. Do not skip any products.
+    3. For item names: use the FULL name as printed (e.g. "Tesco 2% Fat Greek Style Yogurt 500g").
+    4. For normalizedName: strip weights, sizes, pack counts, and brand names to get the core item (e.g. "greek yogurt").
+    5. For quantity: look for multipliers like "3 x", "x2", "QTY 3". Default to 1 if none shown.
+    6. unitPrice = totalPrice / quantity (calculate it).
+    7. Ignore loyalty points, VAT codes (A/B/D), EAN barcodes, cashier names, and store headers.
+    8. Use null for fields genuinely absent — never 0 for missing totals.
 
     Output this exact JSON structure:
     {
@@ -239,7 +215,7 @@ extension ClaudeReceiptService {
       "items": [
         {
           "name": "Full name as printed on receipt",
-          "normalizedName": "core ingredient, no weight/size/brand",
+          "normalizedName": "core item, no weight/size/brand",
           "quantity": integer,
           "unitPrice": decimal,
           "totalPrice": decimal
@@ -248,8 +224,34 @@ extension ClaudeReceiptService {
     }
     """
 
-    private static func buildTextRequestBody(ocrText: String) throws -> Data {
-        let userMessage = "Here are the OCR text lines from a receipt photo:\n\n\(ocrText)"
+    /// Builds a request body that sends the receipt image to Claude Vision.
+    /// OCR text is included as supplementary context for any blurry/unclear regions.
+    /// Falls back to text-only if the image cannot be encoded.
+    private static func buildImageRequestBody(image: UIImage, ocrText: String) throws -> Data {
+        let resized = resizeForVision(image)
+        guard let jpegData = resized.jpegData(compressionQuality: 0.85) else {
+            // Encoding failed — fall back to OCR text only
+            return try buildTextRequestBody(ocrText: ocrText)
+        }
+        let base64 = jpegData.base64EncodedString()
+
+        var contentParts: [[String: Any]] = [
+            [
+                "type": "image",
+                "source": [
+                    "type": "base64",
+                    "media_type": "image/jpeg",
+                    "data": base64
+                ]
+            ]
+        ]
+
+        if !ocrText.isEmpty {
+            contentParts.append([
+                "type": "text",
+                "text": "Supplementary Apple Vision OCR text (use for any unclear regions):\n\n\(ocrText)"
+            ])
+        }
 
         let requestBody: [String: Any] = [
             "model": model,
@@ -258,7 +260,7 @@ extension ClaudeReceiptService {
             "messages": [
                 [
                     "role": "user",
-                    "content": userMessage
+                    "content": contentParts
                 ]
             ]
         ]
@@ -267,6 +269,41 @@ extension ClaudeReceiptService {
             throw ClaudeReceiptError.requestBuildFailed
         }
         return data
+    }
+
+    /// Text-only fallback used when image encoding fails or by the Supabase route.
+    private static func buildTextRequestBody(ocrText: String) throws -> Data {
+        let requestBody: [String: Any] = [
+            "model": model,
+            "max_tokens": 4096,
+            "system": receiptParsingPrompt,
+            "messages": [
+                [
+                    "role": "user",
+                    "content": "Parse this receipt. OCR text lines extracted by Apple Vision:\n\n\(ocrText)"
+                ]
+            ]
+        ]
+
+        guard let data = try? JSONSerialization.data(withJSONObject: requestBody) else {
+            throw ClaudeReceiptError.requestBuildFailed
+        }
+        return data
+    }
+
+    /// Resizes the image so its longest side is ≤ 1568px — Claude Vision's sweet spot for receipts.
+    private static func resizeForVision(_ image: UIImage) -> UIImage {
+        let maxDimension: CGFloat = 1568
+        let size = image.size
+        let longestSide = max(size.width, size.height)
+        guard longestSide > maxDimension else { return image }
+
+        let scale = maxDimension / longestSide
+        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: newSize))
+        }
     }
 
     // MARK: - Response Extraction
@@ -342,7 +379,7 @@ extension ClaudeReceiptService {
             quantity:       quantity,
             unitPrice:      unitPrice,
             totalPrice:     totalPrice,
-            confidence:     0.95,    // Vision OCR + Claude text parsing is highly reliable
+            confidence:     0.95,    // Claude Vision direct image parsing is highly reliable
             needsReview:    false
         )
     }

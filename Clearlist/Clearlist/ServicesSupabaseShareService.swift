@@ -95,7 +95,7 @@ struct CollaboratorProfile: Identifiable, Codable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id = "user_id"
+        case id
         case displayName = "display_name"
         case email
     }
@@ -124,10 +124,20 @@ final class SupabaseShareService: ObservableObject {
         listId: String,
         collaboratorEmail: String,
         role: String = "editor",
-        message: String? = nil
+        message: String? = nil,
+        listName: String? = nil,
+        listEmoji: String? = nil
     ) async throws {
         let collaboratorId = try await lookupUserByEmail(collaboratorEmail)
         guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
+
+        // Ensure the list exists in Supabase (FK on shared_lists requires it)
+        try await supabase.post("grocery_lists", body: [
+            "id": listId,
+            "user_id": userId,
+            "name": listName ?? "Shared List",
+            "emoji": listEmoji ?? "📝"
+        ], upsert: true)
 
         let expiry = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
 
@@ -137,7 +147,50 @@ final class SupabaseShareService: ObservableObject {
             "expires_at": SupabaseManager.iso8601.string(from: expiry)
         ]
         if let message, !message.isEmpty { body["invite_message"] = message }
-        try await supabase.post("shared_lists", body: body)
+        try await supabase.post("shared_lists", body: body, upsert: true)
+    }
+
+    // MARK: - Share via Link
+
+    /// Ensures the list exists in Supabase and returns a deep link URL for sharing.
+    /// The recipient opens the link, which triggers `acceptShareLink` on their device.
+    func createShareLink(
+        listId: String,
+        listName: String,
+        listEmoji: String
+    ) async throws -> URL {
+        guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
+
+        // Ensure the list exists in Supabase (FK on shared_lists requires it)
+        try await supabase.post("grocery_lists", body: [
+            "id": listId,
+            "user_id": userId,
+            "name": listName,
+            "emoji": listEmoji
+        ], upsert: true)
+
+        guard let url = URL(string: "clearlist://share?listId=\(listId)&ownerId=\(userId)") else {
+            throw SupabaseError.encodingFailed
+        }
+        return url
+    }
+
+    /// Called when the recipient opens a share link. Creates a `shared_lists` row
+    /// making the current user a collaborator on the list.
+    func acceptShareLink(listId: String, ownerId: String) async throws {
+        guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
+
+        // Don't add yourself as a collaborator on your own list
+        guard ownerId != userId else { return }
+
+        // Create the shared_lists row (upsert to avoid duplicate errors)
+        try await supabase.post("shared_lists", body: [
+            "list_id": listId,
+            "owner_id": ownerId,
+            "collaborator_id": userId,
+            "role": "editor",
+            "accepted_at": SupabaseManager.iso8601.string(from: .now)
+        ], upsert: true)
     }
 
     // MARK: - Decline Invitation
@@ -305,26 +358,26 @@ final class SupabaseShareService: ObservableObject {
         return profiles
     }
 
-    // MARK: - Private
+    // MARK: - Private Helpers
 
     private func lookupUserByEmail(_ email: String) async throws -> String {
         guard let encoded = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
         else { throw SupabaseError.encodingFailed }
 
-        struct Row: Decodable { let user_id: String }
+        struct Row: Decodable { let id: String }
         let rows = try await supabase.get(
-            "clearlist_profiles?email=eq.\(encoded)&select=user_id&limit=1",
+            "clearlist_profiles?email=eq.\(encoded)&select=id&limit=1",
             as: [Row].self
         )
         guard let first = rows.first else {
-            throw SupabaseError.httpError(statusCode: 404, message: "No user found with email \(email)")
+            throw SupabaseError.httpError(statusCode: 404, message: "No user found with that email. They need to sign in to Clearlist first.")
         }
-        return first.user_id
+        return first.id
     }
 
     private func fetchProfile(userId: String) async -> CollaboratorProfile? {
         let profiles: [CollaboratorProfile]? = try? await supabase.get(
-            "clearlist_profiles?user_id=eq.\(userId)&select=user_id,display_name,email&limit=1",
+            "clearlist_profiles?id=eq.\(userId)&select=id,display_name,email&limit=1",
             as: [CollaboratorProfile].self
         )
         return profiles?.first

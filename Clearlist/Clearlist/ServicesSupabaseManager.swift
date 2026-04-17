@@ -32,6 +32,9 @@
 
 import Foundation
 import Combine
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - Configuration
 
@@ -217,7 +220,9 @@ final class SupabaseManager: ObservableObject {
 
     // ── Computed ────────────────────────────────────────────────────────────
 
-    var isAuthenticated: Bool { session != nil && !(session?.isExpired ?? true) }
+    /// True if a session exists (access token may be expired but refresh token is still valid).
+    /// All API calls go through `validToken()` which silently refreshes when needed.
+    var isAuthenticated: Bool { session != nil }
 
     var currentUserId: String? { session?.userId }
 
@@ -352,7 +357,7 @@ final class SupabaseManager: ObservableObject {
     ) async {
         guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/clearlist_profiles") else { return }
 
-        var body: [String: Any] = ["user_id": userId]
+        var body: [String: Any] = ["id": userId]
         if let name = displayName, !name.isEmpty { body["display_name"] = name }
         if let email, !email.isEmpty              { body["email"] = email }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
@@ -438,12 +443,72 @@ final class SupabaseManager: ObservableObject {
 
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
 
-    /// Sends OCR-extracted text from a receipt to the Supabase Edge Function for
-    /// semantic parsing by Claude (text-only, no image).
-    /// Returns the parsed receipt response including scan counts.
+    /// Sends a receipt image to the Supabase Edge Function for Claude Vision parsing.
+    /// The image is resized and base64-encoded before sending; OCR text is included
+    /// as supplementary context. Returns the parsed receipt response including scan counts.
     ///
     /// Throws `SupabaseError.rateLimited` if the daily limit is reached.
     /// Throws `SupabaseError.notAuthenticated` if no valid session exists.
+    #if canImport(UIKit)
+    func parseReceipt(image: UIImage, ocrText: String) async throws -> SupabaseReceiptResponse {
+        let token = try await validToken()
+        guard let url = URL(string: "\(Config.edgeFunctionURL)/parse-receipt") else {
+            throw SupabaseError.invalidURL
+        }
+
+        // Resize to ≤1568px and encode as base64 JPEG
+        let resized = resizeForVision(image)
+        guard let jpegData = resized.jpegData(compressionQuality: 0.85) else {
+            throw SupabaseError.encodingFailed
+        }
+        let imageBase64 = jpegData.base64EncodedString()
+
+        var bodyDict: [String: String] = ["imageBase64": imageBase64]
+        if !ocrText.isEmpty { bodyDict["ocrText"] = ocrText }
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
+            throw SupabaseError.encodingFailed
+        }
+
+        var request = URLRequest(url: url, timeoutInterval: 60)
+        request.httpMethod = "POST"
+        request.httpBody   = bodyData
+        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
+
+        if http.statusCode == 429 {
+            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? "Daily scan limit reached"
+            throw SupabaseError.rateLimited(msg)
+        }
+
+        guard http.statusCode == 200 else {
+            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? "HTTP \(http.statusCode)"
+            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
+        }
+
+        do {
+            return try decoder.decode(SupabaseReceiptResponse.self, from: data)
+        } catch {
+            throw SupabaseError.decodingFailed(error.localizedDescription)
+        }
+    }
+
+    private func resizeForVision(_ image: UIImage) -> UIImage {
+        let maxDimension: CGFloat = 1568
+        let size = image.size
+        let longestSide = max(size.width, size.height)
+        guard longestSide > maxDimension else { return image }
+        let scale = maxDimension / longestSide
+        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: newSize)
+        return renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: newSize)) }
+    }
+    #endif
+
+    /// Text-only overload for the offline queue (no image available).
     func parseReceipt(ocrText: String) async throws -> SupabaseReceiptResponse {
         let token = try await validToken()
         guard let url = URL(string: "\(Config.edgeFunctionURL)/parse-receipt") else {
@@ -752,9 +817,13 @@ final class SupabaseManager: ObservableObject {
         guard let data = supabaseLoadData(account: sessionKeychainAccount),
               let stored = try? JSONDecoder().decode(SupabaseSession.self, from: data)
         else { return }
-        // Don't load if expired by more than 1h (refresh token likely expired too)
-        if stored.expiresAt > Date().addingTimeInterval(-3600) {
-            session = stored
+        // Always restore the session — validToken() will refresh the access token if expired.
+        // Supabase refresh tokens last 30+ days; only discard if impossibly old (>60 days).
+        guard stored.expiresAt > Date().addingTimeInterval(-60 * 24 * 60 * 60) else { return }
+        session = stored
+        // Proactively refresh in the background if the access token is already expired
+        if stored.isExpired {
+            Task { try? await refreshSession() }
         }
     }
 }
