@@ -176,6 +176,36 @@ final class NotificationService: ObservableObject {
         UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "clearlist.notification.\(key)")
     }
 
+    // MARK: - Recurring Item Restock
+
+    /// Schedules a local notification for an item the user has explicitly marked as recurring.
+    /// Fires after `intervalDays` days to remind them to re-add it. Replaces any prior
+    /// pending notification for the same item (safe to call on every check-off).
+    func scheduleItemRestock(
+        itemName: String,
+        emoji: String,
+        listName: String,
+        intervalDays: Int,
+        itemID: String
+    ) {
+        let content = UNMutableNotificationContent()
+        content.title = "Time to restock"
+        content.body = "\(emoji) \(itemName) is due — add it to \(listName)"
+        content.sound = .default
+        content.categoryIdentifier = "RESTOCK"
+        content.userInfo = ["itemName": itemName, "action": "restock"]
+
+        let trigger = UNTimeIntervalNotificationTrigger(
+            timeInterval: Double(max(intervalDays, 1)) * 86400,
+            repeats: false
+        )
+        let identifier = "recurring-\(itemID)"
+        // Remove any existing pending notification for this item before re-scheduling
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(request)
+    }
+
     // MARK: - Restock Reminders
 
     /// Schedule restock reminders for items that are past their predicted reorder date.
@@ -268,6 +298,7 @@ final class NotificationService: ObservableObject {
     func checkAuthorization() {}
     func sendStoreArrivalNotification(storeName: String, listName: String?, listID: UUID?, uncheckedCount: Int) {}
     func sendBudgetAlert(listName: String, listID: UUID, usagePercent: Int, budget: Double, spent: Double) {}
+    func scheduleItemRestock(itemName: String, emoji: String, listName: String, intervalDays: Int, itemID: String) {}
     func scheduleRestockReminders(in context: ModelContext) {}
     func checkBudgetAlerts(in context: ModelContext) {}
     func removeAllPending() {}

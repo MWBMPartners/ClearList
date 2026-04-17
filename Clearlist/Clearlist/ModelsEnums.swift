@@ -197,6 +197,14 @@ enum RecurringInterval: String, Codable, CaseIterable, Identifiable {
         case .monthly: return "Monthly"
         }
     }
+
+    var days: Int {
+        switch self {
+        case .weekly:   return 7
+        case .biweekly: return 14
+        case .monthly:  return 30
+        }
+    }
 }
 
 // MARK: - ItemUnit

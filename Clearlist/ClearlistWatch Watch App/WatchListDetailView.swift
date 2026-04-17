@@ -99,8 +99,23 @@ struct WatchItemRow: View {
     let accentHex: String
     let onToggle: () -> Void
 
+    @State private var hapticTrigger = false
+
     var body: some View {
-        Button(action: onToggle) {
+        if #available(watchOS 10.0, *) {
+            rowButton
+                .sensoryFeedback(.success, trigger: hapticTrigger)
+        } else {
+            rowButton
+        }
+    }
+
+    @ViewBuilder
+    private var rowButton: some View {
+        Button(action: {
+            hapticTrigger.toggle()
+            onToggle()
+        }) {
             HStack(spacing: 8) {
                 Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(item.isChecked ? .green : Color(hex: accentHex))

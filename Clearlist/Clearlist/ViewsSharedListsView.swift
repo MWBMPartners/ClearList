@@ -231,6 +231,8 @@ struct SharedListsView: View {
 
 struct ShareListSheet: View {
     let listId: String
+    var listName: String = "Shared List"
+    var listEmoji: String = "📝"
 
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
@@ -317,11 +319,22 @@ struct ShareListSheet: View {
         errorMessage = nil
         Task {
             do {
+                // Ensure the list exists in Supabase before creating the share
+                // (the FK on shared_lists requires list_id to exist in grocery_lists)
+                let mgr = SupabaseManager.shared
+                guard mgr.isAuthenticated else {
+                    errorMessage = "Sign in with Apple to share lists."
+                    isLoading = false
+                    return
+                }
+
                 try await SupabaseShareService.shared.shareList(
                     listId: listId,
                     collaboratorEmail: email.trimmingCharacters(in: .whitespaces).lowercased(),
                     role: role,
-                    message: message.isEmpty ? nil : message
+                    message: message.isEmpty ? nil : message,
+                    listName: listName,
+                    listEmoji: listEmoji
                 )
                 success = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dismiss() }

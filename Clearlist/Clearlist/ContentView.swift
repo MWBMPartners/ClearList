@@ -406,7 +406,29 @@ struct ContentView: View {
         case "additems": handleAddItemsLink(comps)
         case "list":     handleOpenListLink(comps)
         case "recipe":   handleRecipeLink(comps)
+        case "share":    handleShareLink(comps)
         default: break
+        }
+    }
+
+    /// `clearlist://share?listId=UUID&ownerId=UUID` — accept a shared list invitation via link.
+    private func handleShareLink(_ comps: URLComponents) {
+        var params: [String: String] = [:]
+        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
+        guard let listId = params["listId"], !listId.isEmpty,
+              let ownerId = params["ownerId"], !ownerId.isEmpty else { return }
+
+        Task {
+            do {
+                try await SupabaseShareService.shared.acceptShareLink(listId: listId, ownerId: ownerId)
+                // Navigate to the shared lists tab or the list itself
+                await MainActor.run {
+                    selectedTab = 0
+                    openListID = listId
+                }
+            } catch {
+                print("[DeepLink] Share link failed: \(error.localizedDescription)")
+            }
         }
     }
 
