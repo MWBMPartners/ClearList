@@ -11,29 +11,6 @@
 				<string>AppIcon</string>
 			</array>
 		</dict>
-		<key>CFBundleAlternateIcons</key>
-		<dict>
-			<key>AppIconDark</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconDark</string></array>
-			</dict>
-			<key>AppIconMinimal</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconMinimal</string></array>
-			</dict>
-			<key>AppIconColorful</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconColorful</string></array>
-			</dict>
-			<key>AppIconMonochrome</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIconMonochrome</string></array>
-			</dict>
-		</dict>
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
