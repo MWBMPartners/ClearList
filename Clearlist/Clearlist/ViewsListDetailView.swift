@@ -69,6 +69,9 @@ struct ListDetailView: View {
     @State private var shareTask:     Task<Void, Never>? = nil
     @State private var activeShare:   CKShare?           = nil
     @State private var showShareSheet = false
+    @State private var showShareOptions = false
+    @State private var shareLink: URL?
+    @State private var showShareLinkSheet = false
     @State private var participants:  [Collaborator]     = []
     @State private var shareError:    String             = ""
     @State private var showShareError = false
@@ -125,6 +128,12 @@ struct ListDetailView: View {
 
     // ── Smart Reorder ────────────────────────────────────────────────
     @State private var showSmartReorder = false
+
+    // ── Store Route ───────────────────────────────────────────────────
+    @State private var showStoreRoute = false
+
+    // ── Recurring candidates (purchase-history suggestions) ───────────
+    @State private var recurringCandidates: [RecurringCandidate] = []
 
     // ── Natural Language Input ───────────────────────────────────────
     @State private var showNLInput = false
@@ -306,6 +315,13 @@ struct ListDetailView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            actionStrip
+
+            // Recurring candidates — greyed suggestions from purchase history
+            if !recurringCandidates.isEmpty {
+                recurringCandidatesStrip
+            }
+
             Group {
                 if list.items.isEmpty {
                     emptyState
@@ -376,12 +392,27 @@ struct ListDetailView: View {
         } message: {
             Text("This will remove all assignments and return the list to normal.")
         }
-        #if canImport(UIKit)
         .sheet(isPresented: $showShareSheet) {
-            if let share = activeShare {
-                CloudSharingController(share: share, container: .default()) {
-                    showShareSheet = false
-                }
+            ShareListSheet(
+                listId: list.id.uuidString,
+                listName: list.name,
+                listEmoji: list.emoji
+            )
+        }
+        .confirmationDialog("Share List", isPresented: $showShareOptions) {
+            Button("Share Link") { shareViaLink() }
+            Button("Invite by Email") { showShareSheet = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("How would you like to share \"\(list.name)\"?")
+        }
+        #if canImport(UIKit)
+        .sheet(isPresented: $showShareLinkSheet) {
+            if let url = shareLink {
+                ShareSheetView(items: [
+                    "Join my list \"\(list.name)\" on Clearlist!",
+                    url
+                ])
             }
         }
         #endif
@@ -417,6 +448,29 @@ struct ListDetailView: View {
                     in: modelContext,
                     existingItems: onList
                 )
+            }
+
+            // Auto-uncheck recurring items whose interval has elapsed
+            checkRecurringItems()
+
+            // Build recurring candidates: items not on list, bought regularly, not explicitly set as recurring
+            if list.listType == .grocery {
+                let frequentNames = PurchaseHistoryService.frequentItems(limit: 30, in: modelContext)
+                let recurringNames = Set(list.items.filter { $0.isRecurring }.map { $0.name.lowercased() })
+                var candidates: [RecurringCandidate] = []
+                for name in frequentNames where !onList.contains(name) && !recurringNames.contains(name) {
+                    if let stats = AnalyticsService.itemStats(normalizedName: name, in: modelContext),
+                       let days = stats.averageDaysBetween,
+                       days >= 4, days <= 45,
+                       stats.purchaseCount >= 3 {
+                        candidates.append(RecurringCandidate(
+                            name: stats.name.capitalized,
+                            emoji: stats.emoji,
+                            daysBetween: Int(days.rounded())
+                        ))
+                    }
+                }
+                recurringCandidates = Array(candidates.prefix(5))
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -536,6 +590,9 @@ struct ListDetailView: View {
         }
         .sheet(isPresented: $showSmartReorder) {
             SmartReorderSheet(targetList: list)
+        }
+        .sheet(isPresented: $showStoreRoute) {
+            StoreRouteSheet(list: list, learnedLayout: learnedLayout)
         }
         .sheet(isPresented: $showNLInput) {
             NaturalLanguageInputSheet(targetList: list)
@@ -937,63 +994,6 @@ struct ListDetailView: View {
                     }
                 }
 
-                // Receipt scanner (grocery lists only)
-                if list.listType == .grocery {
-                    Button { showReceiptScanner = true } label: {
-                        Image(systemName: "doc.text.viewfinder")
-                    }
-                }
-
-                // Recipe URL import
-                Button { showRecipeImport = true } label: {
-                    Image(systemName: "fork.knife")
-                }
-
-                // Smart Reorder (grocery lists)
-                if list.listType == .grocery {
-                    Button { showSmartReorder = true } label: {
-                        Image(systemName: "arrow.clockwise.heart")
-                    }
-                }
-
-                // Natural Language / AI Add
-                Button { showNLInput = true } label: {
-                    Image(systemName: "sparkles")
-                }
-
-                // Activity feed
-                Button { showActivityFeed = true } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                }
-
-                // Share
-                Button {
-                    shareTask?.cancel()
-                    // Extract values on main actor before crossing the actor boundary
-                    let listID    = list.id
-                    let shareName = list.cloudShareRecordName
-                    let name      = list.name
-                    let emoji     = list.emoji
-                    shareTask = Task {
-                        do {
-                            let (share, recordName) = try await CollaborationService.shared.shareOrFetch(
-                                listID: listID,
-                                currentShareRecordName: shareName,
-                                name: name,
-                                emoji: emoji
-                            )
-                            list.cloudShareRecordName = recordName
-                            activeShare    = share
-                            showShareSheet = true
-                        } catch {
-                            shareError    = error.localizedDescription
-                            showShareError = true
-                        }
-                    }
-                } label: {
-                    Image(systemName: list.cloudShareRecordName != nil ? "person.2.fill" : "square.and.arrow.up")
-                }
-
                 // Reorder
                 if sortOrder == .category {
                     Button {
@@ -1015,6 +1015,144 @@ struct ListDetailView: View {
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
                 }
+            }
+        }
+    }
+
+    // MARK: Action Strip
+
+    private var actionStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                // Scan Receipt — hidden until fully working
+                // if list.listType == .grocery {
+                //     actionChip(icon: "doc.text.viewfinder", label: "Scan Receipt") {
+                //         showReceiptScanner = true
+                //     }
+                // }
+
+                // Smart Reorder (grocery only)
+                if list.listType == .grocery {
+                    actionChip(icon: "arrow.clockwise.heart", label: "Smart Reorder") {
+                        showSmartReorder = true
+                    }
+                }
+
+                // Store Route (grocery only)
+                if list.listType == .grocery && !list.items.filter({ !$0.isChecked }).isEmpty {
+                    actionChip(icon: "map.fill", label: "Route") {
+                        showStoreRoute = true
+                    }
+                }
+
+                // Recipe import
+                actionChip(icon: "fork.knife", label: "Recipe") {
+                    showRecipeImport = true
+                }
+
+                // AI Add
+                actionChip(icon: "sparkles", label: "AI Add") {
+                    showNLInput = true
+                }
+
+                // Activity
+                actionChip(icon: "clock.arrow.circlepath", label: "Activity") {
+                    showActivityFeed = true
+                }
+
+                // Share
+                actionChip(
+                    icon: list.cloudShareRecordName != nil ? "person.2.fill" : "square.and.arrow.up",
+                    label: list.cloudShareRecordName != nil ? "Shared" : "Share"
+                ) {
+                    startSharing()
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+        .background(Color.systemBackground)
+        .overlay(alignment: .bottom) {
+            Divider()
+        }
+    }
+
+    private func actionChip(icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .medium))
+                Text(label)
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(accentColor.opacity(0.12), in: Capsule())
+            .foregroundStyle(accentColor)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Recurring Candidates Strip
+
+    /// Greyed-out suggestions: items from purchase history with regular buy intervals
+    /// that the user hasn't explicitly set as recurring and aren't on the list now.
+    private var recurringCandidatesStrip: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .medium))
+                Text("Usually buy")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(recurringCandidates) { candidate in
+                        Button {
+                            addItem(name: candidate.name, emoji: candidate.emoji, category: .other)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(candidate.emoji).font(.system(size: 13))
+                                Text(candidate.name).font(.system(size: 13, weight: .medium))
+                                Text("· every \(candidate.daysBetween)d")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Color.secondarySystemBackground, in: Capsule())
+                            .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func startSharing() {
+        showShareOptions = true
+    }
+
+    private func shareViaLink() {
+        Task {
+            do {
+                let url = try await SupabaseShareService.shared.createShareLink(
+                    listId: list.id.uuidString,
+                    listName: list.name,
+                    listEmoji: list.emoji
+                )
+                shareLink = url
+                showShareLinkSheet = true
+            } catch {
+                shareError = error.localizedDescription
+                showShareError = true
             }
         }
     }
@@ -1148,7 +1286,7 @@ struct ListDetailView: View {
                 isRecording:  isMicRecording,
                 onMicTap:     { handleMicTap() },
                 onCameraTap:  { showScanSheet = true },
-                onBarcodeTap: { showBarcodeScanner = true }
+                onBarcodeTap: { /* barcode scanning hidden until fully working */ }
             )
 
             // Tip label — shown first 5 times the view is opened
@@ -1381,6 +1519,35 @@ struct ListDetailView: View {
         }
         if !wasChecked && list.listType == .grocery {
             PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
+        }
+        // Schedule restock notification for explicitly recurring items
+        if !wasChecked, item.isRecurring, let interval = item.recurringInterval {
+            NotificationService.shared.scheduleItemRestock(
+                itemName: item.name,
+                emoji: item.emoji,
+                listName: list.name,
+                intervalDays: interval.days,
+                itemID: item.id.uuidString
+            )
+        }
+    }
+
+    /// Auto-unchecks recurring items whose interval has elapsed since they were checked off.
+    /// Called on view appear so the list self-refreshes without needing background tasks.
+    private func checkRecurringItems() {
+        let now = Date()
+        for item in list.items where item.isRecurring && item.isChecked {
+            guard let checkedAt = item.checkedAt,
+                  let interval = item.recurringInterval,
+                  let dueDate = Calendar.current.date(byAdding: .day, value: interval.days, to: checkedAt)
+            else { continue }
+            guard dueDate <= now else { continue }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+                item.isChecked = false
+                item.checkedAt = nil
+                item.checkedBy = nil
+                list.markAsUpdated()
+            }
         }
     }
 
@@ -1760,13 +1927,13 @@ private struct AddItemBar: View {
             }
             .frame(width: 36, height: 36)
 
-            // Barcode scanner button
-            Button(action: onBarcodeTap) {
-                Image(systemName: "barcode.viewfinder")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Color.secondary)
-            }
-            .frame(width: 36, height: 36)
+            // Barcode scanner button — hidden until fully working
+            // Button(action: onBarcodeTap) {
+            //     Image(systemName: "barcode.viewfinder")
+            //         .font(.system(size: 18))
+            //         .foregroundStyle(Color.secondary)
+            // }
+            // .frame(width: 36, height: 36)
             #endif
 
             // Mic button
@@ -2074,6 +2241,17 @@ private struct BulkAddSheet: View {
             }
         }
     }
+}
+
+// MARK: - Recurring Candidate
+
+/// A purchase-history-derived suggestion: an item bought regularly that isn't
+/// currently on the list and hasn't been explicitly set as recurring.
+struct RecurringCandidate: Identifiable {
+    let id = UUID()
+    let name: String
+    let emoji: String
+    let daysBetween: Int
 }
 
 // MARK: - Previews

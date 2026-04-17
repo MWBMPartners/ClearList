@@ -123,12 +123,13 @@ struct HomeView: View {
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
                 VStack(spacing: 0) {
-                    #if canImport(UIKit)
-                    if receiptDetector.showBanner {
-                        receiptDetectedBanner
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                    #endif
+                    // Receipt detection banner — hidden until fully working
+                    // #if canImport(UIKit)
+                    // if receiptDetector.showBanner {
+                    //     receiptDetectedBanner
+                    //         .transition(.move(edge: .top).combined(with: .opacity))
+                    // }
+                    // #endif
 
                     if !buyAgainDismissed, let latestReceipt = recentReceiptsLast30Days.first {
                         buyAgainCard(receipt: latestReceipt)

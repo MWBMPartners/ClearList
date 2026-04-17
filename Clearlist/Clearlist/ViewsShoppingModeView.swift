@@ -122,8 +122,8 @@ struct ShoppingModeView: View {
                     isGrocery:      list.listType == .grocery,
                     onDismiss:      { finishShopping() },
                     onScanReceipt:  {
-                        withAnimation { showSummary = false }
-                        showReceiptScanner = true
+                        // Receipt scanning hidden until fully working
+                        finishShopping()
                     }
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .center)))

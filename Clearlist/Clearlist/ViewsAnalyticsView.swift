@@ -412,15 +412,16 @@ struct AnalyticsView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.secondary)
 
-            Button { showReceiptScanner = true } label: {
-                Label("Scan Receipt", systemImage: "camera.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(accentColor, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            // Scan Receipt button — hidden until fully working
+            // Button { showReceiptScanner = true } label: {
+            //     Label("Scan Receipt", systemImage: "camera.fill")
+            //         .font(.system(size: 15, weight: .semibold))
+            //         .foregroundStyle(.white)
+            //         .padding(.horizontal, 24)
+            //         .padding(.vertical, 12)
+            //         .background(accentColor, in: Capsule())
+            // }
+            // .buttonStyle(.plain)
         }
         .padding(24)
         .frame(maxWidth: .infinity)

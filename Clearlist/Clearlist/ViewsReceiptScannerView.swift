@@ -8,6 +8,7 @@
 #if canImport(UIKit)
 import SwiftUI
 import SwiftData
+import Combine
 
 // MARK: - Receipt Scanner View
 
@@ -19,8 +20,8 @@ struct ReceiptScannerView: View {
     @State private var phase: ScanPhase = .pickSource
     @State private var capturedImage: UIImage?
     @State private var parsedReceipt: ParsedReceipt?
-    @State private var pickerSourceType: UIImagePickerController.SourceType = .photoLibrary
-    @State private var showPicker = false
+    @State private var showCameraPicker = false
+    @State private var showLibraryPicker = false
     @State private var showFilePicker = false
     @State private var usingClaudeVision = false
     @State private var claudeError: String? = nil
@@ -47,7 +48,9 @@ struct ReceiptScannerView: View {
                 }
             }
             .navigationTitle(phase == .review ? "" : "Scan Receipt")
+            #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 if phase != .review {
                     ToolbarItem(placement: .cancellationAction) {
@@ -56,29 +59,34 @@ struct ReceiptScannerView: View {
                 }
             }
         }
-        .sheet(isPresented: $showPicker) {
-            ReceiptImagePickerView(sourceType: pickerSourceType) { image in
-                showPicker = false
-                if let image {
-                    capturedImage = image
-                    phase = .processing
-                    processImage(image)
-                } else {
-                    phase = .pickSource
-                }
+        .fullScreenCover(isPresented: $showCameraPicker) {
+            ReceiptImagePickerView(sourceType: .camera) { image in
+                showCameraPicker = false
+                handleCapturedImage(image)
+            }
+            .ignoresSafeArea()
+        }
+        .sheet(isPresented: $showLibraryPicker) {
+            ReceiptImagePickerView(sourceType: .photoLibrary) { image in
+                showLibraryPicker = false
+                handleCapturedImage(image)
             }
         }
         .sheet(isPresented: $showFilePicker) {
             ReceiptDocumentPicker { image in
                 showFilePicker = false
-                if let image {
-                    capturedImage = image
-                    phase = .processing
-                    processImage(image)
-                } else {
-                    phase = .pickSource
-                }
+                handleCapturedImage(image)
             }
+        }
+    }
+
+    private func handleCapturedImage(_ image: UIImage?) {
+        if let image {
+            capturedImage = image
+            phase = .processing
+            processImage(image)
+        } else {
+            phase = .pickSource
         }
     }
 
@@ -105,11 +113,25 @@ struct ReceiptScannerView: View {
                 signInRequiredBanner
             }
 
+            // Error banner (shown on pickSource after a failed scan)
+            if showClaudeErrorBanner, let err = claudeError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(err)
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity)
+                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 32)
+            }
+
             VStack(spacing: 12) {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button {
-                        pickerSourceType = .camera
-                        showPicker = true
+                        showCameraPicker = true
                     } label: {
                         Label("Scan Paper Receipt", systemImage: "camera.fill")
                             .font(.system(size: 16, weight: .semibold))
@@ -123,8 +145,7 @@ struct ReceiptScannerView: View {
                 }
 
                 Button {
-                    pickerSourceType = .photoLibrary
-                    showPicker = true
+                    showLibraryPicker = true
                 } label: {
                     Label("Upload Screenshot or Photo", systemImage: "photo.on.rectangle.angled")
                         .font(.system(size: 16, weight: .semibold))
@@ -190,47 +211,20 @@ struct ReceiptScannerView: View {
                     .shadow(radius: 4)
             }
 
-            if usingClaudeVision {
-                // Animated Claude logo-like indicator
-                ZStack {
-                    Circle()
-                        .fill(accentColor.opacity(0.12))
-                        .frame(width: 56, height: 56)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundStyle(accentColor)
-                }
-                Text("Analysing with AI…")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.primary)
-                Text("Claude Vision is reading your receipt")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-                    .scaleEffect(1.4)
-                Text("Reading receipt…")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.secondary)
-                Text("Extracting items, prices, and totals")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.tertiary)
+            ZStack {
+                Circle()
+                    .fill(accentColor.opacity(0.12))
+                    .frame(width: 56, height: 56)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(accentColor)
             }
-
-            // Non-blocking error banner (only shown after fallback completes)
-            if showClaudeErrorBanner, let err = claudeError {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.orange)
-                    Text("AI unavailable — used on-device OCR. \(err)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(10)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 20)
-            }
+            Text("Analysing with AI…")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.primary)
+            Text("Claude is reading your receipt")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
 
             Spacer()
         }
@@ -241,15 +235,12 @@ struct ReceiptScannerView: View {
 
     private func processImage(_ image: UIImage) {
         ShoppingActivityService.shared.startReceiptScan()
-        usingClaudeVision = ClaudeReceiptService.isConfigured
+        usingClaudeVision = true
         claudeError = nil
         showClaudeErrorBanner = false
 
         Task {
-            var parsed: ParsedReceipt
-
             if ClaudeReceiptService.requiresSignIn {
-                // User not signed in — block and show error
                 claudeError = "Sign in with Apple to scan receipts."
                 showClaudeErrorBanner = true
                 phase = .pickSource
@@ -257,28 +248,22 @@ struct ReceiptScannerView: View {
             }
 
             do {
-                // AI-powered parsing via Supabase Edge Function or direct API key
-                parsed = try await ClaudeReceiptService.parse(image: image)
+                let parsed = try await ClaudeReceiptService.parse(image: image)
+
+                ShoppingActivityService.shared.updateReceiptScan(
+                    itemsFound: parsed.items.count,
+                    storeName: parsed.storeName
+                )
+                ShoppingActivityService.shared.endAll()
+                self.parsedReceipt = parsed
+                withAnimation { phase = .review }
             } catch {
-                // Graceful fallback: log the error, use on-device OCR instead
                 let msg = (error as? ClaudeReceiptError)?.errorDescription
                     ?? error.localizedDescription
                 claudeError = msg
                 showClaudeErrorBanner = true
-                usingClaudeVision = false
-
-                let lines = await ReceiptScannerService.recogniseText(in: image)
-                parsed = ReceiptScannerService.parse(lines: lines)
-                parsed.rawOCRText = lines.map(\.text).joined(separator: "\n")
+                phase = .pickSource
             }
-
-            ShoppingActivityService.shared.updateReceiptScan(
-                itemsFound: parsed.items.count,
-                storeName: parsed.storeName
-            )
-            ShoppingActivityService.shared.endAll()
-            self.parsedReceipt = parsed
-            withAnimation { phase = .review }
         }
     }
 }
@@ -315,7 +300,6 @@ private struct ReceiptImagePickerView: UIViewControllerRepresentable {
 // MARK: - Document Picker (Files app — images & PDFs)
 
 import UniformTypeIdentifiers
-import Combine
 
 private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
     let onImage: (UIImage?) -> Void
@@ -351,20 +335,18 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
             onImage(nil)
         }
 
-        /// Renders the first page of a PDF as a UIImage for OCR processing.
         private func renderPDFFirstPage(url: URL) -> UIImage? {
             guard let doc = CGPDFDocument(url as CFURL),
                   let page = doc.page(at: 1) else { return nil }
 
             let rect = page.getBoxRect(.mediaBox)
-            let scale: CGFloat = 2.0 // render at 2x for better OCR accuracy
+            let scale: CGFloat = 2.0
             let size = CGSize(width: rect.width * scale, height: rect.height * scale)
 
             let renderer = UIGraphicsImageRenderer(size: size)
             return renderer.image { ctx in
                 ctx.cgContext.setFillColor(UIColor.white.cgColor)
                 ctx.cgContext.fill(CGRect(origin: .zero, size: size))
-
                 ctx.cgContext.translateBy(x: 0, y: size.height)
                 ctx.cgContext.scaleBy(x: scale, y: -scale)
                 ctx.cgContext.drawPDFPage(page)
