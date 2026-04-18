@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import OSLog
 
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
@@ -18,15 +19,22 @@ final class ShoppingActivityService {
     static let shared = ShoppingActivityService()
     private init() {}
 
+    private static let logger = Logger(subsystem: "com.mwbm.Clearlist", category: "LiveActivity")
+
     private var currentActivity: Activity<ShoppingActivityAttributes>?
+
+    /// Surfaced to the UI so a banner can explain why the Live Activity didn't start.
+    private(set) var lastStartFailureReason: String?
 
     // MARK: - Start (Solo)
 
     func start(for list: ClearList, mode: ShoppingActivityAttributes.ShoppingMode = .solo) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard preflight() else { return }
 
-        // End any stale activity before starting a new one
-        endAll()
+        // Snapshot stale activities BEFORE requesting the new one. Ending them
+        // asynchronously is fine — the snapshot doesn't contain the activity
+        // we're about to create, so we can't race and kill it.
+        endStaleSnapshot()
 
         let attrs = ShoppingActivityAttributes(
             listID:         list.id.uuidString,
@@ -46,8 +54,8 @@ final class ShoppingActivityService {
     // MARK: - Start (Combined Session)
 
     func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        endAll()
+        guard preflight() else { return }
+        endStaleSnapshot()
 
         let attrs = ShoppingActivityAttributes(
             listID:         UUID().uuidString,
@@ -67,8 +75,8 @@ final class ShoppingActivityService {
     // MARK: - Start (Receipt Scan)
 
     func startReceiptScan() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        endAll()
+        guard preflight() else { return }
+        endStaleSnapshot()
 
         let attrs = ShoppingActivityAttributes(
             listID:         UUID().uuidString,
@@ -84,6 +92,34 @@ final class ShoppingActivityService {
             scanStoreName: nil
         )
         launchActivity(attributes: attrs, state: state)
+    }
+
+    // MARK: - Preflight
+
+    /// Checks iOS-level authorization, logs and stores a human-readable reason on failure.
+    private func preflight() -> Bool {
+        let info = ActivityAuthorizationInfo()
+        guard info.areActivitiesEnabled else {
+            lastStartFailureReason = "Live Activities are turned off. Enable them in Settings → Clearlist → Allow Live Activities, and in Settings → Face ID & Passcode → Live Activities."
+            Self.logger.error("Live Activities disabled (areActivitiesEnabled = false)")
+            return false
+        }
+        lastStartFailureReason = nil
+        return true
+    }
+
+    /// Snapshots and async-ends the set of activities that exist at call time.
+    /// Safe to call before `launchActivity` — the new activity is created after
+    /// this snapshot is taken, so the async cleanup cannot touch it.
+    private func endStaleSnapshot() {
+        let stale = Activity<ShoppingActivityAttributes>.activities
+        currentActivity = nil
+        guard !stale.isEmpty else { return }
+        Task {
+            for activity in stale {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
     }
 
     // MARK: - Update (Shopping)
@@ -172,8 +208,11 @@ final class ShoppingActivityService {
                 content:    content,
                 pushType:   nil
             )
+            Self.logger.info("Live Activity started for list \(attributes.listName, privacy: .public)")
         } catch {
-            print("[ShoppingActivityService] Failed to start Live Activity: \(error.localizedDescription)")
+            let reason = error.localizedDescription
+            lastStartFailureReason = "Couldn't start the shopping banner: \(reason)"
+            Self.logger.error("Activity.request failed: \(reason, privacy: .public)")
         }
     }
 }
@@ -185,6 +224,7 @@ final class ShoppingActivityService {
 final class ShoppingActivityService {
     static let shared = ShoppingActivityService()
     private init() {}
+    var lastStartFailureReason: String? { nil }
     func start(for list: ClearList, mode: String = "solo") {}
     func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {}
     func startReceiptScan() {}

@@ -34,6 +34,9 @@ struct ShoppingModeView: View {
     @State private var showSaveStorePrompt = false
     @State private var saveStoreName = ""
 
+    /// Surfaced when the Live Activity fails to start (e.g. permissions off).
+    @State private var liveActivityWarning: String?
+
     private var accentColor: Color { Color(hex: list.accentColorHex) }
 
     // MARK: Derived data
@@ -87,6 +90,7 @@ struct ShoppingModeView: View {
         ZStack {
             VStack(spacing: 0) {
                 headerSection
+                liveActivityWarningBanner
                 progressBar
                 learnedLayoutIndicator
                 itemList
@@ -95,6 +99,7 @@ struct ShoppingModeView: View {
             .background(Color.systemGroupedBackground.ignoresSafeArea())
             .onAppear {
                 ShoppingActivityService.shared.start(for: list)
+                liveActivityWarning = ShoppingActivityService.shared.lastStartFailureReason
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = keepScreenOn
                 #endif
@@ -189,6 +194,41 @@ struct ShoppingModeView: View {
         .padding(.horizontal, 20)
         .padding(.top, 16)
         .padding(.bottom, 14)
+    }
+
+    // MARK: Live Activity Warning
+
+    @ViewBuilder
+    private var liveActivityWarningBanner: some View {
+        if let warning = liveActivityWarning {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.orange)
+                Text(warning)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button {
+                    withAnimation { liveActivityWarning = nil }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.orange.opacity(0.10))
+            )
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
     }
 
     // MARK: Progress Bar
