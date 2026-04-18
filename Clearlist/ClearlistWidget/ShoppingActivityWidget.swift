@@ -41,57 +41,101 @@ private struct ShoppingLockScreenView: View {
     // MARK: Shopping Lock Screen
 
     private var shoppingLockScreen: some View {
-        HStack(spacing: 16) {
-            // Progress ring
-            ZStack {
-                Circle()
-                    .stroke(accentColor.opacity(0.2), lineWidth: 5)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(context.attributes.listEmoji)
-                    .font(.system(size: 22))
-            }
-            .frame(width: 54, height: 54)
+        VStack(alignment: .leading, spacing: 10) {
+            // ── Header row ───────────────────────────────────────────
+            HStack(spacing: 14) {
+                // Progress ring
+                ZStack {
+                    Circle()
+                        .stroke(accentColor.opacity(0.2), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text(context.attributes.listEmoji)
+                        .font(.system(size: 22))
+                }
+                .frame(width: 54, height: 54)
 
-            // Text info
-            VStack(alignment: .leading, spacing: 3) {
-                Text(context.attributes.mode == .combined ? "Combined Shopping" : "Shopping")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(context.attributes.listName)
-                    .font(.system(size: 17, weight: .bold))
-                    .lineLimit(1)
-                HStack(spacing: 4) {
-                    Text("\(context.state.checkedCount) of \(context.attributes.totalItems) items")
-                        .font(.system(size: 14))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(context.attributes.mode == .combined ? "Combined Shopping" : "Shopping")
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
-                    if let aisle = context.state.currentAisle {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
-                        Text(aisle)
-                            .font(.system(size: 14))
+                    Text(context.attributes.listName)
+                        .font(.system(size: 17, weight: .bold))
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text("\(context.state.checkedCount) of \(context.attributes.totalItems) items")
+                            .font(.system(size: 13))
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        if let aisle = context.state.currentAisle {
+                            Text("·")
+                                .foregroundStyle(.tertiary)
+                            Text(aisle)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    // Aisle progress + estimated total
+                    HStack(spacing: 8) {
+                        if let ap = context.state.aisleProgress, let ta = context.state.totalAisles {
+                            Text("Aisle \(ap)/\(ta)")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.tertiary)
+                        }
+                        if let total = context.state.estimatedTotal, total > 0 {
+                            Text("~\(total, specifier: "%.2f")")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(accentColor)
+                        }
                     }
                 }
-                // Aisle progress + estimated total
-                HStack(spacing: 8) {
-                    if let ap = context.state.aisleProgress, let ta = context.state.totalAisles {
-                        Text("Aisle \(ap)/\(ta)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if let total = context.state.estimatedTotal, total > 0 {
-                        Text("~\(total, specifier: "%.2f")")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(accentColor)
+
+                Spacer(minLength: 0)
+            }
+
+            // ── Interactive item rows (lock-screen pick-up) ──────────
+            //
+            // Tap-to-check works without unlocking for non-sensitive intents.
+            // We show up to 3 items from the current aisle to keep the banner
+            // within the ~160pt lock-screen limit.
+            if let items = context.state.currentAisleItems, !items.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(items.prefix(3), id: \.id) { item in
+                        Button(intent: ToggleItemIntent(
+                            listID: item.listID,
+                            itemID: item.id,
+                            isChecked: item.isChecked
+                        )) {
+                            HStack(spacing: 10) {
+                                Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(item.isChecked ? accentColor : .secondary)
+                                    .frame(width: 22, height: 22)
+
+                                Text(item.emoji)
+                                    .font(.system(size: 16))
+
+                                Text(item.name)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(item.isChecked ? .secondary : .primary)
+                                    .strikethrough(item.isChecked, color: .secondary)
+                                    .lineLimit(1)
+
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(accentColor.opacity(item.isChecked ? 0.05 : 0.10))
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
-
-            Spacer()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
