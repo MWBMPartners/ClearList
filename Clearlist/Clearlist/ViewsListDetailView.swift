@@ -472,6 +472,12 @@ struct ListDetailView: View {
                 }
                 recurringCandidates = Array(candidates.prefix(5))
             }
+
+            // Sync shared items from Supabase into local SwiftData
+            await syncSharedItemsFromSupabase()
+        }
+        .refreshable {
+            await syncSharedItemsFromSupabase()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !participants.isEmpty {
@@ -1134,6 +1140,41 @@ struct ListDetailView: View {
         }
         .padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// Fetches items from Supabase for this list and merges any that don't exist locally.
+    /// This enables collaborators' items to appear in the owner's local SwiftData list.
+    private func syncSharedItemsFromSupabase() async {
+        guard SupabaseManager.shared.isAuthenticated else { return }
+
+        do {
+            let remoteItems = try await SupabaseShareService.shared.fetchSharedListItems(
+                listId: list.id.uuidString
+            )
+
+            let localIDs = Set(list.items.map { $0.id.uuidString })
+
+            for remote in remoteItems {
+                guard !localIDs.contains(remote.id) else { continue }
+
+                // This item exists on Supabase but not locally — add it
+                let item = ListItem(
+                    name:      remote.name,
+                    emoji:     remote.emoji,
+                    quantity:  remote.quantity,
+                    unit:      remote.unit,
+                    category:  AisleCategory(rawValue: remote.category) ?? .other,
+                    sortOrder: remote.sortOrder
+                )
+                // Preserve the remote ID so we don't duplicate on next sync
+                item.id = UUID(uuidString: remote.id) ?? UUID()
+                item.isChecked = remote.isChecked
+                item.list = list
+                modelContext.insert(item)
+            }
+        } catch {
+            // Non-fatal — local list still works without sync
+        }
     }
 
     private func startSharing() {

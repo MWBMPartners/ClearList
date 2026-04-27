@@ -175,22 +175,83 @@ final class SupabaseShareService: ObservableObject {
         return url
     }
 
+    /// Result of accepting a share link — includes list metadata so the caller
+    /// can hydrate the local SwiftData store.
+    struct AcceptedShareInfo {
+        let listId: String
+        let listName: String
+        let listEmoji: String
+        let listColorHex: String
+    }
+
     /// Called when the recipient opens a share link. Creates a `shared_lists` row
-    /// making the current user a collaborator on the list.
-    func acceptShareLink(listId: String, ownerId: String) async throws {
+    /// making the current user a collaborator on the list, then fetches the list
+    /// metadata so the caller can mirror it into local SwiftData.
+    func acceptShareLink(listId: String, ownerId: String) async throws -> AcceptedShareInfo {
         guard let userId = supabase.currentUserId else { throw SupabaseError.notAuthenticated }
 
         // Don't add yourself as a collaborator on your own list
-        guard ownerId != userId else { return }
+        guard ownerId != userId else {
+            throw SupabaseError.httpError(statusCode: 400, message: "You can't join your own list.")
+        }
 
-        // Create the shared_lists row (upsert to avoid duplicate errors)
-        try await supabase.post("shared_lists", body: [
-            "list_id": listId,
-            "owner_id": ownerId,
-            "collaborator_id": userId,
-            "role": "editor",
-            "accepted_at": SupabaseManager.iso8601.string(from: .now)
-        ], upsert: true)
+        let now = SupabaseManager.iso8601.string(from: .now)
+
+        // Try to insert first
+        var insertSucceeded = false
+        do {
+            try await supabase.post("shared_lists", body: [
+                "list_id": listId,
+                "owner_id": ownerId,
+                "collaborator_id": userId,
+                "role": "editor",
+                "accepted_at": now
+            ])
+            insertSucceeded = true
+            print("[ShareLink] INSERT succeeded for list \(listId)")
+        } catch {
+            print("[ShareLink] INSERT failed: \(error.localizedDescription) — trying PATCH")
+        }
+
+        // If INSERT failed (most likely 409 conflict — row already exists),
+        // PATCH the existing row to set accepted_at. Verify rows were actually
+        // updated by checking Content-Range — otherwise RLS blocked us.
+        if !insertSucceeded {
+            let http = try await supabase.patchReturningResponse(
+                "shared_lists?list_id=eq.\(listId)&collaborator_id=eq.\(userId)",
+                body: ["accepted_at": now, "declined_at": NSNull()],
+                prefer: "return=headers-only"
+            )
+            let contentRange = http.value(forHTTPHeaderField: "Content-Range") ?? ""
+            print("[ShareLink] PATCH Content-Range: \(contentRange)")
+            if contentRange.contains("0/0") || contentRange.hasPrefix("*/0") {
+                throw SupabaseError.httpError(
+                    statusCode: 403,
+                    message: "Could not join — the database blocked the join. Check RLS policy on shared_lists allows INSERT where collaborator_id = auth.uid()."
+                )
+            }
+        }
+
+        // Fetch list metadata so the caller can hydrate local SwiftData
+        struct RemoteList: Decodable {
+            let id: String
+            let name: String
+            let emoji: String
+            let accent_color_hex: String?
+        }
+        let lists = try await supabase.get(
+            "grocery_lists?id=eq.\(listId)&select=id,name,emoji,accent_color_hex&limit=1",
+            as: [RemoteList].self
+        )
+        guard let remote = lists.first else {
+            throw SupabaseError.httpError(statusCode: 404, message: "Joined the list, but couldn't load it. Open the app again to see it.")
+        }
+        return AcceptedShareInfo(
+            listId: remote.id,
+            listName: remote.name,
+            listEmoji: remote.emoji,
+            listColorHex: remote.accent_color_hex ?? "#34C759"
+        )
     }
 
     // MARK: - Decline Invitation

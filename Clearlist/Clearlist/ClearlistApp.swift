@@ -107,7 +107,28 @@ struct ClearlistApp: App {
                 }
             }
             .preferredColorScheme(preferredColorScheme)
+            .onOpenURL { url in
+                // Capture the URL at app level so it isn't lost if the user is on AuthView.
+                // ContentView reads this on appear and clears it after handling.
+                PendingDeepLink.shared.url = url
+                print("[ClearlistApp] Captured pending deep link: \(url)")
+            }
         }
         .modelContainer(sharedModelContainer)
+    }
+}
+
+/// Holds a pending deep link captured at the app level so that ContentView
+/// can handle it once it appears (even if the recipient was on AuthView when
+/// the URL arrived, or if the app cold-launched from a URL while unauthenticated).
+final class PendingDeepLink: ObservableObject {
+    static let shared = PendingDeepLink()
+    @Published var url: URL?
+    private init() {}
+
+    func consume() -> URL? {
+        let u = url
+        url = nil
+        return u
     }
 }

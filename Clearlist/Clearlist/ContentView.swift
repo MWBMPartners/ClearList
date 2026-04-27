@@ -22,6 +22,11 @@ struct ContentView: View {
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
 
+    @State private var shareJoinMessage: String?
+    @State private var showShareJoinAlert = false
+
+    @ObservedObject private var pendingLink = PendingDeepLink.shared
+
     var body: some View {
         TabView(selection: $selectedTab) {
             HomeView()
@@ -98,6 +103,28 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             handleDeepLink(url)
+        }
+        .onAppear {
+            // Consume any URL captured at app level before ContentView appeared
+            // (e.g. cold launch from a deep link, or URL received while on AuthView).
+            if let url = pendingLink.consume() {
+                print("[ContentView] Consuming pending deep link: \(url)")
+                handleDeepLink(url)
+            }
+        }
+        .onChange(of: pendingLink.url) { _, newValue in
+            // If the URL arrives after ContentView is already onscreen
+            // (e.g. user signs in then the app routes to ContentView),
+            // process it.
+            if let url = newValue {
+                pendingLink.url = nil
+                handleDeepLink(url)
+            }
+        }
+        .alert("List Sharing", isPresented: $showShareJoinAlert) {
+            Button("OK") {}
+        } message: {
+            Text(shareJoinMessage ?? "")
         }
     }
 
@@ -413,21 +440,58 @@ struct ContentView: View {
 
     /// `clearlist://share?listId=UUID&ownerId=UUID` — accept a shared list invitation via link.
     private func handleShareLink(_ comps: URLComponents) {
+        print("[DeepLink] share components: \(comps)")
+        print("[DeepLink] queryItems: \(comps.queryItems ?? [])")
         var params: [String: String] = [:]
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
+        print("[DeepLink] parsed params: \(params)")
+
         guard let listId = params["listId"], !listId.isEmpty,
-              let ownerId = params["ownerId"], !ownerId.isEmpty else { return }
+              let ownerId = params["ownerId"], !ownerId.isEmpty else {
+            shareJoinMessage = "Invalid share link. Ask the sender to send it again."
+            showShareJoinAlert = true
+            return
+        }
+
+        guard SupabaseManager.shared.isAuthenticated else {
+            shareJoinMessage = "Sign in with Apple first to join a shared list."
+            showShareJoinAlert = true
+            return
+        }
 
         Task {
             do {
-                try await SupabaseShareService.shared.acceptShareLink(listId: listId, ownerId: ownerId)
-                // Navigate to the shared lists tab or the list itself
+                let info = try await SupabaseShareService.shared.acceptShareLink(
+                    listId: listId, ownerId: ownerId
+                )
+
                 await MainActor.run {
+                    // Hydrate the shared list into local SwiftData so it appears in HomeView
+                    let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+                    let listUUID = UUID(uuidString: info.listId) ?? UUID()
+                    let existing = allLists.first(where: { $0.id == listUUID })
+                    if existing == nil {
+                        let newList = ClearList(
+                            id:             listUUID,
+                            name:           info.listName,
+                            emoji:          info.listEmoji,
+                            listType:       .grocery,
+                            accentColorHex: info.listColorHex
+                        )
+                        modelContext.insert(newList)
+                        try? modelContext.save()
+                    }
+
+                    shareJoinMessage = "You've joined \"\(info.listName)\"!"
+                    showShareJoinAlert = true
                     selectedTab = 0
-                    openListID = listId
+                    openListID = info.listId
                 }
             } catch {
-                print("[DeepLink] Share link failed: \(error.localizedDescription)")
+                await MainActor.run {
+                    shareJoinMessage = "Could not join list: \(error.localizedDescription)"
+                    showShareJoinAlert = true
+                }
             }
         }
     }
