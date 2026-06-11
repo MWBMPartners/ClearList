@@ -44,17 +44,15 @@ extension Collaborator {
 
 // MARK: - CollaborationService
 
-// PHASE 1: CKShare creation + UICloudSharingController invitation UI.
-// Collaborator edits are not yet synced back — see Phase 2 TODO below.
+// LEGACY — CloudKit CKShare path, superseded by Supabase cooperative lists.
 //
-// PHASE 2 TODO: CKSubscription + CKFetchRecordZoneChangesOperation for bidirectional item sync.
-// Architecture:
-//   1. Mirror each ListItem as a child CKRecord ("ListItem" type) of the ClearList CKRecord.
-//   2. Register CKDatabaseSubscription on the shared CloudKit database.
-//   3. On silent push: CKFetchRecordZoneChangesOperation with stored server change tokens.
-//   4. Upsert fetched changes into SwiftData on MainActor.
-//   5. Collaborator writes back via CKModifyRecordsOperation on the shared zone.
-//   6. Extract to ServicesCloudSyncEngine.swift (dedicated actor with token persistence).
+// List sharing now lives in SharedListSyncEngine (Supabase Realtime):
+// full bidirectional item sync, presence, roles, and the activity feed.
+// This file is retained only for:
+//   • the `Collaborator` UI model (used by ParticipantBar / avatar views)
+//   • accepting any CKShare invitations still in flight from older builds
+//     (ClearlistApp's AppDelegate hook)
+// No new CKShares are created — the share button opens ShareListSheet.
 
 // MARK: - CloudKit Availability Error
 

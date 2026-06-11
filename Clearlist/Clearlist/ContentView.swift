@@ -21,6 +21,9 @@ struct ContentView: View {
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
 
+    /// Error surfaced when a clearlist://joinList deep link can't be redeemed.
+    @State private var joinErrorMessage: String?
+
     var body: some View {
         TabView(selection: $selectedTab) {
             HomeView()
@@ -34,6 +37,9 @@ struct ContentView: View {
         }
         .task {
             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+            // Cooperative lists: register the didSave observer, reconcile shared
+            // lists, and replay any offline mutation queues.
+            SharedListSyncEngine.shared.configure(context: modelContext)
             seedNativeGroceryListIfNeeded()
             clearCollectedFromPermanentLists()
             resetPermanentListBudgetsIfNeeded()
@@ -55,6 +61,7 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                SharedListSyncEngine.shared.handleScenePhaseActive()
                 clearCollectedFromPermanentLists()
                 resetPermanentListBudgetsIfNeeded()
                 updateListCompletionDates()
@@ -68,6 +75,14 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             handleDeepLink(url)
+        }
+        .alert("Couldn't Join List", isPresented: .init(
+            get: { joinErrorMessage != nil },
+            set: { if !$0 { joinErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(joinErrorMessage ?? "")
         }
     }
 
@@ -104,6 +119,7 @@ struct ContentView: View {
                 $0.isChecked && ($0.checkedAt ?? .distantPast) < cutoff
             }
             for item in staleChecked {
+                SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
                 modelContext.delete(item)
                 didDelete = true
             }
@@ -376,7 +392,30 @@ struct ContentView: View {
         case "additems": handleAddItemsLink(comps)
         case "list":     handleOpenListLink(comps)
         case "recipe":   handleRecipeLink(comps)
+        case "joinlist": handleJoinListLink(comps)
         default: break
+        }
+    }
+
+    /// `clearlist://joinList?token=XXXX` — accepts a shared-list invite,
+    /// pulls the list + items from Supabase, and navigates to it.
+    private func handleJoinListLink(_ comps: URLComponents) {
+        var params: [String: String] = [:]
+        comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
+        guard let token = params["token"], !token.isEmpty else { return }
+
+        // Cold launches deliver onOpenURL before .task runs — make sure the
+        // engine has a ModelContext (configure is idempotent).
+        SharedListSyncEngine.shared.configure(context: modelContext)
+
+        Task {
+            do {
+                let listID = try await SharedListSyncEngine.shared.joinList(token: token)
+                selectedTab = 0
+                openListID = listID.uuidString   // HomeView observes and navigates
+            } catch {
+                joinErrorMessage = error.localizedDescription
+            }
         }
     }
 

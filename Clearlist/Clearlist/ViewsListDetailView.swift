@@ -5,7 +5,6 @@
 //  Created by Xavi Manasse on 24/02/2026.
 //
 
-import CloudKit
 import SwiftUI
 import SwiftData
 #if canImport(UIKit)
@@ -64,20 +63,25 @@ struct ListDetailView: View {
     @State private var showEndSplitAlert = false
     @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]
 
-    // ── CloudKit sharing ──────────────────────────────────────────────
-    @State private var shareTask:     Task<Void, Never>? = nil
-    @State private var activeShare:   CKShare?           = nil
-    @State private var showShareSheet = false
-    @State private var participants:  [Collaborator]     = []
-    @State private var shareError:    String             = ""
-    @State private var showShareError = false
-
-    // ── Collaboration indicators ──────────────────────────────────────
-    /// IDs of items recently received from a collaborator — triggers pulse glow on their rows.
-    /// Phase 2 sync engine populates this; entries auto-clear after the animation window.
-    @State private var recentlyAddedByCollaborator: Set<UUID> = []
+    // ── Cooperative sharing (Supabase) ────────────────────────────────
+    @ObservedObject private var syncEngine = SharedListSyncEngine.shared
+    @State private var showShareListSheet = false
     @State private var showActivityFeed = false
-    @State private var activityLog: [ActivityEntry] = []
+
+    /// Members of this shared list mapped into the avatar UI model.
+    private var shareParticipants: [Collaborator] {
+        let myId = (SupabaseManager.shared.currentUserId ?? "").lowercased()
+        return (syncEngine.membersByList[list.id] ?? []).map { member in
+            Collaborator(
+                id:            member.userId,
+                name:          member.displayName ?? "Member",
+                isCurrentUser: member.userId.lowercased() == myId
+            )
+        }
+    }
+
+    /// True when the current user can only view this shared list.
+    private var isReadOnlyShare: Bool { list.isSharedViewer }
 
     // ── Purchase history ──────────────────────────────────────────────
     @State private var suggestionTask: Task<Void, Never>?
@@ -343,19 +347,15 @@ struct ListDetailView: View {
         } message: {
             Text("This will remove all assignments and return the list to normal.")
         }
-        #if canImport(UIKit)
-        .sheet(isPresented: $showShareSheet) {
-            if let share = activeShare {
-                CloudSharingController(share: share, container: .default()) {
-                    showShareSheet = false
-                }
-            }
+        .sheet(isPresented: $showShareListSheet) {
+            ShareListSheet(list: list)
         }
-        #endif
         .task {
-            // Read recordName on main actor, then pass the plain String across the actor boundary
-            let recordName = list.cloudShareRecordName
-            participants = (try? await CollaborationService.shared.participants(shareRecordName: recordName)) ?? []
+            // Open the realtime channel for shared lists (idempotent; also
+            // reconciles any changes that happened while this view was closed).
+            if list.isSharedRemotely {
+                syncEngine.subscribe(to: list)
+            }
 
             // Load learned layout (if no manual layout set)
             if list.storeLayout == nil {
@@ -378,15 +378,21 @@ struct ListDetailView: View {
                 limit: 20
             )
         }
+        .onDisappear {
+            syncEngine.unsubscribe(from: list.id)
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !participants.isEmpty {
-                ParticipantBar(participants: participants, accentColor: accentColor) {
-                    showShareSheet = true
+            if !shareParticipants.isEmpty {
+                ParticipantBar(participants: shareParticipants, accentColor: accentColor) {
+                    showShareListSheet = true
                 }
             }
         }
         .sheet(isPresented: $showActivityFeed) {
-            ActivityFeedSheet(entries: activityLog, accentColor: accentColor)
+            ActivityFeedSheet(
+                entries: syncEngine.activityByList[list.id] ?? [],
+                accentColor: accentColor
+            )
         }
         .onChange(of: newItemText) {
             let trimmed = newItemText.trimmingCharacters(in: .whitespaces)
@@ -516,11 +522,6 @@ struct ListDetailView: View {
         }
         .onShake { handleShake() }
         #endif
-        .alert("Sharing Unavailable", isPresented: $showShareError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(shareError)
-        }
         .alert("Microphone Access Required", isPresented: $showMicPermissionAlert) {
             #if canImport(UIKit)
             Button("Open Settings") {
@@ -791,7 +792,7 @@ struct ListDetailView: View {
             ItemRow(
                 item: item,
                 accentColor: accentColor,
-                isNewFromCollaborator: recentlyAddedByCollaborator.contains(item.id),
+                isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assigneeColorHex: list.isSplit ? item.assignedTo.flatMap { memberColor(for: $0) } : nil
             ) {
                 toggleCheck(item)
@@ -847,8 +848,8 @@ struct ListDetailView: View {
         ToolbarItem(placement: placement) {
             HStack(spacing: 4) {
                 // Collaborator avatars (visible when list is shared)
-                if !participants.isEmpty {
-                    CollaboratorAvatarsView(participants: participants, avatarSize: 24)
+                if !shareParticipants.isEmpty {
+                    CollaboratorAvatarsView(participants: shareParticipants, avatarSize: 24)
                 }
 
                 // Split / Do Together
@@ -894,32 +895,11 @@ struct ListDetailView: View {
                     Image(systemName: "clock.arrow.circlepath")
                 }
 
-                // Share
+                // Share / manage cooperative list
                 Button {
-                    shareTask?.cancel()
-                    // Extract values on main actor before crossing the actor boundary
-                    let listID    = list.id
-                    let shareName = list.cloudShareRecordName
-                    let name      = list.name
-                    let emoji     = list.emoji
-                    shareTask = Task {
-                        do {
-                            let (share, recordName) = try await CollaborationService.shared.shareOrFetch(
-                                listID: listID,
-                                currentShareRecordName: shareName,
-                                name: name,
-                                emoji: emoji
-                            )
-                            list.cloudShareRecordName = recordName
-                            activeShare    = share
-                            showShareSheet = true
-                        } catch {
-                            shareError    = error.localizedDescription
-                            showShareError = true
-                        }
-                    }
+                    showShareListSheet = true
                 } label: {
-                    Image(systemName: list.cloudShareRecordName != nil ? "person.2.fill" : "square.and.arrow.up")
+                    Image(systemName: list.isSharedRemotely ? "person.2.fill" : "square.and.arrow.up")
                 }
 
                 // Reorder
@@ -1063,17 +1043,29 @@ struct ListDetailView: View {
 
             Divider()
 
-            // Add bar
-            AddItemBar(
-                text:         $newItemText,
-                liveEmoji:    liveEmoji,
-                focused:      _addBarFocused,
-                onSubmit:     addItemFromBar,
-                isRecording:  isMicRecording,
-                onMicTap:     { handleMicTap() },
-                onCameraTap:  { showScanSheet = true },
-                onBarcodeTap: { showBarcodeScanner = true }
-            )
+            // Add bar (hidden for view-only members of a shared list)
+            if isReadOnlyShare {
+                HStack(spacing: 6) {
+                    Image(systemName: "eye")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("View only — ask the owner for edit access")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+            } else {
+                AddItemBar(
+                    text:         $newItemText,
+                    liveEmoji:    liveEmoji,
+                    focused:      _addBarFocused,
+                    onSubmit:     addItemFromBar,
+                    isRecording:  isMicRecording,
+                    onMicTap:     { handleMicTap() },
+                    onCameraTap:  { showScanSheet = true },
+                    onBarcodeTap: { showBarcodeScanner = true }
+                )
+            }
 
             // Tip label — shown first 5 times the view is opened
             if tipShownCount <= 5 && !addBarFocused {
@@ -1161,6 +1153,7 @@ struct ListDetailView: View {
         quantity: Double = 1,
         unit: String = "each"
     ) {
+        guard !isReadOnlyShare else { return }
         let item = ListItem(
             name: name,
             emoji: emoji,
@@ -1174,6 +1167,7 @@ struct ListDetailView: View {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
             list.items.append(item)
         }
+        syncEngine.itemAdded(item, in: list)
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
@@ -1204,10 +1198,12 @@ struct ListDetailView: View {
 
     /// Adds items from the SuggestionBank "More" sheet.
     private func quickAddFromBank(_ bankItem: SuggestionBankItem) {
+        guard !isReadOnlyShare else { return }
         if let existing = list.items.first(where: {
             $0.name.lowercased() == bankItem.name.lowercased()
         }) {
             withAnimation { existing.quantity += 1 }
+            syncEngine.pushItem(existing, listID: list.id)
         } else {
             let (qty, unit) = resolvedQuantityUnit(for: bankItem.name)
             let item = ListItem(
@@ -1221,6 +1217,7 @@ struct ListDetailView: View {
             )
             modelContext.insert(item)
             withAnimation { list.items.append(item) }
+            syncEngine.itemAdded(item, in: list)
         }
         list.markAsUpdated()
     }
@@ -1269,14 +1266,16 @@ struct ListDetailView: View {
 
     /// Toggles an item's checked state and records a purchase when checking off a grocery item.
     private func toggleCheck(_ item: ListItem) {
+        guard !isReadOnlyShare else { return }
         let wasChecked = item.isChecked
         #if canImport(UIKit)
         HapticFeedback.impact(.medium)
         #endif
         withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-            item.toggleChecked()
+            item.toggleChecked(by: list.isSharedRemotely ? syncEngine.myName : nil)
             list.markAsUpdated()
         }
+        syncEngine.itemToggled(item, in: list)
         if !wasChecked && list.listType == .grocery {
             PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
         }
@@ -1285,6 +1284,7 @@ struct ListDetailView: View {
     // MARK: Delete with Undo
 
     private func deleteWithUndo(_ item: ListItem) {
+        guard !isReadOnlyShare else { return }
         commitPendingDelete()          // commit any previous pending delete
         #if canImport(UIKit)
         HapticFeedback.notification(.warning)
@@ -1304,6 +1304,7 @@ struct ListDetailView: View {
 
     private func commitPendingDelete() {
         guard let item = pendingDelete else { return }
+        syncEngine.itemWillBeDeleted(item, from: list)   // item.list was nilled by removeItem
         modelContext.delete(item)
         pendingDelete = nil
         showUndoToast = false

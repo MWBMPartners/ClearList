@@ -1,0 +1,470 @@
+//
+//  ViewsShareListSheet.swift
+//  Clearlist
+//
+//  Share & manage a cooperative (Supabase-backed) list.
+//
+//  STATES
+//  ──────
+//  1. Not signed in   → explainer + Sign in with Apple (AuthView in a sheet)
+//  2. Not shared yet  → role picker + "Share This List" (pushes list + items,
+//                       mints the first invite link)
+//  3. Shared          → invite links (share/copy/revoke), members (role
+//                       management, remove), live presence dots, recent
+//                       activity, and Stop Sharing / Leave List.
+//
+//  Invite links use the clearlist://joinList?token=… deep link handled in
+//  ContentView. Tokens are single-use and expire after 7 days.
+//
+
+import SwiftUI
+import SwiftData
+
+struct ShareListSheet: View {
+    let list: ClearList
+
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var supabase = SupabaseManager.shared
+    @ObservedObject private var engine   = SharedListSyncEngine.shared
+
+    // ── State ──────────────────────────────────────────────────────────────
+    @State private var invites: [ShareInvite] = []
+    @State private var newInviteRole = "editor"
+    @State private var isWorking = false
+    @State private var errorMessage: String?
+    @State private var showAuthSheet = false
+    @State private var showStopSharingConfirm = false
+    @State private var showLeaveConfirm = false
+    @State private var memberPendingRemoval: ListShareMember?
+
+    private var accentColor: Color { Color(hex: list.accentColorHex) }
+    private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
+    private var members: [ListShareMember] { engine.membersByList[list.id] ?? [] }
+    private var onlineIDs: Set<String> { engine.onlineUserIDs[list.id] ?? [] }
+    private var recentActivity: [ActivityEntry] { Array((engine.activityByList[list.id] ?? []).prefix(3)) }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if !supabase.isAuthenticated {
+                    signInPrompt
+                } else if !list.isSharedRemotely {
+                    notSharedYet
+                } else {
+                    sharedManagement
+                }
+            }
+            .navigationTitle(list.isSharedRemotely ? "Shared List" : "Share List")
+            #if canImport(UIKit)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showAuthSheet) {
+            AuthView()
+        }
+        .alert("Sharing Error", isPresented: .init(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .task {
+            guard list.isSharedRemotely, supabase.isAuthenticated else { return }
+            engine.subscribe(to: list)
+            await engine.refreshMembers(listID: list.id)
+            await engine.refreshActivity(listID: list.id)
+            if isOwner { invites = await engine.refreshInvites(for: list) }
+        }
+        .onChange(of: supabase.isAuthenticated) { _, signedIn in
+            if signedIn { showAuthSheet = false }
+        }
+    }
+
+    // MARK: - 1. Sign-in gate
+
+    private var signInPrompt: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image(systemName: "person.2.circle")
+                .font(.system(size: 56))
+                .foregroundStyle(accentColor)
+            Text("Sign in to share lists")
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+            Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            Button {
+                showAuthSheet = true
+            } label: {
+                Text("Sign In")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 32)
+            Spacer()
+            Spacer()
+        }
+    }
+
+    // MARK: - 2. First share
+
+    private var notSharedYet: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Everyone sees changes live", systemImage: "bolt.fill")
+                    Label("See who checked off each item", systemImage: "checkmark.circle")
+                    Label("Single-use invite links, 7-day expiry", systemImage: "link")
+                }
+                .font(.system(size: 15))
+                .padding(.vertical, 4)
+            } header: {
+                Text("Shopping together")
+            }
+
+            Section {
+                Picker("New members can", selection: $newInviteRole) {
+                    Text("Add & check items").tag("editor")
+                    Text("View only").tag("viewer")
+                }
+                .pickerStyle(.menu)
+
+                Button {
+                    shareNow()
+                } label: {
+                    HStack {
+                        Spacer()
+                        if isWorking {
+                            ProgressView()
+                        } else {
+                            Label("Share This List", systemImage: "person.badge.plus")
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                        Spacer()
+                    }
+                }
+                .disabled(isWorking)
+            } footer: {
+                Text("\(list.emoji) \(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
+            }
+        }
+    }
+
+    private func shareNow() {
+        isWorking = true
+        Task {
+            do {
+                let invite = try await engine.shareList(list, inviteRole: newInviteRole)
+                invites = [invite]
+                await engine.refreshMembers(listID: list.id)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isWorking = false
+        }
+    }
+
+    // MARK: - 3. Shared management
+
+    private var sharedManagement: some View {
+        List {
+            if isOwner {
+                inviteSection
+            }
+            membersSection
+            if !recentActivity.isEmpty {
+                activitySection
+            }
+            dangerSection
+        }
+    }
+
+    // ── Invite links ───────────────────────────────────────────────────────
+
+    private var inviteSection: some View {
+        Section {
+            ForEach(invites) { invite in
+                inviteRow(invite)
+            }
+
+            Menu {
+                Button { createInvite(role: "editor") } label: {
+                    Label("Can add & check items", systemImage: "pencil")
+                }
+                Button { createInvite(role: "viewer") } label: {
+                    Label("View only", systemImage: "eye")
+                }
+            } label: {
+                Label("New Invite Link", systemImage: "plus.circle.fill")
+                    .font(.system(size: 15, weight: .medium))
+            }
+            .disabled(isWorking)
+        } header: {
+            Text("Invite Links")
+        } footer: {
+            Text("Each link can be used once and expires after 7 days. Send it over Messages, WhatsApp, or email.")
+        }
+    }
+
+    private func inviteRow(_ invite: ShareInvite) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(invite.role == "viewer" ? "View-only link" : "Editor link")
+                    .font(.system(size: 15, weight: .medium))
+                Text(expiryLabel(for: invite))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let url = URL(string: invite.joinURLString) {
+                ShareLink(
+                    item: url,
+                    subject: Text("Join \(list.emoji) \(list.name) on ClearList"),
+                    message: Text("Tap to join my shopping list \(list.emoji) \(list.name) on ClearList:")
+                ) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                Task {
+                    await engine.revokeInvite(invite)
+                    invites = await engine.refreshInvites(for: list)
+                }
+            } label: {
+                Label("Revoke", systemImage: "xmark.circle")
+            }
+        }
+    }
+
+    private func expiryLabel(for invite: ShareInvite) -> String {
+        guard let date = SupabaseTimestamp.parse(invite.expiresAt) else { return "Single use" }
+        return "Single use · expires \(date.formatted(.relative(presentation: .named)))"
+    }
+
+    private func createInvite(role: String) {
+        isWorking = true
+        Task {
+            do {
+                _ = try await engine.createInvite(for: list, role: role)
+                invites = await engine.refreshInvites(for: list)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isWorking = false
+        }
+    }
+
+    // ── Members ────────────────────────────────────────────────────────────
+
+    private var membersSection: some View {
+        Section {
+            if members.isEmpty {
+                Text("Loading members…")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(members) { member in
+                memberRow(member)
+            }
+        } header: {
+            Text("Members")
+        }
+        .confirmationDialog(
+            "Remove \(memberPendingRemoval?.displayName ?? "member")?",
+            isPresented: .init(
+                get: { memberPendingRemoval != nil },
+                set: { if !$0 { memberPendingRemoval = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Remove from List", role: .destructive) {
+                guard let member = memberPendingRemoval else { return }
+                Task {
+                    do { try await engine.removeMember(member, from: list) }
+                    catch { errorMessage = error.localizedDescription }
+                }
+                memberPendingRemoval = nil
+            }
+        } message: {
+            Text("They'll lose access immediately. Their copy of the list becomes a private copy on their device.")
+        }
+    }
+
+    private func memberRow(_ member: ListShareMember) -> some View {
+        let isMe = member.userId.lowercased() == (supabase.currentUserId ?? "").lowercased()
+        let isOnline = onlineIDs.contains(member.userId)
+        let name = member.displayName ?? "Member"
+
+        return HStack(spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                ZStack {
+                    Circle().fill(Color(hex: Collaborator.avatarColorHex(for: name)))
+                    Text(String(name.prefix(1)).uppercased())
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 32, height: 32)
+
+                if isOnline {
+                    Circle()
+                        .fill(.green)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isMe ? "\(name) (You)" : name)
+                    .font(.system(size: 15, weight: .medium))
+                Text(isOnline ? "Online now" : roleLabel(member.role))
+                    .font(.system(size: 12))
+                    .foregroundStyle(isOnline ? .green : .secondary)
+            }
+
+            Spacer()
+
+            if isOwner && !isMe {
+                Menu {
+                    Button { setRole(member, to: "editor") } label: {
+                        Label("Can add & check items", systemImage: member.role == "editor" ? "checkmark" : "pencil")
+                    }
+                    Button { setRole(member, to: "viewer") } label: {
+                        Label("View only", systemImage: member.role == "viewer" ? "checkmark" : "eye")
+                    }
+                    Divider()
+                    Button(role: .destructive) { memberPendingRemoval = member } label: {
+                        Label("Remove from List", systemImage: "person.badge.minus")
+                    }
+                } label: {
+                    Text(roleLabel(member.role))
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.systemFill, in: Capsule())
+                }
+            } else {
+                Text(roleLabel(member.role))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func roleLabel(_ role: String) -> String {
+        switch role {
+        case "owner":  return "Owner"
+        case "viewer": return "Viewer"
+        default:       return "Editor"
+        }
+    }
+
+    private func setRole(_ member: ListShareMember, to role: String) {
+        Task {
+            do { try await engine.updateRole(of: member, to: role, in: list) }
+            catch { errorMessage = error.localizedDescription }
+        }
+    }
+
+    // ── Activity ───────────────────────────────────────────────────────────
+
+    private var activitySection: some View {
+        Section {
+            ForEach(recentActivity) { entry in
+                HStack(spacing: 8) {
+                    Text(entry.collaboratorName)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(entry.description)
+                        .font(.system(size: 14))
+                        .lineLimit(1)
+                    Spacer()
+                    Text(entry.timestamp.relativeFormatted)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        } header: {
+            Text("Recent Activity")
+        }
+    }
+
+    // ── Danger zone ────────────────────────────────────────────────────────
+
+    private var dangerSection: some View {
+        Section {
+            if isOwner {
+                Button(role: .destructive) {
+                    showStopSharingConfirm = true
+                } label: {
+                    Label("Stop Sharing", systemImage: "person.2.slash")
+                }
+                .confirmationDialog(
+                    "Stop sharing \"\(list.name)\"?",
+                    isPresented: $showStopSharingConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Stop Sharing", role: .destructive) {
+                        Task {
+                            do {
+                                try await engine.stopSharing(list)
+                                dismiss()
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                } message: {
+                    Text("All members lose access. Everyone keeps a private copy of the list as it is right now.")
+                }
+            } else {
+                Button(role: .destructive) {
+                    showLeaveConfirm = true
+                } label: {
+                    Label("Leave List", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+                .confirmationDialog(
+                    "Leave \"\(list.name)\"?",
+                    isPresented: $showLeaveConfirm,
+                    titleVisibility: .visible
+                ) {
+                    Button("Leave List", role: .destructive) {
+                        Task {
+                            do {
+                                try await engine.leaveList(list)
+                                dismiss()
+                            } catch {
+                                errorMessage = error.localizedDescription
+                            }
+                        }
+                    }
+                } message: {
+                    Text("The list will be removed from your device. The owner and other members keep it.")
+                }
+            }
+        }
+    }
+}
+
+#Preview {
+    ShareListSheet(list: ClearList(name: "Groceries", emoji: "🛒", listType: .grocery))
+        .modelContainer(.preview)
+}

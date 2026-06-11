@@ -53,13 +53,17 @@ struct ParticipantBar: View {
 
 // MARK: - Activity Entry
 
-/// A lightweight, local-only log entry for collaborator activity on a list.
-/// Populated by the Phase 2 sync engine when items arrive from the shared CloudKit zone.
+/// A log entry for collaborator activity on a shared list.
+/// Populated by SharedListSyncEngine from Supabase `list_activity` rows
+/// (initial fetch + live realtime inserts).
 struct ActivityEntry: Identifiable {
     enum Kind {
         case addedItem(emoji: String, name: String)
         case checkedItem(emoji: String, name: String)
         case uncheckedItem(emoji: String, name: String)
+        case deletedItem(emoji: String, name: String)
+        case joined
+        case left
     }
 
     let id = UUID()
@@ -69,9 +73,12 @@ struct ActivityEntry: Identifiable {
 
     var description: String {
         switch kind {
-        case .addedItem(let emoji, let name):   return "added \(emoji) \(name)"
-        case .checkedItem(let emoji, let name): return "checked off \(emoji) \(name)"
+        case .addedItem(let emoji, let name):     return "added \(emoji) \(name)"
+        case .checkedItem(let emoji, let name):   return "checked off \(emoji) \(name)"
         case .uncheckedItem(let emoji, let name): return "unchecked \(emoji) \(name)"
+        case .deletedItem(let emoji, let name):   return "removed \(emoji) \(name)"
+        case .joined:                             return "joined the list"
+        case .left:                               return "left the list"
         }
     }
 }

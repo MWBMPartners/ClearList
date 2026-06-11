@@ -173,6 +173,209 @@ struct SupabaseReceiptItem: Decodable {
     }
 }
 
+// MARK: - Cooperative Sharing Models
+//
+// These mirror the Supabase tables behind shared lists:
+//   list_shares    — membership rows (one per member incl. the owner)
+//   share_invites  — single-use join tokens (clearlist://joinList?token=…)
+//   list_activity  — human-readable event feed per shared list
+// plus the row shapes used by SharedListSyncEngine for pull/reconcile.
+
+/// One member of a shared list (a `list_shares` row).
+struct ListShareMember: Decodable, Identifiable, Equatable {
+    let id:          String
+    let listId:      String
+    let userId:      String
+    let role:        String          // "owner" | "editor" | "viewer"
+    let displayName: String?
+    let joinedAt:    String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, role
+        case listId      = "list_id"
+        case userId      = "user_id"
+        case displayName = "display_name"
+        case joinedAt    = "joined_at"
+    }
+}
+
+/// A single-use share invite (a `share_invites` row).
+struct ShareInvite: Decodable, Identifiable {
+    let id:        String
+    let listId:    String
+    let token:     String
+    let role:      String
+    let expiresAt: String
+    let usedBy:    String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, token, role
+        case listId    = "list_id"
+        case expiresAt = "expires_at"
+        case usedBy    = "used_by"
+    }
+
+    /// Deep link a recipient taps to join.
+    var joinURLString: String { "clearlist://joinList?token=\(token)" }
+}
+
+/// Response from `rpc/accept_invite`.
+struct AcceptInviteResult: Decodable {
+    let success:        Bool?
+    let error:          String?
+    let alreadyMember:  Bool?
+    let role:           String?
+    let listId:         String?
+    let listName:       String?
+    let listEmoji:      String?
+    let listType:       String?
+    let accentColorHex: String?
+    let budget:         Double?
+    let ownerId:        String?
+
+    enum CodingKeys: String, CodingKey {
+        case success, error, role, budget
+        case alreadyMember  = "already_member"
+        case listId         = "list_id"
+        case listName       = "list_name"
+        case listEmoji      = "list_emoji"
+        case listType       = "list_type"
+        case accentColorHex = "accent_color_hex"
+        case ownerId        = "owner_id"
+    }
+}
+
+/// Response from `rpc/preview_invite`.
+struct InvitePreview: Decodable {
+    let error:       String?
+    let listName:    String?
+    let listEmoji:   String?
+    let role:        String?
+    let inviterName: String?
+    let itemCount:   Int?
+
+    enum CodingKeys: String, CodingKey {
+        case error, role
+        case listName    = "list_name"
+        case listEmoji   = "list_emoji"
+        case inviterName = "inviter_name"
+        case itemCount   = "item_count"
+    }
+}
+
+/// A `list_activity` row.
+struct ListActivityRow: Decodable, Identifiable {
+    let id:        String
+    let userId:    String
+    let userName:  String
+    let action:    String          // added|checked|unchecked|deleted|joined|left
+    let itemName:  String?
+    let itemEmoji: String?
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, action
+        case userId    = "user_id"
+        case userName  = "user_name"
+        case itemName  = "item_name"
+        case itemEmoji = "item_emoji"
+        case createdAt = "created_at"
+    }
+}
+
+/// A `list_items` row as fetched for reconcile / received over realtime.
+struct RemoteListItem: Decodable {
+    let id:             String
+    let listId:         String
+    let name:           String
+    let emoji:          String?
+    let quantity:       Double
+    let unit:           String
+    let category:       String
+    let sortOrder:      Int
+    let isChecked:      Bool
+    let checkedAt:      String?
+    let checkedBy:      String?
+    let notes:          String?
+    let price:          Double?
+    let recipeSource:   String?
+    let deletedAt:      String?
+    let updatedAt:      String
+    let lastModifiedBy: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, emoji, quantity, unit, category, notes, price
+        case listId         = "list_id"
+        case sortOrder      = "sort_order"
+        case isChecked      = "is_checked"
+        case checkedAt      = "checked_at"
+        case checkedBy      = "checked_by"
+        case recipeSource   = "recipe_source"
+        case deletedAt      = "deleted_at"
+        case updatedAt      = "updated_at"
+        case lastModifiedBy = "last_modified_by"
+    }
+}
+
+/// A `grocery_lists` row as fetched for reconcile / received over realtime.
+struct RemoteList: Decodable {
+    let id:             String
+    let userId:         String
+    let name:           String
+    let emoji:          String
+    let listType:       String
+    let accentColorHex: String
+    let budget:         Double?
+    let deletedAt:      String?
+    let updatedAt:      String
+    let lastModifiedBy: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, emoji, budget
+        case userId         = "user_id"
+        case listType       = "list_type"
+        case accentColorHex = "accent_color_hex"
+        case deletedAt      = "deleted_at"
+        case updatedAt      = "updated_at"
+        case lastModifiedBy = "last_modified_by"
+    }
+}
+
+/// Robust Postgres timestamptz parsing/formatting (microseconds + offsets).
+enum SupabaseTimestamp {
+    private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let isoPlain = ISO8601DateFormatter()
+    private static let microFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSSxxxxx"
+        return f
+    }()
+    private static let secondsFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ssxxxxx"
+        return f
+    }()
+
+    static func parse(_ string: String?) -> Date? {
+        guard let s = string else { return nil }
+        return isoFractional.date(from: s)
+            ?? isoPlain.date(from: s)
+            ?? microFormatter.date(from: s)
+            ?? secondsFormatter.date(from: s)
+    }
+
+    /// UTC "Z" form — deliberately avoids '+' so values are query-string safe.
+    static func string(from date: Date) -> String {
+        isoPlain.string(from: date)
+    }
+}
+
 // MARK: - Errors
 
 enum SupabaseError: LocalizedError {
@@ -212,6 +415,13 @@ final class SupabaseManager: ObservableObject {
     private let sessionKeychainAccount = "supabaseSession"
     private let decoder = JSONDecoder()
 
+    /// Single in-flight token refresh shared by concurrent callers.
+    private var refreshTask: Task<SupabaseSession, Error>?
+
+    /// Cached `clearlist_profiles.display_name` for the signed-in user.
+    /// Used for presence, activity attribution, and `checked_by` stamping.
+    private(set) var cachedDisplayName: String?
+
     private init() {
         loadSessionFromKeychain()
     }
@@ -248,6 +458,9 @@ final class SupabaseManager: ObservableObject {
 
     /// Sign out — clears the local session.
     func signOut() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        cachedDisplayName = nil
         session = nil
         KeychainService.set(nil, forAccount: sessionKeychainAccount)
         // Optionally hit the Supabase sign-out endpoint to revoke the token server-side.
@@ -256,13 +469,27 @@ final class SupabaseManager: ObservableObject {
 
     /// Refresh the access token using the stored refresh token.
     /// Called automatically by request methods when the access token is expired.
+    ///
+    /// Coalesced: concurrent callers (e.g. SupabaseSyncService's task group)
+    /// share one in-flight refresh. Supabase rotates refresh tokens, so firing
+    /// several refreshes at once would invalidate all but the first.
     @discardableResult
     func refreshSession() async throws -> SupabaseSession {
+        if let inFlight = refreshTask {
+            return try await inFlight.value
+        }
         guard let current = session else { throw SupabaseError.notAuthenticated }
-        let newSession = try await authRequest(
-            path: "/auth/v1/token?grant_type=refresh_token",
-            body: ["refresh_token": current.refreshToken]
-        )
+
+        let task = Task<SupabaseSession, Error> {
+            try await self.authRequest(
+                path: "/auth/v1/token?grant_type=refresh_token",
+                body: ["refresh_token": current.refreshToken]
+            )
+        }
+        refreshTask = task
+        defer { refreshTask = nil }
+
+        let newSession = try await task.value
         persist(session: newSession)
         return newSession
     }
@@ -353,7 +580,9 @@ final class SupabaseManager: ObservableObject {
     ) async {
         guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/clearlist_profiles") else { return }
 
-        var body: [String: Any] = ["user_id": userId]
+        // clearlist_profiles' primary key is `id` (FK to auth.users). The row is
+        // auto-created by the handle_new_user trigger; this upsert enriches it.
+        var body: [String: Any] = ["id": userId]
         if let name = displayName, !name.isEmpty { body["display_name"] = name }
         if let email, !email.isEmpty              { body["email"] = email }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
@@ -402,7 +631,7 @@ final class SupabaseManager: ObservableObject {
             "name":         name,
             "emoji":        emoji,
             "list_type":    listType,
-            "accent_color": accentColorHex,
+            "accent_color_hex": accentColorHex,
             "is_pinned":    isPinned,
             "is_archived":  isArchived,
             "is_permanent": isPermanent,
@@ -637,13 +866,15 @@ final class SupabaseManager: ObservableObject {
         total: Double?,
         paymentMethod: String?
     ) async {
-        guard let token = try? await validToken() else { return }
+        guard let token  = try? await validToken(),
+              let userId = currentUserId else { return }
         guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/purchase_history") else { return }
 
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
 
         let body: [String: Any?] = [
+            "user_id":            userId,
             "cloudkit_record_id": cloudkitRecordId,
             "store_name":         storeName,
             "receipt_date":       formatter.string(from: receiptDate),
@@ -663,6 +894,261 @@ final class SupabaseManager: ObservableObject {
         request.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
 
         _ = try? await URLSession.shared.data(for: request)
+    }
+
+    // ── MARK: Cooperative Sharing (list_shares / share_invites / list_activity)
+    //
+    // Backed by migration 009_cooperative_lists_hardening. Flow:
+    //   owner:  pushList+items → bootstrapOwnerMembership → createShareInvite
+    //   invitee: previewInvite → acceptInvite (RPC) → pull list + items
+    //   both:   SharedListSyncEngine keeps everything live over Realtime.
+
+    /// Inserts (or refreshes) the owner's own `list_shares` row.
+    /// Must exist before invites can be created (RLS enforces role='owner').
+    func bootstrapOwnerMembership(listId: String, displayName: String?) async throws {
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        var body: [String: Any] = [
+            "list_id": listId,
+            "user_id": userId,
+            "role":    "owner"
+        ]
+        if let displayName, !displayName.isEmpty { body["display_name"] = displayName }
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_shares?on_conflict=list_id,user_id",
+            method: "POST",
+            body:   body,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    /// Creates a single-use invite link for a list the caller owns.
+    func createShareInvite(listId: String, role: String) async throws -> ShareInvite {
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        let expires = SupabaseTimestamp.string(from: Date().addingTimeInterval(7 * 24 * 3600))
+        let body: [String: Any] = [
+            "list_id":    listId,
+            "invited_by": userId,
+            "role":       role,
+            "expires_at": expires
+        ]
+        let data = try await sharingRequest(
+            path:   "/rest/v1/share_invites",
+            method: "POST",
+            body:   body,
+            prefer: "return=representation"
+        )
+        guard let invite = (try? decoder.decode([ShareInvite].self, from: data))?.first else {
+            throw SupabaseError.decodingFailed("share_invites insert returned no row")
+        }
+        return invite
+    }
+
+    /// Active (unused, unexpired) invites for a list. Owner-only by RLS.
+    func fetchShareInvites(listId: String) async throws -> [ShareInvite] {
+        let now = SupabaseTimestamp.string(from: Date())
+        let data = try await sharingRequest(
+            path: "/rest/v1/share_invites?list_id=eq.\(listId)&used_by=is.null&expires_at=gt.\(now)&order=created_at.desc&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ShareInvite].self, from: data)
+    }
+
+    func revokeShareInvite(id: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/share_invites?id=eq.\(id)", method: "DELETE")
+    }
+
+    /// Previews an invite before joining. Works without a session (token is the secret).
+    func previewInvite(token: String) async throws -> InvitePreview {
+        let data = try await sharingRequest(
+            path:        "/rest/v1/rpc/preview_invite",
+            method:      "POST",
+            body:        ["p_token": token],
+            requiresAuth: false
+        )
+        return try decoder.decode(InvitePreview.self, from: data)
+    }
+
+    /// Accepts an invite. Creates the caller's `list_shares` row server-side.
+    func acceptInvite(token: String) async throws -> AcceptInviteResult {
+        let data = try await sharingRequest(
+            path:   "/rest/v1/rpc/accept_invite",
+            method: "POST",
+            body:   ["p_token": token]
+        )
+        return try decoder.decode(AcceptInviteResult.self, from: data)
+    }
+
+    /// All members of a list (the owner appears with role "owner").
+    func fetchListMembers(listId: String) async throws -> [ListShareMember] {
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_shares?list_id=eq.\(listId)&order=joined_at.asc&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListShareMember].self, from: data)
+    }
+
+    func updateMemberRole(listId: String, userId: String, role: String) async throws {
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_shares?list_id=eq.\(listId)&user_id=eq.\(userId)",
+            method: "PATCH",
+            body:   ["role": role]
+        )
+    }
+
+    func removeMember(listId: String, userId: String) async throws {
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_shares?list_id=eq.\(listId)&user_id=eq.\(userId)",
+            method: "DELETE"
+        )
+    }
+
+    /// Leaves a shared list (deletes own membership). Logs 'left' first —
+    /// after the row is gone, RLS no longer allows the activity insert.
+    func leaveSharedList(listId: String) async throws {
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        await logActivity(listId: listId, action: "left", itemName: nil, itemEmoji: nil)
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_shares?list_id=eq.\(listId)&user_id=eq.\(userId)",
+            method: "DELETE"
+        )
+    }
+
+    /// Owner tears the share down: revokes invites and removes every member.
+    func unshareList(listId: String) async throws {
+        _ = try? await sharingRequest(path: "/rest/v1/share_invites?list_id=eq.\(listId)", method: "DELETE")
+        _ = try await sharingRequest(path: "/rest/v1/list_shares?list_id=eq.\(listId)", method: "DELETE")
+    }
+
+    /// Appends a feed entry. Non-fatal — the feed is best-effort.
+    func logActivity(listId: String, action: String, itemName: String?, itemEmoji: String?) async {
+        guard let userId = currentUserId else { return }
+        var body: [String: Any] = [
+            "list_id":   listId,
+            "user_id":   userId,
+            "user_name": cachedDisplayName ?? "Someone",
+            "action":    action
+        ]
+        if let itemName  { body["item_name"]  = itemName }
+        if let itemEmoji { body["item_emoji"] = itemEmoji }
+        _ = try? await sharingRequest(path: "/rest/v1/list_activity", method: "POST", body: body, prefer: "return=minimal")
+    }
+
+    func fetchActivity(listId: String, limit: Int = 50) async throws -> [ListActivityRow] {
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_activity?list_id=eq.\(listId)&order=created_at.desc&limit=\(limit)&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListActivityRow].self, from: data)
+    }
+
+    // ── Pull / reconcile primitives ──────────────────────────────────────────
+
+    func fetchRemoteList(listId: String) async throws -> RemoteList? {
+        let data = try await sharingRequest(
+            path:   "/rest/v1/grocery_lists?id=eq.\(listId)&select=*",
+            method: "GET"
+        )
+        return (try decoder.decode([RemoteList].self, from: data)).first
+    }
+
+    /// Items for a list. With `since`, returns the delta INCLUDING tombstones
+    /// (rows whose deleted_at is set); without it, returns live rows only.
+    func fetchRemoteListItems(listId: String, since: Date?) async throws -> [RemoteListItem] {
+        var path = "/rest/v1/list_items?list_id=eq.\(listId)&select=*&order=updated_at.asc"
+        if let since {
+            path += "&updated_at=gt.\(SupabaseTimestamp.string(from: since))"
+        } else {
+            path += "&deleted_at=is.null"
+        }
+        let data = try await sharingRequest(path: path, method: "GET")
+        return try decoder.decode([RemoteListItem].self, from: data)
+    }
+
+    /// Soft-deletes an item (sets deleted_at) so other members receive a
+    /// tombstone instead of silently losing the row.
+    func softDeleteListItem(id: String) async throws {
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_items?id=eq.\(id)",
+            method: "PATCH",
+            body:   ["deleted_at": SupabaseTimestamp.string(from: Date())]
+        )
+    }
+
+    /// Throwing upsert used by SharedListSyncEngine (offline queue needs the
+    /// failure signal that the fire-and-forget sync methods swallow).
+    func upsertListItemRow(_ body: [String: Any]) async throws {
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_items",
+            method: "POST",
+            body:   body,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    func upsertListRow(_ body: [String: Any]) async throws {
+        _ = try await sharingRequest(
+            path:   "/rest/v1/grocery_lists",
+            method: "POST",
+            body:   body,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    /// Loads (and caches) the signed-in user's profile display name.
+    @discardableResult
+    func loadMyDisplayName() async -> String? {
+        if let cached = cachedDisplayName { return cached }
+        guard let userId = currentUserId else { return nil }
+        struct ProfileName: Decodable { let display_name: String? }
+        guard let data = try? await sharingRequest(
+            path:   "/rest/v1/clearlist_profiles?id=eq.\(userId)&select=display_name",
+            method: "GET"
+        ), let name = (try? decoder.decode([ProfileName].self, from: data))?.first?.display_name,
+           !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        cachedDisplayName = name
+        return name
+    }
+
+    /// Shared request runner for the sharing endpoints. Throws on non-2xx.
+    private func sharingRequest(
+        path: String,
+        method: String,
+        body: Any? = nil,
+        prefer: String? = nil,
+        requiresAuth: Bool = true
+    ) async throws -> Data {
+        guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
+
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = method
+        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let prefer { request.setValue(prefer, forHTTPHeaderField: "Prefer") }
+
+        if requiresAuth {
+            let token = try await validToken()
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        } else if let token = session?.accessToken, !(session?.isExpired ?? true) {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        } else {
+            request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
+        }
+
+        if let body {
+            guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
+                throw SupabaseError.encodingFailed
+            }
+            request.httpBody = bodyData
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
+        guard (200..<300).contains(http.statusCode) else {
+            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage
+                ?? "HTTP \(http.statusCode)"
+            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
+        }
+        return data
     }
 
     // ── MARK: Private Helpers ────────────────────────────────────────────────

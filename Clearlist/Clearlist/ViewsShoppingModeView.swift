@@ -363,14 +363,16 @@ struct ShoppingModeView: View {
     // MARK: Actions
 
     private func checkItem(_ item: ListItem) {
+        guard !list.isSharedViewer else { return }
         // Capture current aisle before the item moves out of uncheckedSections
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            item.toggleChecked()
+            item.toggleChecked(by: list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil)
             list.markAsUpdated()
             _ = justCheckedIDs.insert(item.id)
         }
+        SharedListSyncEngine.shared.itemToggled(item, in: list)
         // Record purchase history for grocery lists
         if list.listType == .grocery {
             PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
@@ -389,12 +391,14 @@ struct ShoppingModeView: View {
     }
 
     private func uncheckItem(_ item: ListItem) {
+        guard !list.isSharedViewer else { return }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
             item.toggleChecked()
             list.markAsUpdated()
             _ = dismissedIDs.remove(item.id)
         }
+        SharedListSyncEngine.shared.itemToggled(item, in: list)
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         updateLiveActivity(currentAisle: aisleText)
     }
@@ -448,7 +452,10 @@ struct ShoppingModeView: View {
 
         if list.isPermanent {
             let toDelete = list.items.filter { $0.isChecked }
-            toDelete.forEach { modelContext.delete($0) }
+            toDelete.forEach {
+                SharedListSyncEngine.shared.itemWillBeDeleted($0, from: list)
+                modelContext.delete($0)
+            }
         }
 
         // Offer to save store location if authorized and no nearby store exists

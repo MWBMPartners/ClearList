@@ -79,8 +79,8 @@ struct ListCard: View {
 
                         Spacer()
 
-                        // Shared indicator — shown when list has an active CKShare
-                        if list.cloudShareRecordName != nil {
+                        // Shared indicator — cooperative (Supabase) or legacy CKShare
+                        if list.isSharedRemotely || list.cloudShareRecordName != nil {
                             Image(systemName: "person.2.fill")
                                 .font(.system(size: 11))
                                 .foregroundStyle(accentColor.opacity(0.7))

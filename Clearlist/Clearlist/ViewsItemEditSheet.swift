@@ -96,6 +96,7 @@ struct EditItemSheet: View {
                 titleVisibility: .visible
             ) {
                 Button("Delete Item", role: .destructive) {
+                    SharedListSyncEngine.shared.itemWillBeDeleted(item)   // before removeItem nils item.list
                     item.list?.removeItem(item)
                     modelContext.delete(item)
                     dismiss()

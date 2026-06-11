@@ -1,10 +1,10 @@
 # ClearList — Development Log
 
-> **Last updated**: 2026-03-26 (Session 12)
+> **Last updated**: 2026-06-11 (Session 13)
 > **App version**: pre-1.0 (internal / TestFlight)
 > **Bundle ID**: `com.mwbm.Clearlist`
 > **Deployment target**: iOS 26.2
-> **Architecture**: SwiftUI + SwiftData + CloudKit + Supabase
+> **Architecture**: SwiftUI + SwiftData + CloudKit + Supabase (incl. Realtime)
 
 ---
 
@@ -47,7 +47,7 @@ ClearList is a premium, AI-powered shopping & list management app for iPhone, Ap
 - **Archiving**: soft-delete with optional reason ("Completed", "Seasonal", "On Hold", "Replaced", or custom); browse & restore via the archive sheet
 - **Auto-archive nudge**: when a non-permanent list reaches 100% completion and stays there for 30+ minutes, a nudge card appears in HomeView
 - **Permanent / reuse mode**: checked items are deleted 5 min after checking so the list resets for next use
-- **CloudKit sharing**: invite collaborators; real-time sync (Phase 1 live; Phase 2 sync engine in progress)
+- **Cooperative lists (Supabase Realtime)**: share by single-use link; live bidirectional sync of adds/edits/check-offs/deletes; owner/editor/viewer roles; presence dots; activity feed; leave/remove/stop-sharing (Session 13)
 - **Split shopping**: assign items to household members; "My Items Only" mode on device
 
 ### Item Entry
@@ -149,7 +149,9 @@ TrackedBasket, UserCustomItem
 | `EmojiMatchingService` | Emoji + category inference from item name |
 | `CustomEmojiService` | User-overridden emoji per item name |
 | `CategorizationService` | AisleCategory inference |
-| `CollaborationService` | CloudKit sharing (CKShare) |
+| `SharedListSyncEngine` | Cooperative lists: realtime sync, members, presence, activity |
+| `RealtimeClient` | Dependency-free Supabase Realtime (Phoenix) WebSocket client |
+| `CollaborationService` | LEGACY CloudKit CKShare (kept for Collaborator model) |
 | `VoiceInputService` | SFSpeechRecognizer on-device STT |
 | `PurchaseHistoryService` | Query + suggest from PurchaseHistory |
 | `SuggestionBankService` | Curated quick-add chip pool per list type |
@@ -237,6 +239,117 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 ---
 
 ## Session-by-Session Change Log
+
+### Session 13 — Cooperative Lists: Real-Time Shared Shopping (2026-06-11)
+
+Shared lists are now fully functional, end-to-end, on **Supabase Realtime**.
+Share a list by link; everyone on it sees adds, edits, check-offs, and deletes
+**live**, with presence dots, an activity feed, and owner/editor/viewer roles.
+The CloudKit CKShare path (Phase 1 shell) is retired — `CollaborationService`
+remains only for the `Collaborator` UI model and legacy invite acceptance.
+
+#### How it works
+```
+Device A (owner)                Supabase                Device B (member)
+ SwiftData ──local edit──▶ grocery_lists/list_items ◀──local edit── SwiftData
+     ▲                        (RLS + Realtime)                          ▲
+     └──── realtime channel ◀── postgres_changes ──▶ realtime channel ──┘
+ CloudKit still privately syncs each user's own devices. Supabase is the
+ shared source of truth only for lists with isSharedRemotely == true.
+```
+- **Outbound**: hot-path hooks (add/toggle/delete) push instantly + log
+  activity; a `ModelContext.didSave` observer catches every other mutation
+  (sheets, voice, widget queues, shopping mode) with a 400 ms debounce.
+  Deletes are **soft** (`deleted_at`) so other members receive tombstones.
+- **Inbound**: one realtime channel per open shared list streams
+  `list_items` / `grocery_lists` / `list_activity` / `list_shares` changes.
+  Echoes are dropped via `last_modified_by == me`; "did I just sync this?"
+  is tracked with a per-item content hash.
+- **Catch-up**: delta pull (`updated_at > lastSync`, tombstones included) on
+  subscribe, reconnect, and every foreground. Failed pushes land in
+  UserDefaults-persisted queues and replay automatically.
+- **Conflicts**: last-writer-wins per row (server `updated_at`); local rows
+  with an in-flight push are never clobbered by pulls.
+
+#### Backend (live on `awflqeelefizohkgcopn` + repo migration 009)
+The live DB already had a collaboration substrate (migrations 002–008, applied
+2026-03/04 but **never exercised** — repo and DB had drifted). Audit found and
+**fixed four blockers** in `009_cooperative_lists_hardening.sql`:
+1. `share_invites` SELECT policy leaked every invite token to any signed-in
+   user → now owner-only; join goes through `accept_invite()`.
+2. `list_shares` INSERT let anyone grant themselves any role on any list →
+   now only owner-bootstrap; collaborator rows are created exclusively by the
+   SECURITY DEFINER RPC.
+3. Self-referential policies (list_shares querying list_shares) → infinite
+   RLS recursion. Rewritten around `is_list_owner` / `is_list_member` /
+   `has_list_role` SECURITY DEFINER helpers.
+4. `accept_invite()` queried `clearlist_profiles.user_id` (column doesn't
+   exist; PK is `id`) → crashed on every call. Repaired + made idempotent
+   (re-tapping a used link succeeds for existing members) + richer payload.
+
+Also added: `clearlist_stamp_modified()` trigger (stamps `last_modified_by`,
+bumps `version`, **preserves `user_id` on updates** so idempotent client
+upserts can't steal rows), `preview_invite()` RPC, `handle_new_user` now
+captures sign-up email, realtime publication for the four tables,
+`REPLICA IDENTITY FULL` on `list_shares` (members see their own revocation),
+and hot-path indexes. **Verified by a simulated two-user SQL test** (policies,
+triggers, RPCs, role gates, revocation — all assertions passed).
+
+#### New iOS files
+- **`ServicesRealtimeClient.swift`** — dependency-free Supabase Realtime
+  (Phoenix channel) client on `URLSessionWebSocketTask`: postgres_changes,
+  presence track/diff, heartbeat, exponential-backoff reconnect, per-channel
+  `access_token` refresh. Keeps the no-SDK convention.
+- **`ServicesSharedListSyncEngine.swift`** — the cooperative engine
+  (@MainActor singleton): subscribe/reconcile per list, inbound apply with
+  echo suppression, outbound hooks + didSave net + offline queues,
+  share/join/leave/stop-sharing, member roles, presence, activity feed.
+- **`ViewsShareListSheet.swift`** — share & manage UI: sign-in gate (reuses
+  AuthView in a sheet), first-share flow with role picker, invite links
+  (ShareLink / revoke / 7-day single-use), member list with live presence
+  dots + role menus + remove, recent activity, Stop Sharing / Leave List.
+
+#### Changed iOS files
+- **`ModelsList.swift`** — `isSharedRemotely`, `shareRole`, `shareOwnerId`
+  (+ `isSharedViewer` computed). CloudKit-safe defaults.
+- **`ServicesSupabaseManager.swift`** — sharing API (invites, members,
+  activity, delta fetch, soft delete, throwing upserts) + **Phase 0 fixes**:
+  `accent_color` → `accent_color_hex` (every list upsert had been silently
+  400-ing!), profile upsert keyed by `id` (+ email), `backupReceipt` now
+  sends required `user_id`, and token refresh is coalesced (the task-group
+  sync previously raced refresh-token rotation).
+- **`ViewsListDetailView.swift`** — share button opens ShareListSheet;
+  ParticipantBar/avatars driven by live membership; activity feed wired to
+  the engine; collaborator-change row glow wired (`recentlyChangedItemIDs`);
+  subscribe on appear / unsubscribe on disappear; add/toggle/delete hooks;
+  viewer-role read-only gating (hidden add bar + guarded mutations).
+- **`ContentView.swift`** — engine configure + foreground reconcile;
+  `clearlist://joinList?token=…` deep link (join → navigate via existing
+  `openListID` mechanism); permanent-list auto-clear records remote deletes.
+- **`ViewsShoppingModeView.swift`** — check/uncheck push live (with
+  `checked_by` attribution); permanent-list finish records remote deletes;
+  viewer gating.
+- **`ViewsItemEditSheet/ItemDetailSheet.swift`** — deletes notify the engine
+  *before* orphaning the item; field edits ride the didSave net.
+- **`ViewsComponentsCollaborationUI.swift`** — ActivityEntry gains
+  deleted/joined/left kinds.
+- **`ViewsComponentsListCard.swift`** — shared badge covers Supabase shares.
+
+#### Teardown semantics
+- **Member leaves** → their local copy is deleted (like iOS Reminders).
+- **Owner removes a member / stops sharing** → removed members keep a
+  detached **private copy**; revocation arrives via realtime `list_shares`
+  DELETE or is detected on next pull (RLS hides the rows).
+
+#### Notes / follow-ups
+- Migrations 002–008 exist only in the live DB (created via dashboard after
+  the last commit); 001 + 009 are in the repo. Worth exporting 002–008 into
+  the repo for parity someday.
+- Presence display name comes from `clearlist_profiles.display_name`
+  (captured at Apple sign-in). Falls back to "Someone" — a profile-name
+  editor in Settings would polish this.
+- Free-tier Realtime allows 200 concurrent connections; the engine keeps at
+  most one socket and subscribes only while a shared list is open.
 
 ### Session 12 — Git/GitHub + Barcode Scanner + Basket Subtotal + Price Alerts (2026-03-26)
 
@@ -709,6 +822,7 @@ Four namespaced enums — no third-party SDK dependency:
 | AI proxy / secret management | ❌ | ✅ |
 | Server-side analytics | ❌ | ✅ |
 | Recipe sharing between users | ❌ | ✅ |
+| Cooperative shopping lists (multi-user, live) | ❌ | ✅ (Session 13) |
 | User accounts + subscriptions | Partial | ✅ |
 
 ---

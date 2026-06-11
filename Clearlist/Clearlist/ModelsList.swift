@@ -32,8 +32,19 @@ final class ClearList {
     var storeLayout: StoreLayout?
 
     /// CKShare recordName — set when this list is shared via CloudKit.
-    /// Phase 2: also used to link collaborator-received lists to their shared zone record.
+    /// Legacy Phase 1 path; superseded by Supabase cooperative sharing below.
     var cloudShareRecordName: String? = nil
+
+    /// True when this list lives in Supabase as a cooperative (multi-user) list.
+    /// SwiftData stays the local working copy; SharedListSyncEngine keeps it
+    /// in sync with `grocery_lists` / `list_items` over Realtime.
+    var isSharedRemotely: Bool = false
+
+    /// The current user's role on this shared list: "owner" | "editor" | "viewer".
+    var shareRole: String? = nil
+
+    /// Supabase user id of the list owner. Nil for local-only lists.
+    var shareOwnerId: String? = nil
 
     /// Optional budget in the user's local currency. When set, shown as a
     /// spending-vs-budget bar in ListCard and a warning inside ListDetailView.
@@ -130,6 +141,11 @@ extension ClearList {
         if ratio >= 1.0 { return "#FF3B30" }
         if ratio >= 0.8 { return "#FF9500" }
         return "#34C759"
+    }
+
+    /// True when the current user can only view (not edit) this shared list.
+    var isSharedViewer: Bool {
+        isSharedRemotely && shareRole == "viewer"
     }
 
     /// Unique sorted assignee names across all items

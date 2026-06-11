@@ -1,0 +1,866 @@
+//
+//  ServicesSharedListSyncEngine.swift
+//  Clearlist
+//
+//  The cooperative-lists engine: keeps SwiftData lists that are shared via
+//  Supabase (`ClearList.isSharedRemotely`) in live, bidirectional sync with
+//  `grocery_lists` / `list_items`, and surfaces members, presence, and the
+//  activity feed to the UI.
+//
+//  ARCHITECTURE
+//  ────────────
+//  • SwiftData remains the local working copy (and CloudKit still privately
+//    syncs each user's own devices). Supabase is the shared source of truth
+//    for lists that have been shared.
+//
+//  • OUTBOUND — two complementary paths:
+//      1. Hot-path hooks (`itemAdded` / `itemToggled` / `itemWillBeDeleted`)
+//         push immediately and write the activity feed.
+//      2. A `ModelContext.didSave` observer catches everything else (edits in
+//         sheets, voice adds, widget queues, shopping mode) and pushes with a
+//         short debounce. Echo loops are broken by comparing a content hash
+//         against the last state applied FROM remote.
+//    Deletes are soft (deleted_at) so other members receive tombstones.
+//
+//  • INBOUND — a realtime channel per open shared list streams
+//    postgres_changes for list_items / grocery_lists / list_activity /
+//    list_shares. Events stamped `last_modified_by == me` are echoes of our
+//    own writes and are ignored. A catch-up delta pull (updated_at > lastSync,
+//    tombstones included) runs on subscribe, on reconnect, and on foreground,
+//    so nothing is missed while the socket was down.
+//
+//  • CONFLICTS — last-writer-wins per row (server updated_at order). Local
+//    rows with an in-flight outbound push are not overwritten by pulls.
+//
+//  • OFFLINE — failed pushes land in UserDefaults-persisted queues and are
+//    replayed on reconnect / foreground.
+//
+
+import Foundation
+import SwiftData
+
+// MARK: - Errors
+
+enum SharedListError: LocalizedError {
+    case notAuthenticated
+    case notConfigured
+    case joinFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notAuthenticated:
+            return "Sign in with Apple to use shared lists. Open a list and tap the share button to sign in."
+        case .notConfigured:
+            return "Sharing isn't ready yet — try again in a moment."
+        case .joinFailed(let message):
+            return message
+        }
+    }
+}
+
+// MARK: - Engine
+
+@MainActor
+final class SharedListSyncEngine: ObservableObject {
+
+    static let shared = SharedListSyncEngine()
+
+    // ── Published UI state ─────────────────────────────────────────────────
+    @Published private(set) var membersByList:  [UUID: [ListShareMember]] = [:]
+    @Published private(set) var onlineUserIDs:  [UUID: Set<String>] = [:]
+    @Published private(set) var activityByList: [UUID: [ActivityEntry]] = [:]
+    /// Item IDs that just changed due to a collaborator — drives the row glow.
+    @Published private(set) var recentlyChangedItemIDs: Set<UUID> = []
+
+    // ── Internals ──────────────────────────────────────────────────────────
+    private let supabase = SupabaseManager.shared
+    private let realtime = RealtimeClient()
+
+    private var context: ModelContext?
+    private var saveObserver: NSObjectProtocol?
+    private var subscribedLists: Set<UUID> = []
+    private var sharedListIDs: Set<UUID> = []
+
+    /// Echo suppression: content hash of the state we last applied FROM remote.
+    private var lastAppliedRemoteHash: [UUID: Int] = [:]
+    /// Items we deleted because remote told us to (so didSave won't re-push).
+    private var remotelyDeletedIDs: Set<UUID> = []
+    /// PersistentIdentifier → (item UUID, list UUID), needed to resolve deletes.
+    private var identifierIndex: [PersistentIdentifier: (itemID: UUID, listID: UUID)] = [:]
+
+    /// Outbound debounce.
+    private var pendingPushItemIDs: Set<UUID> = []
+    private var pendingPushListIDs: Set<UUID> = []
+    private var pushFlushTask: Task<Void, Never>?
+
+    /// Offline replay queues (persisted).
+    private struct QueuedDelete: Codable, Equatable {
+        let itemID: String
+        let listID: String
+    }
+    private var queuedDeletes: [QueuedDelete] = []
+    private var queuedUpsertItemIDs: [String] = []
+
+    private let deletesQueueKey = "clearlist.coopQueue.deletes"
+    private let upsertsQueueKey = "clearlist.coopQueue.upserts"
+
+    var myName: String { supabase.cachedDisplayName ?? "Someone" }
+    private var myUserID: String? { supabase.currentUserId }
+
+    private init() {}
+
+    // MARK: - Configuration
+
+    /// Call once from ContentView's `.task` with the main ModelContext.
+    func configure(context: ModelContext) {
+        guard self.context == nil else { return }
+        self.context = context
+
+        realtime.configure(
+            projectURL: SupabaseManager.Config.supabaseURL,
+            apiKey:     SupabaseManager.Config.anonKey,
+            tokenProvider: { SupabaseManager.shared.session?.accessToken }
+        )
+        realtime.onReconnected = { [weak self] in
+            guard let self else { return }
+            Task { await self.reconcileAllShared(); await self.flushQueues() }
+        }
+
+        loadQueues()
+        registerSaveObserver()
+        rebuildSharedListCache()
+
+        guard supabase.isAuthenticated else { return }
+        Task {
+            await supabase.loadMyDisplayName()
+            await reconcileAllShared()
+            await flushQueues()
+        }
+    }
+
+    /// Foreground resume: catch up on anything missed and replay queues.
+    func handleScenePhaseActive() {
+        guard context != nil, supabase.isAuthenticated else { return }
+        Task {
+            await reconcileAllShared()
+            await flushQueues()
+            realtime.refreshAccessToken()
+        }
+    }
+
+    // MARK: - Subscribe / Unsubscribe
+
+    /// Opens the realtime channel for a shared list and reconciles state.
+    /// Idempotent — safe to call on every ListDetailView appearance.
+    func subscribe(to list: ClearList) {
+        guard supabase.isAuthenticated, list.isSharedRemotely else { return }
+        let listID = list.id
+        sharedListIDs.insert(listID)
+        indexItems(of: list)
+
+        guard !subscribedLists.contains(listID) else {
+            Task { await reconcile(listID: listID) }
+            return
+        }
+        subscribedLists.insert(listID)
+
+        let idString = listID.uuidString.lowercased()
+        let channel = realtime.channel(topic: "realtime:coop:\(idString)")
+        channel.onPostgresChange = { [weak self] change in
+            self?.handleRemoteChange(change, listID: listID)
+        }
+        channel.onPresenceChange = { [weak self] members in
+            self?.onlineUserIDs[listID] = Set(members.compactMap { $0.payload["user_id"] as? String })
+        }
+
+        var presencePayload: [String: Any] = ["name": myName]
+        if let uid = myUserID { presencePayload["user_id"] = uid }
+
+        realtime.join(
+            channel,
+            postgresChanges: [
+                RealtimePostgresBinding(event: "*",      table: "list_items",    filter: "list_id=eq.\(idString)"),
+                RealtimePostgresBinding(event: "*",      table: "grocery_lists", filter: "id=eq.\(idString)"),
+                RealtimePostgresBinding(event: "INSERT", table: "list_activity", filter: "list_id=eq.\(idString)"),
+                RealtimePostgresBinding(event: "*",      table: "list_shares",   filter: "list_id=eq.\(idString)")
+            ],
+            presenceKey: myUserID,
+            presencePayload: presencePayload
+        )
+
+        Task {
+            await reconcile(listID: listID)
+            await refreshMembers(listID: listID)
+            await refreshActivity(listID: listID)
+            await flushQueues()
+        }
+    }
+
+    func unsubscribe(from listID: UUID) {
+        guard subscribedLists.remove(listID) != nil else { return }
+        realtime.leave(topic: "realtime:coop:\(listID.uuidString.lowercased())")
+        onlineUserIDs.removeValue(forKey: listID)
+    }
+
+    // MARK: - Share / Join / Leave / Manage
+
+    /// Shares a list for the first time (or mints a fresh link): pushes the
+    /// list + every item to Supabase, bootstraps the owner membership row,
+    /// marks the local model shared, subscribes, and returns an invite.
+    @discardableResult
+    func shareList(_ list: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
+        guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
+
+        await supabase.loadMyDisplayName()
+
+        try await supabase.upsertListRow(listBody(for: list))
+        try await supabase.bootstrapOwnerMembership(
+            listId: list.id.uuidString,
+            displayName: supabase.cachedDisplayName
+        )
+        for item in list.items {
+            try await supabase.upsertListItemRow(itemBody(for: item, listID: list.id))
+        }
+
+        list.isSharedRemotely = true
+        list.shareRole = "owner"
+        list.shareOwnerId = uid
+        sharedListIDs.insert(list.id)
+
+        subscribe(to: list)
+        return try await supabase.createShareInvite(listId: list.id.uuidString, role: inviteRole)
+    }
+
+    /// Mints an additional invite link for an already-shared list.
+    func createInvite(for list: ClearList, role: String) async throws -> ShareInvite {
+        guard supabase.isAuthenticated else { throw SharedListError.notAuthenticated }
+        return try await supabase.createShareInvite(listId: list.id.uuidString, role: role)
+    }
+
+    /// Accepts an invite token (from clearlist://joinList?token=…), creates or
+    /// updates the local list, pulls all items, and subscribes.
+    /// Returns the joined list's id for navigation.
+    @discardableResult
+    func joinList(token: String) async throws -> UUID {
+        guard let context else { throw SharedListError.notConfigured }
+        guard supabase.isAuthenticated else { throw SharedListError.notAuthenticated }
+
+        await supabase.loadMyDisplayName()
+        let result = try await supabase.acceptInvite(token: token)
+        guard result.success == true,
+              let listIdString = result.listId,
+              let listID = UUID(uuidString: listIdString) else {
+            throw SharedListError.joinFailed(result.error ?? "Couldn't join this list.")
+        }
+
+        let list: ClearList
+        if let existing = fetchList(listID) {
+            list = existing
+        } else {
+            list = ClearList(
+                id:             listID,
+                name:           result.listName ?? "Shared List",
+                emoji:          result.listEmoji,
+                listType:       ListType(rawValue: result.listType ?? "") ?? .general,
+                accentColorHex: result.accentColorHex ?? "#007AFF"
+            )
+            context.insert(list)
+        }
+        list.isSharedRemotely = true
+        list.shareRole = result.role ?? "editor"
+        list.shareOwnerId = result.ownerId
+        if let budget = result.budget { list.budget = budget }
+        sharedListIDs.insert(listID)
+
+        // Full pull (no lastSync yet) happens inside subscribe → reconcile.
+        UserDefaults.standard.removeObject(forKey: lastSyncKey(listID))
+        subscribe(to: list)
+        return listID
+    }
+
+    /// Collaborator leaves a shared list. The local copy is deleted (it's the
+    /// owner's list — same behaviour as leaving a shared iOS Reminders list).
+    func leaveList(_ list: ClearList) async throws {
+        guard let context else { throw SharedListError.notConfigured }
+        let listID = list.id
+        try await supabase.leaveSharedList(listId: listID.uuidString)
+        unsubscribe(from: listID)
+        forgetList(listID)
+        context.delete(list)
+    }
+
+    /// Owner stops sharing: removes all members + invites server-side.
+    /// The list itself survives everywhere as a local copy.
+    func stopSharing(_ list: ClearList) async throws {
+        try await supabase.unshareList(listId: list.id.uuidString)
+        unsubscribe(from: list.id)
+        forgetList(list.id)
+        list.isSharedRemotely = false
+        list.shareRole = nil
+        list.shareOwnerId = nil
+    }
+
+    func removeMember(_ member: ListShareMember, from list: ClearList) async throws {
+        try await supabase.removeMember(listId: list.id.uuidString, userId: member.userId)
+        await refreshMembers(listID: list.id)
+    }
+
+    func updateRole(of member: ListShareMember, to role: String, in list: ClearList) async throws {
+        try await supabase.updateMemberRole(listId: list.id.uuidString, userId: member.userId, role: role)
+        await refreshMembers(listID: list.id)
+    }
+
+    func refreshInvites(for list: ClearList) async -> [ShareInvite] {
+        (try? await supabase.fetchShareInvites(listId: list.id.uuidString)) ?? []
+    }
+
+    func revokeInvite(_ invite: ShareInvite) async {
+        try? await supabase.revokeShareInvite(id: invite.id)
+    }
+
+    // MARK: - Outbound (hot paths)
+
+    /// Call right after inserting a new item into a shared list.
+    func itemAdded(_ item: ListItem, in list: ClearList) {
+        guard list.isSharedRemotely else { return }
+        indexItem(item, listID: list.id)
+        let name = item.name, emoji = item.emoji
+        pushItem(item, listID: list.id)
+        Task { await supabase.logActivity(listId: list.id.uuidString, action: "added", itemName: name, itemEmoji: emoji) }
+    }
+
+    /// Call right after toggling an item's checked state.
+    func itemToggled(_ item: ListItem, in list: ClearList) {
+        guard list.isSharedRemotely else { return }
+        let action = item.isChecked ? "checked" : "unchecked"
+        let name = item.name, emoji = item.emoji
+        pushItem(item, listID: list.id)
+        Task { await supabase.logActivity(listId: list.id.uuidString, action: action, itemName: name, itemEmoji: emoji) }
+    }
+
+    /// Call BEFORE `modelContext.delete(item)` — afterwards the row is gone.
+    /// Pass `from:` when the item has already been orphaned from its list
+    /// (e.g. undo-delete flows call `list.removeItem` first, nilling `item.list`).
+    func itemWillBeDeleted(_ item: ListItem, from listOverride: ClearList? = nil) {
+        guard let list = listOverride ?? item.list, list.isSharedRemotely else { return }
+        let delete = QueuedDelete(itemID: item.id.uuidString, listID: list.id.uuidString)
+        let name = item.name, emoji = item.emoji
+        identifierIndex.removeValue(forKey: item.persistentModelID)
+        lastAppliedRemoteHash.removeValue(forKey: item.id)
+        remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
+
+        Task {
+            await supabase.logActivity(listId: delete.listID, action: "deleted", itemName: name, itemEmoji: emoji)
+            do {
+                try await supabase.softDeleteListItem(id: delete.itemID)
+            } catch {
+                enqueueDelete(delete)
+            }
+        }
+    }
+
+    /// Generic write-through used by the didSave observer and hot paths.
+    func pushItem(_ item: ListItem, listID: UUID) {
+        guard supabase.isAuthenticated else { return }
+        let body = itemBody(for: item, listID: listID)
+        let itemID = item.id
+        let hashAtPush = contentHash(of: item)
+        pendingPushItemIDs.insert(itemID)
+        Task {
+            defer { pendingPushItemIDs.remove(itemID) }
+            do {
+                try await supabase.upsertListItemRow(body)
+                // Record the synced state so the didSave observer doesn't
+                // re-push the very change we just sent.
+                lastAppliedRemoteHash[itemID] = hashAtPush
+                queuedUpsertItemIDs.removeAll { $0 == itemID.uuidString }
+                persistQueues()
+            } catch {
+                enqueueUpsert(itemID)
+            }
+        }
+    }
+
+    func pushListMetadata(_ list: ClearList) {
+        guard supabase.isAuthenticated, list.isSharedRemotely else { return }
+        let body = listBody(for: list)
+        Task { try? await supabase.upsertListRow(body) }
+    }
+
+    // MARK: - didSave observer (outbound safety net)
+
+    private func registerSaveObserver() {
+        guard saveObserver == nil else { return }
+        saveObserver = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave, object: nil, queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                self?.handleDidSave(note)
+            }
+        }
+    }
+
+    private func handleDidSave(_ note: Notification) {
+        guard let context, !sharedListIDs.isEmpty else { return }
+
+        let inserted = identifiers(in: note, key: ModelContext.NotificationKey.insertedIdentifiers)
+        let updated  = identifiers(in: note, key: ModelContext.NotificationKey.updatedIdentifiers)
+        let deleted  = identifiers(in: note, key: ModelContext.NotificationKey.deletedIdentifiers)
+
+        for pid in inserted + updated {
+            if let item: ListItem = context.registeredModel(for: pid) {
+                guard let list = item.list, list.isSharedRemotely else { continue }
+                indexItem(item, listID: list.id)
+                // Skip the echo of a change we just applied FROM remote.
+                if lastAppliedRemoteHash[item.id] == contentHash(of: item) { continue }
+                schedulePush(itemID: item.id)
+            } else if let list: ClearList = context.registeredModel(for: pid), list.isSharedRemotely {
+                pendingPushListIDs.insert(list.id)
+                scheduleFlush()
+            }
+        }
+
+        for pid in deleted {
+            guard let entry = identifierIndex.removeValue(forKey: pid) else { continue }
+            lastAppliedRemoteHash.removeValue(forKey: entry.itemID)
+            if remotelyDeletedIDs.remove(entry.itemID) != nil { continue }   // remote-driven
+            guard sharedListIDs.contains(entry.listID) else { continue }
+            let delete = QueuedDelete(itemID: entry.itemID.uuidString, listID: entry.listID.uuidString)
+            Task {
+                do { try await supabase.softDeleteListItem(id: delete.itemID) }
+                catch { enqueueDelete(delete) }
+            }
+        }
+    }
+
+    private func identifiers(in note: Notification, key: ModelContext.NotificationKey) -> [PersistentIdentifier] {
+        if let ids = note.userInfo?[key] as? [PersistentIdentifier] { return ids }
+        if let ids = note.userInfo?[key.rawValue] as? [PersistentIdentifier] { return ids }
+        return []
+    }
+
+    private func schedulePush(itemID: UUID) {
+        pendingPushItemIDs.insert(itemID)
+        scheduleFlush()
+    }
+
+    private func scheduleFlush() {
+        guard pushFlushTask == nil else { return }
+        pushFlushTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self, !Task.isCancelled else { return }
+            self.pushFlushTask = nil
+            self.flushPendingPushes()
+        }
+    }
+
+    private func flushPendingPushes() {
+        guard context != nil else { return }
+        let itemIDs = pendingPushItemIDs; pendingPushItemIDs = []
+        let listIDs = pendingPushListIDs; pendingPushListIDs = []
+
+        for itemID in itemIDs {
+            guard let item = fetchItem(itemID), let list = item.list, list.isSharedRemotely else { continue }
+            pushItem(item, listID: list.id)
+        }
+        for listID in listIDs {
+            guard let list = fetchList(listID) else { continue }
+            pushListMetadata(list)
+        }
+    }
+
+    // MARK: - Inbound (realtime)
+
+    private func handleRemoteChange(_ change: RealtimePostgresChange, listID: UUID) {
+        switch change.table {
+        case "list_items":
+            guard let remote: RemoteListItem = decodeRecord(change.record) else { return }
+            if let mine = myUserID, remote.lastModifiedBy == mine { return }   // echo
+            applyRemoteItem(remote, listID: listID, pulse: true)
+            bumpLastSync(listID: listID, to: SupabaseTimestamp.parse(remote.updatedAt))
+
+        case "grocery_lists":
+            guard let remote: RemoteList = decodeRecord(change.record) else { return }
+            if let mine = myUserID, remote.lastModifiedBy == mine { return }
+            applyRemoteList(remote, listID: listID)
+
+        case "list_activity":
+            guard let row: ListActivityRow = decodeRecord(change.record),
+                  let entry = activityEntry(from: row) else { return }
+            var feed = activityByList[listID] ?? []
+            feed.insert(entry, at: 0)
+            activityByList[listID] = Array(feed.prefix(50))
+
+        case "list_shares":
+            if change.kind == .delete,
+               let removedUser = change.oldRecord["user_id"] as? String,
+               let mine = myUserID, removedUser.lowercased() == mine.lowercased() {
+                handleRevocation(listID: listID)
+            } else {
+                Task { await refreshMembers(listID: listID) }
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func decodeRecord<T: Decodable>(_ record: [String: Any]) -> T? {
+        guard !record.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: record) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func applyRemoteItem(_ remote: RemoteListItem, listID: UUID, pulse: Bool) {
+        guard let context, let itemID = UUID(uuidString: remote.id) else { return }
+
+        // Local intent in flight wins; it will push over this shortly.
+        if pendingPushItemIDs.contains(itemID) { return }
+        if queuedUpsertItemIDs.contains(itemID.uuidString) { return }
+        if queuedDeletes.contains(where: { $0.itemID == itemID.uuidString }) { return }
+
+        let existing = fetchItem(itemID)
+
+        // Tombstone → remove locally.
+        if remote.deletedAt != nil {
+            if let item = existing {
+                remotelyDeletedIDs.insert(itemID)
+                identifierIndex.removeValue(forKey: item.persistentModelID)
+                lastAppliedRemoteHash.removeValue(forKey: itemID)
+                item.list?.removeItem(item)
+                context.delete(item)
+            }
+            return
+        }
+
+        guard let list = fetchList(listID) else { return }
+
+        let item: ListItem
+        if let existing {
+            item = existing
+        } else {
+            item = ListItem(id: itemID, name: remote.name)
+            item.list = list
+            context.insert(item)
+        }
+
+        item.name = remote.name
+        if let emoji = remote.emoji, !emoji.isEmpty { item.emoji = emoji }
+        item.quantity = remote.quantity
+        item.unit = remote.unit
+        item.category = AisleCategory(rawValue: remote.category) ?? item.category
+        item.sortOrder = remote.sortOrder
+        item.isChecked = remote.isChecked
+        item.checkedAt = SupabaseTimestamp.parse(remote.checkedAt)
+        item.checkedBy = remote.checkedBy
+        item.notes = remote.notes
+        item.estimatedPrice = remote.price
+        item.recipeSource = remote.recipeSource
+
+        lastAppliedRemoteHash[itemID] = contentHash(of: item)
+        indexItem(item, listID: listID)
+
+        if pulse {
+            recentlyChangedItemIDs.insert(itemID)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                _ = self?.recentlyChangedItemIDs.remove(itemID)
+            }
+        }
+    }
+
+    private func applyRemoteList(_ remote: RemoteList, listID: UUID) {
+        guard let list = fetchList(listID) else { return }
+
+        // Owner deleted/archived the list server-side → collaborators keep a
+        // detached local copy.
+        if remote.deletedAt != nil {
+            if list.shareRole != "owner" { handleRevocation(listID: listID) }
+            return
+        }
+
+        list.name = remote.name
+        list.emoji = remote.emoji
+        list.accentColorHex = remote.accentColorHex
+        list.budget = remote.budget
+        // is_pinned / is_archived are personal — deliberately not applied.
+    }
+
+    /// We lost access (removed by owner, or the share was torn down).
+    /// Keep the local list as a private copy so no user data vanishes.
+    private func handleRevocation(listID: UUID) {
+        unsubscribe(from: listID)
+        forgetList(listID)
+        if let list = fetchList(listID) {
+            list.isSharedRemotely = false
+            list.shareRole = nil
+            list.shareOwnerId = nil
+        }
+    }
+
+    // MARK: - Reconcile (pull)
+
+    private func reconcileAllShared() async {
+        rebuildSharedListCache()
+        for listID in sharedListIDs {
+            await reconcile(listID: listID)
+        }
+    }
+
+    /// Delta-pull (or full pull on first run) + push of local-only rows.
+    private func reconcile(listID: UUID) async {
+        guard supabase.isAuthenticated, let list = fetchList(listID), list.isSharedRemotely else { return }
+
+        let since = UserDefaults.standard.object(forKey: lastSyncKey(listID)) as? Date
+        do {
+            // List metadata (also detects revocation: RLS hides the row).
+            if let remoteList = try await supabase.fetchRemoteList(listId: listID.uuidString) {
+                if let mine = myUserID, remoteList.lastModifiedBy != mine {
+                    applyRemoteList(remoteList, listID: listID)
+                }
+            } else if list.shareRole != "owner" {
+                handleRevocation(listID: listID)
+                return
+            }
+
+            let remoteItems = try await supabase.fetchRemoteListItems(listId: listID.uuidString, since: since)
+            var newest = since
+            for remote in remoteItems {
+                applyRemoteItem(remote, listID: listID, pulse: false)
+                if let stamp = SupabaseTimestamp.parse(remote.updatedAt), stamp > (newest ?? .distantPast) {
+                    newest = stamp
+                }
+            }
+            if let newest { UserDefaults.standard.set(newest, forKey: lastSyncKey(listID)) }
+            else if since == nil { UserDefaults.standard.set(Date(), forKey: lastSyncKey(listID)) }
+
+            // First pull: anything local that the server doesn't know about yet
+            // (created offline / pre-share) gets pushed.
+            if since == nil {
+                let remoteIDs = Set(remoteItems.compactMap { UUID(uuidString: $0.id) })
+                for item in list.items where !remoteIDs.contains(item.id) {
+                    pushItem(item, listID: listID)
+                }
+            }
+        } catch {
+            // Network failure — realtime/reconnect/foreground will retry.
+        }
+    }
+
+    private func bumpLastSync(listID: UUID, to date: Date?) {
+        guard let date else { return }
+        let key = lastSyncKey(listID)
+        let current = UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast
+        if date > current { UserDefaults.standard.set(date, forKey: key) }
+    }
+
+    private func lastSyncKey(_ listID: UUID) -> String {
+        "clearlist.sharedSync.\(listID.uuidString)"
+    }
+
+    // MARK: - Members & Activity
+
+    func refreshMembers(listID: UUID) async {
+        guard supabase.isAuthenticated else { return }
+        guard let members = try? await supabase.fetchListMembers(listId: listID.uuidString) else { return }
+        membersByList[listID] = members
+
+        // If our own row vanished and we're not the owner, we've been removed.
+        if let mine = myUserID,
+           let list = fetchList(listID), list.shareRole != "owner",
+           !members.contains(where: { $0.userId.lowercased() == mine.lowercased() }) {
+            handleRevocation(listID: listID)
+        }
+    }
+
+    func refreshActivity(listID: UUID) async {
+        guard supabase.isAuthenticated else { return }
+        guard let rows = try? await supabase.fetchActivity(listId: listID.uuidString) else { return }
+        activityByList[listID] = rows.compactMap { activityEntry(from: $0) }
+    }
+
+    private func activityEntry(from row: ListActivityRow) -> ActivityEntry? {
+        let kind: ActivityEntry.Kind
+        let emoji = row.itemEmoji ?? "📦"
+        let name  = row.itemName ?? ""
+        switch row.action {
+        case "added":     kind = .addedItem(emoji: emoji, name: name)
+        case "checked":   kind = .checkedItem(emoji: emoji, name: name)
+        case "unchecked": kind = .uncheckedItem(emoji: emoji, name: name)
+        case "deleted":   kind = .deletedItem(emoji: emoji, name: name)
+        case "joined":    kind = .joined
+        case "left":      kind = .left
+        default:          return nil
+        }
+        return ActivityEntry(
+            collaboratorName: row.userName,
+            kind: kind,
+            timestamp: SupabaseTimestamp.parse(row.createdAt) ?? Date()
+        )
+    }
+
+    // MARK: - Offline queues
+
+    private func enqueueDelete(_ delete: QueuedDelete) {
+        if !queuedDeletes.contains(delete) { queuedDeletes.append(delete) }
+        persistQueues()
+    }
+
+    private func enqueueUpsert(_ itemID: UUID) {
+        if !queuedUpsertItemIDs.contains(itemID.uuidString) {
+            queuedUpsertItemIDs.append(itemID.uuidString)
+        }
+        persistQueues()
+    }
+
+    private func flushQueues() async {
+        guard supabase.isAuthenticated else { return }
+
+        var remainingDeletes: [QueuedDelete] = []
+        for delete in queuedDeletes {
+            do { try await supabase.softDeleteListItem(id: delete.itemID) }
+            catch { remainingDeletes.append(delete) }
+        }
+        queuedDeletes = remainingDeletes
+
+        var remainingUpserts: [String] = []
+        for idString in queuedUpsertItemIDs {
+            guard let itemID = UUID(uuidString: idString),
+                  let item = fetchItem(itemID),
+                  let list = item.list, list.isSharedRemotely else { continue }   // gone → drop
+            do { try await supabase.upsertListItemRow(itemBody(for: item, listID: list.id)) }
+            catch { remainingUpserts.append(idString) }
+        }
+        queuedUpsertItemIDs = remainingUpserts
+
+        persistQueues()
+    }
+
+    private func persistQueues() {
+        let defaults = UserDefaults.standard
+        if let data = try? JSONEncoder().encode(queuedDeletes) {
+            defaults.set(data, forKey: deletesQueueKey)
+        }
+        defaults.set(queuedUpsertItemIDs, forKey: upsertsQueueKey)
+    }
+
+    private func loadQueues() {
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: deletesQueueKey),
+           let deletes = try? JSONDecoder().decode([QueuedDelete].self, from: data) {
+            queuedDeletes = deletes
+        }
+        queuedUpsertItemIDs = defaults.stringArray(forKey: upsertsQueueKey) ?? []
+    }
+
+    // MARK: - Bodies (mirror the Supabase row shapes)
+
+    private func itemBody(for item: ListItem, listID: UUID) -> [String: Any] {
+        var body: [String: Any] = [
+            "id":         item.id.uuidString,
+            "list_id":    listID.uuidString,
+            "name":       item.name,
+            "emoji":      item.emoji,
+            "quantity":   item.quantity,
+            "unit":       item.unit,
+            "category":   item.category.rawValue,
+            "is_checked": item.isChecked,
+            "source":     "manual",
+            "sort_order": item.sortOrder,
+            "updated_at": SupabaseTimestamp.string(from: Date()),
+            // Re-pushing a row always revives it (e.g. offline-queue replays).
+            "deleted_at": NSNull()
+        ]
+        if let uid = myUserID { body["user_id"] = uid }
+        if let notes = item.notes, !notes.isEmpty { body["notes"] = notes }
+        if let price = item.estimatedPrice        { body["price"] = price }
+        if let recipe = item.recipeSource         { body["recipe_source"] = recipe }
+        if let checkedBy = item.checkedBy         { body["checked_by"] = checkedBy }
+        if let checkedAt = item.checkedAt {
+            body["checked_at"] = SupabaseTimestamp.string(from: checkedAt)
+        } else {
+            body["checked_at"] = NSNull()
+        }
+        return body
+    }
+
+    private func listBody(for list: ClearList) -> [String: Any] {
+        var body: [String: Any] = [
+            "id":               list.id.uuidString,
+            "name":             list.name,
+            "emoji":            list.emoji,
+            "list_type":        list.listType.rawValue,
+            "accent_color_hex": list.accentColorHex,
+            "is_pinned":        list.isPinned,
+            "is_archived":      list.isArchived,
+            "is_permanent":     list.isPermanent,
+            "updated_at":       SupabaseTimestamp.string(from: list.updatedAt)
+        ]
+        if let uid = myUserID { body["user_id"] = uid }
+        if let budget = list.budget { body["budget"] = budget }
+        return body
+    }
+
+    // MARK: - Lookups & bookkeeping
+
+    private func fetchList(_ listID: UUID) -> ClearList? {
+        guard let context else { return nil }
+        let descriptor = FetchDescriptor<ClearList>(
+            predicate: #Predicate<ClearList> { $0.id == listID }
+        )
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    private func fetchItem(_ itemID: UUID) -> ListItem? {
+        guard let context else { return nil }
+        let descriptor = FetchDescriptor<ListItem>(
+            predicate: #Predicate<ListItem> { $0.id == itemID }
+        )
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    private func rebuildSharedListCache() {
+        guard let context else { return }
+        let descriptor = FetchDescriptor<ClearList>(
+            predicate: #Predicate<ClearList> { $0.isSharedRemotely == true }
+        )
+        let lists = (try? context.fetch(descriptor)) ?? []
+        sharedListIDs = Set(lists.map(\.id))
+        for list in lists { indexItems(of: list) }
+    }
+
+    private func indexItems(of list: ClearList) {
+        for item in list.items { indexItem(item, listID: list.id) }
+    }
+
+    private func indexItem(_ item: ListItem, listID: UUID) {
+        identifierIndex[item.persistentModelID] = (item.id, listID)
+    }
+
+    private func forgetList(_ listID: UUID) {
+        sharedListIDs.remove(listID)
+        membersByList.removeValue(forKey: listID)
+        onlineUserIDs.removeValue(forKey: listID)
+        activityByList.removeValue(forKey: listID)
+        UserDefaults.standard.removeObject(forKey: lastSyncKey(listID))
+        queuedDeletes.removeAll { $0.listID == listID.uuidString }
+        persistQueues()
+    }
+
+    /// Echo detection: hash of every field we replicate.
+    private func contentHash(of item: ListItem) -> Int {
+        var hasher = Hasher()
+        hasher.combine(item.name)
+        hasher.combine(item.emoji)
+        hasher.combine(item.quantity)
+        hasher.combine(item.unit)
+        hasher.combine(item.category.rawValue)
+        hasher.combine(item.isChecked)
+        hasher.combine(item.checkedBy)
+        hasher.combine(item.notes)
+        hasher.combine(item.estimatedPrice)
+        hasher.combine(item.sortOrder)
+        hasher.combine(item.recipeSource)
+        return hasher.finalize()
+    }
+}
