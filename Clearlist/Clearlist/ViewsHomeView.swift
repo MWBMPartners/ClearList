@@ -886,10 +886,10 @@ private struct EmptyStateView: View {
             Button(action: onCreateList) {
                 Label("Create a list", systemImage: "plus")
                     .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 28)
                     .padding(.vertical, 15)
-                    .background(Color.accentColor, in: Capsule())
-                    .foregroundStyle(.white)
+                    .glassPill(accent: .accentColor, selected: true)
             }
 
             Spacer()
@@ -910,9 +910,8 @@ private struct FloatingAddButton: View {
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 58, height: 58)
-                .background(Color.accentColor)
-                .clipShape(Circle())
-                .shadow(color: Color.accentColor.opacity(0.45), radius: 14, x: 0, y: 5)
+                .glassCircle(tint: .accentColor)
+                .shadow(color: Color.accentColor.opacity(0.40), radius: 14, x: 0, y: 5)
         }
     }
 }

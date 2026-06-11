@@ -35,7 +35,7 @@ struct ParticipantBar: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(accentColor.opacity(0.07))
+            .glassPanel(0, tint: accentColor.opacity(0.12))
         }
         .buttonStyle(.plain)
     }

@@ -87,19 +87,17 @@ extension View {
 
 // MARK: - Chip Style
 
-/// Applies capsule pill styling used on quick-add chips and suggestion strips.
+/// Applies Liquid Glass capsule pill styling used on quick-add chips and
+/// suggestion strips. Selected chips carry an accent-tinted wash.
 struct ChipStyleModifier: ViewModifier {
     let color: Color
     var isSelected: Bool = false
 
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(
-                isSelected ? color.opacity(0.12) : Color.secondarySystemBackground,
-                in: Capsule()
-            )
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .glassPill(accent: color, selected: isSelected)
     }
 }
 
@@ -112,7 +110,7 @@ extension View {
 
 // MARK: - Accent Button
 
-/// Full-width, filled, rounded-rect CTA button label style.
+/// Full-width, rounded-rect CTA button label styled as prominent Liquid Glass.
 struct AccentButtonModifier: ViewModifier {
     let color: Color
 
@@ -122,7 +120,7 @@ struct AccentButtonModifier: ViewModifier {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .glassCTA(color, cornerRadius: 14)
     }
 }
 

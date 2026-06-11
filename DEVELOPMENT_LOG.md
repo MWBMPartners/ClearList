@@ -240,6 +240,46 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 14 — Liquid Glass UI pass (2026-06-11)
+
+Adopted Apple's **Liquid Glass** design system (iOS 26 SDK; deployment target is
+already 26.2) across the app's floating chrome.
+
+**Design rules followed** (from the iOS 26 guidance):
+- Liquid Glass goes on *floating controls* (bars, pills, icon buttons, FABs,
+  CTAs); scrolling *content* (list cards, rows) stays opaque for legibility —
+  that's the intended hierarchy.
+- **Never nest glass in glass** — glass samples the content behind it, not other
+  glass. Existing `.regularMaterial` dock backings are kept as Materials (a valid
+  base); glass elements sit on top. No `.regularMaterial` was converted to glass.
+- Multiple adjacent glass shapes are grouped in a `GlassEffectContainer`.
+
+**New:** `UtilitiesGlass.swift` — reusable wrappers over the verified API
+(`glassEffect(_:in:)`, `Glass.regular.tint(_:).interactive()`,
+`GlassEffectContainer`): `glassPanel`, `glassPill`, `glassCircle`, `glassCTA`.
+No `#available`/`canImport` guards needed (26.2 target, pure SwiftUI).
+
+**High-leverage shared modifiers (propagate app-wide):**
+- `UtilitiesTheme.ChipStyleModifier` (`chipStyle`) → Liquid Glass capsule pills;
+  selected chips carry an accent-tinted wash. Covers every quick-add chip.
+- `UtilitiesTheme.AccentButtonModifier` (`accentButton`) → prominent tinted glass
+  CTA. Covers the primary button in every sheet (NewList, Auth, exports, etc.).
+
+**Targeted floating surfaces:**
+- `AddItemBar` — camera / barcode / mic become interactive glass circles inside
+  a `GlassEffectContainer` (mic tints red while recording).
+- `SuggestionStrip`, `ReceiptVariantStrip`, Quick-Add "More" chip → glass pills.
+- `ParticipantBar` (shared-list header) → tinted glass panel.
+- `HomeView` floating add button (FAB) and empty-state "Create a list" CTA → glass.
+
+Toolbars, navigation/tab bars, and sheets adopt Liquid Glass automatically when
+built against the iOS 26 SDK, so those needed no code changes.
+
+**Follow-ups (need on-device visual tuning):** optionally drop the
+`.regularMaterial` dock backings for true edge-to-edge glass once testable; add
+`tabBarMinimizeBehavior` / scroll-edge effects; consider glass on the analytics
+summary header. Left out deliberately to avoid unverifiable layout regressions.
+
 ### Session 13 — Cooperative Lists: Real-Time Shared Shopping (2026-06-11)
 
 Shared lists are now fully functional, end-to-end, on **Supabase Realtime**.

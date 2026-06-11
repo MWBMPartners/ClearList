@@ -85,9 +85,9 @@ struct QuickAddChipsRow: View {
                     .font(.system(size: 13, weight: .medium))
             }
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Color.secondarySystemBackground, in: Capsule())
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .glassPill()
         }
         .buttonStyle(.plain)
     }

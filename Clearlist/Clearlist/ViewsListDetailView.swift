@@ -1658,49 +1658,43 @@ private struct AddItemBar: View {
     @State private var micPulse: CGFloat = 1.0
 
     var body: some View {
-        HStack(spacing: 10) {
-            // Live-matched emoji preview
-            Text(liveEmoji)
-                .font(.system(size: 22))
-                .frame(width: 36, height: 36)
-                .background(Color.secondarySystemBackground, in: Circle())
-                .animation(.easeInOut(duration: 0.15), value: liveEmoji)
+        // GlassEffectContainer lets the trailing glass icon buttons share one
+        // sampling region; spacing 6 keeps them as distinct pills (HStack
+        // spacing is wider) rather than merging.
+        GlassEffectContainer(spacing: 6) {
+            HStack(spacing: 10) {
+                // Live-matched emoji preview
+                Text(liveEmoji)
+                    .font(.system(size: 22))
+                    .frame(width: 36, height: 36)
+                    .background(Color.secondarySystemBackground, in: Circle())
+                    .animation(.easeInOut(duration: 0.15), value: liveEmoji)
 
-            TextField("Add an item...", text: $text)
-                .font(.system(size: 16))
-                .focused($focused)
-                .submitLabel(.done)
-                .onSubmit(onSubmit)
+                TextField("Add an item...", text: $text)
+                    .font(.system(size: 16))
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .onSubmit(onSubmit)
 
-            // Camera button (iOS only — macOS has no camera picker)
-            #if canImport(UIKit)
-            Button(action: onCameraTap) {
-                Image(systemName: "camera")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Color.secondary)
+                // Camera button (iOS only — macOS has no camera picker)
+                #if canImport(UIKit)
+                glassIconButton("camera", action: onCameraTap)
+                glassIconButton("barcode.viewfinder", action: onBarcodeTap)
+                #endif
+
+                // Mic button — tints red while recording
+                Button(action: onMicTap) {
+                    Image(systemName: isRecording ? "mic.fill" : "mic")
+                        .font(.system(size: 17))
+                        .foregroundStyle(isRecording ? Color.red : Color.secondary)
+                        .scaleEffect(micPulse)
+                        .frame(width: 40, height: 40)
+                }
+                .glassCircle(tint: isRecording ? .red : nil)
             }
-            .frame(width: 36, height: 36)
-
-            // Barcode scanner button
-            Button(action: onBarcodeTap) {
-                Image(systemName: "barcode.viewfinder")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Color.secondary)
-            }
-            .frame(width: 36, height: 36)
-            #endif
-
-            // Mic button
-            Button(action: onMicTap) {
-                Image(systemName: isRecording ? "mic.fill" : "mic")
-                    .font(.system(size: 18))
-                    .foregroundStyle(isRecording ? Color.red : Color.secondary)
-                    .scaleEffect(micPulse)
-            }
-            .frame(width: 36, height: 36)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
         .onChange(of: isRecording) {
             if isRecording {
                 withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
@@ -1712,6 +1706,17 @@ private struct AddItemBar: View {
                 }
             }
         }
+    }
+
+    /// A trailing utility button rendered as an interactive Liquid Glass circle.
+    private func glassIconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17))
+                .foregroundStyle(Color.secondary)
+                .frame(width: 40, height: 40)
+        }
+        .glassCircle()
     }
 }
 
@@ -1735,10 +1740,9 @@ private struct SuggestionStrip: View {
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(.primary)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Color.secondarySystemBackground,
-                                    in: Capsule())
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .glassPill()
                     }
                     .buttonStyle(.plain)
                 }
@@ -1783,12 +1787,9 @@ private struct ReceiptVariantStrip: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(accentColor)
                                 .lineLimit(1)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(
-                                    accentColor.opacity(0.08),
-                                    in: Capsule()
-                                )
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .glassPill(accent: accentColor)
                         }
                         .buttonStyle(.plain)
                     }
