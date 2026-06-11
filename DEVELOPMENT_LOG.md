@@ -240,6 +240,62 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 15 — Security, efficiency & polish sweep (2026-06-11)
+
+A cross-cutting improvements pass: Supabase security-advisor remediation,
+real receipt-scan confidence, an Account section in Settings, bulk sync, and
+Keychain hardening.
+
+#### Backend (applied live + repo migrations 010/011)
+- Ran `get_advisors --type security` against the live project; remediated:
+  - `clearlist_stamp_modified` had a role-mutable `search_path` → pinned.
+  - SECURITY DEFINER functions were executable by `anon` (and via PUBLIC):
+    `handle_new_user` → trigger-only now; `check_scan_rate_limit` →
+    service_role-only; `accept_invite`/`preview_invite`/RLS helpers →
+    authenticated-only. **011 matters**: revoking from `anon` alone is NOT
+    enough — Postgres resolves EXECUTE through PUBLIC, so 011 revokes PUBLIC
+    and re-grants explicitly (caught by the post-010 verification test).
+  - `pg_trgm` moved out of the `public` schema → `extensions`.
+  - Remaining "authenticated can execute" advisor notices on the sharing RPCs
+    and RLS helpers are by design (they are the API surface).
+  - ⚠️ Manual dashboard step still open: enable **leaked password protection**
+    (Authentication → Settings — HaveIBeenPwned check).
+- New `set_display_name(p_name)` RPC — atomically updates
+  `clearlist_profiles.display_name` AND the user's `list_shares.display_name`
+  rows (members can't update their own membership row directly because the
+  owner-only policy guards `role`). Verified via SQL simulation.
+
+#### Receipt confidence is now real (was dead)
+- The live `parse-receipt` edge function (which had drifted to v3 with OCR-text
+  support — repo copy synced) hard-coded `confidence: 0.95`; the direct
+  Anthropic path hard-coded 0.97 — so the "< 0.85 ⇒ flag for review" feature
+  never fired. Both prompts now ask Claude for an honest per-item confidence
+  with a rubric; values are clamped server-side; `needsReview` derives from
+  the real number. **Deployed live as parse-receipt v4.**
+- Rate-limit error message now describes the actual rolling 24 h window.
+
+#### iOS
+- **Settings → Account section** (new): signed-in state, editable display
+  name (via `setDisplayName` → RPC; refreshes the cached name used by
+  presence/attribution — fixes the "Someone" fallback in shared lists),
+  Sign In with Apple (AuthView sheet) and Sign Out.
+- **Keychain hardening**: all secrets now stored with
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` — never synced to iCloud
+  Keychain or restored to other devices; pre-existing items migrate on next
+  write. (Accessibility is set on add/update only — it isn't searchable, so
+  it must stay out of the lookup query.)
+- **Bulk foreground sync**: `SupabaseSyncService.syncAll` now sends ONE bulk
+  upsert per table (PostgREST array bodies, items chunked at 400) instead of
+  a request per list and per item — typical foreground drops from ~dozens of
+  requests to 2. Viewer-role shared lists are excluded (RLS would reject the
+  whole batch); any bulk failure degrades to the previous per-list path.
+- **Concurrency correctness**: ContentView no longer launches
+  `Task.detached` with the main-actor `ModelContext` (SwiftData contexts are
+  not thread-safe); plain `Task` keeps fetches on the main actor while
+  network awaits keep the UI free.
+- Cloudflare worker: CORS preflight was unreachable (OPTIONS hit the 404
+  guard first) → reordered.
+
 ### Session 14 — Liquid Glass UI pass (2026-06-11)
 
 Adopted Apple's **Liquid Glass** design system (iOS 26 SDK; deployment target is

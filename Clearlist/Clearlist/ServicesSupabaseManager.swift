@@ -1094,6 +1094,48 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
+    // ── Bulk upserts ─────────────────────────────────────────────────────────
+    // PostgREST accepts a JSON array on POST, turning N row syncs into one
+    // round-trip. Used by SupabaseSyncService.syncAll — the foreground sync
+    // previously fired one request per list AND per item.
+    // Caveat: a bulk upsert is a single statement — if any row is rejected
+    // (e.g. RLS), the whole batch fails. Callers must pre-filter rows the
+    // user can't write and keep a per-row fallback.
+
+    func upsertListRows(_ bodies: [[String: Any]]) async throws {
+        guard !bodies.isEmpty else { return }
+        _ = try await sharingRequest(
+            path:   "/rest/v1/grocery_lists",
+            method: "POST",
+            body:   bodies,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    func upsertListItemRows(_ bodies: [[String: Any]]) async throws {
+        guard !bodies.isEmpty else { return }
+        _ = try await sharingRequest(
+            path:   "/rest/v1/list_items",
+            method: "POST",
+            body:   bodies,
+            prefer: "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    /// Updates the user's display name everywhere it appears (profile +
+    /// their `list_shares` membership rows) via the atomic
+    /// `set_display_name` RPC, then refreshes the local cache.
+    func setDisplayName(_ name: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw SupabaseError.encodingFailed }
+        _ = try await sharingRequest(
+            path:   "/rest/v1/rpc/set_display_name",
+            method: "POST",
+            body:   ["p_name": trimmed]
+        )
+        cachedDisplayName = trimmed
+    }
+
     /// Loads (and caches) the signed-in user's profile display name.
     @discardableResult
     func loadMyDisplayName() async -> String? {

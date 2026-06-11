@@ -1,47 +1,44 @@
 /**
  * parse-receipt — Supabase Edge Function
  * =======================================
- * Accepts a base64-encoded receipt image + a Supabase user JWT, validates the
- * user, enforces a per-user daily rate limit, then calls the Anthropic API and
- * returns structured receipt data.
+ * Accepts a receipt image (base64) + a Supabase user JWT, validates the user,
+ * enforces a per-user daily rate limit, then calls Claude Vision directly
+ * (image-based, not OCR text) for best accuracy.
+ *
+ * Falls back to OCR text if imageBase64 is not provided (backwards compat).
  *
  * The Anthropic API key is stored as a Deno environment variable (set via
  * `supabase secrets set ANTHROPIC_API_KEY=sk-ant-...`). It NEVER touches the
  * client app binary.
  *
+ * v4 changes (2026-06-11):
+ *   • Claude now reports a real per-item `confidence` (0–1) instead of the
+ *     server hard-coding 0.95 — items under 0.85 get flagged for manual
+ *     review in ReceiptReviewView (this feature was previously dead).
+ *   • Rate-limit error message now describes the actual rolling 24 h window
+ *     (it used to claim a UTC-midnight reset).
+ *
  * REQUEST  (POST /functions/v1/parse-receipt)
  * -------------------------------------------
  * Headers:
- *   Authorization: Bearer <supabase_jwt>     ← required, from supabase.auth.session()
+ *   Authorization: Bearer <supabase_jwt>
  *   Content-Type: application/json
  *
- * Body:
+ * Body (preferred — image):
  * {
- *   "imageBase64": "<jpeg base64>",
- *   "mimeType":    "image/jpeg"              ← optional, defaults to image/jpeg
+ *   "imageBase64": "<base64-encoded JPEG>",
+ *   "ocrText": "optional supplementary OCR text"
+ * }
+ *
+ * Body (fallback — text only):
+ * {
+ *   "ocrText": "TESCO\n26/03/2026\nGreek Yogurt 500g  £1.50\n..."
  * }
  *
  * RESPONSE  200
  * -------------
  * {
- *   "receipt": {
- *     "storeName":     "Tesco",
- *     "date":          "2026-03-26",
- *     "paymentMethod": "Visa",
- *     "subtotal":      18.40,
- *     "tax":           null,
- *     "total":         18.40,
- *     "items": [
- *       {
- *         "name":           "Tesco 2% Fat Greek Style Yogurt 500g",
- *         "normalizedName": "greek yogurt",
- *         "quantity":       1,
- *         "unitPrice":      1.50,
- *         "totalPrice":     1.50,
- *         "confidence":     0.97
- *       }
- *     ]
- *   },
+ *   "receipt": { ... },
  *   "scansUsedToday": 3,
  *   "scansRemaining": 27
  * }
@@ -49,10 +46,9 @@
  * ERRORS
  * ------
  * 401  missing or invalid JWT
- * 413  image too large (> 5 MB base64)
- * 422  missing imageBase64 field
- * 429  daily rate limit exceeded (30 scans/user/day)
- * 502  Anthropic API error (forwarded status + message)
+ * 422  missing imageBase64 and ocrText
+ * 429  daily rate limit exceeded (30 scans/user/day, rolling 24 h)
+ * 502  Anthropic API error
  * 500  unexpected internal error
  */
 
@@ -67,8 +63,7 @@ const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const SUPABASE_URL      = Deno.env.get("SUPABASE_URL")      ?? "";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-const DAILY_LIMIT   = 30;          // scans per user per 24h
-const MAX_IMAGE_B64 = 5_000_000;   // ~5 MB base64 — Anthropic limit is ~5 MB decoded
+const DAILY_LIMIT   = 30;          // scans per user per rolling 24h
 const MODEL         = "claude-sonnet-4-6";
 const MAX_TOKENS    = 4096;
 
@@ -77,8 +72,8 @@ const MAX_TOKENS    = 4096;
 // ---------------------------------------------------------------------------
 
 interface RequestBody {
-  imageBase64: string;
-  mimeType?: string;
+  imageBase64?: string;
+  ocrText?: string;
 }
 
 interface ReceiptItem {
@@ -99,6 +94,43 @@ interface ParsedReceipt {
   total: number | null;
   items: ReceiptItem[];
 }
+
+// ---------------------------------------------------------------------------
+// Receipt parsing prompt
+// ---------------------------------------------------------------------------
+
+const RECEIPT_PARSING_PROMPT = `You are a receipt parser. Look at the receipt image (or OCR text if no image) and extract all purchased items with their prices.
+
+CRITICAL RULES:
+1. Return ONLY a valid JSON object — no markdown, no code fences, no explanation.
+2. Include EVERY line item that has an associated price. Do not skip any products.
+3. For item names: use the FULL name as printed (e.g. "Tesco 2% Fat Greek Style Yogurt 500g").
+4. For normalizedName: strip weights, sizes, pack counts, and brand names to get the core item (e.g. "greek yogurt").
+5. For quantity: look for multipliers like "3 x", "x2", "QTY 3". Default to 1 if none shown.
+6. unitPrice = totalPrice / quantity (calculate it).
+7. Ignore loyalty points, VAT codes (A/B/D), EAN barcodes, cashier names, and store headers.
+8. Use null for fields genuinely absent — never 0 for missing totals.
+9. confidence: your honest certainty (0.0–1.0) that BOTH the item name and its price are read correctly. Use 1.0 only for perfectly legible lines. Use values below 0.85 for lines that are blurry, crumpled, cut off at the edge, faded, or where the name/price pairing is ambiguous — those get flagged for the user to double-check.
+
+Output this exact JSON structure:
+{
+  "storeName": "string",
+  "date": "YYYY-MM-DD or null",
+  "paymentMethod": "string or null",
+  "subtotal": number or null,
+  "tax": number or null,
+  "total": number or null,
+  "items": [
+    {
+      "name": "Full name as printed on receipt",
+      "normalizedName": "core item, no weight/size/brand",
+      "quantity": integer,
+      "unitPrice": decimal,
+      "totalPrice": decimal,
+      "confidence": decimal between 0.0 and 1.0
+    }
+  ]
+}`;
 
 // ---------------------------------------------------------------------------
 // Main handler
@@ -148,14 +180,11 @@ serve(async (req: Request) => {
       return jsonError(400, "Invalid JSON body");
     }
 
-    if (!body.imageBase64 || typeof body.imageBase64 !== "string") {
-      return jsonError(422, "Missing required field: imageBase64");
+    const hasImage = typeof body.imageBase64 === "string" && body.imageBase64.trim().length > 0;
+    const hasText  = typeof body.ocrText     === "string" && body.ocrText.trim().length > 0;
+    if (!hasImage && !hasText) {
+      return jsonError(422, "Missing required field: imageBase64 or ocrText");
     }
-    if (body.imageBase64.length > MAX_IMAGE_B64) {
-      return jsonError(413, `Image too large (max ${MAX_IMAGE_B64 / 1_000_000} MB base64)`);
-    }
-
-    const mimeType = body.mimeType ?? "image/jpeg";
 
     // ── 3. Rate limiting ──────────────────────────────────────────────────
     const windowStart = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -174,7 +203,7 @@ serve(async (req: Request) => {
 
     const usedToday = count ?? 0;
     if (usedToday >= DAILY_LIMIT) {
-      return jsonError(429, `Daily limit of ${DAILY_LIMIT} receipt scans reached. Resets in ${hoursUntilMidnight()} hours.`);
+      return jsonError(429, `Daily limit of ${DAILY_LIMIT} receipt scans reached. The limit is a rolling 24-hour window — try again in a few hours.`);
     }
 
     // ── 4. Call Anthropic API ─────────────────────────────────────────────
@@ -183,14 +212,17 @@ serve(async (req: Request) => {
     }
 
     const startMs = Date.now();
-    const anthropicRes = await callAnthropicVision(body.imageBase64, mimeType);
+    const anthropicRes = hasImage
+      ? await callAnthropicImage(body.imageBase64!, body.ocrText)
+      : await callAnthropicText(body.ocrText!);
     const latencyMs = Date.now() - startMs;
 
     if (!anthropicRes.ok) {
       const errBody = await anthropicRes.text();
+      console.error(`Anthropic API error ${anthropicRes.status}: ${errBody}`);
       // Log the failed attempt (success = false)
       await logUsage(supabase, userId, MODEL, 0, 0, latencyMs, false, `HTTP_${anthropicRes.status}`);
-      return jsonError(502, `Anthropic API error ${anthropicRes.status}: ${errBody}`);
+      return jsonError(502, "Receipt parsing temporarily unavailable");
     }
 
     const anthropicJson = await anthropicRes.json();
@@ -203,8 +235,9 @@ serve(async (req: Request) => {
     try {
       receipt = parseReceiptJson(rawText);
     } catch (parseErr) {
+      console.error("JSON parse error:", parseErr);
       await logUsage(supabase, userId, MODEL, inputTokens, outputTokens, latencyMs, false, "JSON_PARSE_ERROR");
-      return jsonError(500, `Could not parse Claude's response: ${parseErr}`);
+      return jsonError(500, "Receipt parsing returned an unexpected format");
     }
 
     // ── 6. Log successful usage ───────────────────────────────────────────
@@ -234,41 +267,28 @@ serve(async (req: Request) => {
 });
 
 // ---------------------------------------------------------------------------
-// Anthropic API call
+// Anthropic API calls
 // ---------------------------------------------------------------------------
 
-async function callAnthropicVision(base64: string, mimeType: string): Promise<Response> {
-  const prompt = `You are a receipt parser. Analyse this receipt image carefully and extract its contents as JSON.
-
-CRITICAL RULES:
-1. Return ONLY a valid JSON object — no markdown, no code fences, no explanation.
-2. Distinguish item names from prices. On UK receipts prices appear in the RIGHT column.
-3. Include EVERY line item that has a price.
-4. For item names: keep the FULL name exactly as printed.
-5. For normalizedName: strip weights, sizes, pack counts, and brand names to get the core ingredient (e.g. "greek yogurt").
-6. If a quantity prefix exists like "3 x" or "QTY 3", capture it in the quantity field.
-7. unitPrice = totalPrice / quantity.
-8. Ignore loyalty points, VAT-code letters (A/B/D), EAN barcodes, cashier names, store headers.
-9. Use null for fields that are genuinely absent — never 0 for missing totals.
-
-Output this exact JSON structure:
-{
-  "storeName": "string",
-  "date": "YYYY-MM-DD or null",
-  "paymentMethod": "string or null",
-  "subtotal": number or null,
-  "tax": number or null,
-  "total": number or null,
-  "items": [
+/** Sends the receipt image to Claude Vision (preferred — best accuracy). */
+async function callAnthropicImage(imageBase64: string, ocrText?: string): Promise<Response> {
+  const contentParts: unknown[] = [
     {
-      "name": "Full name as printed",
-      "normalizedName": "core ingredient, no weight/size/brand",
-      "quantity": integer,
-      "unitPrice": decimal,
-      "totalPrice": decimal
-    }
-  ]
-}`;
+      type: "image",
+      source: {
+        type:       "base64",
+        media_type: "image/jpeg",
+        data:       imageBase64,
+      },
+    },
+  ];
+
+  if (ocrText && ocrText.trim().length > 0) {
+    contentParts.push({
+      type: "text",
+      text: `Supplementary Apple Vision OCR text (use for any unclear regions):\n\n${ocrText}`,
+    });
+  }
 
   return fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -280,23 +300,29 @@ Output this exact JSON structure:
     body: JSON.stringify({
       model: MODEL,
       max_tokens: MAX_TOKENS,
+      system: RECEIPT_PARSING_PROMPT,
+      messages: [{ role: "user", content: contentParts }],
+    }),
+  });
+}
+
+/** Text-only fallback — used when no image is provided. */
+async function callAnthropicText(ocrText: string): Promise<Response> {
+  return fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key":         ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01",
+      "content-type":      "application/json",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      system: RECEIPT_PARSING_PROMPT,
       messages: [
         {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type:       "base64",
-                media_type: mimeType,
-                data:       base64,
-              },
-            },
-            {
-              type: "text",
-              text: prompt,
-            },
-          ],
+          role:    "user",
+          content: `Parse this receipt. OCR text lines extracted by Apple Vision:\n\n${ocrText}`,
         },
       ],
     }),
@@ -323,13 +349,20 @@ function parseReceiptJson(raw: string): ParsedReceipt {
     const quantity   = Math.max(Number(item.quantity ?? 1), 1);
     const unitPrice  = Number(item.unitPrice  ?? totalPrice / quantity);
 
+    // Real model-reported confidence, clamped to [0, 1]; conservative
+    // fallback when the model omits it.
+    const rawConfidence = Number(item.confidence);
+    const confidence = Number.isFinite(rawConfidence)
+      ? Math.min(Math.max(rawConfidence, 0), 1)
+      : 0.9;
+
     return {
       name:           String(item.name           ?? ""),
       normalizedName: String(item.normalizedName ?? item.name ?? "").toLowerCase().trim(),
       quantity,
       unitPrice,
       totalPrice,
-      confidence: 0.97,   // Claude vision is highly reliable
+      confidence,
     };
   });
 
@@ -337,7 +370,7 @@ function parseReceiptJson(raw: string): ParsedReceipt {
   const total = dict.total != null
     ? Number(dict.total)
     : items.length > 0
-      ? items.reduce((s, i) => s + i.totalPrice, 0)
+      ? items.reduce((s: number, i: ReceiptItem) => s + i.totalPrice, 0)
       : null;
 
   return {
@@ -392,11 +425,4 @@ function jsonError(status: number, message: string): Response {
       },
     }
   );
-}
-
-function hoursUntilMidnight(): number {
-  const now = new Date();
-  const midnight = new Date(now);
-  midnight.setUTCHours(24, 0, 0, 0);
-  return Math.ceil((midnight.getTime() - now.getTime()) / (1000 * 60 * 60));
 }

@@ -31,6 +31,14 @@ struct SettingsView: View {
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = true
 
+    // ── Account (Supabase) ──────────────────────────────────────────────
+    @ObservedObject private var supabase = SupabaseManager.shared
+    @State private var displayNameDraft  = ""
+    @State private var displayNameSaved  = false
+    @State private var displayNameError: String?
+    @State private var isSavingName      = false
+    @State private var showAuthSheet     = false
+
     // ── Receipt AI (Anthropic) ─────────────────────────────────────────
     @State private var anthropicAPIKey: String = ""
     @State private var apiKeySaved = false
@@ -99,6 +107,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                accountSection
                 appearanceSection
                 shoppingSection
                 learnedLayoutsSection
@@ -122,9 +131,28 @@ struct SettingsView: View {
                 }
             }
             .task { await loadiCloudStatus() }
+            .task {
+                guard supabase.isAuthenticated else { return }
+                await supabase.loadMyDisplayName()
+                if displayNameDraft.isEmpty {
+                    displayNameDraft = supabase.cachedDisplayName ?? ""
+                }
+            }
             .onAppear {
                 syncCurrentIcon()
                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
+            }
+            .sheet(isPresented: $showAuthSheet) {
+                AuthView()
+            }
+            .onChange(of: supabase.isAuthenticated) { _, signedIn in
+                if signedIn {
+                    showAuthSheet = false
+                    Task {
+                        await supabase.loadMyDisplayName()
+                        displayNameDraft = supabase.cachedDisplayName ?? ""
+                    }
+                }
             }
             .alert("Clear Purchase History?", isPresented: $showClearHistoryAlert) {
                 Button("Clear", role: .destructive) { clearHistory() }
@@ -135,6 +163,92 @@ struct SettingsView: View {
             .sheet(isPresented: $showExportSheet) {
                 ExportSheet()
             }
+        }
+    }
+
+    // MARK: – Account
+
+    /// Supabase account: sign-in state, display name (what other members of
+    /// shared lists see — fixes the "Someone" fallback in attribution,
+    /// presence, and the activity feed), and sign out.
+    private var accountSection: some View {
+        Section {
+            if supabase.isAuthenticated {
+                HStack {
+                    Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
+                    Spacer()
+                    Image(systemName: "checkmark.icloud.fill")
+                        .foregroundStyle(.green)
+                }
+                .font(.system(size: 15))
+
+                HStack(spacing: 10) {
+                    TextField("Display name", text: $displayNameDraft)
+                        #if canImport(UIKit)
+                        .textInputAutocapitalization(.words)
+                        #endif
+                        .onChange(of: displayNameDraft) { displayNameSaved = false }
+
+                    if isSavingName {
+                        ProgressView()
+                    } else if displayNameSaved {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .transition(.scale.combined(with: .opacity))
+                    } else {
+                        Button("Save") { saveDisplayName() }
+                            .font(.system(size: 14, weight: .semibold))
+                            .disabled(
+                                displayNameDraft.trimmingCharacters(in: .whitespaces).isEmpty
+                                || displayNameDraft.trimmingCharacters(in: .whitespaces) == (supabase.cachedDisplayName ?? "")
+                            )
+                    }
+                }
+
+                if let displayNameError {
+                    Text(displayNameError)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.red)
+                }
+
+                Button("Sign Out", role: .destructive) {
+                    supabase.signOut()
+                }
+            } else {
+                Text("Sign in to use AI receipt scanning, cloud backup, and shared lists.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                Button {
+                    showAuthSheet = true
+                } label: {
+                    Label("Sign In with Apple", systemImage: "apple.logo")
+                        .font(.system(size: 15, weight: .semibold))
+                }
+            }
+        } header: {
+            Text("Account")
+        } footer: {
+            if supabase.isAuthenticated {
+                Text("Your display name is what other members of shared lists see next to your edits and check-offs.")
+            }
+        }
+    }
+
+    private func saveDisplayName() {
+        let name = displayNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        isSavingName = true
+        displayNameError = nil
+        Task {
+            do {
+                try await supabase.setDisplayName(name)
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                    displayNameSaved = true
+                }
+            } catch {
+                displayNameError = error.localizedDescription
+            }
+            isSavingName = false
         }
     }
 

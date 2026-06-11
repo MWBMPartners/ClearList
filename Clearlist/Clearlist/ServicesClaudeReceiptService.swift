@@ -187,6 +187,7 @@ extension ClaudeReceiptService {
         7. unitPrice = totalPrice / quantity (calculate it).
         8. Ignore loyalty points lines, VAT-code letters (A/B/D), EAN barcodes, cashier names, and store headers.
         9. Use null for fields that are genuinely absent — never 0 for missing totals.
+        10. confidence: your honest certainty (0.0–1.0) that BOTH the item name and its price are read correctly. Use 1.0 only for perfectly legible lines; use values below 0.85 for blurry, crumpled, cut-off, or ambiguous lines so they get flagged for review.
 
         Output this exact JSON structure:
         {
@@ -202,7 +203,8 @@ extension ClaudeReceiptService {
               "normalizedName": "core ingredient, no weight/size/brand",
               "quantity": integer,
               "unitPrice": decimal,
-              "totalPrice": decimal
+              "totalPrice": decimal,
+              "confidence": decimal between 0.0 and 1.0
             }
           ]
         }
@@ -304,6 +306,12 @@ extension ClaudeReceiptService {
         let quantity  = max((dict["quantity"] as? Int) ?? 1, 1)
         let unitPrice = (dict["unitPrice"] as? Double) ?? (totalPrice / Double(quantity))
 
+        // Real model-reported confidence (clamped); conservative fallback when
+        // omitted. Items under 0.85 get the orange "check me" treatment in
+        // ReceiptReviewView instead of silently passing.
+        let rawConfidence = dict["confidence"] as? Double ?? 0.9
+        let confidence    = min(max(rawConfidence, 0), 1)
+
         return ParsedReceiptItem(
             name:           name,
             normalizedName: normName,
@@ -312,8 +320,8 @@ extension ClaudeReceiptService {
             quantity:       quantity,
             unitPrice:      unitPrice,
             totalPrice:     totalPrice,
-            confidence:     0.97,    // Claude vision is much more reliable than OCR heuristics
-            needsReview:    false
+            confidence:     confidence,
+            needsReview:    confidence < 0.85
         )
     }
 }

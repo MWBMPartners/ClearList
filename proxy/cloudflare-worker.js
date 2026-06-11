@@ -82,15 +82,16 @@ Rules:
 
 export default {
   async fetch(request, env, ctx) {
+    // CORS preflight — must be handled before the method/path gate, otherwise
+    // OPTIONS requests fall into the 404 branch and preflights always fail.
+    if (request.method === "OPTIONS") {
+      return corsResponse(null, 204);
+    }
+
     // Only accept POST /scan-receipt
     const url = new URL(request.url);
     if (request.method !== "POST" || url.pathname !== "/scan-receipt") {
       return new Response("Not found", { status: 404 });
-    }
-
-    // CORS preflight
-    if (request.method === "OPTIONS") {
-      return corsResponse(null, 204);
     }
 
     try {

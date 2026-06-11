@@ -54,8 +54,11 @@ struct ContentView: View {
             // Configure location service for geo-fenced store detection
             LocationService.shared.configure(with: modelContext)
             LocationService.shared.registerGeofences()
-            // Push all local lists to Supabase as initial backup (no-op if not signed in)
-            Task.detached(priority: .background) {
+            // Push all local lists to Supabase as initial backup (no-op if not
+            // signed in). Plain Task (not detached): ModelContext is bound to
+            // the main actor and must not be fetched from off it — the await
+            // points inside syncAll keep the UI free anyway.
+            Task {
                 await SupabaseSyncService.syncAll(context: modelContext)
             }
         }
@@ -67,8 +70,9 @@ struct ContentView: View {
                 updateListCompletionDates()
                 syncListsToAppGroup()
                 syncSpendingSummary()
-                // Background Supabase sync on every foreground — idempotent upserts
-                Task.detached(priority: .background) {
+                // Supabase sync on every foreground — idempotent upserts.
+                // Plain Task: keep ModelContext access on the main actor.
+                Task {
                     await SupabaseSyncService.syncAll(context: modelContext)
                 }
             }

@@ -33,8 +33,18 @@ enum SupabaseSyncService {
 
     /// Push every non-archived list and its items to Supabase.
     /// Safe to call on every foreground — upserts are idempotent.
+    ///
+    /// EFFICIENCY: rows are batched into ONE bulk upsert per table (PostgREST
+    /// accepts JSON arrays), so a typical foreground costs 2 requests instead
+    /// of one per list + one per item. Items are chunked at 400 rows.
+    /// A bulk statement is all-or-nothing, so:
+    ///   • viewer-role shared lists are excluded (RLS rejects their writes,
+    ///     which would poison the whole batch), and
+    ///   • on any bulk failure we fall back to the per-list path so a single
+    ///     bad row can't block everything else.
     static func syncAll(context: ModelContext) async {
-        guard SupabaseManager.shared.isAuthenticated else { return }
+        let manager = SupabaseManager.shared
+        guard manager.isAuthenticated, let userId = manager.currentUserId else { return }
 
         let lists = (try? context.fetch(
             FetchDescriptor<ClearList>(
@@ -42,64 +52,66 @@ enum SupabaseSyncService {
             )
         )) ?? []
 
-        await withTaskGroup(of: Void.self) { group in
-            for list in lists {
-                let lid   = list.id.uuidString
-                let lname = list.name
-                let lemo  = list.emoji
-                let ltype = list.listType.rawValue
-                let lhex  = list.accentColorHex
-                let lpin  = list.isPinned
-                let larc  = list.isArchived
-                let lperm = list.isPermanent
-                let lbud  = list.budget
-                let lupd  = list.updatedAt
+        let pushable = lists.filter { !$0.isSharedViewer }
+        guard !pushable.isEmpty else { return }
 
-                group.addTask {
-                    await SupabaseManager.shared.syncList(
-                        id:             lid,
-                        name:           lname,
-                        emoji:          lemo,
-                        listType:       ltype,
-                        accentColorHex: lhex,
-                        isPinned:       lpin,
-                        isArchived:     larc,
-                        isPermanent:    lperm,
-                        budget:         lbud,
-                        updatedAt:      lupd
-                    )
-                }
+        let iso = ISO8601DateFormatter()
+        let now = iso.string(from: Date())
 
-                for item in list.items {
-                    let iid  = item.id.uuidString
-                    let inam = item.name
-                    let iemo = item.emoji
-                    let iqty = item.quantity
-                    let iunt = item.unit
-                    let icat = item.category.rawValue
-                    let ichk = item.isChecked
-                    let inot = item.notes
-                    let iprc = item.estimatedPrice
-                    let irec = item.recipeSource
-                    let iord = item.sortOrder
+        var listBodies:  [[String: Any]] = []
+        var itemBodies:  [[String: Any]] = []
 
-                    group.addTask {
-                        await SupabaseManager.shared.syncListItem(
-                            id:           iid,
-                            listId:       lid,
-                            name:         inam,
-                            emoji:        iemo,
-                            quantity:     iqty,
-                            unit:         iunt,
-                            category:     icat,
-                            isChecked:    ichk,
-                            notes:        inot,
-                            price:        iprc,
-                            recipeSource: irec,
-                            sortOrder:    iord
-                        )
-                    }
-                }
+        for list in pushable {
+            var listBody: [String: Any] = [
+                "id":               list.id.uuidString,
+                "user_id":          userId,
+                "name":             list.name,
+                "emoji":            list.emoji,
+                "list_type":        list.listType.rawValue,
+                "accent_color_hex": list.accentColorHex,
+                "is_pinned":        list.isPinned,
+                "is_archived":      list.isArchived,
+                "is_permanent":     list.isPermanent,
+                "updated_at":       iso.string(from: list.updatedAt)
+            ]
+            if let budget = list.budget { listBody["budget"] = budget }
+            listBodies.append(listBody)
+
+            for item in list.items {
+                var itemBody: [String: Any] = [
+                    "id":         item.id.uuidString,
+                    "list_id":    list.id.uuidString,
+                    "user_id":    userId,
+                    "name":       item.name,
+                    "emoji":      item.emoji,
+                    "quantity":   item.quantity,
+                    "unit":       item.unit,
+                    "category":   item.category.rawValue,
+                    "is_checked": item.isChecked,
+                    "source":     "manual",
+                    "sort_order": item.sortOrder,
+                    "updated_at": now
+                ]
+                if let notes = item.notes, !notes.isEmpty { itemBody["notes"] = notes }
+                if let price = item.estimatedPrice        { itemBody["price"] = price }
+                if let recipe = item.recipeSource         { itemBody["recipe_source"] = recipe }
+                itemBodies.append(itemBody)
+            }
+        }
+
+        do {
+            // Lists first — items FK-reference them.
+            try await manager.upsertListRows(listBodies)
+            for chunk in stride(from: 0, to: itemBodies.count, by: 400).map({
+                Array(itemBodies[$0..<min($0 + 400, itemBodies.count)])
+            }) {
+                try await manager.upsertListItemRows(chunk)
+            }
+        } catch {
+            // Bulk path rejected (one bad row fails the whole statement) —
+            // degrade to per-list sequential sync so the rest still lands.
+            for list in pushable {
+                await syncList(list)
             }
         }
     }

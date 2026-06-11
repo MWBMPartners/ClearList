@@ -20,6 +20,12 @@ enum KeychainService {
 
     private static let service = "com.mwbm.Clearlist"
 
+    /// Accessibility class for every Clearlist secret (API key, Supabase
+    /// session): available after the first unlock (background refresh still
+    /// works) but never migrated to other devices via iCloud Keychain or
+    /// device backups — sessions and keys are per-install.
+    private static let accessibility = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+
     // MARK: – Write
 
     /// Stores `value` for `account`, replacing any existing entry.
@@ -34,8 +40,15 @@ enum KeychainService {
         guard let data = value.data(using: .utf8) else { return false }
 
         // Try updating first; if the item doesn't exist, add it.
+        // Including kSecAttrAccessible in the update migrates pre-existing
+        // items (stored before the class was pinned) on their next write.
+        // Note: accessibility is deliberately NOT part of baseQuery — it is
+        // not a searchable attribute.
         let query = baseQuery(account: account)
-        let updateAttributes: [CFString: Any] = [kSecValueData: data]
+        let updateAttributes: [CFString: Any] = [
+            kSecValueData:      data,
+            kSecAttrAccessible: accessibility
+        ]
 
         let updateStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
 
@@ -45,7 +58,8 @@ enum KeychainService {
 
         if updateStatus == errSecItemNotFound {
             var addQuery = baseQuery(account: account)
-            addQuery[kSecValueData] = data
+            addQuery[kSecValueData]      = data
+            addQuery[kSecAttrAccessible] = accessibility
             return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
         }
 
