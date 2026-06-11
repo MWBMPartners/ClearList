@@ -278,7 +278,7 @@ struct AnalyticsView: View {
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("£\(String(format: "%.2f", monthTotal))")
+                Text("\((monthTotal).asCurrency)")
                     .font(.system(size: 34, weight: .bold))
                     .monospacedDigit()
 
@@ -308,7 +308,7 @@ struct AnalyticsView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("£\(String(format: "%.2f", avgPerTrip))")
+                    Text("\((avgPerTrip).asCurrency)")
                         .font(.system(size: 20, weight: .bold))
                         .monospacedDigit()
                     Text("avg/trip")
@@ -343,13 +343,13 @@ struct AnalyticsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("£\(String(format: "%.2f", yearTotal))")
+            Text("\((yearTotal).asCurrency)")
                 .font(.system(size: 28, weight: .bold))
                 .monospacedDigit()
 
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("£\(String(format: "%.0f", avgMonthly))")
+                    Text("\((avgMonthly).asCurrencyWhole)")
                         .font(.system(size: 18, weight: .bold))
                         .monospacedDigit()
                     Text("avg/month")
@@ -359,7 +359,7 @@ struct AnalyticsView: View {
 
                 if let topMonth {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("£\(String(format: "%.0f", topMonth.amount))")
+                        Text("\((topMonth.amount).asCurrencyWhole)")
                             .font(.system(size: 18, weight: .bold))
                             .monospacedDigit()
                         Text("highest (\(topMonth.date.formatted(.dateTime.month(.abbreviated))))")
@@ -789,7 +789,7 @@ struct AnalyticsView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("£\(String(format: "%.2f", totalValue / 100))")
+                            Text("\((totalValue / 100).asCurrency)")
                                 .font(.system(size: 28, weight: .bold))
                                 .monospacedDigit()
                             Text("estimated value")
@@ -813,7 +813,7 @@ struct AnalyticsView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text("£\(String(format: "%.2f", item.totalValue / 100))")
+                            Text("\((item.totalValue / 100).asCurrency)")
                                 .font(.system(size: 15, weight: .semibold))
                                 .monospacedDigit()
                         }
@@ -909,7 +909,7 @@ struct AnalyticsView: View {
                         .foregroundStyle(Color(hex: member.colorHex).gradient)
                         .cornerRadius(6)
                         .annotation(position: .top) {
-                            Text("£\(String(format: "%.0f", member.totalSpend))")
+                            Text("\((member.totalSpend).asCurrencyWhole)")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -920,7 +920,7 @@ struct AnalyticsView: View {
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
                             AxisValueLabel {
                                 if let v = value.as(Double.self) {
-                                    Text("£\(String(format: "%.0f", v))")
+                                    Text("\((v).asCurrencyWhole)")
                                         .font(.system(size: 11))
                                 }
                             }
@@ -969,7 +969,7 @@ struct AnalyticsView: View {
                             Spacer()
 
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("£\(String(format: "%.2f", member.totalSpend))")
+                                Text("\((member.totalSpend).asCurrency)")
                                     .font(.system(size: 15, weight: .semibold))
                                     .monospacedDigit()
                                 if totalHousehold > 0 {
@@ -1040,7 +1040,7 @@ struct AnalyticsView: View {
                         .foregroundStyle(accentColor)
                         .symbolSize(30)
                         .annotation(position: .top, spacing: 6) {
-                            Text("£\(String(format: "%.0f", point.amount))")
+                            Text("\((point.amount).asCurrencyWhole)")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -1051,7 +1051,7 @@ struct AnalyticsView: View {
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
                             AxisValueLabel {
                                 if let v = value.as(Double.self) {
-                                    Text("£\(String(format: "%.0f", v))")
+                                    Text("\((v).asCurrencyWhole)")
                                         .font(.system(size: 11))
                                 }
                             }
@@ -1118,7 +1118,7 @@ struct AnalyticsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(change.name.capitalized)
                                     .font(.system(size: 15, weight: .medium))
-                                Text("£\(String(format: "%.2f", change.oldPrice)) → £\(String(format: "%.2f", change.newPrice))")
+                                Text("\((change.oldPrice).asCurrency) → \((change.newPrice).asCurrency)")
                                     .font(.system(size: 13))
                                     .foregroundStyle(.secondary)
                             }
@@ -1182,7 +1182,7 @@ struct AnalyticsView: View {
                             Text("\(item.category.emoji) \(item.category.displayName)")
                                 .font(.system(size: 14, weight: .medium))
                             Spacer()
-                            Text("£\(String(format: "%.2f", item.amount))")
+                            Text("\((item.amount).asCurrency)")
                                 .font(.system(size: 14))
                                 .monospacedDigit()
                             Text("\(String(format: "%.0f", item.percentage))%")
@@ -1227,7 +1227,7 @@ struct AnalyticsView: View {
                         .foregroundStyle(accentColor.gradient)
                         .cornerRadius(6)
                         .annotation(position: .top) {
-                            Text("£\(String(format: "%.0f", store.averageSpend))")
+                            Text("\((store.averageSpend).asCurrencyWhole)")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -1238,7 +1238,7 @@ struct AnalyticsView: View {
                             AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
                             AxisValueLabel {
                                 if let v = value.as(Double.self) {
-                                    Text("£\(String(format: "%.0f", v))")
+                                    Text("\((v).asCurrencyWhole)")
                                         .font(.system(size: 11))
                                 }
                             }
@@ -1259,10 +1259,10 @@ struct AnalyticsView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text("£\(String(format: "%.2f", store.totalSpend))")
+                                Text("\((store.totalSpend).asCurrency)")
                                     .font(.system(size: 15, weight: .semibold))
                                     .monospacedDigit()
-                                Text("avg £\(String(format: "%.2f", store.averageSpend))/trip")
+                                Text("avg \((store.averageSpend).asCurrency)/trip")
                                     .font(.system(size: 12))
                                     .foregroundStyle(.tertiary)
                             }
@@ -1320,7 +1320,7 @@ struct AnalyticsView: View {
 
                             Spacer()
 
-                            Text("£\(String(format: "%.2f", item.totalSpend))")
+                            Text("\((item.totalSpend).asCurrency)")
                                 .font(.system(size: 15, weight: .semibold))
                                 .monospacedDigit()
                         }
@@ -1382,10 +1382,10 @@ struct AnalyticsView: View {
             }
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                statCell(title: "Avg Price", value: "£\(String(format: "%.2f", stats.averagePrice))")
+                statCell(title: "Avg Price", value: "\((stats.averagePrice).asCurrency)")
                 statCell(title: "Times Bought", value: "\(stats.purchaseCount)")
-                statCell(title: "Price Range", value: "£\(String(format: "%.2f", stats.minPrice))–£\(String(format: "%.2f", stats.maxPrice))")
-                statCell(title: "Total Spent", value: "£\(String(format: "%.2f", stats.totalSpend))")
+                statCell(title: "Price Range", value: "\((stats.minPrice).asCurrency)–\((stats.maxPrice).asCurrency)")
+                statCell(title: "Total Spent", value: "\((stats.totalSpend).asCurrency)")
 
                 if let days = stats.averageDaysBetween {
                     statCell(title: "Buy Every", value: "\(Int(days)) days")
@@ -1430,7 +1430,7 @@ struct AnalyticsView: View {
                     AxisMarks(position: .leading) { value in
                         AxisValueLabel {
                             if let v = value.as(Double.self) {
-                                Text("£\(String(format: "%.2f", v))")
+                                Text("\((v).asCurrency)")
                                     .font(.system(size: 10))
                             }
                         }
@@ -1488,7 +1488,7 @@ struct AnalyticsView: View {
                         Spacer()
 
                         if let price = item.averagePrice {
-                            Text("£\(String(format: "%.2f", price))")
+                            Text("\((price).asCurrency)")
                                 .font(.system(size: 15, weight: .semibold))
                                 .monospacedDigit()
                         }
@@ -1523,7 +1523,7 @@ struct AnalyticsView: View {
                 }
 
                 if let price = item.averagePrice {
-                    statCell(title: "Avg Price", value: "£\(String(format: "%.2f", price))")
+                    statCell(title: "Avg Price", value: "\((price).asCurrency)")
                 }
 
                 if let qty = item.averageQuantity {

@@ -486,7 +486,7 @@ struct ReceiptReviewView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.yellow)
-                            Text("Items total (£\(String(format: "%.2f", itemSum))) doesn't match receipt total (£\(String(format: "%.2f", total)))")
+                            Text("Items total (\((itemSum).asCurrency)) doesn't match receipt total (\((total).asCurrency))")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -787,8 +787,8 @@ struct EditableReceiptItem: Identifiable {
         recalcTotal()
     }
 
-    var formattedTotalPrice: String { "£\(String(format: "%.2f", totalPrice))" }
-    var formattedUnitPrice: String { "£\(String(format: "%.2f", unitPrice))" }
+    var formattedTotalPrice: String { "\((totalPrice).asCurrency)" }
+    var formattedUnitPrice: String { "\((unitPrice).asCurrency)" }
 }
 
 #endif

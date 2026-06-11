@@ -554,13 +554,13 @@ struct ListDetailView: View {
                             : accentColor.opacity(0.7))
 
                     if let spent = list.estimatedTotal {
-                        Text("£\(spent, specifier: "%.2f")")
+                        Text("\((spent).asCurrency)")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
                     }
 
                     if let budget = list.budget {
-                        Text("of £\(budget, specifier: "%.2f") budget")
+                        Text("of \((budget).asCurrency) budget")
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                     } else {

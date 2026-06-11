@@ -131,7 +131,7 @@ struct ListCard: View {
                           : "sterlingsign.circle.fill")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(barColor)
-                    Text("£\(spent, specifier: "%.2f") of £\(budget, specifier: "%.2f")")
+                    Text("\((spent).asCurrency) of \((budget).asCurrency)")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(barColor)
                 }

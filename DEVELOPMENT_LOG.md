@@ -240,6 +240,42 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 19 — Central currency formatting + dead-code removal (2026-06-11)
+
+A code-quality pass found by scanning for crash risks, logging, hardcoded
+assumptions, and dead code.
+
+#### Locale-aware currency (was 50 copies of locale-broken formatting)
+- The app had ~50 `"£\(String(format: "%.2f", x))"` / `specifier:` interpolations
+  across 10 files — each hardcoded the £ symbol and ignored the user's locale
+  (decimal/grouping separators, symbol placement). Siri intents already did it
+  right via `NumberFormatter` + `currencyCode`; the in-app UI didn't.
+- **New `UtilitiesCurrency.swift`** — `Double.asCurrency` / `.asCurrencyWhole`
+  over the modern `.formatted(.currency(code:))` style. Currency code defaults
+  to GBP (UK output unchanged: "£1.50") and reads from `clearlist.currencyCode`,
+  ready for a Settings picker / the synced `clearlist_profiles.currency`.
+- Converted all 50 call sites via a paren-aware script that wraps each
+  expression so precedence holds (e.g. `totalValue / 100` →
+  `(totalValue / 100).asCurrency`, not `totalValue / 100.asCurrency`). Verified:
+  0 remaining `£\(` interpolations; non-currency `%.0f` specifiers
+  (calories/percentages) correctly untouched.
+- **`CurrencyFormattingTests`** — GBP symbol/decimals, whole variant, negatives,
+  and locale-awareness (en_GB "£1,234.50" vs de_DE "1,50 €").
+
+#### Dead code removed
+- Deleted four `// TODO: Implement` placeholder files referenced nowhere:
+  `ViewModelsListViewModel.swift`, `ViewsListView.swift`, `UtilitiesConstants.swift`
+  (empty `AppConstants`), `ServicesCategorizationService.swift` (superseded by
+  `EmojiMatchingService.bestCategory`).
+
+#### Reviewed, deliberately left alone
+- `SharedListSyncEngine` — the apparent hot-path "double push" is intentional:
+  the debounced `didSave` path re-reads fresh item state, so it correctly
+  captures rapid successive edits that a single in-flight push would miss.
+  Not "optimised" away.
+- 31 Supabase `unused_index` INFOs — empty pre-launch DB; correct anticipatory
+  indexes (see Session 18).
+
 ### Session 18 — Performance-advisor fixes (2026-06-11)
 
 Ran `get_advisors --type performance` (the perf counterpart to Session 15's

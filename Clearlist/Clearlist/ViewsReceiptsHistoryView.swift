@@ -133,7 +133,7 @@ struct ReceiptsHistoryView: View {
                     Text("This Month")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
-                    Text("£\(String(format: "%.2f", monthTotal))")
+                    Text("\((monthTotal).asCurrency)")
                         .font(.system(size: 28, weight: .bold))
                 }
                 Spacer()
@@ -142,7 +142,7 @@ struct ReceiptsHistoryView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.secondary)
                     if monthReceipts.count > 0 {
-                        Text("avg £\(String(format: "%.2f", monthTotal / Double(monthReceipts.count)))/trip")
+                        Text("avg \((monthTotal / Double(monthReceipts.count)).asCurrency)/trip")
                             .font(.system(size: 13))
                             .foregroundStyle(.tertiary)
                     }

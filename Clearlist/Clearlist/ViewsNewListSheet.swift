@@ -221,7 +221,7 @@ struct NewListSheet: View {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 11))
-                        Text("Suggested: £\(suggested, specifier: "%.0f")")
+                        Text("Suggested: \((suggested).asCurrencyWhole)")
                             .font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(accentColor)

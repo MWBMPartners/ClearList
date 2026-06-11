@@ -91,7 +91,7 @@ struct BasketTrackerView: View {
             Spacer()
 
             if let cost = latestCost {
-                Text("£\(String(format: "%.2f", cost))")
+                Text("\((cost).asCurrency)")
                     .font(.system(size: 16, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(accentColor)
@@ -381,7 +381,7 @@ struct BasketDetailView: View {
                 if let first = data.first, let last = data.last, first.cost > 0 {
                     let change = ((last.cost - first.cost) / first.cost) * 100
                     HStack(spacing: 8) {
-                        Text("£\(String(format: "%.2f", last.cost))")
+                        Text("\((last.cost).asCurrency)")
                             .font(.system(size: 28, weight: .bold))
                             .monospacedDigit()
 
@@ -434,7 +434,7 @@ struct BasketDetailView: View {
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
                         AxisValueLabel {
                             if let v = value.as(Double.self) {
-                                Text("£\(String(format: "%.0f", v))")
+                                Text("\((v).asCurrencyWhole)")
                                     .font(.system(size: 11))
                             }
                         }
@@ -496,7 +496,7 @@ struct BasketDetailView: View {
 
                     if let info = itemPrices[item.normalizedItemName] {
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text("£\(String(format: "%.2f", info.price))")
+                            Text("\((info.price).asCurrency)")
                                 .font(.system(size: 15, weight: .semibold))
                                 .monospacedDigit()
                             if !info.store.isEmpty {

@@ -324,14 +324,14 @@ struct ShoppingModeView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("£\(basketSubtotal, specifier: "%.2f")")
+                    Text("\((basketSubtotal).asCurrency)")
                         .font(.system(size: 22, weight: .bold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: basketSubtotal)
 
                     if let budget = list.budget, budget > 0 {
-                        Text("of £\(budget, specifier: "%.0f")")
+                        Text("of \((budget).asCurrencyWhole)")
                             .font(.system(size: 14))
                             .foregroundStyle(.secondary)
                     }

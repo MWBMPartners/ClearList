@@ -101,7 +101,7 @@ extension Receipt {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
-        return formatter.string(from: NSNumber(value: total)) ?? "£\(String(format: "%.2f", total))"
+        return formatter.string(from: NSNumber(value: total)) ?? "\((total).asCurrency)"
     }
 
     /// Plain-text export of the receipt.
@@ -129,7 +129,7 @@ extension Receipt {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
-        return formatter.string(from: NSNumber(value: value)) ?? "£\(String(format: "%.2f", value))"
+        return formatter.string(from: NSNumber(value: value)) ?? "\((value).asCurrency)"
     }
 }
 
@@ -180,10 +180,10 @@ final class ReceiptItem {
 
 extension ReceiptItem {
     var formattedPrice: String {
-        "£\(String(format: "%.2f", totalPrice))"
+        "\((totalPrice).asCurrency)"
     }
 
     var formattedUnitPrice: String {
-        "£\(String(format: "%.2f", unitPrice))"
+        "\((unitPrice).asCurrency)"
     }
 }

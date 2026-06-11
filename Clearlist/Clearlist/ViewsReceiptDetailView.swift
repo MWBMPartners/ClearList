@@ -200,7 +200,7 @@ struct ReceiptDetailView: View {
                     Text("~\(String(format: "%.0f", points)) \(card.pointsName)")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color(hex: card.accentColorHex))
-                    Text("(~£\(String(format: "%.2f", value)))")
+                    Text("(~\((value).asCurrency))")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -328,7 +328,7 @@ struct ReceiptDetailView: View {
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
             Spacer()
-            Text("£\(String(format: "%.2f", value))")
+            Text("\((value).asCurrency)")
                 .font(.system(size: 15))
                 .monospacedDigit()
         }
