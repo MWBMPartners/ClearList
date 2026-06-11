@@ -240,6 +240,31 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 18 — Performance-advisor fixes (2026-06-11)
+
+Ran `get_advisors --type performance` (the perf counterpart to Session 15's
+security pass) and fixed the actionable WARNs in migration 012 (applied live):
+
+- **Duplicate indexes** — migration 009 added `idx_list_shares_user` /
+  `idx_share_invites_list`, duplicating the 002–008 substrate's `…_user_id` /
+  `…_list_id`. Dropped the 009 copies.
+- **Multiple permissive policies / `clearlist_profiles`** — the "owner write"
+  policy was `FOR ALL`, so it doubled as a second permissive SELECT policy
+  beside "profiles: read". Split it into explicit owner INSERT/UPDATE/DELETE →
+  one SELECT policy. Behaviour unchanged (verified: owner edits own, can't
+  mutate others', any signed-in user may read; rolled-back SQL test).
+- **Multiple permissive policies / `shared_lists`** — "collaborator accept"
+  (INSERT) was a strict subset of "insert"; dropped the redundant one. (Legacy
+  table — the live co-op uses `list_shares`.)
+
+Verified post-migration: 0 duplicate indexes, 1 SELECT policy on
+`clearlist_profiles`, 1 INSERT policy on `shared_lists`.
+
+Deliberately **not** acted on: the 31 `unused_index` INFOs — the DB has no
+production data yet, so every index reads as unused; they're correct
+anticipatory FK/RLS-join indexes and must stay. (Also still open, dashboard-only:
+enable leaked-password protection, from Session 15.)
+
 ### Session 17 — Tappable invite links (iMessage) + signed-out join handoff (2026-06-11)
 
 Fixed the one verified gap in cooperative sharing: invite links were the custom
