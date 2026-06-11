@@ -2,7 +2,7 @@
 //  ServicesSupabaseService.swift
 //  Clearlist
 //
-//  Supplementary Supabase helpers — batch sync and recipe-share utilities.
+//  Supplementary Supabase helpers — bulk foreground sync.
 //
 //  All auth, session management, and core API communication live in
 //  ServicesSupabaseManager.swift (SupabaseManager singleton). This file
@@ -10,8 +10,6 @@
 //
 //    SupabaseSyncService  — bulk push of all lists + items on app foreground.
 //                          Call syncAll(context:) from ContentView on launch.
-//    SupabaseRecipeService — resolves recipe share tokens for the future
-//                            Recipe App cross-link flow.
 //
 //  NOTE: ServicesSupabaseManager.swift defines SupabaseError, SupabaseSession,
 //  and all auth types. This file intentionally defines NONE of those to avoid
@@ -149,98 +147,6 @@ enum SupabaseSyncService {
                 recipeSource: item.recipeSource,
                 sortOrder:    item.sortOrder
             )
-        }
-    }
-}
-
-// MARK: - Recipe Service
-
-/// Resolves Supabase recipe share tokens into full ingredient lists.
-/// Used by the deep link handler: `clearlist://recipe?code=XXXXXX`
-enum SupabaseRecipeService {
-
-    // MARK: Models
-
-    struct ResolvedRecipe: Decodable {
-        let recipeId:    String
-        let title:       String
-        let description: String?
-        let servings:    Int
-        let cuisine:     String?
-        let ingredients: [ResolvedIngredient]
-        let steps:       [ResolvedStep]?
-        let tags:        [String]?
-
-        enum CodingKeys: String, CodingKey {
-            case recipeId    = "recipe_id"
-            case title, description, servings, cuisine, ingredients, steps, tags
-        }
-    }
-
-    struct ResolvedIngredient: Decodable, Identifiable {
-        let id:         String
-        let name:       String
-        let emoji:      String?
-        let quantity:   Double
-        let unit:       String
-        let category:   String
-        let notes:      String?
-        let isOptional: Bool
-
-        enum CodingKeys: String, CodingKey {
-            case id, name, emoji, quantity, unit, category, notes
-            case isOptional = "is_optional"
-        }
-    }
-
-    struct ResolvedStep: Decodable {
-        let stepNumber:    Int
-        let instruction:   String
-        let durationMins:  Int?
-
-        enum CodingKeys: String, CodingKey {
-            case stepNumber   = "step_number"
-            case instruction
-            case durationMins = "duration_mins"
-        }
-    }
-
-    // MARK: Resolve share token
-
-    /// Resolves a 6-8 character share code to a full recipe.
-    /// Does NOT require authentication — share codes are self-authenticating.
-    /// Falls back to `SupabaseManager.fetchRecipe(shareCode:)` for simple lookups.
-    static func resolveShareToken(_ token: String) async throws -> ResolvedRecipe {
-        struct Params: Encodable { let p_token: String }
-        let body = try JSONEncoder().encode(Params(p_token: token))
-
-        guard let url = URL(string: "\(SupabaseManager.Config.supabaseURL)/rest/v1/rpc/resolve_recipe_share") else {
-            throw SupabaseError.invalidURL
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = body
-        request.setValue(SupabaseManager.Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json",              forHTTPHeaderField: "Content-Type")
-        // Use user JWT if available, else anon
-        if let session = SupabaseManager.shared.session {
-            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
-        } else {
-            request.setValue("Bearer \(SupabaseManager.Config.anonKey)", forHTTPHeaderField: "Authorization")
-        }
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
-
-        guard http.statusCode == 200 else {
-            throw SupabaseError.httpError(statusCode: http.statusCode, message: "Recipe resolve failed")
-        }
-
-        do {
-            return try JSONDecoder().decode(ResolvedRecipe.self, from: data)
-        } catch {
-            throw SupabaseError.decodingFailed(error.localizedDescription)
         }
     }
 }

@@ -242,6 +242,7 @@ struct ShareListSheet: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 15, weight: .semibold))
                 }
+                .accessibilityLabel("Send invite link")
             }
         }
         .swipeActions(edge: .trailing) {

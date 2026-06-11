@@ -4,6 +4,20 @@
 //
 //  Created by Xavi Manasse on 24/02/2026.
 //
+//  LEGACY — CloudKit CKShare path, superseded by Supabase cooperative lists
+//  (SharedListSyncEngine: full bidirectional sync, presence, roles, activity).
+//
+//  This file retains only what's still referenced:
+//    • `Collaborator` — the UI model behind ParticipantBar / avatar views
+//      (now populated from Supabase list_shares membership).
+//    • `CollaborationService.accept(shareMetadata:)` — drains any CKShare
+//      invitations still in flight from builds prior to Session 13
+//      (ClearlistApp's AppDelegate hook).
+//
+//  The CKShare creation flow (shareOrFetch / participants /
+//  UICloudSharingController) was removed in Session 16 — the share button
+//  opens ShareListSheet instead.
+//
 
 import CloudKit
 import SwiftUI
@@ -12,7 +26,7 @@ import SwiftUI
 
 /// A participant in a shared ClearList.
 struct Collaborator: Identifiable {
-    let id: String           // CKShare.Participant userRecordID.recordName
+    let id: String           // Supabase user id (formerly CKShare participant record name)
     let name: String
     let isCurrentUser: Bool
 
@@ -42,35 +56,7 @@ extension Collaborator {
 }
 #endif
 
-// MARK: - CollaborationService
-
-// LEGACY — CloudKit CKShare path, superseded by Supabase cooperative lists.
-//
-// List sharing now lives in SharedListSyncEngine (Supabase Realtime):
-// full bidirectional item sync, presence, roles, and the activity feed.
-// This file is retained only for:
-//   • the `Collaborator` UI model (used by ParticipantBar / avatar views)
-//   • accepting any CKShare invitations still in flight from older builds
-//     (ClearlistApp's AppDelegate hook)
-// No new CKShares are created — the share button opens ShareListSheet.
-
-// MARK: - CloudKit Availability Error
-
-enum ClearlistCloudKitError: LocalizedError {
-    case simulatorUnsupported
-    case notSignedIn
-
-    var errorDescription: String? {
-        switch self {
-        case .simulatorUnsupported:
-            return "CloudKit sharing isn't available in the Simulator. Test on a real device with iCloud signed in."
-        case .notSignedIn:
-            return "Please sign in to iCloud in Settings to use list sharing."
-        }
-    }
-}
-
-// MARK: -
+// MARK: - CollaborationService (legacy invite acceptance only)
 
 actor CollaborationService {
     static let shared = CollaborationService()
@@ -79,125 +65,11 @@ actor CollaborationService {
     // which can crash before the CloudKit subsystem is ready.
     private var container: CKContainer { .default() }
 
-    // MARK: Availability Check
-
-    /// Throws before touching any CloudKit API if sharing can't work.
-    /// Prevents EXC_BREAKPOINT crashes in the Simulator or when iCloud is unavailable.
-    private func checkAvailability() async throws {
-        #if targetEnvironment(simulator)
-        throw ClearlistCloudKitError.simulatorUnsupported
-        #else
-        let status = try await container.accountStatus()
-        guard status == .available else {
-            throw ClearlistCloudKitError.notSignedIn
-        }
-        #endif
-    }
-
-    // MARK: Share
-
-    /// Creates (or fetches existing) CKShare for a list.
-    /// Returns (share, shareRecordName) — caller is responsible for persisting the recordName on the model.
-    /// Takes primitive values to avoid capturing non-Sendable ClearList across the actor boundary.
-    func shareOrFetch(
-        listID: UUID,
-        currentShareRecordName: String?,
-        name: String,
-        emoji: String
-    ) async throws -> (CKShare, String) {
-        try await checkAvailability()
-        // Fetch existing share if already shared
-        if let existingName = currentShareRecordName {
-            let shareID = CKRecord.ID(recordName: existingName)
-            if let record = try? await container.privateCloudDatabase.record(for: shareID),
-               let share = record as? CKShare {
-                return (share, existingName)
-            }
-        }
-        // Create CKRecord mirror of the ClearList
-        let rootID = CKRecord.ID(recordName: "clearlist-\(listID.uuidString)")
-        let root = CKRecord(recordType: "ClearList", recordID: rootID)
-        root["name"] = name as CKRecordValue
-        root["emoji"] = emoji as CKRecordValue
-
-        // Attach CKShare (invite-only)
-        let share = CKShare(rootRecord: root)
-        share[CKShare.SystemFieldKey.title] = "\(emoji) \(name)" as CKRecordValue
-        share.publicPermission = .none
-
-        try await saveRecords([root, share])
-        return (share, share.recordID.recordName)
-    }
-
-    // MARK: Participants
-
-    /// Returns current participants for a shared list. Takes the recordName directly
-    /// to avoid capturing non-Sendable ClearList across the actor boundary.
-    func participants(shareRecordName: String?) async throws -> [Collaborator] {
-        guard let name = shareRecordName else { return [] }
-        let shareID = CKRecord.ID(recordName: name)
-        guard let record = try? await container.privateCloudDatabase.record(for: shareID),
-              let share = record as? CKShare else { return [] }
-        #if canImport(UIKit)
-        return await MainActor.run {
-            share.participants.compactMap { Collaborator(participant: $0) }
-        }
-        #else
-        return []
-        #endif
-    }
-
-    // MARK: Accept Invitations
-
-    /// Called from ClearlistApp's AppDelegate when the OS delivers a CKShare.Metadata.
-    /// Phase 2: after accepting, fetch the shared CKRecord and create a local ClearList in SwiftData.
+    /// Called from ClearlistApp's AppDelegate when the OS delivers a
+    /// CKShare.Metadata (legacy invitations from pre-Session-13 builds).
     #if canImport(UIKit)
     func accept(shareMetadata: CKShare.Metadata) async throws {
         try await container.accept(shareMetadata)
     }
     #endif
-
-    // MARK: Private Helpers
-
-    private func saveRecords(_ records: [CKRecord]) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let op = CKModifyRecordsOperation(recordsToSave: records, recordIDsToDelete: nil)
-            op.modifyRecordsResultBlock = { result in continuation.resume(with: result) }
-            container.privateCloudDatabase.add(op)
-        }
-    }
 }
-
-// MARK: - CloudSharingController (iOS only)
-
-#if canImport(UIKit)
-import UIKit
-
-struct CloudSharingController: UIViewControllerRepresentable {
-    let share: CKShare
-    let container: CKContainer
-    let onDone: () -> Void
-
-    func makeUIViewController(context: Context) -> UICloudSharingController {
-        let ctrl = UICloudSharingController(share: share, container: container)
-        ctrl.availablePermissions = [.allowReadWrite, .allowPrivate, .allowPublic]
-        ctrl.delegate = context.coordinator
-        return ctrl
-    }
-
-    func updateUIViewController(_ uiViewController: UICloudSharingController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onDone: onDone) }
-
-    class Coordinator: NSObject, UICloudSharingControllerDelegate {
-        let onDone: () -> Void
-        init(onDone: @escaping () -> Void) { self.onDone = onDone }
-
-        func cloudSharingControllerDidSaveShare(_ csc: UICloudSharingController) { onDone() }
-        func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) { onDone() }
-        func cloudSharingController(_ csc: UICloudSharingController,
-                                    failedToSaveShareWithError error: Error) { onDone() }
-        func itemTitle(for csc: UICloudSharingController) -> String? { nil }
-    }
-}
-#endif

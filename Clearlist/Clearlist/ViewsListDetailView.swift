@@ -860,6 +860,7 @@ struct ListDetailView: View {
                     } label: {
                         Image(systemName: showMyItemsOnly ? "person.fill" : "person.2.fill")
                     }
+                    .accessibilityLabel(showMyItemsOnly ? "Show everyone's items" : "Show only my items")
 
                     // Split menu
                     Menu {
@@ -872,10 +873,12 @@ struct ListDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Split options")
                 } else if householdMembers.count >= 2 && list.uncheckedCount > 0 {
                     Button { showSplitSetup = true } label: {
                         Image(systemName: "person.2.badge.gearshape")
                     }
+                    .accessibilityLabel("Split list with household")
                 }
 
                 // Receipt scanner (grocery lists only)
@@ -883,17 +886,20 @@ struct ListDetailView: View {
                     Button { showReceiptScanner = true } label: {
                         Image(systemName: "doc.text.viewfinder")
                     }
+                    .accessibilityLabel("Scan a receipt")
                 }
 
                 // Recipe URL import
                 Button { showRecipeImport = true } label: {
                     Image(systemName: "fork.knife")
                 }
+                .accessibilityLabel("Import recipe ingredients")
 
                 // Activity feed
                 Button { showActivityFeed = true } label: {
                     Image(systemName: "clock.arrow.circlepath")
                 }
+                .accessibilityLabel("Activity feed")
 
                 // Share / manage cooperative list
                 Button {
@@ -901,6 +907,7 @@ struct ListDetailView: View {
                 } label: {
                     Image(systemName: list.isSharedRemotely ? "person.2.fill" : "square.and.arrow.up")
                 }
+                .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
 
                 // Reorder
                 if sortOrder == .category {
@@ -1663,12 +1670,13 @@ private struct AddItemBar: View {
         // spacing is wider) rather than merging.
         GlassEffectContainer(spacing: 6) {
             HStack(spacing: 10) {
-                // Live-matched emoji preview
+                // Live-matched emoji preview (decorative — hidden from VoiceOver)
                 Text(liveEmoji)
                     .font(.system(size: 22))
                     .frame(width: 36, height: 36)
                     .background(Color.secondarySystemBackground, in: Circle())
                     .animation(.easeInOut(duration: 0.15), value: liveEmoji)
+                    .accessibilityHidden(true)
 
                 TextField("Add an item...", text: $text)
                     .font(.system(size: 16))
@@ -1678,8 +1686,8 @@ private struct AddItemBar: View {
 
                 // Camera button (iOS only — macOS has no camera picker)
                 #if canImport(UIKit)
-                glassIconButton("camera", action: onCameraTap)
-                glassIconButton("barcode.viewfinder", action: onBarcodeTap)
+                glassIconButton("camera", label: "Scan text with camera", action: onCameraTap)
+                glassIconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
                 #endif
 
                 // Mic button — tints red while recording
@@ -1691,6 +1699,7 @@ private struct AddItemBar: View {
                         .frame(width: 40, height: 40)
                 }
                 .glassCircle(tint: isRecording ? .red : nil)
+                .accessibilityLabel(isRecording ? "Stop voice input" : "Add items by voice")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -1709,7 +1718,7 @@ private struct AddItemBar: View {
     }
 
     /// A trailing utility button rendered as an interactive Liquid Glass circle.
-    private func glassIconButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+    private func glassIconButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 17))
@@ -1717,6 +1726,7 @@ private struct AddItemBar: View {
                 .frame(width: 40, height: 40)
         }
         .glassCircle()
+        .accessibilityLabel(label)
     }
 }
 

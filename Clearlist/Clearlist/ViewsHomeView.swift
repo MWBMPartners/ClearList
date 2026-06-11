@@ -173,12 +173,14 @@ struct HomeView: View {
                     Button { showSettings = true } label: {
                         Image(systemName: "gear")
                     }
+                    .accessibilityLabel("Settings")
                 }
                 #else
                 ToolbarItem(placement: .automatic) {
                     Button { showSettings = true } label: {
                         Image(systemName: "gear")
                     }
+                    .accessibilityLabel("Settings")
                 }
                 #endif
 
@@ -198,12 +200,14 @@ struct HomeView: View {
                                     .offset(x: 8, y: -6)
                             }
                         }
+                        .accessibilityLabel("Archived lists (\(archivedLists.count))")
                     }
                     #else
                     ToolbarItem(placement: .automatic) {
                         Button { showArchive = true } label: {
                             Image(systemName: "archivebox")
                         }
+                        .accessibilityLabel("Archived lists (\(archivedLists.count))")
                     }
                     #endif
                 }
@@ -216,6 +220,7 @@ struct HomeView: View {
                             Image(systemName: "square.and.pencil")
                                 .fontWeight(.semibold)
                         }
+                        .accessibilityLabel("New list")
                     }
                     #else
                     ToolbarItem(placement: .automatic) {
@@ -223,6 +228,7 @@ struct HomeView: View {
                             Image(systemName: "square.and.pencil")
                                 .fontWeight(.semibold)
                         }
+                        .accessibilityLabel("New list")
                     }
                     #endif
                 }
@@ -913,6 +919,7 @@ private struct FloatingAddButton: View {
                 .glassCircle(tint: .accentColor)
                 .shadow(color: Color.accentColor.opacity(0.40), radius: 14, x: 0, y: 5)
         }
+        .accessibilityLabel("New list")
     }
 }
 

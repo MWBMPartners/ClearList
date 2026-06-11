@@ -240,6 +240,56 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 16 — Tests, privacy manifests, accessibility, dead-code removal (2026-06-11)
+
+Hardening pass: the project goes from zero meaningful tests to a real unit
+suite, gains the App Store-required privacy manifests, gets VoiceOver labels
+on every icon-only control, and sheds the dead CKShare/recipe-token code.
+
+#### Unit test suite (new — Swift Testing, ~30 cases)
+All in `ClearlistTests/`, each test isolated in its own in-memory
+ModelContainer (`cloudKitDatabase: .none`):
+- **`ModelLogicTests`** — ClearList progress/counts, estimatedTotal,
+  budgetUsageRatio nil-guards (no budget / zero budget / no prices),
+  budgetStatusColor thresholds (79→green, 80/99→orange, 100→red),
+  sortedItems ordering, add/removeItem, isSharedViewer truth table;
+  ListItem quantityText formatting and toggleChecked attribution.
+- **`SplitShoppingTests`** — even split round-robin (3/2 over 5 items),
+  checked-item exclusion, empty-shoppers guard, whole-category grouping,
+  single-shopper short-circuit, applyAssignment/clearAssignments/progress.
+- **`CombinedSessionTests`** — case-insensitive name merge with quantity
+  summing, distinct-unit separation, checked exclusion, check/uncheck
+  propagation to all source items (+ markAsUpdated), display name.
+- **`TimestampParsingTests`** — every Postgres timestamptz shape (micro/
+  millis/offset/Zulu), cross-offset instant equality, garbage rejection,
+  query-safe round-trip (no '+', Z-suffixed — the PostgREST filter
+  corruption guard), sub-second LWW ordering.
+
+#### Privacy manifests (App Store requirement — were missing entirely)
+- `PrivacyInfo.xcprivacy` in the main app: required-reason API declaration
+  (UserDefaults / CA92.1 for the App Group suite) + honest collected-data
+  disclosure (email, name, purchase history, receipt photos — all
+  app-functionality, linked, no tracking).
+- Minimal UserDefaults-only manifests for ClearlistWidget, ClearlistShare,
+  and the Watch app (all compile UtilitiesAppGroup).
+
+#### Accessibility
+VoiceOver labels on every icon-only control: add-bar camera/barcode/mic
+(state-aware), decorative emoji preview hidden, ListDetailView toolbar
+(split toggle/menu, receipt scan, recipe import, activity, share — all
+state-aware), HomeView gear/archive (with count)/new-list/FAB, ShareListSheet
+invite ShareLink.
+
+#### Dead code removed
+- `supabase/functions/receipt-scan/` — orphaned duplicate of parse-receipt;
+  never deployed live, never called by iOS.
+- `SupabaseRecipeService.resolveShareToken` — unused; called an RPC
+  (`resolve_recipe_share`) that exists nowhere.
+- `CollaborationService` trimmed to its two live responsibilities: the
+  `Collaborator` UI model and legacy CKShare invite acceptance. The CKShare
+  creation flow (`shareOrFetch`, `participants`, `UICloudSharingController`)
+  is gone — superseded by ShareListSheet in Session 13.
+
 ### Session 15 — Security, efficiency & polish sweep (2026-06-11)
 
 A cross-cutting improvements pass: Supabase security-advisor remediation,
