@@ -36,6 +36,10 @@ struct ClearlistApp: App {
     /// AI receipt scanning and cloud sync won't work, but the local-first app runs fine.
     @AppStorage("clearlist.skippedAuth") private var hasSkippedAuth = false
 
+    /// A shared-list invite token captured while signed out (cold launch via an
+    /// invite link → AuthView). ContentView redeems it once the user signs in.
+    @AppStorage("clearlist.pendingInviteToken") private var pendingInviteToken = ""
+
     /// Observing the singleton lets the WindowGroup re-evaluate when session changes,
     /// swapping between AuthView ↔ ContentView without any explicit navigation.
     @ObservedObject private var supabase = SupabaseManager.shared
@@ -96,6 +100,17 @@ struct ClearlistApp: App {
     // Activate WatchConnectivity session early so the Watch can receive data.
     private let watchService = WatchConnectivityService.shared
 
+    /// Extracts the token from a `clearlist://joinList?token=…` URL, else nil.
+    static func joinToken(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "clearlist",
+              url.host?.lowercased() == "joinlist",
+              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
+              !token.isEmpty
+        else { return nil }
+        return token
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -104,6 +119,14 @@ struct ClearlistApp: App {
                         .environmentObject(supabase)
                 } else {
                     AuthView()
+                        // Capture an invite opened while signed out (the join
+                        // deep link arrives before ContentView exists); redeemed
+                        // after sign-in.
+                        .onOpenURL { url in
+                            if let token = Self.joinToken(from: url) {
+                                pendingInviteToken = token
+                            }
+                        }
                 }
             }
             .preferredColorScheme(preferredColorScheme)

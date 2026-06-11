@@ -240,6 +240,46 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 17 — Tappable invite links (iMessage) + signed-out join handoff (2026-06-11)
+
+Fixed the one verified gap in cooperative sharing: invite links were the custom
+scheme `clearlist://joinList?token=…`, which iMessage / WhatsApp / Mail render as
+**non-tappable plain text** (only https is linkified). "Option A" — an https
+landing page that bounces to the app — chosen over Universal Links (which would
+need a custom domain + AASA).
+
+#### New Edge Function: `join` (deployed live, `verify_jwt = false`)
+- `supabase/functions/join/index.ts` — public, browser-opened landing page at
+  `https://<project>.supabase.co/functions/v1/join?token=…` (an https URL → tappable
+  everywhere). It calls `preview_invite` (service_role) to show the list name,
+  emoji, inviter, and item count, then offers an **"Open in ClearList"** button →
+  `clearlist://joinList?token=…` (the app redeems it in-app, since `accept_invite`
+  needs the recipient's auth context). App Store fallback for non-installers.
+- Read-only; all user strings HTML-escaped; only reveals what the token-holder is
+  already entitled to. Light/dark, glassy card to match the brand.
+- Verified `service_role` has EXECUTE on `preview_invite` (the runtime dependency).
+  Couldn't HTTP-test from the sandbox (egress allowlist blocks supabase.co), but
+  the function is ACTIVE and its one dependency is confirmed.
+
+#### iOS
+- `ShareInvite.joinURLString` now returns the **https** function URL instead of the
+  raw custom scheme — so the ShareLink sheet sends a tappable link to Messages etc.
+  (the in-app `onOpenURL` handler still matches `clearlist://joinList`, which the
+  landing page bounces to).
+- **Signed-out join handoff** (was a dead end): a token captured while signed out
+  is stashed in `@AppStorage("clearlist.pendingInviteToken")` and redeemed
+  automatically once authenticated.
+  - `ClearlistApp` attaches `.onOpenURL` to the **AuthView** branch (cold launch via
+    a link, before ContentView exists) → stashes the token; `joinToken(from:)` helper.
+  - `ContentView` observes `supabase.isAuthenticated` and redeems on sign-in and on
+    launch (`redeemPendingInviteIfPossible`); `handleJoinListLink` stashes + shows a
+    "sign in to join" message instead of silently failing when not authenticated.
+
+#### Follow-ups
+- For zero-tap opening (no Safari interstitial), set up Universal Links later:
+  needs a domain + `apple-app-site-association` + the Associated Domains entitlement.
+- Swap the placeholder App Store URL in `join/index.ts` once the app is published.
+
 ### Session 16 — Tests, privacy manifests, accessibility, dead-code removal (2026-06-11)
 
 Hardening pass: the project goes from zero meaningful tests to a real unit

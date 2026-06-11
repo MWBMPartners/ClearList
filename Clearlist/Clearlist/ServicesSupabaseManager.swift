@@ -215,8 +215,14 @@ struct ShareInvite: Decodable, Identifiable {
         case usedBy    = "used_by"
     }
 
-    /// Deep link a recipient taps to join.
-    var joinURLString: String { "clearlist://joinList?token=\(token)" }
+    /// The link a recipient taps to join — an https URL so it's tappable in
+    /// iMessage / WhatsApp / Mail (custom schemes aren't linkified there). It
+    /// opens the `join` Edge Function landing page, which bounces to the
+    /// `clearlist://joinList?token=…` deep link (App Store fallback if the app
+    /// isn't installed).
+    var joinURLString: String {
+        "\(SupabaseManager.Config.edgeFunctionURL)/join?token=\(token)"
+    }
 }
 
 /// Response from `rpc/accept_invite`.

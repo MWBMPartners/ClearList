@@ -13,7 +13,12 @@ struct ContentView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var supabase = SupabaseManager.shared
     @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID: String = ""
+
+    /// Set by the join deep link / AuthView when the user isn't signed in yet;
+    /// redeemed automatically once authenticated.
+    @AppStorage("clearlist.pendingInviteToken") private var pendingInviteToken: String = ""
 
     /// Drives the TabView selection so deep links (e.g. from widgets) can switch tabs.
     @State private var selectedTab = 0
@@ -61,6 +66,12 @@ struct ContentView: View {
             Task {
                 await SupabaseSyncService.syncAll(context: modelContext)
             }
+            // Redeem an invite captured before sign-in (cold launch via a link).
+            redeemPendingInviteIfPossible()
+        }
+        .onChange(of: supabase.isAuthenticated) { _, isAuthed in
+            // Signed in from AuthView / Settings → redeem any waiting invite.
+            if isAuthed { redeemPendingInviteIfPossible() }
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
@@ -412,6 +423,18 @@ struct ContentView: View {
         // engine has a ModelContext (configure is idempotent).
         SharedListSyncEngine.shared.configure(context: modelContext)
 
+        // Not signed in yet (e.g. skipped auth) — stash and prompt; the token
+        // is redeemed automatically once the user signs in (Settings → Account).
+        guard supabase.isAuthenticated else {
+            pendingInviteToken = token
+            joinErrorMessage = "Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically."
+            return
+        }
+        redeemInvite(token: token)
+    }
+
+    /// Joins via the engine and navigates to the list on success.
+    private func redeemInvite(token: String) {
         Task {
             do {
                 let listID = try await SharedListSyncEngine.shared.joinList(token: token)
@@ -421,6 +444,15 @@ struct ContentView: View {
                 joinErrorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// Redeems a token captured before authentication, once signed in.
+    private func redeemPendingInviteIfPossible() {
+        guard supabase.isAuthenticated, !pendingInviteToken.isEmpty else { return }
+        let token = pendingInviteToken
+        pendingInviteToken = ""
+        SharedListSyncEngine.shared.configure(context: modelContext)
+        redeemInvite(token: token)
     }
 
     /// `clearlist://addItems?listId=UUID&items=item1,item2&recipe=RecipeName`
