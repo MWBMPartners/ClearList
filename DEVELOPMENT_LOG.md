@@ -240,6 +240,42 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 ## Session-by-Session Change Log
 
+### Session 20 — FIX: shared-list join "couldn't load it" 404 (regression from 009) (2026-06-13)
+
+**Symptom:** a friend tapping a share link saw *"Could not join list: Supabase
+error 404: Joined the list, but couldn't load it. Open the app again to see it."*
+
+**Root cause (a regression I introduced in Session 13):** the deployed app build
+joins by writing an accepted row to the LEGACY `shared_lists` table (the 002–008
+substrate). Migration 009 rewrote `grocery_lists` / `list_items` RLS to derive
+membership ONLY from the NEW `list_shares` table and dropped the original
+`shared_lists`-based read/write clauses. So the join succeeded (a `shared_lists`
+row was created — confirmed in live data: 1 accepted row) but RLS then hid the
+list from the collaborator, and the post-join fetch came back empty → the app's
+"couldn't load it" error.
+
+Proven live: pre-fix, an accepted `shared_lists` collaborator read 0 lists / 0
+items.
+
+**Fix — migration 013 (applied live; server-side only, NO app rebuild needed):**
+re-add `shared_lists`-based access ADDITIVELY via recursion-safe SECURITY DEFINER
+helpers `is_shared_collaborator` / `has_shared_write`, OR-ed into the
+`grocery_lists` + `list_items` read/insert/update/delete policies alongside the
+existing `list_shares` clauses. One permissive policy per action (keeps the
+Session 18 perf cleanup). Both the deployed client (shared_lists) and the newer
+token client (list_shares) now work.
+
+Verified live (rolled back): accepted `shared_lists` collaborator reads 1/1 and
+can edit; a NOT-accepted (pending) row → 0/0; a stranger → 0/0.
+
+**Security note:** this restores the app's original "possession of the share link
+(= the list UUID) grants access" model, including a collaborator's ability to
+self-insert a `shared_lists` membership. That's a bearer-link model; the newer
+`list_shares` + single-use-token `accept_invite` flow is stronger. Migrating the
+shipped client to the token flow is the recommended long-term hardening. The two
+new helpers add the same by-design "authenticated can execute SECURITY DEFINER"
+advisor notices as the existing RLS helpers.
+
 ### Session 19 — Central currency formatting + dead-code removal (2026-06-11)
 
 A code-quality pass found by scanning for crash risks, logging, hardcoded
