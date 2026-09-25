@@ -11,6 +11,7 @@
 #   SFTP_HOST, SFTP_USER
 #   SFTP_KEY   (preferred) or SFTP_PASSWORD
 #   SFTP_PORT  (optional, default 22)
+# Live site: https://clearl1st.mwbm.io
 
 name: Deploy website
 
