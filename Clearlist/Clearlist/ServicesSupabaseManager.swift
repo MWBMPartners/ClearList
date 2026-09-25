@@ -939,6 +939,12 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
+    /// 32 hex characters. The database may also default this column; sending
+    /// one means the share sheet always has a token to put in the link.
+    private static func newInviteToken() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
     /// Creates a single-use invite link for a list the caller owns.
     func createShareInvite(listId: String, role: String) async throws -> ShareInvite {
         guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
@@ -947,6 +953,7 @@ final class SupabaseManager: ObservableObject {
             "list_id":    listId,
             "invited_by": userId,
             "role":       role,
+            "token":      Self.newInviteToken(),
             "expires_at": expires
         ]
         let data = try await sharingRequest(

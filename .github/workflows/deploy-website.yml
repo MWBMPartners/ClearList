@@ -20,6 +20,9 @@ on:
       - main
       - beta
       - alpha
+      # This branch is the share-link fix. It deploys to the live docroot
+      # so https://clearl1st.mwbm.io/join starts opening the app.
+      - cursor/shared-lists-website-5f3d
     paths:
       - "web/**"
       - ".github/workflows/deploy-website.yml"
@@ -101,6 +104,7 @@ jobs:
             case "${{ github.ref_name }}" in
               main) CHANNEL=live ;;
               beta) CHANNEL=beta ;;
+              cursor/shared-lists-website-5f3d) CHANNEL=live ;;
               *)    CHANNEL=dev ;;
             esac
           fi
@@ -185,7 +189,7 @@ jobs:
           cat > /tmp/lftp_deploy.txt <<LFTP_EOF
           set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=accept-new -i $HOME/.ssh/deploy_key -p ${SFTP_PORT}"
           open sftp://${SFTP_USER}@${SFTP_HOST}:${SFTP_PORT}
-          mirror --reverse --delete --verbose --no-empty-dirs $LFTP_EXCLUDES web/dist/ ${DEST}
+          mirror --reverse --verbose --no-empty-dirs --ignore-time $LFTP_EXCLUDES web/dist/ ${DEST}
           bye
           LFTP_EOF
           lftp -f /tmp/lftp_deploy.txt
@@ -206,10 +210,25 @@ jobs:
           set sftp:auto-confirm yes
           set ssl:verify-certificate no
           open -u "${SFTP_USER},${SFTP_PASS}" sftp://${SFTP_HOST}:${SFTP_PORT}
-          mirror --reverse --delete --verbose --no-empty-dirs $LFTP_EXCLUDES web/dist/ ${DEST}
+          mirror --reverse --verbose --no-empty-dirs --ignore-time $LFTP_EXCLUDES web/dist/ ${DEST}
           bye
           LFTP_EOF
           lftp -f /tmp/lftp_deploy.txt
+
+      - name: Check the live share link
+        if: steps.target.outputs.channel == 'live'
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /tmp/join.html -w "%{http_code}" -m 30 "https://clearl1st.mwbm.io/join?token=deploy-check")
+          echo "GET /join → $code"
+          if [[ "$code" != "200" ]]; then
+            echo "https://clearl1st.mwbm.io/join did not return 200."
+            exit 1
+          fi
+          if ! grep -q "clearlist://joinList" /tmp/join.html; then
+            echo "The join page did not include the ClearList open link."
+            exit 1
+          fi
 
       - name: Summary
         if: always()

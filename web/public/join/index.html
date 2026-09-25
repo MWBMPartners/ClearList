@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Join a list on ClearList</title>
+<style>
+  :root { --accent:#34C759; color-scheme: light dark; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(160deg,#e8fff1 0%,#eef3ff 60%,#f6f0ff 100%);
+    color:#1c1c1e; padding:24px;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background:linear-gradient(160deg,#06140c 0%,#0a0f1c 60%,#120a1c 100%); color:#f2f2f7; }
+    .card { background:rgba(28,28,30,.86) !important; }
+    .sub, .ghost { color:#aeaeb2 !important; }
+  }
+  .card {
+    width:100%; max-width:380px; background:rgba(255,255,255,.86);
+    border:1px solid rgba(255,255,255,.5); border-radius:28px; padding:36px 28px;
+    text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.12);
+  }
+  h1 { font-size:24px; font-weight:700; margin:8px 0 4px; }
+  .sub { font-size:15px; color:#636366; margin:0 0 24px; line-height:1.4; }
+  .btn, button.btn {
+    display:block; width:100%; padding:16px; border-radius:16px; border:none;
+    font-size:17px; font-weight:600; text-decoration:none; cursor:pointer;
+    background:var(--accent); color:#fff; margin-bottom:12px;
+  }
+  .btn.secondary, button.secondary { background:transparent; color:inherit; border:1px solid rgba(120,120,128,.35); }
+  .ghost { font-size:14px; color:#636366; text-decoration:none; background:none; border:none; cursor:pointer; }
+  .pill { display:inline-block; font-size:13px; font-weight:600; padding:4px 12px;
+          border-radius:999px; background:rgba(52,199,89,.15); color:#1f9d4d; margin-bottom:16px; }
+  .error { color:#ff3b30; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="pill">Shared list invite</div>
+  <h1 id="title">You're invited</h1>
+  <p class="sub" id="sub">Open ClearList to join this list.</p>
+  <p class="error" id="error" hidden></p>
+  <a class="btn" id="open" href="clearlist://">Open in ClearList</a>
+  <a class="btn secondary" id="store" href="https://apps.apple.com/app/clearlist/id000000000">Get ClearList</a>
+  <button class="ghost" id="browser" type="button">Don't have an iPhone? Join in the browser</button>
+</div>
+<script>
+(function () {
+  var SUPABASE = "https://awflqeelefizohkgcopn.supabase.co";
+  var ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M";
+  var params = new URLSearchParams(location.search);
+  var token = (params.get("token") || "").trim();
+  if (token.length > 200) token = "";
+  var deep = token ? "clearlist://joinList?token=" + encodeURIComponent(token) : "clearlist://";
+  var open = document.getElementById("open");
+  var sub = document.getElementById("sub");
+  var title = document.getElementById("title");
+  var error = document.getElementById("error");
+  open.setAttribute("href", deep);
+  if (!token) {
+    title.textContent = "Invite link incomplete";
+    sub.textContent = "Ask them to share the list again from ClearList.";
+    return;
+  }
+  try { sessionStorage.setItem("clearlist.pendingInvite", token); } catch (e) {}
+
+  function accessToken() {
+    try {
+      var raw = localStorage.getItem("sb-awflqeelefizohkgcopn-auth-token");
+      if (!raw) return "";
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.access_token === "string") return parsed.access_token;
+      if (parsed && parsed.currentSession && typeof parsed.currentSession.access_token === "string") {
+        return parsed.currentSession.access_token;
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function showError(message) {
+    error.hidden = false;
+    error.textContent = message;
+  }
+
+  document.getElementById("browser").addEventListener("click", function () {
+    var bearer = accessToken();
+    if (!bearer) {
+      location.href = "/auth?next=" + encodeURIComponent("/lists");
+      return;
+    }
+    sub.textContent = "Joining the list…";
+    fetch(SUPABASE + "/rest/v1/rpc/accept_invite", {
+      method: "POST",
+      headers: {
+        apikey: ANON,
+        Authorization: "Bearer " + bearer,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ p_token: token })
+    }).then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (result) {
+        var data = result.data || {};
+        if (!result.ok || data.error || data.success === false) {
+          showError(data.error || data.message || "Couldn't join this list.");
+          sub.textContent = "Sign in and try again.";
+          return;
+        }
+        try { sessionStorage.removeItem("clearlist.pendingInvite"); } catch (e) {}
+        title.textContent = data.list_name ? ("Joined " + data.list_name) : "You're on the list";
+        sub.textContent = "Open ClearList and the list will be there.";
+        if (data.list_id) location.href = "/lists/" + encodeURIComponent(data.list_id);
+      })
+      .catch(function () { showError("Couldn't join this list."); });
+  });
+
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    setTimeout(function () { location.href = deep; }, 400);
+  }
+})();
+</script>
+</body>
+</html>

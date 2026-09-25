@@ -1,10 +1,17 @@
-# Dreamhost / Apache: serve the built SPA and the Apple association file.
-# Vite copies this file into dist/ unchanged.
+# Dreamhost / Apache: share links must work even when rewrite is off,
+# so /join and /get are real directories. This file still sends every
+# other path to the single-page app, and prefers index.html over the
+# old index.php that returned HTTP 500.
 
-DirectoryIndex index.html
+DirectoryIndex index.html index.php
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
+
+  # Keep the invite query string. Internal rewrite, no extra redirect.
+  RewriteRule ^join/?$ join/index.html [L,QSA]
+  RewriteRule ^get/?$ get/index.html [L,QSA]
+
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]

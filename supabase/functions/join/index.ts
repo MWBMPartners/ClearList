@@ -134,6 +134,19 @@ Deno.serve(async (req: Request) => {
     return errorPage("This invite link is missing its code.", 400);
   }
 
+  // *.supabase.co rewrites text/html to text/plain, so a button page never
+  // renders. Send the browser to the share domain, which opens the app.
+  if (!wantsJSON) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: `${WEB_ORIGIN}/join?token=${encodeURIComponent(token)}`,
+        "Cache-Control": "no-store",
+        ...CORS,
+      },
+    });
+  }
+
   let preview: Record<string, unknown> | null = null;
   try {
     const supabase = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
@@ -151,33 +164,5 @@ Deno.serve(async (req: Request) => {
     return errorPage(message, 410);
   }
 
-  if (wantsJSON) return json(preview);
-
-  const deepLink = `clearlist://joinList?token=${encodeURIComponent(token)}`;
-  const webLink = `${WEB_ORIGIN}/join?token=${encodeURIComponent(token)}`;
-  const listName = esc(String(preview.list_name ?? "a list"));
-  const emoji    = esc(String(preview.list_emoji ?? "📝"));
-  const inviter  = esc(String(preview.inviter_name ?? "Someone"));
-  const count    = Number(preview.item_count ?? 0);
-  const canEdit  = preview.role !== "viewer";
-
-  const itemsLine = count > 0
-    ? `${count} item${count === 1 ? "" : "s"} · you can ${canEdit ? "add &amp; check off items" : "view"}`
-    : `You can ${canEdit ? "add &amp; check off items" : "view this list"}`;
-
-  const og = `<meta property="og:title" content="Join ${listName} on ClearList">
-<meta property="og:description" content="${inviter} invited you to a shared list.">`;
-
-  return html(
-    `Join ${listName}`,
-    `<div class="emoji">${emoji}</div>
-     <div class="pill">Shared list invite</div>
-     <h1>${listName}</h1>
-     <p class="sub"><strong>${inviter}</strong> invited you.<br>${itemsLine}.</p>
-     <a class="btn" href="${deepLink}">Open in ClearList</a>
-     <a class="btn secondary" href="${esc(webLink)}">Continue in the browser</a>
-     <a class="ghost" href="${APP_STORE_URL}">Don't have the app? Get ClearList</a>`,
-    200,
-    og,
-  );
+  return json(preview);
 });

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Open ClearList</title>
+<style>
+  :root { --accent:#34C759; color-scheme: light dark; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(160deg,#e8fff1 0%,#eef3ff 60%,#f6f0ff 100%);
+    color:#1c1c1e; padding:24px;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background:linear-gradient(160deg,#06140c 0%,#0a0f1c 60%,#120a1c 100%); color:#f2f2f7; }
+    .card { background:rgba(28,28,30,.86) !important; }
+    .sub { color:#aeaeb2 !important; }
+  }
+  .card {
+    width:100%; max-width:380px; background:rgba(255,255,255,.86);
+    border-radius:28px; padding:36px 28px; text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,.12);
+  }
+  h1 { font-size:28px; margin:8px 0; }
+  .sub { font-size:15px; color:#636366; margin:0 0 24px; line-height:1.4; }
+  .btn {
+    display:block; width:100%; padding:16px; border-radius:16px;
+    font-size:17px; font-weight:600; text-decoration:none; margin-bottom:12px;
+    background:var(--accent); color:#fff;
+  }
+  .btn.secondary { background:transparent; color:inherit; border:1px solid rgba(120,120,128,.35); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Open ClearList</h1>
+  <p class="sub">This link opens the ClearList app. If it isn’t installed, get it from the App Store.</p>
+  <a class="btn" id="open" href="clearlist://">Open ClearList</a>
+  <a class="btn secondary" href="https://apps.apple.com/app/clearlist/id000000000">Get ClearList</a>
+  <a class="btn secondary" href="/auth">Use ClearList in the browser</a>
+</div>
+<script>
+(function () {
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    setTimeout(function () { location.href = "clearlist://"; }, 400);
+  }
+})();
+</script>
+</body>
+</html>

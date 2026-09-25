@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import getPage from "../../public/get/index.html?raw";
+import joinPage from "../../public/join/index.html?raw";
 import { appBounceJoinURL, appDeepLink, appShareURL, isAppleMobile, tokenFromLocation, webJoinURL } from "./links";
 
 describe("invite links", () => {
@@ -25,6 +27,18 @@ describe("invite links", () => {
 
   it("builds the custom-scheme deep link", () => {
     expect(appDeepLink("a b")).toBe("clearlist://joinList?token=a%20b");
+  });
+
+  it("serves a join page that opens the app with the token", () => {
+    const page = joinPage;
+    expect(page).toContain("clearlist://joinList?token=");
+    expect(page).toContain("accept_invite");
+    expect(page).toContain("clearlist.pendingInvite");
+  });
+
+  it("serves a share-the-app page that opens ClearList", () => {
+    const page = getPage;
+    expect(page).toContain('href="clearlist://"');
   });
 
   it("reads a token from the website, www, and the app scheme", () => {
