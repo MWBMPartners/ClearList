@@ -1,0 +1,225 @@
+# ClearList website — SFTP deploy
+#
+# Same channel map as phpDomainCheckr and iHymns. One build, three docroots:
+#   main   → SFTP_LIVE_PATH
+#   beta   → SFTP_BETA_PATH
+#   alpha  → SFTP_DEV_PATH
+# A manual run defaults to the dev path.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   SFTP_LIVE_PATH, SFTP_BETA_PATH, SFTP_DEV_PATH   remote docroots
+#   SFTP_HOST, SFTP_USER
+#   SFTP_KEY   (preferred) or SFTP_PASSWORD
+#   SFTP_PORT  (optional, default 22)
+
+name: Deploy website
+
+on:
+  push:
+    branches:
+      - main
+      - beta
+      - alpha
+    paths:
+      - "web/**"
+      - ".github/workflows/deploy-website.yml"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Destination docroot
+        required: true
+        type: choice
+        options:
+          - dev
+          - beta
+          - live
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Check for a site to deploy
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.gate.outputs.present }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Look for the website
+        id: gate
+        run: |
+          if [[ -f web/package.json ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No web/package.json on this branch. Skipping deploy."
+          fi
+
+  deploy:
+    name: Build and upload
+    needs: detect
+    if: needs.detect.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LFTP_EXCLUDES: >-
+        --exclude \.DS_Store$
+        --exclude Thumbs\.db$
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build site
+        working-directory: web
+        run: npm ci && npm test && npm run build
+
+      - name: Choose docroot
+        id: target
+        env:
+          LIVE: ${{ secrets.SFTP_LIVE_PATH }}
+          BETA: ${{ secrets.SFTP_BETA_PATH }}
+          DEV: ${{ secrets.SFTP_DEV_PATH }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            CHANNEL="${{ github.event.inputs.channel }}"
+          else
+            case "${{ github.ref_name }}" in
+              main) CHANNEL=live ;;
+              beta) CHANNEL=beta ;;
+              *)    CHANNEL=dev ;;
+            esac
+          fi
+          case "$CHANNEL" in
+            live) REMOTE="$LIVE" ;;
+            beta) REMOTE="$BETA" ;;
+            *)    CHANNEL=dev; REMOTE="$DEV" ;;
+          esac
+          if [[ -z "${REMOTE//[[:space:]]/}" ]]; then
+            echo "SFTP_${CHANNEL^^}_PATH is empty."
+            exit 1
+          fi
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "remote_path=$REMOTE" >> "$GITHUB_OUTPUT"
+          echo "Channel: $CHANNEL"
+
+      - name: Configure lftp
+        run: |
+          {
+            echo "set net:timeout 20"
+            echo "set net:max-retries 3"
+            echo "set net:reconnect-interval-base 5"
+            echo "set net:reconnect-interval-multiplier 1"
+            echo "set mirror:no-empty-dirs yes"
+            echo "set sftp:auto-confirm yes"
+          } >> "$HOME/.lftprc"
+          sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Resolve SFTP port
+        id: port
+        env:
+          RAW_PORT: ${{ secrets.SFTP_PORT }}
+        run: |
+          TRIMMED=$(echo "$RAW_PORT" | tr -d '[:space:]')
+          if [[ "$TRIMMED" =~ ^[0-9]+$ ]] && [[ "$TRIMMED" -ge 1 ]] && [[ "$TRIMMED" -le 65535 ]]; then
+            echo "port=$TRIMMED" >> "$GITHUB_OUTPUT"
+          else
+            echo "port=22" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Select auth method
+        id: auth
+        env:
+          SFTP_KEY: ${{ secrets.SFTP_KEY }}
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASSWORD: ${{ secrets.SFTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -z "${SFTP_HOST//[[:space:]]/}" ]] && missing+=(SFTP_HOST)
+          [[ -z "${SFTP_USER//[[:space:]]/}" ]] && missing+=(SFTP_USER)
+          if ((${#missing[@]})); then
+            echo "Missing connection secrets: ${missing[*]}"
+            echo "Docroot secrets SFTP_LIVE_PATH, SFTP_BETA_PATH, and SFTP_DEV_PATH are set."
+            echo "Also add SFTP_HOST, SFTP_USER, and SFTP_KEY or SFTP_PASSWORD."
+            exit 1
+          fi
+          if [[ -n "${SFTP_KEY//[[:space:]]/}" ]]; then
+            echo "method=key" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${SFTP_PASSWORD//[[:space:]]/}" ]]; then
+            echo "method=password" >> "$GITHUB_OUTPUT"
+          else
+            echo "Set SFTP_KEY or SFTP_PASSWORD."
+            exit 1
+          fi
+
+      - name: Upload (SSH key)
+        if: steps.auth.outputs.method == 'key'
+        env:
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ steps.port.outputs.port }}
+          SFTP_KEY: ${{ secrets.SFTP_KEY }}
+          REMOTE_PATH: ${{ steps.target.outputs.remote_path }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SFTP_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          DEST="${REMOTE_PATH%/}/"
+          cat > /tmp/lftp_deploy.txt <<LFTP_EOF
+          set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=accept-new -i $HOME/.ssh/deploy_key -p ${SFTP_PORT}"
+          open sftp://${SFTP_USER}@${SFTP_HOST}:${SFTP_PORT}
+          mirror --reverse --delete --verbose --no-empty-dirs $LFTP_EXCLUDES web/dist/ ${DEST}
+          bye
+          LFTP_EOF
+          lftp -f /tmp/lftp_deploy.txt
+          rm -f ~/.ssh/deploy_key
+
+      - name: Upload (password)
+        if: steps.auth.outputs.method == 'password'
+        env:
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASS: ${{ secrets.SFTP_PASSWORD }}
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_PORT: ${{ steps.port.outputs.port }}
+          REMOTE_PATH: ${{ steps.target.outputs.remote_path }}
+        run: |
+          set -euo pipefail
+          DEST="${REMOTE_PATH%/}/"
+          cat > /tmp/lftp_deploy.txt <<LFTP_EOF
+          set sftp:auto-confirm yes
+          set ssl:verify-certificate no
+          open -u "${SFTP_USER},${SFTP_PASS}" sftp://${SFTP_HOST}:${SFTP_PORT}
+          mirror --reverse --delete --verbose --no-empty-dirs $LFTP_EXCLUDES web/dist/ ${DEST}
+          bye
+          LFTP_EOF
+          lftp -f /tmp/lftp_deploy.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Website deploy"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Branch | ${{ github.ref_name }} |"
+            echo "| Channel | ${{ steps.target.outputs.channel }} |"
+            echo "| Auth | ${{ steps.auth.outputs.method }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
