@@ -170,7 +170,7 @@ export function ListPage() {
         {isOwner && (
           <section className="card">
             <h3 style={{ marginTop: 0 }}>Invite</h3>
-            <p className="muted">Single-use, expires in 7 days. The link opens this website. On iPhone it can also open the app.</p>
+            <p className="muted">Single-use, expires in 7 days. The link opens the ClearList app.</p>
             <div className="stack">
               <button className="btn" type="button" onClick={() => onInvite("editor")}>Copy editor link</button>
               <button className="btn secondary" type="button" onClick={() => onInvite("viewer")}>Copy view-only link</button>

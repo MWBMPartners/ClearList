@@ -4,6 +4,7 @@ import { useAuth } from "../auth";
 import { acceptInvite, previewInvite } from "../lib/api";
 import { appStoreUrl } from "../lib/config";
 import { appDeepLink } from "../lib/links";
+import { useOpenInApp } from "../openApp";
 import type { InvitePreview } from "../lib/types";
 
 export function JoinPage() {
@@ -14,6 +15,9 @@ export function JoinPage() {
   const [preview, setPreview] = useState<InvitePreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showBrowser, setShowBrowser] = useState(false);
+
+  useOpenInApp(token ? appDeepLink(token) : null);
 
   useEffect(() => {
     if (!token) return;
@@ -67,17 +71,21 @@ export function JoinPage() {
       {blocked && <p className="muted">{blocked}</p>}
       {error && <p className="error">{error}</p>}
       <div className="stack">
-        {auth.user ? (
-          <button className="btn" type="button" disabled={busy || Boolean(blocked && !title)} onClick={() => { void join(); }}>
+        <a className="btn" href={appDeepLink(token)}>Open in ClearList</a>
+        <a className="btn secondary" href={appStoreUrl}>Get ClearList</a>
+        {!showBrowser ? (
+          <button className="ghost" type="button" onClick={() => setShowBrowser(true)}>
+            Don’t have an iPhone? Join in the browser
+          </button>
+        ) : auth.user ? (
+          <button className="btn secondary" type="button" disabled={busy || Boolean(blocked && !title)} onClick={() => { void join(); }}>
             {busy ? "Joining…" : "Join this list"}
           </button>
         ) : (
-          <Link className="btn" to={`/auth?next=${encodeURIComponent(`/join?token=${token}`)}`}>
-            Sign in to join
+          <Link className="btn secondary" to={`/auth?next=${encodeURIComponent(`/join?token=${token}`)}`}>
+            Sign in to join in the browser
           </Link>
         )}
-        <a className="btn secondary" href={appDeepLink(token)}>Open in the ClearList app</a>
-        <a className="ghost" href={appStoreUrl}>Don't have the app?</a>
       </div>
     </div>
   );

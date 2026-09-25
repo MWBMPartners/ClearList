@@ -736,6 +736,17 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let shareURL = URL(string: ShareLinks.app) {
+                ShareLink(
+                    item: shareURL,
+                    subject: Text("ClearList"),
+                    message: Text("Shop together with ClearList:")
+                ) {
+                    Label("Share ClearList", systemImage: "square.and.arrow.up")
+                        .foregroundStyle(Color.primary)
+                }
+            }
+
             // Replace YOUR_APP_ID with the actual App Store numeric ID before shipping.
             Link(destination: URL(string: "itms-apps://itunes.apple.com/app/idYOUR_APP_ID?action=write-review")!) {
                 Label("Rate Clearlist", systemImage: "star")

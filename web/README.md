@@ -9,7 +9,7 @@ Browser client for shared lists. It uses the same Supabase project as the iPhone
 - Invite someone with a single-use link (`/join?token=…`)
 - Open that link in the browser or hand it to the iPhone app
 
-The public host is **https://clearl1st.mwbm.io**.
+**https://clearl1st.mwbm.io** is the share domain. A list invite is `/join?token=…` and sharing the app is `/get`. On an iPhone those pages open ClearList; otherwise they offer the App Store. The same host can still join a list in the browser.
 
 ## Run locally
 

@@ -1,5 +1,10 @@
 import { publicOrigin, supabaseUrl } from "./config";
 
+/** Share-the-app link. Opens ClearList, then the App Store if it is not installed. */
+export function appShareURL(origin = publicOrigin): string {
+  return new URL("/get", origin).toString();
+}
+
 /** Browser join URL. On clearl1st.mwbm.io this is also the Universal Link. */
 export function webJoinURL(token: string, origin = publicOrigin): string {
   const url = new URL("/join", origin);
@@ -20,6 +25,15 @@ export function appBounceJoinURL(token: string): string {
 
 export function appDeepLink(token: string): string {
   return `clearlist://joinList?token=${encodeURIComponent(token)}`;
+}
+
+/** Opens the app with no list attached. Used by the share-the-app page. */
+export function appHomeLink(): string {
+  return "clearlist://";
+}
+
+export function isAppleMobile(userAgent: string): boolean {
+  return /iPhone|iPad|iPod/i.test(userAgent);
 }
 
 /** Pulls an invite token out of /join?token= or clearlist://joinList?token=. */

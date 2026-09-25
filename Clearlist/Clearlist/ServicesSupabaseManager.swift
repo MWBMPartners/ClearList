@@ -215,12 +215,25 @@ struct ShareInvite: Decodable, Identifiable {
         case usedBy    = "used_by"
     }
 
-    /// The link a recipient taps to join — an https URL so it's tappable in
-    /// iMessage / WhatsApp / Mail. It opens the website, which joins in the
-    /// browser or bounces to `clearlist://joinList?token=…`.
+    /// The link a recipient taps to join. `clearl1st.mwbm.io` is the share
+    /// domain: it opens the app when installed, otherwise the page sends them
+    /// to the App Store (or the browser).
     var joinURLString: String {
+        ShareLinks.listInvite(token: token)
+    }
+}
+
+/// HTTPS links handed out from the app. The host only redirects into ClearList.
+enum ShareLinks {
+    static let origin = "https://clearl1st.mwbm.io"
+
+    /// Share the app itself.
+    static let app = "\(origin)/get"
+
+    /// Share one list. The page opens `clearlist://joinList?token=…`.
+    static func listInvite(token: String) -> String {
         let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token
-        return "https://clearl1st.mwbm.io/join?token=\(encoded)"
+        return "\(origin)/join?token=\(encoded)"
     }
 }
 

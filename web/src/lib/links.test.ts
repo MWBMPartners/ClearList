@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appBounceJoinURL, appDeepLink, tokenFromLocation, webJoinURL } from "./links";
+import { appBounceJoinURL, appDeepLink, appShareURL, isAppleMobile, tokenFromLocation, webJoinURL } from "./links";
 
 describe("invite links", () => {
   const token = "abc123";
@@ -12,6 +12,15 @@ describe("invite links", () => {
     expect(appBounceJoinURL(token)).toBe(
       "https://awflqeelefizohkgcopn.supabase.co/functions/v1/join?token=abc123",
     );
+  });
+
+  it("builds the share-the-app link", () => {
+    expect(appShareURL()).toBe("https://clearl1st.mwbm.io/get");
+  });
+
+  it("only auto-opens the app on iPhone and iPad", () => {
+    expect(isAppleMobile("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe(true);
+    expect(isAppleMobile("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe(false);
   });
 
   it("builds the custom-scheme deep link", () => {

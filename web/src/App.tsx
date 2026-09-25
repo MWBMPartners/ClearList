@@ -39,6 +39,7 @@ export function App() {
       </header>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/get" element={<Landing />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/join" element={<JoinPage />} />

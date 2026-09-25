@@ -13,6 +13,10 @@
           {
             "/": "/join/*",
             "?": { "token": "*" }
+          },
+          {
+            "/": "/get",
+            "comment": "Share-the-app link. Opens ClearList when it is installed."
           }
         ]
       }
