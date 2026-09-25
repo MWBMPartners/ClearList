@@ -216,7 +216,7 @@ struct ShareListSheet: View {
         } header: {
             Text("Invite Links")
         } footer: {
-            Text("Each link can be used once and expires after 7 days. Send it over Messages, WhatsApp, or email.")
+            Text("Each link can be used once and expires after 7 days. The other person taps it and ClearList opens so they can join.")
         }
     }
 

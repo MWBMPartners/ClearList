@@ -84,6 +84,7 @@ supabase/functions/.env
 # Node / Cloudflare Worker dev deps
 # ========================
 node_modules/
+dist/
 npm-debug.log*
 yarn-error.log*
 .wrangler/

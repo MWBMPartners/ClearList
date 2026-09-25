@@ -215,13 +215,23 @@ struct ShareInvite: Decodable, Identifiable {
         case usedBy    = "used_by"
     }
 
-    /// The link a recipient taps to join — an https URL so it's tappable in
-    /// iMessage / WhatsApp / Mail (custom schemes aren't linkified there). It
-    /// opens the `join` Edge Function landing page, which bounces to the
-    /// `clearlist://joinList?token=…` deep link (App Store fallback if the app
-    /// isn't installed).
+    /// The link a recipient taps to join. `clearl1st.mwbm.io` opens ClearList.
     var joinURLString: String {
-        "\(SupabaseManager.Config.edgeFunctionURL)/join?token=\(token)"
+        ShareLinks.listInvite(token: token)
+    }
+}
+
+/// HTTPS links handed out from the app. The host opens ClearList.
+enum ShareLinks {
+    static let origin = "https://clearl1st.mwbm.io"
+
+    /// Share the app itself.
+    static let app = "\(origin)/get"
+
+    /// Share one list. The page opens `clearlist://joinList?token=…`.
+    static func listInvite(token: String) -> String {
+        let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token
+        return "\(origin)/join?token=\(encoded)"
     }
 }
 
@@ -927,6 +937,12 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
+    /// 32 hex characters. The database may also default this column; sending
+    /// one means the share sheet always has a token to put in the link.
+    private static func newInviteToken() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
     /// Creates a single-use invite link for a list the caller owns.
     func createShareInvite(listId: String, role: String) async throws -> ShareInvite {
         guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
@@ -935,6 +951,7 @@ final class SupabaseManager: ObservableObject {
             "list_id":    listId,
             "invited_by": userId,
             "role":       role,
+            "token":      Self.newInviteToken(),
             "expires_at": expires
         ]
         let data = try await sharingRequest(
@@ -982,6 +999,16 @@ final class SupabaseManager: ObservableObject {
             body:   ["p_token": token]
         )
         return try decoder.decode(AcceptInviteResult.self, from: data)
+    }
+
+    /// Memberships for the signed-in user, used to import lists created on the web.
+    func fetchMyShares() async throws -> [ListShareMember] {
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_shares?user_id=eq.\(userId)&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListShareMember].self, from: data)
     }
 
     /// All members of a list (the owner appears with role "owner").

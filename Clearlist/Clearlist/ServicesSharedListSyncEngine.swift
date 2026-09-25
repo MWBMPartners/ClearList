@@ -601,9 +601,42 @@ final class SharedListSyncEngine: ObservableObject {
     // MARK: - Reconcile (pull)
 
     private func reconcileAllShared() async {
+        await importRemoteSharedLists()
         rebuildSharedListCache()
         for listID in sharedListIDs {
             await reconcile(listID: listID)
+        }
+    }
+
+    /// Pulls shared lists that exist on Supabase but not in SwiftData yet —
+    /// lists created on the website, or joined on another device.
+    /// An existing local list is left private unless it is already shared.
+    private func importRemoteSharedLists() async {
+        guard let context, supabase.isAuthenticated else { return }
+        let shares = (try? await supabase.fetchMyShares()) ?? []
+        for share in shares {
+            guard let listID = UUID(uuidString: share.listId) else { continue }
+            if let existing = fetchList(listID) {
+                if existing.isSharedRemotely { existing.shareRole = share.role }
+                continue
+            }
+            guard let remote = try? await supabase.fetchRemoteList(listId: share.listId),
+                  remote.deletedAt == nil,
+                  let remoteID = UUID(uuidString: remote.id) else { continue }
+
+            let list = ClearList(
+                id: remoteID,
+                name: remote.name,
+                emoji: remote.emoji,
+                listType: ListType(rawValue: remote.listType) ?? .general,
+                accentColorHex: remote.accentColorHex
+            )
+            list.isSharedRemotely = true
+            list.shareRole = share.role
+            list.shareOwnerId = remote.userId
+            if let budget = remote.budget { list.budget = budget }
+            context.insert(list)
+            UserDefaults.standard.removeObject(forKey: lastSyncKey(remoteID))
         }
     }
 

@@ -1,0 +1,25 @@
+# Dreamhost / Apache. /join and /get are rewritten to real files so Apache
+# does not add a trailing slash. Other paths fall through to the app.
+# index.html is preferred over the old index.php that returned HTTP 500.
+
+DirectoryIndex index.html index.php
+DirectorySlash Off
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Keep the invite query string. Internal rewrite, no extra redirect.
+  RewriteRule ^join/?$ invite.html [L,QSA]
+  RewriteRule ^get/?$ open-app.html [L,QSA]
+
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  <Files "apple-app-site-association">
+    Header set Content-Type "application/json"
+  </Files>
+</IfModule>
