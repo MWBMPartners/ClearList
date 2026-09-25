@@ -1,0 +1,3 @@
+# Cloudflare Pages / Netlify SPA fallback.
+# Apple's association file must stay a real file (it lives in public/).
+/*    /index.html   200

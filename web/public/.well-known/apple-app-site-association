@@ -1,0 +1,27 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["Y5XK559SV9.com.mwbm.Clearlist"],
+        "components": [
+          {
+            "/": "/join",
+            "?": { "token": "?*" },
+            "comment": "Shared-list invite. Opens the app when installed."
+          },
+          {
+            "/": "/join/*",
+            "?": { "token": "*" }
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["Y5XK559SV9.com.mwbm.Clearlist"]
+  },
+  "appclips": {
+    "apps": ["Y5XK559SV9.com.mwbm.Clearlist.Clip"]
+  }
+}

@@ -100,15 +100,25 @@ struct ClearlistApp: App {
     // Activate WatchConnectivity session early so the Watch can receive data.
     private let watchService = WatchConnectivityService.shared
 
-    /// Extracts the token from a `clearlist://joinList?token=…` URL, else nil.
+    /// Invite token from `clearlist://joinList?token=…` or
+    /// `https://clearlist.app/join?token=…` (Universal Link), else nil.
     static func joinToken(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == "clearlist",
-              url.host?.lowercased() == "joinlist",
-              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
               !token.isEmpty
         else { return nil }
-        return token
+
+        let scheme = url.scheme?.lowercased()
+        let host = url.host?.lowercased()
+        if scheme == "clearlist", host == "joinlist" { return token }
+
+        let path = url.path.lowercased()
+        let webHost = host == "clearlist.app" || host == "www.clearlist.app"
+        if (scheme == "https" || scheme == "http"), webHost,
+           path == "/join" || path.hasPrefix("/join/") {
+            return token
+        }
+        return nil
     }
 
     var body: some Scene {
@@ -126,6 +136,11 @@ struct ClearlistApp: App {
                             if let token = Self.joinToken(from: url) {
                                 pendingInviteToken = token
                             }
+                        }
+                        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                            guard let url = activity.webpageURL,
+                                  let token = Self.joinToken(from: url) else { return }
+                            pendingInviteToken = token
                         }
                 }
             }

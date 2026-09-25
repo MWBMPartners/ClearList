@@ -28,6 +28,13 @@ const SERVICE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 // TODO: replace with the real App Store id once ClearList is published.
 const APP_STORE_URL = "https://apps.apple.com/app/clearlist/id000000000";
+const WEB_ORIGIN = "https://clearlist.app";
+
+const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+};
 
 function esc(s: string): string {
   return s
@@ -38,7 +45,7 @@ function esc(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function html(title: string, inner: string, status = 200): Response {
+function html(title: string, inner: string, status = 200, extraHead = ""): Response {
   const doc = `<!doctype html>
 <html lang="en">
 <head>
@@ -46,6 +53,7 @@ function html(title: string, inner: string, status = 200): Response {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>${esc(title)}</title>
+${extraHead}
 <style>
   :root { --accent:#34C759; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -75,6 +83,7 @@ function html(title: string, inner: string, status = 200): Response {
     background:var(--accent); color:#fff; margin-bottom:12px;
   }
   .btn:active { opacity:.85; }
+  .btn.secondary { background:transparent; color:inherit; border:1px solid rgba(120,120,128,.35); }
   .ghost { font-size:14px; color:#636366; text-decoration:none; }
   .pill { display:inline-block; font-size:13px; font-weight:600; padding:4px 12px;
           border-radius:999px; background:rgba(52,199,89,.15); color:#1f9d4d; margin-bottom:16px; }
@@ -84,7 +93,18 @@ function html(title: string, inner: string, status = 200): Response {
 </html>`;
   return new Response(doc, {
     status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...CORS,
+    },
+  });
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS },
   });
 }
 
@@ -100,10 +120,17 @@ function errorPage(message: string, status: number): Response {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS });
+  }
+
   const url = new URL(req.url);
   const token = (url.searchParams.get("token") ?? "").trim();
+  const wantsJSON = url.searchParams.get("format") === "json"
+    || (req.headers.get("accept") ?? "").includes("application/json");
 
   if (!token) {
+    if (wantsJSON) return json({ error: "This invite link is missing its code." }, 400);
     return errorPage("This invite link is missing its code.", 400);
   }
 
@@ -114,17 +141,20 @@ Deno.serve(async (req: Request) => {
     if (error) throw error;
     preview = data as Record<string, unknown> | null;
   } catch (_err) {
+    if (wantsJSON) return json({ error: "We couldn't load this invite. Please try again." }, 502);
     return errorPage("We couldn't load this invite. Please try again.", 502);
   }
 
   if (!preview || typeof preview.error === "string") {
-    return errorPage(
-      (preview?.error as string) ?? "This invite link is invalid or has expired.",
-      410,
-    );
+    const message = (preview?.error as string) ?? "This invite link is invalid or has expired.";
+    if (wantsJSON) return json({ error: message }, 410);
+    return errorPage(message, 410);
   }
 
+  if (wantsJSON) return json(preview);
+
   const deepLink = `clearlist://joinList?token=${encodeURIComponent(token)}`;
+  const webLink = `${WEB_ORIGIN}/join?token=${encodeURIComponent(token)}`;
   const listName = esc(String(preview.list_name ?? "a list"));
   const emoji    = esc(String(preview.list_emoji ?? "📝"));
   const inviter  = esc(String(preview.inviter_name ?? "Someone"));
@@ -135,6 +165,9 @@ Deno.serve(async (req: Request) => {
     ? `${count} item${count === 1 ? "" : "s"} · you can ${canEdit ? "add &amp; check off items" : "view"}`
     : `You can ${canEdit ? "add &amp; check off items" : "view this list"}`;
 
+  const og = `<meta property="og:title" content="Join ${listName} on ClearList">
+<meta property="og:description" content="${inviter} invited you to a shared list.">`;
+
   return html(
     `Join ${listName}`,
     `<div class="emoji">${emoji}</div>
@@ -142,6 +175,9 @@ Deno.serve(async (req: Request) => {
      <h1>${listName}</h1>
      <p class="sub"><strong>${inviter}</strong> invited you.<br>${itemsLine}.</p>
      <a class="btn" href="${deepLink}">Open in ClearList</a>
+     <a class="btn secondary" href="${esc(webLink)}">Continue in the browser</a>
      <a class="ghost" href="${APP_STORE_URL}">Don't have the app? Get ClearList</a>`,
+    200,
+    og,
   );
 });

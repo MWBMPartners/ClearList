@@ -984,6 +984,16 @@ final class SupabaseManager: ObservableObject {
         return try decoder.decode(AcceptInviteResult.self, from: data)
     }
 
+    /// Memberships for the signed-in user, used to import lists created on the web.
+    func fetchMyShares() async throws -> [ListShareMember] {
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_shares?user_id=eq.\(userId)&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListShareMember].self, from: data)
+    }
+
     /// All members of a list (the owner appears with role "owner").
     func fetchListMembers(listId: String) async throws -> [ListShareMember] {
         let data = try await sharingRequest(

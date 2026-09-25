@@ -91,6 +91,9 @@ struct ContentView: View {
         .onOpenURL { url in
             handleDeepLink(url)
         }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL { handleDeepLink(url) }
+        }
         .alert("Couldn't Join List", isPresented: .init(
             get: { joinErrorMessage != nil },
             set: { if !$0 { joinErrorMessage = nil } }
@@ -398,6 +401,12 @@ struct ContentView: View {
     // MARK: - Deep Link Handler
 
     private func handleDeepLink(_ url: URL) {
+        if let token = ClearlistApp.joinToken(from: url) {
+            var comps = URLComponents()
+            comps.queryItems = [URLQueryItem(name: "token", value: token)]
+            handleJoinListLink(comps)
+            return
+        }
         guard
             url.scheme?.lowercased() == "clearlist",
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
