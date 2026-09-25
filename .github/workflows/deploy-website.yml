@@ -43,8 +43,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect:
+    name: Check for a site to deploy
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.gate.outputs.present }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Look for the website
+        id: gate
+        run: |
+          if [[ -f web/package.json ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No web/package.json on this branch. Skipping deploy."
+          fi
+
   deploy:
     name: Build and upload
+    needs: detect
+    if: needs.detect.outputs.present == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
