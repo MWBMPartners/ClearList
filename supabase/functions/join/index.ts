@@ -7,13 +7,9 @@
  *   Invite link shared by the app:
  *     https://<project>.supabase.co/functions/v1/join?token=<token>
  *
- *   Tapping it (in Messages etc.) opens this page in the browser, which:
- *     1. Calls preview_invite(token) (service role) to show the list name.
- *     2. Offers an "Open in ClearList" button → clearlist://joinList?token=…
- *        which launches the app; ContentView redeems the token (accept_invite,
- *        which needs the recipient's auth context — so the actual join must
- *        happen in-app, not here).
- *     3. Falls back to the App Store if the app isn't installed.
+ *   Tapping it follows a redirect to clearlist://joinList?token=… which
+ *   launches the app. ContentView redeems the token with accept_invite.
+ *   A JSON preview (?format=json) is available for the website.
  *
  * verify_jwt is DISABLED for this function: it is opened by a browser with no
  * Authorization header. It is read-only and only ever reveals what the holder
@@ -28,7 +24,6 @@ const SERVICE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 // TODO: replace with the real App Store id once ClearList is published.
 const APP_STORE_URL = "https://apps.apple.com/app/clearlist/id000000000";
-const WEB_ORIGIN = "https://clearl1st.mwbm.io";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -135,12 +130,14 @@ Deno.serve(async (req: Request) => {
   }
 
   // *.supabase.co rewrites text/html to text/plain, so a button page never
-  // renders. Send the browser to the share domain, which opens the app.
+  // renders. A redirect into the app does. clearl1st.mwbm.io is the page
+  // people should land on once that host is serving the site.
   if (!wantsJSON) {
+    const appLink = `clearlist://joinList?token=${encodeURIComponent(token)}`;
     return new Response(null, {
       status: 302,
       headers: {
-        Location: `${WEB_ORIGIN}/join?token=${encodeURIComponent(token)}`,
+        Location: appLink,
         "Cache-Control": "no-store",
         ...CORS,
       },

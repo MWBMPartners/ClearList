@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import getPage from "../../public/get/index.html?raw";
-import joinPage from "../../public/join/index.html?raw";
+import getPage from "../../public/open-app.html?raw";
+import joinPage from "../../public/invite.html?raw";
 import { appBounceJoinURL, appDeepLink, appShareURL, isAppleMobile, tokenFromLocation, webJoinURL } from "./links";
 
 describe("invite links", () => {

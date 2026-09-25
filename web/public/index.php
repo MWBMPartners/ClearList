@@ -6,12 +6,12 @@ header('Cache-Control: no-store');
 
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $uri = is_string($uri) ? rtrim($uri, '/') : '';
-if ($uri === '/join' && is_file(__DIR__ . '/join/index.html')) {
-    readfile(__DIR__ . '/join/index.html');
+if ($uri === '/join' && is_file(__DIR__ . '/invite.html')) {
+    readfile(__DIR__ . '/invite.html');
     exit;
 }
-if ($uri === '/get' && is_file(__DIR__ . '/get/index.html')) {
-    readfile(__DIR__ . '/get/index.html');
+if ($uri === '/get' && is_file(__DIR__ . '/open-app.html')) {
+    readfile(__DIR__ . '/open-app.html');
     exit;
 }
 
