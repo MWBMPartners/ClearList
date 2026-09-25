@@ -22,20 +22,29 @@ npm run dev
 
 Open http://localhost:5173.
 
-## Publish to clearlist.app
+## Publish
 
-1. Build: `npm run build` (output is `web/dist`).
-2. Host the `dist` folder on Cloudflare Pages, Netlify, or any static host. `public/_redirects` and `public/_headers` are included so `/join` and `/.well-known/apple-app-site-association` survive a refresh.
-3. DNS at the Google Domains (Squarespace) zone for `clearlist.app`:
-   - `A` / `CNAME` for `@` and `www` to that host
-   - HTTPS required (Universal Links ignore HTTP)
-4. In the Supabase dashboard for project `awflqeelefizohkgcopn`:
-   - Authentication → URL configuration → add `https://clearlist.app/**` and `https://www.clearlist.app/**` to the redirect allow list (also in `supabase/config.toml`)
-   - SQL editor → run `supabase/migrations/014_web_invite_preview.sql` so a signed-out visitor can see the list name before joining
-   - `supabase functions deploy join --project-ref awflqeelefizohkgcopn` so the existing Messages link offers “Continue in the browser” and a JSON preview
-5. Apple Developer → App ID `com.mwbm.Clearlist` → enable Associated Domains, then ship an app build. The entitlement is `applinks:clearlist.app`. The AASA file is `public/.well-known/apple-app-site-association` (team `Y5XK559SV9`).
+GitHub Actions builds `web/` and uploads `web/dist/` over SFTP, using the repository secrets:
 
-Until step 3 is done, invite links sent from the iPhone app stay on the Supabase `join` function, which already opens the app. The website copies a link on whatever origin it is served from, plus a Messages link that uses that function.
+| Branch | Secret |
+|---|---|
+| `main` | `SFTP_LIVE_PATH` |
+| `beta` | `SFTP_BETA_PATH` |
+| `alpha` (and a manual run) | `SFTP_DEV_PATH` |
+
+Connection secrets are the same as the other MWBM sites: `SFTP_HOST`, `SFTP_USER`, and `SFTP_KEY` or `SFTP_PASSWORD`. `SFTP_PORT` is optional. The workflow is `.github/workflows/deploy-website.yml`. `public/.htaccess` is copied into the build so Apache serves `/join` and the Apple association file.
+
+`clearlist.app` still needs an HTTPS DNS record aimed at that host. Universal Links ignore plain HTTP.
+
+In the Supabase dashboard for project `awflqeelefizohkgcopn`:
+
+- Authentication → URL configuration → add `https://clearlist.app/**` and `https://www.clearlist.app/**` to the redirect allow list (also in `supabase/config.toml`)
+- SQL editor → run `supabase/migrations/014_web_invite_preview.sql` so a signed-out visitor can see the list name before joining
+- `supabase functions deploy join --project-ref awflqeelefizohkgcopn` so the existing Messages link offers “Continue in the browser” and a JSON preview
+
+Apple Developer → App ID `com.mwbm.Clearlist` → enable Associated Domains, then ship an app build. The entitlement is `applinks:clearlist.app`. The AASA file is `public/.well-known/apple-app-site-association` (team `Y5XK559SV9`).
+
+Invite links sent from the iPhone app stay on the Supabase `join` function, which already opens the app. The website copies a link on whatever origin it is served from, plus a Messages link that uses that function.
 
 ## Keys
 
