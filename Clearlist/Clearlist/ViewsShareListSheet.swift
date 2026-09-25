@@ -216,7 +216,7 @@ struct ShareListSheet: View {
         } header: {
             Text("Invite Links")
         } footer: {
-            Text("Each link can be used once and expires after 7 days. It opens in the ClearList app, and on the web at clearlist.app once that site is connected.")
+            Text("Each link can be used once and expires after 7 days. It opens in the ClearList app, and on the web at clearl1st.mwbm.io.")
         }
     }
 

@@ -28,7 +28,7 @@ const SERVICE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 // TODO: replace with the real App Store id once ClearList is published.
 const APP_STORE_URL = "https://apps.apple.com/app/clearlist/id000000000";
-const WEB_ORIGIN = "https://clearlist.app";
+const WEB_ORIGIN = "https://clearl1st.mwbm.io";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",

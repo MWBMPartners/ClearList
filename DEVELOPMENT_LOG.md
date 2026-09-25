@@ -244,11 +244,12 @@ All Swift source files sit flat in `Clearlist/Clearlist/` with a prefix mapping 
 
 A browser client at `web/` talks to the same Supabase project as the iPhone app, so a shared list can be created, joined, and shopped from either side.
 
-- **Site** (`clearlist.app`): sign in, create lists, add / check / remove items, members, roles, activity, single-use invite links. Invite page is `/join?token=…`. Apple App Site Association is in `web/public/.well-known/` for team `Y5XK559SV9` / `com.mwbm.Clearlist`.
-- **iOS**: `https://clearlist.app/join?token=` is accepted alongside `clearlist://joinList` (including while signed out). Associated Domains entitlement added (`applinks:clearlist.app`). On launch, shared lists that exist only on Supabase (created on the web) are imported into SwiftData.
+- **Site** (`https://clearl1st.mwbm.io`): sign in, create lists, add / check / remove items, members, roles, activity, single-use invite links. Invite page is `/join?token=…`. Apple App Site Association is in `web/public/.well-known/` for team `Y5XK559SV9` / `com.mwbm.Clearlist`.
+- **iOS**: `https://clearl1st.mwbm.io/join?token=` is accepted alongside `clearlist://joinList` (including while signed out). Associated Domains entitlement added (`applinks:clearl1st.mwbm.io`). On launch, shared lists that exist only on Supabase (created on the web) are imported into SwiftData.
 - **Invite page** (`supabase/functions/join`): JSON preview (`?format=json`) with CORS, Open Graph tags, and a “Continue in the browser” button. Redeploy to take effect. Migration `014_web_invite_preview.sql` re-grants `preview_invite` to `anon` so the site can show the list name before sign-in.
 - **Deploy**: `.github/workflows/deploy-website.yml` builds the site and SFTP-uploads `web/dist/` to `SFTP_LIVE_PATH` (main), `SFTP_BETA_PATH` (beta), or `SFTP_DEV_PATH` (alpha / manual). Connection uses `SFTP_HOST`, `SFTP_USER`, and `SFTP_KEY` or `SFTP_PASSWORD`, same as the other MWBM web apps. `web/public/.htaccess` keeps `/join` working on Apache.
-- **Still manual**: point `clearlist.app` DNS at that host (the zone exists at Google Domains and has no A record yet), allow `https://clearlist.app/**` as a Supabase auth redirect, run migration 014, deploy the `join` function, and enable Associated Domains on the App ID before the next signed build. Steps are in `web/README.md`. iPhone share links stay on the live join function so Messages invites keep working until that DNS cutover.
+- **Share URL**: new invites from the app are `https://clearl1st.mwbm.io/join?token=…`. The host already resolves (Apache); it returns HTTP 500 until this build is uploaded to `SFTP_LIVE_PATH`.
+- **Still manual**: allow `https://clearl1st.mwbm.io/**` as a Supabase auth redirect, run migration 014, deploy the `join` function, and enable Associated Domains on the App ID before the next signed build. Steps are in `web/README.md`.
 
 ### Session 20 — FIX: shared-list join "couldn't load it" 404 (regression from 009) (2026-06-13)
 

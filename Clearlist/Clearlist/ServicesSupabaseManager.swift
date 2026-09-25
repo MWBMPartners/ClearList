@@ -216,12 +216,11 @@ struct ShareInvite: Decodable, Identifiable {
     }
 
     /// The link a recipient taps to join — an https URL so it's tappable in
-    /// iMessage / WhatsApp / Mail (custom schemes aren't linkified there). It
-    /// opens the `join` Edge Function landing page, which bounces to the
-    /// `clearlist://joinList?token=…` deep link (App Store fallback if the app
-    /// isn't installed).
+    /// iMessage / WhatsApp / Mail. It opens the website, which joins in the
+    /// browser or bounces to `clearlist://joinList?token=…`.
     var joinURLString: String {
-        "\(SupabaseManager.Config.edgeFunctionURL)/join?token=\(token)"
+        let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? token
+        return "https://clearl1st.mwbm.io/join?token=\(encoded)"
     }
 }
 

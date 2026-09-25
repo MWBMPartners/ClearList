@@ -1,6 +1,6 @@
 import { publicOrigin, supabaseUrl } from "./config";
 
-/** Browser join URL. On clearlist.app this is also the Universal Link. */
+/** Browser join URL. On clearl1st.mwbm.io this is also the Universal Link. */
 export function webJoinURL(token: string, origin = publicOrigin): string {
   const url = new URL("/join", origin);
   url.searchParams.set("token", token);

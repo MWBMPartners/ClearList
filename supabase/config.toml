@@ -19,9 +19,8 @@ enabled = true
 site_url = "clearlist://auth"
 additional_redirect_urls = [
   "clearlist://auth/callback",
-  "https://clearlist.app",
-  "https://clearlist.app/**",
-  "https://www.clearlist.app/**"
+  "https://clearl1st.mwbm.io",
+  "https://clearl1st.mwbm.io/**"
 ]
 jwt_expiry = 3600
 

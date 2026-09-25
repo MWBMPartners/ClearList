@@ -4,8 +4,8 @@ import { appBounceJoinURL, appDeepLink, tokenFromLocation, webJoinURL } from "./
 describe("invite links", () => {
   const token = "abc123";
 
-  it("builds a clearlist.app join URL", () => {
-    expect(webJoinURL(token)).toBe("https://clearlist.app/join?token=abc123");
+  it("builds a clearl1st.mwbm.io join URL", () => {
+    expect(webJoinURL(token)).toBe("https://clearl1st.mwbm.io/join?token=abc123");
   });
 
   it("builds the edge-function bounce URL", () => {
@@ -19,11 +19,10 @@ describe("invite links", () => {
   });
 
   it("reads a token from the website, www, and the app scheme", () => {
-    expect(tokenFromLocation("https://clearlist.app/join?token=abc")).toBe("abc");
-    expect(tokenFromLocation("https://www.clearlist.app/join?token=abc")).toBe("abc");
+    expect(tokenFromLocation("https://clearl1st.mwbm.io/join?token=abc")).toBe("abc");
     expect(tokenFromLocation("clearlist://joinList?token=abc")).toBe("abc");
-    expect(tokenFromLocation("https://clearlist.app/lists")).toBeNull();
-    expect(tokenFromLocation("https://clearlist.app/join")).toBeNull();
+    expect(tokenFromLocation("https://clearl1st.mwbm.io/lists")).toBeNull();
+    expect(tokenFromLocation("https://clearl1st.mwbm.io/join")).toBeNull();
     expect(tokenFromLocation("not a url")).toBeNull();
   });
 });

@@ -69,7 +69,7 @@ export function AuthPage() {
         </button>
       </div>
       <p className="muted" style={{ fontSize: 13 }}>
-        Apple sign-in on the web needs <code>https://clearlist.app/auth/callback</code> in the Supabase redirect allow list. Email and password work as soon as the account is confirmed.
+        Apple sign-in on the web needs <code>https://clearl1st.mwbm.io/auth/callback</code> in the Supabase redirect allow list. Email and password work as soon as the account is confirmed.
       </p>
       <Link to="/">Back home</Link>
     </form>

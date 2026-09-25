@@ -101,7 +101,7 @@ struct ClearlistApp: App {
     private let watchService = WatchConnectivityService.shared
 
     /// Invite token from `clearlist://joinList?token=…` or
-    /// `https://clearlist.app/join?token=…` (Universal Link), else nil.
+    /// `https://clearl1st.mwbm.io/join?token=…` (Universal Link), else nil.
     static func joinToken(from url: URL) -> String? {
         guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
@@ -113,7 +113,7 @@ struct ClearlistApp: App {
         if scheme == "clearlist", host == "joinlist" { return token }
 
         let path = url.path.lowercased()
-        let webHost = host == "clearlist.app" || host == "www.clearlist.app"
+        let webHost = host == "clearl1st.mwbm.io"
         if (scheme == "https" || scheme == "http"), webHost,
            path == "/join" || path.hasPrefix("/join/") {
             return token

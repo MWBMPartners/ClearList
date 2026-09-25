@@ -9,7 +9,7 @@ Browser client for shared lists. It uses the same Supabase project as the iPhone
 - Invite someone with a single-use link (`/join?token=…`)
 - Open that link in the browser or hand it to the iPhone app
 
-The public host is **clearlist.app**. Nameservers are already Google Domains; there is no A/CNAME record yet, so the domain does not serve this site until DNS is pointed at a host.
+The public host is **https://clearl1st.mwbm.io**.
 
 ## Run locally
 
@@ -34,17 +34,17 @@ GitHub Actions builds `web/` and uploads `web/dist/` over SFTP, using the reposi
 
 Connection secrets are the same as the other MWBM sites: `SFTP_HOST`, `SFTP_USER`, and `SFTP_KEY` or `SFTP_PASSWORD`. `SFTP_PORT` is optional. The workflow is `.github/workflows/deploy-website.yml`. `public/.htaccess` is copied into the build so Apache serves `/join` and the Apple association file.
 
-`clearlist.app` still needs an HTTPS DNS record aimed at that host. Universal Links ignore plain HTTP.
+The live docroot behind `SFTP_LIVE_PATH` should be what `https://clearl1st.mwbm.io` serves. Universal Links need HTTPS.
 
 In the Supabase dashboard for project `awflqeelefizohkgcopn`:
 
-- Authentication → URL configuration → add `https://clearlist.app/**` and `https://www.clearlist.app/**` to the redirect allow list (also in `supabase/config.toml`)
+- Authentication → URL configuration → add `https://clearl1st.mwbm.io/**` to the redirect allow list (also in `supabase/config.toml`)
 - SQL editor → run `supabase/migrations/014_web_invite_preview.sql` so a signed-out visitor can see the list name before joining
 - `supabase functions deploy join --project-ref awflqeelefizohkgcopn` so the existing Messages link offers “Continue in the browser” and a JSON preview
 
-Apple Developer → App ID `com.mwbm.Clearlist` → enable Associated Domains, then ship an app build. The entitlement is `applinks:clearlist.app`. The AASA file is `public/.well-known/apple-app-site-association` (team `Y5XK559SV9`).
+Apple Developer → App ID `com.mwbm.Clearlist` → enable Associated Domains, then ship an app build. The entitlement is `applinks:clearl1st.mwbm.io`. The AASA file is `public/.well-known/apple-app-site-association` (team `Y5XK559SV9`).
 
-Invite links sent from the iPhone app stay on the Supabase `join` function, which already opens the app. The website copies a link on whatever origin it is served from, plus a Messages link that uses that function.
+Invite links from the iPhone app are `https://clearl1st.mwbm.io/join?token=…`. The website also offers the Supabase `join` function link, which opens the app directly.
 
 ## Keys
 
