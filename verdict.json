@@ -1,16 +1,16 @@
 {
   "overall": "FAIL",
   "date": "2026-09-26",
-  "source_commit": "f4ba6e0",
-  "reason": "Release remains blocked: current UI/runtime evidence, staged deployment, signed-device/cloud integrations, actual distribution URL, missing operator credentials and remote release controls.",
-  "status": "final_local_review_external_gates_open",
+  "source_commit": "f06cbfe",
+  "reason": "Release remains blocked: App Store export lacks usable Xcode account/token and distribution certificate; staged deployment, signed-device/cloud integrations, actual distribution URL, operator credentials and remote release controls remain outstanding.",
+  "status": "final_local_crash_fix_verified_external_gates_open",
   "checked": 23,
-  "verified": 19,
+  "verified": 20,
   "failed": 1,
   "drifted": 0,
   "hollow": 0,
-  "unverifiable": 3,
-  "integration": "unverifiable_current_ui_runner",
+  "unverifiable": 2,
+  "integration": "core_simulator_ui_passed_across_signed_run_and_focused_rerun",
   "regressions": [],
   "improvement_findings": 0,
   "claims": [
@@ -20,23 +20,23 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Current Swift Testing run passed 117 tests in 21 suites in 20.755 seconds; UI/build checks remain separate."
+      "evidence": "Build 15 passed 133 tests in 25 suites in 0.385 seconds with ad-hoc simulator signing. UI/build/archive checks remain separate."
     },
     {
       "id": "V-002",
       "claim": "Current core create/add/collect/shop/relaunch UI flow passes",
-      "verdict": "UNVERIFIABLE",
+      "verdict": "VERIFIED",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "Current UI runner failed before any test; fresh iOS 26.4 retries also could not start. Final boot timed out after 120 seconds (exit 124) waiting on BackBoard, with zero current UI cases executed. Historical two-case pass is separate."
+      "evidence": "Four final UI cases passed across the signed run plus focused test-only correction rerun; repeated cycle case passed in 90.351 seconds. Original full invocation had one test-input assertion failure, not a clean exit."
     },
     {
       "id": "V-003",
-      "claim": "Current unsigned iOS Release builds",
+      "claim": "Current iOS Release builds",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Unsigned iOS Release at frozen source 389c5f0 passed; ios-release.log ends BUILD SUCCEEDED and result bundle matches."
+      "evidence": "Development-signed Release archive at `f06cbfe`, build 15, passed. This establishes current Release build evidence, not a separate unsigned run or App Store distribution export."
     },
     {
       "id": "V-004",
@@ -44,7 +44,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Watch simulator build at source 389c5f0 passed; watch-build.log ends BUILD SUCCEEDED, process exit 0. Physical pairing is separate."
+      "evidence": "Build 15 Watch simulator compiled for both architectures as a dependency of signed tests. Physical pairing remains separate; this is not a standalone Watch test run."
     },
     {
       "id": "V-005",
@@ -52,7 +52,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Production session recomputes membership and permissions, retaining collection progress; expanded Swift tests passed in the current 117-test run."
+      "evidence": "Production session recomputes membership and permissions, retaining collection progress; expanded Swift tests passed in the historical 117-test run."
     },
     {
       "id": "V-006",
@@ -60,7 +60,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Production coordinator and durable baseline/tombstone reversal/restart/upgrade/deletion regressions passed in the current 117-test Swift suite."
+      "evidence": "Production coordinator and durable baseline/tombstone reversal/restart/upgrade/deletion regressions passed in the historical 117-test Swift suite."
     },
     {
       "id": "V-007",
@@ -68,7 +68,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Durable metadata journal and NSNull PATCH regression passed in the current 117-test Swift suite."
+      "evidence": "Durable metadata journal and NSNull PATCH regression passed in the historical 117-test Swift suite."
     },
     {
       "id": "V-008",
@@ -76,7 +76,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Scoped model filters, extension mutation guards and read-only companion controls; current Swift suite passed; runtime UI remains environment-blocked."
+      "evidence": "Scoped model filters, extension mutation guards and read-only companion controls; historical Swift suite passed; current core UI passed; authenticated multi-user/device runtime remains separate."
     },
     {
       "id": "V-009",
@@ -84,7 +84,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Sequences allocated under file lock, propagated over both transports, persisted with item mutation; reverse-delivery regression passed in the current Swift suite; physical pairing remains separate."
+      "evidence": "Sequences allocated under file lock, propagated over both transports, persisted with item mutation; reverse-delivery regression passed in the historical Swift suite; physical pairing remains separate."
     },
     {
       "id": "V-010",
@@ -92,7 +92,7 @@
       "verdict": "VERIFIED",
       "severity": "medium",
       "confidence": "high",
-      "evidence": "Decimal-comma and same-unit regression tests passed in the current 117-test Swift suite."
+      "evidence": "Decimal-comma and same-unit regression tests passed in the historical 117-test Swift suite."
     },
     {
       "id": "V-011",
@@ -100,7 +100,7 @@
       "verdict": "VERIFIED",
       "severity": "medium",
       "confidence": "high",
-      "evidence": "Historical screenshot inspection and fresh-install UI assertions; current UI/iPad/accessibility runtime checks remain blocked."
+      "evidence": "Historical screenshot inspection and fresh-install UI assertions; current core UI and focused iPhone dark-mode/large-text checks passed; iPad and VoiceOver remain unverified."
     },
     {
       "id": "V-012",
@@ -140,7 +140,7 @@
       "verdict": "VERIFIED",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "Shared copies/journals/backups/requests/snapshots carry scope and generation; independent review closed stale proof/keychain/import loss defects; current Swift suite and builds passed; real-device account transitions remain unverified."
+      "evidence": "Shared copies/journals/backups/requests/snapshots carry scope and generation; independent review closed stale proof/keychain/import loss defects; historical Swift suite and builds passed; real-device account transitions remain unverified."
     },
     {
       "id": "V-017",
@@ -196,7 +196,7 @@
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Archive f4ba6e0 passed; all 4 codesign deep/strict checks, provisioned/signed App Group and bundled manifest assertions passed; main Apple Sign In/CloudKit/associated domains checked. Development signing only."
+      "evidence": "Build 15 at `f06cbfe` passed all four bundle signature, provisioned/signed App Group, privacy and version assertions. Development signing only; distribution export failed for missing Xcode account/token and distribution certificate."
     }
   ],
   "backend_commits": [
@@ -204,6 +204,43 @@
     "db22629"
   ],
   "website_commit": "8de05b0",
-  "swift_verified_commit": "389c5f0",
-  "source_difference": "f4ba6e0 changes only four privacy resource files; Swift source matches the 117-test, unsigned Release and Watch passes at 389c5f0."
+  "swift_verified_commit": "f06cbfe",
+  "source_difference": "Build 15 code is f06cbfe: 133 unit tests, four final UI cases and a verified development-signed Release archive passed. UI evidence spans an initial three-pass/one-test-input-failure run and successful focused rerun after test-only correction. App Store distribution export failed; no upload/install occurred.",
+  "crash_followup": {
+    "candidate_build": "15",
+    "affected_build": "14",
+    "evidence": "UUID-matched archive symbolication confirms main-thread generic SwiftData registeredModel cast in SharedListSyncEngine.handleDidSave at original line 634; isolated unsafe exit -6, safe exit 0.",
+    "source_review": "complete",
+    "unit_tests": {
+      "status": "passed",
+      "tests": 133,
+      "suites": 25,
+      "duration_seconds": 0.385
+    },
+    "runtime_tests": {
+      "status": "passed_across_two_runs",
+      "final_cases_passed": 4,
+      "initial_run": "3 passed, 1 test-input assertion failure",
+      "focused_rerun": "repeated opening/sharing prompt/edit/relaunch passed in 90.351 seconds after deterministic whole-field text replacement; production unchanged",
+      "scope": "iPhone simulator core flow, welcome and large-text/dark-mode; no authenticated multi-user claim"
+    },
+    "builds_and_archive": {
+      "status": "passed",
+      "release_evidence": "development-signed Release archive",
+      "watch_evidence": "both simulator architectures compiled as signed-test dependency",
+      "bundle_verification": "docs/review/signed-bundle-verification-build-15.json"
+    },
+    "report": "docs/review/crash-fix-2026-09-26.md",
+    "scope": "Typed/context-bound save observer, stale-model/reorder/numeric defenses, async lifecycle and identity guards including reconciliation; simulator tests use ad-hoc signing with per-test timeouts."
+  },
+  "distribution_export": {
+    "status": "failed",
+    "destination": "export",
+    "reasons": [
+      "No usable Xcode account/token",
+      "No iOS Distribution certificate"
+    ],
+    "uploaded": false,
+    "installed": false
+  }
 }

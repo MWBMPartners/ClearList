@@ -1,0 +1,50 @@
+{
+  "archive": "build/Clearlist-15.xcarchive",
+  "sourceCommit": "f06cbfe",
+  "candidateBuild": "15",
+  "releaseArchivePassed": true,
+  "bundles": [
+    {
+      "bundle": "Clearlist.app",
+      "signatureVerified": true,
+      "signedAndProvisionedAppGroup": true,
+      "privacyManifestVerified": true,
+      "signingMode": "development",
+      "bundleVersionVerified": "15"
+    },
+    {
+      "bundle": "ClearlistWidgetExtension.appex",
+      "signatureVerified": true,
+      "signedAndProvisionedAppGroup": true,
+      "privacyManifestVerified": true,
+      "signingMode": "development",
+      "bundleVersionVerified": "15"
+    },
+    {
+      "bundle": "ClearlistShare.appex",
+      "signatureVerified": true,
+      "signedAndProvisionedAppGroup": true,
+      "privacyManifestVerified": true,
+      "signingMode": "development",
+      "bundleVersionVerified": "15"
+    },
+    {
+      "bundle": "ClearlistWatch Watch App.app",
+      "signatureVerified": true,
+      "signedAndProvisionedAppGroup": true,
+      "privacyManifestVerified": true,
+      "signingMode": "development",
+      "bundleVersionVerified": "15"
+    }
+  ],
+  "distributionExport": {
+    "status": "failed",
+    "destination": "export",
+    "reasons": [
+      "No usable Xcode account/token",
+      "No iOS Distribution certificate"
+    ],
+    "uploaded": false,
+    "installed": false
+  }
+}
