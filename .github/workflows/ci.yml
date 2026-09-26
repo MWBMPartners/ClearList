@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, beta, alpha]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    name: iOS tests and Apple builds
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      # Explicitly selected from the macos-26 runner image; no beta SDK drift.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      CHECK_OUTPUT_DIR: ${{ github.workspace }}/build/check
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test iOS, build Release and Watch
+        run: bash scripts/check.sh
+      - name: Upload logs and result bundles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-verification
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/check/*.log
+            build/check/*.json
+            build/check/*.xcresult
+
+  backend:
+    name: Backend security tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Run proxy regression tests
+        run: node --test proxy/*test*
+      - name: Install database test dependency
+        run: npm ci --prefix supabase/tests --ignore-scripts
+      - name: Run database security regression tests
+        run: node --test supabase/tests/*.test.mjs
