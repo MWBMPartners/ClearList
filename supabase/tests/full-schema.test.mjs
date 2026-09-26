@@ -6,12 +6,12 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 
 const snapshot = await readFile(new URL("../bootstrap/public-schema.sql", import.meta.url), "utf8");
-const patchNames = ["20260926081115_guard_share_list_existing_ownership.sql", "20260926081816_bound_receipt_scan_attempts.sql", "20260926182918_account_deletion_lifecycle.sql"];
+const patchNames = ["20260926081115_guard_share_list_existing_ownership.sql", "20260926081816_bound_receipt_scan_attempts.sql", "20260926182918_account_deletion_lifecycle.sql", "20260926190855_guard_deleting_account_rpc_access.sql"];
 const patches = await Promise.all(patchNames.map(name => readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8")));
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const owner = id(1), editor = id(2), viewer = id(3), stranger = id(4), list = id(10), item = id(20);
 
-async function fixture() {
+async function fixture(guardRPC = true) {
   const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });
   // Platform auth/storage stand-ins only. All public application DDL, policies,
   // grants, views, triggers and functions below are the unmodified live dump.
@@ -32,7 +32,7 @@ async function fixture() {
   `);
   await db.exec(snapshot);
   await db.exec("SET search_path = public, extensions; SET row_security = on;");
-  for (const patch of patches) await db.exec(patch);
+  for (const patch of guardRPC ? patches : patches.slice(0, -1)) await db.exec(patch);
   await db.exec(`INSERT INTO auth.users(id,email) VALUES ('${owner}','owner@example.test'),('${editor}','editor@example.test'),('${viewer}','viewer@example.test'),('${stranger}','stranger@example.test');
     INSERT INTO clearlist_profiles(id,display_name,email) SELECT id,'Test person',email FROM auth.users;
     INSERT INTO grocery_lists(id,user_id,name) VALUES ('${list}','${owner}','Private groceries');
@@ -146,4 +146,51 @@ test("authoritative lifecycle: private ledger, storage ownership, JWT denial and
     assert.equal((await db.query("SELECT * FROM grocery_lists")).rows.length, 0);
     assert.equal((await db.query("SELECT * FROM share_invites")).rows.length, 0);
   } finally { await db.close(); }
+});
+
+
+test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe other memberships", async () => {
+  for (const patched of [false, true]) {
+    const { db, asUser, admin } = await fixture(patched);
+    try {
+      const newList = id(92);
+      await db.query("INSERT INTO share_invites(list_id,invited_by,token) VALUES($1,$2,'rpc-guard-invite')", [list, owner]);
+      await db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked')", ["b".repeat(64), stranger]);
+      await asUser(stranger);
+      assert.equal((await db.query("SELECT * FROM grocery_lists")).rows.length, 0);
+      const joined = (await db.query("SELECT accept_invite('rpc-guard-invite') AS r")).rows[0].r;
+      const shared = (await db.query("SELECT share_list($1) AS r", [newList])).rows[0].r;
+      if (!patched) {
+        // Concrete original exploit: restrictive RLS alone is insufficient.
+        assert.equal(joined.success, true); assert.equal(shared.success, true);
+        await db.query("SELECT set_display_name('Still writing')");
+        await admin();
+        assert.equal((await db.query("SELECT display_name FROM clearlist_profiles WHERE id=$1", [stranger])).rows[0].display_name, "Still writing");
+        continue;
+      }
+      assert.equal(joined.error, "Account unavailable"); assert.equal(shared.error, "Account unavailable");
+      await assert.rejects(db.query("SELECT set_display_name('Forbidden')"), /Account unavailable/);
+      for (const fn of ["is_list_member", "is_list_owner", "has_shared_write", "is_shared_collaborator"]) {
+        assert.equal((await db.query(`SELECT ${fn}($1,$2) AS allowed`, [list, owner])).rows[0].allowed, false);
+      }
+      assert.equal((await db.query("SELECT has_list_role($1,$2,ARRAY['owner']) AS allowed", [list, owner])).rows[0].allowed, false);
+      await assert.rejects(db.query("SELECT clearlist_user_active($1)", [owner]));
+      await admin();
+      assert.equal((await db.query("SELECT use_count FROM share_invites")).rows[0].use_count, 0);
+      assert.equal((await db.query("SELECT * FROM grocery_lists WHERE id=$1", [newList])).rows.length, 0);
+      assert.equal((await db.query("SELECT display_name FROM clearlist_profiles WHERE id=$1", [stranger])).rows[0].display_name, "Test person");
+      await asUser(null, "service_role");
+      for (const fn of ["reserve_receipt_scan", "reserve_receipt_scan_attempt"]) {
+        assert.equal((await db.query(`SELECT ${fn}($1,30) AS r`, [stranger])).rows[0].r.allowed, false);
+        assert.equal((await db.query(`SELECT ${fn}($1,30) AS r`, [owner])).rows[0].r.allowed, true);
+      }
+      assert.equal((await db.query("SELECT check_scan_rate_limit($1,NULL,20) AS allowed", [stranger])).rows[0].allowed, false);
+      await asUser(owner);
+      assert.equal((await db.query("SELECT is_list_owner($1,$2) AS allowed", [list, owner])).rows[0].allowed, true);
+      assert.equal((await db.query("SELECT is_list_member($1,$2) AS allowed", [list, editor])).rows[0].allowed, false);
+      await admin(); await db.query("DELETE FROM auth.users WHERE id=$1", [stranger]);
+      await asUser(stranger);
+      assert.equal((await db.query("SELECT share_list($1) AS r", [newList])).rows[0].r.error, "Account unavailable");
+    } finally { await db.close(); }
+  }
 });
