@@ -1,0 +1,5 @@
+/join /invite.html 200
+/join/ /invite.html 200
+/get /open-app.html 200
+/get/ /open-app.html 200
+/* /index.html 200

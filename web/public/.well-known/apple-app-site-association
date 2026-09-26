@@ -1,0 +1,31 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "Y5XK559SV9.com.mwbm.Clearlist"
+        ],
+        "components": [
+          {
+            "/": "/join",
+            "?": {
+              "token": "?*"
+            },
+            "comment": "Shared-list invitation; native app confirms joining."
+          },
+          {
+            "/": "/join/",
+            "?": {
+              "token": "?*"
+            }
+          },
+          {
+            "/": "/get",
+            "comment": "Open the installed ClearList app."
+          }
+        ]
+      }
+    ]
+  }
+}

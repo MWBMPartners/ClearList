@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { releaseURL, invitationLink } from "../../public/release.mjs";
+import { renderPublicPage } from "../../public/site.mjs";
+import invite from "../../public/invite.html?raw";
+import get from "../../public/open-app.html?raw";
+import apache from "../../public/.htaccess?raw";
+import redirects from "../../public/_redirects?raw";
+import appSource from "../App.tsx?raw";
+
+function page(kind: string) {
+  const elements = new Map<string, { hidden: boolean; textContent: string; attributes: Record<string, string>; setAttribute: (k: string, v: string) => void }>();
+  for (const id of ["open-app", "install-app", "release-unavailable", "title", "description"]) {
+    elements.set(id, { hidden: id === "install-app", textContent: "", attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } });
+  }
+  return { body: { dataset: { page: kind } }, getElementById: (id: string) => elements.get(id)! };
+}
+describe("release configuration", () => {
+  it("permits only real HTTPS App Store and TestFlight destinations", () => {
+    expect(releaseURL("https://apps.apple.com/gb/app/clearlist/id123456789")).toContain("id123456789");
+    expect(releaseURL("https://testflight.apple.com/join/Ab123456")).toContain("Ab123456");
+    expect(releaseURL(undefined)).toBeNull();
+    expect(() => releaseURL(undefined, true)).toThrow("required");
+    for (const url of ["https://apps.apple.com/app/clearlist/id000000000", "javascript:alert(1)", "https://apps.apple.com.evil.test/app/id123", "https://evil.test", "https://testflight.apple.com/join/Ab123456?next=https://evil.test", "http://apps.apple.com/app/id123", "https://user@apps.apple.com/app/id123", "https://apps.apple.com:444/app/id123", "not a url"]) expect(() => releaseURL(url)).toThrow();
+  });
+  it("has an honest unavailable state on the real static pages", () => {
+    for (const html of [invite, get]) {
+      expect(html).toContain('src="/release-config.js"');
+      expect(html).toContain('src="/site.mjs"');
+      expect(html).toContain("Release link coming soon");
+      expect(html).not.toContain("id000000000");
+      expect(html).not.toContain("accept_invite");
+    }
+    expect(apache).toContain("^join/?$ invite.html");
+    expect(apache).toContain("^get/?$ open-app.html");
+    expect(redirects).toContain("/join /invite.html 200");
+  });
+});
+describe("actual public-page controller", () => {
+  it("only hands a bounded valid token to the fixed native scheme", () => {
+    const document = page("invite");
+    renderPublicPage(document, { href: "https://clearl1st.mwbm.io/join?token=abc123&next=https://evil.test" });
+    expect(document.getElementById("open-app").attributes.href).toBe("clearlist://joinList?token=abc123");
+    expect(document.getElementById("install-app").hidden).toBe(true);
+    expect(document.getElementById("release-unavailable").hidden).toBe(false);
+  });
+  it("rejects XSS, missing and oversized tokens without inserting their text", () => {
+    for (const token of ["", '<img src=x onerror="alert(1)">', "a".repeat(201), "javascript:alert(1)"]) {
+      const document = page("invite");
+      renderPublicPage(document, { href: `https://clearl1st.mwbm.io/join?token=${encodeURIComponent(token)}` });
+      expect(document.getElementById("open-app").hidden).toBe(true);
+      expect(document.getElementById("title").textContent).toBe("This invitation is incomplete");
+      expect(invitationLink(token)).toBeNull();
+    }
+  });
+  it("fails closed for malformed runtime config and shows a valid configured release", () => {
+    const document = page("get");
+    renderPublicPage(document, { href: "https://clearl1st.mwbm.io/get?redirect=https://evil.test" }, { releaseURL: "https://evil.test" });
+    expect(document.getElementById("install-app").hidden).toBe(true);
+    renderPublicPage(document, { href: "https://clearl1st.mwbm.io/get" }, { releaseURL: "https://apps.apple.com/app/id123456789" });
+    expect(document.getElementById("install-app").attributes.href).toBe("https://apps.apple.com/app/id123456789");
+    expect(document.getElementById("release-unavailable").hidden).toBe(true);
+  });
+  it("withdraws browser sign-in and auto redemption but leaves legacy account support", () => {
+    expect(appSource).not.toContain("PendingInvite");
+    expect(appSource).not.toContain("AuthPage");
+    expect(appSource).toContain("Sign out of browser");
+    expect(appSource).toContain("older email account");
+  });
+});
+
+describe("deployment configuration", () => {
+  it("requires pinned host identity and never places password in command arguments", async () => {
+    const { deploymentPlan } = await import("../../scripts/deploy.mjs");
+    const base = { SFTP_HOST: "example.test", SFTP_USER: "website", SFTP_PASSWORD: "sensitive-test-value", SFTP_KNOWN_HOSTS: "verified-host-line", REMOTE_PATH: "/home/site/public", DEPLOY_CHANNEL: "dev" };
+    const plan = deploymentPlan(base, "/tmp/test-deploy");
+    expect(plan.args.join(" ")).toContain("StrictHostKeyChecking=yes");
+    expect(plan.args).toContain("--env-password");
+    expect(plan.args.join(" ")).not.toContain(base.SFTP_PASSWORD);
+    expect(() => deploymentPlan({ ...base, SFTP_KNOWN_HOSTS: "" }, "/tmp/test")).toThrow("verified host");
+    expect(() => deploymentPlan({ ...base, DEPLOY_CHANNEL: "live" }, "/tmp/test")).toThrow("required");
+    for (const remote of ["/", "/././", "//./.", "/home/.", "/home/../", "/home/site/.", "/home/site; bye", "/home/site\ninjected"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
+  });
+});
