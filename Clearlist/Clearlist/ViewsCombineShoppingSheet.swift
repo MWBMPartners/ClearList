@@ -37,6 +37,7 @@ struct CombineShoppingSheet: View {
     /// Other grocery/shopping lists with unchecked items.
     private var combinableLists: [ClearList] {
         allLists.filter { list in
+            list.isVisibleToCurrentAccount &&
             list.id != primaryList.id &&
             !list.isSharedViewer &&
             list.listType == .grocery &&
@@ -46,7 +47,7 @@ struct CombineShoppingSheet: View {
 
     private var selectedLists: [ClearList] {
         // Keep the current list first so its name, emoji and colour stay primary.
-        ([primaryList] + combinableLists).filter { selectedIDs.contains($0.id) && !$0.isSharedViewer }
+        ([primaryList] + combinableLists).filter { selectedIDs.contains($0.id) && !$0.isSharedViewer && $0.isVisibleToCurrentAccount }
     }
 
     private var totalUnchecked: Int {

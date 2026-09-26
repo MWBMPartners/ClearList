@@ -30,7 +30,8 @@ struct NewListSheet: View {
     @Query(
         filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == true },
         sort: \ClearList.name
-    ) private var templates: [ClearList]
+    ) private var storedTemplates: [ClearList]
+    private var templates: [ClearList] { storedTemplates.filter { $0.isVisibleToCurrentAccount } }
 
     init() {
         let type = ListType(rawValue: UserDefaults.standard.string(
@@ -375,6 +376,7 @@ struct NewListSheet: View {
                 listType: selectedType,
                 accentColorHex: selectedColorHex
             )
+            AccountDataMigration.bindNewPersonalList(newList)
             modelContext.insert(newList)
         }
         // Parse optional budget — ignore empty / non-numeric input

@@ -73,7 +73,8 @@ struct AddItemsToListIntent: AppIntent {
             recipeSource: recipeSource.flatMap { $0.isEmpty ? nil : $0 },
             addedAt: Date()
         )
-        AppGroupService.enqueue(entry)
+        guard let scope = list.accountScope else { throw AppGroupInboxError.accountChanged }
+        try AppGroupService.enqueue(entry, accountScope: scope)
 
         // 4. Confirm to the user.
         let countStr = names.count == 1 ? "1 item" : "\(names.count) items"

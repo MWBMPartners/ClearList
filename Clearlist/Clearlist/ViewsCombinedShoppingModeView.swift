@@ -18,7 +18,7 @@ struct CombinedShoppingModeView: View {
     @AppStorage("clearlist.keepScreenOn") private var keepScreenOn = true
 
     @State private var showCollected    = false
-    @State private var justCheckedIDs: Set<UUID> = []
+    @State private var justCheckedIDs: Set<String> = []
     @State private var showSummary      = false
 
     private var accentColor: Color { Color(hex: session.accentColorHex) }
@@ -52,6 +52,7 @@ struct CombinedShoppingModeView: View {
             }
             .background(Color.systemGroupedBackground.ignoresSafeArea())
             .onAppear {
+                session.refreshMembership()
                 ShoppingActivityService.shared.startCombined(
                     name:           session.displayName,
                     emoji:          session.displayEmoji,
@@ -62,6 +63,11 @@ struct CombinedShoppingModeView: View {
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = keepScreenOn
                 #endif
+            }
+            .onChange(of: session.membershipFingerprint) {
+                session.refreshMembership()
+                justCheckedIDs.formIntersection(Set(session.allItems.map(\.id)))
+                updateLiveActivity(currentAisle: uncheckedSections.first?.category.displayName)
             }
             .onDisappear {
                 ShoppingActivityService.shared.endAll()
@@ -275,14 +281,14 @@ struct CombinedShoppingModeView: View {
     // MARK: Actions
 
     private func checkItem(_ item: CombinedItem) {
-        guard item.canEdit, !item.isChecked else { return }
-        let changedItems = item.sourceItems.filter { !$0.isChecked }
+        var changedItems: [ListItem] = []
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            session.checkItem(item, userName: SharedListSyncEngine.shared.myName)
+            changedItems = session.checkItem(item, userName: SharedListSyncEngine.shared.myName)
             _ = justCheckedIDs.insert(item.id)
         }
+        guard !changedItems.isEmpty else { return }
         // Record purchase history for source items
         for sourceItem in changedItems {
             if let list = sourceItem.list {
@@ -301,13 +307,13 @@ struct CombinedShoppingModeView: View {
     }
 
     private func uncheckItem(_ item: CombinedItem) {
-        guard item.canEdit, item.isChecked else { return }
+        var changedItems: [ListItem] = []
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
-            session.uncheckItem(item)
+            changedItems = session.uncheckItem(item)
             _ = justCheckedIDs.remove(item.id)
         }
-        for sourceItem in item.sourceItems {
+        for sourceItem in changedItems {
             if let list = sourceItem.list {
                 SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
             }
@@ -327,7 +333,7 @@ struct CombinedShoppingModeView: View {
         let liveItems: [LiveActivityItem]? = uncheckedSections.first.map { section in
             section.items.prefix(5).map { item in
                 LiveActivityItem(
-                    id: item.sourceItems.first?.id.uuidString ?? item.id.uuidString,
+                    id: item.sourceItems.first?.id.uuidString ?? item.id,
                     listID: item.sourceItems.first?.list?.id.uuidString ?? primaryListID,
                     name: item.name,
                     emoji: item.emoji,
@@ -345,7 +351,8 @@ struct CombinedShoppingModeView: View {
             estimatedTotal:    estimatedTotal > 0 ? estimatedTotal : nil,
             aisleProgress:     completedAisles,
             totalAisles:       totalAisles,
-            currentAisleItems: liveItems
+            currentAisleItems: liveItems,
+            totalItems: session.totalCount
         )
     }
 }

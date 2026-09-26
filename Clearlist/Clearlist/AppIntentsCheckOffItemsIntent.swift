@@ -48,7 +48,7 @@ struct CheckOffItemsIntent: AppIntent {
         var checked: [String] = []
         var notFound: [String] = []
         for name in names {
-            if api.checkOff(itemName: name, in: list.id) {
+            if try api.checkOff(itemName: name, in: list.id) {
                 checked.append(name)
             } else {
                 notFound.append(name)

@@ -34,7 +34,8 @@ final class ShoppingActivityService {
             listEmoji:      list.emoji,
             totalItems:     list.totalCount,
             accentColorHex: list.accentColorHex,
-            mode:           mode
+            mode:           mode,
+            accountScope: try? AppGroupService.activeAccountScope()
         )
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: list.checkedCount,
@@ -55,7 +56,8 @@ final class ShoppingActivityService {
             listEmoji:      emoji,
             totalItems:     totalItems,
             accentColorHex: accentColorHex,
-            mode:           .combined
+            mode:           .combined,
+            accountScope: try? AppGroupService.activeAccountScope()
         )
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: checkedCount,
@@ -76,7 +78,8 @@ final class ShoppingActivityService {
             listEmoji:      "🧾",
             totalItems:     0,
             accentColorHex: "#007AFF",
-            mode:           .receiptScan
+            mode:           .receiptScan,
+            accountScope: try? AppGroupService.activeAccountScope()
         )
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: 0,
@@ -94,7 +97,8 @@ final class ShoppingActivityService {
         estimatedTotal: Double? = nil,
         aisleProgress: Int? = nil,
         totalAisles: Int? = nil,
-        currentAisleItems: [LiveActivityItem]? = nil
+        currentAisleItems: [LiveActivityItem]? = nil,
+        totalItems: Int? = nil
     ) {
         guard let activity = currentActivity else { return }
         let state = ShoppingActivityAttributes.ContentState(
@@ -103,7 +107,8 @@ final class ShoppingActivityService {
             estimatedTotal:    estimatedTotal,
             aisleProgress:     aisleProgress,
             totalAisles:       totalAisles,
-            currentAisleItems: currentAisleItems?.prefix(5).map { $0 }
+            currentAisleItems: currentAisleItems?.prefix(5).map { $0 },
+            totalItems: totalItems
         )
         let content = ActivityContent(
             state:     state,
@@ -135,7 +140,8 @@ final class ShoppingActivityService {
         guard let activity = currentActivity else { return }
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: checkedCount,
-            currentAisle: nil
+            currentAisle: nil,
+            totalItems: total
         )
         let content = ActivityContent(state: state, staleDate: nil)
         Task {
@@ -188,7 +194,7 @@ final class ShoppingActivityService {
     func start(for list: ClearList, mode: String = "solo") {}
     func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {}
     func startReceiptScan() {}
-    func update(checkedCount: Int, currentAisle: String?, estimatedTotal: Double? = nil, aisleProgress: Int? = nil, totalAisles: Int? = nil, currentAisleItems: [Any]? = nil) {}
+    func update(checkedCount: Int, currentAisle: String?, estimatedTotal: Double? = nil, aisleProgress: Int? = nil, totalAisles: Int? = nil, currentAisleItems: [Any]? = nil, totalItems: Int? = nil) {}
     func updateReceiptScan(itemsFound: Int, storeName: String?) {}
     func end(checkedCount: Int, total: Int) {}
     func endAll() {}

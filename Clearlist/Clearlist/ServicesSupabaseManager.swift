@@ -32,13 +32,14 @@
 
 import Foundation
 import Combine
+import WidgetKit
 
 // MARK: - Configuration
 
 extension SupabaseManager {
     enum Config {
         static let supabaseURL     = "https://awflqeelefizohkgcopn.supabase.co"
-        static let anonKey         = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M"
+        static let anonKey         = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M" // gitleaks:allow -- public Supabase anon key; authorization enforced by RLS
         static let edgeFunctionURL = "\(supabaseURL)/functions/v1"
     }
 }
@@ -455,6 +456,54 @@ final class SupabaseManager: ObservableObject {
 
     // Published so Views can react to sign-in/out without explicit observation.
     @Published private(set) var session: SupabaseSession?
+    @Published private(set) var accountGeneration = UUID()
+    private let identity = AccountRequestGate()
+    private(set) var initialAccountScope = "guest"
+    @Published private(set) var pendingDeletionAttempt: AccountDeletionAttempt?
+    var hasPendingAccountDeletion: Bool { pendingDeletionAttempt?.scope == accountScope }
+    private let deletionAttemptKey = "pendingAccountDeletionV1"
+    private let deletionFlight = AccountDeletionFlight()
+
+    var accountScope: String { identity.lease.scope }
+    var accountLease: AccountLease { identity.lease }
+    /// Only a previously persisted ownership marker can assign legacy queues.
+    let legacyOwnerScope: String? = {
+        let key = "legacySharedOwnerV1"
+        let captured = KeychainService.get(account: key)
+            ?? KeychainService.get(account: "collaborationDataOwner") ?? "unassigned"
+        KeychainService.set(captured, forAccount: key)
+        return captured == "unassigned" ? nil : captured
+    }()
+
+    func validate(_ lease: AccountLease) throws {
+        try identity.validate(lease)
+        try Task.checkCancellation()
+        if let inherited = AccountOperation.lease { try identity.validate(inherited) }
+    }
+
+    private func prepareIdentityTransition(completingDeletion: Bool = false) throws {
+        guard completingDeletion || !hasPendingAccountDeletion else {
+            throw SupabaseError.httpError(statusCode: 409, message: "Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available.")
+        }
+        try SharedListSyncEngine.shared.saveBeforeAccountTransition()
+        try AppGroupService.deactivateAccountScope()
+        UserDefaults.standard.removeObject(forKey: "clearlist.openListID")
+        WidgetCenter.shared.reloadAllTimelines()
+        ShoppingActivityService.shared.endAll()
+        WatchConnectivityService.shared.sendListsToWatch()
+    }
+
+    /// No fallible work belongs after the secure auth-state commit.
+    private func commitIdentityTransition(to scope: String) {
+        SharedListSyncEngine.shared.resetForAccountTransition()
+        refreshTask?.cancel()
+        refreshTask = nil
+        proactiveRefresh?.cancel()
+        proactiveRefresh = nil
+        cachedDisplayName = nil
+        identity.transition(to: scope)
+        accountGeneration = identity.lease.generation
+    }
 
     private let sessionKeychainAccount = "supabaseSession"
     private let decoder = JSONDecoder()
@@ -468,6 +517,7 @@ final class SupabaseManager: ObservableObject {
 
     private init() {
         loadSessionFromKeychain()
+        initialAccountScope = accountScope
     }
 
     // ── Computed ────────────────────────────────────────────────────────────
@@ -484,36 +534,35 @@ final class SupabaseManager: ObservableObject {
     /// Sign up with email + password. Returns the new session.
     @discardableResult
     func signUp(email: String, password: String) async throws -> SupabaseSession {
+        let lease = accountLease
         let session = try await authRequest(
             path: "/auth/v1/signup",
             body: ["email": email, "password": password]
         )
-        persist(session: session)
+        try validate(lease)
+        try persist(session: session)
         return session
     }
 
     /// Sign in with email + password.
     @discardableResult
     func signIn(email: String, password: String) async throws -> SupabaseSession {
+        let lease = accountLease
         let session = try await authRequest(
             path: "/auth/v1/token?grant_type=password",
             body: ["email": email, "password": password]
         )
-        persist(session: session)
+        try validate(lease)
+        try persist(session: session)
         return session
     }
 
     /// Sign out — clears the local session.
-    func signOut() {
-        refreshTask?.cancel()
-        refreshTask = nil
-        proactiveRefresh?.cancel()
-        proactiveRefresh = nil
-        cachedDisplayName = nil
+    func signOut() throws {
+        try prepareIdentityTransition()
+        try saveAuthState(PersistedAuthState(session: nil, deletionAttempt: nil))
+        commitIdentityTransition(to: "guest")
         session = nil
-        KeychainService.set(nil, forAccount: sessionKeychainAccount)
-        // Optionally hit the Supabase sign-out endpoint to revoke the token server-side.
-        // Not strictly required — the JWT will just expire naturally.
     }
 
     /// Refresh the access token using the stored refresh token.
@@ -524,8 +573,13 @@ final class SupabaseManager: ObservableObject {
     /// several refreshes at once would invalidate all but the first.
     @discardableResult
     func refreshSession() async throws -> SupabaseSession {
+        let lease = accountLease
+        try validate(lease)
+        guard !hasPendingAccountDeletion else { throw CancellationError() }
         if let inFlight = refreshTask {
-            return try await inFlight.value
+            let refreshed = try await inFlight.value
+            try validate(lease)
+            return refreshed
         }
         guard let current = session else { throw SupabaseError.notAuthenticated }
 
@@ -536,15 +590,16 @@ final class SupabaseManager: ObservableObject {
             )
         }
         refreshTask = task
-        defer { refreshTask = nil }
+        defer { if accountLease == lease { refreshTask = nil } }
 
         do {
             let newSession = try await task.value
-            persist(session: newSession)
+            try validate(lease)
+            try persist(session: newSession)
             return newSession
         } catch SupabaseError.httpError(let status, let message) where (400...401).contains(status) {
             // The refresh token was revoked or already rotated elsewhere.
-            if session?.refreshToken == current.refreshToken { signOut() }
+            if accountLease == lease, session?.refreshToken == current.refreshToken { try signOut() }
             throw SupabaseError.httpError(statusCode: status, message: message)
         }
     }
@@ -571,6 +626,7 @@ final class SupabaseManager: ObservableObject {
         rawNonce: String,
         fullName: PersonNameComponents? = nil
     ) async throws -> SupabaseSession {
+        let lease = accountLease
         guard let url = URL(string: Config.supabaseURL + "/auth/v1/token?grant_type=id_token") else {
             throw SupabaseError.invalidURL
         }
@@ -590,7 +646,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
 
         guard http.statusCode == 200 else {
@@ -607,7 +663,8 @@ final class SupabaseManager: ObservableObject {
                 expiresAt:    Date().addingTimeInterval(TimeInterval(auth.expiresIn)),
                 userId:       auth.user.id
             )
-            persist(session: newSession)
+            try validate(lease)
+            try persist(session: newSession)
 
             // Upsert the profile with Apple's display name (non-nil only on first sign-in)
             let displayName: String? = fullName.flatMap { parts in
@@ -657,7 +714,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     // ── MARK: List Sync ───────────────────────────────────────────────────────
@@ -711,7 +768,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     /// Upserts a list item to `list_items`. Call after any item save or check-off.
@@ -762,7 +819,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     /// Marks a list as archived in Supabase (soft delete — preserves data for analytics).
@@ -780,7 +837,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     /// Hard-deletes a list item from Supabase.
@@ -793,7 +850,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(Config.anonKey,    forHTTPHeaderField: "apikey")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
@@ -820,7 +877,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
 
         if http.statusCode == 429 {
@@ -857,7 +914,7 @@ final class SupabaseManager: ObservableObject {
             request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Recipe fetch failed")
         }
@@ -883,7 +940,7 @@ final class SupabaseManager: ObservableObject {
             request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Ingredients fetch failed")
         }
@@ -908,7 +965,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("return=minimal",   forHTTPHeaderField: "Prefer")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     // ── MARK: List Sync (Backup to Supabase) ─────────────────────────────────
@@ -955,7 +1012,7 @@ final class SupabaseManager: ObservableObject {
         // Upsert on CloudKit record ID — idempotent
         request.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
 
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await checkedData(for: request)
     }
 
     // ── MARK: Cooperative Sharing (list_shares / share_invites / list_activity)
@@ -1269,6 +1326,8 @@ final class SupabaseManager: ObservableObject {
         prefer: String? = nil,
         requiresAuth: Bool = true
     ) async throws -> Data {
+        let lease = accountLease
+        try validate(lease)
         guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
 
         var request = URLRequest(url: url, timeoutInterval: 30)
@@ -1279,6 +1338,7 @@ final class SupabaseManager: ObservableObject {
 
         if requiresAuth {
             let token = try await validToken()
+            try validate(lease)
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         } else if let token = session?.accessToken, !(session?.isExpired ?? true) {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -1293,7 +1353,7 @@ final class SupabaseManager: ObservableObject {
             request.httpBody = bodyData
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
         guard (200..<300).contains(http.statusCode) else {
             let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage
@@ -1303,10 +1363,93 @@ final class SupabaseManager: ObservableObject {
         return data
     }
 
+    private func checkedData(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await identity.send(request)
+    }
+
+    /// The fresh code is single use. Persist the exact bearer/proof before the
+    /// first request, so retries survive server-side session revocation.
+    func deleteAccount(authorizationCode: String, identityToken: String, nonce: String) async throws {
+        try await deletionFlight.run {
+            guard !hasPendingAccountDeletion else {
+                throw SupabaseError.httpError(statusCode: 409, message: "Account deletion is already in progress. Use Retry Account Deletion to resume it.")
+            }
+            let lease = accountLease
+            let token = try await validToken()
+            try validate(lease)
+            let attempt = AccountDeletionAttempt(scope: lease.scope, bearer: token,
+                authorizationCode: authorizationCode, identityToken: identityToken, nonce: nonce)
+            try storeDeletionAttempt(attempt)
+            try await sendPendingAccountDeletion()
+        }
+    }
+
+    func retryAccountDeletion() async throws {
+        try await deletionFlight.run { try await sendPendingAccountDeletion() }
+    }
+
+    private func sendPendingAccountDeletion() async throws {
+        let lease = accountLease
+        guard let attempt = pendingDeletionAttempt, attempt.scope == lease.scope else {
+            throw SupabaseError.notAuthenticated
+        }
+        let (data, response) = try await checkedData(for: attempt.request(baseURL: Config.supabaseURL, anonKey: Config.anonKey))
+        try validate(lease)
+        guard pendingDeletionAttempt == attempt else { throw CancellationError() }
+        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
+        guard http.statusCode == 200 else {
+            struct Failure: Decodable { let error: String; let retryWithFreshAppleAuthorization: Bool? }
+            let failure = try? decoder.decode(Failure.self, from: data)
+            if failure?.retryWithFreshAppleAuthorization == true { try storeDeletionAttempt(nil) }
+            throw SupabaseError.httpError(statusCode: http.statusCode,
+                message: failure?.error ?? "Deletion could not be completed. Retry to continue.")
+        }
+        struct Result: Decodable { let deleted: Bool }
+        guard try decoder.decode(Result.self, from: data).deleted else {
+            throw SupabaseError.decodingFailed("Account deletion was not confirmed.")
+        }
+        try validate(lease)
+        try AccountDeletionFinalizer.finish(prepare: {
+            try SharedListSyncEngine.shared.removeDeletedAccountData(scope: lease.scope)
+            try AppGroupService.removeAccountData(scope: lease.scope)
+            try prepareIdentityTransition(completingDeletion: true)
+        }, persistSignedOutState: {
+            try saveAuthState(PersistedAuthState(session: nil, deletionAttempt: nil))
+        }, commit: {
+            pendingDeletionAttempt = nil
+            commitIdentityTransition(to: "guest")
+            session = nil
+        })
+    }
+
+    private func storeDeletionAttempt(_ attempt: AccountDeletionAttempt?) throws {
+        try saveAuthState(PersistedAuthState(session: session, deletionAttempt: attempt))
+        pendingDeletionAttempt = attempt
+        if attempt != nil {
+            proactiveRefresh?.cancel()
+            refreshTask?.cancel()
+            refreshTask = nil
+            SharedListSyncEngine.shared.suspendNetworking()
+        } else if let session { scheduleProactiveRefresh(for: session) }
+    }
+
+    /// One Keychain item makes session/proof changes atomic, including signout.
+    /// An explicit signed-out envelope prevents fallback to an older session.
+    private func saveAuthState(_ state: PersistedAuthState) throws {
+        let encoded = try JSONEncoder().encode(state).base64EncodedString()
+        guard KeychainService.set(encoded, forAccount: sessionKeychainAccount) else {
+            throw SupabaseError.httpError(statusCode: 500, message: "Secure account storage could not be updated. Your previous session and deletion retry have been retained; try again.")
+        }
+    }
+
     // ── MARK: Private Helpers ────────────────────────────────────────────────
 
     /// Returns a valid access token, refreshing if needed.
     private func validToken() async throws -> String {
+        guard !hasPendingAccountDeletion else {
+            throw SupabaseError.httpError(statusCode: 409, message: "Account deletion is in progress. Open Settings to retry deletion.")
+        }
+        try validate(accountLease)
         guard let s = session else { throw SupabaseError.notAuthenticated }
         if s.expiresAt < Date().addingTimeInterval(60) {
             return try await refreshSession().accessToken
@@ -1324,7 +1467,7 @@ final class SupabaseManager: ObservableObject {
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
 
         guard http.statusCode == 200 else {
@@ -1347,11 +1490,13 @@ final class SupabaseManager: ObservableObject {
 
     // ── Session persistence ──────────────────────────────────────────────────
 
-    private func persist(session: SupabaseSession) {
+    private func persist(session: SupabaseSession) throws {
+        let scope = session.userId.lowercased()
+        let changesAccount = scope != accountScope
+        if changesAccount { try prepareIdentityTransition() }
+        try saveAuthState(PersistedAuthState(session: session, deletionAttempt: pendingDeletionAttempt))
+        if changesAccount { commitIdentityTransition(to: scope) }
         self.session = session
-        if let data = try? JSONEncoder().encode(session) {
-            supabaseSaveData(data, account: sessionKeychainAccount)
-        }
         NotificationCenter.default.post(name: .supabaseSessionRefreshed, object: nil)
         scheduleProactiveRefresh(for: session)
     }
@@ -1372,12 +1517,22 @@ final class SupabaseManager: ObservableObject {
     }
 
     private func loadSessionFromKeychain() {
-        guard let data = supabaseLoadData(account: sessionKeychainAccount),
-              let stored = try? JSONDecoder().decode(SupabaseSession.self, from: data)
-        else { return }
-        session = stored
-        scheduleProactiveRefresh(for: stored)
+        guard let data = supabaseLoadData(account: sessionKeychainAccount) else { return }
+        if let stored = try? JSONDecoder().decode(PersistedAuthState.self, from: data) {
+            session = stored.session
+            pendingDeletionAttempt = stored.deletionAttempt
+        } else if let legacy = try? JSONDecoder().decode(SupabaseSession.self, from: data) {
+            session = legacy
+            if let proof = supabaseLoadData(account: deletionAttemptKey),
+               let attempt = try? JSONDecoder().decode(AccountDeletionAttempt.self, from: proof),
+               attempt.scope == legacy.userId.lowercased() { pendingDeletionAttempt = attempt }
+        }
+        guard let session else { return }
+        identity.transition(to: session.userId.lowercased())
+        accountGeneration = identity.lease.generation
+        if !hasPendingAccountDeletion { scheduleProactiveRefresh(for: session) }
     }
+
 }
 
 // MARK: - KeychainService Data Helpers (file-private)
@@ -1385,10 +1540,6 @@ final class SupabaseManager: ObservableObject {
 // The existing KeychainService stores/loads String. These helpers add Data
 // variants for the session blob by base64-encoding, without touching the
 // original UtilitiesKeychain.swift.
-
-private func supabaseSaveData(_ data: Data, account: String) {
-    KeychainService.set(data.base64EncodedString(), forAccount: account)
-}
 
 private func supabaseLoadData(account: String) -> Data? {
     guard let string = KeychainService.get(account: account) else { return nil }

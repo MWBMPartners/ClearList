@@ -21,6 +21,7 @@ struct PackingListGenerator {
             listType: .packing,
             accentColorHex: "#007AFF"
         )
+        AccountDataMigration.bindNewPersonalList(list)
         modelContext.insert(list)
 
         var order = 0

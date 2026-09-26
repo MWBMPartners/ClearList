@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local and CI verification. Override SIMULATOR_UDID to choose an available
 # iPhone running iOS 26.2+, and CHECK_OUTPUT_DIR to retain logs elsewhere.
+# XCODE_JOBS defaults to 2 to keep compiler memory use predictable.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -56,7 +57,7 @@ run_check() {
 }
 
 run_check ios-tests xcodebuild \
-    -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
     -destination "platform=iOS Simulator,id=$selected_simulator" \
     -destination-timeout 120 -parallel-testing-enabled NO \
     -only-testing:ClearlistTests -only-testing:ClearlistUITests/ClearlistUITests \
@@ -65,14 +66,14 @@ run_check ios-tests xcodebuild \
     test CODE_SIGNING_ALLOWED=NO
 
 run_check ios-release xcodebuild \
-    -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
     -configuration Release -destination 'generic/platform=iOS' \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/ios-release.xcresult" \
     build CODE_SIGNING_ALLOWED=NO
 
 run_check watch-build xcodebuild \
-    -project Clearlist/Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
     -destination 'generic/platform=watchOS Simulator' \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/watch-build.xcresult" \

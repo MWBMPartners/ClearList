@@ -26,13 +26,16 @@ struct HomeView: View {
     }
 
     @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
-    private var pinnedLists: [ClearList]
+    private var storedPinnedLists: [ClearList]
+    private var pinnedLists: [ClearList] { storedPinnedLists.filter { $0.isVisibleToCurrentAccount } }
 
     @Query(filter: HomeView.regularFilter, sort: \ClearList.updatedAt, order: .reverse)
-    private var regularLists: [ClearList]
+    private var storedRegularLists: [ClearList]
+    private var regularLists: [ClearList] { storedRegularLists.filter { $0.isVisibleToCurrentAccount } }
 
     @Query(filter: HomeView.templateFilter, sort: \ClearList.name)
-    private var templateLists: [ClearList]
+    private var storedTemplateLists: [ClearList]
+    private var templateLists: [ClearList] { storedTemplateLists.filter { $0.isVisibleToCurrentAccount } }
 
     private var lists: [ClearList] { pinnedLists + regularLists }
 
@@ -97,7 +100,8 @@ struct HomeView: View {
     private var recentReceipts: [Receipt]
 
     @Query(filter: #Predicate<ClearList> { $0.isArchived == true })
-    private var archivedLists: [ClearList]
+    private var storedArchivedLists: [ClearList]
+    private var archivedLists: [ClearList] { storedArchivedLists.filter { $0.isVisibleToCurrentAccount } }
 
     @AppStorage("clearlist.buyAgainDismissed") private var buyAgainDismissed = false
 

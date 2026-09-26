@@ -18,7 +18,8 @@ struct StoreLocationsView: View {
     @Query(
         filter: #Predicate<ClearList> { $0.isArchived == false },
         sort: \ClearList.updatedAt, order: .reverse
-    ) private var lists: [ClearList]
+    ) private var storedLists: [ClearList]
+    private var lists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount } }
 
     @StateObject private var locationService = LocationService.shared
 

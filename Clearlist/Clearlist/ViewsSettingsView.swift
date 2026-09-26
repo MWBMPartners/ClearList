@@ -38,6 +38,17 @@ struct SettingsView: View {
     @State private var displayNameError: String?
     @State private var isSavingName      = false
     @State private var showAuthSheet     = false
+    @State private var showDeleteAccountConfirmation = false
+    @State private var showDeleteAccountSheet = false
+    @State private var showSignOutConfirmation = false
+    @State private var showBackupConfirmation = false
+    @State private var showRecoveryConfirmation = false
+    @State private var quarantinedOperationCount = 0
+    @State private var pendingOperationCount = 0
+    @State private var queueRecoveryScope: String?
+    @State private var showQueueRecoveryConfirmation = false
+    @State private var showQueueRecoveryExport = false
+    @State private var queueRecoveryExport = ""
 
     // ── Receipt AI (Anthropic) ─────────────────────────────────────────
     @State private var anthropicAPIKey: String = ""
@@ -80,7 +91,8 @@ struct SettingsView: View {
 
     // ── Data ──────────────────────────────────────────────────────────────
     @Query private var allHistory: [PurchaseHistory]
-    @Query private var allLists:   [ClearList]
+    @Query private var storedLists: [ClearList]
+    private var allLists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount } }
 
     @State private var showClearHistoryAlert = false
     @State private var historyCleared        = false
@@ -127,6 +139,11 @@ struct SettingsView: View {
                 }
             }
             .onAppear {
+                do {
+                    quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
+                    pendingOperationCount = try AppGroupService.pendingOperationCount(accountScope: supabase.accountScope)
+                }
+                catch { displayNameError = error.localizedDescription }
                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
             }
             .sheet(isPresented: $showAuthSheet) {
@@ -141,6 +158,71 @@ struct SettingsView: View {
                     }
                 }
             }
+            .confirmationDialog("Delete your Clearlist account permanently?", isPresented: $showDeleteAccountConfirmation, titleVisibility: .visible) {
+                Button("Delete Account", role: .destructive) { showDeleteAccountSheet = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device and iCloud data will remain. You will confirm with Apple before deletion.")
+            }
+            .confirmationDialog("Sign out of collaboration?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
+                Button("Sign Out", role: .destructive) {
+                    do { try supabase.signOut() }
+                    catch { displayNameError = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Shared lists will be hidden and offline changes kept for this account. Your personal lists, receipts, and history belong to this device and iCloud, and will remain available.")
+            }
+            .confirmationDialog("Back up unassigned personal lists?", isPresented: $showBackupConfirmation, titleVisibility: .visible) {
+                Button("Back Up to This Account") {
+                    do {
+                        try AccountDataMigration.adoptUnassignedPersonalLists(in: modelContext, scope: supabase.accountScope)
+                        Task { await SupabaseSyncService.syncAll(context: modelContext) }
+                    } catch { displayNameError = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account will not be uploaded.")
+            }
+            .confirmationDialog("Recover older offline changes?", isPresented: $showRecoveryConfirmation, titleVisibility: .visible) {
+                Button("Recover as Personal Copies") {
+                    do { try AccountDataMigration.recoverLegacyCopies(in: modelContext) }
+                    catch { displayNameError = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This device contains older shared copies whose account could not be verified. Recover only if these are your lists. New personal copies will remain on this device and in iCloud; they will never replay changes to shared lists or be backed up until you explicitly choose to do so. Originals are kept.")
+            }
+            .confirmationDialog("Export older queued changes?", isPresented: $showQueueRecoveryConfirmation, titleVisibility: .visible) {
+                Button("Prepare Recovery Export") {
+                    do {
+                        let data = try queueRecoveryScope.map { try AppGroupService.exportPendingOperationsData(accountScope: $0) }
+                            ?? AppGroupService.exportQuarantinedOperationsData()
+                        queueRecoveryExport = String(decoding: data, as: UTF8.self)
+                        showQueueRecoveryExport = true
+                    } catch { displayNameError = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(queueRecoveryScope == nil
+                    ? "These older changes have no verified account. Export only if this is your data. The readable JSON preserves every operation and destination ID so you can review and recover items manually. Exporting does not apply or remove the queued changes."
+                    : "Export pending changes for this account, including imports whose destination is unavailable. The readable JSON preserves each item and destination so you can recover it manually. Queued changes will remain stored.")
+            }
+            .sheet(isPresented: $showQueueRecoveryExport) {
+                NavigationStack {
+                    VStack(spacing: 20) {
+                        Text("Your original queued changes are still safely stored. Save this recovery export to review the pending item names and destinations.")
+                        ShareLink(item: queueRecoveryExport) {
+                            Label("Export Recovery JSON", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding()
+                    .navigationTitle("Offline Recovery")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showQueueRecoveryExport = false } } }
+                }
+            }
+            .sheet(isPresented: $showDeleteAccountSheet) { DeleteAccountView() }
             .alert("Clear Purchase History?", isPresented: $showClearHistoryAlert) {
                 Button("Clear", role: .destructive) { clearHistory() }
                 Button("Cancel", role: .cancel) {}
@@ -198,9 +280,31 @@ struct SettingsView: View {
                         .foregroundStyle(.red)
                 }
 
-                Button("Sign Out", role: .destructive) {
-                    supabase.signOut()
+                if storedLists.contains(where: { $0.isSharedRemotely && $0.sharedAccountScope == nil && !$0.legacyRecoveryCompleted }) {
+                    Button("Older Offline Changes Need Recovery") { showRecoveryConfirmation = true }
                 }
+                if quarantinedOperationCount > 0 {
+                    Button("Recover Older Queued Changes (\(quarantinedOperationCount))") {
+                        queueRecoveryScope = nil
+                        showQueueRecoveryConfirmation = true
+                    }
+                }
+                if pendingOperationCount > 0 {
+                    Button("Export Pending Changes (\(pendingOperationCount))") {
+                        queueRecoveryScope = supabase.accountScope
+                        showQueueRecoveryConfirmation = true
+                    }
+                }
+                Button("Back Up Unassigned Personal Lists") { showBackupConfirmation = true }
+                Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
+                    .disabled(supabase.hasPendingAccountDeletion)
+                if supabase.hasPendingAccountDeletion {
+                    Button("Resume Account Deletion") { showDeleteAccountSheet = true }
+                    Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Button("Delete Account", role: .destructive) { showDeleteAccountConfirmation = true }
+                    .accessibilityIdentifier("delete-account")
             } else {
                 Text("Sign in to use AI receipt scanning, cloud backup, and shared lists.")
                     .font(.system(size: 14))
@@ -216,7 +320,7 @@ struct SettingsView: View {
             Text("Account")
         } footer: {
             if supabase.isAuthenticated {
-                Text("Your display name is what other members of shared lists see next to your edits and check-offs.")
+                Text("Personal lists, receipts, and history belong to your device and iCloud. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.")
             }
         }
     }

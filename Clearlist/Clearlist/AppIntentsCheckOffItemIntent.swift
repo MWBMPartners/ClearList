@@ -46,21 +46,18 @@ struct CheckOffItemIntent: AppIntent {
             return .result(dialog: "I couldn't find \"\(itemName)\" on your grocery list.")
         }
 
-        // Optimistic update in widget data (same pattern as ToggleItemIntent in widget)
+        guard snapshot.allowsChanges else { throw AppGroupInboxError.readOnly }
+        guard let scope = snapshot.accountScope else { throw AppGroupInboxError.accountChanged }
+        // Persist first; never report or display a successful change if the inbox fails.
+        try AppGroupService.enqueueToggle(ToggleQueueItem(
+            listID: snapshot.id, itemID: item.id, targetChecked: true, requestedAt: .now
+        ), accountScope: scope)
         var snapshots = AppGroupService.readWidgetData()
         if let li = snapshots.firstIndex(where: { $0.id == snapshot.id }),
            let ii = snapshots[li].items.firstIndex(where: { $0.id == item.id }) {
             snapshots[li].items[ii].isChecked = true
-            AppGroupService.writeWidgetData(snapshots)
+            AppGroupService.writeWidgetData(snapshots, accountScope: scope)
         }
-
-        // Queue the toggle for the main app to persist
-        AppGroupService.enqueueToggle(ToggleQueueItem(
-            listID: snapshot.id,
-            itemID: item.id,
-            targetChecked: true,
-            requestedAt: .now
-        ))
 
         return .result(dialog: "Checked off \(item.emoji) \(item.name).")
     }

@@ -25,6 +25,11 @@ struct WatchHomeView: View {
                 WatchListDetailView(listID: listID)
             }
         }
+        .alert("Couldn’t Sync Changes", isPresented: .init(
+            get: { connectivity.syncError != nil },
+            set: { if !$0 { connectivity.syncError = nil } }
+        )) { Button("OK", role: .cancel) {} }
+        message: { Text(connectivity.syncError ?? "") }
     }
 
     // MARK: - List Content

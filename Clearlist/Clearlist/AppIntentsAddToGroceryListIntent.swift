@@ -45,12 +45,13 @@ struct AddToGroceryListIntent: AppIntent {
             throw GroceryIntentError.noItems
         }
 
-        AppGroupService.enqueue(ImportQueueItem(
+        guard let scope = list.accountScope else { throw AppGroupInboxError.accountChanged }
+        try AppGroupService.enqueue(ImportQueueItem(
             listID: list.id,
             items: names.map { ImportItem(name: $0) },
             recipeSource: nil,
             addedAt: .now
-        ))
+        ), accountScope: scope)
 
         let countStr = names.count == 1 ? names[0] : "\(names.count) items"
         return .result(dialog: "Added \(countStr) to \(list.emoji) \(list.name).")

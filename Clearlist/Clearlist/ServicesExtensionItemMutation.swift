@@ -7,6 +7,22 @@ enum ExtensionItemMutation {
         guard item.id == UUID(uuidString: toggle.itemID),
               let list = item.list, list.id == UUID(uuidString: toggle.listID),
               !list.isSharedViewer else { return false }
+        if let source = toggle.sourceID, let sequence = toggle.sourceSequence {
+            guard !source.isEmpty, sequence > 0 else { return false }
+            var accepted: [String: Int64] = [:]
+            if let saved = item.extensionToggleSequencesJSON {
+                guard let data = saved.data(using: .utf8),
+                      let decoded = try? JSONDecoder().decode([String: Int64].self, from: data) else { return false }
+                accepted = decoded
+            }
+            guard sequence > accepted[source, default: 0] else { return false }
+            accepted[source] = sequence
+            guard let data = try? JSONEncoder().encode(accepted),
+                  let encoded = String(data: data, encoding: .utf8) else { return false }
+            item.extensionToggleSequencesJSON = encoded
+        }
+        // Independent sources (including direct phone edits) retain arrival
+        // ordering. A sequence orders one Watch, not clocks across devices.
         item.isChecked = toggle.targetChecked
         item.checkedAt = toggle.targetChecked ? toggle.requestedAt : nil
         item.checkedBy = nil

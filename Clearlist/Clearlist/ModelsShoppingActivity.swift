@@ -19,6 +19,7 @@ struct ShoppingActivityAttributes: ActivityAttributes {
     let totalItems:     Int
     let accentColorHex: String
     let mode:           ShoppingMode
+    var accountScope: String? = nil
 
     enum ShoppingMode: String, Codable, Hashable {
         case solo           // Single-list shopping
@@ -42,6 +43,7 @@ struct ShoppingActivityAttributes: ActivityAttributes {
 
         // Interactive items for expanded Dynamic Island (max 5 for 4KB limit)
         var currentAisleItems: [LiveActivityItem]?
+        var totalItems: Int? = nil
     }
 }
 

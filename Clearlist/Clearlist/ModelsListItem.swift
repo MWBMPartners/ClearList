@@ -29,6 +29,9 @@ final class ListItem {
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?
+    /// Highest accepted Watch sequence per source. Saved with the mutation so
+    /// an older delivery remains obsolete after a crash or another batch.
+    var extensionToggleSequencesJSON: String?
 
     // Inverse relationship
     var list: ClearList?
@@ -104,4 +107,3 @@ extension ListItem {
         }
     }
 }
-

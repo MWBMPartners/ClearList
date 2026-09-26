@@ -83,6 +83,50 @@ final class ClearlistUITests: XCTestCase {
         capture("Persisted list after relaunch", app: app)
     }
 
+    /// Runs unchanged on iPhone and iPad destinations. Accessibility text and
+    /// dark appearance must leave the primary sheet actions reachable.
+    @MainActor
+    func testLargeTextDarkModeCreationAndSettingsRemainUsable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.colorScheme", "dark",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let newList = app.buttons["new-list"]
+        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        XCTAssertTrue(newList.isHittable)
+        newList.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.isHittable)
+        let title = "Large Text \(UUID().uuidString.prefix(6))"
+        name.tap()
+        name.typeText(title)
+        let create = app.buttons["create-list"]
+        XCTAssertTrue(create.exists)
+        XCTAssertTrue(create.isHittable, "Create must remain reachable with the keyboard and accessibility text")
+        capture("Dark mode accessibility text create sheet", app: app)
+        create.tap()
+        let created = app.buttons["list-\(title)"]
+        XCTAssertTrue(created.waitForExistence(timeout: 5))
+        XCTAssertTrue(created.isHittable)
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.isHittable)
+        settings.tap()
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(done.isHittable)
+        // Confirm the opt-in row remains accessible after scrolling at the
+        // largest text size; do not enable it or trigger system photo access.
+        let photoOptIn = app.switches["auto-detect-receipts"]
+        for _ in 0..<8 where !photoOptIn.isHittable { app.swipeUp() }
+        XCTAssertTrue(photoOptIn.exists)
+        XCTAssertTrue(photoOptIn.isHittable)
+        XCTAssertEqual(photoOptIn.value as? String, "0")
+        capture("Dark mode accessibility text settings", app: app)
+        done.tap()
+        XCTAssertTrue(created.waitForExistence(timeout: 5))
+    }
+
     @MainActor
     private func checkbox(for itemName: String, in app: XCUIApplication) -> XCUIElement {
         // SwiftUI also exposes the containing detail button with the child's

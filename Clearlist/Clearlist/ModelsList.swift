@@ -64,6 +64,25 @@ final class ClearList {
     /// in sync with `grocery_lists` / `list_items` over Realtime.
     var isSharedRemotely: Bool = false
 
+    /// Collaboration copies belong to one Supabase identity. Nil legacy copies
+    /// remain quarantined until their owner can be established safely.
+    var sharedAccountScope: String? = nil
+    /// The account that first backed up this personal iCloud-owned list.
+    var backupAccountScope: String? = nil
+    var legacyRecoveryCompleted: Bool = false
+
+    func isVisible(in scope: String) -> Bool {
+        !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
+    }
+
+    func isEligibleForBackup(in scope: String) -> Bool {
+        scope != "guest" && !isSharedRemotely && backupAccountScope == scope
+    }
+
+    @MainActor var isVisibleToCurrentAccount: Bool {
+        isVisible(in: SupabaseManager.shared.accountScope)
+    }
+
     /// The current user's role on this shared list: "owner" | "editor" | "viewer".
     var shareRole: String? = nil
 
@@ -107,6 +126,7 @@ final class ClearList {
         items: [ListItem] = [],
         storeLayout: StoreLayout? = nil
     ) {
+        self.backupAccountScope = "unassigned"
         self.id = id
         self.name = name
         self.emoji = emoji ?? listType.defaultEmoji
@@ -169,7 +189,7 @@ extension ClearList {
 
     /// True when the current user can only view (not edit) this shared list.
     var isSharedViewer: Bool {
-        isSharedRemotely && shareRole == "viewer"
+        isSharedRemotely && (shareRole == "viewer" || shareRole == "revoked")
     }
 
     /// Unique sorted assignee names across all items
@@ -285,6 +305,7 @@ enum CollectedItems {
 
 /// When a permanent list finishes a shop, keep a dated copy of what was bought
 /// in the archive, then clear those items so the list is ready to refill.
+@MainActor
 enum PermanentListCycle {
     @discardableResult
     static func archiveTripAndClear(
@@ -308,6 +329,7 @@ enum PermanentListCycle {
         )
         archive.isArchived = true
         archive.archiveReason = "Completed"
+        AccountDataMigration.bindNewPersonalList(archive)
         context.insert(archive)
 
         for item in checked {
@@ -321,6 +343,7 @@ enum PermanentListCycle {
 
 // MARK: - Templates
 
+@MainActor
 enum ListTemplates {
     /// Copies a template into a new everyday list with every item unchecked.
     @discardableResult
@@ -338,6 +361,7 @@ enum ListTemplates {
         )
         list.budget = template.budget
         list.storeLayout = template.storeLayout
+        AccountDataMigration.bindNewPersonalList(list)
         context.insert(list)
         copyItems(from: template, to: list, in: context)
         return list
@@ -355,6 +379,7 @@ enum ListTemplates {
         template.isTemplate = true
         template.budget = list.budget
         template.storeLayout = list.storeLayout
+        AccountDataMigration.bindNewPersonalList(template)
         context.insert(template)
         copyItems(from: list, to: template, in: context)
         return template

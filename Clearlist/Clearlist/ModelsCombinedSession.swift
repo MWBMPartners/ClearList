@@ -9,17 +9,33 @@
 
 import Foundation
 import SwiftUI
+import SwiftData
 
 // MARK: - Combined Shopping Session
 
 @Observable
 final class CombinedShoppingSession: Identifiable {
     let id = UUID()
-    let sourceLists: [ClearList]
+    private let selectedLists: [ClearList]
+    private let originallySharedListIDs: Set<UUID>
+    private let originallyPersistedLists: Set<ObjectIdentifier>
+    private var participatingItemIDs: Set<UUID>
+
+    /// Re-evaluate membership and access against the live source models.
+    var sourceLists: [ClearList] {
+        selectedLists.filter { list in
+            guard !list.isDeleted,
+                  !originallyPersistedLists.contains(ObjectIdentifier(list)) || list.modelContext != nil else { return false }
+            return !list.isArchived && !list.isSharedViewer
+                && (!originallySharedListIDs.contains(list.id) || list.isSharedRemotely)
+        }
+    }
     let startedAt = Date()
 
     /// All items from all source lists, deduplicated by name.
-    private(set) var allItems: [CombinedItem]
+    var allItems: [CombinedItem] {
+        Self.mergeItems(from: sourceLists, participatingIDs: participatingItemIDs)
+    }
 
     var totalCount: Int { allItems.count }
     var checkedCount: Int { allItems.filter(\.isChecked).count }
@@ -47,89 +63,79 @@ final class CombinedShoppingSession: Identifiable {
 
     init(lists: [ClearList]) {
         let editableLists = lists.filter { !$0.isSharedViewer }
-        self.sourceLists = editableLists
-        self.allItems = Self.mergeItems(from: editableLists)
+        self.selectedLists = editableLists
+        self.originallyPersistedLists = Set(editableLists.filter { $0.modelContext != nil }.map(ObjectIdentifier.init))
+        self.originallySharedListIDs = Set(editableLists.filter(\.isSharedRemotely).map(\.id))
+        self.participatingItemIDs = Set(editableLists.flatMap(\.items).filter { !$0.isChecked }.map(\.id))
+    }
+
+    /// Reading this value observes relationship, permission and item changes in
+    /// SwiftUI. The view records new participants before the next remote check.
+    var membershipFingerprint: [String] {
+        sourceLists.flatMap { list in
+            [list.id.uuidString + list.name] + list.items.filter { !$0.isDeleted }.map { item in
+                "\(item.id)|\(item.name)|\(item.unit)|\(item.quantity)|\(item.isChecked)|\(item.category.rawValue)"
+            }
+        }
+    }
+
+    func refreshMembership() {
+        let liveItems = sourceLists.flatMap(\.items).filter { !$0.isDeleted }
+        participatingItemIDs.formIntersection(Set(liveItems.map(\.id)))
+        participatingItemIDs.formUnion(liveItems.filter { !$0.isChecked }.map(\.id))
     }
 
     // MARK: Actions
 
     /// Check off a combined item — propagates to all underlying source items.
-    func checkItem(_ item: CombinedItem, userName: String? = nil) {
-        guard let idx = allItems.firstIndex(where: { $0.id == item.id }),
-              allItems[idx].canEdit else { return }
-        for sourceItem in allItems[idx].sourceItems {
-            if !sourceItem.isChecked {
-                sourceItem.toggleChecked(by: userName)
-                sourceItem.list?.markAsUpdated()
-            }
+    @discardableResult
+    func checkItem(_ item: CombinedItem, userName: String? = nil) -> [ListItem] {
+        refreshMembership()
+        guard let current = allItems.first(where: { $0.id == item.id }), current.canEdit else { return [] }
+        let changed = current.sourceItems.filter { !$0.isChecked }
+        for sourceItem in changed {
+            sourceItem.toggleChecked(by: userName)
+            sourceItem.list?.markAsUpdated()
         }
+        return changed
     }
 
-    /// Uncheck a combined item — propagates to all underlying source items.
-    func uncheckItem(_ item: CombinedItem) {
-        guard let idx = allItems.firstIndex(where: { $0.id == item.id }),
-              allItems[idx].canEdit else { return }
-        for sourceItem in allItems[idx].sourceItems {
-            if sourceItem.isChecked {
-                sourceItem.toggleChecked()
-                sourceItem.list?.markAsUpdated()
-            }
+    /// Uncheck a combined item — propagates to all current source items.
+    @discardableResult
+    func uncheckItem(_ item: CombinedItem) -> [ListItem] {
+        refreshMembership()
+        guard let current = allItems.first(where: { $0.id == item.id }), current.canEdit else { return [] }
+        let changed = current.sourceItems.filter(\.isChecked)
+        for sourceItem in changed {
+            sourceItem.toggleChecked()
+            sourceItem.list?.markAsUpdated()
         }
+        return changed
     }
 
     // MARK: Merge
 
-    private static func mergeItems(from lists: [ClearList]) -> [CombinedItem] {
-        var seen: [String: CombinedItem] = [:]  // key: lowercased name
-
+    private static func mergeItems(from lists: [ClearList], participatingIDs: Set<UUID>) -> [CombinedItem] {
+        var seen: [String: CombinedItem] = [:]
         for list in lists {
-            for item in list.items where !item.isChecked {
-                let key = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            for item in list.items where !item.isDeleted && (!item.isChecked || participatingIDs.contains(item.id)) {
+                let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                // Length-prefixing keeps names/units containing separators distinct.
+                let key = "\(name.utf8.count):\(name)\(item.unit)"
                 if var existing = seen[key] {
-                    // Same name + same unit → merge quantities
-                    if existing.unit == item.unit {
-                        existing.quantity += item.quantity
-                        existing.sourceItems.append(item)
-                        existing.sourceListNames.insert(list.name)
-                        seen[key] = existing
-                    } else {
-                        // Different unit → keep as separate entry
-                        let altKey = key + "_\(item.unit)"
-                        if var altExisting = seen[altKey] {
-                            altExisting.quantity += item.quantity
-                            altExisting.sourceItems.append(item)
-                            altExisting.sourceListNames.insert(list.name)
-                            seen[altKey] = altExisting
-                        } else {
-                            seen[altKey] = CombinedItem(
-                                name: item.name,
-                                emoji: item.emoji,
-                                quantity: item.quantity,
-                                unit: item.unit,
-                                category: item.category,
-                                sourceItems: [item],
-                                sourceListNames: [list.name]
-                            )
-                        }
-                    }
+                    existing.quantity += item.quantity
+                    existing.sourceItems.append(item)
+                    existing.sourceListNames.insert(list.name)
+                    seen[key] = existing
                 } else {
-                    seen[key] = CombinedItem(
-                        name: item.name,
-                        emoji: item.emoji,
-                        quantity: item.quantity,
-                        unit: item.unit,
-                        category: item.category,
-                        sourceItems: [item],
-                        sourceListNames: [list.name]
-                    )
+                    seen[key] = CombinedItem(id: key, name: item.name, emoji: item.emoji,
+                        quantity: item.quantity, unit: item.unit, category: item.category,
+                        sourceItems: [item], sourceListNames: [list.name])
                 }
             }
         }
-
         return Array(seen.values).sorted { a, b in
-            if a.category.rawValue != b.category.rawValue {
-                return a.category.rawValue < b.category.rawValue
-            }
+            if a.category.rawValue != b.category.rawValue { return a.category.rawValue < b.category.rawValue }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
     }
@@ -138,7 +144,7 @@ final class CombinedShoppingSession: Identifiable {
 // MARK: - Combined Item
 
 struct CombinedItem: Identifiable {
-    let id = UUID()
+    let id: String
     var name: String
     var emoji: String
     var quantity: Double
@@ -147,7 +153,7 @@ struct CombinedItem: Identifiable {
     /// Derive state from the live source models, including collaborator updates.
     var isChecked: Bool { !sourceItems.isEmpty && sourceItems.allSatisfy(\.isChecked) }
     var canEdit: Bool {
-        !sourceItems.isEmpty && sourceItems.allSatisfy { $0.list?.isSharedViewer == false }
+        !sourceItems.isEmpty && sourceItems.allSatisfy { $0.isDeleted == false && $0.list?.isSharedViewer == false }
     }
     /// The original ListItem(s) this was derived from.
     var sourceItems: [ListItem]

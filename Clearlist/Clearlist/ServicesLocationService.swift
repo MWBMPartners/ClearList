@@ -166,7 +166,7 @@ final class LocationService: NSObject, ObservableObject {
             let listDescriptor = FetchDescriptor<ClearList>(
                 predicate: #Predicate<ClearList> { $0.id == linkedID }
             )
-            listName = (try? context.fetch(listDescriptor))?.first?.name
+            listName = (try? context.fetch(listDescriptor))?.first(where: { $0.isVisibleToCurrentAccount })?.name
         }
 
         sendStoreArrivalNotification(

@@ -55,6 +55,7 @@ struct ClearlistApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             ClearList.self,
+            AppliedInboxOperation.self,
             ListItem.self,
             StoreLayout.self,
             PurchaseHistory.self,
@@ -149,6 +150,7 @@ struct ClearlistApp: App {
                         }
                 }
             }
+            .id(supabase.accountGeneration)
             .preferredColorScheme(preferredColorScheme)
         }
         .modelContainer(sharedModelContainer)

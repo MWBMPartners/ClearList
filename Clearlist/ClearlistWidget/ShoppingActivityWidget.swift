@@ -20,8 +20,8 @@ private struct ShoppingLockScreenView: View {
     let context: ActivityViewContext<ShoppingActivityAttributes>
 
     private var progress: CGFloat {
-        context.attributes.totalItems > 0
-            ? CGFloat(context.state.checkedCount) / CGFloat(context.attributes.totalItems)
+        (context.state.totalItems ?? context.attributes.totalItems) > 0
+            ? CGFloat(context.state.checkedCount) / CGFloat((context.state.totalItems ?? context.attributes.totalItems))
             : 0
     }
 
@@ -64,7 +64,7 @@ private struct ShoppingLockScreenView: View {
                     .font(.system(size: 17, weight: .bold))
                     .lineLimit(1)
                 HStack(spacing: 4) {
-                    Text("\(context.state.checkedCount) of \(context.attributes.totalItems) items")
+                    Text("\(context.state.checkedCount) of \((context.state.totalItems ?? context.attributes.totalItems)) items")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                     if let aisle = context.state.currentAisle {
@@ -149,8 +149,8 @@ struct ShoppingLiveActivity: Widget {
 
         } dynamicIsland: { context in
 
-            let progress = context.attributes.totalItems > 0
-                ? CGFloat(context.state.checkedCount) / CGFloat(context.attributes.totalItems)
+            let progress = (context.state.totalItems ?? context.attributes.totalItems) > 0
+                ? CGFloat(context.state.checkedCount) / CGFloat((context.state.totalItems ?? context.attributes.totalItems))
                 : CGFloat(0)
             let accentColor = Color(hex: context.attributes.accentColorHex)
 
@@ -204,7 +204,7 @@ struct ShoppingLiveActivity: Widget {
     private func compactTrailing(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
-            Text("\(context.state.checkedCount)/\(context.attributes.totalItems)")
+            Text("\(context.state.checkedCount)/\((context.state.totalItems ?? context.attributes.totalItems))")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .padding(.trailing, 2)
@@ -261,7 +261,7 @@ struct ShoppingLiveActivity: Widget {
         switch context.attributes.mode {
         case .solo, .combined:
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(context.state.checkedCount)/\(context.attributes.totalItems)")
+                Text("\(context.state.checkedCount)/\((context.state.totalItems ?? context.attributes.totalItems))")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
                 if let total = context.state.estimatedTotal, total > 0 {
@@ -304,7 +304,8 @@ struct ShoppingLiveActivity: Widget {
                         Button(intent: ToggleItemIntent(
                             listID: item.listID,
                             itemID: item.id,
-                            isChecked: item.isChecked
+                            isChecked: item.isChecked,
+                            accountScope: context.attributes.accountScope ?? ""
                         )) {
                             HStack(spacing: 6) {
                                 Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")

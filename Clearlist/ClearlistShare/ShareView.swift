@@ -27,6 +27,8 @@ struct ShareView: View {
     @State private var selectedListID: String        = ""
     @State private var items:          [EditableItem] = []
     @State private var recipeName:     String         = ""
+    @State private var queueScope: String?
+    @State private var queueError: String?
     @State private var isAdding:       Bool           = false
 
     // Travel detection state
@@ -46,6 +48,9 @@ struct ShareView: View {
                 itemImportForm
             }
         }
+        .alert("Couldn’t Save Changes", isPresented: .init(get: { queueError != nil }, set: { if !$0 { queueError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(queueError ?? "") }
     }
 
     // MARK: - Travel Booking Form
@@ -174,6 +179,8 @@ struct ShareView: View {
     // MARK: - Setup
 
     private func setupInitialState() {
+        do { queueScope = try AppGroupService.activeAccountScope() }
+        catch { queueError = error.localizedDescription }
         lists = AppGroupService.readLists()
         selectedListID = lists.first?.id ?? ""
 
@@ -271,8 +278,11 @@ struct ShareView: View {
             weatherCategoryRaw: weather,
             rawText: pageTitle
         )
-        AppGroupService.enqueueTravelImport(travelItem)
-        onComplete()
+        do {
+            guard let queueScope else { throw AppGroupInboxError.unavailable }
+            try AppGroupService.enqueueTravelImport(travelItem, accountScope: queueScope)
+            onComplete()
+        } catch { queueError = error.localizedDescription; isAdding = false }
     }
 
     /// Lightweight weather inference for the share extension (no EventKit dependency).
@@ -309,8 +319,11 @@ struct ShareView: View {
             recipeSource: recipeName.isEmpty ? nil : recipeName,
             addedAt:      Date()
         )
-        AppGroupService.enqueue(entry)
-        onComplete()
+        do {
+            guard let scope = lists.first(where: { $0.id == selectedListID })?.accountScope else { throw AppGroupInboxError.accountChanged }
+            try AppGroupService.enqueue(entry, accountScope: scope)
+            onComplete()
+        } catch { queueError = error.localizedDescription; isAdding = false }
     }
 }
 

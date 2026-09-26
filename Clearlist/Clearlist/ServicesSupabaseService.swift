@@ -27,6 +27,7 @@ import SwiftData
 /// device sync; Supabase gets an eventually-consistent cloud copy.
 ///
 /// All operations are non-fatal. If any single row fails, the rest still proceed.
+@MainActor
 enum SupabaseSyncService {
 
     /// Push every non-archived list and its items to Supabase.
@@ -41,6 +42,10 @@ enum SupabaseSyncService {
     ///   • on any bulk failure we fall back to the per-list path so a single
     ///     bad row can't block everything else.
     static func syncAll(context: ModelContext) async {
+        let lease = AccountOperation.lease ?? SupabaseManager.shared.accountLease
+        guard (try? SupabaseManager.shared.validate(lease)) != nil else { return }
+        await AccountOperation.$lease.withValue(lease) {
+
         let manager = SupabaseManager.shared
         guard manager.isAuthenticated, let userId = manager.currentUserId else { return }
 
@@ -52,7 +57,7 @@ enum SupabaseSyncService {
 
         // Shared lists sync through SharedListSyncEngine. Backing them up here
         // would push stale local snapshots over collaborators' newer edits.
-        let pushable = lists.filter { !$0.isSharedRemotely }
+        let pushable = lists.filter { $0.isEligibleForBackup(in: manager.accountScope) }
         guard !pushable.isEmpty else { return }
 
         let iso = ISO8601DateFormatter()
@@ -110,16 +115,24 @@ enum SupabaseSyncService {
         } catch {
             // Bulk path rejected (one bad row fails the whole statement) —
             // degrade to per-list sequential sync so the rest still lands.
+            guard (try? manager.validate(lease)) != nil else { return }
             for list in pushable {
                 await syncList(list)
             }
+        }
+
         }
     }
 
     /// Convenience: sync a single list and all its items immediately.
     /// Call this right after a list or item is saved in SwiftData for write-through behaviour.
     static func syncList(_ list: ClearList) async {
-        guard SupabaseManager.shared.isAuthenticated else { return }
+        let lease = AccountOperation.lease ?? SupabaseManager.shared.accountLease
+        guard (try? SupabaseManager.shared.validate(lease)) != nil else { return }
+        await AccountOperation.$lease.withValue(lease) {
+
+        let manager = SupabaseManager.shared
+        guard manager.isAuthenticated, list.isEligibleForBackup(in: manager.accountScope) else { return }
 
         await SupabaseManager.shared.syncList(
             id:             list.id.uuidString,
@@ -135,6 +148,7 @@ enum SupabaseSyncService {
         )
 
         for item in list.items {
+            guard (try? manager.validate(lease)) != nil else { return }
             await SupabaseManager.shared.syncListItem(
                 id:           item.id.uuidString,
                 listId:       list.id.uuidString,
@@ -149,6 +163,8 @@ enum SupabaseSyncService {
                 recipeSource: item.recipeSource,
                 sortOrder:    item.sortOrder
             )
+        }
+
         }
     }
 }

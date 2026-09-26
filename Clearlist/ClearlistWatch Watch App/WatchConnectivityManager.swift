@@ -18,6 +18,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     @Published var groceryListID: String = ""
     @Published var isPhoneReachable = false
     @Published private(set) var isReadyForChanges = false
+    @Published var syncError: String?
     @Published var lastSyncDate: Date?
 
     private var session: WCSession
@@ -48,32 +49,39 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     /// Checks or unchecks an item and syncs the change to the iPhone.
     func toggleItem(listID: String, itemID: String, currentlyChecked: Bool) {
         guard session.activationState == .activated else { return }
-        let newState = !currentlyChecked
-
-        // Optimistic local update
-        if let li = lists.firstIndex(where: { $0.id == listID }),
-           let ii = lists[li].items.firstIndex(where: { $0.id == itemID }) {
+        do {
+            guard let li = lists.firstIndex(where: { $0.id == listID }),
+                  let ii = lists[li].items.firstIndex(where: { $0.id == itemID }),
+                  let scope = lists[li].accountScope else { throw AppGroupInboxError.accountChanged }
+            guard lists[li].allowsChanges else { throw AppGroupInboxError.readOnly }
+            let newState = !currentlyChecked
+            try AppGroupService.enqueueOrderedToggle(ToggleQueueItem(listID: listID, itemID: itemID,
+                targetChecked: newState, requestedAt: .now), accountScope: scope)
             lists[li].items[ii].isChecked = newState
-            AppGroupService.writeWidgetData(lists)
-        }
+            AppGroupService.writeWidgetData(lists, accountScope: scope)
+            flushPendingToggles()
+        } catch { syncError = error.localizedDescription }
+    }
 
-        let payload: [String: Any] = [
-            "type": "toggle",
-            "listID": listID,
-            "itemID": itemID,
-            "isChecked": newState,
-            "requestedAt": Date().timeIntervalSince1970
-        ]
-
-        // The Watch's App Group is a separate container the iPhone can't read,
-        // so offline toggles go through WatchConnectivity's durable queue.
-        if session.isReachable {
-            session.sendMessage(payload, replyHandler: nil) { [session] _ in
-                session.transferUserInfo(payload)
+    private func flushPendingToggles() {
+        guard session.activationState == .activated else { return }
+        do {
+            let scope = try AppGroupService.activeAccountScope()
+            for entry in try AppGroupService.readOrderedToggleQueue(accountScope: scope) {
+                let toggle = entry.payload
+                guard let source = toggle.sourceID, let sequence = toggle.sourceSequence else { throw AppGroupInboxError.corrupt }
+                let payload: [String: Any] = ["type": "toggle", "listID": toggle.listID,
+                    "itemID": toggle.itemID, "isChecked": toggle.targetChecked,
+                    "requestedAt": toggle.requestedAt.timeIntervalSince1970,
+                    "accountScope": scope, "operationID": entry.id.uuidString,
+                    "sourceID": source, "sourceSequence": sequence]
+                if session.isReachable {
+                    session.sendMessage(payload, replyHandler: nil) { [session] _ in session.transferUserInfo(payload) }
+                } else if !session.outstandingUserInfoTransfers.contains(where: { $0.userInfo["operationID"] as? String == entry.id.uuidString }) {
+                    session.transferUserInfo(payload)
+                }
             }
-        } else {
-            session.transferUserInfo(payload)
-        }
+        } catch { syncError = error.localizedDescription }
     }
 
     /// Ask the iPhone to push fresh data.
@@ -100,6 +108,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
                 // last context. Keep it until the phone sends a fresh update.
                 if lists.isEmpty { applyApplicationContext(session.receivedApplicationContext) }
                 requestSync()
+                flushPendingToggles()
             }
         }
     }
@@ -117,6 +126,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
             isPhoneReachable = session.isReachable
             if session.isReachable {
                 requestSync()
+                flushPendingToggles()
             }
         }
     }
@@ -132,16 +142,50 @@ extension WatchConnectivityManager: WCSessionDelegate {
     }
 
     private func applyApplicationContext(_ applicationContext: [String: Any]) {
-        guard let data = applicationContext["lists"] as? Data,
-              let decoded = try? JSONDecoder().decode([WidgetListSnapshot].self, from: data) else { return }
-        lists = decoded
-        AppGroupService.writeWidgetData(decoded)
-        if let id = applicationContext["groceryListID"] as? String {
-            groceryListID = id
-            AppGroupService.writeGroceryListID(id)
+        guard let scope = applicationContext["accountScope"] as? String else { return }
+        do {
+            if scope.isEmpty {
+                try AppGroupService.deactivateAccountScope()
+                lists = []; groceryListID = ""; isReadyForChanges = false
+                return
+            }
+            guard let data = applicationContext["lists"] as? Data,
+                  let decoded = try? JSONDecoder().decode([WidgetListSnapshot].self, from: data),
+                  decoded.allSatisfy({ $0.accountScope == scope }) else { return }
+            try AppGroupService.activateAccountScope(scope)
+            lists = decoded
+            // Retain optimistic offline edits until the phone accepts them.
+            for entry in try AppGroupService.readToggleQueue(accountScope: scope) {
+                let toggle = entry.payload
+                if let li = lists.firstIndex(where: { $0.id == toggle.listID }),
+                   let ii = lists[li].items.firstIndex(where: { $0.id == toggle.itemID }) {
+                    lists[li].items[ii].isChecked = toggle.targetChecked
+                }
+            }
+            AppGroupService.writeWidgetData(lists, accountScope: scope)
+            groceryListID = applicationContext["groceryListID"] as? String ?? ""
+            AppGroupService.writeGroceryListID(groceryListID, accountScope: scope)
+            isReadyForChanges = session.activationState == .activated
+            lastSyncDate = (applicationContext["timestamp"] as? TimeInterval).map(Date.init(timeIntervalSince1970:)) ?? .now
+            flushPendingToggles()
+        } catch { syncError = error.localizedDescription }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        handleReceipt(userInfo)
+    }
+
+    private nonisolated func handleReceipt(_ message: [String: Any]) {
+        Task { @MainActor in
+            if message["type"] as? String == "queueRejected" {
+                syncError = message["message"] as? String
+            } else if message["type"] as? String == "queueAccepted",
+                      let scope = message["accountScope"] as? String,
+                      let raw = message["operationID"] as? String, let id = UUID(uuidString: raw) {
+                do { try AppGroupService.clearToggleQueue(processedIDs: [id], accountScope: scope) }
+                catch { syncError = error.localizedDescription }
+            }
         }
-        lastSyncDate = (applicationContext["timestamp"] as? TimeInterval)
-            .map(Date.init(timeIntervalSince1970:)) ?? .now
     }
 
     /// Receives individual messages from the iPhone (e.g. toggle confirmations).
@@ -149,17 +193,20 @@ extension WatchConnectivityManager: WCSessionDelegate {
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
+        handleReceipt(message)
         guard let type = message["type"] as? String else { return }
 
         switch type {
         case "toggleConfirm":
-            guard let listID = message["listID"] as? String,
+            guard let scope = message["accountScope"] as? String,
+                  let listID = message["listID"] as? String,
                   let itemID = message["itemID"] as? String,
                   let isChecked = message["isChecked"] as? Bool
             else { return }
 
             Task { @MainActor in
-                if let li = lists.firstIndex(where: { $0.id == listID }),
+                if scope == (try? AppGroupService.activeAccountScope()),
+                   let li = lists.firstIndex(where: { $0.id == listID }),
                    let ii = lists[li].items.firstIndex(where: { $0.id == itemID }) {
                     lists[li].items[ii].isChecked = isChecked
                     AppGroupService.writeWidgetData(lists)

@@ -89,15 +89,21 @@ protocol ClearlistAPI {
     func fullExport() -> Data?
 
     // Write operations
-    func addItems(to listID: String, items: [ImportItem], recipeSource: String?)
-    func createList(name: String, type: String, emoji: String?, items: [String])
-    func checkOff(itemName: String, in listID: String) -> Bool
-    func generatePackingList(request: APIPackingRequest)
+    func addItems(to listID: String, items: [ImportItem], recipeSource: String?) throws
+    func createList(name: String, type: String, emoji: String?, items: [String]) throws
+    func checkOff(itemName: String, in listID: String) throws -> Bool
+    func generatePackingList(request: APIPackingRequest) throws
 }
 
 // MARK: - ClearlistLocalAPI (App Group implementation)
 
 struct ClearlistLocalAPI: ClearlistAPI {
+    private let capturedScope = try? AppGroupService.activeAccountScope()
+
+    private func mutationScope() throws -> String {
+        guard let capturedScope, capturedScope == (try AppGroupService.activeAccountScope()) else { throw AppGroupInboxError.accountChanged }
+        return capturedScope
+    }
 
     func listAll() -> [APIListSummary] {
         AppGroupService.readWidgetData().map { snap in
@@ -194,29 +200,33 @@ struct ClearlistLocalAPI: ClearlistAPI {
         AppGroupService.readAIExport()
     }
 
-    func addItems(to listID: String, items: [ImportItem], recipeSource: String?) {
-        AppGroupService.enqueue(ImportQueueItem(
+    func addItems(to listID: String, items: [ImportItem], recipeSource: String?) throws {
+        let scope = try mutationScope()
+        guard AppGroupService.readLists().contains(where: { $0.id == listID && $0.accountScope == scope }) else { throw AppGroupInboxError.accountChanged }
+        try AppGroupService.enqueue(ImportQueueItem(
             listID: listID,
             items: items,
             recipeSource: recipeSource,
             addedAt: .now
-        ))
+        ), accountScope: scope)
     }
 
-    func createList(name: String, type: String, emoji: String?, items: [String]) {
-        AppGroupService.enqueueCreateList(CreateListQueueItem(
+    func createList(name: String, type: String, emoji: String?, items: [String]) throws {
+        let scope = try mutationScope()
+        try AppGroupService.enqueueCreateList(CreateListQueueItem(
             name: name,
             listTypeRaw: type,
             emoji: emoji,
             itemNames: items,
             requestedAt: .now
-        ))
+        ), accountScope: scope)
     }
 
-    func checkOff(itemName: String, in listID: String) -> Bool {
+    func checkOff(itemName: String, in listID: String) throws -> Bool {
         let snapshots = AppGroupService.readWidgetData()
         guard let list = snapshots.first(where: { $0.id == listID }) else { return false }
 
+        guard list.allowsChanges else { throw AppGroupInboxError.readOnly }
         let target = itemName.lowercased()
         let match = list.items.first(where: { !$0.isChecked && $0.name.lowercased() == target })
             ?? list.items.first(where: { !$0.isChecked && $0.name.lowercased().hasPrefix(target) })
@@ -224,32 +234,29 @@ struct ClearlistLocalAPI: ClearlistAPI {
 
         guard let item = match else { return false }
 
-        // Optimistic update in widget data
+        let scope = try mutationScope()
+        guard list.accountScope == scope else { throw AppGroupInboxError.accountChanged }
+        try AppGroupService.enqueueToggle(ToggleQueueItem(
+            listID: listID, itemID: item.id, targetChecked: true, requestedAt: .now
+        ), accountScope: scope)
         var allSnapshots = snapshots
         if let li = allSnapshots.firstIndex(where: { $0.id == listID }),
            let ii = allSnapshots[li].items.firstIndex(where: { $0.id == item.id }) {
             allSnapshots[li].items[ii].isChecked = true
-            AppGroupService.writeWidgetData(allSnapshots)
+            AppGroupService.writeWidgetData(allSnapshots, accountScope: scope)
         }
-
-        // Queue the toggle for the main app
-        AppGroupService.enqueueToggle(ToggleQueueItem(
-            listID: listID,
-            itemID: item.id,
-            targetChecked: true,
-            requestedAt: .now
-        ))
         return true
     }
 
-    func generatePackingList(request: APIPackingRequest) {
-        AppGroupService.enqueueTravelImport(TravelImportItem(
+    func generatePackingList(request: APIPackingRequest) throws {
+        let scope = try mutationScope()
+        try AppGroupService.enqueueTravelImport(TravelImportItem(
             destination: request.destination,
             startDate: request.startDate,
             endDate: request.endDate,
             tripTypeRaw: request.tripType,
             weatherCategoryRaw: request.weatherCategory,
             rawText: "AI-generated packing list for \(request.destination)"
-        ))
+        ), accountScope: scope)
     }
 }

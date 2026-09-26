@@ -48,7 +48,7 @@ struct GeneratePackingListIntent: AppIntent {
         )
 
         let api = ClearlistLocalAPI()
-        api.generatePackingList(request: request)
+        try api.generatePackingList(request: request)
 
         return .result(dialog: "Generating a \(numDays)-day packing list for \(destination). Open Clearlist to see it.")
     }

@@ -10,6 +10,7 @@ import Foundation
 import Combine
 
 extension Notification.Name {
+    static let appGroupQueueFailure = Notification.Name("clearlist.appGroupQueueFailure")
     static let watchToggleReceived = Notification.Name("clearlist.watchToggleReceived")
 }
 
@@ -44,6 +45,7 @@ final class WatchConnectivityService: NSObject, ObservableObject {
 
         let context: [String: Any] = [
             "lists": data,
+            "accountScope": (try? AppGroupService.activeAccountScope()) ?? "",
             "groceryListID": AppGroupService.readGroceryListID() ?? "",
             "timestamp": Date().timeIntervalSince1970
         ]
@@ -102,29 +104,31 @@ extension WatchConnectivityService: WCSessionDelegate {
         case "toggle":
             guard let listID = message["listID"] as? String,
                   let itemID = message["itemID"] as? String,
-                  let isChecked = message["isChecked"] as? Bool
+                  let isChecked = message["isChecked"] as? Bool,
+                  let scope = message["accountScope"] as? String,
+                  let operation = message["operationID"] as? String, let operationID = UUID(uuidString: operation)
             else { return }
             let requestedAt = (message["requestedAt"] as? TimeInterval)
                 .map(Date.init(timeIntervalSince1970:)) ?? .now
 
             Task { @MainActor in
-                // Persisted through the same queue as widget taps so it survives
-                // the app being suspended before SwiftData is updated.
-                AppGroupService.enqueueToggle(ToggleQueueItem(
-                    listID: listID,
-                    itemID: itemID,
-                    targetChecked: isChecked,
-                    requestedAt: requestedAt
-                ))
-
-                var snapshots = AppGroupService.readWidgetData()
-                if let li = snapshots.firstIndex(where: { $0.id == listID }),
-                   let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }) {
-                    snapshots[li].items[ii].isChecked = isChecked
-                    AppGroupService.writeWidgetData(snapshots)
+                do {
+                    try AppGroupService.enqueueToggle(ToggleQueueItem(
+                        listID: listID, itemID: itemID, targetChecked: isChecked, requestedAt: requestedAt,
+                        sourceID: message["sourceID"] as? String,
+                        sourceSequence: (message["sourceSequence"] as? NSNumber)?.int64Value
+                    ), accountScope: scope, operationID: operationID)
+                    // Acknowledge only once the phone has durably accepted it.
+                    let ack: [String: Any] = ["type": "queueAccepted", "operationID": operation, "accountScope": scope]
+                    self.session?.transferUserInfo(ack)
+                    if self.session?.isReachable == true { self.session?.sendMessage(ack, replyHandler: nil) }
+                    NotificationCenter.default.post(name: .watchToggleReceived, object: nil)
+                } catch {
+                    let rejected: [String: Any] = ["type": "queueRejected", "message": error.localizedDescription]
+                    self.session?.transferUserInfo(rejected)
+                    NotificationCenter.default.post(name: .appGroupQueueFailure, object: nil,
+                                                    userInfo: ["message": error.localizedDescription])
                 }
-
-                NotificationCenter.default.post(name: .watchToggleReceived, object: nil)
             }
 
         case "requestSync":

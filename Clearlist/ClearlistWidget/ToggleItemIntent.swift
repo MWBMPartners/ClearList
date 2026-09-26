@@ -17,10 +17,12 @@ struct ToggleItemIntent: AppIntent {
 
     @Parameter(title: "List ID")  var listID:    String
     @Parameter(title: "Item ID")  var itemID:    String
+    @Parameter(title: "Account") var accountScope: String
     @Parameter(title: "Checked")  var isChecked: Bool
 
     // Convenience init used in widget Button(intent:) call sites.
-    init(listID: String, itemID: String, isChecked: Bool) {
+    init(listID: String, itemID: String, isChecked: Bool, accountScope: String) {
+        self.accountScope = accountScope
         self.listID    = listID
         self.itemID    = itemID
         self.isChecked = isChecked
@@ -31,20 +33,18 @@ struct ToggleItemIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         let newState = !isChecked
+        guard AppGroupService.readWidgetData().contains(where: { $0.id == listID && $0.accountScope == accountScope && $0.allowsChanges }) else { throw AppGroupInboxError.readOnly }
 
-        // 1. Optimistically update the widget snapshot so the UI reflects immediately
-        //    before the main app opens and persists the change to SwiftData.
+        try AppGroupService.enqueueToggle(
+            ToggleQueueItem(listID: listID, itemID: itemID, targetChecked: newState, requestedAt: Date()),
+            accountScope: accountScope
+        )
         var snapshots = AppGroupService.readWidgetData()
-        if let li = snapshots.firstIndex(where: { $0.id == listID }),
+        if let li = snapshots.firstIndex(where: { $0.id == listID && $0.accountScope == accountScope }),
            let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }) {
             snapshots[li].items[ii].isChecked = newState
-            AppGroupService.writeWidgetData(snapshots)
+            AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
         }
-
-        // 2. Queue the toggle — processed by ContentView.processToggleQueue() on foreground.
-        AppGroupService.enqueueToggle(
-            ToggleQueueItem(listID: listID, itemID: itemID, targetChecked: newState, requestedAt: Date())
-        )
 
         return .result()
     }

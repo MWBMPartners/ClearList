@@ -28,7 +28,7 @@ struct ArchivedListsView: View {
         sort: \ClearList.updatedAt, order: .reverse
     ) private var archivedRegular: [ClearList]
 
-    private var archived: [ClearList] { archivedPinned + archivedRegular }
+    private var archived: [ClearList] { (archivedPinned + archivedRegular).filter { $0.isVisibleToCurrentAccount } }
 
     @State private var pendingDelete: ClearList?
     @State private var showDeleteConfirmation = false

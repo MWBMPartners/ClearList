@@ -169,7 +169,7 @@ struct LargeWidgetView: View {
 
                 // ── Interactive item rows ────────────────────────────────
                 ForEach(Array(unchecked)) { item in
-                    Button(intent: ToggleItemIntent(listID: s.id, itemID: item.id, isChecked: item.isChecked)) {
+                    Button(intent: ToggleItemIntent(listID: s.id, itemID: item.id, isChecked: item.isChecked, accountScope: s.accountScope ?? "")) {
                         HStack(spacing: 8) {
                             Image(systemName: "circle")
                                 .font(.system(size: 15))
@@ -193,6 +193,7 @@ struct LargeWidgetView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(!s.allowsChanges)
                 }
 
                 Spacer(minLength: 6)

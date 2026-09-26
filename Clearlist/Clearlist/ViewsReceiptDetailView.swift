@@ -27,7 +27,8 @@ struct ReceiptDetailView: View {
     @Query private var householdMembers: [HouseholdMember]
     @Query(filter: #Predicate<ClearList> { $0.isArchived == false },
            sort: \ClearList.updatedAt, order: .reverse)
-    private var allLists: [ClearList]
+    private var storedLists: [ClearList]
+    private var allLists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount && !$0.isSharedViewer } }
 
     private let accentColor = Color(hex: "#2DD4BF")
 

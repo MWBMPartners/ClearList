@@ -14,16 +14,16 @@ struct AIExportService {
 
     /// Generate and write the full AI export blob to App Group.
     /// Called from ContentView on every foreground if AI is enabled.
-    static func syncAIExport(in context: ModelContext) {
+    static func syncAIExport(in context: ModelContext, accountScope: String? = nil) {
         guard AISettings.isEnabled else {
             // Clear stale export data if user disabled AI
-            AppGroupService.writeAIExport(Data())
+            AppGroupService.writeAIExport(Data(), accountScope: accountScope)
             return
         }
 
         let blob = generateExportBlob(in: context)
         guard let data = try? JSONEncoder().encode(blob) else { return }
-        AppGroupService.writeAIExport(data)
+        AppGroupService.writeAIExport(data, accountScope: accountScope)
     }
 
     // MARK: - Private
@@ -40,7 +40,7 @@ struct AIExportService {
         var exportLists: [AIExportList]?
         if AISettings.canReadLists {
             let allLists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-            exportLists = allLists.filter { !$0.isArchived && !$0.isTemplate }.map { list in
+            exportLists = allLists.filter { $0.isVisibleToCurrentAccount && !$0.isArchived && !$0.isTemplate }.map { list in
                 AIExportList(
                     id: list.id.uuidString,
                     name: list.name,

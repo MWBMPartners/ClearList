@@ -39,7 +39,7 @@ struct CreateListIntent: AppIntent {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty } ?? []
 
-        api.createList(name: listName, type: type, emoji: nil, items: itemNames)
+        try api.createList(name: listName, type: type, emoji: nil, items: itemNames)
 
         let countStr = itemNames.isEmpty ? "" : " with \(itemNames.count) items"
         return .result(dialog: "Creating \(listName)\(countStr). Open Clearlist to see it.")

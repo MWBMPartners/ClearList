@@ -48,7 +48,8 @@ struct ReceiptReviewView: View {
     @State private var priceDeltas: [UUID: Double] = [:]
 
     @Query(filter: #Predicate<ClearList> { $0.isPermanent == true })
-    private var permanentLists: [ClearList]
+    private var storedPermanentLists: [ClearList]
+    private var permanentLists: [ClearList] { storedPermanentLists.filter { $0.isVisibleToCurrentAccount && !$0.isSharedViewer } }
 
     @Query(sort: \LoyaltyCard.createdAt) private var loyaltyCards: [LoyaltyCard]
     @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]

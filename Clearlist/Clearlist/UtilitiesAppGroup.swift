@@ -7,6 +7,11 @@
 //
 
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 // MARK: - App Group
 
@@ -25,6 +30,7 @@ struct ListSummary: Codable, Identifiable {
     let name: String
     let emoji: String
     let accentColorHex: String
+    var accountScope: String? = nil
 }
 
 /// One pending import written by the Share Extension / AppIntent, consumed by the main app.
@@ -72,6 +78,10 @@ struct WidgetListSnapshot: Codable {
     var budget:         Double? = nil
     var estimatedSpend: Double? = nil
     var items:          [WidgetItemSnapshot]   // var — ToggleItemIntent mutates this
+    var accountScope: String? = nil
+    var isReadOnly: Bool? = nil
+    /// Old snapshots carry no permissions; wait for a fresh phone snapshot.
+    var allowsChanges: Bool { isReadOnly == false }
 
     var checkedCount: Int  { items.filter { $0.isChecked }.count }
     var totalCount:   Int  { items.count }
@@ -133,6 +143,8 @@ struct ToggleQueueItem: Codable {
     let itemID:        String
     let targetChecked: Bool
     let requestedAt:   Date
+    var sourceID: String? = nil
+    var sourceSequence: Int64? = nil
 }
 
 // MARK: - Spending Summary
@@ -233,6 +245,197 @@ struct AIExportPurchase: Codable {
     let itemCount: Int
 }
 
+// MARK: - Transactional mutation inbox
+
+struct InboxEntry<Payload: Codable>: Codable, Identifiable {
+    let id: UUID
+    let accountScope: String
+    let payload: Payload
+}
+
+enum AppGroupInboxError: LocalizedError {
+    case unavailable, accountChanged, readOnly, corrupt, unsupportedVersion
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: return "Open Clearlist before adding changes from another app."
+        case .accountChanged: return "Your Clearlist account changed. Reopen this action and try again."
+        case .readOnly: return "This list is read-only. Open Clearlist to refresh your access."
+        case .corrupt: return "Clearlist could not read its pending changes. The saved inbox has been preserved."
+        case .unsupportedVersion: return "Update Clearlist to read these pending changes."
+        }
+    }
+}
+
+/// Every process opens the SAME lock file; the inbox is replaced atomically
+/// while that independent lock remains held. Acknowledgments match immutable
+/// IDs, never positions, so arrivals after a read cannot be erased by its ack.
+struct AppGroupInbox {
+    struct Operation: Codable {
+        let id: UUID
+        let accountScope: String
+        let kind: String
+        let payload: Data
+    }
+    struct State: Codable {
+        var version = 1
+        var activeScope: String?
+        var legacyMigrated = false
+        var operations: [Operation] = []
+        var completedIDs: [String: Set<UUID>] = [:]
+        var toggleSourceID: String?
+        var lastToggleSequence: Int64?
+    }
+    let directory: URL
+    private var inboxURL: URL { directory.appendingPathComponent("inbox.json") }
+
+    private func access<T>(write: Bool, _ action: (inout State) throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                               attributes: [.posixPermissions: 0o700])
+        let descriptor = open(directory.appendingPathComponent("inbox.lock").path, O_CREAT | O_RDWR, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        while flock(descriptor, LOCK_EX) != 0 {
+            if errno == EINTR { continue }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { flock(descriptor, LOCK_UN) }
+        var state: State
+        if FileManager.default.fileExists(atPath: inboxURL.path) {
+            let data = try Data(contentsOf: inboxURL)
+            do { state = try JSONDecoder().decode(State.self, from: data) }
+            catch { throw AppGroupInboxError.corrupt }
+            guard state.version == 1 else { throw AppGroupInboxError.unsupportedVersion }
+        } else { state = State() }
+        let result = try action(&state)
+        if write {
+            let data = try JSONEncoder().encode(state)
+            #if os(iOS) || os(watchOS)
+            try data.write(to: inboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            #else
+            try data.write(to: inboxURL, options: .atomic)
+            #endif
+        }
+        return result
+    }
+
+    func activate(scope: String, legacy: () throws -> [Operation] = { [] }) throws {
+        try access(write: true) { state in
+            if !state.legacyMigrated {
+                state.operations.append(contentsOf: try legacy())
+                state.legacyMigrated = true
+            }
+            state.activeScope = scope
+        }
+    }
+
+    func deactivate() throws { try access(write: true) { $0.activeScope = nil } }
+
+    func quarantinedOperations() throws -> [Operation] {
+        try access(write: false) { state in
+            state.operations.filter { $0.accountScope == "legacy-unassigned" }
+        }
+    }
+
+    func pendingOperations(scope: String) throws -> [Operation] {
+        try access(write: false) { state in
+            guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            return state.operations.filter { $0.accountScope == scope }
+        }
+    }
+
+    func removeAccountData(scope: String) throws {
+        try access(write: true) { state in
+            state.operations.removeAll { $0.accountScope == scope }
+            state.completedIDs.removeValue(forKey: scope)
+            if state.activeScope == scope { state.activeScope = nil }
+        }
+    }
+
+    func activeScope() throws -> String {
+        try access(write: false) { state in
+            guard let scope = state.activeScope else { throw AppGroupInboxError.unavailable }
+            return scope
+        }
+    }
+
+    func enqueue<T: Codable>(_ payload: T, kind: String, scope: String, id: UUID = UUID()) throws {
+        let data = try JSONEncoder().encode(payload)
+        try access(write: true) { state in
+            guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            // Stable IDs also make redelivery (for example WatchConnectivity) safe.
+            if state.completedIDs[scope]?.contains(id) != true && !state.operations.contains(where: { $0.id == id }) {
+                state.operations.append(Operation(id: id, accountScope: scope, kind: kind, payload: data))
+            }
+        }
+    }
+
+    /// Allocate sequence and payload in one locked durable transaction. Clock
+    /// changes and switching between WatchConnectivity delivery modes cannot
+    /// reverse one Watch's intent. Existing queued legacy toggles go first.
+    func enqueueOrderedToggle(_ toggle: ToggleQueueItem, kind: String, scope: String) throws {
+        try access(write: true) { state in
+            guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            try orderPendingToggles(&state, kind: kind, scope: scope)
+            let ordered = try assignOrder(toggle, state: &state)
+            state.operations.append(Operation(id: UUID(), accountScope: scope, kind: kind,
+                                              payload: try JSONEncoder().encode(ordered)))
+        }
+    }
+
+    func orderedToggles(kind: String, scope: String) throws -> [InboxEntry<ToggleQueueItem>] {
+        try access(write: true) { state in
+            guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            try orderPendingToggles(&state, kind: kind, scope: scope)
+            return try state.operations.filter { $0.kind == kind && $0.accountScope == scope }.map {
+                InboxEntry(id: $0.id, accountScope: $0.accountScope,
+                           payload: try JSONDecoder().decode(ToggleQueueItem.self, from: $0.payload))
+            }
+        }
+    }
+
+    private func orderPendingToggles(_ state: inout State, kind: String, scope: String) throws {
+        for index in state.operations.indices {
+            let operation = state.operations[index]
+            guard operation.kind == kind, operation.accountScope == scope else { continue }
+            let toggle = try JSONDecoder().decode(ToggleQueueItem.self, from: operation.payload)
+            guard toggle.sourceID == nil || toggle.sourceSequence == nil else { continue }
+            let ordered = try assignOrder(toggle, state: &state)
+            state.operations[index] = Operation(id: operation.id, accountScope: scope, kind: kind,
+                                                 payload: try JSONEncoder().encode(ordered))
+        }
+    }
+
+    private func assignOrder(_ toggle: ToggleQueueItem, state: inout State) throws -> ToggleQueueItem {
+        let previous = state.lastToggleSequence ?? 0
+        guard previous < Int64.max else { throw AppGroupInboxError.corrupt }
+        if state.toggleSourceID == nil { state.toggleSourceID = UUID().uuidString }
+        state.lastToggleSequence = previous + 1
+        var ordered = toggle
+        ordered.sourceID = state.toggleSourceID
+        ordered.sourceSequence = state.lastToggleSequence
+        return ordered
+    }
+
+    func read<T: Codable>(_ type: T.Type, kind: String, scope: String) throws -> [InboxEntry<T>] {
+        try access(write: false) { state in
+            guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            return try state.operations.filter { $0.kind == kind && $0.accountScope == scope }.map {
+                InboxEntry(id: $0.id, accountScope: $0.accountScope,
+                           payload: try JSONDecoder().decode(T.self, from: $0.payload))
+            }
+        }
+    }
+
+    func acknowledge(ids: Set<UUID>, kind: String, scope: String) throws {
+        try access(write: true) { state in
+            guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            let completed = state.operations.filter { $0.kind == kind && $0.accountScope == scope && ids.contains($0.id) }.map(\.id)
+            state.completedIDs[scope, default: []].formUnion(completed)
+            state.operations.removeAll { $0.kind == kind && $0.accountScope == scope && ids.contains($0.id) }
+        }
+    }
+}
+
 // MARK: - App Group Service
 
 /// Reads and writes the shared UserDefaults suite.
@@ -252,175 +455,211 @@ enum AppGroupService {
     // MARK: List sync (main app → shared store)
 
     /// Called by the main app whenever its list of ClearLists changes.
-    static func syncLists(_ summaries: [ListSummary]) {
-        guard let data = try? JSONEncoder().encode(summaries) else { return }
-        sharedDefaults?.set(data, forKey: listsKey)
+    static func syncLists(_ summaries: [ListSummary], accountScope: String? = nil) {
+        writeSnapshot(summaries, key: listsKey, accountScope: accountScope ?? summaries.first?.accountScope)
     }
 
-    // MARK: List read (Share Extension / AppIntent)
-
-    /// Returns the last list of summaries written by the main app.
     static func readLists() -> [ListSummary] {
-        guard
-            let data = sharedDefaults?.data(forKey: listsKey),
-            let summaries = try? JSONDecoder().decode([ListSummary].self, from: data)
-        else { return [] }
-        return summaries
+        readSnapshot([ListSummary].self, key: listsKey) ?? []
     }
 
     // MARK: Import queue (Share Extension / AppIntent → main app)
 
-    /// Appends one pending import batch to the queue.
-    static func enqueue(_ item: ImportQueueItem) {
-        var queue = readQueue()
-        queue.append(item)
-        guard let data = try? JSONEncoder().encode(queue) else { return }
-        sharedDefaults?.set(data, forKey: queueKey)
+    static func enqueue(_ item: ImportQueueItem, accountScope: String) throws {
+        try inbox.enqueue(item, kind: queueKey, scope: accountScope)
     }
 
-    /// Returns all pending import batches.
-    static func readQueue() -> [ImportQueueItem] {
-        guard
-            let data = sharedDefaults?.data(forKey: queueKey),
-            let queue = try? JSONDecoder().decode([ImportQueueItem].self, from: data)
-        else { return [] }
-        return queue
+    static func readQueue(accountScope: String) throws -> [InboxEntry<ImportQueueItem>] {
+        try inbox.read(ImportQueueItem.self, kind: queueKey, scope: accountScope)
     }
 
     // MARK: Widget data (main app → widget extension)
 
     /// Writes full list+item snapshots so the widget can render without SwiftData.
-    static func writeWidgetData(_ snapshots: [WidgetListSnapshot]) {
-        guard let data = try? JSONEncoder().encode(snapshots) else { return }
-        sharedDefaults?.set(data, forKey: widgetDataKey)
+    static func writeWidgetData(_ snapshots: [WidgetListSnapshot], accountScope: String? = nil) {
+        writeSnapshot(snapshots, key: widgetDataKey, accountScope: accountScope ?? snapshots.first?.accountScope)
     }
 
-    /// Returns the last widget snapshots written by the main app.
     static func readWidgetData() -> [WidgetListSnapshot] {
-        guard
-            let data = sharedDefaults?.data(forKey: widgetDataKey),
-            let snapshots = try? JSONDecoder().decode([WidgetListSnapshot].self, from: data)
-        else { return [] }
-        return snapshots
+        readSnapshot([WidgetListSnapshot].self, key: widgetDataKey) ?? []
     }
 
     // MARK: Toggle queue (widget extension → main app)
 
-    /// Called by ToggleItemIntent in the widget to queue a checkbox tap.
-    static func enqueueToggle(_ item: ToggleQueueItem) {
-        var queue = readToggleQueue()
-        queue.append(item)
-        guard let data = try? JSONEncoder().encode(queue) else { return }
-        sharedDefaults?.set(data, forKey: toggleQueueKey)
+    static func enqueueToggle(_ item: ToggleQueueItem, accountScope: String, operationID: UUID = UUID()) throws {
+        try inbox.enqueue(item, kind: toggleQueueKey, scope: accountScope, id: operationID)
     }
 
-    static func readToggleQueue() -> [ToggleQueueItem] {
-        guard
-            let data = sharedDefaults?.data(forKey: toggleQueueKey),
-            let queue = try? JSONDecoder().decode([ToggleQueueItem].self, from: data)
-        else { return [] }
-        return queue
+    static func readToggleQueue(accountScope: String) throws -> [InboxEntry<ToggleQueueItem>] {
+        try inbox.read(ToggleQueueItem.self, kind: toggleQueueKey, scope: accountScope)
     }
 
-    // MARK: Travel import queue (Share Extension → main app)
-
-    static func enqueueTravelImport(_ item: TravelImportItem) {
-        var queue = readTravelQueue()
-        queue.append(item)
-        guard let data = try? JSONEncoder().encode(queue) else { return }
-        sharedDefaults?.set(data, forKey: travelQueueKey)
+    static func enqueueOrderedToggle(_ item: ToggleQueueItem, accountScope: String) throws {
+        try inbox.enqueueOrderedToggle(item, kind: toggleQueueKey, scope: accountScope)
     }
 
-    static func readTravelQueue() -> [TravelImportItem] {
-        guard
-            let data = sharedDefaults?.data(forKey: travelQueueKey),
-            let queue = try? JSONDecoder().decode([TravelImportItem].self, from: data)
-        else { return [] }
-        return queue
+    static func readOrderedToggleQueue(accountScope: String) throws -> [InboxEntry<ToggleQueueItem>] {
+        try inbox.orderedToggles(kind: toggleQueueKey, scope: accountScope)
+    }
+
+    static func enqueueTravelImport(_ item: TravelImportItem, accountScope: String) throws {
+        try inbox.enqueue(item, kind: travelQueueKey, scope: accountScope)
+    }
+
+    static func readTravelQueue(accountScope: String) throws -> [InboxEntry<TravelImportItem>] {
+        try inbox.read(TravelImportItem.self, kind: travelQueueKey, scope: accountScope)
     }
 
     // MARK: Spending summary (main app → Siri intents)
 
-    static func writeSpendingSummary(_ summary: SpendingSummary) {
-        guard let data = try? JSONEncoder().encode(summary) else { return }
-        sharedDefaults?.set(data, forKey: spendingKey)
+    static func writeSpendingSummary(_ summary: SpendingSummary, accountScope: String? = nil) {
+        writeSnapshot(summary, key: spendingKey, accountScope: accountScope)
     }
 
     static func readSpendingSummary() -> SpendingSummary? {
-        guard let data = sharedDefaults?.data(forKey: spendingKey),
-              let summary = try? JSONDecoder().decode(SpendingSummary.self, from: data)
-        else { return nil }
-        return summary
+        readSnapshot(SpendingSummary.self, key: spendingKey)
     }
 
     // MARK: Grocery list ID (main app → Siri intents / Watch)
 
-    static func writeGroceryListID(_ id: String) {
-        sharedDefaults?.set(id, forKey: groceryListIDKey)
+    static func writeGroceryListID(_ id: String, accountScope: String? = nil) {
+        writeSnapshot(id, key: groceryListIDKey, accountScope: accountScope)
     }
 
     static func readGroceryListID() -> String? {
-        sharedDefaults?.string(forKey: groceryListIDKey)
+        readSnapshot(String.self, key: groceryListIDKey)
     }
 
     // MARK: Create list queue (AppIntent → main app)
 
-    static func enqueueCreateList(_ item: CreateListQueueItem) {
-        var queue = readCreateListQueue()
-        queue.append(item)
-        guard let data = try? JSONEncoder().encode(queue) else { return }
-        sharedDefaults?.set(data, forKey: createListQueueKey)
+    static func enqueueCreateList(_ item: CreateListQueueItem, accountScope: String) throws {
+        try inbox.enqueue(item, kind: createListQueueKey, scope: accountScope)
     }
 
-    static func readCreateListQueue() -> [CreateListQueueItem] {
-        guard let data = sharedDefaults?.data(forKey: createListQueueKey),
-              let queue = try? JSONDecoder().decode([CreateListQueueItem].self, from: data)
-        else { return [] }
-        return queue
+    static func readCreateListQueue(accountScope: String) throws -> [InboxEntry<CreateListQueueItem>] {
+        try inbox.read(CreateListQueueItem.self, kind: createListQueueKey, scope: accountScope)
     }
 
     // MARK: AI export (main app → Siri intents)
 
-    static func writeAIExport(_ data: Data) {
-        sharedDefaults?.set(data, forKey: aiExportKey)
+    static func writeAIExport(_ data: Data, accountScope: String? = nil) {
+        writeSnapshot(data, key: aiExportKey, accountScope: accountScope)
     }
 
     static func readAIExport() -> Data? {
-        sharedDefaults?.data(forKey: aiExportKey)
+        readSnapshot(Data.self, key: aiExportKey)
     }
 
     // MARK: Queue draining (main app)
 
-    /// Removes only the entries the app has already applied, so anything an
-    /// extension enqueued while the app was processing survives.
-    static func clearQueue(processed count: Int) {
-        dropFirst(count, key: queueKey, as: ImportQueueItem.self)
+    static func clearQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: queueKey, scope: accountScope)
+    }
+    static func clearToggleQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: toggleQueueKey, scope: accountScope)
+    }
+    static func clearTravelQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: travelQueueKey, scope: accountScope)
+    }
+    static func clearCreateListQueue(processedIDs: Set<UUID>, accountScope: String) throws {
+        try inbox.acknowledge(ids: processedIDs, kind: createListQueueKey, scope: accountScope)
     }
 
-    static func clearToggleQueue(processed count: Int) {
-        dropFirst(count, key: toggleQueueKey, as: ToggleQueueItem.self)
-    }
+    static func activeAccountScope() throws -> String { try inbox.activeScope() }
 
-    static func clearTravelQueue(processed count: Int) {
-        dropFirst(count, key: travelQueueKey, as: TravelImportItem.self)
-    }
-
-    static func clearCreateListQueue(processed count: Int) {
-        dropFirst(count, key: createListQueueKey, as: CreateListQueueItem.self)
-    }
-
-    private static func dropFirst<T: Codable>(_ count: Int, key: String, as type: T.Type) {
-        guard let data = sharedDefaults?.data(forKey: key),
-              let queue = try? JSONDecoder().decode([T].self, from: data) else {
-            sharedDefaults?.removeObject(forKey: key)
-            return
+    /// Only the main app activates a scope after its matching store is mounted.
+    /// The owner of pre-upgrade operations must be captured BEFORE auth changes.
+    static func activateAccountScope(_ scope: String, legacyOwnerScope: String? = nil) throws {
+        try inbox.activate(scope: scope) {
+            let owner = legacyOwnerScope ?? "legacy-unassigned"
+            var operations: [AppGroupInbox.Operation] = []
+            func migrate<T: Codable>(_ key: String, _ type: T.Type) throws {
+                guard let data = sharedDefaults?.data(forKey: key) else { return }
+                let values = try JSONDecoder().decode([T].self, from: data)
+                for value in values {
+                    operations.append(.init(id: UUID(), accountScope: owner, kind: key,
+                                            payload: try JSONEncoder().encode(value)))
+                }
+            }
+            try migrate(queueKey, ImportQueueItem.self)
+            try migrate(toggleQueueKey, ToggleQueueItem.self)
+            try migrate(travelQueueKey, TravelImportItem.self)
+            try migrate(createListQueueKey, CreateListQueueItem.self)
+            return operations
         }
-        let remaining = Array(queue.dropFirst(count))
-        if remaining.isEmpty {
+        // The committed migration flag makes a crash before cleanup harmless.
+        for key in [queueKey, toggleQueueKey, travelQueueKey, createListQueueKey] {
             sharedDefaults?.removeObject(forKey: key)
-        } else if let encoded = try? JSONEncoder().encode(remaining) {
-            sharedDefaults?.set(encoded, forKey: key)
         }
+    }
+
+    static func quarantinedOperationCount() throws -> Int { try inbox.quarantinedOperations().count }
+
+    /// Explicit Settings export preserves the original target IDs and every
+    /// payload without guessing an account or silently replaying old toggles.
+    static func exportQuarantinedOperationsData() throws -> Data {
+        try exportOperations(try inbox.quarantinedOperations())
+    }
+
+    static func pendingOperationCount(accountScope: String) throws -> Int {
+        try inbox.pendingOperations(scope: accountScope).count
+    }
+
+    static func exportPendingOperationsData(accountScope: String) throws -> Data {
+        try exportOperations(try inbox.pendingOperations(scope: accountScope))
+    }
+
+    private static func exportOperations(_ pending: [AppGroupInbox.Operation]) throws -> Data {
+        let operations = try pending.map { operation -> [String: Any] in
+            ["id": operation.id.uuidString, "accountScope": operation.accountScope,
+             "kind": operation.kind,
+             "payload": try JSONSerialization.jsonObject(with: operation.payload)]
+        }
+        return try JSONSerialization.data(withJSONObject: ["format": "clearlist-pending-recovery-v1", "operations": operations],
+                                          options: [.prettyPrinted, .sortedKeys])
+    }
+
+    static func removeAccountData(scope: String) throws {
+        let wasActive = (try? activeAccountScope()) == scope
+        try inbox.removeAccountData(scope: scope)
+        if wasActive {
+            for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey] {
+                sharedDefaults?.removeObject(forKey: key)
+            }
+        }
+    }
+
+    static func deactivateAccountScope() throws {
+        try inbox.deactivate()
+        for key in [listsKey, widgetDataKey, spendingKey, groceryListIDKey, aiExportKey] {
+            sharedDefaults?.removeObject(forKey: key)
+        }
+    }
+
+    private static var inbox: AppGroupInbox {
+        get throws {
+            guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.identifier)
+            else { throw AppGroupInboxError.unavailable }
+            return AppGroupInbox(directory: container.appendingPathComponent("MutationInbox", isDirectory: true))
+        }
+    }
+
+    private struct Snapshot<Value: Codable>: Codable {
+        let accountScope: String
+        let value: Value
+    }
+
+    private static func writeSnapshot<T: Codable>(_ value: T, key: String, accountScope: String?) {
+        guard let active = try? activeAccountScope(), accountScope == nil || accountScope == active,
+              let data = try? JSONEncoder().encode(Snapshot(accountScope: accountScope ?? active, value: value)) else { return }
+        sharedDefaults?.set(data, forKey: key)
+    }
+
+    private static func readSnapshot<T: Codable>(_ type: T.Type, key: String) -> T? {
+        guard let active = try? activeAccountScope(), let data = sharedDefaults?.data(forKey: key),
+              let snapshot = try? JSONDecoder().decode(Snapshot<T>.self, from: data),
+              snapshot.accountScope == active else { return nil }
+        return snapshot.value
     }
 
     // MARK: Private
