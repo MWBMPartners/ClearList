@@ -480,7 +480,7 @@ struct ReceiptReviewView: View {
                 totalRow(label: "Total", text: $totalText, bold: true)
 
                 // Mismatch warning
-                if let total = Double(totalText), !items.isEmpty {
+                if let total = CurrencyFormat.parseInput(totalText), !items.isEmpty {
                     let itemSum = items.map(\.totalPrice).moneySum
                     let diff = abs(itemSum - total)
                     if diff > 0.02 {
@@ -618,10 +618,10 @@ struct ReceiptReviewView: View {
         let receipt = Receipt(
             storeName: storeName,
             receiptDate: receiptDate,
-            total: Double(totalText) ?? items.map(\.totalPrice).moneySum,
+            total: CurrencyFormat.parseInput(totalText) ?? items.map(\.totalPrice).moneySum,
             receiptImageData: imageData,
-            subtotal: Double(subtotalText),
-            tax: Double(taxText),
+            subtotal: CurrencyFormat.parseInput(subtotalText),
+            tax: CurrencyFormat.parseInput(taxText),
             paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod,
             isFullyVerified: items.allSatisfy(\.isVerified),
             loyaltyCardId: selectedLoyaltyCardId,
@@ -784,7 +784,7 @@ struct EditableReceiptItem: Identifiable {
     }
 
     mutating func recalcFromUnitPrice() {
-        unitPrice = Double(unitPriceText) ?? unitPrice
+        unitPrice = CurrencyFormat.parseInput(unitPriceText) ?? unitPrice
         recalcTotal()
     }
 

@@ -140,6 +140,7 @@ struct NewListSheet: View {
 
             // Name field
             TextField("List name", text: $name)
+                .accessibilityIdentifier("new-list-name")
                 .font(.system(size: 18, weight: .medium))
                 .focused($nameFieldFocused)
                 .padding(.leading, 14)
@@ -319,6 +320,7 @@ struct NewListSheet: View {
             .accentButton(color: canCreate ? accentColor : Color.systemFill)
         }
         .disabled(!canCreate)
+        .accessibilityIdentifier("create-list")
         .animation(.easeInOut(duration: 0.15), value: canCreate)
         .animation(.easeInOut(duration: 0.2), value: selectedColorHex)
     }
@@ -376,7 +378,7 @@ struct NewListSheet: View {
             modelContext.insert(newList)
         }
         // Parse optional budget — ignore empty / non-numeric input
-        let budgetValue = Double(budgetText.trimmingCharacters(in: .whitespaces))
+        let budgetValue = CurrencyFormat.parseInput(budgetText)
         newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
         dismiss()
     }

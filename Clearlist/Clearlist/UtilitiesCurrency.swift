@@ -19,6 +19,22 @@ import Foundation
 
 enum CurrencyFormat {
 
+    /// Decimal-pad input has no grouping separators. Accept the user's decimal
+    /// separator and plain dot decimals from existing drafts without silently
+    /// removing punctuation or accepting a numeric prefix of invalid text.
+    static func parseInput(_ text: String, locale: Locale = .current) -> Double? {
+        var input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let separator = locale.decimalSeparator ?? "."
+        if separator != ".", input.contains(separator) {
+            guard !input.contains(".") else { return nil }
+            input = input.replacingOccurrences(of: separator, with: ".")
+        }
+        guard !input.isEmpty,
+              input.allSatisfy({ "0123456789.+-".contains($0) }),
+              let value = Double(input), value.isFinite else { return nil }
+        return value
+    }
+
     static let defaultsKey = "clearlist.currencyCode"
 
     /// The active ISO 4217 currency code. Defaults to GBP when unset/empty.

@@ -41,87 +41,86 @@ struct AuthView: View {
 
     @ObservedObject private var supabase = SupabaseManager.shared
 
+    @Environment(\.colorScheme) private var colorScheme
+
     @State private var currentNonce: String?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
     var body: some View {
-        ZStack {
-            Color.systemGroupedBackground
-                .ignoresSafeArea()
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 32) {
+                    VStack(spacing: 12) {
+                        Text("🛒")
+                            .font(.system(size: 72))
+                            .accessibilityHidden(true)
 
-            VStack(spacing: 0) {
+                        Text("Clearlist")
+                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                            .accessibilityAddTraits(.isHeader)
 
-                Spacer()
-
-                // ── Branding ─────────────────────────────────────────────────
-                VStack(spacing: 16) {
-                    Text("🛒")
-                        .font(.system(size: 80))
-
-                    Text("ClearList")
-                        .font(.system(size: 38, weight: .bold, design: .rounded))
-
-                    Text("Your smart shopping companion")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.bottom, 56)
-
-                // ── Feature highlights ────────────────────────────────────────
-                VStack(spacing: 14) {
-                    FeatureRow(icon: "wand.and.sparkles", text: "AI receipt scanning — 30 free scans a day")
-                    FeatureRow(icon: "arrow.triangle.2.circlepath", text: "Sync lists across all your devices")
-                    FeatureRow(icon: "chart.bar.fill",             text: "Spending analytics and price tracking")
-                    FeatureRow(icon: "person.2.fill",              text: "Share lists with household members")
-                }
-                .padding(.horizontal, 32)
-                .padding(.bottom, 48)
-
-                // ── Sign in ───────────────────────────────────────────────────
-                VStack(spacing: 16) {
-                    if isLoading {
-                        ProgressView()
-                            .frame(height: 52)
-                    } else {
-                        SignInWithAppleButton(.signIn) { request in
-                            let nonce = randomNonceString()
-                            currentNonce = nonce
-                            request.requestedScopes = [.fullName, .email]
-                            request.nonce = sha256Hash(nonce)
-                        } onCompletion: { result in
-                            handleCompletion(result)
-                        }
-#if canImport(UIKit)
-                        .signInWithAppleButtonStyle(.black)
-#endif
-                        .frame(height: 52)
-                        .cornerRadius(12)
-                        .padding(.horizontal, 32)
-                    }
-
-                    if let error = errorMessage {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        Text("Your smart shopping companion")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
+                    }
+
+                    VStack(spacing: 18) {
+                        FeatureRow(icon: "wand.and.sparkles", text: "AI receipt scanning — 30 free scans a day")
+                        FeatureRow(icon: "arrow.triangle.2.circlepath", text: "Sync lists across all your devices")
+                        FeatureRow(icon: "chart.bar.fill", text: "Spending analytics and price tracking")
+                        FeatureRow(icon: "person.2.fill", text: "Share lists with household members")
+                    }
+
+                    VStack(spacing: 12) {
+                        if isLoading {
+                            ProgressView("Signing in…")
+                                .frame(minHeight: 52)
+                        } else {
+                            SignInWithAppleButton(.signIn) { request in
+                                errorMessage = nil
+                                let nonce = randomNonceString()
+                                currentNonce = nonce
+                                request.requestedScopes = [.fullName, .email]
+                                request.nonce = sha256Hash(nonce)
+                            } onCompletion: { result in
+                                handleCompletion(result)
+                            }
+                            .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                            .frame(height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
+                        if let error = errorMessage {
+                            Text(error)
+                                .font(.callout)
+                                .foregroundStyle(.red)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Button {
+                            hasSkippedAuth = true
+                        } label: {
+                            Text("Continue without signing in")
+                                .font(.subheadline.weight(.medium))
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
                     }
                 }
-
-                Spacer()
-
-                // ── Skip ──────────────────────────────────────────────────────
-                Button {
-                    hasSkippedAuth = true
-                } label: {
-                    Text("Continue without signing in")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.bottom, 32)
+                .frame(maxWidth: 440)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 32)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .background(Color.systemGroupedBackground.ignoresSafeArea())
     }
 
     // MARK: - Apple Sign-In handler
@@ -218,17 +217,18 @@ private struct FeatureRow: View {
     let text: String
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(.blue)
                 .frame(width: 28)
+                .accessibilityHidden(true)
 
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
-
-            Spacer()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

@@ -8,6 +8,20 @@
 import SwiftUI
 import SwiftData
 
+/// Shared ordering rules keep partial learned routes from hiding other aisles.
+enum ShoppingItemOrdering {
+    static func categories(preferred: [AisleCategory], available: Set<AisleCategory>) -> [AisleCategory] {
+        var seen = Set<AisleCategory>()
+        return (preferred + AisleCategory.defaultOrder + AisleCategory.allCases).filter {
+            available.contains($0) && seen.insert($0).inserted
+        }
+    }
+
+    static func visibleItems(_ items: [ListItem], recentlyChecked: Set<UUID>) -> [ListItem] {
+        items.filter { !$0.isChecked || recentlyChecked.contains($0.id) }
+    }
+}
+
 // MARK: - Shopping Mode View
 
 struct ShoppingModeView: View {
@@ -20,7 +34,6 @@ struct ShoppingModeView: View {
 
     @State private var showCollected        = false
     @State private var justCheckedIDs: Set<UUID> = []
-    @State private var dismissedIDs:   Set<UUID> = []
     @State private var showSummary          = false
     @State private var summaryCollected     = 0
     @State private var summaryTotal         = 0
@@ -41,9 +54,7 @@ struct ShoppingModeView: View {
     /// Active item sections: unchecked items not yet slid away, plus items
     /// still in their "green flash" window (checked but not yet dismissed).
     private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        let visible = list.items.filter {
-            (!$0.isChecked || justCheckedIDs.contains($0.id)) && !dismissedIDs.contains($0.id)
-        }
+        let visible = ShoppingItemOrdering.visibleItems(list.items, recentlyChecked: justCheckedIDs)
         let grouped = Dictionary(grouping: visible) { $0.category }
 
         let order: [AisleCategory]
@@ -60,10 +71,11 @@ struct ShoppingModeView: View {
             order = AisleCategory.defaultOrder
         }
 
-        return order.compactMap { cat -> (AisleCategory, [ListItem])? in
-            guard let items = grouped[cat], !items.isEmpty else { return nil }
-            return (cat, items.sorted { $0.sortOrder < $1.sortOrder })
-        }
+        return ShoppingItemOrdering.categories(preferred: order, available: Set(grouped.keys))
+            .compactMap { cat -> (AisleCategory, [ListItem])? in
+                guard let items = grouped[cat], !items.isEmpty else { return nil }
+                return (cat, items.sorted { $0.sortOrder < $1.sortOrder })
+            }
     }
 
     private var checkedItems: [ListItem] {
@@ -169,10 +181,10 @@ struct ShoppingModeView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(list.emoji) \(list.name)")
-                    .font(.system(size: 28, weight: .bold))
-                    .lineLimit(1)
+                    .font(.title2.bold())
+                    .lineLimit(2)
                 Text("\(list.checkedCount) of \(list.totalCount) items")
-                    .font(.system(size: 17))
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
 
@@ -212,13 +224,18 @@ struct ShoppingModeView: View {
         .frame(height: 8)
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Shopping progress")
+        .accessibilityValue("\(list.checkedCount) of \(list.totalCount) items collected")
     }
 
     // MARK: Learned Layout Indicator
 
     @ViewBuilder
     private var learnedLayoutIndicator: some View {
-        if learnedLayout != nil && list.storeLayout == nil {
+        if let learnedLayout,
+           learnedLayout.confidence >= AisleMemoryService.confidenceThreshold,
+           !learnedLayout.aisleOrder.isEmpty, list.storeLayout == nil {
             HStack(spacing: 6) {
                 Image(systemName: "mappin.circle.fill")
                     .foregroundStyle(accentColor)
@@ -370,7 +387,7 @@ struct ShoppingModeView: View {
     // MARK: Actions
 
     private func checkItem(_ item: ListItem) {
-        guard !list.isSharedViewer else { return }
+        guard !list.isSharedViewer, !item.isChecked else { return }
         // Capture current aisle before the item moves out of uncheckedSections
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         // Haptic is handled by SwipeableShoppingRow
@@ -392,18 +409,17 @@ struct ShoppingModeView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 _ = justCheckedIDs.remove(item.id)
-                _ = dismissedIDs.insert(item.id)
             }
         }
     }
 
     private func uncheckItem(_ item: ListItem) {
-        guard !list.isSharedViewer else { return }
+        guard !list.isSharedViewer, item.isChecked else { return }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
             item.toggleChecked()
             list.markAsUpdated()
-            _ = dismissedIDs.remove(item.id)
+            _ = justCheckedIDs.remove(item.id)
         }
         SharedListSyncEngine.shared.itemToggled(item, in: list)
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
@@ -457,7 +473,7 @@ struct ShoppingModeView: View {
             )
         }
 
-        if list.isPermanent {
+        if list.isPermanent && !list.isSharedViewer {
             let list = list
             PermanentListCycle.archiveTripAndClear(list, in: modelContext) { item in
                 SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
@@ -494,14 +510,14 @@ private struct ShoppingItemRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.title3.bold())
                     .foregroundStyle(item.isChecked ? Color.secondary : Color.primary)
                     .strikethrough(item.isChecked, color: .secondary)
                     .lineLimit(2)
 
                 if let notes = item.notes {
                     Text(notes)
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
@@ -511,7 +527,7 @@ private struct ShoppingItemRow: View {
 
             if !item.quantityText.isEmpty {
                 Text(item.quantityText)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }

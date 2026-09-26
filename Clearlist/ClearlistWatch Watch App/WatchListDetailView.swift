@@ -59,6 +59,7 @@ struct WatchListDetailView: View {
                                             )
                                         }
                                     )
+                                    .disabled(!connectivity.isReadyForChanges)
                                 }
                             }
                         }
@@ -78,6 +79,7 @@ struct WatchListDetailView: View {
                                             )
                                         }
                                     )
+                                    .disabled(!connectivity.isReadyForChanges)
                                 }
                             }
                         }

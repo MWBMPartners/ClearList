@@ -70,6 +70,8 @@ struct ItemRow: View {
 
             // ── Checkbox ───────────────────────────────────────────────
             CheckboxButton(isChecked: item.isChecked, color: accentColor, onToggle: onToggle)
+                .accessibilityIdentifier("item-toggle-\(item.name)")
+                .accessibilityValue(item.isChecked ? "Collected" : "Not collected")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

@@ -306,7 +306,7 @@ struct ListDetailView: View {
                 .keyboardType(.decimalPad)
                 #endif
             Button("Save") {
-                let val = Double(budgetEditText.trimmingCharacters(in: .whitespaces))
+                let val = CurrencyFormat.parseInput(budgetEditText)
                 list.budget = (val ?? 0) > 0 ? val : nil
                 list.markAsUpdated()
             }
@@ -1731,6 +1731,7 @@ private struct CollectedSectionHeader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isExpanded ? "Hide collected items" : "Show collected items")
+            .accessibilityValue("\(count) collected")
 
             if let onClear {
                 Button("Clear", action: onClear)
@@ -1843,6 +1844,7 @@ private struct AddItemBar: View {
                     .accessibilityHidden(true)
 
                 TextField("Add an item...", text: $text)
+                    .accessibilityIdentifier("add-item")
                     .font(.system(size: 16))
                     .focused($focused)
                     .submitLabel(.done)

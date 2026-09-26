@@ -28,6 +28,9 @@ struct ContentView: View {
 
     /// Error surfaced when a clearlist://joinList deep link can't be redeemed.
     @State private var joinErrorMessage: String?
+    @State private var queueErrorMessage: String?
+    @State private var companionRefreshTask: Task<Void, Never>?
+    @State private var lastAIPermissions: [Bool] = []
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -51,9 +54,7 @@ struct ContentView: View {
             clearCollectedFromPermanentLists()
             resetPermanentListBudgetsIfNeeded()
             updateListCompletionDates()
-            syncListsToAppGroup()
-            syncSpendingSummary()
-            AIExportService.syncAIExport(in: modelContext)
+            refreshCompanionData()
             // Configure location service for geo-fenced store detection
             LocationService.shared.configure(with: modelContext)
             LocationService.shared.registerGeofences()
@@ -80,18 +81,32 @@ struct ContentView: View {
                 clearCollectedFromPermanentLists()
                 resetPermanentListBudgetsIfNeeded()
                 updateListCompletionDates()
-                syncListsToAppGroup()
-                syncSpendingSummary()
+                refreshCompanionData()
                 // Supabase sync on every foreground — idempotent upserts.
                 // Plain Task: keep ModelContext access on the main actor.
                 Task {
                     await SupabaseSyncService.syncAll(context: modelContext)
                 }
+            } else {
+                // Publish the final edits before iOS suspends the app; waiting
+                // for another foreground leaves widgets and Watch stale.
+                try? modelContext.save()
+                refreshCompanionData()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { notification in
+            if let savedContext = notification.object as? ModelContext, savedContext !== modelContext { return }
+            scheduleCompanionRefresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let permissions = aiPermissions
+            guard permissions != lastAIPermissions else { return }
+            lastAIPermissions = permissions
+            scheduleCompanionRefresh()
         }
         .onReceive(NotificationCenter.default.publisher(for: .watchToggleReceived)) { _ in
             processToggleQueue()
-            syncListsToAppGroup()
+            refreshCompanionData()
         }
         .onOpenURL { url in
             handleDeepLink(url)
@@ -106,6 +121,14 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(joinErrorMessage ?? "")
+        }
+        .alert("Couldn't Save Changes", isPresented: .init(
+            get: { queueErrorMessage != nil },
+            set: { if !$0 { queueErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(queueErrorMessage ?? "")
         }
     }
 
@@ -150,7 +173,7 @@ struct ContentView: View {
         let cutoff = Date().addingTimeInterval(-300) // 5 minutes ago
         var didDelete = false
 
-        for list in permanentLists {
+        for list in permanentLists where !list.isSharedViewer {
             let staleChecked = list.items.filter {
                 $0.isChecked && ($0.checkedAt ?? .distantPast) < cutoff
             }
@@ -168,6 +191,28 @@ struct ContentView: View {
 
     // MARK: - App Group Sync
 
+    private var aiPermissions: [Bool] {
+        [AISettings.isEnabled, AISettings.canReadLists, AISettings.canReadSpending]
+    }
+
+    private func scheduleCompanionRefresh() {
+        companionRefreshTask?.cancel()
+        companionRefreshTask = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(300)) }
+            catch { return }
+            refreshCompanionData()
+        }
+    }
+
+    private func refreshCompanionData() {
+        companionRefreshTask?.cancel()
+        companionRefreshTask = nil
+        lastAIPermissions = aiPermissions
+        syncListsToAppGroup()
+        syncSpendingSummary()
+        AIExportService.syncAIExport(in: modelContext)
+    }
+
     /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
     /// (for widget) to the shared App Group UserDefaults, then reloads widget timelines.
     private func syncListsToAppGroup() {
@@ -175,7 +220,7 @@ struct ContentView: View {
             .filter { !$0.isArchived && !$0.isTemplate }
 
         // List summaries — Share Extension / AppIntent picker
-        AppGroupService.syncLists(allLists.map {
+        AppGroupService.syncLists(allLists.filter { !$0.isSharedViewer }.map {
             ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex)
         })
 
@@ -321,10 +366,12 @@ struct ContentView: View {
     private func processImportQueue() {
         let queue = AppGroupService.readQueue()
         guard !queue.isEmpty else { return }
+        guard prepareQueueChanges() else { return }
 
-        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard let allLists = try? modelContext.fetch(FetchDescriptor<ClearList>()) else { return }
         for entry in queue {
-            guard let list = allLists.first(where: { $0.id.uuidString == entry.listID }) else { continue }
+            guard let list = allLists.first(where: { $0.id == UUID(uuidString: entry.listID) }),
+                  !list.isSharedViewer else { continue }
             for imp in entry.items {
                 // Apply remembered unit/quantity from purchase history if import uses defaults
                 var qty = imp.quantity
@@ -346,7 +393,7 @@ struct ContentView: View {
             }
             list.markAsUpdated()
         }
-        AppGroupService.clearQueue(processed: queue.count)
+        if commitQueueChanges() { AppGroupService.clearQueue(processed: queue.count) }
     }
 
     // MARK: - Widget Toggle Queue
@@ -355,22 +402,15 @@ struct ContentView: View {
     private func processToggleQueue() {
         let queue = AppGroupService.readToggleQueue()
         guard !queue.isEmpty else { return }
+        guard prepareQueueChanges() else { return }
 
-        let allItems = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
-        let itemsByID = Dictionary(allItems.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+        guard let allItems = try? modelContext.fetch(FetchDescriptor<ListItem>()) else { return }
+        let itemsByID = Dictionary(allItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for toggle in queue {
-            guard let item = itemsByID[toggle.itemID] else { continue }
-            item.isChecked = toggle.targetChecked
-            if toggle.targetChecked {
-                item.checkedAt = toggle.requestedAt
-            } else {
-                item.checkedAt = nil
-                item.checkedBy = nil
-            }
-            item.list?.markAsUpdated()
+            guard let itemID = UUID(uuidString: toggle.itemID), let item = itemsByID[itemID] else { continue }
+            ExtensionItemMutation.apply(toggle, to: item)
         }
-        try? modelContext.save()
-        AppGroupService.clearToggleQueue(processed: queue.count)
+        if commitQueueChanges() { AppGroupService.clearToggleQueue(processed: queue.count) }
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -380,6 +420,7 @@ struct ContentView: View {
     private func processTravelImportQueue() {
         let travelItems = AppGroupService.readTravelQueue()
         guard !travelItems.isEmpty else { return }
+        guard prepareQueueChanges() else { return }
 
         for item in travelItems {
             let trip = DetectedTrip(
@@ -398,7 +439,7 @@ struct ContentView: View {
             trip.convertedListID = list.id
         }
 
-        AppGroupService.clearTravelQueue(processed: travelItems.count)
+        if commitQueueChanges() { AppGroupService.clearTravelQueue(processed: travelItems.count) }
     }
 
     // MARK: - Create List Queue
@@ -407,6 +448,7 @@ struct ContentView: View {
     private func processCreateListQueue() {
         let queue = AppGroupService.readCreateListQueue()
         guard !queue.isEmpty else { return }
+        guard prepareQueueChanges() else { return }
 
         for entry in queue {
             let listType = ListType(rawValue: entry.listTypeRaw) ?? .general
@@ -430,7 +472,30 @@ struct ContentView: View {
                 modelContext.insert(item)
             }
         }
-        AppGroupService.clearCreateListQueue(processed: queue.count)
+        if commitQueueChanges() { AppGroupService.clearCreateListQueue(processed: queue.count) }
+    }
+
+    /// Preserve unrelated edits before applying a queue batch, so a failed
+    /// batch can be rolled back and safely retried without duplicate imports.
+    private func prepareQueueChanges() -> Bool {
+        do {
+            if modelContext.hasChanges { try modelContext.save() }
+            return true
+        } catch {
+            queueErrorMessage = "Your imported changes are still queued. Free up storage or restart Clearlist, then try again."
+            return false
+        }
+    }
+
+    private func commitQueueChanges() -> Bool {
+        do {
+            try modelContext.save()
+            return true
+        } catch {
+            modelContext.rollback()
+            queueErrorMessage = "Your imported changes are still queued. Free up storage or restart Clearlist, then try again."
+            return false
+        }
     }
 
     // MARK: - Deep Link Handler

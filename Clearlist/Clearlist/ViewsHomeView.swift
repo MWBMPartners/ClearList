@@ -129,6 +129,7 @@ struct HomeView: View {
 
     #if canImport(UIKit)
     @StateObject private var receiptDetector = ReceiptPhotoDetector()
+    @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
     #endif
 
     /// Written by ContentView when a widget or deep link targets a specific list.
@@ -141,7 +142,7 @@ struct HomeView: View {
             ZStack(alignment: .bottomTrailing) {
                 VStack(spacing: 0) {
                     #if canImport(UIKit)
-                    if receiptDetector.showBanner {
+                    if autoDetectReceipts && receiptDetector.showBanner {
                         receiptDetectedBanner
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -272,6 +273,9 @@ struct HomeView: View {
             #if canImport(UIKit)
             .task {
                 receiptDetector.scanRecentPhotosIfNeeded()
+            }
+            .onChange(of: autoDetectReceipts) { _, enabled in
+                receiptDetector.preferenceDidChange(isEnabled: enabled)
             }
             .sheet(isPresented: $showReceiptScanner) {
                 ReceiptScannerView()
@@ -748,6 +752,7 @@ struct HomeView: View {
             .cardStyle(accentColor: accentColor)
         }
         .buttonStyle(CardPressStyle())
+        .accessibilityIdentifier("list-\(list.name)")
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -770,6 +775,7 @@ struct HomeView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
+        .accessibilityIdentifier("list-\(list.name)")
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
@@ -1106,6 +1112,7 @@ private struct EmptyStateView: View {
                     .padding(.vertical, 15)
                     .glassPill(accent: .accentColor, selected: true)
             }
+            .accessibilityIdentifier("new-list")
 
             Spacer()
             Spacer()
@@ -1129,6 +1136,7 @@ private struct FloatingAddButton: View {
                 .shadow(color: Color.accentColor.opacity(0.40), radius: 14, x: 0, y: 5)
         }
         .accessibilityLabel("New list")
+        .accessibilityIdentifier("new-list")
     }
 }
 

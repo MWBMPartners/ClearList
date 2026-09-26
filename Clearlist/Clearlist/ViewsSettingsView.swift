@@ -29,7 +29,7 @@ struct SettingsView: View {
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions   = true
 
     // ── Receipts ────────────────────────────────────────────────────────
-    @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = true
+    @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
 
     // ── Account (Supabase) ──────────────────────────────────────────────
     @ObservedObject private var supabase = SupabaseManager.shared
@@ -416,8 +416,15 @@ struct SettingsView: View {
             }
 
             Toggle(isOn: $autoDetectReceipts) {
-                Label("Auto-detect Receipts in Photos", systemImage: "photo.on.rectangle.angled")
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Find Receipts in Photos", systemImage: "photo.on.rectangle.angled")
+                    Text("Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .accessibilityIdentifier("auto-detect-receipts")
 
             Button {
                 showExportSheet = true

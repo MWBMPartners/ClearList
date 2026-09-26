@@ -1193,6 +1193,17 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
+    /// Shared metadata patches exclude ownership and personal pin/archive flags.
+    func patchListMetadataRow(id: String, fields: [String: Any]) async throws {
+        let data = try await sharingRequest(
+            path: "/rest/v1/grocery_lists?id=eq.\(id)&deleted_at=is.null&select=id",
+            method: "PATCH", body: fields, prefer: "return=representation"
+        )
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], !rows.isEmpty else {
+            throw SupabaseError.httpError(statusCode: 403, message: "This shared list is no longer editable.")
+        }
+    }
+
     // ── Bulk upserts ─────────────────────────────────────────────────────────
     // PostgREST accepts a JSON array on POST, turning N row syncs into one
     // round-trip. Used by SupabaseSyncService.syncAll — the foreground sync

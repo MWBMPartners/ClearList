@@ -37,12 +37,11 @@ struct PurchaseHistoryService {
     static func suggestedUnit(for name: String, in context: ModelContext) -> String? {
         guard let records = fetchHistory(for: name, in: context), !records.isEmpty else { return nil }
 
-        let groups = Dictionary(grouping: records, by: \.unit)
-        guard let best = groups.max(by: { $0.value.count < $1.value.count }) else { return nil }
+        guard let best = dominantUnitRecords(in: records) else { return nil }
 
         // Don't bother suggesting "each" — it's the default anyway
-        guard best.key != "each" else { return nil }
-        return best.key
+        guard best.unit != "each" else { return nil }
+        return best.unit
     }
 
     // MARK: Quantity Suggestion (3+ purchases)
@@ -63,14 +62,13 @@ struct PurchaseHistoryService {
         guard let records = fetchHistory(for: name, in: context), !records.isEmpty else { return nil }
 
         // Unit suggestion (1+ records)
-        let unitGroups = Dictionary(grouping: records, by: \.unit)
-        let bestUnit = unitGroups.max(by: { $0.value.count < $1.value.count })?.key ?? "each"
-        let resolvedUnit = (bestUnit == "each") ? "each" : bestUnit
+        guard let dominant = dominantUnitRecords(in: records) else { return nil }
+        let resolvedUnit = dominant.unit
 
         // Quantity suggestion (3+ records)
         var resolvedQty: Double = 1
-        if records.count >= 3 {
-            let avg = records.map(\.quantity).reduce(0, +) / Double(records.count)
+        if dominant.records.count >= 3 {
+            let avg = dominant.records.map(\.quantity).reduce(0, +) / Double(dominant.records.count)
             let rounded = (avg * 2).rounded() / 2  // snap to 0.5 increments
             resolvedQty = max(rounded, 0.5)
         }
@@ -94,15 +92,29 @@ struct PurchaseHistoryService {
 
     /// Derives quantity + unit from pre-fetched records (avoids re-fetching).
     private static func deriveQuantitySuggestion(from records: [PurchaseHistory]) -> (quantity: Double, unit: String)? {
-        let avg = records.map(\.quantity).reduce(0, +) / Double(records.count)
+        guard let dominant = dominantUnitRecords(in: records), dominant.records.count >= 3 else { return nil }
+        let avg = dominant.records.map(\.quantity).reduce(0, +) / Double(dominant.records.count)
         let rounded = (avg * 2).rounded() / 2
         let resolvedQty = max(rounded, 0.5)
 
-        let unitGroups = Dictionary(grouping: records, by: \.unit)
-        let bestUnit = unitGroups.max(by: { $0.value.count < $1.value.count })?.key ?? "each"
+        let bestUnit = dominant.unit
 
         guard !(resolvedQty == 1 && bestUnit == "each") else { return nil }
         return (resolvedQty, bestUnit)
+    }
+
+    /// Quantities only have meaning within their unit. Resolve ties by most
+    /// recent use, then unit name, so separate callers choose the same unit.
+    private static func dominantUnitRecords(in records: [PurchaseHistory]) -> (unit: String, records: [PurchaseHistory])? {
+        let groups = Dictionary(grouping: records, by: \.unit)
+        guard let best = groups.sorted(by: { lhs, rhs in
+            if lhs.value.count != rhs.value.count { return lhs.value.count > rhs.value.count }
+            let leftDate = lhs.value.map(\.purchasedAt).max() ?? .distantPast
+            let rightDate = rhs.value.map(\.purchasedAt).max() ?? .distantPast
+            if leftDate != rightDate { return leftDate > rightDate }
+            return lhs.key < rhs.key
+        }).first else { return nil }
+        return (best.key, best.value)
     }
 
     // MARK: Frequent Items

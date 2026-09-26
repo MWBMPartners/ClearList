@@ -19,7 +19,6 @@ struct CombinedShoppingModeView: View {
 
     @State private var showCollected    = false
     @State private var justCheckedIDs: Set<UUID> = []
-    @State private var dismissedIDs:   Set<UUID> = []
     @State private var showSummary      = false
 
     private var accentColor: Color { Color(hex: session.accentColorHex) }
@@ -28,7 +27,7 @@ struct CombinedShoppingModeView: View {
 
     private var uncheckedSections: [(category: AisleCategory, items: [CombinedItem])] {
         let visible = session.allItems.filter {
-            (!$0.isChecked || justCheckedIDs.contains($0.id)) && !dismissedIDs.contains($0.id)
+            !$0.isChecked || justCheckedIDs.contains($0.id)
         }
         let grouped = Dictionary(grouping: visible) { $0.category }
         return AisleCategory.allCases.compactMap { cat in
@@ -85,10 +84,10 @@ struct CombinedShoppingModeView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(session.displayEmoji) \(session.displayName)")
-                    .font(.system(size: 28, weight: .bold))
-                    .lineLimit(1)
+                    .font(.title2.bold())
+                    .lineLimit(2)
                 Text("\(session.checkedCount) of \(session.totalCount) items")
-                    .font(.system(size: 17))
+                    .font(.body)
                     .foregroundStyle(.secondary)
             }
 
@@ -106,7 +105,6 @@ struct CombinedShoppingModeView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close Shopping Mode")
-            .padding(-7)
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
@@ -129,6 +127,9 @@ struct CombinedShoppingModeView: View {
         .frame(height: 8)
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Shopping progress")
+        .accessibilityValue("\(session.checkedCount) of \(session.totalCount) items collected")
     }
 
     // MARK: Item List
@@ -142,6 +143,7 @@ struct CombinedShoppingModeView: View {
                         ForEach(group.items) { item in
                             SwipeableShoppingRow(
                                 isChecked: false,
+                                isEnabled: item.canEdit && !item.isChecked,
                                 onSwipeConfirm: { checkItem(item) }
                             ) {
                                 CombinedItemRow(
@@ -189,6 +191,7 @@ struct CombinedShoppingModeView: View {
                             ForEach(checkedItems) { item in
                                 SwipeableShoppingRow(
                                     isChecked: true,
+                                    isEnabled: item.canEdit,
                                     onSwipeConfirm: { uncheckItem(item) }
                                 ) {
                                     CombinedItemRow(
@@ -272,14 +275,19 @@ struct CombinedShoppingModeView: View {
     // MARK: Actions
 
     private func checkItem(_ item: CombinedItem) {
+        guard item.canEdit, !item.isChecked else { return }
+        let changedItems = item.sourceItems.filter { !$0.isChecked }
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            session.checkItem(item)
+            session.checkItem(item, userName: SharedListSyncEngine.shared.myName)
             _ = justCheckedIDs.insert(item.id)
         }
         // Record purchase history for source items
-        for sourceItem in item.sourceItems {
+        for sourceItem in changedItems {
+            if let list = sourceItem.list {
+                SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
+            }
             if sourceItem.list?.listType == .grocery {
                 PurchaseHistoryService.record(sourceItem, listName: sourceItem.list?.name, in: modelContext)
             }
@@ -288,16 +296,21 @@ struct CombinedShoppingModeView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 _ = justCheckedIDs.remove(item.id)
-                _ = dismissedIDs.insert(item.id)
             }
         }
     }
 
     private func uncheckItem(_ item: CombinedItem) {
+        guard item.canEdit, item.isChecked else { return }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
             session.uncheckItem(item)
-            _ = dismissedIDs.remove(item.id)
+            _ = justCheckedIDs.remove(item.id)
+        }
+        for sourceItem in item.sourceItems {
+            if let list = sourceItem.list {
+                SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
+            }
         }
         let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         updateLiveActivity(currentAisle: aisleText)
@@ -352,14 +365,14 @@ private struct CombinedItemRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.title3.bold())
                     .foregroundStyle(item.isChecked ? Color.secondary : Color.primary)
                     .strikethrough(item.isChecked, color: .secondary)
                     .lineLimit(2)
 
                 if item.sourceListNames.count > 1 {
                     Text(item.sourceLabel)
-                        .font(.system(size: 12))
+                        .font(.caption)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
@@ -369,7 +382,7 @@ private struct CombinedItemRow: View {
 
             if !item.quantityText.isEmpty {
                 Text(item.quantityText)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }

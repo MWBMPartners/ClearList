@@ -24,6 +24,15 @@ struct ItemDetailSheet: View {
     @State private var priceString        = ""
     @State private var itemStats: ItemStats?
 
+    private var isReadOnly: Bool { item.list?.isSharedViewer == true }
+
+    private func editableBinding<Value>(_ keyPath: ReferenceWritableKeyPath<ListItem, Value>) -> Binding<Value> {
+        Binding(get: { item[keyPath: keyPath] }, set: { value in
+            guard !isReadOnly else { return }
+            item[keyPath: keyPath] = value
+        })
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -31,15 +40,20 @@ struct ItemDetailSheet: View {
             ScrollView {
                 VStack(spacing: 24) {
                     headerSection
+                        .disabled(isReadOnly)
                     photoSection
+                        .disabled(isReadOnly)
                     quickDetailsSection
+                        .disabled(isReadOnly)
                     if let stats = itemStats {
                         purchaseIntelligenceSection(stats)
                     }
                     notesSection
+                        .disabled(isReadOnly)
                     recurringSection
+                        .disabled(isReadOnly)
                     metadataSection
-                    deleteSection
+                    if !isReadOnly { deleteSection }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -58,11 +72,12 @@ struct ItemDetailSheet: View {
                 }
             }
             .sheet(isPresented: $showEmojiPicker) {
-                EmojiPickerSheet(selectedEmoji: $item.emoji)
+                EmojiPickerSheet(selectedEmoji: editableBinding(\.emoji))
             }
             #if canImport(UIKit)
             .sheet(isPresented: $showPhotoPicker) {
                 ImagePicker { image in
+                    guard !isReadOnly else { return }
                     item.photoData = image.compressedJPEG(maxBytes: 1_048_576, initialQuality: 0.6)
                 }
             }
@@ -73,6 +88,7 @@ struct ItemDetailSheet: View {
                 titleVisibility: .visible
             ) {
                 Button("Delete Item", role: .destructive) {
+                    guard !isReadOnly else { return }
                     SharedListSyncEngine.shared.itemWillBeDeleted(item)   // before removeItem nils item.list
                     item.list?.removeItem(item)
                     modelContext.delete(item)
@@ -117,7 +133,7 @@ struct ItemDetailSheet: View {
             .accessibilityLabel("Change Emoji")
 
             // Name
-            TextField("Item name", text: $item.name)
+            TextField("Item name", text: editableBinding(\.name))
                 .font(.system(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
                 .submitLabel(.done)
@@ -141,6 +157,7 @@ struct ItemDetailSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                         Button {
+                            guard !isReadOnly else { return }
                             item.photoData = nil
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -195,6 +212,7 @@ struct ItemDetailSheet: View {
                     Spacer()
 
                     Button {
+                        guard !isReadOnly else { return }
                         let newVal = max(0, item.quantity - quantityStep)
                         item.quantity = (newVal * 100).rounded() / 100
                     } label: {
@@ -216,6 +234,7 @@ struct ItemDetailSheet: View {
                         .frame(minWidth: 44)
 
                     Button {
+                        guard !isReadOnly else { return }
                         let newVal = item.quantity + quantityStep
                         item.quantity = (newVal * 100).rounded() / 100
                     } label: {
@@ -237,7 +256,7 @@ struct ItemDetailSheet: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Picker("Unit", selection: $item.unit) {
+                    Picker("Unit", selection: editableBinding(\.unit)) {
                         ForEach(ItemUnit.allCases) { unit in
                             Text(unit.displayName).tag(unit.rawValue)
                         }
@@ -253,7 +272,7 @@ struct ItemDetailSheet: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Picker("Category", selection: $item.category) {
+                    Picker("Category", selection: editableBinding(\.category)) {
                         ForEach(AisleCategory.allCases) { cat in
                             Text("\(cat.emoji)  \(cat.displayName)").tag(cat)
                         }
@@ -279,9 +298,12 @@ struct ItemDetailSheet: View {
                             .frame(width: 70)
                             .multilineTextAlignment(.trailing)
                             .onChange(of: priceString) {
-                                let cleaned = priceString.filter { $0.isNumber || $0 == "." }
-                                if cleaned != priceString { priceString = cleaned }
-                                item.estimatedPrice = priceString.isEmpty ? nil : Double(priceString)
+                                guard !isReadOnly else { return }
+                                if priceString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    item.estimatedPrice = nil
+                                } else if let price = CurrencyFormat.parseInput(priceString), price >= 0 {
+                                    item.estimatedPrice = price
+                                }
                             }
                     }
                 }
@@ -338,7 +360,7 @@ struct ItemDetailSheet: View {
 
             TextField("Add a note…", text: Binding(
                 get: { item.notes ?? "" },
-                set: { item.notes = $0.isEmpty ? nil : $0 }
+                set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
             ), axis: .vertical)
             .lineLimit(3...6)
             .font(.system(size: 15))
@@ -354,10 +376,10 @@ struct ItemDetailSheet: View {
             sectionHeader("Recurring")
 
             VStack(spacing: 12) {
-                Toggle("Repeat this item", isOn: $item.isRecurring)
+                Toggle("Repeat this item", isOn: editableBinding(\.isRecurring))
                     .tint(accentColor)
                     .onChange(of: item.isRecurring) {
-                        if item.isRecurring && item.recurringInterval == nil {
+                        if !isReadOnly && item.isRecurring && item.recurringInterval == nil {
                             item.recurringInterval = .weekly
                         }
                     }
@@ -462,7 +484,7 @@ struct ItemDetailSheet: View {
     private var recurringIntervalBinding: Binding<RecurringInterval> {
         Binding(
             get: { item.recurringInterval ?? .weekly },
-            set: { item.recurringInterval = $0 }
+            set: { if !isReadOnly { item.recurringInterval = $0 } }
         )
     }
 }

@@ -17,6 +17,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     @Published var lists: [WidgetListSnapshot] = []
     @Published var groceryListID: String = ""
     @Published var isPhoneReachable = false
+    @Published private(set) var isReadyForChanges = false
     @Published var lastSyncDate: Date?
 
     private var session: WCSession
@@ -46,12 +47,14 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
     /// Checks or unchecks an item and syncs the change to the iPhone.
     func toggleItem(listID: String, itemID: String, currentlyChecked: Bool) {
+        guard session.activationState == .activated else { return }
         let newState = !currentlyChecked
 
         // Optimistic local update
         if let li = lists.firstIndex(where: { $0.id == listID }),
            let ii = lists[li].items.firstIndex(where: { $0.id == itemID }) {
             lists[li].items[ii].isChecked = newState
+            AppGroupService.writeWidgetData(lists)
         }
 
         let payload: [String: Any] = [
@@ -64,7 +67,6 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
         // The Watch's App Group is a separate container the iPhone can't read,
         // so offline toggles go through WatchConnectivity's durable queue.
-        guard session.activationState == .activated else { return }
         if session.isReachable {
             session.sendMessage(payload, replyHandler: nil) { [session] _ in
                 session.transferUserInfo(payload)
@@ -92,6 +94,13 @@ extension WatchConnectivityManager: WCSessionDelegate {
     ) {
         Task { @MainActor in
             isPhoneReachable = session.isReachable
+            isReadyForChanges = activationState == .activated
+            if activationState == .activated {
+                // A cached optimistic toggle may be newer than the phone's
+                // last context. Keep it until the phone sends a fresh update.
+                if lists.isEmpty { applyApplicationContext(session.receivedApplicationContext) }
+                requestSync()
+            }
         }
     }
 
@@ -118,15 +127,21 @@ extension WatchConnectivityManager: WCSessionDelegate {
         didReceiveApplicationContext applicationContext: [String: Any]
     ) {
         Task { @MainActor in
-            if let data = applicationContext["lists"] as? Data,
-               let decoded = try? JSONDecoder().decode([WidgetListSnapshot].self, from: data) {
-                lists = decoded
-            }
-            if let id = applicationContext["groceryListID"] as? String {
-                groceryListID = id
-            }
-            lastSyncDate = .now
+            applyApplicationContext(applicationContext)
         }
+    }
+
+    private func applyApplicationContext(_ applicationContext: [String: Any]) {
+        guard let data = applicationContext["lists"] as? Data,
+              let decoded = try? JSONDecoder().decode([WidgetListSnapshot].self, from: data) else { return }
+        lists = decoded
+        AppGroupService.writeWidgetData(decoded)
+        if let id = applicationContext["groceryListID"] as? String {
+            groceryListID = id
+            AppGroupService.writeGroceryListID(id)
+        }
+        lastSyncDate = (applicationContext["timestamp"] as? TimeInterval)
+            .map(Date.init(timeIntervalSince1970:)) ?? .now
     }
 
     /// Receives individual messages from the iPhone (e.g. toggle confirmations).
@@ -147,6 +162,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
                 if let li = lists.firstIndex(where: { $0.id == listID }),
                    let ii = lists[li].items.firstIndex(where: { $0.id == itemID }) {
                     lists[li].items[ii].isChecked = isChecked
+                    AppGroupService.writeWidgetData(lists)
                 }
             }
 

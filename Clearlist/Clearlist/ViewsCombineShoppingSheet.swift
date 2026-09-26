@@ -38,13 +38,15 @@ struct CombineShoppingSheet: View {
     private var combinableLists: [ClearList] {
         allLists.filter { list in
             list.id != primaryList.id &&
+            !list.isSharedViewer &&
             list.listType == .grocery &&
             list.items.contains(where: { !$0.isChecked })
         }
     }
 
     private var selectedLists: [ClearList] {
-        allLists.filter { selectedIDs.contains($0.id) }
+        // Keep the current list first so its name, emoji and colour stay primary.
+        ([primaryList] + combinableLists).filter { selectedIDs.contains($0.id) && !$0.isSharedViewer }
     }
 
     private var totalUnchecked: Int {
@@ -75,13 +77,13 @@ struct CombineShoppingSheet: View {
                 }
 
                 // Preview
-                if selectedIDs.count > 1 {
+                if selectedLists.count > 1 {
                     Section("Summary") {
                         HStack {
                             Text("Lists")
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text("\(selectedIDs.count)")
+                            Text("\(selectedLists.count)")
                                 .fontWeight(.semibold)
                         }
                         HStack {
@@ -107,7 +109,7 @@ struct CombineShoppingSheet: View {
                 VStack(spacing: 10) {
                     Divider()
 
-                    if selectedIDs.count > 1 {
+                    if selectedLists.count > 1 {
                         Button {
                             let session = CombinedShoppingSession(lists: selectedLists)
                             dismiss()
@@ -116,13 +118,15 @@ struct CombineShoppingSheet: View {
                             Text("Start Combined (\(totalUnchecked) items)")
                                 .accentButton(color: Color(hex: primaryList.accentColorHex))
                         }
+                        .disabled(totalUnchecked == 0)
                     }
 
                     Button {
+                        guard !primaryList.isSharedViewer else { return }
                         dismiss()
                         onStartSolo()
                     } label: {
-                        if selectedIDs.count > 1 {
+                        if selectedLists.count > 1 {
                             Text("Just \(primaryList.name)")
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(.secondary)
@@ -131,6 +135,8 @@ struct CombineShoppingSheet: View {
                                 .accentButton(color: Color(hex: primaryList.accentColorHex))
                         }
                     }
+                    .disabled(primaryList.isSharedViewer || primaryList.uncheckedCount == 0)
+                    .accessibilityIdentifier("start-shopping-solo")
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -176,6 +182,7 @@ struct CombineShoppingSheet: View {
             .padding(.vertical, 4)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(selectedIDs.contains(list.id) ? "Selected" : "Not selected")
         .disabled(locked)
     }
 }

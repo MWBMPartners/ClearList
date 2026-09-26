@@ -8,7 +8,7 @@
 
 import Foundation
 
-struct SyncedItemFields: Equatable {
+struct SyncedItemFields: Equatable, Codable {
     var name: String
     var emoji: String
     var quantity: Double
@@ -79,6 +79,16 @@ struct SyncedItemFields: Equatable {
     }
 
     /// Column → value for fields that differ from `base`, ready for PATCH.
+    var fullBodyFields: [String: Any] {
+        ["name": name, "emoji": emoji, "quantity": quantity, "unit": unit,
+         "category": category, "is_checked": isChecked, "sort_order": sortOrder,
+         "notes": notes.map { $0 as Any } ?? NSNull(),
+         "price": price.map { $0 as Any } ?? NSNull(),
+         "recipe_source": recipeSource.map { $0 as Any } ?? NSNull(),
+         "checked_by": checkedBy.map { $0 as Any } ?? NSNull(),
+         "checked_at": checkedAt.map { SupabaseTimestamp.string(from: Date(timeIntervalSince1970: TimeInterval($0))) as Any } ?? NSNull()]
+    }
+
     func changes(since base: SyncedItemFields) -> [String: Any] {
         var patch: [String: Any] = [:]
         func add<T: Equatable>(_ column: String, _ field: KeyPath<SyncedItemFields, T>, _ value: (T) -> Any) {

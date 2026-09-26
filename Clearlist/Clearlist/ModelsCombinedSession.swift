@@ -46,16 +46,17 @@ final class CombinedShoppingSession: Identifiable {
     }
 
     init(lists: [ClearList]) {
-        self.sourceLists = lists
-        self.allItems = Self.mergeItems(from: lists)
+        let editableLists = lists.filter { !$0.isSharedViewer }
+        self.sourceLists = editableLists
+        self.allItems = Self.mergeItems(from: editableLists)
     }
 
     // MARK: Actions
 
     /// Check off a combined item — propagates to all underlying source items.
     func checkItem(_ item: CombinedItem, userName: String? = nil) {
-        guard let idx = allItems.firstIndex(where: { $0.id == item.id }) else { return }
-        allItems[idx].isChecked = true
+        guard let idx = allItems.firstIndex(where: { $0.id == item.id }),
+              allItems[idx].canEdit else { return }
         for sourceItem in allItems[idx].sourceItems {
             if !sourceItem.isChecked {
                 sourceItem.toggleChecked(by: userName)
@@ -66,8 +67,8 @@ final class CombinedShoppingSession: Identifiable {
 
     /// Uncheck a combined item — propagates to all underlying source items.
     func uncheckItem(_ item: CombinedItem) {
-        guard let idx = allItems.firstIndex(where: { $0.id == item.id }) else { return }
-        allItems[idx].isChecked = false
+        guard let idx = allItems.firstIndex(where: { $0.id == item.id }),
+              allItems[idx].canEdit else { return }
         for sourceItem in allItems[idx].sourceItems {
             if sourceItem.isChecked {
                 sourceItem.toggleChecked()
@@ -143,7 +144,11 @@ struct CombinedItem: Identifiable {
     var quantity: Double
     var unit: String
     var category: AisleCategory
-    var isChecked: Bool = false
+    /// Derive state from the live source models, including collaborator updates.
+    var isChecked: Bool { !sourceItems.isEmpty && sourceItems.allSatisfy(\.isChecked) }
+    var canEdit: Bool {
+        !sourceItems.isEmpty && sourceItems.allSatisfy { $0.list?.isSharedViewer == false }
+    }
     /// The original ListItem(s) this was derived from.
     var sourceItems: [ListItem]
     /// Names of source lists this item came from.

@@ -34,6 +34,61 @@ private func addItem(
 
 struct CombinedSessionTests {
 
+    @Test func viewerListsCannotEnterCombinedSession() throws {
+        let (_, context) = try makeContext()
+        let editable = ClearList(name: "Mine")
+        let viewer = ClearList(name: "Shared")
+        viewer.isSharedRemotely = true
+        viewer.shareRole = "viewer"
+        context.insert(editable)
+        context.insert(viewer)
+        addItem("Milk", to: editable, in: context)
+        let sharedMilk = addItem("Milk", to: viewer, in: context)
+
+        let session = CombinedShoppingSession(lists: [editable, viewer])
+        let merged = try #require(session.allItems.first)
+        session.checkItem(merged)
+
+        #expect(session.sourceLists.map(\.id) == [editable.id])
+        #expect(merged.sourceItems.count == 1)
+        #expect(!sharedMilk.isChecked)
+    }
+
+    @Test func losingEditAccessDuringSessionPreventsMutation() throws {
+        let (_, context) = try makeContext()
+        let list = ClearList(name: "Shared")
+        list.isSharedRemotely = true
+        list.shareRole = "editor"
+        context.insert(list)
+        let milk = addItem("Milk", to: list, in: context)
+        let session = CombinedShoppingSession(lists: [list])
+        let merged = try #require(session.allItems.first)
+
+        list.shareRole = "viewer"
+        session.checkItem(merged)
+        #expect(!milk.isChecked)
+        #expect(session.checkedCount == 0)
+
+        milk.isChecked = true
+        session.uncheckItem(merged)
+        #expect(milk.isChecked)
+    }
+
+    @Test func combinedProgressReflectsRemoteCheckAndUncheck() throws {
+        let (_, context) = try makeContext()
+        let list = ClearList(name: "Shared")
+        context.insert(list)
+        let milk = addItem("Milk", to: list, in: context)
+        let session = CombinedShoppingSession(lists: [list])
+        let merged = try #require(session.allItems.first)
+        session.checkItem(merged)
+        milk.isChecked = false
+        #expect(session.checkedCount == 0)
+        #expect(!session.allItems[0].isChecked)
+        milk.isChecked = true
+        #expect(session.checkedCount == 1)
+    }
+
     @Test func mergeCombinesSameNameSameUnitByQuantity() throws {
         let (_, context) = try makeContext()
         let weekly = ClearList(name: "Weekly")

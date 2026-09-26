@@ -27,37 +27,63 @@ final class ReceiptPhotoDetector: ObservableObject {
     private static let consecutiveDismissalsKey = "clearlist.receiptDismissalCount"
 
     private var hasRunThisLaunch = false
+    private var scanTask: Task<Void, Never>?
+    private var scanGeneration = UUID()
+
+    private var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "clearlist.autoDetectReceipts")
+    }
 
     // MARK: Scan
 
     /// Call once per app launch (e.g. from `.task {}` in HomeView).
-    func scanRecentPhotosIfNeeded() {
-        guard !hasRunThisLaunch else { return }
+    func scanRecentPhotosIfNeeded(force: Bool = false) {
+        guard isEnabled, !hasRunThisLaunch else { return }
         hasRunThisLaunch = true
-
-        let enabled = UserDefaults.standard.object(forKey: "clearlist.autoDetectReceipts") as? Bool ?? true
-        guard enabled else { return }
 
         // Rate limiting: after 5 consecutive dismissals, only scan once per week
         let dismissCount = UserDefaults.standard.integer(forKey: Self.consecutiveDismissalsKey)
-        if let lastDate = UserDefaults.standard.object(forKey: Self.lastDetectionDateKey) as? Date {
+        if !force, let lastDate = UserDefaults.standard.object(forKey: Self.lastDetectionDateKey) as? Date {
             let minInterval: TimeInterval = dismissCount >= 5
                 ? 7 * 24 * 3600   // once per week
                 : 24 * 3600       // once per day
             guard Date.now.timeIntervalSince(lastDate) >= minInterval else { return }
         }
 
-        Task {
-            await performScan()
+        let generation = scanGeneration
+        scanTask = Task { [weak self] in
+            guard let self else { return }
+            await self.performScan(generation: generation)
         }
     }
 
-    private func performScan() async {
+    /// Settings changes take effect immediately, including while a Photos
+    /// authorization request or image download is still awaiting its result.
+    func preferenceDidChange(isEnabled enabled: Bool) {
+        scanTask?.cancel()
+        scanTask = nil
+        scanGeneration = UUID()
+        hasRunThisLaunch = false
+        if enabled {
+            scanRecentPhotosIfNeeded(force: true)
+        } else {
+            showBanner = false
+            detectedImage = nil
+            detectedAssetIdentifier = nil
+        }
+    }
+
+    private func canContinue(_ generation: UUID) -> Bool {
+        isEnabled && !Task.isCancelled && generation == scanGeneration
+    }
+
+    private func performScan(generation: UUID) async {
+        guard canContinue(generation) else { return }
         var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if status == .notDetermined {
             status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         }
-        guard status == .authorized || status == .limited else { return }
+        guard canContinue(generation), status == .authorized || status == .limited else { return }
 
         let sevenDaysAgo = Calendar.current.date(byAdding: .day, value: -7, to: .now) ?? .now
         let dismissed = dismissedIdentifiers
@@ -77,10 +103,13 @@ final class ReceiptPhotoDetector: ObservableObject {
         }()
 
         for asset in assetsArray {
+            guard canContinue(generation) else { return }
             guard !dismissed.contains(asset.localIdentifier) else { continue }
 
             if let image = await loadImage(for: asset) {
+                guard canContinue(generation) else { return }
                 let isReceipt = await classifyAsReceipt(image: image)
+                guard canContinue(generation) else { return }
                 if isReceipt {
                     UserDefaults.standard.set(Date.now, forKey: Self.lastDetectionDateKey)
                     detectedImage = image

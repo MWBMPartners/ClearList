@@ -29,6 +29,15 @@ struct EditItemSheet: View {
     @State private var showManualSearch = false
     @State private var manualSearchText = ""
 
+    private var isReadOnly: Bool { item.list?.isSharedViewer == true }
+
+    private func editableBinding<Value>(_ keyPath: ReferenceWritableKeyPath<ListItem, Value>) -> Binding<Value> {
+        Binding(get: { item[keyPath: keyPath] }, set: { value in
+            guard !isReadOnly else { return }
+            item[keyPath: keyPath] = value
+        })
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -44,27 +53,30 @@ struct EditItemSheet: View {
                 priceSection
                 nutritionSection
                 recurringSection
-                deleteSection
+                if !isReadOnly { deleteSection }
             }
-            .navigationTitle("Edit Item")
+            .disabled(isReadOnly)
+            .navigationTitle(isReadOnly ? "Item Details" : "Edit Item")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             .keyboardDoneButton()
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { dismiss() }
+                    Button(isReadOnly ? "Done" : "Save") { dismiss() }
                         .fontWeight(.semibold)
                         .foregroundStyle(
                             item.name.trimmingCharacters(in: .whitespaces).isEmpty
                                 ? Color.secondary : accentColor
                         )
-                        .disabled(item.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!isReadOnly && item.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { saveButton }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isReadOnly { saveButton }
+            }
             .sheet(isPresented: $showEmojiPicker, onDismiss: {
-                if item.emoji != originalEmoji,
+                if !isReadOnly, item.emoji != originalEmoji,
                    !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     CustomEmojiService.saveMapping(
                         itemName: item.name,
@@ -74,7 +86,7 @@ struct EditItemSheet: View {
                     originalEmoji = item.emoji
                 }
             }) {
-                EmojiPickerSheet(selectedEmoji: $item.emoji)
+                EmojiPickerSheet(selectedEmoji: editableBinding(\.emoji))
             }
             .sheet(isPresented: $showNutritionDetail) {
                 if let cache = nutritionCache {
@@ -97,6 +109,7 @@ struct EditItemSheet: View {
                 titleVisibility: .visible
             ) {
                 Button("Delete Item", role: .destructive) {
+                    guard !isReadOnly else { return }
                     SharedListSyncEngine.shared.itemWillBeDeleted(item)   // before removeItem nils item.list
                     item.list?.removeItem(item)
                     modelContext.delete(item)
@@ -143,7 +156,7 @@ struct EditItemSheet: View {
                 .accessibilityLabel("Change Emoji")
 
                 // Name field
-                TextField("Item name", text: $item.name)
+                TextField("Item name", text: editableBinding(\.name))
                     .font(.system(size: 20, weight: .semibold))
                     .submitLabel(.done)
             }
@@ -158,6 +171,7 @@ struct EditItemSheet: View {
             // Custom +/- stepper row
             HStack(spacing: 0) {
                 Button {
+                    guard !isReadOnly else { return }
                     let newVal = max(0, item.quantity - quantityStep)
                     item.quantity = (newVal * 100).rounded() / 100
                 } label: {
@@ -182,6 +196,7 @@ struct EditItemSheet: View {
                 Spacer()
 
                 Button {
+                    guard !isReadOnly else { return }
                     let newVal = item.quantity + quantityStep
                     item.quantity = (newVal * 100).rounded() / 100
                 } label: {
@@ -197,7 +212,7 @@ struct EditItemSheet: View {
             .padding(.vertical, 2)
 
             // Unit picker (separate row in same section)
-            Picker("Unit", selection: $item.unit) {
+            Picker("Unit", selection: editableBinding(\.unit)) {
                 ForEach(ItemUnit.allCases) { unit in
                     Text(unit.displayName).tag(unit.rawValue)
                 }
@@ -209,7 +224,7 @@ struct EditItemSheet: View {
 
     private var categorySection: some View {
         Section("Category") {
-            Picker("Category", selection: $item.category) {
+            Picker("Category", selection: editableBinding(\.category)) {
                 ForEach(AisleCategory.allCases) { cat in
                     Text("\(cat.emoji)  \(cat.displayName)").tag(cat)
                 }
@@ -228,7 +243,7 @@ struct EditItemSheet: View {
         Section("Notes") {
             TextField("Add a note…", text: Binding(
                 get: { item.notes ?? "" },
-                set: { item.notes = $0.isEmpty ? nil : $0 }
+                set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
             ), axis: .vertical)
             .lineLimit(3...6)
         }
@@ -262,13 +277,17 @@ struct EditItemSheet: View {
                     .keyboardType(.decimalPad)
                     #endif
                     .onChange(of: priceString) {
-                        // Strip any non-numeric characters except decimal point
-                        let cleaned = priceString.filter { $0.isNumber || $0 == "." }
-                        if cleaned != priceString { priceString = cleaned }
-                        item.estimatedPrice = priceString.isEmpty ? nil : Double(priceString)
+                        // Keep invalid drafts visible without corrupting the stored price.
+                        guard !isReadOnly else { return }
+                        if priceString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            item.estimatedPrice = nil
+                        } else if let price = CurrencyFormat.parseInput(priceString), price >= 0 {
+                            item.estimatedPrice = price
+                        }
                     }
                 if !priceString.isEmpty {
                     Button {
+                        guard !isReadOnly else { return }
                         priceString = ""
                         item.estimatedPrice = nil
                     } label: {
@@ -289,10 +308,10 @@ struct EditItemSheet: View {
 
     private var recurringSection: some View {
         Section("Recurring") {
-            Toggle("Repeat this item", isOn: $item.isRecurring)
+            Toggle("Repeat this item", isOn: editableBinding(\.isRecurring))
                 .tint(accentColor)
                 .onChange(of: item.isRecurring) {
-                    if item.isRecurring && item.recurringInterval == nil {
+                    if !isReadOnly && item.isRecurring && item.recurringInterval == nil {
                         item.recurringInterval = .weekly
                     }
                 }
@@ -333,7 +352,7 @@ struct EditItemSheet: View {
                             ? Color.systemGray4 : accentColor
                     )
             }
-            .disabled(item.name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .disabled(!isReadOnly && item.name.trimmingCharacters(in: .whitespaces).isEmpty)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(Color.systemGroupedBackground)
@@ -504,7 +523,7 @@ struct EditItemSheet: View {
     private var recurringIntervalBinding: Binding<RecurringInterval> {
         Binding(
             get: { item.recurringInterval ?? .weekly },
-            set: { item.recurringInterval = $0 }
+            set: { if !isReadOnly { item.recurringInterval = $0 } }
         )
     }
 }
