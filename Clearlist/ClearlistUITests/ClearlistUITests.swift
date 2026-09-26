@@ -83,6 +83,69 @@ final class ClearlistUITests: XCTestCase {
         capture("Persisted list after relaunch", app: app)
     }
 
+    @MainActor
+    func testRepeatedListOpeningSharingPromptAndItemEditing() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let listName = "Repeated Open \(UUID().uuidString.prefix(8))"
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["create-list"].tap()
+        let card = app.buttons["list-\(listName)"]
+
+        for index in 1...3 {
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            card.tap()
+            let addItem = app.textFields["add-item"]
+            XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+            let itemName = "Cycle \(index)"
+            addItem.tap()
+            addItem.typeText(itemName + "\n")
+
+            app.buttons["Share list"].tap()
+            XCTAssertTrue(app.staticTexts["Sign in to share lists"].waitForExistence(timeout: 5))
+            app.navigationBars["Share List"].buttons["Done"].tap()
+            XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+
+            let rowName = app.staticTexts[itemName].firstMatch
+            XCTAssertTrue(rowName.waitForExistence(timeout: 5))
+            rowName.tap()
+            let itemField = app.textFields["Item name"]
+            XCTAssertTrue(itemField.waitForExistence(timeout: 5))
+            itemField.tap()
+            itemField.press(forDuration: 1.1)
+            // A tap can place the caret inside the name. Select the entire
+            // field through the system editing menu before replacing it.
+            let selectAll = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label == %@ AND (elementType == %d OR elementType == %d)",
+                "Select All", XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.menuItem.rawValue
+            )).firstMatch
+            XCTAssertTrue(selectAll.waitForExistence(timeout: 5))
+            selectAll.tap()
+            itemField.typeText(itemName + " updated")
+            XCTAssertEqual(itemField.value as? String, itemName + " updated")
+            itemField.typeText("\n")
+            app.navigationBars["Item Details"].buttons["Done"].tap()
+            XCTAssertTrue(app.staticTexts[itemName + " updated"].firstMatch.waitForExistence(timeout: 5))
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        card.tap()
+        for index in 1...3 {
+            XCTAssertTrue(app.staticTexts["Cycle \(index) updated"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+
     /// Runs unchanged on iPhone and iPad destinations. Accessibility text and
     /// dark appearance must leave the primary sheet actions reachable.
     @MainActor

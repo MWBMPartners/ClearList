@@ -8,6 +8,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 // MARK: - Item Detail Sheet
 
@@ -24,10 +25,15 @@ struct ItemDetailSheet: View {
     @State private var priceString        = ""
     @State private var itemStats: ItemStats?
 
-    private var isReadOnly: Bool { item.list?.isSharedViewer == true }
+    private var isReadOnly: Bool {
+        !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
+    }
 
     private func editableBinding<Value>(_ keyPath: ReferenceWritableKeyPath<ListItem, Value>) -> Binding<Value> {
-        Binding(get: { item[keyPath: keyPath] }, set: { value in
+        let previousValue = item[keyPath: keyPath]
+        return Binding(get: {
+            ListViewSafety.isAvailable(item, in: modelContext) ? item[keyPath: keyPath] : previousValue
+        }, set: { value in
             guard !isReadOnly else { return }
             item[keyPath: keyPath] = value
         })
@@ -36,6 +42,19 @@ struct ItemDetailSheet: View {
     // MARK: Body
 
     var body: some View {
+        Group {
+            if ListViewSafety.isAvailable(item, in: modelContext) {
+                editorContent
+            } else {
+                Color.clear.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(item, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var editorContent: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
@@ -72,7 +91,9 @@ struct ItemDetailSheet: View {
                 }
             }
             .sheet(isPresented: $showEmojiPicker) {
-                EmojiPickerSheet(selectedEmoji: editableBinding(\.emoji))
+                if ListViewSafety.isAvailable(item, in: modelContext) {
+                    EmojiPickerSheet(selectedEmoji: editableBinding(\.emoji))
+                }
             }
             #if canImport(UIKit)
             .sheet(isPresented: $showPhotoPicker) {
@@ -96,6 +117,7 @@ struct ItemDetailSheet: View {
                 }
             }
             .onAppear {
+                guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
                 if let price = item.estimatedPrice, price > 0 {
                     priceString = String(format: "%.2f", price)
                 }
@@ -359,7 +381,7 @@ struct ItemDetailSheet: View {
             sectionHeader("Notes")
 
             TextField("Add a note…", text: Binding(
-                get: { item.notes ?? "" },
+                get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.notes ?? "" : "" },
                 set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
             ), axis: .vertical)
             .lineLimit(3...6)
@@ -483,7 +505,7 @@ struct ItemDetailSheet: View {
 
     private var recurringIntervalBinding: Binding<RecurringInterval> {
         Binding(
-            get: { item.recurringInterval ?? .weekly },
+            get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.recurringInterval ?? .weekly : .weekly },
             set: { if !isReadOnly { item.recurringInterval = $0 } }
         )
     }

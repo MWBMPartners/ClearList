@@ -32,15 +32,20 @@ struct Collaborator: Identifiable {
 
     var initial: String { String(name.prefix(1)).uppercased() }
 
-    // Deterministic avatar color from ID hash
+    // Consistent avatar color within this process (Swift hashes are randomized).
     static let avatarPalette = ["#2DD4BF", "#007AFF", "#5856D6", "#AF52DE", "#FF6B6B", "#34C759", "#FF9500"]
     var avatarColorHex: String {
-        Collaborator.avatarPalette[abs(id.hashValue) % Collaborator.avatarPalette.count]
+        Collaborator.avatarPalette[Collaborator.avatarPaletteIndex(forHash: id.hashValue)]
     }
 
-    /// Deterministic color from a display name — used in activity feed where only the name is known.
+    /// Color from a display name — used in activity feed where only the name is known.
     static func avatarColorHex(for name: String) -> String {
-        avatarPalette[abs(name.hashValue) % avatarPalette.count]
+        avatarPalette[avatarPaletteIndex(forHash: name.hashValue)]
+    }
+
+    /// Unsigned magnitude is defined even for Int.min, unlike abs(_:).
+    static func avatarPaletteIndex(forHash hash: Int) -> Int {
+        Int(hash.magnitude % UInt(avatarPalette.count))
     }
 }
 

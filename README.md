@@ -14,14 +14,17 @@ xcodebuild -project Clearlist/Clearlist.xcodeproj \
 build CODE_SIGNING_ALLOWED=NO
 ```
 
-Run the same Apple checks used in CI with `bash scripts/check.sh`. It selects an available iPhone running iOS 26.2 or newer, runs the unit and core UI tests, and builds iOS Release and the Watch app. Set `SIMULATOR_UDID` to choose a specific simulator and `CHECK_OUTPUT_DIR` to choose where logs and result bundles are retained. The GitHub workflow uses macOS 26 with Xcode 26.6 and does not deploy or sign releases.
+Run the same Apple checks used in CI with `bash scripts/check.sh`. It selects an available iPhone running iOS 26.2 or newer, runs the unit and core UI tests, and builds iOS Release and the Watch app. Simulator tests use ad-hoc signing to preserve App Group entitlements; no paid signing identity is required. Each test has a 180-second execution timeout. Set `SIMULATOR_UDID` to choose a specific simulator and `CHECK_OUTPUT_DIR` to choose where logs and result bundles are retained. The GitHub workflow uses macOS 26 with Xcode 26.6 and does not deploy or sign releases.
 
 Find an available iPhone simulator using `xcrun simctl list devices available`, then run the shared unit/UI test scheme with its UUID:
 
 ```sh
 xcodebuild -project Clearlist/Clearlist.xcodeproj \
   -scheme Clearlist -destination 'platform=iOS Simulator,id=<SIMULATOR_UUID>' \
-  -parallel-testing-enabled NO test CODE_SIGNING_ALLOWED=NO
+  -parallel-testing-enabled NO \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+  -maximum-test-execution-time-allowance 180 \
+  test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
 ```
 
 Use `-only-testing:ClearlistTests` for the model/service suite. The Watch target can be built independently:

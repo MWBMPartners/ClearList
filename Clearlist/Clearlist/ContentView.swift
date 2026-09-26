@@ -8,6 +8,7 @@
 import SwiftUI
 import SwiftData
 import WidgetKit
+import Combine
 
 struct ContentView: View {
 
@@ -110,11 +111,11 @@ struct ContentView: View {
                 refreshCompanionData()
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { notification in
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { notification in
             if let savedContext = notification.object as? ModelContext, savedContext !== modelContext { return }
             scheduleCompanionRefresh()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
             let permissions = aiPermissions
             guard permissions != lastAIPermissions else { return }
             lastAIPermissions = permissions

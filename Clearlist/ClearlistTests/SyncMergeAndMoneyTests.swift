@@ -122,3 +122,209 @@ import SwiftData
         #expect(PendingItemDelete.recordedID == nil)
     }
 }
+
+/// Exercises the same context-bound observer used by SharedListSyncEngine,
+/// including real SwiftData saves. No singleton, credentials, or networking.
+@MainActor
+@Suite struct SharedListSaveObserverTests {
+    private func makeContainer() throws -> ModelContainer {
+        try ModelContainer(
+            for: ClearList.self, ListItem.self, AppliedInboxOperation.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
+    }
+
+    @Test func mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        var received: [SharedListSaveObserver.Changes] = []
+        let observer = SharedListSaveObserver(context: context) { received.append($0) }
+        defer { observer.stop() }
+
+        let list = ClearList(name: "Shared groceries")
+        list.isSharedRemotely = true
+        let item = ListItem(name: "Milk")
+        context.insert(list)
+        list.addItem(item)
+        context.insert(item)
+        let marker = AppliedInboxOperation(operationID: UUID(), accountScope: "guest")
+        context.insert(marker)
+        try context.save()
+
+        let inserted = try #require(received.last)
+        #expect(inserted.items.map(\.id) == [item.id])
+        #expect(inserted.lists.map(\.id) == [list.id])
+        #expect(inserted.deletedIdentifiers.isEmpty)
+
+        received.removeAll()
+        item.quantity = 2
+        list.name = "Updated shared groceries"
+        marker.accountScope = "another-scope"
+        try context.save()
+        let updated = try #require(received.last)
+        #expect(updated.items.map(\.id) == [item.id])
+        #expect(updated.lists.map(\.id) == [list.id])
+        #expect(updated.items.first?.quantity == 2)
+        #expect(updated.lists.first?.name == "Updated shared groceries")
+    }
+
+    @Test func anotherContextsSaveCannotScheduleTheConfiguredContextsModels() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let otherContext = ModelContext(container)
+        context.autosaveEnabled = false
+        otherContext.autosaveEnabled = false
+        let list = ClearList(name: "Local")
+        context.insert(list)
+        try context.save()
+        var deliveries = 0
+        let observer = SharedListSaveObserver(context: context) { _ in deliveries += 1 }
+        defer { observer.stop() }
+
+        otherContext.insert(ClearList(name: "Other context"))
+        try otherContext.save()
+        #expect(deliveries == 0)
+
+        // Even a foreign notification containing one of our identifiers must
+        // be rejected before model resolution or outbound scheduling.
+        NotificationCenter.default.post(name: ModelContext.didSave, object: otherContext, userInfo: [
+            ModelContext.NotificationKey.updatedIdentifiers: [list.persistentModelID]
+        ])
+        NotificationCenter.default.post(name: ModelContext.didSave, object: nil, userInfo: [
+            ModelContext.NotificationKey.updatedIdentifiers: [list.persistentModelID]
+        ])
+        #expect(deliveries == 0)
+        list.name = "Ours changed"
+        try context.save()
+        #expect(deliveries == 1)
+    }
+
+    @Test func stoppingOrReleasingObserverEndsActualSaveDelivery() throws {
+        let container = try makeContainer()
+        var context: ModelContext? = ModelContext(container)
+        context?.autosaveEnabled = false
+        var deliveries = 0
+        var observer: SharedListSaveObserver? = SharedListSaveObserver(context: try #require(context)) { _ in
+            deliveries += 1
+        }
+        weak var releasedObserver = observer
+        do {
+            let list = ClearList(name: "Groceries")
+            context?.insert(list)
+            try context?.save()
+            #expect(deliveries == 1)
+
+            observer?.stop()
+            observer?.stop() // Reset/teardown is idempotent.
+            list.name = "Stopped"
+            try context?.save()
+            #expect(deliveries == 1)
+            observer = nil
+            #expect(releasedObserver == nil)
+
+            // Releasing an active observer must also remove its subscription.
+            observer = SharedListSaveObserver(context: try #require(context)) { _ in deliveries += 1 }
+            releasedObserver = observer
+            list.name = "Active again"
+            try context?.save()
+            #expect(deliveries == 2)
+            observer = nil
+            #expect(releasedObserver == nil)
+            list.name = "Released"
+            try context?.save()
+            #expect(deliveries == 2)
+        }
+        // Other main-queue notification subscribers may retain the context
+        // until delivery; only our observer must release synchronously.
+        context = nil
+    }
+
+    @Test func deletedIdentifiersRemainAvailableWithoutResolvingDeletedModels() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let list = ClearList(name: "Groceries")
+        let item = ListItem(name: "Milk")
+        context.insert(list)
+        list.addItem(item)
+        context.insert(item)
+        try context.save()
+        let deletedID = item.persistentModelID
+        var received: [SharedListSaveObserver.Changes] = []
+        let observer = SharedListSaveObserver(context: context) { received.append($0) }
+        defer { observer.stop() }
+
+        list.removeItem(item)
+        context.delete(item)
+        try context.save()
+        let changes = try #require(received.last)
+        #expect(changes.items.isEmpty)
+        #expect(changes.deletedIdentifiers.contains(deletedID))
+        #expect(changes.lists.map(\.id) == [list.id])
+
+        // Defensive handling if a producer reports an identifier as updated
+        // and deleted together: never fault an already removed model.
+        received.removeAll()
+        NotificationCenter.default.post(name: ModelContext.didSave, object: context, userInfo: [
+            ModelContext.NotificationKey.updatedIdentifiers.rawValue: [deletedID],
+            ModelContext.NotificationKey.deletedIdentifiers.rawValue: [deletedID]
+        ])
+        #expect(received.count == 1)
+        #expect(received.first?.items.isEmpty == true)
+        #expect(received.first?.deletedIdentifiers == [deletedID])
+    }
+}
+
+@MainActor
+@Suite struct SharedListModelLifetimeTests {
+    private func context() throws -> ModelContext {
+        let container = try ModelContainer(for: ClearList.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        return context
+    }
+
+    @Test func requestResumptionRejectsADeletedRetainedList() async throws {
+        let context = try context()
+        let list = ClearList(name: "Shared")
+        context.insert(list)
+        try context.save()
+        let requestID = list.id
+        try SharedListModelLifetime.require(list, in: context, id: requestID)
+
+        // A remote removal or another window can delete the list while a
+        // request is suspended. The exact production guard must reject the
+        // retained model before a response reads its invalidated properties.
+        let deletion = Task { @MainActor in
+            context.delete(list)
+            try context.save()
+        }
+        try await deletion.value
+        #expect(throws: CancellationError.self) {
+            try SharedListModelLifetime.require(list, in: context, id: requestID)
+        }
+    }
+
+    @Test func requestResumptionRejectsARepurposedPersonalCopyButAllowsLiveEdits() async throws {
+        let context = try context()
+        let list = ClearList(name: "Shared")
+        context.insert(list)
+        try context.save()
+        let requestID = list.id
+        let edit = Task { @MainActor in list.name = "Renamed" }
+        await edit.value
+        try SharedListModelLifetime.require(list, in: context, id: requestID)
+        #expect(list.name == "Renamed")
+        let unshare = Task { @MainActor in
+            list.isSharedRemotely = false
+            list.id = UUID()
+            try context.save()
+        }
+        try await unshare.value
+        #expect(throws: CancellationError.self) {
+            try SharedListModelLifetime.require(list, in: context, id: requestID)
+        }
+    }
+}

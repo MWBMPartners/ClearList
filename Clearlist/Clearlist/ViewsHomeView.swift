@@ -252,6 +252,11 @@ struct HomeView: View {
             .navigationDestination(item: $selectedList) { list in
                 ListDetailView(list: list)
             }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+                if let list = selectedList, !ListViewSafety.isAvailable(list, in: modelContext) {
+                    selectedList = nil
+                }
+            }
             .onChange(of: openListID) {
                 guard !openListID.isEmpty else { return }
                 let target = openListID

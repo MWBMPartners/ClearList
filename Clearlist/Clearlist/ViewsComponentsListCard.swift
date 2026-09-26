@@ -121,7 +121,7 @@ struct ListCard: View {
     @ViewBuilder
     private func budgetBar(ratio: Double, spent: Double, budget: Double) -> some View {
         let barColor = Color(hex: list.budgetStatusColor)
-        let clampedRatio = min(ratio, 1.0)
+        let clampedRatio = ListViewSafety.budgetDisplayRatio(ratio)
 
         VStack(spacing: 5) {
             HStack {
@@ -136,7 +136,7 @@ struct ListCard: View {
                         .foregroundStyle(barColor)
                 }
                 Spacer()
-                Text(ratio >= 1.0 ? "Over budget" : "\(Int((1.0 - ratio) * 100))% left")
+                Text(ratio >= 1.0 ? "Over budget" : "\(Int((1.0 - clampedRatio) * 100))% left")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }

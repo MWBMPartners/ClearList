@@ -60,10 +60,12 @@ run_check ios-tests xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
     -destination "platform=iOS Simulator,id=$selected_simulator" \
     -destination-timeout 120 -parallel-testing-enabled NO \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+    -maximum-test-execution-time-allowance 180 \
     -only-testing:ClearlistTests -only-testing:ClearlistUITests/ClearlistUITests \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/ios-tests.xcresult" \
-    test CODE_SIGNING_ALLOWED=NO
+    test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
 
 run_check ios-release xcodebuild \
     -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \

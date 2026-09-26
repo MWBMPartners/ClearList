@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 #if canImport(UIKit)
 import Speech
 #endif
@@ -27,6 +28,8 @@ struct ListDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
+    @State private var subscribedListID: UUID?
 
     // ── Add bar ───────────────────────────────────────────────────────
     @State private var newItemText        = ""
@@ -82,7 +85,9 @@ struct ListDetailView: View {
     }
 
     /// True when the current user can only view this shared list.
-    private var isReadOnlyShare: Bool { list.isSharedViewer }
+    private var isReadOnlyShare: Bool {
+        !ListViewSafety.isAvailable(list, in: modelContext) || list.isSharedViewer
+    }
 
     // ── Purchase history ──────────────────────────────────────────────
     @State private var suggestionTask: Task<Void, Never>?
@@ -270,6 +275,23 @@ struct ListDetailView: View {
     // MARK: Body
 
     var body: some View {
+        Group {
+            if ListViewSafety.isAvailable(list, in: modelContext) {
+                detailContent
+            } else {
+                Color.clear.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(list, in: modelContext) { dismiss() }
+            if let item = detailItem, !ListViewSafety.isAvailable(item, in: modelContext) { detailItem = nil }
+            if let item = pendingDelete, !ListViewSafety.isAvailable(item, in: modelContext) {
+                clearPendingDeleteState()
+            }
+        }
+    }
+
+    private var detailContent: some View {
         VStack(spacing: 0) {
             AIHintBanner(
                 message: "Add items with Siri — try \"Add milk to my grocery list in Clearlist\"",
@@ -321,7 +343,9 @@ struct ListDetailView: View {
             Text("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
         }
         .sheet(item: $detailItem) { item in
-            ItemDetailSheet(item: item, accentColor: accentColor)
+            if ListViewSafety.isAvailable(item, in: modelContext) {
+                ItemDetailSheet(item: item, accentColor: accentColor)
+            }
         }
         .sheet(isPresented: $showQuickAddMore) {
             QuickAddMoreSheet(
@@ -357,9 +381,11 @@ struct ListDetailView: View {
             Text("This will remove all assignments and return the list to normal.")
         }
         .sheet(isPresented: $showShareListSheet) {
-            ShareListSheet(list: list)
+            ShareListSheet(list: list, onLeave: { dismiss() })
         }
         .task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            subscribedListID = list.id
             // Open the realtime channel for shared lists (idempotent; also
             // reconciles any changes that happened while this view was closed).
             if list.isSharedRemotely {
@@ -388,7 +414,7 @@ struct ListDetailView: View {
             )
         }
         .onDisappear {
-            syncEngine.unsubscribe(from: list.id)
+            if let id = subscribedListID { syncEngine.unsubscribe(from: id) }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !shareParticipants.isEmpty {
@@ -716,12 +742,13 @@ struct ListDetailView: View {
     private var normalListContent: some View {
         // ── Active sections, grouped by aisle ────────────────────
         ForEach(uncheckedSections, id: \.category) { group in
+            let renderedIDs = group.items.map(\.id)
             Section {
                 ForEach(group.items) { item in
                     itemRow(item)
                 }
                 .onMove { source, destination in
-                    moveItems(in: group.category, from: source, to: destination)
+                    moveItems(in: group.category, renderedIDs: renderedIDs, from: source, to: destination)
                 }
             } header: {
                 CategorySectionHeader(category: group.category)
@@ -1417,7 +1444,7 @@ struct ListDetailView: View {
 
     /// Toggles an item's checked state and records a purchase when checking off a grocery item.
     private func toggleCheck(_ item: ListItem) {
-        guard !isReadOnlyShare else { return }
+        guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         let wasChecked = item.isChecked
         #if canImport(UIKit)
         HapticFeedback.impact(.medium)
@@ -1435,7 +1462,7 @@ struct ListDetailView: View {
     // MARK: Delete with Undo
 
     private func deleteWithUndo(_ item: ListItem) {
-        guard !isReadOnlyShare else { return }
+        guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         commitPendingDelete()          // commit any previous pending delete
         #if canImport(UIKit)
         HapticFeedback.notification(.warning)
@@ -1456,8 +1483,14 @@ struct ListDetailView: View {
 
     private func commitPendingDelete() {
         guard let item = pendingDelete else { return }
-        syncEngine.itemWillBeDeleted(item, from: list)   // item.list was nilled by removeItem
-        modelContext.delete(item)
+        if ListViewSafety.isAvailable(list, in: modelContext), ListViewSafety.isAvailable(item, in: modelContext) {
+            syncEngine.itemWillBeDeleted(item, from: list)   // item.list was nilled by removeItem
+            modelContext.delete(item)
+        }
+        clearPendingDeleteState()
+    }
+
+    private func clearPendingDeleteState() {
         PendingItemDelete.clear()
         pendingDelete = nil
         showUndoToast = false
@@ -1467,6 +1500,10 @@ struct ListDetailView: View {
 
     private func undoDelete() {
         guard let item = pendingDelete else { return }
+        guard ListViewSafety.isAvailable(list, in: modelContext), ListViewSafety.isAvailable(item, in: modelContext) else {
+            clearPendingDeleteState()
+            return
+        }
         PendingItemDelete.clear()
         undoTask?.cancel()
         undoTask = nil
@@ -1477,18 +1514,10 @@ struct ListDetailView: View {
 
     // MARK: Reorder Items
 
-    private func moveItems(in category: AisleCategory, from source: IndexSet, to destination: Int) {
+    private func moveItems(in category: AisleCategory, renderedIDs: [UUID], from source: IndexSet, to destination: Int) {
         guard sortOrder == .category else { return }
-        // Build a mutable copy of items in this category section
-        var sectionItems = list.items
-            .filter { !$0.isChecked && $0.category == category }
-            .sorted { $0.sortOrder < $1.sortOrder }
-        sectionItems.move(fromOffsets: source, toOffset: destination)
-        // Reassign sortOrder values to persist the new order
-        for (index, item) in sectionItems.enumerated() {
-            item.sortOrder = index
-        }
-        list.markAsUpdated()
+        ListViewSafety.reorder(list, category: category, renderedIDs: renderedIDs,
+                               from: source, to: destination, in: modelContext)
     }
 
     // MARK: Voice Input

@@ -31,8 +31,15 @@ enum CurrencyFormat {
         }
         guard !input.isEmpty,
               input.allSatisfy({ "0123456789.+-".contains($0) }),
-              let value = Double(input), value.isFinite else { return nil }
+              let value = Double(input), minorUnits(value) != nil else { return nil }
         return value
+    }
+
+    /// Use a checked conversion for both user input and old/synced prices.
+    /// Int64(exactly:) also rejects nonfinite and out-of-range rounded values.
+    fileprivate static func minorUnits(_ value: Double) -> Int64? {
+        guard value.isFinite else { return nil }
+        return Int64(exactly: (value * 100).rounded())
     }
 
     static let defaultsKey = "clearlist.currencyCode"
@@ -74,10 +81,16 @@ enum CurrencyFormat {
 }
 
 extension Sequence where Element == Double {
-    /// Sums money in whole minor units so long receipts and budgets don't
-    /// drift by a penny from binary floating-point error.
+    /// Sums rounded minor units without overflowing an integer accumulator.
+    /// Ignore malformed or unrepresentable legacy/synced prices so one bad
+    /// value cannot crash every attempt to open its list. Valid refunds remain
+    /// signed, and each amount keeps the existing nearest-cent rounding rule.
     var moneySum: Double {
-        Double(reduce(0) { $0 + Int(($1 * 100).rounded()) }) / 100
+        let cents = reduce(Decimal.zero) { total, value in
+            guard let units = CurrencyFormat.minorUnits(value) else { return total }
+            return total + Decimal(units)
+        }
+        return NSDecimalNumber(decimal: cents / 100).doubleValue
     }
 }
 

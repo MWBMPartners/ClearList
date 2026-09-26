@@ -20,11 +20,14 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 struct ShareListSheet: View {
     let list: ClearList
+    var onLeave: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @ObservedObject private var supabase = SupabaseManager.shared
     @ObservedObject private var engine   = SharedListSyncEngine.shared
 
@@ -45,6 +48,19 @@ struct ShareListSheet: View {
     private var recentActivity: [ActivityEntry] { Array((engine.activityByList[list.id] ?? []).prefix(3)) }
 
     var body: some View {
+        Group {
+            if ListViewSafety.isAvailable(list, in: modelContext) {
+                sharingContent
+            } else {
+                Color.clear.onAppear { dismiss(); onLeave() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(list, in: modelContext) { dismiss(); onLeave() }
+        }
+    }
+
+    private var sharingContent: some View {
         NavigationStack {
             Group {
                 if !supabase.isAuthenticated {
@@ -79,11 +95,19 @@ struct ShareListSheet: View {
             Text(errorMessage ?? "")
         }
         .task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             guard list.isSharedRemotely, supabase.isAuthenticated else { return }
+            let listID = list.id
             engine.subscribe(to: list)
-            await engine.refreshMembers(listID: list.id)
-            await engine.refreshActivity(listID: list.id)
-            if isOwner { invites = await engine.refreshInvites(for: list) }
+            await engine.refreshMembers(listID: listID)
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            await engine.refreshActivity(listID: listID)
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            if isOwner {
+                let refreshed = await engine.refreshInvites(for: list)
+                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                invites = refreshed
+            }
         }
         .onChange(of: supabase.isAuthenticated) { _, signedIn in
             if signedIn { showAuthSheet = false }
@@ -166,16 +190,20 @@ struct ShareListSheet: View {
     }
 
     private func shareNow() {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        let listID = list.id
         isWorking = true
         Task {
+            defer { isWorking = false }
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do {
                 let invite = try await engine.shareList(list, inviteRole: newInviteRole)
+                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 invites = [invite]
-                await engine.refreshMembers(listID: list.id)
+                await engine.refreshMembers(listID: listID)
             } catch {
                 errorMessage = error.localizedDescription
             }
-            isWorking = false
         }
     }
 
@@ -238,6 +266,7 @@ struct ShareListSheet: View {
             Spacer()
             if let link = invite.joinURLString {
                 Button {
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                     OutgoingShare.present(
                         urlString: link,
                         message: "Tap to join \(list.name) on ClearList:"
@@ -263,8 +292,12 @@ struct ShareListSheet: View {
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 Task {
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                     await engine.revokeInvite(invite)
-                    invites = await engine.refreshInvites(for: list)
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                    let refreshed = await engine.refreshInvites(for: list)
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                    invites = refreshed
                 }
             } label: {
                 Label("Revoke", systemImage: "xmark.circle")
@@ -278,15 +311,20 @@ struct ShareListSheet: View {
     }
 
     private func createInvite(role: String) {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
         isWorking = true
         Task {
+            defer { isWorking = false }
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do {
                 _ = try await engine.createInvite(for: list, role: role)
-                invites = await engine.refreshInvites(for: list)
+                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                let refreshed = await engine.refreshInvites(for: list)
+                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                invites = refreshed
             } catch {
                 errorMessage = error.localizedDescription
             }
-            isWorking = false
         }
     }
 
@@ -316,6 +354,7 @@ struct ShareListSheet: View {
             Button("Remove from List", role: .destructive) {
                 guard let member = memberPendingRemoval else { return }
                 Task {
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                     do { try await engine.removeMember(member, from: list) }
                     catch { errorMessage = error.localizedDescription }
                 }
@@ -396,6 +435,7 @@ struct ShareListSheet: View {
 
     private func setRole(_ member: ListShareMember, to role: String) {
         Task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do { try await engine.updateRole(of: member, to: role, in: list) }
             catch { errorMessage = error.localizedDescription }
         }
@@ -440,6 +480,7 @@ struct ShareListSheet: View {
                 ) {
                     Button("Stop Sharing", role: .destructive) {
                         Task {
+                            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                             do {
                                 try await engine.stopSharing(list)
                                 dismiss()
@@ -464,9 +505,11 @@ struct ShareListSheet: View {
                 ) {
                     Button("Leave List", role: .destructive) {
                         Task {
+                            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                             do {
                                 try await engine.leaveList(list)
                                 dismiss()
+                                onLeave()
                             } catch {
                                 errorMessage = error.localizedDescription
                             }
