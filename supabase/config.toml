@@ -1,5 +1,6 @@
 # Supabase project config
-# Project ID: puuyawhfjpttffyqfbrb
+# App project: awflqeelefizohkgcopn (ServicesSupabaseManager.Config)
+# This file configures local development; it does not link a remote project.
 # Region:     eu-west-2
 
 [api]

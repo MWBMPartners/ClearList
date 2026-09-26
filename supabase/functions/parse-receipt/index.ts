@@ -47,13 +47,14 @@
  * ------
  * 401  missing or invalid JWT
  * 422  missing imageBase64 and ocrText
- * 429  daily rate limit exceeded (30 scans/user/day, rolling 24 h)
+ * 429  rolling 24 h limit exceeded (30 successful scans or 60 attempts/user)
  * 502  Anthropic API error
  * 500  unexpected internal error
  */
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
+import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedReceipt, type RequestBody } from "./validation.ts";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -66,37 +67,7 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DAILY_LIMIT   = 30;          // scans per user per rolling 24h
 const MODEL         = "claude-sonnet-4-6";
 const MAX_TOKENS    = 4096;
-const MAX_IMAGE_BASE64_CHARS = 6_900_000;   // ≈ 5 MB decoded
-const MAX_OCR_CHARS          = 20_000;
 const ANTHROPIC_TIMEOUT_MS   = 75_000;   // under the client's 90 s request timeout
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-interface RequestBody {
-  imageBase64?: string;
-  ocrText?: string;
-}
-
-interface ReceiptItem {
-  name: string;
-  normalizedName: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  confidence: number;
-}
-
-interface ParsedReceipt {
-  storeName: string;
-  date: string | null;
-  paymentMethod: string | null;
-  subtotal: number | null;
-  tax: number | null;
-  total: number | null;
-  items: ReceiptItem[];
-}
 
 // ---------------------------------------------------------------------------
 // Receipt parsing prompt
@@ -178,31 +149,19 @@ serve(async (req: Request) => {
     // ── 2. Parse request body ─────────────────────────────────────────────
     let body: RequestBody;
     try {
-      body = await req.json() as RequestBody;
-    } catch {
-      return jsonError(400, "Invalid JSON body");
+      body = await readRequestBody(req);
+    } catch (error) {
+      if (error instanceof RequestValidationError) return jsonError(error.status, error.message);
+      return jsonError(400, "Could not read receipt request");
     }
-
-    const hasImage = typeof body.imageBase64 === "string" && body.imageBase64.trim().length > 0;
-    const hasText  = typeof body.ocrText     === "string" && body.ocrText.trim().length > 0;
-    if (!hasImage && !hasText) {
-      return jsonError(422, "Missing required field: imageBase64 or ocrText");
-    }
-    // Anthropic rejects images over 5 MB; checking here avoids paying for the
-    // upload and keeps one caller from tying up the function with huge bodies.
-    if (hasImage && body.imageBase64!.length > MAX_IMAGE_BASE64_CHARS) {
-      return jsonError(413, "Receipt photo is too large. Try again with a closer, smaller photo.");
-    }
-    if (hasText && body.ocrText!.length > MAX_OCR_CHARS) {
-      return jsonError(413, "Receipt text is too long.");
-    }
+    const hasImage = Boolean(body.imageBase64);
 
     if (!ANTHROPIC_API_KEY) {
       return jsonError(500, "ANTHROPIC_API_KEY is not configured on the server");
     }
 
     // ── 3. Rate limiting (atomic: parallel requests can't all pass) ───────
-    const { data: quota, error: quotaError } = await supabase.rpc("reserve_receipt_scan", {
+    const { data: quota, error: quotaError } = await supabase.rpc("reserve_receipt_scan_attempt", {
       p_user: userId,
       p_limit: DAILY_LIMIT,
     });
@@ -211,6 +170,9 @@ serve(async (req: Request) => {
       return jsonError(500, "Could not check rate limit");
     }
     if (!quota.allowed) {
+      if (quota.reason === "attempts") {
+        return jsonError(429, "Receipt scan attempt limit reached. Please try again after the rolling 24-hour window.");
+      }
       return jsonError(429, `Daily limit of ${DAILY_LIMIT} receipt scans reached. The limit is a rolling 24-hour window — try again in a few hours.`);
     }
     const reservationId: string = quota.reservation_id;
@@ -231,25 +193,31 @@ serve(async (req: Request) => {
     const latencyMs = Date.now() - startMs;
 
     if (!anthropicRes.ok) {
-      const errBody = await anthropicRes.text();
-      console.error(`Anthropic API error ${anthropicRes.status}: ${errBody}`);
+      // Do not log provider bodies; they can contain receipt content.
+      console.error(`Anthropic API error ${anthropicRes.status}`);
+      await anthropicRes.body?.cancel();
       await recordOutcome(supabase, reservationId, 0, 0, latencyMs, false, `HTTP_${anthropicRes.status}`);
       return jsonError(502, "Receipt parsing temporarily unavailable");
     }
 
-    const anthropicJson = await anthropicRes.json();
-    const rawText: string = anthropicJson?.content?.[0]?.text ?? "";
-    const inputTokens: number  = anthropicJson?.usage?.input_tokens  ?? 0;
-    const outputTokens: number = anthropicJson?.usage?.output_tokens ?? 0;
-
-    // ── 5. Parse Claude's JSON response ───────────────────────────────────
+    // ── 5. Validate the provider envelope and receipt before returning 200 ──
     let receipt: ParsedReceipt;
+    let inputTokens = 0;
+    let outputTokens = 0;
     try {
+      const anthropicJson = await anthropicRes.json();
+      if (!anthropicJson || !Array.isArray(anthropicJson.content) || anthropicJson.stop_reason === "max_tokens") {
+        throw new Error("Invalid or truncated provider response");
+      }
+      const rawText = anthropicJson.content.find((part: { type?: string }) => part?.type === "text")?.text;
+      const usageCount = (value: unknown): number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 2_147_483_647 ? value : 0;
+      inputTokens = usageCount(anthropicJson.usage?.input_tokens);
+      outputTokens = usageCount(anthropicJson.usage?.output_tokens);
       receipt = parseReceiptJson(rawText);
-    } catch (parseErr) {
-      console.error("JSON parse error:", parseErr);
+    } catch {
+      console.error("Receipt provider returned an invalid response");
       await recordOutcome(supabase, reservationId, inputTokens, outputTokens, latencyMs, false, "JSON_PARSE_ERROR");
-      return jsonError(500, "Receipt parsing returned an unexpected format");
+      return jsonError(502, "Receipt parsing returned an unexpected format. Please try a clearer photo.");
     }
 
     // ── 6. Record successful usage ────────────────────────────────────────
@@ -344,66 +312,11 @@ async function callAnthropicText(ocrText: string): Promise<Response> {
 }
 
 // ---------------------------------------------------------------------------
-// Parse Claude's raw text output into ParsedReceipt
-// ---------------------------------------------------------------------------
-
-function parseReceiptJson(raw: string): ParsedReceipt {
-  // Strip any accidental markdown fences
-  const cleaned = raw
-    .trim()
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/,       "")
-    .replace(/\s*```$/,       "")
-    .trim();
-
-  const dict = JSON.parse(cleaned);
-
-  const items: ReceiptItem[] = (dict.items ?? []).map((item: Record<string, unknown>) => {
-    const totalPrice = Number(item.totalPrice ?? 0);
-    const quantity   = Math.max(Number(item.quantity ?? 1), 1);
-    const unitPrice  = Number(item.unitPrice  ?? totalPrice / quantity);
-
-    // Real model-reported confidence, clamped to [0, 1]; conservative
-    // fallback when the model omits it.
-    const rawConfidence = Number(item.confidence);
-    const confidence = Number.isFinite(rawConfidence)
-      ? Math.min(Math.max(rawConfidence, 0), 1)
-      : 0.9;
-
-    return {
-      name:           String(item.name           ?? ""),
-      normalizedName: String(item.normalizedName ?? item.name ?? "").toLowerCase().trim(),
-      quantity,
-      unitPrice,
-      totalPrice,
-      confidence,
-    };
-  });
-
-  // If total is missing but items are present, sum item totals
-  const total = dict.total != null
-    ? Number(dict.total)
-    : items.length > 0
-      ? items.reduce((s: number, i: ReceiptItem) => s + i.totalPrice, 0)
-      : null;
-
-  return {
-    storeName:     String(dict.storeName     ?? "Unknown Store"),
-    date:          dict.date          != null ? String(dict.date)          : null,
-    paymentMethod: dict.paymentMethod != null ? String(dict.paymentMethod) : null,
-    subtotal:      dict.subtotal      != null ? Number(dict.subtotal)      : null,
-    tax:           dict.tax           != null ? Number(dict.tax)           : null,
-    total,
-    items,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Fills in the usage row reserved by reserve_receipt_scan. Failed scans stop
- *  counting toward the daily limit. */
+/** Finalizes the reserved attempt. Failures release the successful-scan slot
+ *  but still count toward the separate attempt ceiling. */
 async function recordOutcome(
   supabase: SupabaseClient,
   reservationId: string,
