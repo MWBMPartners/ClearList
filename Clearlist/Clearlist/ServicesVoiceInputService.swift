@@ -56,7 +56,8 @@ final class VoiceInputService: ObservableObject {
         let engine  = AVAudioEngine()
         let req     = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults  = true
-        req.requiresOnDeviceRecognition = false
+        // Keep grocery dictation on the device whenever the locale supports it.
+        req.requiresOnDeviceRecognition = recognizer?.supportsOnDeviceRecognition ?? false
 
         let inputNode = engine.inputNode
         let format    = inputNode.outputFormat(forBus: 0)

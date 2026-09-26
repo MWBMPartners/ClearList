@@ -80,9 +80,15 @@ struct ClearlistApp: App {
         )
 
         do {
+            UserDefaults.standard.removeObject(forKey: "clearlist.cloudKitStoreFailure")
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
             // CloudKit container not ready — fall back to local-only storage so the app doesn't crash.
+            // Settings reads this so iCloud sync failing is visible instead of silent.
+            UserDefaults.standard.set(
+                error.localizedDescription,
+                forKey: "clearlist.cloudKitStoreFailure"
+            )
             print("[ClearlistApp] CloudKit ModelContainer failed: \(error.localizedDescription). Falling back to local storage.")
             let localConfig = ModelConfiguration(
                 schema: schema,
@@ -100,15 +106,24 @@ struct ClearlistApp: App {
     // Activate WatchConnectivity session early so the Watch can receive data.
     private let watchService = WatchConnectivityService.shared
 
-    /// Extracts the token from a `clearlist://joinList?token=…` URL, else nil.
+    /// Invite token from `clearlist://joinList?token=…` or
+    /// `https://clearl1st.mwbm.io/join?token=…`, else nil.
     static func joinToken(from url: URL) -> String? {
-        guard url.scheme?.lowercased() == "clearlist",
-              url.host?.lowercased() == "joinlist",
-              let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let token = comps.queryItems?.first(where: { $0.name == "token" })?.value,
               !token.isEmpty
         else { return nil }
-        return token
+
+        let scheme = url.scheme?.lowercased()
+        let host = url.host?.lowercased()
+        if scheme == "clearlist", host == "joinlist" { return token }
+
+        let path = url.path.lowercased()
+        if (scheme == "https" || scheme == "http"), host == "clearl1st.mwbm.io",
+           path == "/join" || path.hasPrefix("/join/") {
+            return token
+        }
+        return nil
     }
 
     var body: some Scene {
@@ -123,9 +138,14 @@ struct ClearlistApp: App {
                         // deep link arrives before ContentView exists); redeemed
                         // after sign-in.
                         .onOpenURL { url in
-                            if let token = Self.joinToken(from: url) {
+                            if let token = OutgoingShare.incomingToken(from: url) {
                                 pendingInviteToken = token
                             }
+                        }
+                        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                            guard let url = activity.webpageURL,
+                                  let token = OutgoingShare.incomingToken(from: url) else { return }
+                            pendingInviteToken = token
                         }
                 }
             }

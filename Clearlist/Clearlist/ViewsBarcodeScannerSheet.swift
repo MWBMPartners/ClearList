@@ -112,12 +112,18 @@ struct BarcodeScannerSheet: View {
 
 // MARK: - Camera View (UIViewRepresentable)
 
+/// Backed by the preview layer itself, so the camera feed always fills the view.
+private final class CameraPreviewView: UIView {
+    override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+}
+
 private struct BarcodeCameraView: UIViewRepresentable {
 
     let onCode: (String) -> Void
 
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
+        let view = CameraPreviewView()
         view.backgroundColor = .black
 
         guard let device = AVCaptureDevice.default(for: .video),
@@ -133,10 +139,9 @@ private struct BarcodeCameraView: UIViewRepresentable {
         output.setMetadataObjectsDelegate(context.coordinator, queue: .main)
         output.metadataObjectTypes = [.ean13, .ean8, .upce, .code128]
 
-        let preview = AVCaptureVideoPreviewLayer(session: session)
-        preview.frame        = UIScreen.main.bounds
+        let preview = view.previewLayer
+        preview.session      = session
         preview.videoGravity = .resizeAspectFill
-        view.layer.addSublayer(preview)
 
         context.coordinator.session = session
         context.coordinator.preview = preview
@@ -145,10 +150,7 @@ private struct BarcodeCameraView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: UIView, context: Context) {
-        // Keep preview frame in sync with any layout changes
-        context.coordinator.preview?.frame = uiView.bounds
-    }
+    func updateUIView(_ uiView: UIView, context: Context) {}
 
     func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
 

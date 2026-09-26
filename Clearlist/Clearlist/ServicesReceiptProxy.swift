@@ -67,18 +67,18 @@ struct ReceiptProxyService {
     /// Stored in Keychain so it survives app updates but not fresh installs.
     static var deviceToken: String {
         // Try Keychain first
-        if let stored = KeychainService.load(account: keychainAccount) {
+        if let stored = KeychainService.get(account: keychainAccount) {
             return stored
         }
         // Try UserDefaults migration
         if let legacy = UserDefaults.standard.string(forKey: deviceTokenKey),
            !legacy.isEmpty {
-            KeychainService.save(legacy, account: keychainAccount)
+            KeychainService.set(legacy, forAccount: keychainAccount)
             return legacy
         }
         // Generate a new token
         let token = UUID().uuidString
-        KeychainService.save(token, account: keychainAccount)
+        KeychainService.set(token, forAccount: keychainAccount)
         UserDefaults.standard.set(token, forKey: deviceTokenKey)
         return token
     }
@@ -93,7 +93,7 @@ struct ReceiptProxyService {
         }
 
         // Compress the image to max 4 MB JPEG
-        guard let imageData = image.compressedJPEG(maxBytes: 4_000_000) else {
+        guard let imageData = await image.receiptUploadJPEG(maxBytes: 4_000_000) else {
             throw ReceiptProxyError.imageCompressionFailed
         }
         let base64 = imageData.base64EncodedString()
@@ -171,23 +171,29 @@ struct ReceiptProxyService {
 
         // Build ParsedReceipt (same struct ClaudeReceiptService returns)
         let parsedItems = pr.items.map { item in
-            ParsedReceiptItem(
-                name:       item.name,
-                quantity:   item.quantity ?? 1,
-                unitPrice:  item.unitPrice,
-                totalPrice: item.totalPrice,
-                confidence: item.confidence ?? 0.9
+            let confidence = item.confidence ?? 0.9
+            let normalized = ReceiptScannerService.publicNormalizeName(item.name)
+            return ParsedReceiptItem(
+                name:           item.name,
+                normalizedName: normalized,
+                emoji:          EmojiMatchingService.bestEmoji(for: normalized),
+                category:       EmojiMatchingService.bestCategory(for: normalized),
+                quantity:       item.quantity ?? 1,
+                unitPrice:      item.unitPrice,
+                totalPrice:     item.totalPrice,
+                confidence:     confidence,
+                needsReview:    confidence < 0.85
             )
         }
 
         return ParsedReceipt(
             storeName:     pr.storeName ?? "Unknown Store",
             receiptDate:   receiptDate,
+            items:         parsedItems,
             subtotal:      pr.subtotal,
             tax:           pr.tax,
             total:         pr.total,
-            paymentMethod: pr.paymentMethod ?? "unknown",
-            items:         parsedItems
+            paymentMethod: pr.paymentMethod ?? "unknown"
         )
     }
 }

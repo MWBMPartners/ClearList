@@ -46,11 +46,13 @@ enum SupabaseSyncService {
 
         let lists = (try? context.fetch(
             FetchDescriptor<ClearList>(
-                predicate: #Predicate { $0.isArchived == false }
+                predicate: #Predicate { $0.isArchived == false && $0.isTemplate == false }
             )
         )) ?? []
 
-        let pushable = lists.filter { !$0.isSharedViewer }
+        // Shared lists sync through SharedListSyncEngine. Backing them up here
+        // would push stale local snapshots over collaborators' newer edits.
+        let pushable = lists.filter { !$0.isSharedRemotely }
         guard !pushable.isEmpty else { return }
 
         let iso = ISO8601DateFormatter()

@@ -11,19 +11,19 @@ import SwiftData
 
 @Model
 final class Recipe {
-    var id: UUID
-    var name: String
+    var id: UUID = UUID()
+    var name: String = ""
     var sourceURL: String?
     var imageURL: String?
     var servings: String?
     var prepTime: String?
     var cookTime: String?
     /// JSON-encoded array of ingredient strings.
-    var ingredientsJSON: String
+    var ingredientsJSON: String = "[]"
     /// JSON-encoded array of instruction strings.
-    var instructionsJSON: String
-    var createdAt: Date
-    var updatedAt: Date
+    var instructionsJSON: String = "[]"
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
 
     /// The list this recipe was imported into. Nil for standalone/archived recipes.
     var list: ClearList?

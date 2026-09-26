@@ -24,6 +24,13 @@ struct NewListSheet: View {
     @State private var emojiManuallySet = false
     /// Optional budget string — converted to Double on save.
     @State private var budgetText: String = ""
+    /// Template the new list copies its items from, if any.
+    @State private var selectedTemplate: ClearList?
+
+    @Query(
+        filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == true },
+        sort: \ClearList.name
+    ) private var templates: [ClearList]
 
     init() {
         let type = ListType(rawValue: UserDefaults.standard.string(
@@ -56,6 +63,9 @@ struct NewListSheet: View {
                 // ── Scrollable form area ─────────────────────────────────
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
+                        if !templates.isEmpty {
+                            templateSection
+                        }
                         nameRow
                         typeSection
                         colorSection
@@ -78,6 +88,7 @@ struct NewListSheet: View {
             .navigationTitle("New List")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -141,6 +152,61 @@ struct NewListSheet: View {
         }
     }
 
+    // MARK: Template Section
+
+    private var templateSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sheetSectionLabel("Start from a template")
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(templates) { template in
+                        let isSelected = selectedTemplate?.id == template.id
+                        Button { choose(template) } label: {
+                            HStack(spacing: 6) {
+                                Text(template.emoji)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(template.name)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .lineLimit(1)
+                                    Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
+                                }
+                            }
+                            .foregroundStyle(isSelected ? .white : .primary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(isSelected ? Color(hex: template.accentColorHex) : Color.secondarySystemBackground)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 4)
+            }
+        }
+        .animation(.easeInOut(duration: 0.15), value: selectedTemplate?.id)
+    }
+
+    private func choose(_ template: ClearList) {
+        if selectedTemplate?.id == template.id {
+            selectedTemplate = nil
+            return
+        }
+        selectedTemplate = template
+        name = template.name
+        selectedType = template.listType
+        selectedEmoji = template.emoji
+        selectedColorHex = template.accentColorHex
+        emojiManuallySet = true
+        budgetText = template.budget.map { String(format: "%.2f", $0) } ?? ""
+    }
+
     // MARK: Type Section
 
     private var typeSection: some View {
@@ -195,7 +261,7 @@ struct NewListSheet: View {
 
             HStack(spacing: 10) {
                 // £ prefix badge
-                Text("£")
+                Text(CurrencyFormat.symbol)
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
@@ -247,8 +313,8 @@ struct NewListSheet: View {
     private var createButton: some View {
         Button(action: createList) {
             HStack(spacing: 8) {
-                Image(systemName: "plus")
-                Text("Create List")
+                Image(systemName: selectedTemplate == nil ? "plus" : "plus.square.on.square")
+                Text(selectedTemplate.map { "Create with \($0.totalCount) Item\($0.totalCount == 1 ? "" : "s")" } ?? "Create List")
             }
             .accentButton(color: canCreate ? accentColor : Color.systemFill)
         }
@@ -294,18 +360,24 @@ struct NewListSheet: View {
     private func createList() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let newList = ClearList(
-            name: trimmed,
-            emoji: selectedEmoji,
-            listType: selectedType,
-            accentColorHex: selectedColorHex
-        )
+        let newList: ClearList
+        if let selectedTemplate {
+            newList = ListTemplates.startList(from: selectedTemplate, named: trimmed, in: modelContext)
+            newList.emoji = selectedEmoji
+            newList.listType = selectedType
+            newList.accentColorHex = selectedColorHex
+        } else {
+            newList = ClearList(
+                name: trimmed,
+                emoji: selectedEmoji,
+                listType: selectedType,
+                accentColorHex: selectedColorHex
+            )
+            modelContext.insert(newList)
+        }
         // Parse optional budget — ignore empty / non-numeric input
         let budgetValue = Double(budgetText.trimmingCharacters(in: .whitespaces))
-        if let b = budgetValue, b > 0 {
-            newList.budget = b
-        }
-        modelContext.insert(newList)
+        newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
         dismiss()
     }
 }

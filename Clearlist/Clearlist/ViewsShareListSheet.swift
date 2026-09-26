@@ -13,8 +13,9 @@
 //                       management, remove), live presence dots, recent
 //                       activity, and Stop Sharing / Leave List.
 //
-//  Invite links use the clearlist://joinList?token=… deep link handled in
-//  ContentView. Tokens are single-use and expire after 7 days.
+//  Invite links are https://clearl1st.mwbm.io/join?token=… The share button
+//  sends that text through the system share sheet. Tokens are single-use,
+//  expire after 7 days, and stop working when revoked.
 //
 
 import SwiftUI
@@ -216,7 +217,7 @@ struct ShareListSheet: View {
         } header: {
             Text("Invite Links")
         } footer: {
-            Text("Each link can be used once and expires after 7 days. Send it over Messages, WhatsApp, or email.")
+            Text("Each link can be used once, expires after 7 days, and stops working if you revoke it. The other person opens it and joins this list.")
         }
     }
 
@@ -228,21 +229,35 @@ struct ShareListSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(invite.role == "viewer" ? "View-only link" : "Editor link")
                     .font(.system(size: 15, weight: .medium))
-                Text(expiryLabel(for: invite))
+                Text(invite.joinURLString == nil
+                     ? "Created on another device · revoke and make a new one here"
+                     : expiryLabel(for: invite))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if let url = URL(string: invite.joinURLString) {
-                ShareLink(
-                    item: url,
-                    subject: Text("Join \(list.emoji) \(list.name) on ClearList"),
-                    message: Text("Tap to join my shopping list \(list.emoji) \(list.name) on ClearList:")
-                ) {
+            if let link = invite.joinURLString {
+                Button {
+                    OutgoingShare.present(
+                        urlString: link,
+                        message: "Tap to join \(list.name) on ClearList:"
+                    )
+                } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 44, height: 44)
                 }
+                .buttonStyle(.borderless)
                 .accessibilityLabel("Send invite link")
+            }
+        }
+        .contextMenu {
+            if let link = invite.joinURLString {
+                Button {
+                    OutgoingShare.copy(link)
+                } label: {
+                    Label("Copy Link", systemImage: "doc.on.doc")
+                }
             }
         }
         .swipeActions(edge: .trailing) {

@@ -101,8 +101,12 @@ struct CombinedShoppingModeView: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 30))
                     .foregroundStyle(Color.systemGray4)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Close Shopping Mode")
+            .padding(-7)
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
@@ -118,7 +122,7 @@ struct CombinedShoppingModeView: View {
                     .fill(accentColor.opacity(0.15))
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(accentColor)
-                    .frame(width: geo.size.width * session.progress)
+                    .frame(width: geo.size.width * min(max(session.progress, 0), 1))
                     .animation(.spring(response: 0.5, dampingFraction: 0.8), value: session.progress)
             }
         }
@@ -301,7 +305,7 @@ struct CombinedShoppingModeView: View {
 
     private func updateLiveActivity(currentAisle: String?) {
         let checkedItems = session.allItems.filter(\.isChecked)
-        let estimatedTotal = checkedItems.flatMap(\.sourceItems).compactMap(\.estimatedPrice).reduce(0, +)
+        let estimatedTotal = checkedItems.flatMap(\.sourceItems).compactMap(\.estimatedPrice).moneySum
         let completedAisles = Set(checkedItems.map(\.category)).count
         let totalAisles = Set(session.allItems.map(\.category)).count
 

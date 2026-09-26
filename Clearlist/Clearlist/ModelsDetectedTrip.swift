@@ -11,29 +11,29 @@ import SwiftData
 
 @Model
 final class DetectedTrip {
-    var id: UUID
-    var destination: String
-    var startDate: Date
-    var endDate: Date
+    var id: UUID = UUID()
+    var destination: String = ""
+    var startDate: Date = Date()
+    var endDate: Date = Date()
 
     /// Stored as raw strings for `#Predicate` compatibility.
-    var tripTypeRaw: String
-    var weatherCategoryRaw: String
+    var tripTypeRaw: String = TripType.general.rawValue
+    var weatherCategoryRaw: String = WeatherCategory.mild.rawValue
 
     /// "calendar" or "shareSheet"
-    var source: String
+    var source: String = "calendar"
 
     /// EKEvent identifier for deduplication of calendar events.
     var calendarEventID: String?
 
     /// User dismissed this suggestion.
-    var isDismissed: Bool
+    var isDismissed: Bool = false
     /// User accepted and created a packing list.
-    var isConvertedToList: Bool
+    var isConvertedToList: Bool = false
     /// The ID of the created ClearList, if any.
     var convertedListID: UUID?
 
-    var detectedAt: Date
+    var detectedAt: Date = Date()
     /// Original event title or shared text for reference.
     var rawText: String?
 

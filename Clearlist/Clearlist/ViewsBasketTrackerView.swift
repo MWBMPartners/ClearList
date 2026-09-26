@@ -18,6 +18,7 @@ struct BasketTrackerView: View {
 
     @State private var showCreateSheet = false
     @State private var selectedBasket: TrackedBasket?
+    @State private var basketToDelete: TrackedBasket?
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -39,17 +40,36 @@ struct BasketTrackerView: View {
                 Button { showCreateSheet = true } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Create Basket")
             }
             #else
             ToolbarItem(placement: .automatic) {
                 Button { showCreateSheet = true } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Create Basket")
             }
             #endif
         }
         .sheet(isPresented: $showCreateSheet) {
             CreateBasketSheet()
+        }
+        .confirmationDialog(
+            "Delete \"\(basketToDelete?.name ?? "basket")\"?",
+            isPresented: Binding(
+                get: { basketToDelete != nil },
+                set: { if !$0 { basketToDelete = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: basketToDelete
+        ) { basket in
+            Button("Delete", role: .destructive) {
+                modelContext.delete(basket)
+                basketToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { basketToDelete = nil }
+        } message: { _ in
+            Text("The basket and its tracked items will be removed. Your receipts won't be affected.")
         }
         .navigationDestination(item: $selectedBasket) { basket in
             BasketDetailView(basket: basket)
@@ -67,8 +87,15 @@ struct BasketTrackerView: View {
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button {
+                        basketToDelete = basket
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    .tint(.red)
+                }
             }
-            .onDelete(perform: deleteBaskets)
         }
         .listStyle(.plain)
     }
@@ -103,10 +130,6 @@ struct BasketTrackerView: View {
         }
         .padding(14)
         .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private func deleteBaskets(at offsets: IndexSet) {
-        for index in offsets { modelContext.delete(baskets[index]) }
     }
 
     // MARK: Empty State
@@ -159,7 +182,7 @@ struct BasketTrackerView: View {
         }
 
         guard !latestPrices.isEmpty else { return nil }
-        return latestPrices.values.reduce(0, +)
+        return latestPrices.values.moneySum
     }
 }
 
@@ -230,8 +253,12 @@ private struct CreateBasketSheet: View {
                                         Image(systemName: "xmark.circle.fill")
                                             .font(.system(size: 14))
                                             .foregroundStyle(.secondary)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
+                                    .padding(-15)
+                                    .accessibilityLabel("Remove \(item.displayName.capitalized)")
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
@@ -598,7 +625,7 @@ struct BasketDetailView: View {
                 updated = true
             }
             if updated && latestPrices.count >= max(1, itemNames.count / 2) {
-                let total = latestPrices.values.reduce(0, +)
+                let total = latestPrices.values.moneySum
                 points.append(BasketCostPoint(date: receipt.receiptDate, cost: total))
             }
         }

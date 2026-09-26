@@ -48,6 +48,7 @@ struct ItemDetailSheet: View {
             .navigationTitle("Item Details")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -113,6 +114,7 @@ struct ItemDetailSheet: View {
                     }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Change Emoji")
 
             // Name
             TextField("Item name", text: $item.name)
@@ -145,9 +147,12 @@ struct ItemDetailSheet: View {
                                 .font(.system(size: 24))
                                 .foregroundStyle(.white)
                                 .shadow(radius: 4)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .padding(8)
+                        .accessibilityLabel("Remove Photo")
+                        .padding(2)
                     }
                 }
                 #endif
@@ -196,9 +201,12 @@ struct ItemDetailSheet: View {
                         Image(systemName: "minus.circle.fill")
                             .font(.system(size: 28))
                             .foregroundStyle(item.quantity <= 0 ? Color.systemGray4 : accentColor)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(item.quantity <= 0)
+                    .accessibilityLabel("Decrease Quantity")
 
                     Text(quantityDisplayText)
                         .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -214,8 +222,11 @@ struct ItemDetailSheet: View {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 28))
                             .foregroundStyle(accentColor)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Increase Quantity")
                 }
 
                 Divider()
@@ -437,21 +448,15 @@ struct ItemDetailSheet: View {
     }
 
     private var quantityDisplayText: String {
-        let fmt = NumberFormatter()
-        fmt.minimumFractionDigits = 0
-        fmt.maximumFractionDigits = 2
-        return fmt.string(from: NSNumber(value: item.quantity)) ?? "\(item.quantity)"
+        item.quantity.formatted(.number.precision(.fractionLength(0...2)))
     }
 
     private var currencySymbol: String {
-        Locale.current.currencySymbol ?? "$"
+        CurrencyFormat.symbol
     }
 
     private func formatPrice(_ value: Double) -> String {
-        let fmt = NumberFormatter()
-        fmt.numberStyle = .currency
-        fmt.currencySymbol = currencySymbol
-        return fmt.string(from: NSNumber(value: value)) ?? "\(currencySymbol)\(String(format: "%.2f", value))"
+        value.asCurrency
     }
 
     private var recurringIntervalBinding: Binding<RecurringInterval> {

@@ -74,7 +74,7 @@ struct ShoppingModeView: View {
 
     /// Running basket total from checked items that have an estimated price.
     private var basketSubtotal: Double {
-        list.items.filter(\.isChecked).compactMap(\.estimatedPrice).reduce(0, +)
+        list.items.filter(\.isChecked).compactMap(\.estimatedPrice).moneySum
     }
 
     private var hasBasketPrices: Bool {
@@ -119,7 +119,9 @@ struct ShoppingModeView: View {
                     totalCount:     summaryTotal,
                     accentColor:    accentColor,
                     isGrocery:      list.listType == .grocery,
+                    clearsCollected: list.isPermanent && summaryCollected > 0,
                     onDismiss:      { finishShopping() },
+                    onKeepShopping: { withAnimation { showSummary = false } },
                     onScanReceipt:  {
                         withAnimation { showSummary = false }
                         showReceiptScanner = true
@@ -183,8 +185,11 @@ struct ShoppingModeView: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 30))
                     .foregroundStyle(Color.systemGray4)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Close Shopping Mode")
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
@@ -200,7 +205,7 @@ struct ShoppingModeView: View {
                     .fill(accentColor.opacity(0.15))
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(accentColor)
-                    .frame(width: geo.size.width * list.progress)
+                    .frame(width: geo.size.width * min(max(list.progress, 0), 1))
                     .animation(.spring(response: 0.5, dampingFraction: 0.8), value: list.progress)
             }
         }
@@ -238,6 +243,7 @@ struct ShoppingModeView: View {
                         ForEach(group.items) { item in
                             SwipeableShoppingRow(
                                 isChecked: false,
+                                isEnabled: !list.isSharedViewer,
                                 onSwipeConfirm: { checkItem(item) }
                             ) {
                                 ShoppingItemRow(
@@ -287,6 +293,7 @@ struct ShoppingModeView: View {
                             ForEach(checkedItems) { item in
                                 SwipeableShoppingRow(
                                     isChecked: true,
+                                    isEnabled: !list.isSharedViewer,
                                     onSwipeConfirm: { uncheckItem(item) }
                                 ) {
                                     ShoppingItemRow(
@@ -405,7 +412,7 @@ struct ShoppingModeView: View {
 
     private func updateLiveActivity(currentAisle: String?) {
         let checkedItems = list.items.filter(\.isChecked)
-        let estimatedTotal = checkedItems.compactMap(\.estimatedPrice).reduce(0, +)
+        let estimatedTotal = checkedItems.compactMap(\.estimatedPrice).moneySum
         let completedAisles = Set(checkedItems.map(\.category)).count
         let totalAisles = Set(list.items.map(\.category)).count
 
@@ -451,10 +458,9 @@ struct ShoppingModeView: View {
         }
 
         if list.isPermanent {
-            let toDelete = list.items.filter { $0.isChecked }
-            toDelete.forEach {
-                SharedListSyncEngine.shared.itemWillBeDeleted($0, from: list)
-                modelContext.delete($0)
+            let list = list
+            PermanentListCycle.archiveTripAndClear(list, in: modelContext) { item in
+                SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
             }
         }
 
@@ -548,7 +554,9 @@ private struct ShoppingSummaryView: View {
     let totalCount: Int
     let accentColor: Color
     let isGrocery: Bool
+    let clearsCollected: Bool
     let onDismiss: () -> Void
+    let onKeepShopping: () -> Void
     let onScanReceipt: () -> Void
 
     @State private var appeared = false
@@ -557,7 +565,9 @@ private struct ShoppingSummaryView: View {
         ZStack {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
-                .onTapGesture { onDismiss() }
+                .onTapGesture { onKeepShopping() }
+                .accessibilityLabel("Keep Shopping")
+                .accessibilityAddTraits(.isButton)
 
             VStack(spacing: 24) {
                 Text("✅")
@@ -571,6 +581,13 @@ private struct ShoppingSummaryView: View {
                     Text("items collected")
                         .font(.system(size: 18))
                         .foregroundStyle(.secondary)
+                    if clearsCollected {
+                        Text("Finishing clears collected items from this list. The trip is saved in Archive.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 4)
+                    }
                 }
                 .opacity(appeared ? 1 : 0)
                 .animation(.easeOut(duration: 0.3).delay(0.18), value: appeared)
@@ -597,6 +614,11 @@ private struct ShoppingSummaryView: View {
                             .background(accentColor, in: Capsule())
                     }
                     .buttonStyle(.plain)
+
+                    Button("Keep Shopping", action: onKeepShopping)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
                 }
                 .opacity(appeared ? 1 : 0)
                 .animation(.easeOut(duration: 0.3).delay(0.32), value: appeared)

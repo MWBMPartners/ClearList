@@ -12,13 +12,23 @@ import SwiftData
 
 @Model
 final class TrackedBasket {
-    var id: UUID
-    var name: String
-    var emoji: String
-    var createdAt: Date
+    var id: UUID = UUID()
+    var name: String = ""
+    var emoji: String = "🛒"
+    var createdAt: Date = Date()
 
     @Relationship(deleteRule: .cascade, inverse: \TrackedBasketItem.basket)
-    var trackedItems: [TrackedBasketItem] = []
+    var storedTrackedItems: [TrackedBasketItem]? = []
+
+    var trackedItems: [TrackedBasketItem] {
+        get { storedTrackedItems ?? [] }
+        set { storedTrackedItems = newValue }
+        _modify {
+            var copy = storedTrackedItems ?? []
+            yield &copy
+            storedTrackedItems = copy
+        }
+    }
 
     init(
         name: String,
@@ -36,10 +46,10 @@ final class TrackedBasket {
 
 @Model
 final class TrackedBasketItem {
-    var id: UUID
-    var normalizedItemName: String
-    var displayName: String
-    var emoji: String
+    var id: UUID = UUID()
+    var normalizedItemName: String = ""
+    var displayName: String = ""
+    var emoji: String = "📦"
 
     var basket: TrackedBasket?
 

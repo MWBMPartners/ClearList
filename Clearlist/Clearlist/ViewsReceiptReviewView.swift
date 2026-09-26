@@ -90,6 +90,7 @@ struct ReceiptReviewView: View {
         .background(Color.systemGroupedBackground.ignoresSafeArea())
         .navigationTitle("Review Receipt")
         .navigationBarTitleDisplayMode(.inline)
+        .keyboardDoneButton()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
@@ -480,7 +481,7 @@ struct ReceiptReviewView: View {
 
                 // Mismatch warning
                 if let total = Double(totalText), !items.isEmpty {
-                    let itemSum = items.reduce(0) { $0 + $1.totalPrice }
+                    let itemSum = items.map(\.totalPrice).moneySum
                     let diff = abs(itemSum - total)
                     if diff > 0.02 {
                         HStack(spacing: 8) {
@@ -519,7 +520,7 @@ struct ReceiptReviewView: View {
                 .font(.system(size: 15, weight: bold ? .bold : .regular))
                 .foregroundStyle(bold ? .primary : .secondary)
                 .frame(width: 70, alignment: .leading)
-            Text("£")
+            Text(CurrencyFormat.symbol)
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
             TextField("0.00", text: text)
@@ -617,7 +618,7 @@ struct ReceiptReviewView: View {
         let receipt = Receipt(
             storeName: storeName,
             receiptDate: receiptDate,
-            total: Double(totalText) ?? items.reduce(0) { $0 + $1.totalPrice },
+            total: Double(totalText) ?? items.map(\.totalPrice).moneySum,
             receiptImageData: imageData,
             subtotal: Double(subtotalText),
             tax: Double(taxText),

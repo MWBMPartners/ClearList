@@ -11,15 +11,15 @@ import SwiftData
 
 @Model
 final class UserCustomItem {
-    var id: UUID
-    var name: String
-    var emoji: String
-    var category: AisleCategory
+    var id: UUID = UUID()
+    var name: String = ""
+    var emoji: String = "📦"
+    var category: AisleCategory = AisleCategory.other
     /// Raw string for `#Predicate` compatibility (enums can't be compared directly).
-    var listTypeRaw: String
-    var useCount: Int
-    var lastUsedAt: Date
-    var createdAt: Date
+    var listTypeRaw: String = ListType.general.rawValue
+    var useCount: Int = 0
+    var lastUsedAt: Date = Date()
+    var createdAt: Date = Date()
 
     /// Convenience accessor.
     var listType: ListType { ListType(rawValue: listTypeRaw) ?? .general }

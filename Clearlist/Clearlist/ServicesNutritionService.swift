@@ -127,7 +127,9 @@ struct NutritionService {
         else { return nil }
 
         do {
-            let (data, _) = try await session.data(from: url)
+            let (data, httpResponse) = try await session.data(from: url)
+            // Server errors must not be cached as "no nutrition data".
+            guard (httpResponse as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             let response = try JSONDecoder().decode(OpenFoodFactsSearchResponse.self, from: data)
 
             // Pick first product that has nutriment data
@@ -166,7 +168,9 @@ struct NutritionService {
         guard let url = URL(string: "\(baseURL)/product/\(trimmed).json") else { return nil }
 
         do {
-            let (data, _) = try await session.data(from: url)
+            let (data, httpResponse) = try await session.data(from: url)
+            // Server errors must not be cached as "no nutrition data".
+            guard (httpResponse as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             let response = try JSONDecoder().decode(OpenFoodFactsProductResponse.self, from: data)
 
             guard let product = response.product, product.nutriments != nil else {

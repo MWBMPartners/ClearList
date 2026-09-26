@@ -217,6 +217,8 @@ struct CheckboxButton: View {
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
+        .accessibilityLabel(isChecked ? "Collected" : "Not collected")
+        .accessibilityHint(isChecked ? "Double-tap to mark not collected" : "Double-tap to mark collected")
     }
 }
 

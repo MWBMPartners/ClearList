@@ -12,18 +12,18 @@ import SwiftData
 
 @Model
 final class LoyaltyCard {
-    var id: UUID
-    var cardName: String
-    var storeName: String
+    var id: UUID = UUID()
+    var cardName: String = ""
+    var storeName: String = ""
     var cardNumber: String? = nil
     var cardBarcode: String? = nil
     var barcodeFormat: String? = nil
-    var accentColorHex: String
-    var emoji: String
-    var pointsName: String
-    var pointsPerPound: Double
-    var pointValue: Double
-    var createdAt: Date
+    var accentColorHex: String = "#007AFF"
+    var emoji: String = "💳"
+    var pointsName: String = "points"
+    var pointsPerPound: Double = 0
+    var pointValue: Double = 0
+    var createdAt: Date = Date()
 
     init(
         cardName: String,

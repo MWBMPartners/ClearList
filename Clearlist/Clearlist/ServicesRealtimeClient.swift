@@ -114,6 +114,8 @@ final class RealtimeClient {
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt = 0
     private var manuallyClosed = false
+    /// Set by a reconnect; the first acknowledged join fires `onReconnected`.
+    private var awaitingRejoin = false
 
     /// `projectURL` is the https Supabase URL; `tokenProvider` must return the
     /// CURRENT user JWT (realtime re-checks RLS with it).
@@ -138,8 +140,9 @@ final class RealtimeClient {
         let socket = URLSession.shared.webSocketTask(with: url)
         task = socket
         socket.resume()
+        // Frames can be queued now; the backoff resets only once a channel
+        // join is acknowledged, so a failing server isn't retried every second.
         isConnected = true
-        reconnectAttempt = 0
 
         startHeartbeat()
         startReceiving()
@@ -262,9 +265,8 @@ final class RealtimeClient {
               let data = try? JSONSerialization.data(withJSONObject: frame),
               let text = String(data: data, encoding: .utf8) else { return }
         task.send(.string(text)) { [weak self] error in
-            if error != nil {
-                Task { @MainActor in self?.handleSocketFailure() }
-            }
+            guard error != nil else { return }
+            Task { @MainActor [weak self] in self?.handleSocketFailure() }
         }
     }
 
@@ -326,7 +328,12 @@ final class RealtimeClient {
             let status = payload["status"] as? String
             if status == "ok", (frame["ref"] as? String) == channel.joinRef, !channel.isJoined {
                 channel.isJoined = true
+                reconnectAttempt = 0
                 sendPresenceTrack(channel)
+                if awaitingRejoin {
+                    awaitingRejoin = false
+                    onReconnected?()
+                }
             }
 
         case "postgres_changes":
@@ -397,8 +404,8 @@ final class RealtimeClient {
                 guard let self else { return }
                 self.reconnectTask = nil
                 guard !self.manuallyClosed, self.task == nil else { return }
+                self.awaitingRejoin = true
                 self.connect()
-                if self.isConnected { self.onReconnected?() }
             }
         }
     }

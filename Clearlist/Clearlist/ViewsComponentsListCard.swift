@@ -128,7 +128,7 @@ struct ListCard: View {
                 HStack(spacing: 3) {
                     Image(systemName: ratio >= 1.0
                           ? "exclamationmark.triangle.fill"
-                          : "sterlingsign.circle.fill")
+                          : CurrencyFormat.symbolName + ".fill")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(barColor)
                     Text("\((spent).asCurrency) of \((budget).asCurrency)")

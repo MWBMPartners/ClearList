@@ -9,6 +9,10 @@
 import Foundation
 import Combine
 
+extension Notification.Name {
+    static let watchToggleReceived = Notification.Name("clearlist.watchToggleReceived")
+}
+
 #if canImport(WatchConnectivity)
 import WatchConnectivity
 
@@ -80,6 +84,18 @@ extension WatchConnectivityService: WCSessionDelegate {
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
+        handle(message)
+    }
+
+    /// Toggles made while the phone was unreachable arrive here once it is.
+    nonisolated func session(
+        _ session: WCSession,
+        didReceiveUserInfo userInfo: [String: Any]
+    ) {
+        handle(userInfo)
+    }
+
+    private nonisolated func handle(_ message: [String: Any]) {
         guard let type = message["type"] as? String else { return }
 
         switch type {
@@ -88,21 +104,27 @@ extension WatchConnectivityService: WCSessionDelegate {
                   let itemID = message["itemID"] as? String,
                   let isChecked = message["isChecked"] as? Bool
             else { return }
+            let requestedAt = (message["requestedAt"] as? TimeInterval)
+                .map(Date.init(timeIntervalSince1970:)) ?? .now
 
-            // Queue toggle for main app to persist (same pattern as widget)
-            AppGroupService.enqueueToggle(ToggleQueueItem(
-                listID: listID,
-                itemID: itemID,
-                targetChecked: isChecked,
-                requestedAt: .now
-            ))
+            Task { @MainActor in
+                // Persisted through the same queue as widget taps so it survives
+                // the app being suspended before SwiftData is updated.
+                AppGroupService.enqueueToggle(ToggleQueueItem(
+                    listID: listID,
+                    itemID: itemID,
+                    targetChecked: isChecked,
+                    requestedAt: requestedAt
+                ))
 
-            // Optimistic update in shared snapshot
-            var snapshots = AppGroupService.readWidgetData()
-            if let li = snapshots.firstIndex(where: { $0.id == listID }),
-               let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }) {
-                snapshots[li].items[ii].isChecked = isChecked
-                AppGroupService.writeWidgetData(snapshots)
+                var snapshots = AppGroupService.readWidgetData()
+                if let li = snapshots.firstIndex(where: { $0.id == listID }),
+                   let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }) {
+                    snapshots[li].items[ii].isChecked = isChecked
+                    AppGroupService.writeWidgetData(snapshots)
+                }
+
+                NotificationCenter.default.post(name: .watchToggleReceived, object: nil)
             }
 
         case "requestSync":

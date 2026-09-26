@@ -40,7 +40,7 @@ struct AIExportService {
         var exportLists: [AIExportList]?
         if AISettings.canReadLists {
             let allLists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-            exportLists = allLists.filter { !$0.isArchived }.map { list in
+            exportLists = allLists.filter { !$0.isArchived && !$0.isTemplate }.map { list in
                 AIExportList(
                     id: list.id.uuidString,
                     name: list.name,

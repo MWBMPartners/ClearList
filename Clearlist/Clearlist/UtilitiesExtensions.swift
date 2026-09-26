@@ -82,7 +82,7 @@ extension Color {
 extension UIImage {
     /// Compresses the image to JPEG, iteratively reducing quality until the data
     /// fits within `maxBytes`. Returns `nil` only if encoding fails entirely.
-    func compressedJPEG(maxBytes: Int = 1_048_576, initialQuality: CGFloat = 0.6) -> Data? {
+    nonisolated func compressedJPEG(maxBytes: Int = 1_048_576, initialQuality: CGFloat = 0.6) -> Data? {
         var quality = initialQuality
         while quality > 0.1 {
             if let data = jpegData(compressionQuality: quality), data.count <= maxBytes {
@@ -91,6 +91,50 @@ extension UIImage {
             quality -= 0.1
         }
         return jpegData(compressionQuality: 0.1)
+    }
+}
+#endif
+
+#if canImport(UIKit) && !os(watchOS)
+extension View {
+    /// Decimal and number pads have no return key; this adds a Done button
+    /// above the keyboard. Apply once per screen: every instance in the
+    /// hierarchy contributes its own button.
+    @available(iOSApplicationExtension, unavailable)
+    func keyboardDoneButton() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+                    )
+                }
+                .fontWeight(.semibold)
+            }
+        }
+    }
+}
+
+extension UIImage {
+    /// JPEG for receipt parsing. Claude downsamples anything past ~1600px, so
+    /// a full-resolution camera photo only costs upload time. Encoding runs off
+    /// the main actor because it takes long enough to freeze the UI.
+    func receiptUploadJPEG(maxDimension: CGFloat = 2000, maxBytes: Int = 4_194_304) async -> Data? {
+        await Task.detached(priority: .userInitiated) { [self] in
+            let longest = max(size.width, size.height)
+            var source = self
+            if longest > maxDimension {
+                let scale = maxDimension / longest
+                let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+                let format = UIGraphicsImageRendererFormat.default()
+                format.scale = 1
+                source = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+                    self.draw(in: CGRect(origin: .zero, size: target))
+                }
+            }
+            return source.compressedJPEG(maxBytes: maxBytes, initialQuality: 0.85)
+        }.value
     }
 }
 #endif

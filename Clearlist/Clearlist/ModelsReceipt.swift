@@ -12,28 +12,38 @@ import SwiftData
 
 @Model
 final class Receipt {
-    var id: UUID
-    var storeName: String
+    var id: UUID = UUID()
+    var storeName: String = ""
     var storeAddress: String? = nil
-    var receiptDate: Date
+    var receiptDate: Date = Date()
     var receiptImageData: Data? = nil
     var subtotal: Double? = nil
     var tax: Double? = nil
-    var total: Double
+    var total: Double = 0
     var currency: String = "GBP"
     var paymentMethod: String? = nil
     var isFullyVerified: Bool = false
     var notes: String? = nil
     var loyaltyCardId: UUID? = nil
     var householdMemberId: UUID? = nil
-    var createdAt: Date
+    var createdAt: Date = Date()
 
     // Nutrition summary (populated by background fetch after save)
     var estimatedTotalCalories: Double? = nil
     var nutritionDataAvailable: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \ReceiptItem.receipt)
-    var items: [ReceiptItem] = []
+    var storedItems: [ReceiptItem]? = []
+
+    var items: [ReceiptItem] {
+        get { storedItems ?? [] }
+        set { storedItems = newValue }
+        _modify {
+            var copy = storedItems ?? []
+            yield &copy
+            storedItems = copy
+        }
+    }
 
     init(
         storeName: String,
@@ -75,7 +85,7 @@ extension Receipt {
     var itemCount: Int { items.count }
 
     var itemsTotal: Double {
-        items.reduce(0) { $0 + $1.totalPrice }
+        items.map(\.totalPrice).moneySum
     }
 
     var unverifiedCount: Int {
@@ -137,14 +147,14 @@ extension Receipt {
 
 @Model
 final class ReceiptItem {
-    var id: UUID
-    var name: String
-    var normalizedName: String
+    var id: UUID = UUID()
+    var name: String = ""
+    var normalizedName: String = ""
     var emoji: String = "📦"
     var category: AisleCategory = AisleCategory.other
     var quantity: Int = 1
-    var unitPrice: Double
-    var totalPrice: Double
+    var unitPrice: Double = 0
+    var totalPrice: Double = 0
     var confidence: Double = 1.0
     var needsReview: Bool = false
     var isVerified: Bool = false

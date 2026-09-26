@@ -39,7 +39,23 @@ struct StoreLocationsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button("Enable Location") {
-                            locationService.requestWhenInUseAuthorization()
+                            locationService.enableArrivalAlerts()
+                        }
+                        .font(.subheadline)
+                    }
+                    .padding(.vertical, 4)
+                }
+            } else if !locationService.canSendArrivalAlerts {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Arrival Alerts Off", systemImage: "bell.slash")
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                        Text("Arrival alerts need location set to \u{201C}Always\u{201D} so ClearList can notice when you reach a store.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Turn On Arrival Alerts") {
+                            locationService.enableArrivalAlerts()
                         }
                         .font(.subheadline)
                     }

@@ -69,6 +69,8 @@ struct WidgetListSnapshot: Codable {
     let emoji:          String
     let accentColorHex: String
     let isPinned:       Bool
+    var budget:         Double? = nil
+    var estimatedSpend: Double? = nil
     var items:          [WidgetItemSnapshot]   // var — ToggleItemIntent mutates this
 
     var checkedCount: Int  { items.filter { $0.isChecked }.count }
@@ -76,6 +78,12 @@ struct WidgetListSnapshot: Codable {
     var progress:     Double {
         guard totalCount > 0 else { return 0 }
         return Double(checkedCount) / Double(totalCount)
+    }
+
+    /// Estimated spend divided by the list budget. Nil when either is missing.
+    var budgetUsageRatio: Double? {
+        guard let budget, budget > 0, let estimatedSpend else { return nil }
+        return estimatedSpend / budget
     }
 }
 
@@ -279,11 +287,6 @@ enum AppGroupService {
         return queue
     }
 
-    /// Removes all pending import batches after the main app has processed them.
-    static func clearQueue() {
-        sharedDefaults?.removeObject(forKey: queueKey)
-    }
-
     // MARK: Widget data (main app → widget extension)
 
     /// Writes full list+item snapshots so the widget can render without SwiftData.
@@ -319,10 +322,6 @@ enum AppGroupService {
         return queue
     }
 
-    static func clearToggleQueue() {
-        sharedDefaults?.removeObject(forKey: toggleQueueKey)
-    }
-
     // MARK: Travel import queue (Share Extension → main app)
 
     static func enqueueTravelImport(_ item: TravelImportItem) {
@@ -338,10 +337,6 @@ enum AppGroupService {
             let queue = try? JSONDecoder().decode([TravelImportItem].self, from: data)
         else { return [] }
         return queue
-    }
-
-    static func clearTravelQueue() {
-        sharedDefaults?.removeObject(forKey: travelQueueKey)
     }
 
     // MARK: Spending summary (main app → Siri intents)
@@ -384,10 +379,6 @@ enum AppGroupService {
         return queue
     }
 
-    static func clearCreateListQueue() {
-        sharedDefaults?.removeObject(forKey: createListQueueKey)
-    }
-
     // MARK: AI export (main app → Siri intents)
 
     static func writeAIExport(_ data: Data) {
@@ -396,6 +387,40 @@ enum AppGroupService {
 
     static func readAIExport() -> Data? {
         sharedDefaults?.data(forKey: aiExportKey)
+    }
+
+    // MARK: Queue draining (main app)
+
+    /// Removes only the entries the app has already applied, so anything an
+    /// extension enqueued while the app was processing survives.
+    static func clearQueue(processed count: Int) {
+        dropFirst(count, key: queueKey, as: ImportQueueItem.self)
+    }
+
+    static func clearToggleQueue(processed count: Int) {
+        dropFirst(count, key: toggleQueueKey, as: ToggleQueueItem.self)
+    }
+
+    static func clearTravelQueue(processed count: Int) {
+        dropFirst(count, key: travelQueueKey, as: TravelImportItem.self)
+    }
+
+    static func clearCreateListQueue(processed count: Int) {
+        dropFirst(count, key: createListQueueKey, as: CreateListQueueItem.self)
+    }
+
+    private static func dropFirst<T: Codable>(_ count: Int, key: String, as type: T.Type) {
+        guard let data = sharedDefaults?.data(forKey: key),
+              let queue = try? JSONDecoder().decode([T].self, from: data) else {
+            sharedDefaults?.removeObject(forKey: key)
+            return
+        }
+        let remaining = Array(queue.dropFirst(count))
+        if remaining.isEmpty {
+            sharedDefaults?.removeObject(forKey: key)
+        } else if let encoded = try? JSONEncoder().encode(remaining) {
+            sharedDefaults?.set(encoded, forKey: key)
+        }
     }
 
     // MARK: Private

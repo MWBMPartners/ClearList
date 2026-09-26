@@ -1,0 +1,157 @@
+//
+//  ShareAndCycleTests.swift
+//  ClearlistTests
+//
+//  Invite links, universal-link parsing, widget budget, and the permanent-list
+//  archive-and-reset cycle.
+//
+
+import Testing
+import Foundation
+import SwiftData
+@testable import Clearlist
+
+@Suite struct ShareLinkTests {
+    @Test func listInviteUsesTheClearlistSite() {
+        let url = ShareLinks.listInvite(token: "abc123")
+        #expect(url == "https://clearl1st.mwbm.io/join?token=abc123")
+    }
+
+    @Test func appShareUsesTheGetPage() {
+        #expect(ShareLinks.app == "https://clearl1st.mwbm.io/get")
+    }
+
+    @Test func anOutgoingShareDoesNotComeBackAsAJoin() {
+        OutgoingShare.suppress("abc123")
+        let url = URL(string: "https://clearl1st.mwbm.io/join?token=abc123")!
+        #expect(OutgoingShare.isSuppressed("abc123"))
+        #expect(OutgoingShare.incomingToken(from: url) == nil)
+        OutgoingShare.release("abc123")
+        #expect(OutgoingShare.incomingToken(from: url) == "abc123")
+    }
+
+    @Test func joinTokenAcceptsTheSiteAndTheCustomScheme() {
+        let web = URL(string: "https://clearl1st.mwbm.io/join?token=abc123")!
+        let app = URL(string: "clearlist://joinList?token=abc123")!
+        let other = URL(string: "https://clearl1st.mwbm.io/lists")!
+        #expect(ClearlistApp.joinToken(from: web) == "abc123")
+        #expect(ClearlistApp.joinToken(from: app) == "abc123")
+        #expect(ClearlistApp.joinToken(from: other) == nil)
+    }
+
+    @Test func budgetRatioNeedsBothNumbers() {
+        var snapshot = WidgetListSnapshot(
+            id: "1", name: "Groceries", emoji: "🛒",
+            accentColorHex: "#34C759", isPinned: true,
+            items: []
+        )
+        #expect(snapshot.budgetUsageRatio == nil)
+        snapshot.budget = 40
+        snapshot.estimatedSpend = 10
+        #expect(snapshot.budgetUsageRatio == 0.25)
+    }
+}
+
+@MainActor
+private func groceriesWithMilkCollected() throws -> (ModelContext, ClearList) {
+    let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    let container = try ModelContainer(for: ClearList.self, configurations: config)
+    let context = ModelContext(container)
+
+    let list = ClearList(name: "Groceries", emoji: "🛒", listType: .grocery)
+    context.insert(list)
+    let milk = ListItem(name: "Milk", emoji: "🥛", quantity: 2, unit: "L", sortOrder: 0)
+    milk.isChecked = true
+    milk.list = list
+    context.insert(milk)
+    let eggs = ListItem(name: "Eggs", emoji: "🥚", sortOrder: 1)
+    eggs.list = list
+    context.insert(eggs)
+    try context.save()
+    return (context, list)
+}
+
+@MainActor
+@Suite struct PermanentListCycleTests {
+    @Test func finishingATripArchivesItAndClearsTheLiveList() throws {
+        let (context, list) = try groceriesWithMilkCollected()
+        list.isPermanent = true
+
+        var deleted: [String] = []
+        let cleared = PermanentListCycle.archiveTripAndClear(list, in: context) { deleted.append($0.name) }
+        try context.save()
+
+        #expect(cleared == 1)
+        #expect(deleted == ["Milk"])
+        #expect(list.items.map(\.name) == ["Eggs"])
+
+        let archived = try context.fetch(FetchDescriptor<ClearList>()).filter(\.isArchived)
+        #expect(archived.count == 1)
+        #expect(archived.first?.archiveReason == "Completed")
+        #expect(archived.first?.items.contains(where: { $0.name == "Milk" && $0.isChecked }) == true)
+    }
+}
+
+@MainActor
+@Suite struct CollectedItemsTests {
+    @Test func clearingRemovesOnlyCollectedItems() throws {
+        let (context, list) = try groceriesWithMilkCollected()
+        list.completedAt = Date()
+
+        let cleared = CollectedItems.clear(from: list, in: context)
+        try context.save()
+
+        #expect(cleared == 1)
+        #expect(list.items.map(\.name) == ["Eggs"])
+        #expect(list.completedAt == nil)
+        let remaining = try context.fetch(FetchDescriptor<ListItem>())
+        #expect(remaining.map(\.name) == ["Eggs"])
+    }
+
+    @Test func clearingANothingCollectedListChangesNothing() throws {
+        let (context, list) = try groceriesWithMilkCollected()
+        list.items.first { $0.name == "Milk" }?.isChecked = false
+        #expect(CollectedItems.clear(from: list, in: context) == 0)
+        #expect(list.items.count == 2)
+    }
+}
+
+@MainActor
+@Suite struct ListTemplateTests {
+    @Test func savingATemplateKeepsTheOriginal() throws {
+        let (context, list) = try groceriesWithMilkCollected()
+        list.budget = 60
+
+        let template = ListTemplates.saveAsTemplate(list, in: context)
+        try context.save()
+
+        #expect(template.isTemplate)
+        #expect(!list.isTemplate)
+        #expect(list.items.count == 2)
+        #expect(template.items.count == 2)
+        #expect(template.items.allSatisfy { !$0.isChecked })
+        #expect(template.budget == 60)
+    }
+
+    @Test func startingFromATemplateMakesAFreshUncheckedList() throws {
+        let (context, list) = try groceriesWithMilkCollected()
+        list.isTemplate = true
+
+        let started = ListTemplates.startList(from: list, named: "  Holiday Shop  ", in: context)
+        try context.save()
+
+        #expect(started.name == "Holiday Shop")
+        #expect(!started.isTemplate)
+        #expect(started.id != list.id)
+        #expect(started.items.sorted { $0.sortOrder < $1.sortOrder }.map(\.name) == ["Milk", "Eggs"])
+        #expect(started.items.allSatisfy { !$0.isChecked })
+        #expect(started.items.first { $0.name == "Milk" }?.quantity == 2)
+        #expect(list.items.count == 2)
+    }
+
+    @Test func aBlankNameKeepsTheTemplateName() throws {
+        let (context, list) = try groceriesWithMilkCollected()
+        let started = ListTemplates.startList(from: list, named: "   ", in: context)
+        #expect(started.name == "Groceries")
+    }
+}

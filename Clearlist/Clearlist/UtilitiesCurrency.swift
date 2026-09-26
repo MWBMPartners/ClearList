@@ -27,6 +27,27 @@ enum CurrencyFormat {
         return (stored?.isEmpty == false) ? stored! : "GBP"
     }
 
+    /// The bare symbol for the active currency ("£", "€", "US$"), for input
+    /// field prefixes.
+    static var symbol: String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currencyCode
+        return formatter.currencySymbol ?? currencyCode
+    }
+
+    /// SF Symbol for budget affordances that matches the active currency.
+    static var symbolName: String {
+        switch currencyCode {
+        case "GBP": "sterlingsign.circle"
+        case "EUR": "eurosign.circle"
+        case "JPY", "CNY": "yensign.circle"
+        case "INR": "indianrupeesign.circle"
+        case "USD", "CAD", "AUD", "NZD": "dollarsign.circle"
+        default: "banknote"
+        }
+    }
+
     /// Formats `value` as currency with a fixed number of fraction digits,
     /// using the active currency code and the current locale.
     static func string(_ value: Double, fractionDigits: Int) -> String {
@@ -36,7 +57,18 @@ enum CurrencyFormat {
     }
 }
 
+extension Sequence where Element == Double {
+    /// Sums money in whole minor units so long receipts and budgets don't
+    /// drift by a penny from binary floating-point error.
+    var moneySum: Double {
+        Double(reduce(0) { $0 + Int(($1 * 100).rounded()) }) / 100
+    }
+}
+
 extension Double {
+    /// Rounded to the nearest minor unit (penny/cent).
+    var roundedToCents: Double { (self * 100).rounded() / 100 }
+
     /// Localised currency string with 2 decimal places, e.g. "£1.50".
     var asCurrency: String { CurrencyFormat.string(self, fractionDigits: 2) }
 

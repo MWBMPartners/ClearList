@@ -54,22 +54,23 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
             lists[li].items[ii].isChecked = newState
         }
 
-        // Send to iPhone
+        let payload: [String: Any] = [
+            "type": "toggle",
+            "listID": listID,
+            "itemID": itemID,
+            "isChecked": newState,
+            "requestedAt": Date().timeIntervalSince1970
+        ]
+
+        // The Watch's App Group is a separate container the iPhone can't read,
+        // so offline toggles go through WatchConnectivity's durable queue.
+        guard session.activationState == .activated else { return }
         if session.isReachable {
-            session.sendMessage([
-                "type": "toggle",
-                "listID": listID,
-                "itemID": itemID,
-                "isChecked": newState
-            ], replyHandler: nil)
+            session.sendMessage(payload, replyHandler: nil) { [session] _ in
+                session.transferUserInfo(payload)
+            }
         } else {
-            // Fallback: write to App Group toggle queue
-            AppGroupService.enqueueToggle(ToggleQueueItem(
-                listID: listID,
-                itemID: itemID,
-                targetChecked: newState,
-                requestedAt: .now
-            ))
+            session.transferUserInfo(payload)
         }
     }
 

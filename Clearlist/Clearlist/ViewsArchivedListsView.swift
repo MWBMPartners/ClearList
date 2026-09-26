@@ -54,7 +54,7 @@ struct ArchivedListsView: View {
                 }
             }
             .confirmationDialog(
-                "Delete "\(pendingDelete?.name ?? "")"?",
+                "Delete \"\(pendingDelete?.name ?? "")\"?",
                 isPresented: $showDeleteConfirmation,
                 titleVisibility: .visible
             ) {

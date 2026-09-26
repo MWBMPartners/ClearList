@@ -70,7 +70,7 @@ struct AnalyticsService {
 
     static func totalSpend(from startDate: Date, to endDate: Date, in context: ModelContext) -> Double {
         let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        return receipts.reduce(0) { $0 + $1.total }
+        return receipts.map(\.total).moneySum
     }
 
     // MARK: Trip Count
@@ -84,7 +84,7 @@ struct AnalyticsService {
     static func averageSpendPerTrip(from startDate: Date, to endDate: Date, in context: ModelContext) -> Double {
         let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
         guard !receipts.isEmpty else { return 0 }
-        return receipts.reduce(0) { $0 + $1.total } / Double(receipts.count)
+        return receipts.map(\.total).moneySum / Double(receipts.count)
     }
 
     // MARK: Spend Over Time
@@ -169,7 +169,7 @@ struct AnalyticsService {
             minPrice: prices.min() ?? 0,
             maxPrice: prices.max() ?? 0,
             purchaseCount: prices.count,
-            totalSpend: prices.reduce(0, +),
+            totalSpend: prices.moneySum,
             averageDaysBetween: daysBetween,
             averageQuantity: Double(quantities.reduce(0, +)) / Double(quantities.count),
             cheapestStore: cheapest
@@ -192,7 +192,7 @@ struct AnalyticsService {
             }
         }
 
-        let grandTotal = totals.values.reduce(0, +)
+        let grandTotal = totals.values.moneySum
         guard grandTotal > 0 else { return [] }
 
         return totals.map { cat, amount in
@@ -454,9 +454,9 @@ struct AnalyticsService {
     ) -> Double {
         let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
         if let memberId {
-            return receipts.filter { $0.householdMemberId == memberId }.reduce(0) { $0 + $1.total }
+            return receipts.filter { $0.householdMemberId == memberId }.map(\.total).moneySum
         }
-        return receipts.reduce(0) { $0 + $1.total }
+        return receipts.map(\.total).moneySum
     }
 
     // MARK: - Nutrition Analytics
@@ -595,7 +595,7 @@ struct AnalyticsService {
         }
 
         let totalCal = caloriesByCategory.values.reduce(0, +)
-        let totalSpend = spendByCategory.values.reduce(0, +)
+        let totalSpend = spendByCategory.values.moneySum
         guard totalCal > 0 else { return [] }
 
         return caloriesByCategory.map { cat, cal in

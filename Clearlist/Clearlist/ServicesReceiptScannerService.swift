@@ -90,7 +90,7 @@ struct ReceiptScannerService {
 
         // If no total found but we have items, sum them
         if result.total == nil && !result.items.isEmpty {
-            result.total = result.items.reduce(0) { $0 + $1.totalPrice }
+            result.total = result.items.map(\.totalPrice).moneySum
         }
 
         return result

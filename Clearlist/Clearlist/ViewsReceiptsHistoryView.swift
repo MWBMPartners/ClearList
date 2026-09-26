@@ -125,7 +125,7 @@ struct ReceiptsHistoryView: View {
         let calendar = Calendar.current
         let monthStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
         let monthReceipts = allReceipts.filter { $0.receiptDate >= monthStart }
-        let monthTotal = monthReceipts.reduce(0) { $0 + $1.total }
+        let monthTotal = monthReceipts.map(\.total).moneySum
 
         return VStack(spacing: 8) {
             HStack {

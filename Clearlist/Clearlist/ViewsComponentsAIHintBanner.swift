@@ -38,8 +38,12 @@ struct AIHintBanner: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.tertiary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.vertical, -12)
+                .accessibilityLabel("Dismiss Tip")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

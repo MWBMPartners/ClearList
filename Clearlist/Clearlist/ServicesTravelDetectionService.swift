@@ -111,9 +111,7 @@ final class TravelDetectionService: ObservableObject {
     // MARK: - Text-Based Parsing (for Share Extension)
 
     static func parseTrip(from text: String) -> DetectedTrip? {
-        let lower = text.lowercased()
-
-        guard isTravelText(lower) else { return nil }
+        guard isTravelText(text) else { return nil }
 
         let destination = extractDestinationFromText(text)
         let dates = extractDates(from: text)
@@ -172,21 +170,20 @@ final class TravelDetectionService: ObservableObject {
     ]
 
     private func isTravelEvent(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        return Self.isTravelText(lower)
+        Self.isTravelText(text)
     }
 
-    private static func isTravelText(_ lower: String) -> Bool {
+    /// `text` keeps its original case: airport codes only count when written
+    /// in capitals, so "man" or "sin" in prose don't trigger a trip.
+    private static func isTravelText(_ text: String) -> Bool {
+        let lower = text.lowercased()
         // Check airline names
         for airline in airlineKeywords {
             if lower.contains(airline) { return true }
         }
 
         // Check airport codes (3-letter uppercase)
-        let words = lower.components(separatedBy: .whitespacesAndNewlines)
-        let original = lower // need original for case check
-        let originalWords = original.components(separatedBy: .whitespacesAndNewlines)
-        for word in originalWords {
+        for word in text.components(separatedBy: .whitespacesAndNewlines) {
             let cleaned = word.trimmingCharacters(in: .punctuationCharacters)
             if cleaned.count == 3, cleaned == cleaned.uppercased(),
                cleaned.allSatisfy({ $0.isLetter }),

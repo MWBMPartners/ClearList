@@ -14,11 +14,11 @@ import SwiftData
 /// Used by AisleMemoryService to learn the user's typical route through a store.
 @Model
 final class ShoppingPathRecord {
-    var id: UUID
-    var storeName: String
-    var categorySequence: [String]
-    var recordedAt: Date
-    var itemCount: Int
+    var id: UUID = UUID()
+    var storeName: String = ""
+    var categorySequence: [String] = []
+    var recordedAt: Date = Date()
+    var itemCount: Int = 0
 
     init(
         storeName: String,
@@ -40,12 +40,12 @@ final class ShoppingPathRecord {
 /// Confidence indicates how consistent the user's route has been across trips.
 @Model
 final class LearnedStoreLayout {
-    var id: UUID
-    var storeName: String
-    var learnedOrder: [String]
-    var confidence: Double
-    var tripCount: Int
-    var lastUpdatedAt: Date
+    var id: UUID = UUID()
+    var storeName: String = ""
+    var learnedOrder: [String] = []
+    var confidence: Double = 0
+    var tripCount: Int = 0
+    var lastUpdatedAt: Date = Date()
 
     init(
         storeName: String,

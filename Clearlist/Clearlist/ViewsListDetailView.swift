@@ -26,6 +26,7 @@ struct ListDetailView: View {
     let list: ClearList
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     // ── Add bar ───────────────────────────────────────────────────────
     @State private var newItemText        = ""
@@ -141,6 +142,10 @@ struct ListDetailView: View {
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
     @State private var budgetEditText = ""
+
+    // ── Collected + templates ─────────────────────────────────────────
+    @State private var showClearCollectedConfirm = false
+    @State private var templateToast: String?
 
     // ── Tip label ─────────────────────────────────────────────────────
     @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
@@ -271,6 +276,10 @@ struct ListDetailView: View {
                 dismissKey: "clearlist.ai.hint.listdetail.dismissed"
             )
 
+            if list.isTemplate {
+                templateBanner
+            }
+
             // Budget banner — tappable, inline edit via alert
             if list.budget != nil || list.estimatedTotal != nil {
                 budgetBanner
@@ -388,6 +397,18 @@ struct ListDetailView: View {
                 }
             }
         }
+        .confirmationDialog(
+            "Clear \(list.collectedItems.count) collected item\(list.collectedItems.count == 1 ? "" : "s")?",
+            isPresented: $showClearCollectedConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Collected", role: .destructive) { clearCollected() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(list.isSharedRemotely
+                 ? "They're removed for everyone on this list. Items still to get stay put."
+                 : "They're removed from this list. Items still to get stay put.")
+        }
         .sheet(isPresented: $showActivityFeed) {
             ActivityFeedSheet(
                 entries: syncEngine.activityByList[list.id] ?? [],
@@ -451,7 +472,7 @@ struct ListDetailView: View {
             }
         }
         .onAppear {
-            if tipShownCount < 5 { tipShownCount += 1 }
+            if tipShownCount <= 5 { tipShownCount += 1 }
         }
         .onChange(of: sortOrder) {
             if sortOrder != .category { editMode = .inactive }
@@ -463,6 +484,7 @@ struct ListDetailView: View {
             }
         }
         .onChange(of: voiceService.isRecording) {
+            if voiceService.isRecording { tipShownCount = 6 }
             // Auto-process when recognition completes without user tapping mic
             if !voiceService.isRecording && !voiceService.transcript.isEmpty {
                 let finalTranscript = voiceService.transcript
@@ -535,6 +557,10 @@ struct ListDetailView: View {
             Text("To use voice input, allow microphone access in Settings > Privacy > Microphone.")
         }
         .onDisappear { commitPendingDelete() }
+        .onChange(of: scenePhase) { _, phase in
+            // The app may be killed in the background before the undo window ends.
+            if phase != .active { commitPendingDelete() }
+        }
     }
 
     // MARK: Budget Banner
@@ -547,7 +573,7 @@ struct ListDetailView: View {
             HStack(spacing: 10) {
                 // Left: icon + label
                 HStack(spacing: 5) {
-                    Image(systemName: list.budget != nil ? "sterlingsign.circle.fill" : "sterlingsign.circle")
+                    Image(systemName: list.budget != nil ? CurrencyFormat.symbolName + ".fill" : CurrencyFormat.symbolName)
                         .font(.system(size: 13))
                         .foregroundStyle(list.budget != nil
                             ? Color(hex: list.budgetStatusColor)
@@ -603,6 +629,35 @@ struct ListDetailView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: Template Banner
+
+    private var templateBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "square.on.square")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(accentColor)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Template")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Edit it here. Starting a list copies these items.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button("Start List") {
+                let started = ListTemplates.startList(from: list, in: modelContext)
+                showTemplateToast("Started \(started.name) from this template")
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .buttonStyle(.borderedProminent)
+            .tint(accentColor)
+            .disabled(list.items.isEmpty)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(accentColor.opacity(0.08))
     }
 
     // MARK: Empty State
@@ -685,7 +740,8 @@ struct ListDetailView: View {
             } header: {
                 CollectedSectionHeader(
                     count: checkedItems.count,
-                    isExpanded: $isCollectedExpanded
+                    isExpanded: $isCollectedExpanded,
+                    onClear: isReadOnlyShare ? nil : { showClearCollectedConfirm = true }
                 )
             }
             .listSectionSeparator(.hidden)
@@ -775,7 +831,8 @@ struct ListDetailView: View {
             } header: {
                 CollectedSectionHeader(
                     count: myCheckedItems.count,
-                    isExpanded: $isCollectedExpanded
+                    isExpanded: $isCollectedExpanded,
+                    onClear: isReadOnlyShare ? nil : { showClearCollectedConfirm = true }
                 )
             }
             .listSectionSeparator(.hidden)
@@ -805,33 +862,39 @@ struct ListDetailView: View {
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         // Swipe right → check / uncheck (green, medium haptic)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { toggleCheck(item) } label: {
-                Label(item.isChecked ? "Restore" : "Collect",
-                      systemImage: item.isChecked ? "arrow.uturn.backward" : "checkmark.circle.fill")
+            if !isReadOnlyShare {
+                Button { toggleCheck(item) } label: {
+                    Label(item.isChecked ? "Restore" : "Collect",
+                          systemImage: item.isChecked ? "arrow.uturn.backward" : "checkmark.circle.fill")
+                }
+                .tint(item.isChecked ? .blue : .green)
             }
-            .tint(item.isChecked ? .blue : .green)
         }
         // Swipe left → delete with undo (full swipe enabled)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                deleteWithUndo(item)
-            } label: {
-                Label("Delete", systemImage: "trash")
+            if !isReadOnlyShare {
+                Button(role: .destructive) {
+                    deleteWithUndo(item)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
         .contextMenu {
             Button { detailItem = item } label: {
                 Label("View Details", systemImage: "info.circle")
             }
-            Button {
-                toggleCheck(item)
-            } label: {
-                Label(item.isChecked ? "Mark Uncollected" : "Mark Collected",
-                      systemImage: item.isChecked ? "circle" : "checkmark.circle")
-            }
-            Divider()
-            Button(role: .destructive) { deleteWithUndo(item) } label: {
-                Label("Delete", systemImage: "trash")
+            if !isReadOnlyShare {
+                Button {
+                    toggleCheck(item)
+                } label: {
+                    Label(item.isChecked ? "Mark Uncollected" : "Mark Collected",
+                          systemImage: item.isChecked ? "circle" : "checkmark.circle")
+                }
+                Divider()
+                Button(role: .destructive) { deleteWithUndo(item) } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
     }
@@ -852,85 +915,152 @@ struct ListDetailView: View {
                     CollaboratorAvatarsView(participants: shareParticipants, avatarSize: 24)
                 }
 
-                // Split / Do Together
                 if list.isSplit {
-                    // Toggle My Items / All Items
                     Button {
                         withAnimation { showMyItemsOnly.toggle() }
                     } label: {
                         Image(systemName: showMyItemsOnly ? "person.fill" : "person.2.fill")
                     }
                     .accessibilityLabel(showMyItemsOnly ? "Show everyone's items" : "Show only my items")
+                }
 
-                    // Split menu
-                    Menu {
+                if editMode == .active {
+                    Button("Done") {
+                        withAnimation { editMode = .inactive }
+                    }
+                    .fontWeight(.semibold)
+                } else {
+                    if !list.isTemplate {
+                        Button {
+                            showShareListSheet = true
+                        } label: {
+                            Image(systemName: list.isSharedRemotely ? "person.2.fill" : "square.and.arrow.up")
+                        }
+                        .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
+                    }
+
+                    moreMenu
+                }
+            }
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if !list.collectedItems.isEmpty && !isReadOnlyShare {
+                Button(role: .destructive) {
+                    showClearCollectedConfirm = true
+                } label: {
+                    Label("Clear Collected (\(list.collectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
+                }
+            }
+
+            Section {
+                Picker(selection: $sortOrder) {
+                    ForEach(ItemSortOrder.allCases) { order in
+                        Text(order.rawValue).tag(order)
+                    }
+                } label: {
+                    Label("Sort By", systemImage: "arrow.up.arrow.down")
+                }
+                .pickerStyle(.menu)
+
+                if sortOrder == .category && !isReadOnlyShare {
+                    Button {
+                        withAnimation { editMode = .active }
+                    } label: {
+                        Label("Reorder Items", systemImage: "arrow.up.arrow.down.circle")
+                    }
+                }
+            }
+
+            if !isReadOnlyShare {
+                Section {
+                    Button { showRecipeImport = true } label: {
+                        Label("Import Recipe", systemImage: "fork.knife")
+                    }
+                    if list.listType == .grocery {
+                        Button { showReceiptScanner = true } label: {
+                            Label("Scan Receipt", systemImage: "doc.text.viewfinder")
+                        }
+                    }
+                    Button {
+                        budgetEditText = list.budget.map { String(format: "%.2f", $0) } ?? ""
+                        showBudgetEdit = true
+                    } label: {
+                        Label(list.budget == nil ? "Set Budget" : "Edit Budget", systemImage: CurrencyFormat.symbolName)
+                    }
+                }
+            }
+
+            if !list.isTemplate && !isReadOnlyShare {
+                Section {
+                    if list.isSplit {
                         Button { showSplitSetup = true } label: {
                             Label("Re-split List", systemImage: "arrow.triangle.2.circlepath")
                         }
                         Button(role: .destructive) { showEndSplitAlert = true } label: {
                             Label("End Split", systemImage: "xmark.circle")
                         }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .accessibilityLabel("Split options")
-                } else if householdMembers.count >= 2 && list.uncheckedCount > 0 {
-                    Button { showSplitSetup = true } label: {
-                        Image(systemName: "person.2.badge.gearshape")
-                    }
-                    .accessibilityLabel("Split list with household")
-                }
-
-                // Receipt scanner (grocery lists only)
-                if list.listType == .grocery {
-                    Button { showReceiptScanner = true } label: {
-                        Image(systemName: "doc.text.viewfinder")
-                    }
-                    .accessibilityLabel("Scan a receipt")
-                }
-
-                // Recipe URL import
-                Button { showRecipeImport = true } label: {
-                    Image(systemName: "fork.knife")
-                }
-                .accessibilityLabel("Import recipe ingredients")
-
-                // Activity feed
-                Button { showActivityFeed = true } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                }
-                .accessibilityLabel("Activity feed")
-
-                // Share / manage cooperative list
-                Button {
-                    showShareListSheet = true
-                } label: {
-                    Image(systemName: list.isSharedRemotely ? "person.2.fill" : "square.and.arrow.up")
-                }
-                .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
-
-                // Reorder
-                if sortOrder == .category {
-                    Button {
-                        withAnimation {
-                            editMode = editMode == .active ? .inactive : .active
-                        }
-                    } label: {
-                        Image(systemName: editMode == .active ? "checkmark.circle" : "arrow.up.arrow.down.circle")
-                    }
-                }
-
-                // Sort
-                Menu {
-                    Picker("Sort by", selection: $sortOrder) {
-                        ForEach(ItemSortOrder.allCases) { order in
-                            Text(order.rawValue).tag(order)
+                    } else if householdMembers.count >= 2 && list.uncheckedCount > 0 {
+                        Button { showSplitSetup = true } label: {
+                            Label("Split with Household", systemImage: "person.2.badge.gearshape")
                         }
                     }
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
                 }
             }
+
+            Section {
+                if list.isTemplate {
+                    Button {
+                        let started = ListTemplates.startList(from: list, in: modelContext)
+                        showTemplateToast("Started \(started.name) from this template")
+                    } label: {
+                        Label("Start List from Template", systemImage: "plus.square.on.square")
+                    }
+                } else if !list.items.isEmpty {
+                    Button {
+                        ListTemplates.saveAsTemplate(list, in: modelContext)
+                        showTemplateToast("Saved \(list.name) as a template")
+                    } label: {
+                        Label("Save as Template", systemImage: "square.on.square")
+                    }
+                }
+                if list.isSharedRemotely {
+                    Button { showActivityFeed = true } label: {
+                        Label("Activity", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("More options")
+    }
+
+    private func showTemplateToast(_ message: String) {
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        withAnimation { templateToast = message }
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            withAnimation { templateToast = nil }
+        }
+    }
+
+    private func clearCollected() {
+        guard !isReadOnlyShare else { return }
+        commitPendingDelete()
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        let list = list
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+            CollectedItems.clear(from: list, in: modelContext) { item in
+                syncEngine.itemWillBeDeleted(item, from: list)
+            }
+            isCollectedExpanded = false
         }
     }
 
@@ -939,8 +1069,7 @@ struct ListDetailView: View {
     private var bottomBar: some View {
         VStack(spacing: 0) {
             // Start Shopping button (grocery lists, when there are unchecked items)
-            if list.listType == .grocery
-                && !list.items.filter({ !$0.isChecked }).isEmpty {
+            if list.listType == .grocery && !list.isTemplate && !isReadOnlyShare && list.uncheckedCount > 0 {
                 Button { showCombineSheet = true } label: {
                     Label("Start Shopping", systemImage: "cart.fill")
                         .font(.system(size: 15, weight: .semibold))
@@ -953,7 +1082,7 @@ struct ListDetailView: View {
             }
 
             // Quick Add chips (all list types, hidden while keyboard is up)
-            if !addBarFocused {
+            if !addBarFocused && !isReadOnlyShare {
                 QuickAddChipsRow(
                     chips: visibleChips,
                     tappedChips: tappedChips,
@@ -1048,6 +1177,19 @@ struct ListDetailView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
+            if let templateToast {
+                Label(templateToast, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             Divider()
 
             // Add bar (hidden for view-only members of a shared list)
@@ -1101,9 +1243,11 @@ struct ListDetailView: View {
         let lower = term.lowercased().trimmingCharacters(in: .whitespaces)
         guard lower.count >= 3 else { return [] }
 
-        // Fetch all ReceiptItems and filter in-memory (SwiftData predicates can't do
-        // localizedCaseInsensitiveContains — only == / != / < / > are predicate-safe)
-        let fetchDescriptor = FetchDescriptor<ReceiptItem>()
+        // normalizedName is stored lowercase, so a plain contains runs in the store.
+        var fetchDescriptor = FetchDescriptor<ReceiptItem>(
+            predicate: #Predicate { $0.normalizedName.contains(lower) }
+        )
+        fetchDescriptor.fetchLimit = 60
         guard let allItems = try? modelContext.fetch(fetchDescriptor) else { return [] }
 
         var seen = Set<String>()
@@ -1300,6 +1444,7 @@ struct ListDetailView: View {
             list.removeItem(item)      // orphans the item (not yet deleted from context)
         }
         pendingDelete = item
+        PendingItemDelete.record(item.id)
         showUndoToast = true
         undoTask?.cancel()
         undoTask = Task {
@@ -1313,6 +1458,7 @@ struct ListDetailView: View {
         guard let item = pendingDelete else { return }
         syncEngine.itemWillBeDeleted(item, from: list)   // item.list was nilled by removeItem
         modelContext.delete(item)
+        PendingItemDelete.clear()
         pendingDelete = nil
         showUndoToast = false
         undoTask?.cancel()
@@ -1321,6 +1467,7 @@ struct ListDetailView: View {
 
     private func undoDelete() {
         guard let item = pendingDelete else { return }
+        PendingItemDelete.clear()
         undoTask?.cancel()
         undoTask = nil
         withAnimation { list.items.append(item) }
@@ -1448,6 +1595,7 @@ struct ListDetailView: View {
     // MARK: Quick Add Logic
 
     private func quickAdd(chip: QuickAddChip) {
+        guard !isReadOnlyShare else { return }
         if let existing = list.items.first(where: {
             $0.name.lowercased() == chip.name.lowercased()
         }) {
@@ -1553,35 +1701,51 @@ private struct CategorySectionHeader: View {
 private struct CollectedSectionHeader: View {
     let count: Int
     @Binding var isExpanded: Bool
+    var onClear: (() -> Void)?
 
     var body: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                isExpanded.toggle()
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .font(.system(size: 13))
+
+                    Text("COLLECTED")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(0.6)
+
+                    Text("(\(count))")
+                        .font(.system(size: 11, weight: .medium))
+
+                    Spacer()
+
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .contentShape(Rectangle())
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.system(size: 13))
+            .buttonStyle(.plain)
+            .accessibilityLabel(isExpanded ? "Hide collected items" : "Show collected items")
 
-                Text("COLLECTED")
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(0.6)
-
-                Text("(\(count))")
-                    .font(.system(size: 11, weight: .medium))
-
-                Spacer()
-
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+            if let onClear {
+                Button("Clear", action: onClear)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.red.opacity(0.1), in: Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
             }
-            .foregroundStyle(.secondary)
-            .padding(.top, 10)
-            .padding(.bottom, 2)
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
     }
 }
 

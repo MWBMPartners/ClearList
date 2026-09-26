@@ -11,10 +11,10 @@ import SwiftData
 
 @Model
 final class NutritionCache {
-    var id: UUID
+    var id: UUID = UUID()
 
     /// Lowercase, trimmed item name used as the primary lookup key.
-    var normalizedItemName: String
+    var normalizedItemName: String = ""
     /// Open Food Facts barcode, if looked up that way.
     var barcode: String?
 
@@ -37,7 +37,7 @@ final class NutritionCache {
     var brandName: String?
 
     // Cache management
-    var fetchedAt: Date
+    var fetchedAt: Date = Date()
     /// If true, the API returned no usable data. Avoids re-fetching.
     var isEmptyResult: Bool = false
 

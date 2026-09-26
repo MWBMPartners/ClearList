@@ -48,9 +48,22 @@ final class LocationService: NSObject, ObservableObject {
         locationManager.requestAlwaysAuthorization()
     }
 
+    /// Region monitoring only wakes the app with Always access, and the
+    /// arrival alert needs notification permission.
+    func enableArrivalAlerts() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if authorizationStatus == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+        } else {
+            locationManager.requestAlwaysAuthorization()
+        }
+    }
+
     var isAuthorized: Bool {
         authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways
     }
+
+    var canSendArrivalAlerts: Bool { authorizationStatus == .authorizedAlways }
 
     // MARK: - Geofencing
 
@@ -125,7 +138,7 @@ final class LocationService: NSObject, ObservableObject {
         }
 
         let request = UNNotificationRequest(
-            identifier: "storeArrival-\(UUID().uuidString)",
+            identifier: "storeArrival-\(storeName)",
             content: content,
             trigger: nil
         )
@@ -142,7 +155,10 @@ final class LocationService: NSObject, ObservableObject {
             predicate: #Predicate<StoreLocation> { $0.id == storeID }
         )
         guard let store = (try? context.fetch(descriptor))?.first else { return }
+        // GPS jitter at the fence edge can re-trigger entry within minutes.
+        let recentlyAlerted = store.lastVisitedAt.map { Date().timeIntervalSince($0) < 2 * 3600 } ?? false
         store.lastVisitedAt = .now
+        guard !recentlyAlerted else { return }
 
         // Find linked list name
         var listName: String?
@@ -173,9 +189,16 @@ extension LocationService: CLLocationManagerDelegate {
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
+            let previous = authorizationStatus
             authorizationStatus = manager.authorizationStatus
-            if authorizationStatus == .authorizedAlways {
+            switch authorizationStatus {
+            case .authorizedAlways:
                 registerGeofences()
+            case .authorizedWhenInUse where previous == .notDetermined:
+                // iOS only offers Always as a second, separate prompt.
+                manager.requestAlwaysAuthorization()
+            default:
+                break
             }
         }
     }
@@ -208,6 +231,8 @@ final class LocationService: ObservableObject {
     func configure(with context: ModelContext) {}
     func requestWhenInUseAuthorization() {}
     func requestAlwaysAuthorization() {}
+    func enableArrivalAlerts() {}
+    var canSendArrivalAlerts: Bool { false }
     func registerGeofences() {}
     func requestCurrentLocation(completion: @escaping (Any?) -> Void) { completion(nil) }
     func saveStore(name: String, location: Any, linkedListID: UUID?) {}

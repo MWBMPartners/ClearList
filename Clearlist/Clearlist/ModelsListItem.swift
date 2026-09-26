@@ -10,24 +10,24 @@ import SwiftData
 
 @Model
 final class ListItem {
-    var id: UUID
-    var name: String
-    var emoji: String
-    var quantity: Double
-    var unit: String
-    var category: AisleCategory
-    var isChecked: Bool
+    var id: UUID = UUID()
+    var name: String = ""
+    var emoji: String = "📦"
+    var quantity: Double = 1
+    var unit: String = "each"
+    var category: AisleCategory = AisleCategory.other
+    var isChecked: Bool = false
     var checkedBy: String?
     var checkedAt: Date?
     var notes: String?
     var estimatedPrice: Double?
-    var isRecurring: Bool
+    var isRecurring: Bool = false
     var recurringInterval: RecurringInterval?
     var recipeSource: String?
     var addedBy: String?
     var assignedTo: String?
-    var sortOrder: Int
-    var createdAt: Date
+    var sortOrder: Int = 0
+    var createdAt: Date = Date()
     var photoData: Data?
 
     // Inverse relationship

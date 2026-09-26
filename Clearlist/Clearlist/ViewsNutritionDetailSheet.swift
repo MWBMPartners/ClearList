@@ -24,7 +24,9 @@ struct NutritionDetailSheet: View {
             }
             .background(Color.secondarySystemBackground)
             .navigationTitle("Nutrition Info")
+            #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 #if canImport(UIKit)
                 ToolbarItem(placement: .topBarTrailing) {

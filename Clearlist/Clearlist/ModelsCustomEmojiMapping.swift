@@ -11,12 +11,12 @@ import SwiftData
 
 @Model
 final class CustomEmojiMapping {
-    var id: UUID
+    var id: UUID = UUID()
     /// Lowercased, trimmed item name for consistent lookup.
-    var itemName: String
+    var itemName: String = ""
     /// The user-chosen emoji.
-    var emoji: String
-    var updatedAt: Date
+    var emoji: String = ""
+    var updatedAt: Date = Date()
 
     init(
         id: UUID = UUID(),

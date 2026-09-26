@@ -49,6 +49,7 @@ struct EditItemSheet: View {
             .navigationTitle("Edit Item")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -139,6 +140,7 @@ struct EditItemSheet: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Change Emoji")
 
                 // Name field
                 TextField("Item name", text: $item.name)
@@ -162,9 +164,12 @@ struct EditItemSheet: View {
                     Image(systemName: "minus.circle.fill")
                         .font(.system(size: 32))
                         .foregroundStyle(item.quantity <= 0 ? Color.systemGray4 : accentColor)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(item.quantity <= 0)
+                .accessibilityLabel("Decrease Quantity")
 
                 Spacer()
 
@@ -183,10 +188,13 @@ struct EditItemSheet: View {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 32))
                         .foregroundStyle(accentColor)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Increase Quantity")
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
 
             // Unit picker (separate row in same section)
             Picker("Unit", selection: $item.unit) {
@@ -266,8 +274,12 @@ struct EditItemSheet: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(Color.systemGray3)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .padding(.vertical, -12)
+                    .accessibilityLabel("Clear Price")
                 }
             }
         }
@@ -482,14 +494,11 @@ struct EditItemSheet: View {
     }
 
     private var quantityDisplayText: String {
-        let fmt = NumberFormatter()
-        fmt.minimumFractionDigits = 0
-        fmt.maximumFractionDigits = 2
-        return fmt.string(from: NSNumber(value: item.quantity)) ?? "\(item.quantity)"
+        item.quantity.formatted(.number.precision(.fractionLength(0...2)))
     }
 
     private var currencySymbol: String {
-        Locale.current.currencySymbol ?? "$"
+        CurrencyFormat.symbol
     }
 
     private var recurringIntervalBinding: Binding<RecurringInterval> {

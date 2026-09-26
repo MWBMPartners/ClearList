@@ -46,16 +46,14 @@ struct ContentView: View {
             // lists, and replay any offline mutation queues.
             SharedListSyncEngine.shared.configure(context: modelContext)
             seedNativeGroceryListIfNeeded()
+            deleteOrphanedItems()
+            applyExtensionQueues()
             clearCollectedFromPermanentLists()
             resetPermanentListBudgetsIfNeeded()
             updateListCompletionDates()
             syncListsToAppGroup()
             syncSpendingSummary()
             AIExportService.syncAIExport(in: modelContext)
-            processImportQueue()
-            processToggleQueue()
-            processTravelImportQueue()
-            processCreateListQueue()
             // Configure location service for geo-fenced store detection
             LocationService.shared.configure(with: modelContext)
             LocationService.shared.registerGeofences()
@@ -75,6 +73,9 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                // Widget, Siri, Watch and Share Extension changes must land in
+                // SwiftData before the snapshot below overwrites the App Group.
+                applyExtensionQueues()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
                 clearCollectedFromPermanentLists()
                 resetPermanentListBudgetsIfNeeded()
@@ -88,8 +89,15 @@ struct ContentView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .watchToggleReceived)) { _ in
+            processToggleQueue()
+            syncListsToAppGroup()
+        }
         .onOpenURL { url in
             handleDeepLink(url)
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL { handleDeepLink(url) }
         }
         .alert("Couldn't Join List", isPresented: .init(
             get: { joinErrorMessage != nil },
@@ -116,13 +124,26 @@ struct ContentView: View {
         nativeGroceryListID = list.id.uuidString
     }
 
+    /// Finishes an undo-delete the app was killed in the middle of. Only the
+    /// recorded item is touched: CloudKit can deliver items before their list
+    /// relationship, so "has no list" alone doesn't mean abandoned.
+    private func deleteOrphanedItems() {
+        guard let pendingID = PendingItemDelete.recordedID else { return }
+        PendingItemDelete.clear()
+        let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.id == pendingID })
+        guard let item = try? modelContext.fetch(descriptor).first, item.list == nil else { return }
+        modelContext.delete(item)
+    }
+
     // MARK: - Clear Collected Items
 
     /// Deletes checked items from permanent (reuse) lists on every foreground.
     /// 5-minute grace period protects against accidental taps.
     private func clearCollectedFromPermanentLists() {
         let descriptor = FetchDescriptor<ClearList>(
-            predicate: #Predicate<ClearList> { $0.isPermanent == true }
+            predicate: #Predicate<ClearList> {
+                $0.isPermanent == true && $0.isArchived == false && $0.isTemplate == false
+            }
         )
         guard let permanentLists = try? modelContext.fetch(descriptor) else { return }
 
@@ -150,7 +171,8 @@ struct ContentView: View {
     /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
     /// (for widget) to the shared App Group UserDefaults, then reloads widget timelines.
     private func syncListsToAppGroup() {
-        let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
+        let allLists = ((try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [])
+            .filter { !$0.isArchived && !$0.isTemplate }
 
         // List summaries — Share Extension / AppIntent picker
         AppGroupService.syncLists(allLists.map {
@@ -165,6 +187,8 @@ struct ContentView: View {
                 emoji:          list.emoji,
                 accentColorHex: list.accentColorHex,
                 isPinned:       list.isPinned,
+                budget:         list.budget,
+                estimatedSpend: list.estimatedTotal,
                 items:          list.items.map { item in
                     WidgetItemSnapshot(
                         id:        item.id.uuidString,
@@ -229,7 +253,9 @@ struct ContentView: View {
     /// if items have been unchecked. Skips permanent lists (they self-reset).
     private func updateListCompletionDates() {
         let descriptor = FetchDescriptor<ClearList>(
-            predicate: #Predicate<ClearList> { $0.isArchived == false && $0.isPermanent == false }
+            predicate: #Predicate<ClearList> {
+                $0.isArchived == false && $0.isPermanent == false && $0.isTemplate == false
+            }
         )
         guard let activeLists = try? modelContext.fetch(descriptor) else { return }
 
@@ -280,6 +306,15 @@ struct ContentView: View {
         ))
     }
 
+    // MARK: - Extension Queues
+
+    private func applyExtensionQueues() {
+        processImportQueue()
+        processToggleQueue()
+        processTravelImportQueue()
+        processCreateListQueue()
+    }
+
     // MARK: - Import Queue
 
     /// Processes items queued by the Share Extension or AppIntent into SwiftData.
@@ -311,7 +346,7 @@ struct ContentView: View {
             }
             list.markAsUpdated()
         }
-        AppGroupService.clearQueue()
+        AppGroupService.clearQueue(processed: queue.count)
     }
 
     // MARK: - Widget Toggle Queue
@@ -322,8 +357,9 @@ struct ContentView: View {
         guard !queue.isEmpty else { return }
 
         let allItems = (try? modelContext.fetch(FetchDescriptor<ListItem>())) ?? []
+        let itemsByID = Dictionary(allItems.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
         for toggle in queue {
-            guard let item = allItems.first(where: { $0.id.uuidString == toggle.itemID }) else { continue }
+            guard let item = itemsByID[toggle.itemID] else { continue }
             item.isChecked = toggle.targetChecked
             if toggle.targetChecked {
                 item.checkedAt = toggle.requestedAt
@@ -331,8 +367,10 @@ struct ContentView: View {
                 item.checkedAt = nil
                 item.checkedBy = nil
             }
+            item.list?.markAsUpdated()
         }
-        AppGroupService.clearToggleQueue()
+        try? modelContext.save()
+        AppGroupService.clearToggleQueue(processed: queue.count)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -360,7 +398,7 @@ struct ContentView: View {
             trip.convertedListID = list.id
         }
 
-        AppGroupService.clearTravelQueue()
+        AppGroupService.clearTravelQueue(processed: travelItems.count)
     }
 
     // MARK: - Create List Queue
@@ -392,12 +430,19 @@ struct ContentView: View {
                 modelContext.insert(item)
             }
         }
-        AppGroupService.clearCreateListQueue()
+        AppGroupService.clearCreateListQueue(processed: queue.count)
     }
 
     // MARK: - Deep Link Handler
 
     private func handleDeepLink(_ url: URL) {
+        if ClearlistApp.joinToken(from: url) != nil {
+            guard let token = OutgoingShare.incomingToken(from: url) else { return }
+            var comps = URLComponents()
+            comps.queryItems = [URLQueryItem(name: "token", value: token)]
+            handleJoinListLink(comps)
+            return
+        }
         guard
             url.scheme?.lowercased() == "clearlist",
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -509,10 +554,10 @@ struct ContentView: View {
                 let ingredients = try await SupabaseManager.shared.fetchIngredients(for: recipe.id)
 
                 // Find primary grocery list or first available list
-                let allLists  = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
-                guard let list = allLists.first(where: {
-                    $0.listType == .grocery && !$0.isArchived
-                }) ?? allLists.first(where: { !$0.isArchived }) else { return }
+                let allLists  = ((try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [])
+                    .filter { !$0.isArchived && !$0.isTemplate }
+                guard let list = allLists.first(where: { $0.listType == .grocery })
+                    ?? allLists.first else { return }
 
                 for ingredient in ingredients {
                     let item = ListItem(

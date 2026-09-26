@@ -35,22 +35,32 @@ struct SmallWidgetView: View {
     var body: some View {
         if let s = entry.snapshot {
             VStack(spacing: 10) {
-                // Progress ring
+                // Budget ring when the list has a spend target, otherwise check-off progress.
+                let ratio = s.budgetUsageRatio
+                let ringValue = ratio.map { min($0, 1) } ?? s.progress
                 ZStack {
                     Circle()
-                        .stroke(accent(s).opacity(0.18), lineWidth: 7)
+                        .stroke(ringColor(s).opacity(0.18), lineWidth: 7)
 
                     Circle()
-                        .trim(from: 0, to: s.progress)
-                        .stroke(accent(s), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                        .trim(from: 0, to: ringValue)
+                        .stroke(ringColor(s), style: StrokeStyle(lineWidth: 7, lineCap: .round))
                         .rotationEffect(.degrees(-90))
 
                     VStack(spacing: 0) {
-                        Text("\(s.checkedCount)")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                        Text("/ \(s.totalCount)")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.secondary)
+                        if let ratio {
+                            Text("\(Int((min(ratio, 9.99) * 100).rounded()))%")
+                                .font(.system(size: 22, weight: .bold, design: .rounded))
+                            Text("budget")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("\(s.checkedCount)")
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                            Text("/ \(s.totalCount)")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .frame(width: 82, height: 82)
@@ -231,6 +241,14 @@ private func listURL(_ s: WidgetListSnapshot) -> URL {
 /// Accent color from the list's hex string.
 private func accent(_ s: WidgetListSnapshot) -> Color {
     Color(hex: s.accentColorHex)
+}
+
+/// Budget ring goes orange near the limit and red once spend passes it.
+private func ringColor(_ s: WidgetListSnapshot) -> Color {
+    guard let ratio = s.budgetUsageRatio else { return accent(s) }
+    if ratio >= 1 { return .red }
+    if ratio >= 0.8 { return .orange }
+    return accent(s)
 }
 
 // MARK: - Previews

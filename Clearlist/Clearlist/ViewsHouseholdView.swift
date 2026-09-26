@@ -16,6 +16,7 @@ struct HouseholdView: View {
     @Query(sort: \HouseholdMember.createdAt) private var members: [HouseholdMember]
 
     @State private var showAddSheet = false
+    @State private var memberToDelete: HouseholdMember?
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -37,17 +38,36 @@ struct HouseholdView: View {
                 Button { showAddSheet = true } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Member")
             }
             #else
             ToolbarItem(placement: .automatic) {
                 Button { showAddSheet = true } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Member")
             }
             #endif
         }
         .sheet(isPresented: $showAddSheet) {
             AddHouseholdMemberSheet()
+        }
+        .confirmationDialog(
+            "Delete \"\(memberToDelete?.name ?? "member")\"?",
+            isPresented: Binding(
+                get: { memberToDelete != nil },
+                set: { if !$0 { memberToDelete = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: memberToDelete
+        ) { member in
+            Button("Delete", role: .destructive) {
+                modelContext.delete(member)
+                memberToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { memberToDelete = nil }
+        } message: { _ in
+            Text("They'll be removed from your household. This can't be undone.")
         }
         .task {
             ensureCurrentUserExists()
@@ -93,18 +113,19 @@ struct HouseholdView: View {
                         .frame(width: 14, height: 14)
                 }
                 .padding(.vertical, 4)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if !member.isCurrentUser {
+                        Button {
+                            memberToDelete = member
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .tint(.red)
+                    }
+                }
             }
-            .onDelete(perform: deleteMembers)
         }
         .listStyle(.insetGrouped)
-    }
-
-    private func deleteMembers(at offsets: IndexSet) {
-        for index in offsets {
-            let member = members[index]
-            guard !member.isCurrentUser else { continue }
-            modelContext.delete(member)
-        }
     }
 
     // MARK: Empty State

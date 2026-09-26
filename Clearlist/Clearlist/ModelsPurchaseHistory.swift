@@ -10,12 +10,12 @@ import SwiftData
 
 @Model
 final class PurchaseHistory {
-    var id: UUID
+    var id: UUID = UUID()
     /// Normalized item name (lowercased, trimmed) for consistent frequency matching.
-    var itemName: String
-    var quantity: Double
-    var unit: String
-    var purchasedAt: Date
+    var itemName: String = ""
+    var quantity: Double = 1
+    var unit: String = "each"
+    var purchasedAt: Date = Date()
     var storeName: String?
     var listName: String? = nil
     var emoji: String? = nil

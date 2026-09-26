@@ -29,14 +29,51 @@ struct AnalyticsView: View {
     @State private var showExportSheet = false
     @State private var showHouseholdSpending = false
     @State private var itemSearchText = ""
+    @State private var snapshot = AnalyticsSnapshot()
+    @State private var itemLookup: ItemLookup?
 
     private let accentColor = Color(hex: "#2DD4BF")
 
-    private var dateRange: (start: Date, end: Date) {
-        selectedPeriod.dateRange
+    /// Cheap fingerprint of the inputs the analytics depend on. Reading these
+    /// scalar attributes also registers observation, so edits re-key the tasks.
+    private var dataToken: Int {
+        var hasher = Hasher()
+        hasher.combine(allReceipts.count)
+        for receipt in allReceipts {
+            hasher.combine(receipt.id)
+            hasher.combine(receipt.receiptDate)
+            hasher.combine(receipt.total)
+            hasher.combine(receipt.loyaltyCardId)
+            hasher.combine(receipt.householdMemberId)
+            hasher.combine(receipt.nutritionDataAvailable)
+        }
+        for card in loyaltyCards {
+            hasher.combine(card.id)
+            hasher.combine(card.cardName)
+            hasher.combine(card.emoji)
+            hasher.combine(card.accentColorHex)
+            hasher.combine(card.pointsName)
+            hasher.combine(card.pointsPerPound)
+            hasher.combine(card.pointValue)
+        }
+        for member in householdMembers {
+            hasher.combine(member.id)
+            hasher.combine(member.name)
+            hasher.combine(member.emoji)
+            hasher.combine(member.colorHex)
+        }
+        return hasher.finalize()
     }
 
     var body: some View {
+        let token = dataToken
+        let sectionKey = SectionKey(section: selectedSection, period: selectedPeriod, dataToken: token)
+        let seriesKey = SeriesKey(
+            section: selectedSection, period: selectedPeriod,
+            interval: selectedInterval, dataToken: token
+        )
+        let lookupKey = ItemLookupKey(text: itemSearchText, period: selectedPeriod, dataToken: token)
+
         ScrollView {
             LazyVStack(spacing: 16) {
                 AIHintBanner(
@@ -76,11 +113,13 @@ struct AnalyticsView: View {
                     Button { showExportSheet = true } label: {
                         Image(systemName: "square.and.arrow.up")
                     }
+                    .accessibilityLabel("Export Spending")
                     NavigationLink {
                         ReceiptsHistoryView()
                     } label: {
                         Image(systemName: "doc.text")
                     }
+                    .accessibilityLabel("Receipts")
                 }
             }
             #else
@@ -89,11 +128,13 @@ struct AnalyticsView: View {
                     Button { showExportSheet = true } label: {
                         Image(systemName: "square.and.arrow.up")
                     }
+                    .accessibilityLabel("Export Spending")
                     NavigationLink {
                         ReceiptsHistoryView()
                     } label: {
                         Image(systemName: "doc.text")
                     }
+                    .accessibilityLabel("Receipts")
                 }
             }
             #endif
@@ -105,6 +146,178 @@ struct AnalyticsView: View {
         }
         .sheet(isPresented: $showExportSheet) {
             ExportSheet()
+        }
+        .task(id: sectionKey) { refreshSection(sectionKey) }
+        .task(id: seriesKey) { refreshSeries(seriesKey) }
+        .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
+    }
+
+    // MARK: - Snapshot Loading
+
+    private func refreshSection(_ key: SectionKey) {
+        let range = key.period.dateRange
+        let animated = snapshot.lastSectionKey.map { $0.period != key.period } ?? false
+
+        switch key.section {
+        case .overview:
+            let overview = makeOverviewData()
+            apply(animated) { snapshot.overview = overview }
+        case .spending:
+            let changes = Array(AnalyticsService.priceChanges(
+                from: range.start, to: range.end, in: modelContext
+            ).prefix(5))
+            apply(animated) { snapshot.priceChanges = changes }
+        case .categories:
+            let breakdown = AnalyticsService.categoryBreakdown(
+                from: range.start, to: range.end, in: modelContext
+            )
+            apply(animated) { snapshot.categories = breakdown }
+        case .stores:
+            let stores = AnalyticsService.storeComparison(
+                from: range.start, to: range.end, in: modelContext
+            )
+            apply(animated) { snapshot.stores = stores }
+        case .items:
+            let items = ItemsData(
+                topItems: AnalyticsService.topItems(
+                    limit: 10, from: range.start, to: range.end, in: modelContext
+                ),
+                frequency: AnalyticsService.checkOffFrequency(
+                    limit: 10, from: range.start, to: range.end, in: modelContext
+                )
+            )
+            apply(animated) { snapshot.items = items }
+        case .nutrition:
+            let nutrition = makeNutritionData(from: range.start, to: range.end)
+            apply(animated) { snapshot.nutrition = nutrition }
+        case .loyaltyPoints:
+            let summary = AnalyticsService.loyaltyPointsSummary(
+                from: range.start, to: range.end,
+                cards: loyaltyCards, in: modelContext
+            )
+            apply(animated) { snapshot.loyalty = summary }
+        case .household:
+            let breakdown = AnalyticsService.householdBreakdown(
+                from: range.start, to: range.end,
+                members: householdMembers, in: modelContext
+            )
+            apply(animated) { snapshot.household = breakdown }
+        }
+        snapshot.lastSectionKey = key
+    }
+
+    private func refreshSeries(_ key: SeriesKey) {
+        let range = key.period.dateRange
+        let component = key.interval.calendarComponent
+        let animated = snapshot.lastSeriesKey.map {
+            $0.period != key.period || $0.interval != key.interval
+        } ?? false
+
+        switch key.section {
+        case .spending:
+            let data = AnalyticsService.spendOverTime(
+                from: range.start, to: range.end,
+                interval: component, in: modelContext
+            )
+            apply(animated) { snapshot.spendSeries = data }
+        case .nutrition:
+            let trend = AnalyticsService.nutriScoreTrend(
+                from: range.start, to: range.end,
+                interval: component, in: modelContext
+            )
+            apply(animated) { snapshot.nutriScoreTrend = trend }
+        case .loyaltyPoints:
+            let pointsData = AnalyticsService.loyaltyPointsOverTime(
+                from: range.start, to: range.end,
+                interval: component,
+                cards: loyaltyCards, in: modelContext
+            )
+            apply(animated) { snapshot.loyaltySeries = pointsData }
+        default:
+            break
+        }
+        snapshot.lastSeriesKey = key
+    }
+
+    private func refreshItemLookup(_ key: ItemLookupKey) async {
+        guard !key.text.isEmpty else {
+            itemLookup = nil
+            return
+        }
+        // Debounce keystrokes; a newer key cancels this task during the sleep.
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+
+        let normalized = key.text.lowercased().trimmingCharacters(in: .whitespaces)
+        let range = key.period.dateRange
+        let receiptStats = AnalyticsService.itemStats(normalizedName: normalized, in: modelContext)
+        let priceHistory = receiptStats.map {
+            AnalyticsService.itemPriceHistory(
+                normalizedName: $0.name,
+                from: range.start,
+                to: range.end,
+                in: modelContext
+            )
+        } ?? []
+        let checkOffStats = AnalyticsService.checkOffItemDetail(normalizedName: normalized, in: modelContext)
+
+        itemLookup = ItemLookup(
+            receiptStats: receiptStats,
+            priceHistory: priceHistory,
+            checkOffStats: checkOffStats
+        )
+    }
+
+    private func makeOverviewData() -> OverviewData {
+        let calendar = Calendar.current
+        let monthStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
+        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
+        let yearStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
+
+        // Find most expensive month
+        let spendByMonth = AnalyticsService.spendOverTime(
+            from: yearStart, to: .now, interval: .month, in: modelContext
+        )
+
+        let monthlyPoints: Double
+        if loyaltyCards.isEmpty {
+            monthlyPoints = 0
+        } else {
+            monthlyPoints = AnalyticsService.loyaltyPointsSummary(
+                from: monthStart, to: .now,
+                cards: loyaltyCards, in: modelContext
+            ).reduce(0) { $0 + $1.totalPoints }
+        }
+
+        return OverviewData(
+            monthTotal: AnalyticsService.totalSpend(from: monthStart, to: .now, in: modelContext),
+            monthTrips: AnalyticsService.tripCount(from: monthStart, to: .now, in: modelContext),
+            lastMonthTotal: AnalyticsService.totalSpend(from: lastMonthStart, to: monthStart, in: modelContext),
+            yearStart: yearStart,
+            yearTotal: AnalyticsService.totalSpend(from: yearStart, to: .now, in: modelContext),
+            topMonth: spendByMonth.max(by: { $0.amount < $1.amount }),
+            monthlyLoyaltyPoints: monthlyPoints
+        )
+    }
+
+    private func makeNutritionData(from start: Date, to end: Date) -> NutritionData {
+        guard let summary = AnalyticsService.nutritionSummary(from: start, to: end, in: modelContext) else {
+            return NutritionData(summary: nil, categoryNutrition: [], leaderboard: ([], []))
+        }
+        return NutritionData(
+            summary: summary,
+            categoryNutrition: AnalyticsService.categoryNutrition(from: start, to: end, in: modelContext),
+            leaderboard: AnalyticsService.nutritionLeaderboard(from: start, to: end, in: modelContext)
+        )
+    }
+
+    /// Animates snapshot updates caused by a period/interval change, matching the
+    /// `withAnimation` the pickers used when results were computed inline.
+    private func apply(_ animated: Bool, _ update: () -> Void) {
+        if animated {
+            withAnimation { update() }
+        } else {
+            update()
         }
     }
 
@@ -166,12 +379,14 @@ struct AnalyticsView: View {
 
     private var overviewSection: some View {
         VStack(spacing: 16) {
-            thisMonthCard
-            thisYearCard
+            if let overview = snapshot.overview {
+                thisMonthCard(overview)
+                thisYearCard(overview)
 
-            // Loyalty points quick summary
-            if !loyaltyCards.isEmpty {
-                loyaltyQuickCard
+                // Loyalty points quick summary
+                if !loyaltyCards.isEmpty {
+                    loyaltyQuickCard(totalPoints: overview.monthlyLoyaltyPoints)
+                }
             }
 
             // Basket tracker navigation
@@ -185,16 +400,8 @@ struct AnalyticsView: View {
         }
     }
 
-    private var loyaltyQuickCard: some View {
-        let calendar = Calendar.current
-        let monthStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
-        let summary = AnalyticsService.loyaltyPointsSummary(
-            from: monthStart, to: .now,
-            cards: loyaltyCards, in: modelContext
-        )
-        let totalPoints = summary.reduce(0) { $0 + $1.totalPoints }
-
-        return Button {
+    private func loyaltyQuickCard(totalPoints: Double) -> some View {
+        Button {
             withAnimation(.spring(response: 0.25)) { selectedSection = .loyaltyPoints }
         } label: {
             HStack(spacing: 12) {
@@ -255,17 +462,13 @@ struct AnalyticsView: View {
         .buttonStyle(.plain)
     }
 
-    private var thisMonthCard: some View {
-        let calendar = Calendar.current
-        let monthStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
-        let monthTotal = AnalyticsService.totalSpend(from: monthStart, to: .now, in: modelContext)
-        let monthTrips = AnalyticsService.tripCount(from: monthStart, to: .now, in: modelContext)
+    private func thisMonthCard(_ overview: OverviewData) -> some View {
+        let monthTotal = overview.monthTotal
+        let monthTrips = overview.monthTrips
         let avgPerTrip = monthTrips > 0 ? monthTotal / Double(monthTrips) : 0
 
         // Last month comparison
-        let lastMonthEnd = monthStart
-        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
-        let lastMonthTotal = AnalyticsService.totalSpend(from: lastMonthStart, to: lastMonthEnd, in: modelContext)
+        let lastMonthTotal = overview.lastMonthTotal
         let changePercent = lastMonthTotal > 0 ? ((monthTotal - lastMonthTotal) / lastMonthTotal) * 100 : 0
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -321,18 +524,12 @@ struct AnalyticsView: View {
         .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private var thisYearCard: some View {
+    private func thisYearCard(_ overview: OverviewData) -> some View {
         let calendar = Calendar.current
-        let yearStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
-        let yearTotal = AnalyticsService.totalSpend(from: yearStart, to: .now, in: modelContext)
-        let monthsElapsed = max(1, calendar.dateComponents([.month], from: yearStart, to: .now).month ?? 1)
+        let yearTotal = overview.yearTotal
+        let monthsElapsed = max(1, calendar.dateComponents([.month], from: overview.yearStart, to: .now).month ?? 1)
         let avgMonthly = yearTotal / Double(monthsElapsed)
-
-        // Find most expensive month
-        let spendByMonth = AnalyticsService.spendOverTime(
-            from: yearStart, to: .now, interval: .month, in: modelContext
-        )
-        let topMonth = spendByMonth.max(by: { $0.amount < $1.amount })
+        let topMonth = overview.topMonth
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -422,9 +619,7 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            if let summary = AnalyticsService.nutritionSummary(
-                from: dateRange.start, to: dateRange.end, in: modelContext
-            ) {
+            if let nutrition = snapshot.nutrition, let summary = nutrition.summary {
                 // Overview card
                 VStack(spacing: 16) {
                     HStack {
@@ -545,11 +740,7 @@ struct AnalyticsView: View {
                 .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
 
                 // Nutri-Score trend
-                let trend = AnalyticsService.nutriScoreTrend(
-                    from: dateRange.start, to: dateRange.end,
-                    interval: selectedInterval.calendarComponent,
-                    in: modelContext
-                )
+                let trend = snapshot.nutriScoreTrend ?? []
                 if trend.count >= 2 {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Nutri-Score Trend")
@@ -612,9 +803,7 @@ struct AnalyticsView: View {
                 }
 
                 // Category nutrition breakdown
-                let catNutrition = AnalyticsService.categoryNutrition(
-                    from: dateRange.start, to: dateRange.end, in: modelContext
-                )
+                let catNutrition = nutrition.categoryNutrition
                 if !catNutrition.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Calories by Category")
@@ -644,9 +833,7 @@ struct AnalyticsView: View {
                 }
 
                 // Leaderboard
-                let leaderboard = AnalyticsService.nutritionLeaderboard(
-                    from: dateRange.start, to: dateRange.end, in: modelContext
-                )
+                let leaderboard = nutrition.leaderboard
 
                 if !leaderboard.best.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
@@ -699,7 +886,7 @@ struct AnalyticsView: View {
                 }
                 .padding(16)
                 .background(Color.systemBackground.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
-            } else {
+            } else if snapshot.nutrition != nil {
                 // No data state
                 VStack(spacing: 12) {
                     Image(systemName: "leaf")
@@ -754,81 +941,75 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            let summary = AnalyticsService.loyaltyPointsSummary(
-                from: dateRange.start, to: dateRange.end,
-                cards: loyaltyCards, in: modelContext
-            )
-            let totalPoints = summary.reduce(0) { $0 + $1.totalPoints }
-            let totalValue = summary.reduce(0) { $0 + $1.totalValue }
+            if let summary = snapshot.loyalty {
+                let totalPoints = summary.reduce(0) { $0 + $1.totalPoints }
+                let totalValue = summary.map(\.totalValue).moneySum
 
-            // Points overview card
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Loyalty Points")
-                        .font(.system(size: 17, weight: .bold))
-                    Spacer()
-                    Image(systemName: "star.fill")
-                        .foregroundStyle(.yellow)
-                }
-
-                if summary.isEmpty {
-                    Text("Link loyalty cards to receipts to track points")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 20)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    HStack(spacing: 20) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(String(format: "%.0f", totalPoints))")
-                                .font(.system(size: 28, weight: .bold))
-                                .monospacedDigit()
-                            Text("total points")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\((totalValue / 100).asCurrency)")
-                                .font(.system(size: 28, weight: .bold))
-                                .monospacedDigit()
-                            Text("estimated value")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                        }
+                // Points overview card
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Loyalty Points")
+                            .font(.system(size: 17, weight: .bold))
+                        Spacer()
+                        Image(systemName: "star.fill")
+                            .foregroundStyle(.yellow)
                     }
 
-                    Divider()
-
-                    // Per-card breakdown
-                    ForEach(summary) { item in
-                        HStack(spacing: 10) {
-                            Text(item.emoji)
-                                .font(.system(size: 24))
+                    if summary.isEmpty {
+                        Text("Link loyalty cards to receipts to track points")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 20)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        HStack(spacing: 20) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.cardName)
-                                    .font(.system(size: 15, weight: .medium))
-                                Text("\(String(format: "%.0f", item.totalPoints)) \(item.pointsName)")
+                                Text("\(String(format: "%.0f", totalPoints))")
+                                    .font(.system(size: 28, weight: .bold))
+                                    .monospacedDigit()
+                                Text("total points")
                                     .font(.system(size: 13))
                                     .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text("\((item.totalValue / 100).asCurrency)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .monospacedDigit()
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\((totalValue / 100).asCurrency)")
+                                    .font(.system(size: 28, weight: .bold))
+                                    .monospacedDigit()
+                                Text("estimated value")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+
+                        Divider()
+
+                        // Per-card breakdown
+                        ForEach(summary) { item in
+                            HStack(spacing: 10) {
+                                Text(item.emoji)
+                                    .font(.system(size: 24))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.cardName)
+                                        .font(.system(size: 15, weight: .medium))
+                                    Text("\(String(format: "%.0f", item.totalPoints)) \(item.pointsName)")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text("\((item.totalValue / 100).asCurrency)")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .monospacedDigit()
+                            }
                         }
                     }
                 }
+                .padding(16)
+                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             // Points over time chart
-            let pointsData = AnalyticsService.loyaltyPointsOverTime(
-                from: dateRange.start, to: dateRange.end,
-                interval: selectedInterval.calendarComponent,
-                cards: loyaltyCards, in: modelContext
-            )
+            let pointsData = snapshot.loyaltySeries ?? []
 
             if pointsData.count >= 2 {
                 VStack(alignment: .leading, spacing: 12) {
@@ -878,112 +1059,110 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            let breakdown = AnalyticsService.householdBreakdown(
-                from: dateRange.start, to: dateRange.end,
-                members: householdMembers, in: modelContext
-            )
-            let totalHousehold = breakdown.reduce(0) { $0 + $1.totalSpend }
+            if let breakdown = snapshot.household {
+                let totalHousehold = breakdown.map(\.totalSpend).moneySum
 
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Household Spending")
-                        .font(.system(size: 17, weight: .bold))
-                    Spacer()
-                    Image(systemName: "person.2.fill")
-                        .foregroundStyle(.secondary)
-                }
-
-                if breakdown.isEmpty {
-                    Text("Assign household members to receipts to see breakdown")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 20)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    // Bar chart
-                    Chart(breakdown) { member in
-                        BarMark(
-                            x: .value("Member", member.memberName),
-                            y: .value("Spend", member.totalSpend)
-                        )
-                        .foregroundStyle(Color(hex: member.colorHex).gradient)
-                        .cornerRadius(6)
-                        .annotation(position: .top) {
-                            Text("\((member.totalSpend).asCurrencyWhole)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Household Spending")
+                            .font(.system(size: 17, weight: .bold))
+                        Spacer()
+                        Image(systemName: "person.2.fill")
+                            .foregroundStyle(.secondary)
                     }
-                    .frame(height: 200)
-                    .chartYAxis {
-                        AxisMarks(position: .leading) { value in
-                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
-                            AxisValueLabel {
-                                if let v = value.as(Double.self) {
-                                    Text("\((v).asCurrencyWhole)")
-                                        .font(.system(size: 11))
-                                }
+
+                    if breakdown.isEmpty {
+                        Text("Assign household members to receipts to see breakdown")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 20)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        // Bar chart
+                        Chart(breakdown) { member in
+                            BarMark(
+                                x: .value("Member", member.memberName),
+                                y: .value("Spend", member.totalSpend)
+                            )
+                            .foregroundStyle(Color(hex: member.colorHex).gradient)
+                            .cornerRadius(6)
+                            .annotation(position: .top) {
+                                Text("\((member.totalSpend).asCurrencyWhole)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
                             }
                         }
-                    }
-
-                    Divider()
-
-                    // Contribution pie chart
-                    if totalHousehold > 0 {
-                        Chart(breakdown) { member in
-                            SectorMark(
-                                angle: .value("Spend", member.totalSpend),
-                                innerRadius: .ratio(0.6),
-                                angularInset: 2
-                            )
-                            .foregroundStyle(Color(hex: member.colorHex))
-                            .cornerRadius(4)
-                        }
-                        .frame(height: 180)
-                    }
-
-                    Divider()
-
-                    // Per-member details
-                    ForEach(breakdown) { member in
-                        HStack(spacing: 10) {
-                            Text(member.emoji)
-                                .font(.system(size: 24))
-                                .frame(width: 34, height: 34)
-                                .background(Color(hex: member.colorHex).opacity(0.15), in: Circle())
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(member.memberName)
-                                    .font(.system(size: 15, weight: .medium))
-                                HStack(spacing: 8) {
-                                    Text("\(member.tripCount) trip\(member.tripCount == 1 ? "" : "s")")
-                                    if let store = member.favouriteStore {
-                                        Text("· \(store)")
+                        .frame(height: 200)
+                        .chartYAxis {
+                            AxisMarks(position: .leading) { value in
+                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
+                                AxisValueLabel {
+                                    if let v = value.as(Double.self) {
+                                        Text("\((v).asCurrencyWhole)")
+                                            .font(.system(size: 11))
                                     }
                                 }
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
                             }
+                        }
 
-                            Spacer()
+                        Divider()
 
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\((member.totalSpend).asCurrency)")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .monospacedDigit()
-                                if totalHousehold > 0 {
-                                    Text("\(String(format: "%.0f", member.totalSpend / totalHousehold * 100))%")
-                                        .font(.system(size: 13))
-                                        .foregroundStyle(.secondary)
+                        // Contribution pie chart
+                        if totalHousehold > 0 {
+                            Chart(breakdown) { member in
+                                SectorMark(
+                                    angle: .value("Spend", member.totalSpend),
+                                    innerRadius: .ratio(0.6),
+                                    angularInset: 2
+                                )
+                                .foregroundStyle(Color(hex: member.colorHex))
+                                .cornerRadius(4)
+                            }
+                            .frame(height: 180)
+                        }
+
+                        Divider()
+
+                        // Per-member details
+                        ForEach(breakdown) { member in
+                            HStack(spacing: 10) {
+                                Text(member.emoji)
+                                    .font(.system(size: 24))
+                                    .frame(width: 34, height: 34)
+                                    .background(Color(hex: member.colorHex).opacity(0.15), in: Circle())
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(member.memberName)
+                                        .font(.system(size: 15, weight: .medium))
+                                    HStack(spacing: 8) {
+                                        Text("\(member.tripCount) trip\(member.tripCount == 1 ? "" : "s")")
+                                        if let store = member.favouriteStore {
+                                            Text("· \(store)")
+                                        }
+                                    }
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("\((member.totalSpend).asCurrency)")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .monospacedDigit()
+                                    if totalHousehold > 0 {
+                                        Text("\(String(format: "%.0f", member.totalSpend / totalHousehold * 100))%")
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                .padding(16)
+                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -994,18 +1173,16 @@ struct AnalyticsView: View {
             periodPicker
 
             // Spending chart
-            let data = AnalyticsService.spendOverTime(
-                from: dateRange.start,
-                to: dateRange.end,
-                interval: selectedInterval.calendarComponent,
-                in: modelContext
-            )
+            let data = snapshot.spendSeries ?? []
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Spending Over Time")
                     .font(.system(size: 17, weight: .bold))
 
-                if data.isEmpty {
+                if snapshot.spendSeries == nil {
+                    // Not loaded yet; reserve the chart's height to avoid a layout jump
+                    Color.clear.frame(height: 220)
+                } else if data.isEmpty {
                     Text("No receipt data for this period")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
@@ -1101,9 +1278,7 @@ struct AnalyticsView: View {
     }
 
     private var priceChangesCard: some View {
-        let changes = AnalyticsService.priceChanges(
-            from: dateRange.start, to: dateRange.end, in: modelContext
-        ).prefix(5)
+        let changes = snapshot.priceChanges ?? []
 
         return Group {
             if !changes.isEmpty {
@@ -1111,7 +1286,7 @@ struct AnalyticsView: View {
                     Text("Price Changes")
                         .font(.system(size: 17, weight: .bold))
 
-                    ForEach(Array(changes)) { change in
+                    ForEach(changes) { change in
                         HStack(spacing: 10) {
                             Text(change.emoji)
                                 .font(.system(size: 24))
@@ -1147,54 +1322,52 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            let breakdown = AnalyticsService.categoryBreakdown(
-                from: dateRange.start, to: dateRange.end, in: modelContext
-            )
+            if let breakdown = snapshot.categories {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Spending by Category")
+                        .font(.system(size: 17, weight: .bold))
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Spending by Category")
-                    .font(.system(size: 17, weight: .bold))
+                    if breakdown.isEmpty {
+                        Text("No data for this period")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 40)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Chart(breakdown) { item in
+                            SectorMark(
+                                angle: .value("Amount", item.amount),
+                                innerRadius: .ratio(0.6),
+                                angularInset: 2
+                            )
+                            .foregroundStyle(item.category.color)
+                            .cornerRadius(4)
+                        }
+                        .frame(height: 220)
 
-                if breakdown.isEmpty {
-                    Text("No data for this period")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 40)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    Chart(breakdown) { item in
-                        SectorMark(
-                            angle: .value("Amount", item.amount),
-                            innerRadius: .ratio(0.6),
-                            angularInset: 2
-                        )
-                        .foregroundStyle(item.category.color)
-                        .cornerRadius(4)
-                    }
-                    .frame(height: 220)
-
-                    // Legend
-                    ForEach(breakdown) { item in
-                        HStack(spacing: 10) {
-                            Circle()
-                                .fill(item.category.color)
-                                .frame(width: 12, height: 12)
-                            Text("\(item.category.emoji) \(item.category.displayName)")
-                                .font(.system(size: 14, weight: .medium))
-                            Spacer()
-                            Text("\((item.amount).asCurrency)")
-                                .font(.system(size: 14))
-                                .monospacedDigit()
-                            Text("\(String(format: "%.0f", item.percentage))%")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 36, alignment: .trailing)
+                        // Legend
+                        ForEach(breakdown) { item in
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(item.category.color)
+                                    .frame(width: 12, height: 12)
+                                Text("\(item.category.emoji) \(item.category.displayName)")
+                                    .font(.system(size: 14, weight: .medium))
+                                Spacer()
+                                Text("\((item.amount).asCurrency)")
+                                    .font(.system(size: 14))
+                                    .monospacedDigit()
+                                Text("\(String(format: "%.0f", item.percentage))%")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 36, alignment: .trailing)
+                            }
                         }
                     }
                 }
+                .padding(16)
+                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -1204,77 +1377,75 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            let stores = AnalyticsService.storeComparison(
-                from: dateRange.start, to: dateRange.end, in: modelContext
-            )
+            if let stores = snapshot.stores {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Store Comparison")
+                        .font(.system(size: 17, weight: .bold))
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Store Comparison")
-                    .font(.system(size: 17, weight: .bold))
-
-                if stores.isEmpty {
-                    Text("No data for this period")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 40)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    Chart(stores) { store in
-                        BarMark(
-                            x: .value("Store", store.store),
-                            y: .value("Average", store.averageSpend)
-                        )
-                        .foregroundStyle(accentColor.gradient)
-                        .cornerRadius(6)
-                        .annotation(position: .top) {
-                            Text("\((store.averageSpend).asCurrencyWhole)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
+                    if stores.isEmpty {
+                        Text("No data for this period")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 40)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Chart(stores) { store in
+                            BarMark(
+                                x: .value("Store", store.store),
+                                y: .value("Average", store.averageSpend)
+                            )
+                            .foregroundStyle(accentColor.gradient)
+                            .cornerRadius(6)
+                            .annotation(position: .top) {
+                                Text("\((store.averageSpend).asCurrencyWhole)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                    }
-                    .frame(height: 200)
-                    .chartYAxis {
-                        AxisMarks(position: .leading) { value in
-                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
-                            AxisValueLabel {
-                                if let v = value.as(Double.self) {
-                                    Text("\((v).asCurrencyWhole)")
-                                        .font(.system(size: 11))
+                        .frame(height: 200)
+                        .chartYAxis {
+                            AxisMarks(position: .leading) { value in
+                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
+                                AxisValueLabel {
+                                    if let v = value.as(Double.self) {
+                                        Text("\((v).asCurrencyWhole)")
+                                            .font(.system(size: 11))
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Store details
-                    ForEach(stores) { store in
-                        HStack(spacing: 10) {
-                            Text("🏪")
-                                .font(.system(size: 24))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(store.store)
-                                    .font(.system(size: 15, weight: .medium))
-                                Text("\(store.tripCount) visit\(store.tripCount == 1 ? "" : "s")")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.secondary)
+                        // Store details
+                        ForEach(stores) { store in
+                            HStack(spacing: 10) {
+                                Text("🏪")
+                                    .font(.system(size: 24))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(store.store)
+                                        .font(.system(size: 15, weight: .medium))
+                                    Text("\(store.tripCount) visit\(store.tripCount == 1 ? "" : "s")")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("\((store.totalSpend).asCurrency)")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .monospacedDigit()
+                                    Text("avg \((store.averageSpend).asCurrency)/trip")
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(.tertiary)
+                                }
                             }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("\((store.totalSpend).asCurrency)")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .monospacedDigit()
-                                Text("avg \((store.averageSpend).asCurrency)/trip")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.tertiary)
+                            if store.id != stores.last?.id {
+                                Divider()
                             }
-                        }
-                        if store.id != stores.last?.id {
-                            Divider()
                         }
                     }
                 }
+                .padding(16)
+                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -1284,57 +1455,57 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            // Top items
-            let topItems = AnalyticsService.topItems(
-                limit: 10, from: dateRange.start, to: dateRange.end, in: modelContext
-            )
+            if let items = snapshot.items {
+                // Top items
+                let topItems = items.topItems
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Most Purchased")
-                    .font(.system(size: 17, weight: .bold))
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Most Purchased")
+                        .font(.system(size: 17, weight: .bold))
 
-                if topItems.isEmpty {
-                    Text("No data for this period")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 20)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    ForEach(Array(topItems.enumerated()), id: \.element.id) { index, item in
-                        HStack(spacing: 12) {
-                            Text("\(index + 1)")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20)
-
-                            Text(item.emoji)
-                                .font(.system(size: 24))
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name.capitalized)
-                                    .font(.system(size: 15, weight: .medium))
-                                Text("Bought \(item.count) time\(item.count == 1 ? "" : "s")")
-                                    .font(.system(size: 13))
+                    if topItems.isEmpty {
+                        Text("No data for this period")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 20)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        ForEach(Array(topItems.enumerated()), id: \.element.id) { index, item in
+                            HStack(spacing: 12) {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 14, weight: .bold))
                                     .foregroundStyle(.secondary)
+                                    .frame(width: 20)
+
+                                Text(item.emoji)
+                                    .font(.system(size: 24))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name.capitalized)
+                                        .font(.system(size: 15, weight: .medium))
+                                    Text("Bought \(item.count) time\(item.count == 1 ? "" : "s")")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                Text("\((item.totalSpend).asCurrency)")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .monospacedDigit()
                             }
-
-                            Spacer()
-
-                            Text("\((item.totalSpend).asCurrency)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .monospacedDigit()
-                        }
-                        if index < topItems.count - 1 {
-                            Divider().padding(.leading, 56)
+                            if index < topItems.count - 1 {
+                                Divider().padding(.leading, 56)
+                            }
                         }
                     }
                 }
-            }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(16)
+                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            // Shopping Frequency (from check-offs, enriched with receipts)
-            shoppingFrequencyCard
+                // Shopping Frequency (from check-offs, enriched with receipts)
+                shoppingFrequencyCard(items.frequency)
+            }
 
             // Item search
             VStack(alignment: .leading, spacing: 12) {
@@ -1344,13 +1515,12 @@ struct AnalyticsView: View {
                 TextField("Search for an item...", text: $itemSearchText)
                     .textFieldStyle(.roundedBorder)
 
-                if !itemSearchText.isEmpty {
-                    let normalized = itemSearchText.lowercased().trimmingCharacters(in: .whitespaces)
-                    let receiptStats = AnalyticsService.itemStats(normalizedName: normalized, in: modelContext)
-                    let checkOffStats = AnalyticsService.checkOffItemDetail(normalizedName: normalized, in: modelContext)
+                if !itemSearchText.isEmpty, let lookup = itemLookup {
+                    let receiptStats = lookup.receiptStats
+                    let checkOffStats = lookup.checkOffStats
 
                     if let stats = receiptStats {
-                        itemStatsView(stats)
+                        itemStatsView(stats, priceHistory: lookup.priceHistory)
                     } else if let checkOff = checkOffStats {
                         checkOffItemStatsView(checkOff)
                     } else {
@@ -1371,7 +1541,7 @@ struct AnalyticsView: View {
         }
     }
 
-    private func itemStatsView(_ stats: ItemStats) -> some View {
+    private func itemStatsView(_ stats: ItemStats, priceHistory: [(date: Date, price: Double)]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(stats.emoji)
@@ -1398,13 +1568,6 @@ struct AnalyticsView: View {
             }
 
             // Price history chart for this item
-            let priceHistory = AnalyticsService.itemPriceHistory(
-                normalizedName: stats.name,
-                from: dateRange.start,
-                to: dateRange.end,
-                in: modelContext
-            )
-
             if priceHistory.count >= 2 {
                 Text("Price History")
                     .font(.system(size: 15, weight: .semibold))
@@ -1442,12 +1605,8 @@ struct AnalyticsView: View {
 
     // MARK: Shopping Frequency Card
 
-    private var shoppingFrequencyCard: some View {
-        let frequencyItems = AnalyticsService.checkOffFrequency(
-            limit: 10, from: dateRange.start, to: dateRange.end, in: modelContext
-        )
-
-        return VStack(alignment: .leading, spacing: 12) {
+    private func shoppingFrequencyCard(_ frequencyItems: [AnalyticsService.CheckOffFrequencyItem]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Shopping Frequency")
                 .font(.system(size: 17, weight: .bold))
 
@@ -1555,6 +1714,77 @@ struct AnalyticsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(Color.systemGroupedBackground, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - Snapshot Types
+
+    /// Inputs for the per-section results; `.task(id:)` recomputes when any change.
+    private struct SectionKey: Equatable {
+        let section: AnalyticsSection
+        let period: TimePeriod
+        let dataToken: Int
+    }
+
+    /// Inputs for the interval-bucketed series, kept separate so switching
+    /// interval doesn't redo the section's other aggregations.
+    private struct SeriesKey: Equatable {
+        let section: AnalyticsSection
+        let period: TimePeriod
+        let interval: TimeInterval_
+        let dataToken: Int
+    }
+
+    private struct ItemLookupKey: Equatable {
+        let text: String
+        let period: TimePeriod
+        let dataToken: Int
+    }
+
+    private struct OverviewData {
+        let monthTotal: Double
+        let monthTrips: Int
+        let lastMonthTotal: Double
+        let yearStart: Date
+        let yearTotal: Double
+        let topMonth: SpendingPoint?
+        let monthlyLoyaltyPoints: Double
+    }
+
+    private struct ItemsData {
+        let topItems: [TopItem]
+        let frequency: [AnalyticsService.CheckOffFrequencyItem]
+    }
+
+    private struct NutritionData {
+        let summary: AnalyticsService.NutritionSummary?
+        let categoryNutrition: [AnalyticsService.CategoryNutrition]
+        let leaderboard: (best: [AnalyticsService.ItemNutrition], watch: [AnalyticsService.ItemNutrition])
+    }
+
+    private struct ItemLookup {
+        let receiptStats: ItemStats?
+        let priceHistory: [(date: Date, price: Double)]
+        let checkOffStats: AnalyticsService.CheckOffFrequencyItem?
+    }
+
+    /// Cached analytics results. Each section keeps its last result so revisiting
+    /// it shows data immediately while a refresh runs; `nil` means never loaded.
+    private struct AnalyticsSnapshot {
+        var overview: OverviewData?
+        var priceChanges: [PriceChange]?
+        var categories: [CategorySpend]?
+        var stores: [StoreSpend]?
+        var items: ItemsData?
+        var nutrition: NutritionData?
+        var loyalty: [AnalyticsService.LoyaltyPointsSummary]?
+        var household: [AnalyticsService.MemberSpend]?
+
+        var spendSeries: [SpendingPoint]?
+        var nutriScoreTrend: [AnalyticsService.NutriScorePoint]?
+        var loyaltySeries: [SpendingPoint]?
+
+        var lastSectionKey: SectionKey?
+        var lastSeriesKey: SeriesKey?
     }
 }
 

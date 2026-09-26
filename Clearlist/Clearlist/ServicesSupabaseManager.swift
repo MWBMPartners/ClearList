@@ -31,6 +31,7 @@
 //
 
 import Foundation
+import Combine
 
 // MARK: - Configuration
 
@@ -203,25 +204,58 @@ struct ListShareMember: Decodable, Identifiable, Equatable {
 struct ShareInvite: Decodable, Identifiable {
     let id:        String
     let listId:    String
-    let token:     String
     let role:      String
     let expiresAt: String
     let usedBy:    String?
+    /// Only rows created before migration 017 still carry the raw token.
+    private let legacyToken: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, token, role
-        case listId    = "list_id"
-        case expiresAt = "expires_at"
-        case usedBy    = "used_by"
+        case id, role
+        case listId      = "list_id"
+        case expiresAt   = "expires_at"
+        case usedBy      = "used_by"
+        case legacyToken = "token"
     }
 
-    /// The link a recipient taps to join — an https URL so it's tappable in
-    /// iMessage / WhatsApp / Mail (custom schemes aren't linkified there). It
-    /// opens the `join` Edge Function landing page, which bounces to the
-    /// `clearlist://joinList?token=…` deep link (App Store fallback if the app
-    /// isn't installed).
-    var joinURLString: String {
-        "\(SupabaseManager.Config.edgeFunctionURL)/join?token=\(token)"
+    /// The link a recipient taps to join. `clearl1st.mwbm.io` opens ClearList.
+    /// The server stores only a hash of the token, so the link exists only on
+    /// the device that created the invite.
+    @MainActor var joinURLString: String? {
+        (InviteTokenStore.token(forInvite: id) ?? legacyToken).map(ShareLinks.listInvite(token:))
+    }
+}
+
+/// Raw invite tokens, kept in the Keychain of the device that created them.
+enum InviteTokenStore {
+    private static func account(_ inviteID: String) -> String { "inviteToken.\(inviteID.lowercased())" }
+
+    static func save(_ token: String, forInvite inviteID: String) {
+        KeychainService.set(token, forAccount: account(inviteID))
+    }
+
+    static func token(forInvite inviteID: String) -> String? {
+        KeychainService.get(account: account(inviteID))
+    }
+
+    static func remove(forInvite inviteID: String) {
+        KeychainService.set(nil, forAccount: account(inviteID))
+    }
+}
+
+/// HTTPS links handed out from the app. The host opens ClearList when it is
+/// installed, and the same page lets someone join in the browser.
+enum ShareLinks {
+    static let origin = "https://clearl1st.mwbm.io"
+
+    /// Share the app itself.
+    static let app = "\(origin)/get"
+
+    /// Share one list so the other person can join the cooperative list.
+    static func listInvite(token: String) -> String {
+        var parts = URLComponents(string: "\(origin)/join")
+        parts?.queryItems = [URLQueryItem(name: "token", value: token)]
+        return parts?.string ?? "\(origin)/join?token=\(token)"
     }
 }
 
@@ -410,6 +444,10 @@ enum SupabaseError: LocalizedError {
 
 /// Singleton that manages Supabase auth, REST calls, and Edge Function invocations.
 /// All async methods are safe to call from any actor context.
+extension Notification.Name {
+    static let supabaseSessionRefreshed = Notification.Name("clearlist.supabaseSessionRefreshed")
+}
+
 @MainActor
 final class SupabaseManager: ObservableObject {
 
@@ -434,7 +472,10 @@ final class SupabaseManager: ObservableObject {
 
     // ── Computed ────────────────────────────────────────────────────────────
 
-    var isAuthenticated: Bool { session != nil && !(session?.isExpired ?? true) }
+    /// A stored session counts as signed in even after the access token lapses:
+    /// the refresh token stays valid until the server revokes it, and every
+    /// authenticated request refreshes on demand.
+    var isAuthenticated: Bool { session != nil }
 
     var currentUserId: String? { session?.userId }
 
@@ -466,6 +507,8 @@ final class SupabaseManager: ObservableObject {
     func signOut() {
         refreshTask?.cancel()
         refreshTask = nil
+        proactiveRefresh?.cancel()
+        proactiveRefresh = nil
         cachedDisplayName = nil
         session = nil
         KeychainService.set(nil, forAccount: sessionKeychainAccount)
@@ -495,9 +538,22 @@ final class SupabaseManager: ObservableObject {
         refreshTask = task
         defer { refreshTask = nil }
 
-        let newSession = try await task.value
-        persist(session: newSession)
-        return newSession
+        do {
+            let newSession = try await task.value
+            persist(session: newSession)
+            return newSession
+        } catch SupabaseError.httpError(let status, let message) where (400...401).contains(status) {
+            // The refresh token was revoked or already rotated elsewhere.
+            if session?.refreshToken == current.refreshToken { signOut() }
+            throw SupabaseError.httpError(statusCode: status, message: message)
+        }
+    }
+
+    /// Refreshes the access token when it has expired or is about to.
+    /// Network failures keep the session so the next attempt can succeed.
+    @discardableResult
+    func refreshIfNeeded() async -> String? {
+        try? await validToken()
     }
 
     // ── MARK: Apple Sign-In ──────────────────────────────────────────────────
@@ -927,14 +983,21 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
+    /// 32 hex characters. Sending one means the share sheet always has a token.
+    private static func newInviteToken() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
     /// Creates a single-use invite link for a list the caller owns.
     func createShareInvite(listId: String, role: String) async throws -> ShareInvite {
         guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
         let expires = SupabaseTimestamp.string(from: Date().addingTimeInterval(7 * 24 * 3600))
+        let token = Self.newInviteToken()
         let body: [String: Any] = [
             "list_id":    listId,
             "invited_by": userId,
             "role":       role,
+            "token":      token,
             "expires_at": expires
         ]
         let data = try await sharingRequest(
@@ -946,6 +1009,7 @@ final class SupabaseManager: ObservableObject {
         guard let invite = (try? decoder.decode([ShareInvite].self, from: data))?.first else {
             throw SupabaseError.decodingFailed("share_invites insert returned no row")
         }
+        InviteTokenStore.save(token, forInvite: invite.id)
         return invite
     }
 
@@ -953,14 +1017,20 @@ final class SupabaseManager: ObservableObject {
     func fetchShareInvites(listId: String) async throws -> [ShareInvite] {
         let now = SupabaseTimestamp.string(from: Date())
         let data = try await sharingRequest(
-            path: "/rest/v1/share_invites?list_id=eq.\(listId)&used_by=is.null&expires_at=gt.\(now)&order=created_at.desc&select=*",
+            path: "/rest/v1/share_invites?list_id=eq.\(listId)&used_by=is.null&revoked_at=is.null&expires_at=gt.\(now)&order=created_at.desc&select=*",
             method: "GET"
         )
         return try decoder.decode([ShareInvite].self, from: data)
     }
 
     func revokeShareInvite(id: String) async throws {
-        _ = try await sharingRequest(path: "/rest/v1/share_invites?id=eq.\(id)", method: "DELETE")
+        _ = try await sharingRequest(
+            path: "/rest/v1/share_invites?id=eq.\(id)",
+            method: "PATCH",
+            body: ["revoked_at": SupabaseTimestamp.string(from: Date())],
+            prefer: "return=minimal"
+        )
+        InviteTokenStore.remove(forInvite: id)
     }
 
     /// Previews an invite before joining. Works without a session (token is the secret).
@@ -974,7 +1044,8 @@ final class SupabaseManager: ObservableObject {
         return try decoder.decode(InvitePreview.self, from: data)
     }
 
-    /// Accepts an invite. Creates the caller's `list_shares` row server-side.
+    /// Accepts an invite. The server checks auth, token hash, expiry, revocation,
+    /// and the use limit, then adds a `list_shares` row and returns the list id.
     func acceptInvite(token: String) async throws -> AcceptInviteResult {
         let data = try await sharingRequest(
             path:   "/rest/v1/rpc/accept_invite",
@@ -982,6 +1053,16 @@ final class SupabaseManager: ObservableObject {
             body:   ["p_token": token]
         )
         return try decoder.decode(AcceptInviteResult.self, from: data)
+    }
+
+    /// Memberships for the signed-in user, used to import lists created on the web.
+    func fetchMyShares() async throws -> [ListShareMember] {
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_shares?user_id=eq.\(userId)&select=*",
+            method: "GET"
+        )
+        return try decoder.decode([ListShareMember].self, from: data)
     }
 
     /// All members of a list (the owner appears with role "owner").
@@ -1057,14 +1138,13 @@ final class SupabaseManager: ObservableObject {
         return (try decoder.decode([RemoteList].self, from: data)).first
     }
 
-    /// Items for a list. With `since`, returns the delta INCLUDING tombstones
-    /// (rows whose deleted_at is set); without it, returns live rows only.
+    /// Items for a list, INCLUDING tombstones (rows whose deleted_at is set),
+    /// so a first pull drops local copies of deleted items instead of
+    /// re-uploading them. With `since`, returns only the delta.
     func fetchRemoteListItems(listId: String, since: Date?) async throws -> [RemoteListItem] {
         var path = "/rest/v1/list_items?list_id=eq.\(listId)&select=*&order=updated_at.asc"
         if let since {
             path += "&updated_at=gt.\(SupabaseTimestamp.string(from: since))"
-        } else {
-            path += "&deleted_at=is.null"
         }
         let data = try await sharingRequest(path: path, method: "GET")
         return try decoder.decode([RemoteListItem].self, from: data)
@@ -1089,6 +1169,19 @@ final class SupabaseManager: ObservableObject {
             body:   body,
             prefer: "resolution=merge-duplicates,return=minimal"
         )
+    }
+
+    /// Updates only the given columns of a live item. Returns false when no
+    /// live row matched (never uploaded, or deleted by a collaborator).
+    func patchListItemRow(id: String, fields: [String: Any]) async throws -> Bool {
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_items?id=eq.\(id)&deleted_at=is.null&select=id",
+            method: "PATCH",
+            body:   fields,
+            prefer: "return=representation"
+        )
+        let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+        return !(rows?.isEmpty ?? true)
     }
 
     func upsertListRow(_ body: [String: Any]) async throws {
@@ -1204,7 +1297,7 @@ final class SupabaseManager: ObservableObject {
     /// Returns a valid access token, refreshing if needed.
     private func validToken() async throws -> String {
         guard let s = session else { throw SupabaseError.notAuthenticated }
-        if s.isExpired {
+        if s.expiresAt < Date().addingTimeInterval(60) {
             return try await refreshSession().accessToken
         }
         return s.accessToken
@@ -1248,16 +1341,31 @@ final class SupabaseManager: ObservableObject {
         if let data = try? JSONEncoder().encode(session) {
             supabaseSaveData(data, account: sessionKeychainAccount)
         }
+        NotificationCenter.default.post(name: .supabaseSessionRefreshed, object: nil)
+        scheduleProactiveRefresh(for: session)
+    }
+
+    private var proactiveRefresh: Task<Void, Never>?
+
+    /// Realtime sockets hold the JWT they joined with, so refresh shortly
+    /// before expiry instead of waiting for the next REST call.
+    private func scheduleProactiveRefresh(for session: SupabaseSession) {
+        proactiveRefresh?.cancel()
+        let delay = max(session.expiresAt.timeIntervalSinceNow - 120, 30)
+        proactiveRefresh = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self,
+                  self.session?.refreshToken == session.refreshToken else { return }
+            _ = try? await self.refreshSession()
+        }
     }
 
     private func loadSessionFromKeychain() {
         guard let data = supabaseLoadData(account: sessionKeychainAccount),
               let stored = try? JSONDecoder().decode(SupabaseSession.self, from: data)
         else { return }
-        // Don't load if expired by more than 1h (refresh token likely expired too)
-        if stored.expiresAt > Date().addingTimeInterval(-3600) {
-            session = stored
-        }
+        session = stored
+        scheduleProactiveRefresh(for: stored)
     }
 }
 

@@ -79,7 +79,7 @@ extension ClaudeReceiptService {
     /// The caller should catch and fall back to `ReceiptScannerService` (on-device OCR).
     static func parse(image: UIImage) async throws -> ParsedReceipt {
         // ── Route 1: Supabase Edge Function (authenticated users) ───────────
-        if await SupabaseManager.shared.isAuthenticated {
+        if SupabaseManager.shared.isAuthenticated {
             return try await parseViaSupabase(image: image)
         }
 
@@ -91,8 +91,7 @@ extension ClaudeReceiptService {
         // ── Route 3: Direct Anthropic API (user's own key) ──────────────────
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
 
-        // Compress for the API. Claude accepts up to ~5 MB base64 per image.
-        guard let imageData = image.compressedJPEG(maxBytes: 4_194_304, initialQuality: 0.85) else {
+        guard let imageData = await image.receiptUploadJPEG() else {
             throw ClaudeReceiptError.imageEncodingFailed
         }
 
@@ -125,7 +124,7 @@ extension ClaudeReceiptService {
 
     /// Calls the Supabase Edge Function and converts its response to a `ParsedReceipt`.
     private static func parseViaSupabase(image: UIImage) async throws -> ParsedReceipt {
-        guard let imageData = image.compressedJPEG(maxBytes: 4_194_304, initialQuality: 0.85) else {
+        guard let imageData = await image.receiptUploadJPEG() else {
             throw ClaudeReceiptError.imageEncodingFailed
         }
         let base64 = imageData.base64EncodedString()
@@ -160,11 +159,11 @@ extension ClaudeReceiptService {
         return ParsedReceipt(
             storeName:     sr.storeName,
             receiptDate:   receiptDate,
+            items:         items,
             subtotal:      sr.subtotal,
             tax:           sr.tax,
-            total:         sr.total ?? items.reduce(0) { $0 + $1.totalPrice },
-            paymentMethod: sr.paymentMethod ?? "unknown",
-            items:         items
+            total:         sr.total ?? items.map(\.totalPrice).moneySum,
+            paymentMethod: sr.paymentMethod ?? "unknown"
         )
     }
 
@@ -288,7 +287,7 @@ extension ClaudeReceiptService {
 
         // If total is missing but items have prices, calculate from items
         if receipt.total == nil, !receipt.items.isEmpty {
-            receipt.total = receipt.items.reduce(0) { $0 + $1.totalPrice }
+            receipt.total = receipt.items.map(\.totalPrice).moneySum
         }
 
         return receipt

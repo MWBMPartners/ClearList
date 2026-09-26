@@ -10,9 +10,9 @@ import SwiftData
 
 @Model
 final class StoreLayout {
-    var id: UUID
-    var storeName: String
-    var aisleOrder: [AisleCategory]
+    var id: UUID = UUID()
+    var storeName: String = ""
+    var aisleOrder: [AisleCategory] = []
     
     // Inverse relationship
     var lists: [ClearList]?

@@ -53,7 +53,7 @@
  */
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -66,6 +66,9 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DAILY_LIMIT   = 30;          // scans per user per rolling 24h
 const MODEL         = "claude-sonnet-4-6";
 const MAX_TOKENS    = 4096;
+const MAX_IMAGE_BASE64_CHARS = 6_900_000;   // ≈ 5 MB decoded
+const MAX_OCR_CHARS          = 20_000;
+const ANTHROPIC_TIMEOUT_MS   = 75_000;   // under the client's 90 s request timeout
 
 // ---------------------------------------------------------------------------
 // Types
@@ -185,43 +188,52 @@ serve(async (req: Request) => {
     if (!hasImage && !hasText) {
       return jsonError(422, "Missing required field: imageBase64 or ocrText");
     }
-
-    // ── 3. Rate limiting ──────────────────────────────────────────────────
-    const windowStart = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { count, error: countError } = await supabase
-      .from("clearlist_api_usage")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("endpoint", "parse-receipt")
-      .eq("success", true)
-      .gte("called_at", windowStart);
-
-    if (countError) {
-      console.error("Rate-limit query failed:", countError);
-      return jsonError(500, "Could not check rate limit");
+    // Anthropic rejects images over 5 MB; checking here avoids paying for the
+    // upload and keeps one caller from tying up the function with huge bodies.
+    if (hasImage && body.imageBase64!.length > MAX_IMAGE_BASE64_CHARS) {
+      return jsonError(413, "Receipt photo is too large. Try again with a closer, smaller photo.");
+    }
+    if (hasText && body.ocrText!.length > MAX_OCR_CHARS) {
+      return jsonError(413, "Receipt text is too long.");
     }
 
-    const usedToday = count ?? 0;
-    if (usedToday >= DAILY_LIMIT) {
-      return jsonError(429, `Daily limit of ${DAILY_LIMIT} receipt scans reached. The limit is a rolling 24-hour window — try again in a few hours.`);
-    }
-
-    // ── 4. Call Anthropic API ─────────────────────────────────────────────
     if (!ANTHROPIC_API_KEY) {
       return jsonError(500, "ANTHROPIC_API_KEY is not configured on the server");
     }
 
+    // ── 3. Rate limiting (atomic: parallel requests can't all pass) ───────
+    const { data: quota, error: quotaError } = await supabase.rpc("reserve_receipt_scan", {
+      p_user: userId,
+      p_limit: DAILY_LIMIT,
+    });
+    if (quotaError || !quota) {
+      console.error("Rate-limit reservation failed:", quotaError);
+      return jsonError(500, "Could not check rate limit");
+    }
+    if (!quota.allowed) {
+      return jsonError(429, `Daily limit of ${DAILY_LIMIT} receipt scans reached. The limit is a rolling 24-hour window — try again in a few hours.`);
+    }
+    const reservationId: string = quota.reservation_id;
+    const usedToday: number = quota.used;
+
+    // ── 4. Call Anthropic API ─────────────────────────────────────────────
     const startMs = Date.now();
-    const anthropicRes = hasImage
-      ? await callAnthropicImage(body.imageBase64!, body.ocrText)
-      : await callAnthropicText(body.ocrText!);
+    let anthropicRes: Response;
+    try {
+      anthropicRes = hasImage
+        ? await callAnthropicImage(body.imageBase64!, body.ocrText)
+        : await callAnthropicText(body.ocrText!);
+    } catch (fetchErr) {
+      console.error("Anthropic request failed:", fetchErr);
+      await recordOutcome(supabase, reservationId, 0, 0, Date.now() - startMs, false, "NETWORK");
+      return jsonError(504, "Receipt parsing timed out. Please try again.");
+    }
     const latencyMs = Date.now() - startMs;
 
     if (!anthropicRes.ok) {
       const errBody = await anthropicRes.text();
       console.error(`Anthropic API error ${anthropicRes.status}: ${errBody}`);
-      // Log the failed attempt (success = false)
-      await logUsage(supabase, userId, MODEL, 0, 0, latencyMs, false, `HTTP_${anthropicRes.status}`);
+      await recordOutcome(supabase, reservationId, 0, 0, latencyMs, false, `HTTP_${anthropicRes.status}`);
       return jsonError(502, "Receipt parsing temporarily unavailable");
     }
 
@@ -236,14 +248,14 @@ serve(async (req: Request) => {
       receipt = parseReceiptJson(rawText);
     } catch (parseErr) {
       console.error("JSON parse error:", parseErr);
-      await logUsage(supabase, userId, MODEL, inputTokens, outputTokens, latencyMs, false, "JSON_PARSE_ERROR");
+      await recordOutcome(supabase, reservationId, inputTokens, outputTokens, latencyMs, false, "JSON_PARSE_ERROR");
       return jsonError(500, "Receipt parsing returned an unexpected format");
     }
 
-    // ── 6. Log successful usage ───────────────────────────────────────────
-    await logUsage(supabase, userId, MODEL, inputTokens, outputTokens, latencyMs, true, null);
+    // ── 6. Record successful usage ────────────────────────────────────────
+    await recordOutcome(supabase, reservationId, inputTokens, outputTokens, latencyMs, true, null);
 
-    const newUsedToday = usedToday + 1;
+    const newUsedToday = usedToday;
     const scansRemaining = Math.max(0, DAILY_LIMIT - newUsedToday);
 
     return new Response(
@@ -292,6 +304,7 @@ async function callAnthropicImage(imageBase64: string, ocrText?: string): Promis
 
   return fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS),
     headers: {
       "x-api-key":         ANTHROPIC_API_KEY,
       "anthropic-version": "2023-06-01",
@@ -310,6 +323,7 @@ async function callAnthropicImage(imageBase64: string, ocrText?: string): Promis
 async function callAnthropicText(ocrText: string): Promise<Response> {
   return fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS),
     headers: {
       "x-api-key":         ANTHROPIC_API_KEY,
       "anthropic-version": "2023-06-01",
@@ -388,26 +402,25 @@ function parseReceiptJson(raw: string): ParsedReceipt {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function logUsage(
-  supabase: ReturnType<typeof createClient>,
-  userId: string,
-  model: string,
+/** Fills in the usage row reserved by reserve_receipt_scan. Failed scans stop
+ *  counting toward the daily limit. */
+async function recordOutcome(
+  supabase: SupabaseClient,
+  reservationId: string,
   inputTokens: number,
   outputTokens: number,
   latencyMs: number,
   success: boolean,
   errorCode: string | null
 ): Promise<void> {
-  const { error } = await supabase.from("clearlist_api_usage").insert({
-    user_id:       userId,
-    endpoint:      "parse-receipt",
-    model,
+  const { error } = await supabase.from("clearlist_api_usage").update({
+    model:         MODEL,
     input_tokens:  inputTokens,
     output_tokens: outputTokens,
     latency_ms:    latencyMs,
     success,
     error_code:    errorCode,
-  });
+  }).eq("id", reservationId);
   if (error) {
     // Non-fatal — log but don't surface to the user
     console.error("Failed to log API usage:", error);

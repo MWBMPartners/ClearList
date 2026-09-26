@@ -70,7 +70,7 @@ struct ExportService {
 
         for month in monthly.keys.sorted() {
             let group = monthly[month]!
-            let total = group.reduce(0) { $0 + $1.total }
+            let total = group.map(\.total).moneySum
             let count = group.count
             let avg = count > 0 ? total / Double(count) : 0
 

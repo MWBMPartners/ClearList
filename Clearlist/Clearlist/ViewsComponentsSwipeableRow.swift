@@ -11,6 +11,7 @@ import SwiftUI
 
 struct SwipeableShoppingRow<Content: View>: View {
     let isChecked: Bool
+    var isEnabled: Bool = true
     let onSwipeConfirm: () -> Void
     @ViewBuilder let content: () -> Content
 
@@ -25,9 +26,15 @@ struct SwipeableShoppingRow<Content: View>: View {
             revealedBackground
             content()
                 .offset(x: dragOffset)
-                .gesture(swipeGesture)
+                .gesture(swipeGesture, including: isEnabled ? .all : .subviews)
         }
         .clipped()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isChecked ? .isSelected : [])
+        .accessibilityAction(named: isChecked ? "Mark Not Collected" : "Collect") {
+            guard isEnabled else { return }
+            onSwipeConfirm()
+        }
     }
 
     // MARK: - Gesture

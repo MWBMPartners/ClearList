@@ -88,19 +88,7 @@ struct SettingsView: View {
 
     // ── iCloud / icon ─────────────────────────────────────────────────────
     @State private var iCloudStatus: String   = "Checking…"
-    @State private var selectedIconName: String? = nil   // nil = primary
-
-    // MARK: Icon variants
-    // TODO: Add @2x / @3x PNG files to the project bundle before shipping.
-    //       Each `name` must match a key under CFBundleAlternateIcons in Info.plist.
-    //       Recommended sizes: 120×120 pt (@2x), 180×180 pt (@3x).
-    private let iconVariants: [(name: String?, label: String, colorHex: String)] = [
-        (nil,                 "Default",     "#2DD4BF"),
-        ("AppIconDark",       "Dark",        "#1C1C1E"),
-        ("AppIconMinimal",    "Minimal",     "#F2F2F7"),
-        ("AppIconColorful",   "Colorful",    "#FF6B6B"),
-        ("AppIconMonochrome", "Monochrome",  "#636366"),
-    ]
+    @State private var cloudKitNote = ""
 
     // MARK: Body
 
@@ -139,7 +127,6 @@ struct SettingsView: View {
                 }
             }
             .onAppear {
-                syncCurrentIcon()
                 anthropicAPIKey = KeychainService.get(account: ClaudeReceiptService.keychainAccount) ?? ""
             }
             .sheet(isPresented: $showAuthSheet) {
@@ -280,23 +267,6 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 4)
-
-            // App icon picker — iOS only
-            #if canImport(UIKit)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("App Icon")
-                    .font(.system(size: 15))
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5),
-                    spacing: 12
-                ) {
-                    ForEach(iconVariants, id: \.label) { variant in
-                        iconCell(variant)
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-            #endif
         }
     }
 
@@ -330,43 +300,6 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
     }
-
-    #if canImport(UIKit)
-    @ViewBuilder
-    private func iconCell(_ variant: (name: String?, label: String, colorHex: String)) -> some View {
-        let isSelected = selectedIconName == variant.name
-        Button {
-            UIApplication.shared.setAlternateIconName(variant.name) { error in
-                if error == nil {
-                    selectedIconName = variant.name
-                }
-            }
-        } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    // Placeholder square — swap with actual icon image once assets are added
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(hex: variant.colorHex))
-                        .frame(width: 52, height: 52)
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(isSelected ? Color.primary.opacity(0.5) : Color.clear, lineWidth: 2)
-                )
-                Text(variant.label)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-    #endif
 
     // MARK: – Shopping
 
@@ -558,7 +491,7 @@ struct SettingsView: View {
         } header: {
             Label("Receipt AI", systemImage: "doc.text.viewfinder")
         } footer: {
-            Text("When set, Claude Vision parses your receipt images with much higher accuracy — correctly separating product names from prices, handling UK supermarket shorthand, and identifying complex product descriptions. Without a key, on-device OCR is used instead. Your key is stored in the iOS Keychain and only sent to api.anthropic.com.")
+            Text("Signed-in accounts use Clearlist's receipt AI, so the Anthropic key stays on the server. A personal key is optional and is stored in the iOS Keychain. Without a sign-in or a key, scanning uses on-device text recognition.")
         }
     }
 
@@ -677,7 +610,7 @@ struct SettingsView: View {
     // MARK: – Data
 
     private var dataSection: some View {
-        Section("Data") {
+        Section {
             Button(role: .destructive) {
                 showClearHistoryAlert = true
             } label: {
@@ -712,11 +645,18 @@ struct SettingsView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(iCloudStatusColor)
             }
+        } header: {
+            Text("Data")
+        } footer: {
+            if !cloudKitNote.isEmpty {
+                Text(cloudKitNote)
+            }
         }
     }
 
     private var iCloudStatusColor: Color {
         if iCloudStatus.hasPrefix("Connected") { return .green }
+        if iCloudStatus == "On this iPhone only" { return .orange }
         if iCloudStatus == "No iCloud Account" { return .orange }
         if iCloudStatus == "Restricted"        { return .red }
         return .secondary
@@ -736,9 +676,15 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            // Replace YOUR_APP_ID with the actual App Store numeric ID before shipping.
-            Link(destination: URL(string: "itms-apps://itunes.apple.com/app/idYOUR_APP_ID?action=write-review")!) {
-                Label("Rate Clearlist", systemImage: "star")
+            Button {
+                OutgoingShare.present(urlString: ShareLinks.app, message: "Shop together with ClearList:")
+            } label: {
+                Label("Share ClearList", systemImage: "square.and.arrow.up")
+                    .foregroundStyle(Color.primary)
+            }
+
+            Link(destination: URL(string: ShareLinks.app)!) {
+                Label("Get ClearList", systemImage: "arrow.down.app")
                     .foregroundStyle(Color.primary)
             }
 
@@ -819,11 +765,13 @@ struct SettingsView: View {
         case .couldNotDetermine:       iCloudStatus = "Unavailable"
         @unknown default:              iCloudStatus = "Unavailable"
         }
+        if let failure = UserDefaults.standard.string(forKey: "clearlist.cloudKitStoreFailure"),
+           !failure.isEmpty {
+            iCloudStatus = "On this iPhone only"
+            cloudKitNote = "Lists stay on this iPhone. iCloud couldn't open the store: \(failure)"
+        } else {
+            cloudKitNote = ""
+        }
     }
 
-    private func syncCurrentIcon() {
-        #if canImport(UIKit)
-        selectedIconName = UIApplication.shared.alternateIconName
-        #endif
-    }
 }

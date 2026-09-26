@@ -17,7 +17,11 @@ port = 54323
 [auth]
 enabled = true
 site_url = "clearlist://auth"
-additional_redirect_urls = ["clearlist://auth/callback"]
+additional_redirect_urls = [
+  "clearlist://auth/callback",
+  "https://clearl1st.mwbm.io",
+  "https://clearl1st.mwbm.io/**"
+]
 jwt_expiry = 3600
 
 [storage]
@@ -26,3 +30,7 @@ file_size_limit = "50MiB"
 
 [functions.parse-receipt]
 verify_jwt = true   # The function validates JWT internally, but also enforce at edge
+
+# Public invite page. Browsers open it with no Authorization header.
+[functions.join]
+verify_jwt = false

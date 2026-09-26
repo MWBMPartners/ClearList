@@ -13,7 +13,7 @@ struct CombineShoppingSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @Query(
-        filter: #Predicate<ClearList> { $0.isArchived == false },
+        filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == false },
         sort: \ClearList.updatedAt, order: .reverse
     ) private var allLists: [ClearList]
 

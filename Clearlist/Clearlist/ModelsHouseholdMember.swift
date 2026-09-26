@@ -12,12 +12,12 @@ import SwiftData
 
 @Model
 final class HouseholdMember {
-    var id: UUID
-    var name: String
-    var emoji: String
-    var colorHex: String
-    var isCurrentUser: Bool
-    var createdAt: Date
+    var id: UUID = UUID()
+    var name: String = ""
+    var emoji: String = "🧑"
+    var colorHex: String = "#2DD4BF"
+    var isCurrentUser: Bool = false
+    var createdAt: Date = Date()
 
     init(
         name: String,

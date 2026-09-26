@@ -37,6 +37,7 @@
 //
 
 import Foundation
+import Combine
 import SwiftData
 
 // MARK: - Errors
@@ -83,6 +84,9 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Echo suppression: content hash of the state we last applied FROM remote.
     private var lastAppliedRemoteHash: [UUID: Int] = [:]
+    /// Last field values the server is known to hold, per item. The common
+    /// ancestor for merging remote changes and for field-level pushes.
+    private var serverFields: [UUID: SyncedItemFields] = [:]
     /// Items we deleted because remote told us to (so didSave won't re-push).
     private var remotelyDeletedIDs: Set<UUID> = []
     /// PersistentIdentifier → (item UUID, list UUID), needed to resolve deletes.
@@ -123,7 +127,16 @@ final class SharedListSyncEngine: ObservableObject {
         )
         realtime.onReconnected = { [weak self] in
             guard let self else { return }
-            Task { await self.reconcileAllShared(); await self.flushQueues() }
+            Task {
+                await self.supabase.refreshIfNeeded()
+                await self.reconcileAllShared()
+                await self.flushQueues()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: .supabaseSessionRefreshed, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.realtime.refreshAccessToken() }
         }
 
         loadQueues()
@@ -142,9 +155,10 @@ final class SharedListSyncEngine: ObservableObject {
     func handleScenePhaseActive() {
         guard context != nil, supabase.isAuthenticated else { return }
         Task {
+            await supabase.refreshIfNeeded()
+            realtime.refreshAccessToken()
             await reconcileAllShared()
             await flushQueues()
-            realtime.refreshAccessToken()
         }
     }
 
@@ -213,14 +227,14 @@ final class SharedListSyncEngine: ObservableObject {
 
         await supabase.loadMyDisplayName()
 
+        let items = list.items.map { outbound($0, listID: list.id) }
         try await supabase.upsertListRow(listBody(for: list))
         try await supabase.bootstrapOwnerMembership(
             listId: list.id.uuidString,
             displayName: supabase.cachedDisplayName
         )
-        for item in list.items {
-            try await supabase.upsertListItemRow(itemBody(for: item, listID: list.id))
-        }
+        try await supabase.upsertListItemRows(items.map(\.fullBody))
+        for item in items { serverFields[item.itemID] = item.fields }
 
         list.isSharedRemotely = true
         list.shareRole = "owner"
@@ -362,14 +376,12 @@ final class SharedListSyncEngine: ObservableObject {
     /// Generic write-through used by the didSave observer and hot paths.
     func pushItem(_ item: ListItem, listID: UUID) {
         guard supabase.isAuthenticated else { return }
-        let body = itemBody(for: item, listID: listID)
         let itemID = item.id
         let hashAtPush = contentHash(of: item)
-        pendingPushItemIDs.insert(itemID)
+        let out = outbound(item, listID: listID)
         Task {
-            defer { pendingPushItemIDs.remove(itemID) }
             do {
-                try await supabase.upsertListItemRow(body)
+                try await send(out)
                 // Record the synced state so the didSave observer doesn't
                 // re-push the very change we just sent.
                 lastAppliedRemoteHash[itemID] = hashAtPush
@@ -514,15 +526,14 @@ final class SharedListSyncEngine: ObservableObject {
     private func applyRemoteItem(_ remote: RemoteListItem, listID: UUID, pulse: Bool) {
         guard let context, let itemID = UUID(uuidString: remote.id) else { return }
 
-        // Local intent in flight wins; it will push over this shortly.
-        if pendingPushItemIDs.contains(itemID) { return }
-        if queuedUpsertItemIDs.contains(itemID.uuidString) { return }
+        // A local delete waiting to be sent wins over any remote edit.
         if queuedDeletes.contains(where: { $0.itemID == itemID.uuidString }) { return }
 
         let existing = fetchItem(itemID)
 
         // Tombstone → remove locally.
         if remote.deletedAt != nil {
+            serverFields.removeValue(forKey: itemID)
             if let item = existing {
                 remotelyDeletedIDs.insert(itemID)
                 identifierIndex.removeValue(forKey: item.persistentModelID)
@@ -544,20 +555,16 @@ final class SharedListSyncEngine: ObservableObject {
             context.insert(item)
         }
 
-        item.name = remote.name
-        if let emoji = remote.emoji, !emoji.isEmpty { item.emoji = emoji }
-        item.quantity = remote.quantity
-        item.unit = remote.unit
-        item.category = AisleCategory(rawValue: remote.category) ?? item.category
-        item.sortOrder = remote.sortOrder
-        item.isChecked = remote.isChecked
-        item.checkedAt = SupabaseTimestamp.parse(remote.checkedAt)
-        item.checkedBy = remote.checkedBy
-        item.notes = remote.notes
-        item.estimatedPrice = remote.price
-        item.recipeSource = remote.recipeSource
+        let incoming = SyncedItemFields(remote, fallback: item)
+        let hasUnsentEdits = serverFields[itemID].map { SyncedItemFields(item) != $0 } ?? false
+        let merged = existing == nil
+            ? incoming
+            : incoming.merging(localEdits: SyncedItemFields(item), since: serverFields[itemID])
+        merged.apply(to: item)
+        serverFields[itemID] = incoming
 
-        lastAppliedRemoteHash[itemID] = contentHash(of: item)
+        // Unsent local edits stay dirty so the didSave observer pushes them.
+        if !hasUnsentEdits { lastAppliedRemoteHash[itemID] = contentHash(of: item) }
         indexItem(item, listID: listID)
 
         if pulse {
@@ -601,9 +608,42 @@ final class SharedListSyncEngine: ObservableObject {
     // MARK: - Reconcile (pull)
 
     private func reconcileAllShared() async {
+        await importRemoteSharedLists()
         rebuildSharedListCache()
         for listID in sharedListIDs {
             await reconcile(listID: listID)
+        }
+    }
+
+    /// Pulls shared lists that exist on Supabase but not in SwiftData yet —
+    /// lists created on the website, or joined on another device.
+    /// An existing local list stays private unless it is already shared.
+    private func importRemoteSharedLists() async {
+        guard let context, supabase.isAuthenticated else { return }
+        let shares = (try? await supabase.fetchMyShares()) ?? []
+        for share in shares {
+            guard let listID = UUID(uuidString: share.listId) else { continue }
+            if let existing = fetchList(listID) {
+                if existing.isSharedRemotely { existing.shareRole = share.role }
+                continue
+            }
+            guard let remote = try? await supabase.fetchRemoteList(listId: share.listId),
+                  remote.deletedAt == nil,
+                  let remoteID = UUID(uuidString: remote.id) else { continue }
+
+            let list = ClearList(
+                id: remoteID,
+                name: remote.name,
+                emoji: remote.emoji,
+                listType: ListType(rawValue: remote.listType) ?? .general,
+                accentColorHex: remote.accentColorHex
+            )
+            list.isSharedRemotely = true
+            list.shareRole = share.role
+            list.shareOwnerId = remote.userId
+            if let budget = remote.budget { list.budget = budget }
+            context.insert(list)
+            UserDefaults.standard.removeObject(forKey: lastSyncKey(remoteID))
         }
     }
 
@@ -728,7 +768,7 @@ final class SharedListSyncEngine: ObservableObject {
             guard let itemID = UUID(uuidString: idString),
                   let item = fetchItem(itemID),
                   let list = item.list, list.isSharedRemotely else { continue }   // gone → drop
-            do { try await supabase.upsertListItemRow(itemBody(for: item, listID: list.id)) }
+            do { try await send(outbound(item, listID: list.id)) }
             catch { remainingUpserts.append(idString) }
         }
         queuedUpsertItemIDs = remainingUpserts
@@ -767,9 +807,9 @@ final class SharedListSyncEngine: ObservableObject {
             "is_checked": item.isChecked,
             "source":     "manual",
             "sort_order": item.sortOrder,
-            "updated_at": SupabaseTimestamp.string(from: Date()),
-            // Re-pushing a row always revives it (e.g. offline-queue replays).
-            "deleted_at": NSNull()
+            // deleted_at is left out so a stale or queued upsert can't revive
+            // an item a collaborator deleted.
+            "updated_at": SupabaseTimestamp.string(from: Date())
         ]
         if let uid = myUserID { body["user_id"] = uid }
         if let notes = item.notes, !notes.isEmpty { body["notes"] = notes }
@@ -791,11 +831,14 @@ final class SharedListSyncEngine: ObservableObject {
             "emoji":            list.emoji,
             "list_type":        list.listType.rawValue,
             "accent_color_hex": list.accentColorHex,
-            "is_pinned":        list.isPinned,
-            "is_archived":      list.isArchived,
             "is_permanent":     list.isPermanent,
             "updated_at":       SupabaseTimestamp.string(from: list.updatedAt)
         ]
+        // Pin and archive are personal; only the owner's copy lives on the row.
+        if list.shareRole == nil || list.shareRole == "owner" {
+            body["is_pinned"] = list.isPinned
+            body["is_archived"] = list.isArchived
+        }
         if let uid = myUserID { body["user_id"] = uid }
         if let budget = list.budget { body["budget"] = budget }
         return body
@@ -845,6 +888,36 @@ final class SharedListSyncEngine: ObservableObject {
         UserDefaults.standard.removeObject(forKey: lastSyncKey(listID))
         queuedDeletes.removeAll { $0.listID == listID.uuidString }
         persistQueues()
+    }
+
+    /// Pushes only the fields that changed since the server's last known state,
+    /// so two people editing different fields of one item don't overwrite each
+    /// other. Items the server hasn't seen yet get a full upsert.
+    private struct OutboundItem {
+        let itemID: UUID
+        let fields: SyncedItemFields
+        let fullBody: [String: Any]
+    }
+
+    /// Snapshot taken synchronously: the model may be deleted mid-request.
+    private func outbound(_ item: ListItem, listID: UUID) -> OutboundItem {
+        OutboundItem(itemID: item.id, fields: SyncedItemFields(item), fullBody: itemBody(for: item, listID: listID))
+    }
+
+    private func send(_ out: OutboundItem) async throws {
+        guard let base = serverFields[out.itemID] else {
+            try await supabase.upsertListItemRow(out.fullBody)
+            serverFields[out.itemID] = out.fields
+            return
+        }
+        var patch = out.fields.changes(since: base)
+        guard !patch.isEmpty else { return }
+        patch["updated_at"] = SupabaseTimestamp.string(from: Date())
+        let matched = try await supabase.patchListItemRow(id: out.itemID.uuidString, fields: patch)
+        if !matched {
+            try await supabase.upsertListItemRow(out.fullBody)
+        }
+        serverFields[out.itemID] = out.fields
     }
 
     /// Echo detection: hash of every field we replicate.

@@ -15,15 +15,24 @@ struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
 
     // Two queries avoid Bool SortDescriptor (Bool is not Comparable in Swift)
-    @Query(
-        filter: #Predicate<ClearList> { list in list.isArchived == false && list.isPinned == true },
-        sort: \ClearList.updatedAt, order: .reverse
-    ) private var pinnedLists: [ClearList]
+    private static let pinnedFilter: Predicate<ClearList> = #Predicate { list in
+        !list.isArchived && !list.isTemplate && list.isPinned
+    }
+    private static let regularFilter: Predicate<ClearList> = #Predicate { list in
+        !list.isArchived && !list.isTemplate && !list.isPinned
+    }
+    private static let templateFilter: Predicate<ClearList> = #Predicate { list in
+        !list.isArchived && list.isTemplate
+    }
 
-    @Query(
-        filter: #Predicate<ClearList> { list in list.isArchived == false && list.isPinned == false },
-        sort: \ClearList.updatedAt, order: .reverse
-    ) private var regularLists: [ClearList]
+    @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
+    private var pinnedLists: [ClearList]
+
+    @Query(filter: HomeView.regularFilter, sort: \ClearList.updatedAt, order: .reverse)
+    private var regularLists: [ClearList]
+
+    @Query(filter: HomeView.templateFilter, sort: \ClearList.name)
+    private var templateLists: [ClearList]
 
     private var lists: [ClearList] { pinnedLists + regularLists }
 
@@ -75,6 +84,14 @@ struct HomeView: View {
     @State private var showRenameAlert = false
     @State private var renameText = ""
     @State private var listToRename: ClearList?
+
+    // Templates + collected items
+    @State private var templateToStart: ClearList?
+    @State private var startFromTemplateName = ""
+    @State private var listToClearCollected: ClearList?
+    @State private var listToDelete: ClearList?
+
+    private var hasAnyLists: Bool { !lists.isEmpty || !templateLists.isEmpty }
 
     @Query(sort: \Receipt.receiptDate, order: .reverse)
     private var recentReceipts: [Receipt]
@@ -146,7 +163,7 @@ struct HomeView: View {
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
 
-                    if lists.isEmpty {
+                    if !hasAnyLists {
                         EmptyStateView(onCreateList: { showNewListSheet = true })
                             .transition(.opacity)
                     } else {
@@ -154,14 +171,14 @@ struct HomeView: View {
                     }
                 }
 
-                if !lists.isEmpty {
+                if hasAnyLists {
                     FloatingAddButton(action: { showNewListSheet = true })
                         .padding(.trailing, 20)
                         .padding(.bottom, 28)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .animation(.easeInOut(duration: 0.2), value: lists.isEmpty)
+            .animation(.easeInOut(duration: 0.2), value: hasAnyLists)
             .navigationTitle("Clearlist")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.large)
@@ -211,27 +228,6 @@ struct HomeView: View {
                     }
                     #endif
                 }
-
-                // New list button — only when lists exist (FAB covers the empty state)
-                if !lists.isEmpty {
-                    #if canImport(UIKit)
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showNewListSheet = true } label: {
-                            Image(systemName: "square.and.pencil")
-                                .fontWeight(.semibold)
-                        }
-                        .accessibilityLabel("New list")
-                    }
-                    #else
-                    ToolbarItem(placement: .automatic) {
-                        Button { showNewListSheet = true } label: {
-                            Image(systemName: "square.and.pencil")
-                                .fontWeight(.semibold)
-                        }
-                        .accessibilityLabel("New list")
-                    }
-                    #endif
-                }
             }
             .sheet(isPresented: $showNewListSheet) {
                 NewListSheet()
@@ -256,7 +252,8 @@ struct HomeView: View {
                 let target = openListID
                 openListID = ""   // clear before state mutation to avoid re-triggering
                 if let list = pinnedLists.first(where: { $0.id.uuidString == target })
-                              ?? regularLists.first(where: { $0.id.uuidString == target }) {
+                              ?? regularLists.first(where: { $0.id.uuidString == target })
+                              ?? templateLists.first(where: { $0.id.uuidString == target }) {
                     selectedList = list
                 }
             }
@@ -282,7 +279,7 @@ struct HomeView: View {
             #endif
             // Archive-reason picker — shown when user archives a list
             .confirmationDialog(
-                "Archive "\(listToArchive?.name ?? "")"?",
+                "Archive \"\(listToArchive?.name ?? "")\"?",
                 isPresented: $showArchiveReasonDialog,
                 titleVisibility: .visible
             ) {
@@ -311,6 +308,60 @@ struct HomeView: View {
                     }
                 }
                 Button("Cancel", role: .cancel) { }
+            }
+            .alert("Start from Template", isPresented: .init(
+                get: { templateToStart != nil },
+                set: { if !$0 { templateToStart = nil } }
+            )) {
+                TextField("List name", text: $startFromTemplateName)
+                Button("Start") {
+                    guard let template = templateToStart else { return }
+                    let started = ListTemplates.startList(
+                        from: template,
+                        named: startFromTemplateName,
+                        in: modelContext
+                    )
+                    templateToStart = nil
+                    #if canImport(UIKit) && !os(watchOS)
+                    HapticFeedback.notification(.success)
+                    #endif
+                    selectedList = started
+                }
+                Button("Cancel", role: .cancel) { templateToStart = nil }
+            } message: {
+                Text("Creates a new list with every item from \(templateToStart?.name ?? "this template"), ready to tick off.")
+            }
+            .confirmationDialog(
+                "Clear collected items from \"\(listToClearCollected?.name ?? "")\"?",
+                isPresented: .init(
+                    get: { listToClearCollected != nil },
+                    set: { if !$0 { listToClearCollected = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Clear \(listToClearCollected?.collectedItems.count ?? 0) Collected", role: .destructive) {
+                    if let list = listToClearCollected { clearCollected(list) }
+                    listToClearCollected = nil
+                }
+                Button("Cancel", role: .cancel) { listToClearCollected = nil }
+            } message: {
+                Text("Items you still need stay on the list.")
+            }
+            .confirmationDialog(
+                "Delete \"\(listToDelete?.name ?? "")\"?",
+                isPresented: .init(
+                    get: { listToDelete != nil },
+                    set: { if !$0 { listToDelete = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button(listToDelete?.isTemplate == true ? "Delete Template" : "Delete List", role: .destructive) {
+                    if let list = listToDelete { withAnimation { deleteList(list) } }
+                    listToDelete = nil
+                }
+                Button("Cancel", role: .cancel) { listToDelete = nil }
+            } message: {
+                Text(listToDelete.map { "\($0.totalCount) item\($0.totalCount == 1 ? "" : "s") will be removed from all your devices. Archive keeps a list without showing it here." } ?? "")
             }
         }
     }
@@ -360,9 +411,12 @@ struct HomeView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .padding(.vertical, -10)
+            .accessibilityLabel("Dismiss")
         }
         .padding(12)
         .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -554,7 +608,7 @@ struct HomeView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 40, weight: .thin))
                         .foregroundStyle(.secondary)
-                    Text("No results for "\(searchText)"")
+                    Text("No results for \"\(searchText)\"")
                         .font(.system(size: 17, weight: .semibold))
                     Text("Try a different list name or item.")
                         .font(.system(size: 14))
@@ -590,6 +644,22 @@ struct HomeView: View {
                                 SectionLabel(title: "Lists", icon: nil)
                                     .padding(.top, 6)
                             }
+                        }
+                        .listSectionSeparator(.hidden)
+                    }
+
+                    // ── Templates ──────────────────────────────────────────
+                    let shownTemplates = searchText.isEmpty
+                        ? templateLists
+                        : templateLists.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+                    if !shownTemplates.isEmpty {
+                        Section {
+                            ForEach(shownTemplates) { template in
+                                templateRow(for: template)
+                            }
+                        } header: {
+                            SectionLabel(title: "Templates", icon: "square.on.square")
+                                .padding(.top, shownPinned.isEmpty && shownRegular.isEmpty ? 0 : 6)
                         }
                         .listSectionSeparator(.hidden)
                     }
@@ -738,7 +808,7 @@ struct HomeView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !list.isPermanent {
                 Button(role: .destructive) {
-                    withAnimation { deleteList(list) }
+                    listToDelete = list
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -771,6 +841,29 @@ struct HomeView: View {
                 Label(list.isPermanent ? "Remove Permanent" : "Make Permanent",
                       systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
             }
+            if !list.collectedItems.isEmpty && !list.isSharedViewer {
+                Button(role: .destructive) {
+                    listToClearCollected = list
+                } label: {
+                    Label("Clear Collected (\(list.collectedItems.count))",
+                          systemImage: "checkmark.circle.badge.xmark")
+                }
+            }
+            Divider()
+            if !list.items.isEmpty {
+                Button {
+                    withAnimation { _ = ListTemplates.saveAsTemplate(list, in: modelContext) }
+                } label: {
+                    Label("Save as Template", systemImage: "square.on.square")
+                }
+            }
+            if !list.isSharedRemotely {
+                Button {
+                    withAnimation { markAsTemplate(list) }
+                } label: {
+                    Label("Turn into Template", systemImage: "rectangle.stack.badge.plus")
+                }
+            }
             if !list.isPermanent {
                 Divider()
                 Button {
@@ -779,7 +872,7 @@ struct HomeView: View {
                     Label("Archive", systemImage: "archivebox")
                 }
                 Button(role: .destructive) {
-                    withAnimation { deleteList(list) }
+                    listToDelete = list
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -787,7 +880,123 @@ struct HomeView: View {
         }
     }
 
+    // MARK: Template Row
+
+    @ViewBuilder
+    private func templateRow(for template: ClearList) -> some View {
+        let accentColor = Color(hex: template.accentColorHex)
+
+        Button {
+            startFromTemplateName = template.name
+            templateToStart = template
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accentColor.opacity(0.12))
+                        .frame(width: 42, height: 42)
+                    Text(template.emoji)
+                        .font(.system(size: 22))
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(template.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Label("Use", systemImage: "plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(accentColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(accentColor.opacity(0.12), in: Capsule())
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .cardStyle(accentColor: accentColor)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityLabel("Start a list from \(template.name)")
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                listToDelete = template
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            Button {
+                startFromTemplateName = template.name
+                templateToStart = template
+            } label: {
+                Label("Start List", systemImage: "plus.square.on.square")
+            }
+            Button { selectedList = template } label: {
+                Label("Edit Template", systemImage: "pencil")
+            }
+            Button {
+                renameText = template.name
+                listToRename = template
+                showRenameAlert = true
+            } label: {
+                Label("Rename", systemImage: "character.cursor.ibeam")
+            }
+            Button {
+                withAnimation {
+                    template.isTemplate = false
+                    template.markAsUpdated()
+                }
+            } label: {
+                Label("Move to Lists", systemImage: "arrow.uturn.backward")
+            }
+            Divider()
+            Button(role: .destructive) {
+                listToDelete = template
+            } label: {
+                Label("Delete Template", systemImage: "trash")
+            }
+        }
+    }
+
     // MARK: Actions
+
+    private func markAsTemplate(_ list: ClearList) {
+        for item in list.items where item.isChecked {
+            item.toggleChecked()
+        }
+        list.isTemplate = true
+        list.isPinned = false
+        list.isPermanent = false
+        list.completedAt = nil
+        list.markAsUpdated()
+        #if canImport(UIKit) && !os(watchOS)
+        HapticFeedback.impact(.light)
+        #endif
+    }
+
+    private func clearCollected(_ list: ClearList) {
+        guard !list.isSharedViewer else { return }
+        let engine = SharedListSyncEngine.shared
+        withAnimation {
+            _ = CollectedItems.clear(from: list, in: modelContext) { item in
+                engine.itemWillBeDeleted(item, from: list)
+            }
+        }
+        #if canImport(UIKit) && !os(watchOS)
+        HapticFeedback.notification(.success)
+        #endif
+    }
 
     private func deleteList(_ list: ClearList) {
         guard !list.isPermanent else { return }

@@ -10,24 +10,48 @@ import SwiftData
 
 @Model
 final class ClearList {
-    var id: UUID
-    var name: String
-    var emoji: String
-    var listType: ListType
-    var accentColorHex: String
-    var isPinned: Bool
-    var isArchived: Bool
+    var id: UUID = UUID()
+    var name: String = ""
+    var emoji: String = "📝"
+    var listType: ListType = ListType.general
+    var accentColorHex: String = "#007AFF"
+    var isPinned: Bool = false
+    var isArchived: Bool = false
     var isPermanent: Bool = false
     var isSplit: Bool = false
-    var createdAt: Date
-    var updatedAt: Date
-    
-    // Relationships
+    /// Reusable starting point (holiday packing, party shop). Hidden from the
+    /// everyday lists; starting one copies its items into a fresh list.
+    var isTemplate: Bool = false
+    var createdAt: Date = Date()
+    var updatedAt: Date = Date()
+
+    // CloudKit requires to-many relationships to be optional. Call sites keep using
+    // `items` / `recipes`, which read and write these stored relationships.
     @Relationship(deleteRule: .cascade, inverse: \ListItem.list)
-    var items: [ListItem]
+    var storedItems: [ListItem]? = []
+
+    var items: [ListItem] {
+        get { storedItems ?? [] }
+        set { storedItems = newValue }
+        _modify {
+            var copy = storedItems ?? []
+            yield &copy
+            storedItems = copy
+        }
+    }
 
     @Relationship(deleteRule: .cascade, inverse: \Recipe.list)
-    var recipes: [Recipe] = []
+    var storedRecipes: [Recipe]? = []
+
+    var recipes: [Recipe] {
+        get { storedRecipes ?? [] }
+        set { storedRecipes = newValue }
+        _modify {
+            var copy = storedRecipes ?? []
+            yield &copy
+            storedRecipes = copy
+        }
+    }
     
     var storeLayout: StoreLayout?
 
@@ -125,7 +149,7 @@ extension ClearList {
     var estimatedTotal: Double? {
         let prices = items.compactMap { $0.estimatedPrice }
         guard !prices.isEmpty else { return nil }
-        return prices.reduce(0, +)
+        return prices.moneySum
     }
 
     /// How far the estimated spend is toward the budget (0.0 – 1.0+).
@@ -210,6 +234,161 @@ extension ClearList {
     /// Group items by category
     func itemsByCategory() -> [AisleCategory: [ListItem]] {
         Dictionary(grouping: items) { $0.category }
+    }
+}
+
+// MARK: - Collected Items
+
+/// The item waiting in an undo-delete window, persisted so a relaunch can
+/// finish the delete if the app was killed first.
+enum PendingItemDelete {
+    private static let key = "clearlist.pendingItemDelete"
+
+    static var recordedID: UUID? {
+        UserDefaults.standard.string(forKey: key).flatMap(UUID.init(uuidString:))
+    }
+
+    static func record(_ id: UUID) {
+        UserDefaults.standard.set(id.uuidString, forKey: key)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+extension ClearList {
+    var collectedItems: [ListItem] { items.filter(\.isChecked) }
+}
+
+enum CollectedItems {
+    /// Deletes every checked item. `beforeDelete` runs for each item while it
+    /// still exists, so shared lists can send the delete to other members.
+    @discardableResult
+    static func clear(
+        from list: ClearList,
+        in context: ModelContext,
+        beforeDelete: (ListItem) -> Void = { _ in }
+    ) -> Int {
+        let collected = list.collectedItems
+        guard !collected.isEmpty else { return 0 }
+        for item in collected {
+            beforeDelete(item)
+            list.removeItem(item)
+            context.delete(item)
+        }
+        list.completedAt = nil
+        list.markAsUpdated()
+        return collected.count
+    }
+}
+
+/// When a permanent list finishes a shop, keep a dated copy of what was bought
+/// in the archive, then clear those items so the list is ready to refill.
+enum PermanentListCycle {
+    @discardableResult
+    static func archiveTripAndClear(
+        _ list: ClearList,
+        in context: ModelContext,
+        on date: Date = Date(),
+        beforeDelete: (ListItem) -> Void = { _ in }
+    ) -> Int {
+        let checked = list.collectedItems
+        guard !checked.isEmpty else { return 0 }
+
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+
+        let archive = ClearList(
+            name: "\(list.name) · \(formatter.string(from: date))",
+            emoji: list.emoji,
+            listType: list.listType,
+            accentColorHex: list.accentColorHex
+        )
+        archive.isArchived = true
+        archive.archiveReason = "Completed"
+        context.insert(archive)
+
+        for item in checked {
+            let copy = ListTemplates.copy(of: item, keepChecked: true)
+            copy.list = archive
+            context.insert(copy)
+        }
+        return CollectedItems.clear(from: list, in: context, beforeDelete: beforeDelete)
+    }
+}
+
+// MARK: - Templates
+
+enum ListTemplates {
+    /// Copies a template into a new everyday list with every item unchecked.
+    @discardableResult
+    static func startList(
+        from template: ClearList,
+        named name: String? = nil,
+        in context: ModelContext
+    ) -> ClearList {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let list = ClearList(
+            name: trimmed.isEmpty ? template.name : trimmed,
+            emoji: template.emoji,
+            listType: template.listType,
+            accentColorHex: template.accentColorHex
+        )
+        list.budget = template.budget
+        list.storeLayout = template.storeLayout
+        context.insert(list)
+        copyItems(from: template, to: list, in: context)
+        return list
+    }
+
+    /// Saves a copy of `list` as a template and leaves the original untouched.
+    @discardableResult
+    static func saveAsTemplate(_ list: ClearList, in context: ModelContext) -> ClearList {
+        let template = ClearList(
+            name: list.name,
+            emoji: list.emoji,
+            listType: list.listType,
+            accentColorHex: list.accentColorHex
+        )
+        template.isTemplate = true
+        template.budget = list.budget
+        template.storeLayout = list.storeLayout
+        context.insert(template)
+        copyItems(from: list, to: template, in: context)
+        return template
+    }
+
+    static func copy(of item: ListItem, keepChecked: Bool = false) -> ListItem {
+        let copy = ListItem(
+            name: item.name,
+            emoji: item.emoji,
+            quantity: item.quantity,
+            unit: item.unit,
+            category: item.category,
+            isChecked: keepChecked && item.isChecked,
+            notes: item.notes,
+            estimatedPrice: item.estimatedPrice,
+            isRecurring: item.isRecurring,
+            recurringInterval: item.recurringInterval,
+            recipeSource: item.recipeSource,
+            sortOrder: item.sortOrder
+        )
+        if copy.isChecked {
+            copy.checkedAt = item.checkedAt
+            copy.checkedBy = item.checkedBy
+        }
+        return copy
+    }
+
+    private static func copyItems(from source: ClearList, to destination: ClearList, in context: ModelContext) {
+        for item in source.items.sorted(by: { $0.sortOrder < $1.sortOrder }) {
+            let copy = copy(of: item)
+            copy.list = destination
+            context.insert(copy)
+        }
+        destination.markAsUpdated()
     }
 }
 

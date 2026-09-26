@@ -17,6 +17,7 @@ struct LoyaltyCardsView: View {
 
     @State private var showAddSheet = false
     @State private var selectedCard: LoyaltyCard?
+    @State private var cardToDelete: LoyaltyCard?
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -38,12 +39,14 @@ struct LoyaltyCardsView: View {
                 Button { showAddSheet = true } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Card")
             }
             #else
             ToolbarItem(placement: .automatic) {
                 Button { showAddSheet = true } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Add Card")
             }
             #endif
         }
@@ -52,6 +55,23 @@ struct LoyaltyCardsView: View {
         }
         .sheet(item: $selectedCard) { card in
             LoyaltyCardDetailView(card: card)
+        }
+        .confirmationDialog(
+            "Delete \"\(cardToDelete?.cardName ?? "card")\"?",
+            isPresented: Binding(
+                get: { cardToDelete != nil },
+                set: { if !$0 { cardToDelete = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: cardToDelete
+        ) { card in
+            Button("Delete", role: .destructive) {
+                modelContext.delete(card)
+                cardToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { cardToDelete = nil }
+        } message: { _ in
+            Text("The card number and points settings will be removed. This can't be undone.")
         }
     }
 
@@ -66,8 +86,15 @@ struct LoyaltyCardsView: View {
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button {
+                        cardToDelete = card
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    .tint(.red)
+                }
             }
-            .onDelete(perform: deleteCards)
         }
         .listStyle(.plain)
     }
@@ -101,12 +128,6 @@ struct LoyaltyCardsView: View {
         }
         .padding(14)
         .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    private func deleteCards(at offsets: IndexSet) {
-        for index in offsets {
-            modelContext.delete(cards[index])
-        }
     }
 
     // MARK: Empty State
@@ -211,7 +232,9 @@ private struct AddLoyaltyCardSheet: View {
                     TextField("Card Name", text: $cardName)
                     TextField("Store Name", text: $storeName)
                     TextField("Card Number (optional)", text: $cardNumber)
+                        #if canImport(UIKit)
                         .keyboardType(.numberPad)
+                        #endif
                 }
 
                 Section("Points System") {
@@ -221,7 +244,9 @@ private struct AddLoyaltyCardSheet: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         TextField("1.0", text: $pointsPerPound)
+                            #if canImport(UIKit)
                             .keyboardType(.decimalPad)
+                            #endif
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
                     }
@@ -230,7 +255,9 @@ private struct AddLoyaltyCardSheet: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         TextField("1.0", text: $pointValue)
+                            #if canImport(UIKit)
                             .keyboardType(.decimalPad)
+                            #endif
                             .multilineTextAlignment(.trailing)
                             .frame(width: 80)
                     }
@@ -239,6 +266,7 @@ private struct AddLoyaltyCardSheet: View {
             .navigationTitle("Add Loyalty Card")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDoneButton()
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
