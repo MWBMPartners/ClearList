@@ -1,0 +1,160 @@
+[
+  {
+    "detail": {
+      "name": "plpgsql",
+      "schema": "pg_catalog",
+      "version": "1.0"
+    },
+    "kind": "extension"
+  },
+  {
+    "detail": {
+      "name": "pg_stat_statements",
+      "schema": "extensions",
+      "version": "1.11"
+    },
+    "kind": "extension"
+  },
+  {
+    "detail": {
+      "name": "uuid-ossp",
+      "schema": "extensions",
+      "version": "1.1"
+    },
+    "kind": "extension"
+  },
+  {
+    "detail": {
+      "name": "pgcrypto",
+      "schema": "extensions",
+      "version": "1.3"
+    },
+    "kind": "extension"
+  },
+  {
+    "detail": {
+      "name": "supabase_vault",
+      "schema": "vault",
+      "version": "0.3.1"
+    },
+    "kind": "extension"
+  },
+  {
+    "detail": {
+      "name": "pg_trgm",
+      "schema": "extensions",
+      "version": "1.6"
+    },
+    "kind": "extension"
+  },
+  {
+    "detail": {
+      "definition": "CREATE TRIGGER trg_auth_users_new_profile AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION handle_new_user()",
+      "table": "auth.users"
+    },
+    "kind": "trigger"
+  },
+  {
+    "detail": {
+      "attnames": [
+        "id",
+        "user_id",
+        "name",
+        "emoji",
+        "list_type",
+        "accent_color_hex",
+        "is_pinned",
+        "is_archived",
+        "is_permanent",
+        "archive_reason",
+        "completed_at",
+        "budget",
+        "budget_carryover",
+        "weekly_budget_reset_date",
+        "cloudkit_record_id",
+        "store_name",
+        "deleted_at",
+        "created_at",
+        "updated_at",
+        "last_modified_by"
+      ],
+      "pubname": "supabase_realtime",
+      "rowfilter": null,
+      "schemaname": "public",
+      "tablename": "grocery_lists"
+    },
+    "kind": "publication"
+  },
+  {
+    "detail": {
+      "attnames": [
+        "id",
+        "list_id",
+        "user_id",
+        "name",
+        "emoji",
+        "quantity",
+        "unit",
+        "category",
+        "sort_order",
+        "is_checked",
+        "checked_at",
+        "checked_by",
+        "source",
+        "recipe_source",
+        "added_by",
+        "estimated_price",
+        "notes",
+        "price",
+        "cloudkit_record_id",
+        "deleted_at",
+        "created_at",
+        "updated_at",
+        "version",
+        "last_modified_by",
+        "last_modified_at"
+      ],
+      "pubname": "supabase_realtime",
+      "rowfilter": null,
+      "schemaname": "public",
+      "tablename": "list_items"
+    },
+    "kind": "publication"
+  },
+  {
+    "detail": {
+      "attnames": [
+        "id",
+        "list_id",
+        "user_id",
+        "role",
+        "display_name",
+        "joined_at"
+      ],
+      "pubname": "supabase_realtime",
+      "rowfilter": null,
+      "schemaname": "public",
+      "tablename": "list_shares"
+    },
+    "kind": "publication"
+  },
+  {
+    "detail": {
+      "attnames": [
+        "id",
+        "list_id",
+        "user_id",
+        "user_name",
+        "action",
+        "item_name",
+        "item_emoji",
+        "created_at"
+      ],
+      "pubname": "supabase_realtime",
+      "rowfilter": null,
+      "schemaname": "public",
+      "tablename": "list_activity"
+    },
+    "kind": "publication"
+  }
+]

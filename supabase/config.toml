@@ -1,7 +1,7 @@
 # Supabase project config
 # App project: awflqeelefizohkgcopn (ServicesSupabaseManager.Config)
 # This file configures local development; it does not link a remote project.
-# Region:     eu-west-2
+# Region:     eu-west-1
 
 [api]
 enabled = true
@@ -35,3 +35,15 @@ verify_jwt = true   # The function validates JWT internally, but also enforce at
 # Public invite page. Browsers open it with no Authorization header.
 [functions.join]
 verify_jwt = false
+
+# Internal getUser authorization plus exact-proof completion retries after the
+# Auth user is deleted; gateway validation cannot perform that retry protocol.
+[functions.delete-account]
+verify_jwt = false
+
+# Deprecated functions retain a no-work 410 response for old clients.
+[functions.parse-natural-language]
+verify_jwt = true
+
+[functions.collab-notify]
+verify_jwt = true

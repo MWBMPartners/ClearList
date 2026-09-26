@@ -1,0 +1,8 @@
+{
+  "project_ref": "awflqeelefizohkgcopn",
+  "export_date": "2026-09-26",
+  "schema_only": true,
+  "schema_sha256": "a40ee6d4b769a543f6093074e21874f4e48f667f9f78f584cb0e32c21bb2316d",
+  "historical_migrations": 22,
+  "method": "Supabase CLI linked schema-only pg_dump and read-only schema_migrations query"
+}

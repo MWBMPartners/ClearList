@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { uuid_ossp } from "@electric-sql/pglite/contrib/uuid_ossp";
+
+test("guarded bootstrap restores snapshot, exact history, auth trigger, publications and pending patches atomically", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "clearlist-bootstrap-test-"));
+  const db = new PGlite({ extensions: { pgcrypto, pg_trgm, uuid_ossp } });
+  try {
+    const sqlFile = join(directory, "bootstrap.sql");
+    execFileSync("python3", [fileURLToPath(new URL("../bootstrap/bootstrap.py", import.meta.url)), "--emit-sql", sqlFile]);
+    const sql = await readFile(sqlFile, "utf8");
+    await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+      CREATE SCHEMA auth; CREATE SCHEMA storage;
+      CREATE TABLE auth.users(id uuid PRIMARY KEY,email text);
+      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role',true),'') $$;
+      CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner uuid,owner_id text);
+      ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+      GRANT USAGE ON SCHEMA auth TO anon,authenticated,service_role;
+    `);
+    await db.exec("BEGIN;" + sql + "COMMIT;");
+    const expectedHistory = JSON.parse(await readFile(new URL("../bootstrap/migration-history.json", import.meta.url), "utf8"));
+    const history = (await db.query("SELECT version,name,statements FROM supabase_migrations.schema_migrations ORDER BY version")).rows;
+    for (const row of expectedHistory) assert.deepEqual(history.find(h => h.version === row.version), row);
+    assert.ok(history.length >= expectedHistory.length + 3);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM pg_publication_tables WHERE pubname='supabase_realtime'")).rows[0].count, 4);
+    const user = "00000000-0000-4000-8000-000000000099";
+    await db.query("INSERT INTO auth.users(id,email) VALUES($1,'fresh@example.test')", [user]);
+    assert.equal((await db.query("SELECT email FROM public.clearlist_profiles WHERE id=$1", [user])).rows[0].email, "fresh@example.test");
+    await assert.rejects(db.exec("BEGIN;" + sql + "COMMIT;"), /public schema is not empty/);
+    await db.exec("ROLLBACK");
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM auth.users")).rows[0].count, 1);
+  } finally { await db.close(); await rm(directory, { recursive: true, force: true }); }
+});

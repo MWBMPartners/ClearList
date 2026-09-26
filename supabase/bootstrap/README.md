@@ -1,0 +1,43 @@
+# Reproducible fresh-environment bootstrap
+
+The historical migrations omit manually created collaboration objects. This
+directory contains the exact public schema, original migration records and
+platform bindings recovered read-only from the app's actual Supabase project.
+`provenance.json` records the schema checksum. No user rows, object names, API
+keys, passwords, or tokens are included.
+
+Use a **fresh local Supabase stack with no app migrations applied**. Start it
+from a separate empty Supabase working directory, not this repository's broken
+historical chain. The platform must already provide `auth`, `storage`, and its
+standard roles. Then, from this repository:
+
+```sh
+# Review the exact SQL first; this does not connect to a database.
+python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
+
+# Set the local connection in your shell; do not commit credentials.
+# CLEARLIST_BOOTSTRAP_DATABASE_URL must use localhost / 127.0.0.1 / ::1.
+python3 supabase/bootstrap/bootstrap.py --apply-local
+```
+
+The restore runs in a single transaction with `ON_ERROR_STOP`: schema,
+recorded auth trigger, realtime publication membership, original history, and
+pending local migrations either all commit or all roll back. It refuses a
+destination with public tables/views/sequences, auth users, storage objects,
+or nonempty migration history. `--baseline-only` omits pending patches.
+Application extensions are installed in their recorded schema. The tool does
+not recreate the Supabase platform, Vault, provider settings, Edge secrets,
+or hosted services.
+
+**Do not use this to repair or overwrite a live project's migration history.**
+The script refuses remote URLs. An operator setting up an empty hosted staging
+project may review the emitted SQL and its safety gates separately; that is an
+explicit administrative operation outside this local helper.
+
+Verification: `node --test supabase/tests/bootstrap.test.mjs` executes the emitted
+SQL in embedded PostgreSQL, checks every recovered migration record, verifies
+the auth trigger and four realtime publication entries, and proves a second
+restore is rejected without losing data. Auth/storage in that test are minimal
+platform stand-ins; `full-schema.test.mjs` executes real recovered app RLS,
+triggers and invite/deletion functions. This is not a full hosted restore drill
+or a test of realtime message delivery.
