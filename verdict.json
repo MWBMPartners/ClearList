@@ -1,0 +1,193 @@
+{
+  "overall": "FAIL",
+  "date": "2026-09-26",
+  "source_commit": "b60b4d7",
+  "reason": "Critical release criteria fail: account isolation/deletion and reproducible database baseline.",
+  "checked": 22,
+  "verified": 14,
+  "failed": 5,
+  "drifted": 0,
+  "hollow": 0,
+  "unverifiable": 3,
+  "integration": "pass",
+  "regressions": [],
+  "improvement_findings": 0,
+  "claims": [
+    {
+      "id": "V-001",
+      "claim": "Shared scheme runs substantive unit regressions",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "92 Swift Testing tests in 19 suites; placeholder unit test removed."
+    },
+    {
+      "id": "V-002",
+      "claim": "Local create/add/collect/shop/relaunch flow works",
+      "verdict": "VERIFIED",
+      "severity": "critical",
+      "confidence": "high",
+      "evidence": "Both selected XCTest UI cases pass; persisted collection state asserted."
+    },
+    {
+      "id": "V-003",
+      "claim": "Unsigned iOS Release builds",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "Final ios-release.log: BUILD SUCCEEDED; not a signed distribution archive."
+    },
+    {
+      "id": "V-004",
+      "claim": "Watch simulator target builds",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "watch-build.log: BUILD SUCCEEDED; physical pairing not exercised."
+    },
+    {
+      "id": "V-005",
+      "claim": "Shopping ordering and checked-state regressions are fixed",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "ShoppingOrderingTests and CombinedSessionTests; independent source review."
+    },
+    {
+      "id": "V-006",
+      "claim": "Item journal/coordinator handles restart, reversal, upgrade, and ordered deletion",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "OfflineItemJournalTests use the production coordinator with suspended transport."
+    },
+    {
+      "id": "V-007",
+      "claim": "Metadata journal preserves changes and explicit budget clearing",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "ListMetadataJournalTests and review of serialized PATCH/NSNull wiring."
+    },
+    {
+      "id": "V-008",
+      "claim": "Reviewed local viewer mutation paths are guarded",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "Combined-session/extension regressions and guarded item-sheet bindings; server RLS separate."
+    },
+    {
+      "id": "V-009",
+      "claim": "Companion mutations validate ownership; Watch caches snapshots and gates readiness",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "medium",
+      "evidence": "ExtensionItemMutationTests, save-before-consume source review, Watch build; no paired-device test."
+    },
+    {
+      "id": "V-010",
+      "claim": "Decimal-comma input and same-unit history suggestions are corrected",
+      "verdict": "VERIFIED",
+      "severity": "medium",
+      "confidence": "high",
+      "evidence": "CurrencyInputTests and PurchaseHistorySuggestionTests with SwiftData fixtures."
+    },
+    {
+      "id": "V-011",
+      "claim": "Welcome/core UI renders and initial Home avoids unsolicited Photos access",
+      "verdict": "VERIFIED",
+      "severity": "medium",
+      "confidence": "high",
+      "evidence": "Inspected screenshots; fresh-install UI test asserts absence of Photos prompt."
+    },
+    {
+      "id": "V-012",
+      "claim": "Retired proxy cannot invoke paid APIs",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "3 proxy tests, including 40 concurrent requests and throwing provider/environment access."
+    },
+    {
+      "id": "V-013",
+      "claim": "Patched share_list rejects another owner and tombstones",
+      "verdict": "VERIFIED",
+      "severity": "critical",
+      "confidence": "high",
+      "evidence": "PGlite executes original exploit and replacement; deployed state not checked."
+    },
+    {
+      "id": "V-014",
+      "claim": "Receipt input/output validation and attempt ceiling work locally",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "Actual-handler mocks, validation and PostgreSQL quota tests; complete Deno typecheck."
+    },
+    {
+      "id": "V-015",
+      "claim": "Database can be rebuilt from checked-in migrations",
+      "verdict": "FAILED",
+      "severity": "critical",
+      "confidence": "high",
+      "evidence": "Missing foundational collaboration tables, functions, views, and profile-column history."
+    },
+    {
+      "id": "V-016",
+      "claim": "Account switching isolates shared persistence and asynchronous work",
+      "verdict": "FAILED",
+      "severity": "critical",
+      "confidence": "high",
+      "evidence": "Global journals/model copies/channels persist; signOut has no account-generation teardown."
+    },
+    {
+      "id": "V-017",
+      "claim": "Account creation has a supported deletion lifecycle",
+      "verdict": "FAILED",
+      "severity": "critical",
+      "confidence": "high",
+      "evidence": "No in-app deletion flow/backend endpoint found; signOut only."
+    },
+    {
+      "id": "V-018",
+      "claim": "Public download page points to a real release",
+      "verdict": "FAILED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "Reviewed /get page linked to App Store ID 000000000; website source absent."
+    },
+    {
+      "id": "V-019",
+      "claim": "Live services and signed-device integrations are production-ready",
+      "verdict": "UNVERIFIABLE",
+      "severity": "critical",
+      "confidence": "high",
+      "evidence": "Correct Supabase project inaccessible; no signed-device/cloud/paid-provider evidence."
+    },
+    {
+      "id": "V-020",
+      "claim": "Remote CI and repository release controls are green",
+      "verdict": "UNVERIFIABLE",
+      "severity": "medium",
+      "confidence": "high",
+      "evidence": "Local script and YAML verified; workflow was not pushed/run remotely, rules/signing not checked."
+    },
+    {
+      "id": "V-021",
+      "claim": "Combined shopping membership tracks remote additions/deletions live",
+      "verdict": "FAILED",
+      "severity": "medium",
+      "confidence": "medium",
+      "evidence": "Session membership is constructed on open; checked-state refresh alone does not rebuild it."
+    },
+    {
+      "id": "V-022",
+      "claim": "App Group queues deliver reliably under concurrent process writers",
+      "verdict": "UNVERIFIABLE",
+      "severity": "high",
+      "confidence": "medium",
+      "evidence": "UserDefaults read/modify/write remains; no transactional queue or device contention evidence."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+Clearlist local verification — 2026-09-26
+Source commit: b60b4d7 (implementation and CI)
+Fresh source copy: /tmp/clearlist-clean-review-final
+Isolated simulator: iPhone 17 Pro, iOS 26.5, D0DF3243-FDA5-43A7-A869-0750110B00A2
+Final installation and Photos permission reset before tests.
+
+Xcode 26.6
+Build version 17F113
+v24.13.0
+deno 2.9.7 (stable, release, aarch64-apple-darwin)
+v8 15.0.245.2-rusty
+typescript 6.0.3
+
+Apple command (working directory is the fresh source copy):
+SIMULATOR_UDID=D0DF3243-FDA5-43A7-A869-0750110B00A2 CHECK_OUTPUT_DIR=/tmp/clearlist-final-verified bash scripts/check.sh
+Exit status: 0
+✔ Test run with 92 tests in 19 suites passed after 0.413 seconds.
+Test Case '-[ClearlistUITests.ClearlistUITests testCreateCollectAndPersistShoppingList]' passed (54.061 seconds).
+Test Case '-[ClearlistUITests.ClearlistUITests testWelcomeScreenShowsLocalUseOption]' passed (7.332 seconds).
+** TEST SUCCEEDED **
+ios-tests passed
+** BUILD SUCCEEDED **
+ios-release passed
+** BUILD SUCCEEDED **
+watch-build passed
+
+Backend command: node --test proxy/*.test.mjs supabase/tests/*.test.mjs
+Exit status: 0
+✔ rotating device identifiers cannot reach the paid provider (30.676417ms)
+✔ malformed bodies and bearer tokens cannot reactivate the retired route (0.13525ms)
+✔ preflight works and unrelated methods/paths remain unavailable (0.12225ms)
+✔ Edge wiring rejects invalid input before reservation and invalid provider output before success (26.954709ms)
+✔ atomic quota bounds failed and pending attempts without taking successful-scan credit for failures (888.476125ms)
+✔ normalizes valid receipts with decimal prices, refunds and conservative missing confidence (11.749917ms)
+✔ rejects malformed provider shapes and invalid numbers before the Swift Int decoder (0.941416ms)
+✔ validates JSON shape, optional types, JPEG encoding and OCR length before quota (1.691916ms)
+✔ bounds actual streamed bytes even with a missing or lying Content-Length (17.9155ms)
+✔ share_list never grants ownership of another user's tombstone (857.660583ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 970.251625
+
+DENO_DIR=/tmp/clearlist-deno-cache deno check --cached-only supabase/functions/parse-receipt/index.ts
+Exit status: 0 (complete entry point; initial uncached check downloaded public imports)
+
+bash -n scripts/check.sh: passed
+CI YAML parse: passed
+git diff --check: passed
+
+Raw Apple logs and result bundles: /tmp/clearlist-final-verified/
+Raw backend log: /tmp/clearlist-backend-final.log
+Raw Edge typecheck log: /tmp/clearlist-deno-check-final.log
+
+Limitations: unsigned builds; no live deployment, paid API, signed-device test, full RLS/migration replay, or remote CI run. See VERIFICATION.md.
