@@ -2,57 +2,40 @@
 
 ## Current status
 
-Review on `iterate/2026-09-26`, starting from `7dd0469` (2026-09-26). **Production verdict: FAIL — release blocked.** See [VERIFICATION.md](VERIFICATION.md) for the independent checks and remaining criteria.
-The initial tracked working tree was clean. The existing untracked `.claude/` folder is outside this review.
+**Production verdict: FAIL — release blocked.** This is the second implementation pass on `iterate/2026-09-26`, starting from `7dd0469`. Final implementation source is `f4ba6e0`; Swift-verified source is `389c5f0` (backend `7318062` / `db22629`, website `8de05b0`); local verification is complete within the recorded limits, and external release gates remain. [VERIFICATION.md](VERIFICATION.md) and [verdict.json](verdict.json) distinguish source review, executed tests, and unresolved gates. This is the final record of this implementation pass; runtime UI and external release gates remain unverified.
 
-The user authorized a codebase review, fixes, refinement, and cleaner UI, and subsequently instructed the review to continue. This run implements improvements to existing behavior; it does not deploy services or introduce new product capabilities.
+The user authorized review, refinement and implementation of the remaining items. No live deployment, production data mutation, paid provider call or App Store submission has been performed. A final declarations-only privacy manifest amendment passed source and signed-bundle validation. The pre-existing untracked `.claude/` directory is outside the review.
 
-## Inferred purpose
+## Product and architecture
 
-Clearlist helps individuals and households plan shopping, collect items together, and understand spending. The local-first iPhone app supports general and packing lists alongside groceries, with receipts, reusable templates, shared lists, Siri, widgets, a share extension, and an Apple Watch companion.
+Clearlist helps individuals and households plan shopping, collect items together, and understand spending. It supports grocery/general/packing lists, templates, receipt capture, history, shared lists, Siri, widgets, a share extension and Apple Watch.
 
-## Codebase map
+- SwiftUI/SwiftData/CloudKit, Swift 5 language mode, iOS 26.2 minimum; Xcode project `Clearlist/Clearlist.xcodeproj`, no third-party Swift packages.
+- `ClearlistApp.swift` creates persistence and remounts the account UI on generation changes; `ContentView.swift` handles queues, navigation and snapshots.
+- Personal device/iCloud data remains available independently of Supabase sign-in. Collaborative copies and supplementary server backups carry account ownership. Unknown legacy ownership is preserved for explicit recovery, never automatically reassigned.
+- `ServicesSharedListSyncEngine.swift` reconciles scoped collaborative models through durable item/metadata journals. `ServicesSupabaseManager.swift` manages account leases, requests and atomic secure session/deletion-proof persistence.
+- `UtilitiesAppGroup.swift` supplies a locked atomic file inbox with immutable operation IDs and scope-aware snapshots. SwiftData receipt markers share the save transaction with imported data; Watch sequences prevent out-of-order replay.
+- `supabase/` contains Edge services, migrations, exact recovered schema and guarded bootstrap; `web/` contains the restored public website and release/deployment gates. Browser signup/editing is intentionally withdrawn until its account lifecycle is verified.
+- Follow `Clearlist/CLAUDE.md` for platform-safe SwiftUI conventions.
 
-- **Stack:** Swift 5 language mode, SwiftUI, SwiftData, CloudKit; iOS 26.2 minimum. Xcode project at `Clearlist/Clearlist.xcodeproj`. No third-party Swift package dependencies.
-- **Entry points:** `ClearlistApp.swift` creates the persistent model container and auth gate. `ContentView.swift` owns navigation, foreground maintenance, extension queues, and companion snapshots.
-- **Surfaces:** `ViewsHomeView.swift` lists/searches lists and templates; `ViewsListDetailView.swift` edits items; shopping views handle collection; Analytics and receipt views cover purchases; Settings controls account, appearance, and integrations.
-- **Data:** `ClearList` and `ListItem` plus receipts, purchase history, recipes, stores, aisle memory, household members, and travel suggestions. SwiftData is the local working copy; CloudKit handles private device sync.
-- **Collaboration:** `ServicesSharedListSyncEngine.swift` and `ServicesSharedListItemMerge.swift` reconcile cooperative lists with Supabase. `ServicesSupabaseManager.swift` handles sessions and HTTP APIs. Non-shared lists use supplementary bulk backup.
-- **Companions:** `UtilitiesAppGroup.swift` holds snapshots and mutation queues consumed by widgets, share extension, Siri, and WatchConnectivity.
-- **Backend:** `supabase/migrations/`, receipt and invite edge functions; `proxy/` contains a legacy receipt worker. No website source is present despite the website deployment workflow.
-- **Conventions:** flat prefixed Swift source names; Swift Testing model tests and XCTest UI tests. Follow `Clearlist/CLAUDE.md` for platform-safe colors and SwiftUI modifiers.
+## Implemented in this review
 
-## Verification baseline
+The first pass enabled substantive tests, corrected shopping order and sync concurrency, refined welcome/shopping UI, made Photos scanning opt-in, guarded viewers, fixed currency/unit handling, and hardened receipts and sharing.
 
-- iOS Debug build, including widget/share extensions: **passed** using Xcode 26.6, iPhone 17 Pro/iOS 26.5 simulator.
-- Simulator installation and launch: **passed**; sign-in screen captured at `/tmp/clearlist-before.png`.
-- `xcodebuild test`: **failed before tests ran** because the shared Clearlist scheme has no testables.
-- UI tests are generated launch-only placeholders, so there is no existing end-to-end core-flow coverage.
-- The test scheme was enabled, baseline tests were run, and subsequent regressions, iOS Release, and Watch builds were checked. Current results supersede this baseline and are recorded in `VERIFICATION.md`.
-- Physical-device integrations and live multi-user behavior require separate evidence; a successful build does not establish them.
+The second pass added account isolation and explicit legacy recovery, resumable Apple-confirmed deletion, transactional companion queues and ordered Watch delivery, live combined-shopping membership, recovered database bootstrap/full-schema regressions, pinned Edge dependencies, retired unused unsafe functions, and restored the public website with a validated release URL and pinned SFTP host identity. Independent review also closed deletion proof loss, ignored Keychain failures, concurrent deletion proof overwrite, skipped-import loss, destructive docroot normalization and deployment concurrency defects.
 
-## Prioritized backlog and cycle contracts
+A final backend review found that SECURITY DEFINER functions can bypass restrictive account policies. A separate guard migration and executable prepatch/postpatch regression close the bypass; independent review and the final 23-test backend run passed. The dry-run migration plan contains exactly the four reviewed pending migrations.
 
-| Cycle | Scope | Impact / effort / risk | Acceptance |
-| --- | --- | --- | --- |
-| 1 | Test setup and reproducible checks | High / S / Low | Shared scheme runs real unit and UI targets; core create/add/check/relaunch flow has assertions. |
-| 2 | Shopping correctness and UI | High / M / Medium | Partial aisle order never hides items; remote unchecks return; viewer lists cannot be mutated by combined shopping; controls remain accessible without extra navigation. |
-| 3 | Offline sync and companions | High / M / Medium | Persisted pending item edits survive restart and unrelated remote edits; Watch caches received snapshots; companion snapshots update after local saves. |
-| 4 | Backend production hardening | High / M / Medium | Confirmed access-control flaws receive local regression evidence; missing historical schema is recovered or explicitly blocks release; no live mutations. |
-| 5 | Integration, CI, and handoff | High / M / Low | Debug tests, Release and Watch builds checked; CI added for actual app; README and verification report distinguish proven behavior from release blockers. |
+## Recovered evidence and decisions
 
-Each cycle preserves existing capabilities, adds no dependencies without lead review, and confines changes to the responsible files. Regression tests precede behavior changes where practical. UI polish must preserve or reduce steps and visible controls. External deployment and irreversible operations are outside this run.
+- Local Supabase CLI credentials access the correct healthy project `awflqeelefizohkgcopn`; an earlier connector account mismatch no longer blocks read-only investigation. Live owner/membership inconsistency audit: zero violations.
+- Exact schema export, 22 recorded migrations, auth trigger and realtime bindings are checked into `supabase/bootstrap/`. A guarded transactional bootstrap replaces guessing missing history; live migration history is not rewritten.
+- GitHub reports repository write permission, but pushing the workflow changes was rejected because the OAuth credential lacks workflow scope; SSH fallback failed public-key authentication. No remote CI started. Repository admin permission is unavailable. Required checks/rules must not be claimed enabled without administrator evidence.
+- Website source recovered from `origin/cursor/shared-lists-website-5f3d` (`4cdc76f`) is now present and reviewed. A real App Store/TestFlight destination remains an external requirement.
+- A paired iPhone and development signing identities are available. The development archive now passes signature and entitlement checks; device/cloud integration, iPad/accessibility and remote CI still require separate evidence.
 
-## Proposed features
+## Verification and next gates
 
-None selected. The review refined existing features. Account isolation/deletion and deployment requirements are explicit outstanding release work in `VERIFICATION.md`; they are not marked implemented.
+Current evidence: website 18 tests/build/audit zero plus 12 desktop/mobile/light/dark browser checks, production inbox cross-process 200-operation check, and the final 23-test backend run/all-five-Edge typecheck pass. Current Swift unit tests passed 117 tests in 21 suites; unsigned iOS Release also passed at `389c5f0`. Current core UI is unverifiable after simulator startup failures, including a final 120-second bounded boot retry; Watch simulator also passed. Signed development archive `f4ba6e0` passed all four bundle signature/capability/privacy checks; real-device integration and App Store distribution remain separate release gates. Historical Apple evidence is 92 unit tests, two UI cases, unsigned Release and Watch builds; it is not a pass for the current working tree.
 
-## Run record
-
-- map-commit: `7dd0469`
-- last-run: 2026-09-26
-- Local review cycles: test setup, shopping/UI, offline sync/companions, backend hardening, and CI/documentation.
-- Independent review caught additional item-write reversal, normal-restart baseline, upgrade reconciliation, and insert/delete ordering failures. Each received production-path changes and regression coverage before final verification.
-- Fresh-install UI testing found an unsolicited Photos permission prompt. Receipt-photo detection now requires opt-in and the core UI test checks the initial permission behavior.
-- Security changes are local only. No remote deployment, release submission, production data mutation, or paid provider call was made.
-- Next release work: recover the authoritative database history and correct project access; implement account-scoped lifecycle and deletion; verify staging, signed-device integrations, and actual distribution links. See the prioritized evidence in `VERIFICATION.md` and `supabase/BACKEND_REVIEW.md`.
+Obtain UI/runtime evidence on a working runner, configure/verify server-only Apple revocation credentials, apply reviewed backend changes in staging, authorize CloudKit management and validate signed/cloud/multi-user integrations, supply the release URL and hosting configuration, refresh GitHub workflow authorization, run remote CI and configure administrator-owned release controls. See the prioritized gates in [VERIFICATION.md](VERIFICATION.md).

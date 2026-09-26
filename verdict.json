@@ -1,161 +1,162 @@
 {
   "overall": "FAIL",
   "date": "2026-09-26",
-  "source_commit": "b60b4d7",
-  "reason": "Critical release criteria fail: account isolation/deletion and reproducible database baseline.",
-  "checked": 22,
-  "verified": 14,
-  "failed": 5,
+  "source_commit": "f4ba6e0",
+  "reason": "Release remains blocked: current UI/runtime evidence, staged deployment, signed-device/cloud integrations, actual distribution URL, missing operator credentials and remote release controls.",
+  "status": "final_local_review_external_gates_open",
+  "checked": 23,
+  "verified": 19,
+  "failed": 1,
   "drifted": 0,
   "hollow": 0,
   "unverifiable": 3,
-  "integration": "pass",
+  "integration": "unverifiable_current_ui_runner",
   "regressions": [],
   "improvement_findings": 0,
   "claims": [
     {
       "id": "V-001",
-      "claim": "Shared scheme runs substantive unit regressions",
+      "claim": "Current Swift unit regressions pass",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "92 Swift Testing tests in 19 suites; placeholder unit test removed."
+      "evidence": "Current Swift Testing run passed 117 tests in 21 suites in 20.755 seconds; UI/build checks remain separate."
     },
     {
       "id": "V-002",
-      "claim": "Local create/add/collect/shop/relaunch flow works",
-      "verdict": "VERIFIED",
+      "claim": "Current core create/add/collect/shop/relaunch UI flow passes",
+      "verdict": "UNVERIFIABLE",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "Both selected XCTest UI cases pass; persisted collection state asserted."
+      "evidence": "Current UI runner failed before any test; fresh iOS 26.4 retries also could not start. Final boot timed out after 120 seconds (exit 124) waiting on BackBoard, with zero current UI cases executed. Historical two-case pass is separate."
     },
     {
       "id": "V-003",
-      "claim": "Unsigned iOS Release builds",
+      "claim": "Current unsigned iOS Release builds",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Final ios-release.log: BUILD SUCCEEDED; not a signed distribution archive."
+      "evidence": "Unsigned iOS Release at frozen source 389c5f0 passed; ios-release.log ends BUILD SUCCEEDED and result bundle matches."
     },
     {
       "id": "V-004",
-      "claim": "Watch simulator target builds",
+      "claim": "Current Watch simulator target builds",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "watch-build.log: BUILD SUCCEEDED; physical pairing not exercised."
+      "evidence": "Watch simulator build at source 389c5f0 passed; watch-build.log ends BUILD SUCCEEDED, process exit 0. Physical pairing is separate."
     },
     {
       "id": "V-005",
-      "claim": "Shopping ordering and checked-state regressions are fixed",
+      "claim": "Shopping order and live membership changes are implemented",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "ShoppingOrderingTests and CombinedSessionTests; independent source review."
+      "evidence": "Production session recomputes membership and permissions, retaining collection progress; expanded Swift tests passed in the current 117-test run."
     },
     {
       "id": "V-006",
-      "claim": "Item journal/coordinator handles restart, reversal, upgrade, and ordered deletion",
+      "claim": "Offline item journal serializes revisions and deletes",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "OfflineItemJournalTests use the production coordinator with suspended transport."
+      "evidence": "Production coordinator and durable baseline/tombstone reversal/restart/upgrade/deletion regressions passed in the current 117-test Swift suite."
     },
     {
       "id": "V-007",
-      "claim": "Metadata journal preserves changes and explicit budget clearing",
+      "claim": "Metadata changes preserve explicit budget clearing",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "ListMetadataJournalTests and review of serialized PATCH/NSNull wiring."
+      "evidence": "Durable metadata journal and NSNull PATCH regression passed in the current 117-test Swift suite."
     },
     {
       "id": "V-008",
-      "claim": "Reviewed local viewer mutation paths are guarded",
+      "claim": "Reviewed viewer mutation paths are guarded",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Combined-session/extension regressions and guarded item-sheet bindings; server RLS separate."
+      "evidence": "Scoped model filters, extension mutation guards and read-only companion controls; current Swift suite passed; runtime UI remains environment-blocked."
     },
     {
       "id": "V-009",
-      "claim": "Companion mutations validate ownership; Watch caches snapshots and gates readiness",
+      "claim": "Watch outbox has durable per-source intent ordering",
       "verdict": "VERIFIED",
       "severity": "high",
-      "confidence": "medium",
-      "evidence": "ExtensionItemMutationTests, save-before-consume source review, Watch build; no paired-device test."
+      "confidence": "high",
+      "evidence": "Sequences allocated under file lock, propagated over both transports, persisted with item mutation; reverse-delivery regression passed in the current Swift suite; physical pairing remains separate."
     },
     {
       "id": "V-010",
-      "claim": "Decimal-comma input and same-unit history suggestions are corrected",
+      "claim": "Currency and history-unit regressions are fixed",
       "verdict": "VERIFIED",
       "severity": "medium",
       "confidence": "high",
-      "evidence": "CurrencyInputTests and PurchaseHistorySuggestionTests with SwiftData fixtures."
+      "evidence": "Decimal-comma and same-unit regression tests passed in the current 117-test Swift suite."
     },
     {
       "id": "V-011",
-      "claim": "Welcome/core UI renders and initial Home avoids unsolicited Photos access",
+      "claim": "Welcome/shopping UI and Photos opt-in are refined",
       "verdict": "VERIFIED",
       "severity": "medium",
       "confidence": "high",
-      "evidence": "Inspected screenshots; fresh-install UI test asserts absence of Photos prompt."
+      "evidence": "Historical screenshot inspection and fresh-install UI assertions; current UI/iPad/accessibility runtime checks remain blocked."
     },
     {
       "id": "V-012",
-      "claim": "Retired proxy cannot invoke paid APIs",
+      "claim": "Retired receipt proxy and unused Edge functions cannot call paid services locally",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "3 proxy tests, including 40 concurrent requests and throwing provider/environment access."
+      "evidence": "Actual retired entrypoint tests passed; replacements still require deployment."
     },
     {
       "id": "V-013",
-      "claim": "Patched share_list rejects another owner and tombstones",
+      "claim": "All reviewed backend authorization paths reject inactive/deleting accounts",
       "verdict": "VERIFIED",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "PGlite executes original exploit and replacement; deployed state not checked."
+      "evidence": "Guarded definer replacements and executable prepatch/postpatch exploit regression passed in final 23 tests; active-account compatibility checked."
     },
     {
       "id": "V-014",
-      "claim": "Receipt input/output validation and attempt ceiling work locally",
+      "claim": "Receipt validation and atomic failed-attempt ceiling are locally tested",
       "verdict": "VERIFIED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Actual-handler mocks, validation and PostgreSQL quota tests; complete Deno typecheck."
+      "evidence": "Actual handler/validation/quota regressions passed within the 22-test backend run; final 23-test backend suite also passed."
     },
     {
       "id": "V-015",
-      "claim": "Database can be rebuilt from checked-in migrations",
-      "verdict": "FAILED",
+      "claim": "Recovered database baseline has a guarded bootstrap",
+      "verdict": "VERIFIED",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "Missing foundational collaboration tables, functions, views, and profile-column history."
+      "evidence": "Exact schema plus 22 historical migration records recovered; transactional empty-environment bootstrap and full app-schema fixtures passed; hosted restore drill remains."
     },
     {
       "id": "V-016",
-      "claim": "Account switching isolates shared persistence and asynchronous work",
-      "verdict": "FAILED",
+      "claim": "Account-scoped local lifecycle is implemented",
+      "verdict": "VERIFIED",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "Global journals/model copies/channels persist; signOut has no account-generation teardown."
+      "evidence": "Shared copies/journals/backups/requests/snapshots carry scope and generation; independent review closed stale proof/keychain/import loss defects; current Swift suite and builds passed; real-device account transitions remain unverified."
     },
     {
       "id": "V-017",
-      "claim": "Account creation has a supported deletion lifecycle",
-      "verdict": "FAILED",
+      "claim": "Resumable confirmed account deletion is implemented",
+      "verdict": "VERIFIED",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "No in-app deletion flow/backend endpoint found; signOut only."
+      "evidence": "Fresh Apple proof, exact-request retry ledger, session/storage/Auth cleanup, atomic client auth state and single-flight helper; local backend tests passed, final security follow-up passed; signed integration pending."
     },
     {
       "id": "V-018",
-      "claim": "Public download page points to a real release",
+      "claim": "Public download page points to an available real release",
       "verdict": "FAILED",
       "severity": "high",
       "confidence": "high",
-      "evidence": "Reviewed /get page linked to App Store ID 000000000; website source absent."
+      "evidence": "Website source now present and rejects invalid/missing live release URL; actual distribution URL and deployment remain unavailable."
     },
     {
       "id": "V-019",
@@ -163,31 +164,46 @@
       "verdict": "UNVERIFIABLE",
       "severity": "critical",
       "confidence": "high",
-      "evidence": "Correct Supabase project inaccessible; no signed-device/cloud/paid-provider evidence."
+      "evidence": "Correct CLI project access and read-only owner audit confirmed; no deployment or final signed-device/cloud/provider integration evidence."
     },
     {
       "id": "V-020",
       "claim": "Remote CI and repository release controls are green",
       "verdict": "UNVERIFIABLE",
-      "severity": "medium",
+      "severity": "high",
       "confidence": "high",
-      "evidence": "Local script and YAML verified; workflow was not pushed/run remotely, rules/signing not checked."
+      "evidence": "Local workflow sources reviewed; OAuth workflow-scope rejection and SSH authentication failure prevented push; no remote jobs/rules established."
     },
     {
       "id": "V-021",
-      "claim": "Combined shopping membership tracks remote additions/deletions live",
-      "verdict": "FAILED",
-      "severity": "medium",
-      "confidence": "medium",
-      "evidence": "Session membership is constructed on open; checked-state refresh alone does not rebuild it."
+      "claim": "Public website invitation and deployment guards work locally",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "18 web tests, build and 12 browser page checks passed; audit 0; root-path and deployment concurrency defects fixed."
     },
     {
       "id": "V-022",
-      "claim": "App Group queues deliver reliably under concurrent process writers",
-      "verdict": "UNVERIFIABLE",
+      "claim": "App Group inbox preserves concurrent process writes",
+      "verdict": "VERIFIED",
       "severity": "high",
-      "confidence": "medium",
-      "evidence": "UserDefaults read/modify/write remains; no transactional queue or device contention evidence."
+      "confidence": "high",
+      "evidence": "Production file inbox harness: four writer processes, 200 operations, concurrent exact-ID consumer, no lost updates; device stress remains separate."
+    },
+    {
+      "id": "V-023",
+      "claim": "Development archive signs all four bundles with correct App Group and privacy declarations",
+      "verdict": "VERIFIED",
+      "severity": "high",
+      "confidence": "high",
+      "evidence": "Archive f4ba6e0 passed; all 4 codesign deep/strict checks, provisioned/signed App Group and bundled manifest assertions passed; main Apple Sign In/CloudKit/associated domains checked. Development signing only."
     }
-  ]
+  ],
+  "backend_commits": [
+    "7318062",
+    "db22629"
+  ],
+  "website_commit": "8de05b0",
+  "swift_verified_commit": "389c5f0",
+  "source_difference": "f4ba6e0 changes only four privacy resource files; Swift source matches the 117-test, unsigned Release and Watch passes at 389c5f0."
 }

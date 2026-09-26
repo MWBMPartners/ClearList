@@ -39,22 +39,29 @@ xcodebuild -project Clearlist/Clearlist.xcodeproj \
 - **Apple capabilities:** device distribution needs matching provisioning for Sign in with Apple, CloudKit container `iCloud.com.mwbm.Clearlist`, App Group `group.com.mwbm.Clearlist`, notifications, and the app/extension bundle identifiers. Validate the signed archive, not just the simulator build.
 - **CloudKit:** deploy the model schema to the intended CloudKit environment before distribution. The app records CloudKit container failures and falls back to local storage; fallback does not prove cloud sync works.
 - **Supabase:** the client configuration lives in `ServicesSupabaseManager.swift`. Public client keys belong in the client; service-role and AI provider secrets must remain server-side. Verify the intended project before any CLI linking or deployment.
+- **Account deletion:** deploying `supabase/functions/delete-account` requires server-only Apple revocation credentials matching the native client. Configure them through the secret store using [the endpoint instructions](supabase/functions/delete-account/README.md); tests with mock Apple responses do not establish real provider revocation.
 - **Receipt parsing:** the supported shared service is `supabase/functions/parse-receipt`. Configure its server environment and authenticated quota backend before enabling it for users. Do not deploy the legacy `proxy/` worker as an unauthenticated alternative.
-- **Invites:** the app declares `applinks:clearl1st.mwbm.io`. That host must serve the matching Apple App Site Association file and public join/get pages. Their source is not present in this checkout.
+- **Invites:** the app declares `applinks:clearl1st.mwbm.io`. That host must serve the matching Apple App Site Association file and public join/get pages. The reviewed public site and AASA are in `web/`; configure a real release URL and verify signed-device handling after deployment.
 - **Permissions:** camera, photos, microphone, speech, calendar, and location features require user consent. Exercise their denied-permission paths on a device.
 
 ## Backend reproducibility and release status
 
-**Do not treat the checked-in migrations as a complete fresh-install database.** The audit found missing historical collaboration schema referenced by subsequent migrations. Recover the authoritative baseline from the intended deployed project and prove a clean migration replay before provisioning another environment.
+The historical SQL chain omitted manually created objects. The exact recovered baseline and 22 historical migration records are now in `supabase/bootstrap/`, with a guarded transactional fresh-environment restore. Follow [its instructions](supabase/bootstrap/README.md); do not replay the incomplete historical chain or overwrite live migration history. Embedded PostgreSQL regressions cover the recovered application schema, while hosted platform configuration still needs staging validation.
 
-See [PROJECT.md](PROJECT.md) for the architecture and review scope and [VERIFICATION.md](VERIFICATION.md) for checks, confirmed fixes, and outstanding release blockers. Local builds and tests alone do not establish production readiness for authentication, cloud sharing, receipt AI, universal links, or App Store distribution.
-
-The retired proxy's regression checks run with `node --test proxy/*.test.mjs`. The SQL security regression in `supabase/tests/` executes the vulnerable and fixed function in an isolated PostgreSQL fixture; it does not prove that the incomplete migration history can initialize a complete database.
+Account-scoped collaboration preserves personal device/iCloud data across sign-out. Account deletion uses fresh Apple authorization and resumable cleanup. Pending companion edits are durable, scope-bound and recoverable from Settings. Local verification passed 117 Swift unit tests, 23 backend tests, 18 website tests, unsigned Release/Watch builds and a signed development archive. Current UI automation was blocked by simulator startup; real-device/cloud and deployment gates remain in [VERIFICATION.md](VERIFICATION.md). **Production release remains blocked.**
 
 ```sh
 npm ci --prefix supabase/tests --ignore-scripts
-node --test supabase/tests/*.test.mjs
+node --test proxy/*.test.mjs supabase/tests/*.test.mjs
+bash scripts/check-inbox.sh
+npm ci --prefix web --ignore-scripts
+npm test --prefix web
+npm run build --prefix web
 ```
+
+The [public website](web/README.md) provides invitation/get/privacy/support pages. Live builds require a validated `VITE_RELEASE_URL`; no placeholder destination is shipped by the new source. Browser signup/editing is withdrawn pending lifecycle verification. Deployment requires verified SFTP host keys and the correct docroot; this review has not deployed it.
+
+See [PROJECT.md](PROJECT.md) for architecture and scope, [VERIFICATION.md](VERIFICATION.md) for evidence/release gates, and [supabase/BACKEND_REVIEW.md](supabase/BACKEND_REVIEW.md) for backend details. Local tests do not prove signed authentication, cloud sharing, receipt providers or App Store distribution.
 
 ## Repository layout
 
@@ -67,6 +74,8 @@ node --test supabase/tests/*.test.mjs
 | `Clearlist/ClearlistShare/` | Incoming share extension |
 | `Clearlist/ClearlistWatch Watch App/` | Watch companion |
 | `supabase/` | Database migrations and edge functions |
-| `proxy/` | Legacy receipt proxy |
+| `proxy/` | Retired receipt proxy and regressions |
+| `web/` | Public website, invitation handoff and guarded deployment |
+| `supabase/bootstrap/` | Recovered authoritative schema and guarded fresh restore |
 
 Follow `Clearlist/CLAUDE.md` for platform-safe SwiftUI conventions. Keep credentials and local tooling configuration out of commits.

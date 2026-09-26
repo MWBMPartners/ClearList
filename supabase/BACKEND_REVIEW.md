@@ -76,3 +76,15 @@ embedded connection prove persisted invitation use semantics, not real
 multi-connection lock contention. No test revokes a real Apple grant or removes
 live user data. Hosted staging, physical-device lifecycle, backups/recovery and
 actual Storage/provider behavior still require the rollout verification.
+
+## Managed PostgreSQL patch check
+
+Read-only project metadata recorded PostgreSQL `17.6.1.084`. Supabase's
+[25 September notice](https://supabase.com/changelog/postgres-15-19-17-11-breaking-changes)
+announces the managed 17.11 security update, with dashboard availability
+scheduled for 28 September. Verify the provider's patch rollout before go-live.
+The observed version is not proof of an exploitable application vulnerability.
+Recovered schema/extensions showed no `ltree`, `btree_gist` or legacy PGP cipher
+usage; the notice's custom-operator catalog check remains outstanding. Complete
+applicable compatibility detection before scheduling an upgrade. No database
+upgrade or automatic remediation was performed.

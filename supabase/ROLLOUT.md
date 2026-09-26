@@ -8,9 +8,9 @@ values, commit credential files, or use the bootstrap to repair production.
 
 ```sh
 npm ci --prefix supabase/tests --ignore-scripts
-node --test supabase/tests/*.test.mjs
+node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
 python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 # On a separately initialized empty local Supabase platform, set the localhost
 # URL in CLEARLIST_BOOTSTRAP_DATABASE_URL, then:
@@ -19,6 +19,18 @@ python3 supabase/bootstrap/bootstrap.py --apply-local
 
 The snapshot includes no user data. A full local Supabase and hosted staging
 restore drill remains separate from the passing embedded PostgreSQL fixture.
+
+## Verify the managed PostgreSQL patch rollout
+
+The observed live version was `17.6.1.084`. Before go-live, confirm Supabase's
+17.11 rollout status and review its [compatibility notice](https://supabase.com/changelog/postgres-15-19-17-11-breaking-changes).
+Its dashboard upgrade availability is scheduled for 28 September 2026. The
+recorded version alone does not demonstrate an application exploit. Recovered
+schema/extensions show no `ltree`, `btree_gist` or legacy PGP cipher usage;
+the read-only custom-operator check returned zero unexpected operators. Review
+the applicable notice detections again against the deployment-time state.
+Empty detection results require no application compatibility changes. Coordinate
+any managed upgrade and restore verification separately; none was performed here.
 
 ## Review and apply the migration plan
 
@@ -35,8 +47,8 @@ supabase db push --linked --include-all
 ```
 
 Never rename or repair already-applied historical migrations. An unexpected
-plan is a stop condition. The recorded read-only plan contained exactly those
-three pending files before the follow-up RPC guard; rerun to confirm all four. Test target-specific RLS/invite/deletion behavior in staging
+plan is a stop condition. The final read-only plan contained exactly those
+four pending files. Test target-specific RLS/invite/deletion behavior in staging
 before the production application step.
 
 ## Configure Apple and deploy
@@ -47,7 +59,9 @@ The private key is the Apple `.p8` contents. Native client ID must match the
 configured Supabase Apple provider. As a rotation-sensitive fallback,
 `APPLE_CLIENT_SECRET` may replace team/key/private key if it matches that client
 ID and remains unexpired. Do not retrieve or echo a provider secret in logs.
-The actual live project currently lacks these Apple credentials.
+The live Edge-function secret store currently lacks these Apple revocation
+credentials. Apple sign-in itself is enabled; reading its provider configuration
+did not recover a usable native client-secret JWT.
 
 ```sh
 # CLEARLIST_APPLE_ENV_FILE points at that existing protected file; no values

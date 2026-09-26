@@ -1,59 +1,92 @@
-Clearlist local verification — 2026-09-26
-Source commit: b60b4d7 (implementation and CI)
-Fresh source copy: /tmp/clearlist-clean-review-final
-Isolated simulator: iPhone 17 Pro, iOS 26.5, D0DF3243-FDA5-43A7-A869-0750110B00A2
-Final installation and Photos permission reset before tests.
+Clearlist implementation pass verification — 2026-09-26
+STATUS: FINAL LOCAL RECORD; production release remains blocked by listed runtime/external gates.
+Final implementation source: f4ba6e0 on iterate/2026-09-26; Swift-verified source 389c5f0.
+Backend commits: 7318062 / db22629. Website commit: 8de05b0.
+Swift source unchanged after the current 117-test unit pass.
+Subsequent amendment: four privacy manifests only, no Swift/project edits.
+All 4 source plist parsing/exact-field assertions and signed-bundle validation passed.
+All targets add UserDefaults App Group reason 1C8F.1; main adds linked/nontracking UserID and OtherUserContent.
 
-Xcode 26.6
-Build version 17F113
-v24.13.0
-deno 2.9.7 (stable, release, aarch64-apple-darwin)
-v8 15.0.245.2-rusty
-typescript 6.0.3
+CURRENT APPLE CHECK
+Output directory: /tmp/clearlist-production-check
+scripts/check.sh runs Swift unit/core UI tests, unsigned iOS Release, Watch simulator build.
+Swift Testing: 117 tests in 21 suites passed in 20.755 seconds.
+Final xcresult summary: /tmp/clearlist-production-check/ios-test-summary.json reports total 118,
+passed 117, failed 1 synthetic UI-runner initialization error; zero UI test cases executed.
+Core UI runner failed before ANY test: AXDisableAccessibilityOnTermination / kAXErrorCannotComplete.
+Owned simulator reset and a fresh iOS 26.4 simulator could not restore startup. Final isolated iOS 26.4 boot after heavy builds completed still waited on BackBoard.
+/tmp/clearlist-final-ui-boot.log: startup did not complete within 120 seconds; exit 124.
+Zero current UI tests executed. Runtime UI/iPad/accessibility remain blocked; no further local runs planned.
+Current core UI remains UNVERIFIABLE: runner infrastructure failure, not an executed app-test failure.
+Unsigned iOS Release PASSED at frozen source 389c5f0; /tmp/clearlist-production-check/ios-release.log ends BUILD SUCCEEDED, matching result bundle.
+Watch simulator PASSED at source 389c5f0; /tmp/clearlist-production-check/watch-build.log ends BUILD SUCCEEDED, exit 0.
+Earlier shell invocation hit EOF after its script file changed during execution; checked-in bash -n passes.
+No full-script pass claimed; separate Release/Watch/archive evidence is recorded here.
+An older stalled asset-compiler run was interrupted under host pressure; not a pass.
+Signed DEVELOPMENT archive at f4ba6e0 PASSED; ios-signed-archive.log ends ARCHIVE SUCCEEDED.
+Result: /tmp/clearlist-production-check/ios-signed-archive.xcresult.
+Validator: /tmp/clearlist-inspect-archive.py; evidence docs/review/signed-bundle-verification.json.
+All 4 bundles: codesign --verify --deep --strict passed; signed/provisioned App Groups and bundled privacy declarations match.
+Main Apple Sign In, CloudKit and associated-domain entitlements asserted. Share profile refreshed successfully with App Group.
+App Store distribution export/upload: NOT performed. iPad/app accessibility checks: NOT completed.
 
-Apple command (working directory is the fresh source copy):
-SIMULATOR_UDID=D0DF3243-FDA5-43A7-A869-0750110B00A2 CHECK_OUTPUT_DIR=/tmp/clearlist-final-verified bash scripts/check.sh
-Exit status: 0
-✔ Test run with 92 tests in 19 suites passed after 0.413 seconds.
-Test Case '-[ClearlistUITests.ClearlistUITests testCreateCollectAndPersistShoppingList]' passed (54.061 seconds).
-Test Case '-[ClearlistUITests.ClearlistUITests testWelcomeScreenShowsLocalUseOption]' passed (7.332 seconds).
-** TEST SUCCEEDED **
-ios-tests passed
-** BUILD SUCCEEDED **
-ios-release passed
-** BUILD SUCCEEDED **
-watch-build passed
+BACKEND FINAL SECURITY FOLLOW-UP
+Command: node --test --test-concurrency=1 proxy/*.test.mjs supabase/tests/*.test.mjs
+Log: /tmp/clearlist-final-backend-tests.log
+Tests 23; pass 23; fail 0. Includes independently reviewed final definer-guard migration.
+Prior 22-test log retained at /tmp/clearlist-production-backend-tests.log.
+Follow-up targeted bootstrap/full-schema suite: 5 tests passed, 0 failed.
+Log: /tmp/clearlist-rpc-guard.log; includes original definer bypass and patched denial/active-account controls.
+Migration dry-run: /tmp/clearlist-final-migration-plan.log; exactly four reviewed pending migrations, none applied.
+Deno log: /tmp/clearlist-production-deno.log
+All five complete Edge entrypoints passed: parse-receipt, join, delete-account,
+parse-natural-language, collab-notify. Dependencies locked; final follow-up changed SQL only.
 
-Backend command: node --test proxy/*.test.mjs supabase/tests/*.test.mjs
-Exit status: 0
-✔ rotating device identifiers cannot reach the paid provider (30.676417ms)
-✔ malformed bodies and bearer tokens cannot reactivate the retired route (0.13525ms)
-✔ preflight works and unrelated methods/paths remain unavailable (0.12225ms)
-✔ Edge wiring rejects invalid input before reservation and invalid provider output before success (26.954709ms)
-✔ atomic quota bounds failed and pending attempts without taking successful-scan credit for failures (888.476125ms)
-✔ normalizes valid receipts with decimal prices, refunds and conservative missing confidence (11.749917ms)
-✔ rejects malformed provider shapes and invalid numbers before the Swift Int decoder (0.941416ms)
-✔ validates JSON shape, optional types, JPEG encoding and OCR length before quota (1.691916ms)
-✔ bounds actual streamed bytes even with a missing or lying Content-Length (17.9155ms)
-✔ share_list never grants ownership of another user's tombstone (857.660583ms)
-ℹ tests 10
-ℹ suites 0
-ℹ pass 10
-ℹ fail 0
-ℹ cancelled 0
-ℹ skipped 0
-ℹ todo 0
-ℹ duration_ms 970.251625
+WEBSITE
+Command: npm test --prefix web
+18 tests across 4 files passed, independently rerun after docroot guard fix.
+Build: npm run build --prefix web passed (TypeScript + Vite 7.3.6).
+Logs: /tmp/clearlist-production-web-tests.log, /tmp/clearlist-production-web-build.log
+Audit: /tmp/clearlist-web-audit-v2.json: total vulnerabilities 0.
+Browser: /tmp/clearlist-website-browser-check.log; 12 desktop/mobile/light/dark page checks passed,
+no horizontal overflow or JavaScript errors; screenshots visually inspected by lead.
+Screenshots: docs/review/website-desktop.png, website-phone.png, website-invite-dark.png.
+CI includes actual Vite live-build rejection when VITE_RELEASE_URL is empty.
 
-DENO_DIR=/tmp/clearlist-deno-cache deno check --cached-only supabase/functions/parse-receipt/index.ts
-Exit status: 0 (complete entry point; initial uncached check downloaded public imports)
+CROSS-PROCESS INBOX
+Command: bash scripts/check-inbox.sh
+Log: /tmp/clearlist-inbox-check-v2.log
+PASS: four independent processes wrote 200 operations while consumer acknowledged exact IDs; no lost updates.
 
-bash -n scripts/check.sh: passed
-CI YAML parse: passed
-git diff --check: passed
+WORKFLOW/SOURCE REVIEW
+Gitleaks CLI 8.30.1 Linux x64 SHA256:
+551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+Matches cached upstream checksums; CI checks checksum before extraction.
+Final local Gitleaks scan of committed 389c5f0 archive reported 0 leaks; /tmp/clearlist-secrets-final.log.
+Reviewed web/queue git diff --check: passed.
+Remote CI execution and required-check enforcement: not established.
+Prepared administrator template: .github/rulesets/main.json; not applied.
 
-Raw Apple logs and result bundles: /tmp/clearlist-final-verified/
-Raw backend log: /tmp/clearlist-backend-final.log
-Raw Edge typecheck log: /tmp/clearlist-deno-check-final.log
+HISTORICAL FIRST PASS (not current working-tree verification)
+Source b60b4d7, isolated iPhone 17 Pro/iOS 26.5, Xcode 26.6 build 17F113.
+/tmp/clearlist-final-verified: command exit 0; 92 unit tests in 19 suites; 2 UI tests;
+unsigned iOS Release and Watch simulator builds passed.
+Historical backend 10 tests and complete receipt Deno typecheck passed.
+Welcome/home/shopping/persisted-list screenshots under docs/review/ correspond to that first pass; website screenshots are current.
 
-Limitations: unsigned builds; no live deployment, paid API, signed-device test, full RLS/migration replay, or remote CI run. See VERIFICATION.md.
+EXTERNAL EVIDENCE / LIMITS
+Correct healthy Supabase project CLI access confirmed read-only; exact schema and 22 migration entries recovered.
+Live owner/membership inconsistency audit: zero violations.
+Custom-operator preflight live query returned no unexpected operators.
+Backend dependency audit: 0 vulnerabilities (lead verification).
+GitHub repository write permission reported; OAuth push rejected for missing workflow scope.
+SSH fallback failed public-key authentication. No remote CI started; administrator permission unavailable.
+Repository deployment secrets found: destination paths only (LIVE/BETA/DEV); connection credentials/known hosts absent.
+CLEARLIST_RELEASE_URL repository variable not found. CloudKit cktool has no configured management token.
+Supabase Apple provider enabled; returned secret field was not a parseable native client-secret JWT.
+Edge APPLE_* secrets missing; valid revocation signing credential and real-provider integration required.
+Safe metadata artifact: /tmp/clearlist-existing-apple-config-check.json; no secret contents persisted or printed.
+Compiled Release app icons report Alpha:no; no icon change needed.
+No live deployment, production data mutation, paid provider call or release submission.
+Embedded PostgreSQL app-schema fixtures do not prove hosted restore, actual Auth/Storage services,
+CloudKit sync, physical Watch, signed universal links, Apple revocation or deployed secret configuration.
