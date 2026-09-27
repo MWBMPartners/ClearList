@@ -10,9 +10,8 @@ import AppIntents
 // MARK: - Timeline Entry
 
 struct ClearlistEntry: TimelineEntry {
-    let date:          Date
-    let snapshot:      WidgetListSnapshot?
-    let configuration: SelectListIntent
+    let date:     Date
+    let snapshot: WidgetListSnapshot?
 }
 
 // MARK: - Timeline Provider
@@ -20,24 +19,18 @@ struct ClearlistEntry: TimelineEntry {
 struct ClearlistProvider: AppIntentTimelineProvider {
 
     func placeholder(in context: Context) -> ClearlistEntry {
-        ClearlistEntry(date: .now, snapshot: .sampleData, configuration: SelectListIntent())
+        ClearlistEntry(date: .now, snapshot: .sampleData)
     }
 
     func snapshot(for configuration: SelectListIntent, in context: Context) async -> ClearlistEntry {
-        ClearlistEntry(date: .now, snapshot: resolveList(for: configuration), configuration: configuration)
+        ClearlistEntry(date: .now, snapshot: resolveList(for: configuration))
     }
 
     func timeline(for configuration: SelectListIntent, in context: Context) async -> Timeline<ClearlistEntry> {
-        let entry    = ClearlistEntry(date: .now, snapshot: resolveList(for: configuration), configuration: configuration)
+        let entry    = ClearlistEntry(date: .now, snapshot: resolveList(for: configuration))
         let nextDate = Calendar.current.date(byAdding: .minute, value: 15, to: .now) ?? .now
         return Timeline(entries: [entry], policy: .after(nextDate))
     }
-
-    #if os(watchOS)
-    func recommendations() -> [AppIntentRecommendation<SelectListIntent>] {
-        [AppIntentRecommendation(intent: SelectListIntent(), description: "Shopping List")]
-    }
-    #endif
 
     /// The configured list; if none is set, or it was deleted or archived, the primary list.
     private func resolveList(for configuration: SelectListIntent) -> WidgetListSnapshot? {
@@ -64,10 +57,6 @@ struct ClearlistWidget: Widget {
         }
         .configurationDisplayName("Clearlist")
         .description("See your shopping list at a glance.")
-        #if os(watchOS)
-        .supportedFamilies([.accessoryRectangular, .accessoryCircular])
-        #else
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
-        #endif
     }
 }

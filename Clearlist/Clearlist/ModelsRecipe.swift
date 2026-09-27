@@ -28,10 +28,6 @@ final class Recipe {
     /// The list this recipe was imported into. Nil for standalone/archived recipes.
     var list: ClearList?
 
-    /// Transient caches — not persisted, decoded lazily on first access.
-    @Transient private var _ingredientsCache: [String]?
-    @Transient private var _instructionsCache: [String]?
-
     init(
         name: String,
         sourceURL: String? = nil,
@@ -51,36 +47,8 @@ final class Recipe {
         self.cookTime = cookTime
         self.ingredientsJSON = Self.encode(ingredients)
         self.instructionsJSON = Self.encode(instructions)
-        self._ingredientsCache = ingredients
-        self._instructionsCache = instructions
         self.createdAt = .now
         self.updatedAt = .now
-    }
-
-    var ingredients: [String] {
-        get {
-            if let cached = _ingredientsCache { return cached }
-            let decoded = Self.decode(ingredientsJSON)
-            _ingredientsCache = decoded
-            return decoded
-        }
-        set {
-            ingredientsJSON = Self.encode(newValue)
-            _ingredientsCache = newValue
-        }
-    }
-
-    var instructions: [String] {
-        get {
-            if let cached = _instructionsCache { return cached }
-            let decoded = Self.decode(instructionsJSON)
-            _instructionsCache = decoded
-            return decoded
-        }
-        set {
-            instructionsJSON = Self.encode(newValue)
-            _instructionsCache = newValue
-        }
     }
 
     // MARK: - Private Helpers
@@ -88,10 +56,5 @@ final class Recipe {
     private static func encode(_ array: [String]) -> String {
         (try? JSONEncoder().encode(array))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-    }
-
-    private static func decode(_ json: String) -> [String] {
-        guard let data = json.data(using: .utf8) else { return [] }
-        return (try? JSONDecoder().decode([String].self, from: data)) ?? []
     }
 }

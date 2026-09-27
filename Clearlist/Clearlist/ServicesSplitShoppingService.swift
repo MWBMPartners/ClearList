@@ -162,30 +162,6 @@ struct SplitListService {
         list.markAsUpdated()
     }
 
-    // MARK: - Progress
-
-    /// Calculates progress for a named assignee from persisted assignments.
-    static func progress(
-        for assigneeName: String,
-        in list: ClearList
-    ) -> (checked: Int, total: Int) {
-        let assigned = list.items.filter { $0.assignedTo == assigneeName }
-        let checked = assigned.filter(\.isChecked).count
-        return (checked: checked, total: assigned.count)
-    }
-
-    /// Calculates a shopper's progress from an in-memory assignment (for preview).
-    static func progress(
-        for shopperID: UUID,
-        assignment: SplitAssignment,
-        items: [ListItem]
-    ) -> (checked: Int, total: Int) {
-        let assignedIDs = Set(assignment.itemIDs(for: shopperID))
-        let assignedItems = items.filter { assignedIDs.contains($0.id) }
-        let checked = assignedItems.filter(\.isChecked).count
-        return (checked: checked, total: assignedItems.count)
-    }
-
     // MARK: - Category Preview
 
     /// Returns a preview of which categories are assigned to which shopper.
@@ -203,8 +179,3 @@ struct SplitListService {
         }
     }
 }
-
-// MARK: - Legacy Alias
-
-/// Temporary alias so existing references compile during migration.
-typealias SplitShoppingService = SplitListService

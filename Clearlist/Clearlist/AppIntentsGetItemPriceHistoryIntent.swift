@@ -22,26 +22,14 @@ struct GetItemPriceHistoryIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canReadSpending else {
-            throw AISettings.permissionDeniedError(for: "Reading spending data")
-        }
+        try AISettings.require(AISettings.canReadSpending, for: "Reading spending data")
 
-        let api = ClearlistLocalAPI()
-        let history = api.itemPriceHistory(itemName: itemName)
-
-        if history.isEmpty {
+        let prices = aiExportBlob()?.itemPriceHistories?[itemName.lowercased()]?.map(\.price) ?? []
+        guard let min = prices.min(), let max = prices.max() else {
             return .result(dialog: "No price history found for \"\(itemName)\". Scan receipts in Clearlist to track prices.")
         }
 
-        let fmt = NumberFormatter()
-        fmt.numberStyle = .currency
-        fmt.currencyCode = "GBP"
-
-        let prices = history.map(\.price)
-        let avg = fmt.string(from: NSNumber(value: prices.reduce(0, +) / Double(prices.count))) ?? "?"
-        let min = fmt.string(from: NSNumber(value: prices.min() ?? 0)) ?? "?"
-        let max = fmt.string(from: NSNumber(value: prices.max() ?? 0)) ?? "?"
-
-        return .result(dialog: "\(itemName): avg \(avg), range \(min)–\(max) over \(history.count) purchases.")
+        let avg = prices.reduce(0, +) / Double(prices.count)
+        return .result(dialog: "\(itemName): avg \(avg.asCurrency), range \(min.asCurrency)–\(max.asCurrency) over \(prices.count) purchases.")
     }
 }

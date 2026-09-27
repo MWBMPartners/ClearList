@@ -54,10 +54,6 @@ final class DetectedTrip {
         max(1, Calendar.current.dateComponents([.day], from: startDate, to: endDate).day ?? 1)
     }
 
-    var isUpcoming: Bool {
-        startDate > Date()
-    }
-
     // MARK: - Init
 
     init(

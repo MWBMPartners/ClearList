@@ -74,8 +74,7 @@ enum CompanionInbox {
         if let li = snapshots.firstIndex(where: { $0.id == listID }),
            let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }) {
             snapshots[li].items[ii].isChecked = checked
-            AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
-            snapshotChanged = true
+            snapshotChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
         }
         didEnqueue(snapshotChanged: snapshotChanged)
     }

@@ -22,20 +22,14 @@ final class ShoppingActivityService {
 
     // MARK: - Start (Solo)
 
-    func start(for list: ClearList, mode: ShoppingActivityAttributes.ShoppingMode = .solo) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-
-        // End any stale activity before starting a new one
-        endAll()
-
+    func start(for list: ClearList) {
         let attrs = ShoppingActivityAttributes(
             listID:         list.id.uuidString,
             listName:       list.name,
             listEmoji:      list.emoji,
             totalItems:     list.totalCount,
             accentColorHex: list.accentColorHex,
-            mode:           mode,
-            accountScope: try? AppGroupService.activeAccountScope()
+            mode:           .solo
         )
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: list.checkedCount,
@@ -47,17 +41,13 @@ final class ShoppingActivityService {
     // MARK: - Start (Combined Session)
 
     func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        endAll()
-
         let attrs = ShoppingActivityAttributes(
             listID:         UUID().uuidString,
             listName:       name,
             listEmoji:      emoji,
             totalItems:     totalItems,
             accentColorHex: accentColorHex,
-            mode:           .combined,
-            accountScope: try? AppGroupService.activeAccountScope()
+            mode:           .combined
         )
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: checkedCount,
@@ -69,17 +59,13 @@ final class ShoppingActivityService {
     // MARK: - Start (Receipt Scan)
 
     func startReceiptScan() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        endAll()
-
         let attrs = ShoppingActivityAttributes(
             listID:         UUID().uuidString,
             listName:       "Scanning Receipt",
             listEmoji:      "🧾",
             totalItems:     0,
             accentColorHex: "#007AFF",
-            mode:           .receiptScan,
-            accountScope: try? AppGroupService.activeAccountScope()
+            mode:           .receiptScan
         )
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount: 0,
@@ -100,7 +86,6 @@ final class ShoppingActivityService {
         currentAisleItems: [LiveActivityItem]? = nil,
         totalItems: Int? = nil
     ) {
-        guard let activity = currentActivity else { return }
         let state = ShoppingActivityAttributes.ContentState(
             checkedCount:      checkedCount,
             currentAisle:      currentAisle,
@@ -110,27 +95,17 @@ final class ShoppingActivityService {
             currentAisleItems: currentAisleItems?.prefix(5).map { $0 },
             totalItems: totalItems
         )
-        let content = ActivityContent(
-            state:     state,
-            staleDate: Date().addingTimeInterval(4 * 3600)
-        )
-        Task { await activity.update(content) }
+        push(state)
     }
 
     // MARK: - Update (Receipt Scan)
 
     func updateReceiptScan(itemsFound: Int, storeName: String?) {
-        guard let activity = currentActivity else { return }
-        let state = ShoppingActivityAttributes.ContentState(
+        push(ShoppingActivityAttributes.ContentState(
             checkedCount:  0,
             scanItemsFound: itemsFound,
             scanStoreName:  storeName
-        )
-        let content = ActivityContent(
-            state:     state,
-            staleDate: Date().addingTimeInterval(4 * 3600)
-        )
-        Task { await activity.update(content) }
+        ))
     }
 
     // MARK: - End (with summary linger)
@@ -168,23 +143,35 @@ final class ShoppingActivityService {
 
     // MARK: - Private
 
+    /// Every start: ends any stale activity first, then requests the new one for the active account.
     private func launchActivity(
         attributes: ShoppingActivityAttributes,
         state: ShoppingActivityAttributes.ContentState
     ) {
-        let content = ActivityContent(
-            state:     state,
-            staleDate: Date().addingTimeInterval(4 * 3600)
-        )
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        endAll()
+        var attributes = attributes
+        attributes.accountScope = try? AppGroupService.activeAccountScope()
         do {
             currentActivity = try Activity.request(
                 attributes: attributes,
-                content:    content,
+                content:    Self.content(state),
                 pushType:   nil
             )
         } catch {
             print("[ShoppingActivityService] Failed to start Live Activity: \(error.localizedDescription)")
         }
+    }
+
+    private func push(_ state: ShoppingActivityAttributes.ContentState) {
+        guard let activity = currentActivity else { return }
+        let content = Self.content(state)
+        Task { await activity.update(content) }
+    }
+
+    /// Content goes stale after 4 h so an abandoned trip stops looking live.
+    private static func content(_ state: ShoppingActivityAttributes.ContentState) -> ActivityContent<ShoppingActivityAttributes.ContentState> {
+        ActivityContent(state: state, staleDate: Date().addingTimeInterval(4 * 3600))
     }
 }
 
@@ -195,7 +182,7 @@ final class ShoppingActivityService {
 final class ShoppingActivityService {
     static let shared = ShoppingActivityService()
     private init() {}
-    func start(for list: ClearList, mode: String = "solo") {}
+    func start(for list: ClearList) {}
     func startCombined(name: String, emoji: String, totalItems: Int, checkedCount: Int, accentColorHex: String) {}
     func startReceiptScan() {}
     func update(checkedCount: Int, currentAisle: String?, estimatedTotal: Double? = nil, aisleProgress: Int? = nil, totalAisles: Int? = nil, currentAisleItems: [Any]? = nil, totalItems: Int? = nil) {}

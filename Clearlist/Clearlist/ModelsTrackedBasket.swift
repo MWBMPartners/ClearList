@@ -85,6 +85,19 @@ extension TrackedBasket {
 // MARK: - Basket Cost
 
 enum BasketCost {
+    /// The newest unit price, and its store, for every receipt item name.
+    /// `receipts` must be ordered newest first.
+    static func latestPrices<Receipts: Sequence>(in receipts: Receipts) -> [String: (price: Double, store: String)]
+    where Receipts.Element == Receipt {
+        var latest: [String: (price: Double, store: String)] = [:]
+        for receipt in receipts {
+            for item in receipt.items where latest[item.normalizedName] == nil {
+                latest[item.normalizedName] = (item.unitPrice, receipt.storeName)
+            }
+        }
+        return latest
+    }
+
     /// Basket cost over time, like-for-like: the first point fixes the basket to the
     /// items priced by then (at least half the tracked items), and every later point
     /// sums the latest prices of only those items — so an item first seen later can't

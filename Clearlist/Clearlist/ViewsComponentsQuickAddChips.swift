@@ -101,17 +101,24 @@ struct QuickAddMoreSheet: View {
     let onAdd: (SuggestionBankItem) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.modelContext) private var modelContext
+    @Query private var customItems: [UserCustomItem]
 
     @State private var searchText = ""
     @State private var addedNames: Set<String> = []
+
+    init(listType: ListType, accentColor: Color, onAdd: @escaping (SuggestionBankItem) -> Void) {
+        self.listType = listType
+        self.accentColor = accentColor
+        self.onAdd = onAdd
+        _customItems = Query(UserCustomItem.descriptor(for: listType))
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(filteredSections, id: \.subcategory) { section in
                     Section {
-                        ForEach(section.items, id: \.name) { item in
+                        ForEach(section.items) { item in
                             itemRow(item)
                         }
                     } header: {
@@ -193,28 +200,15 @@ struct QuickAddMoreSheet: View {
 
     // MARK: - Data
 
-    private var allSections: [(subcategory: String, items: [SuggestionBankItem])] {
-        let customItems = fetchCustomItems()
-        return SuggestionBankService.allItems(for: listType, customItems: customItems)
-    }
-
-    private var filteredSections: [(subcategory: String, items: [SuggestionBankItem])] {
+    private var filteredSections: [SuggestionBankService.Section] {
+        let sections = SuggestionBankService.allItems(for: listType, customItems: customItems)
         let query = searchText.lowercased().trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return allSections }
+        guard !query.isEmpty else { return sections }
 
-        return allSections.compactMap { section in
+        return sections.compactMap { section in
             let filtered = section.items.filter { $0.name.lowercased().contains(query) }
             guard !filtered.isEmpty else { return nil }
             return (section.subcategory, filtered)
         }
-    }
-
-    private func fetchCustomItems() -> [UserCustomItem] {
-        let raw = listType.rawValue
-        let descriptor = FetchDescriptor<UserCustomItem>(
-            predicate: #Predicate { $0.listTypeRaw == raw },
-            sortBy: [SortDescriptor(\UserCustomItem.useCount, order: .reverse)]
-        )
-        return (try? modelContext.fetch(descriptor)) ?? []
     }
 }

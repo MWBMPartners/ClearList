@@ -25,7 +25,6 @@ struct StoreLocationsView: View {
 
     @State private var showAddStore = false
     @State private var newStoreName = ""
-    @State private var selectedListID: UUID?
     @State private var locationProblem: LocationProblem?
 
     private enum LocationProblem {
@@ -220,12 +219,11 @@ struct StoreLocationsView: View {
             LocationService.shared.saveStore(
                 name: name,
                 location: location,
-                linkedListID: selectedListID
+                linkedListID: nil
             )
         }
         #endif
 
         newStoreName = ""
-        selectedListID = nil
     }
 }

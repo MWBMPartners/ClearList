@@ -43,3 +43,27 @@ final class UserCustomItem {
         self.createdAt = createdAt
     }
 }
+
+// MARK: - Fetching
+
+extension UserCustomItem {
+    /// The user's learned items for a list type, most used first.
+    static func descriptor(for listType: ListType) -> FetchDescriptor<UserCustomItem> {
+        let raw = listType.rawValue
+        return FetchDescriptor(
+            predicate: #Predicate { $0.listTypeRaw == raw },
+            sortBy: [SortDescriptor(\.useCount, order: .reverse)]
+        )
+    }
+
+    /// The learned item with this name (ignoring case) for a list type. The store
+    /// narrows the candidates; only those are compared in memory.
+    static func named(_ name: String, listType: ListType, in context: ModelContext) -> UserCustomItem? {
+        let raw = listType.rawValue
+        let descriptor = FetchDescriptor<UserCustomItem>(
+            predicate: #Predicate { $0.listTypeRaw == raw && $0.name.localizedStandardContains(name) }
+        )
+        let lower = name.lowercased()
+        return (try? context.fetch(descriptor))?.first { $0.name.lowercased() == lower }
+    }
+}

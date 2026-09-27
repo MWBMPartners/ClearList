@@ -228,32 +228,28 @@ struct RecipeImportSheet: View {
         Task {
             do {
                 let recipe = try await RecipeImportService.importRecipe(from: urlStr)
-                await MainActor.run {
-                    parsedRecipe = recipe
-                    includedIngredients = Set(0..<recipe.ingredients.count)
-                    isLoading = false
-                }
+                parsedRecipe = recipe
+                includedIngredients = Set(0..<recipe.ingredients.count)
             } catch {
-                await MainActor.run {
-                    errorMessage = error.localizedDescription
-                    isLoading = false
-                }
+                errorMessage = error.localizedDescription
             }
+            isLoading = false
         }
     }
 
     private func addIngredientsToList(_ recipe: ParsedRecipe) {
-        let nextOrder = (list.items.map(\.sortOrder).max() ?? -1) + 1
+        // iCloud or a sharer can delete the list while the recipe is loading.
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
+        let nextOrder = list.nextSortOrder
 
         for (offset, index) in includedIngredients.sorted().enumerated() {
             let ingredient = recipe.ingredients[index]
-            let emoji = CustomEmojiService.bestEmoji(for: ingredient, in: modelContext)
-            let category = EmojiMatchingService.bestCategory(for: ingredient)
+            let match = CustomEmojiService.resolve(ingredient, in: modelContext)
 
             let item = ListItem(
                 name: ingredient,
-                emoji: emoji,
-                category: category,
+                emoji: match.emoji,
+                category: match.category,
                 recipeSource: recipe.name,
                 sortOrder: nextOrder + offset
             )
@@ -273,8 +269,6 @@ struct RecipeImportSheet: View {
         )
         recipeModel.list = list
         modelContext.insert(recipeModel)
-
-        list.markAsUpdated()
 
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)

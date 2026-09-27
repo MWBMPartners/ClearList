@@ -33,6 +33,23 @@
 import SwiftUI
 import AuthenticationServices
 import CryptoKit
+import Security
+
+/// Sign in with Apple nonce, for both sign-in and account-deletion proof:
+/// the raw value goes to Supabase, its SHA-256 to Apple.
+enum AppleAuthorizationNonce {
+    /// 32 random bytes as lowercase hex; throws rather than crashing if the system RNG fails.
+    nonisolated static func make() throws -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            throw SupabaseError.encodingFailed
+        }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+    nonisolated static func hash(_ value: String) -> String {
+        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
 
 struct AuthView: View {
 
@@ -80,10 +97,10 @@ struct AuthView: View {
                         } else {
                             SignInWithAppleButton(.signIn) { request in
                                 errorMessage = nil
-                                let nonce = randomNonceString()
-                                currentNonce = nonce
+                                // On RNG failure the nonce stays nil and completion reports it.
+                                currentNonce = try? AppleAuthorizationNonce.make()
                                 request.requestedScopes = [.fullName, .email]
-                                request.nonce = sha256Hash(nonce)
+                                request.nonce = currentNonce.map(AppleAuthorizationNonce.hash)
                             } onCompletion: { result in
                                 handleCompletion(result)
                             }
@@ -164,49 +181,6 @@ struct AuthView: View {
                 errorMessage = error.localizedDescription
             }
         }
-    }
-
-    // MARK: - Nonce helpers
-    //
-    // Apple requires a nonce to prevent replay attacks. The pattern is:
-    //   rawNonce   → kept in memory, sent to Supabase
-    //   sha256(raw) → sent to Apple so it embeds it in the JWT
-    //
-    // This is the implementation recommended in Apple's Sign in with Apple docs
-    // and adapted for Swift 5.9 / CryptoKit.
-
-    private func randomNonceString(length: Int = 32) -> String {
-        precondition(length > 0)
-        let charset: [Character] =
-            Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
-        var result = ""
-        var remainingLength = length
-
-        while remainingLength > 0 {
-            let randoms: [UInt8] = (0 ..< 16).map { _ in
-                var random: UInt8 = 0
-                let errorCode = SecRandomCopyBytes(kSecRandomDefault, 1, &random)
-                if errorCode != errSecSuccess {
-                    fatalError("Unable to generate nonce. SecRandomCopyBytes failed with OSStatus \(errorCode).")
-                }
-                return random
-            }
-
-            randoms.forEach { random in
-                if remainingLength == 0 { return }
-                if random < charset.count {
-                    result.append(charset[Int(random)])
-                    remainingLength -= 1
-                }
-            }
-        }
-        return result
-    }
-
-    private func sha256Hash(_ input: String) -> String {
-        let inputData  = Data(input.utf8)
-        let hashedData = SHA256.hash(data: inputData)
-        return hashedData.compactMap { String(format: "%02x", $0) }.joined()
     }
 }
 

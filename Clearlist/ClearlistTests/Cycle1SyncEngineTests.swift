@@ -13,7 +13,7 @@ import SwiftData
 @testable import Clearlist
 
 @MainActor
-@Suite struct SyncedNumberClampTests {
+@Suite struct ServerBoundsClampTests {
     private func remoteItem(quantity: Double, price: Double?) -> RemoteListItem {
         RemoteListItem(id: UUID().uuidString, listId: UUID().uuidString, name: "Milk", emoji: "🥛",
                        quantity: quantity, unit: "each", category: "dairy", sortOrder: 3,

@@ -237,29 +237,6 @@ extension ClearList {
         items.removeAll { $0.id == item.id }
         markAsUpdated()
     }
-    
-    /// Sort items by aisle category using store layout if available
-    func sortedItems() -> [ListItem] {
-        if let layout = storeLayout {
-            return items.sorted { item1, item2 in
-                let index1 = layout.aisleOrder.firstIndex(of: item1.category) ?? Int.max
-                let index2 = layout.aisleOrder.firstIndex(of: item2.category) ?? Int.max
-                
-                if index1 != index2 {
-                    return index1 < index2
-                } else {
-                    return item1.sortOrder < item2.sortOrder
-                }
-            }
-        } else {
-            return items.sorted { $0.sortOrder < $1.sortOrder }
-        }
-    }
-    
-    /// Group items by category
-    func itemsByCategory() -> [AisleCategory: [ListItem]] {
-        Dictionary(grouping: items) { $0.category }
-    }
 }
 
 // MARK: - Collected Items

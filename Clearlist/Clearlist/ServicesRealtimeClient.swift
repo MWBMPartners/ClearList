@@ -57,7 +57,6 @@ struct RealtimePostgresBinding {
 
 /// A member currently tracked in channel presence.
 struct RealtimePresenceMember {
-    let key: String
     let payload: [String: Any]
 }
 
@@ -88,10 +87,7 @@ final class RealtimeChannel {
     }
 
     fileprivate var presenceMembers: [RealtimePresenceMember] {
-        presenceState.compactMap { key, metas in
-            guard let first = metas.first else { return nil }
-            return RealtimePresenceMember(key: key, payload: first)
-        }
+        presenceState.values.compactMap { metas in metas.first.map { RealtimePresenceMember(payload: $0) } }
     }
 }
 
@@ -105,7 +101,6 @@ final class RealtimeClient {
     private var tokenProvider: () -> String? = { nil }
 
     // ── State ──────────────────────────────────────────────────────────────
-    private(set) var isConnected = false
     /// Called after a successful (re)connect + rejoin, or a retried channel join,
     /// so the owner can delta-pull anything missed while the stream was down.
     var onReconnected: (() -> Void)?
@@ -149,7 +144,6 @@ final class RealtimeClient {
         socket.resume()
         // Frames can be queued now; the backoff resets only once a channel
         // join is acknowledged, so a failing server isn't retried every second.
-        isConnected = true
 
         startHeartbeat()
         startReceiving()
@@ -175,15 +169,11 @@ final class RealtimeClient {
         pendingHeartbeatRef = nil
         task?.cancel(with: code, reason: nil)
         task = nil
-        isConnected = false
         for channel in channels.values {
             channel.isJoined = false
             channel.rejoinTask?.cancel(); channel.rejoinTask = nil
         }
     }
-
-    /// True when there is a live socket; used by the scene-active probe.
-    var hasLiveSocket: Bool { task != nil && isConnected }
 
     // ── Channels ───────────────────────────────────────────────────────────
 

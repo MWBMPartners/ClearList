@@ -32,12 +32,18 @@ struct ProgressRing: View {
 struct ListCard: View {
     let list: ClearList
 
-    private var accentColor: Color { Color(hex: list.accentColorHex) }
     private var hasBudgetBar: Bool {
         list.budget != nil && list.estimatedTotal != nil
     }
 
     var body: some View {
+        // Color(hex:) parses the string and checkedCount walks every item, so
+        // derive them (and the progress built from them) once per render.
+        let accentColor = Color(hex: list.accentColorHex)
+        let total = list.totalCount
+        let checked = list.checkedCount
+        let progress = total > 0 ? Double(checked) / Double(total) : 0
+
         VStack(spacing: 0) {
             // ── Main row ──────────────────────────────────────────────
             HStack(alignment: .center, spacing: 12) {
@@ -67,7 +73,7 @@ struct ListCard: View {
                         }
                     }
 
-                    Text(itemCountText)
+                    Text(total > 0 ? "\(checked) of \(total) \(total == 1 ? "item" : "items")" : "No items yet")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
 
@@ -90,11 +96,11 @@ struct ListCard: View {
                 }
 
                 // Progress ring
-                ProgressRing(progress: list.progress, color: accentColor)
+                ProgressRing(progress: progress, color: accentColor)
                     .frame(width: 40, height: 40)
                     .overlay {
-                        if list.totalCount > 0 {
-                            Text("\(list.checkedCount)")
+                        if total > 0 {
+                            Text("\(checked)")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(accentColor)
                         }
@@ -154,12 +160,6 @@ struct ListCard: View {
             }
             .frame(height: 5)
         }
-    }
-
-    private var itemCountText: String {
-        let total = list.totalCount
-        guard total > 0 else { return "No items yet" }
-        return "\(list.checkedCount) of \(total) \(total == 1 ? "item" : "items")"
     }
 }
 

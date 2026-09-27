@@ -22,20 +22,12 @@ struct AddToGroceryListIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canAddItems else {
-            throw AISettings.permissionDeniedError(for: "Adding items")
-        }
+        try AISettings.require(AISettings.canAddItems, for: "Adding items")
 
         let list = try grocerySnapshot(writable: true)
 
-        let names = itemNames
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        guard !names.isEmpty else {
-            throw GroceryIntentError.noItems
-        }
+        let names = splitItemNames(itemNames)
+        guard !names.isEmpty else { throw ClearlistIntentError.noItems }
 
         try ClearlistLocalAPI().addItems(to: list.id, items: names.map { ImportItem(name: $0) }, recipeSource: nil)
 

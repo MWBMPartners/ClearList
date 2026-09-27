@@ -15,6 +15,7 @@ struct BasketTrackerView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \TrackedBasket.createdAt, order: .reverse) private var baskets: [TrackedBasket]
+    @Query(sort: \Receipt.receiptDate, order: .reverse) private var receipts: [Receipt]
 
     @State private var showCreateSheet = false
     @State private var selectedBasket: TrackedBasket?
@@ -79,10 +80,11 @@ struct BasketTrackerView: View {
     // MARK: Basket List
 
     private var basketList: some View {
-        List {
+        let latestPrices = BasketCost.latestPrices(in: receipts)
+        return List {
             ForEach(baskets) { basket in
                 Button { selectedBasket = basket } label: {
-                    basketCard(basket)
+                    basketCard(basket, latestPrices: latestPrices)
                 }
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
@@ -100,8 +102,9 @@ struct BasketTrackerView: View {
         .listStyle(.plain)
     }
 
-    private func basketCard(_ basket: TrackedBasket) -> some View {
-        let latestCost = computeLatestCost(for: basket)
+    private func basketCard(_ basket: TrackedBasket, latestPrices: [String: (price: Double, store: String)]) -> some View {
+        let prices = Set(basket.trackedItems.map(\.normalizedItemName)).compactMap { latestPrices[$0]?.price }
+        let latestCost = prices.isEmpty ? nil : prices.moneySum
 
         return HStack(spacing: 14) {
             Text(basket.emoji)
@@ -159,31 +162,6 @@ struct BasketTrackerView: View {
             Spacer()
         }
     }
-
-    // MARK: Compute Latest Cost
-
-    private func computeLatestCost(for basket: TrackedBasket) -> Double? {
-        let itemNames = Set(basket.trackedItems.map(\.normalizedItemName))
-        guard !itemNames.isEmpty else { return nil }
-
-        let allReceipts = (try? modelContext.fetch(FetchDescriptor<Receipt>(
-            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
-        ))) ?? []
-
-        var latestPrices: [String: Double] = [:]
-
-        for receipt in allReceipts {
-            for item in receipt.items {
-                if itemNames.contains(item.normalizedName), latestPrices[item.normalizedName] == nil {
-                    latestPrices[item.normalizedName] = item.unitPrice
-                }
-            }
-            if latestPrices.count == itemNames.count { break }
-        }
-
-        guard !latestPrices.isEmpty else { return nil }
-        return latestPrices.values.moneySum
-    }
 }
 
 // MARK: - Create Basket Sheet
@@ -198,6 +176,8 @@ private struct CreateBasketSheet: View {
     @State private var searchText = ""
     @State private var selectedItems: [SelectedBasketItem] = []
     @State private var showTemplate = true
+    /// Distinct receipt item names, read once when the sheet opens rather than per keystroke.
+    @State private var receiptItemNames: [(name: String, emoji: String)] = []
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -285,6 +265,7 @@ private struct CreateBasketSheet: View {
                     }
                 }
             }
+            .task { receiptItemNames = loadReceiptItemNames() }
             .navigationTitle("Create Basket")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -324,19 +305,15 @@ private struct CreateBasketSheet: View {
 
     private func searchReceiptItems(query: String) -> [(name: String, emoji: String)] {
         let q = query.lowercased()
+        return receiptItemNames.filter { $0.name.contains(q) }
+    }
+
+    private func loadReceiptItemNames() -> [(name: String, emoji: String)] {
         let allReceipts = (try? modelContext.fetch(FetchDescriptor<Receipt>())) ?? []
         var seen: Set<String> = []
-        var results: [(name: String, emoji: String)] = []
-
-        for receipt in allReceipts {
-            for item in receipt.items {
-                if item.normalizedName.contains(q), !seen.contains(item.normalizedName) {
-                    seen.insert(item.normalizedName)
-                    results.append((item.normalizedName, item.emoji))
-                }
-            }
+        return allReceipts.flatMap(\.items).compactMap { item in
+            seen.insert(item.normalizedName).inserted ? (item.normalizedName, item.emoji) : nil
         }
-        return results
     }
 
     private func saveBasket() {
@@ -369,17 +346,19 @@ struct BasketDetailView: View {
 
     let basket: TrackedBasket
 
-    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \Receipt.receiptDate) private var receipts: [Receipt]
     @State private var selectedPeriod: TimePeriod = .threeMonths
 
     private let accentColor = Color(hex: "#2DD4BF")
 
     var body: some View {
-        ScrollView {
+        let range = selectedPeriod.dateRange
+        let periodReceipts = receipts.filter { $0.receiptDate >= range.start && $0.receiptDate <= range.end }
+        return ScrollView {
             LazyVStack(spacing: 16) {
-                costOverTimeCard
+                costOverTimeCard(periodReceipts)
                 itemsCard
-                highlightsCard
+                highlightsCard(periodReceipts, range: range)
                 Color.clear.frame(height: 20)
             }
             .padding(.horizontal, 16)
@@ -394,8 +373,8 @@ struct BasketDetailView: View {
 
     // MARK: Cost Over Time
 
-    private var costOverTimeCard: some View {
-        let data = computeBasketCostOverTime()
+    private func costOverTimeCard(_ periodReceipts: [Receipt]) -> some View {
+        let data = computeBasketCostOverTime(periodReceipts)
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Basket Cost Over Time")
@@ -505,7 +484,7 @@ struct BasketDetailView: View {
     // MARK: Items Card
 
     private var itemsCard: some View {
-        let itemPrices = computeLatestItemPrices()
+        let itemPrices = BasketCost.latestPrices(in: receipts.reversed())
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Items")
@@ -548,8 +527,8 @@ struct BasketDetailView: View {
 
     // MARK: Highlights
 
-    private var highlightsCard: some View {
-        let changes = computeItemPriceChanges()
+    private func highlightsCard(_ periodReceipts: [Receipt], range: (start: Date, end: Date)) -> some View {
+        let changes = computeItemPriceChanges(periodReceipts, range: range)
 
         return Group {
             if let biggest = changes.max(by: { $0.change < $1.change }),
@@ -601,18 +580,10 @@ struct BasketDetailView: View {
         let cost: Double
     }
 
-    private func computeBasketCostOverTime() -> [BasketCostPoint] {
+    private func computeBasketCostOverTime(_ receipts: [Receipt]) -> [BasketCostPoint] {
         let itemNames = Set(basket.trackedItems.map(\.normalizedItemName))
         guard !itemNames.isEmpty else { return [] }
 
-        let range = selectedPeriod.dateRange
-        let startDate = range.start
-        let endDate = range.end
-        let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> { $0.receiptDate >= startDate && $0.receiptDate <= endDate },
-            sortBy: [SortDescriptor(\.receiptDate)]
-        )
-        let receipts = (try? modelContext.fetch(descriptor)) ?? []
         let observations = receipts.map { receipt in
             (date: receipt.receiptDate,
              prices: receipt.items.map { (name: $0.normalizedName, unitPrice: $0.unitPrice) })
@@ -621,51 +592,22 @@ struct BasketDetailView: View {
             .map { BasketCostPoint(date: $0.date, cost: $0.cost) }
     }
 
-    private func computeLatestItemPrices() -> [String: (price: Double, store: String)] {
-        let itemNames = Set(basket.trackedItems.map(\.normalizedItemName))
-        let descriptor = FetchDescriptor<Receipt>(
-            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
-        )
-        let receipts = (try? modelContext.fetch(descriptor)) ?? []
-
-        var results: [String: (price: Double, store: String)] = [:]
-
-        for receipt in receipts {
-            for item in receipt.items where itemNames.contains(item.normalizedName) {
-                if results[item.normalizedName] == nil {
-                    results[item.normalizedName] = (item.unitPrice, receipt.storeName)
-                }
-            }
-            if results.count == itemNames.count { break }
-        }
-
-        return results
-    }
-
     private struct ItemChange {
         let name: String
         let emoji: String
         let change: Double
     }
 
-    private func computeItemPriceChanges() -> [ItemChange] {
-        let range = selectedPeriod.dateRange
-        let startDate = range.start
-        let endDate = range.end
-        let midpoint = Date(timeIntervalSince1970: (startDate.timeIntervalSince1970 + endDate.timeIntervalSince1970) / 2)
+    private func computeItemPriceChanges(_ receipts: [Receipt], range: (start: Date, end: Date)) -> [ItemChange] {
+        let midpoint = Date(timeIntervalSince1970: (range.start.timeIntervalSince1970 + range.end.timeIntervalSince1970) / 2)
         let itemNames = Set(basket.trackedItems.map(\.normalizedItemName))
         let itemEmojis = Dictionary(basket.trackedItems.map { ($0.normalizedItemName, $0.emoji) },
                                     uniquingKeysWith: { first, _ in first })
 
-        let allReceipts = (try? modelContext.fetch(FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> { $0.receiptDate >= startDate && $0.receiptDate <= endDate },
-            sortBy: [SortDescriptor(\.receiptDate)]
-        ))) ?? []
-
         var oldPrices: [String: [Double]] = [:]
         var newPrices: [String: [Double]] = [:]
 
-        for receipt in allReceipts {
+        for receipt in receipts {
             for item in receipt.items where itemNames.contains(item.normalizedName) {
                 if receipt.receiptDate < midpoint {
                     oldPrices[item.normalizedName, default: []].append(item.unitPrice)
@@ -687,51 +629,6 @@ struct BasketDetailView: View {
         }
 
         return changes
-    }
-}
-
-// MARK: - Flow Layout
-
-/// Simple flow layout for chips.
-private struct FlowLayout: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x + size.width > maxWidth && x > 0 {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-
-        return CGSize(width: maxWidth, height: y + rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x: CGFloat = bounds.minX
-        var y: CGFloat = bounds.minY
-        var rowHeight: CGFloat = 0
-
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x + size.width > bounds.maxX && x > bounds.minX {
-                x = bounds.minX
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
     }
 }
 

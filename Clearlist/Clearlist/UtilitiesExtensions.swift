@@ -178,44 +178,18 @@ extension View {
 }
 #endif
 
-// MARK: - Shimmer Modifier
-
-struct ShimmerModifier: ViewModifier {
-    @State private var phase: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(
-                LinearGradient(
-                    colors: [.clear, .white.opacity(0.4), .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .rotationEffect(.degrees(30))
-                .offset(x: phase)
-                .mask(content)
-            )
-            .onAppear {
-                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-                    phase = 300
-                }
-            }
-    }
-}
-
-extension View {
-    func shimmering() -> some View {
-        modifier(ShimmerModifier())
-    }
-}
-
 // MARK: - Date + Relative Formatting
 
 extension Date {
-    /// A human-readable relative time string, e.g. "2 hr. ago", "just now".
+    /// A human-readable relative time string, e.g. "2 hr. ago", "in 5 min.".
     var relativeFormatted: String {
+        Self.relativeFormatter.localizedString(for: self, relativeTo: .now)
+    }
+
+    /// Shared so list rows and cards don't build a formatter per render.
+    static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: self, relativeTo: .now)
-    }
+        return formatter
+    }()
 }

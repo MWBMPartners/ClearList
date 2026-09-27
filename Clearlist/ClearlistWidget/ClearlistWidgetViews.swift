@@ -254,22 +254,20 @@ private func ringColor(_ s: WidgetListSnapshot) -> Color {
 
 // MARK: - Previews
 
-#if !os(watchOS)
 #Preview("Small", as: .systemSmall) {
     ClearlistWidget()
 } timeline: {
-    ClearlistEntry(date: .now, snapshot: .sampleData, configuration: SelectListIntent())
+    ClearlistEntry(date: .now, snapshot: .sampleData)
 }
 
 #Preview("Medium", as: .systemMedium) {
     ClearlistWidget()
 } timeline: {
-    ClearlistEntry(date: .now, snapshot: .sampleData, configuration: SelectListIntent())
+    ClearlistEntry(date: .now, snapshot: .sampleData)
 }
 
 #Preview("Large", as: .systemLarge) {
     ClearlistWidget()
 } timeline: {
-    ClearlistEntry(date: .now, snapshot: .sampleData, configuration: SelectListIntent())
+    ClearlistEntry(date: .now, snapshot: .sampleData)
 }
-#endif

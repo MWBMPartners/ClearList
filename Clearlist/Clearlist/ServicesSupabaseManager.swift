@@ -190,14 +190,12 @@ struct ListShareMember: Decodable, Identifiable, Equatable {
     let userId:      String
     let role:        String          // "owner" | "editor" | "viewer"
     let displayName: String?
-    let joinedAt:    String?
 
     enum CodingKeys: String, CodingKey {
         case id, role
         case listId      = "list_id"
         case userId      = "user_id"
         case displayName = "display_name"
-        case joinedAt    = "joined_at"
     }
 }
 
@@ -207,23 +205,18 @@ struct ShareInvite: Decodable, Identifiable {
     let listId:    String
     let role:      String
     let expiresAt: String
-    let usedBy:    String?
-    /// Only rows created before migration 017 still carry the raw token.
-    private let legacyToken: String?
 
     enum CodingKeys: String, CodingKey {
         case id, role
-        case listId      = "list_id"
-        case expiresAt   = "expires_at"
-        case usedBy      = "used_by"
-        case legacyToken = "token"
+        case listId    = "list_id"
+        case expiresAt = "expires_at"
     }
 
     /// The link a recipient taps to join. `clearl1st.mwbm.io` opens ClearList.
     /// The server stores only a hash of the token, so the link exists only on
     /// the device that created the invite.
     @MainActor var joinURLString: String? {
-        (InviteTokenStore.token(forInvite: id) ?? legacyToken).map(ShareLinks.listInvite(token:))
+        InviteTokenStore.token(forInvite: id).map(ShareLinks.listInvite(token:))
     }
 }
 
@@ -264,7 +257,6 @@ enum ShareLinks {
 struct AcceptInviteResult: Decodable {
     let success:        Bool?
     let error:          String?
-    let alreadyMember:  Bool?
     let role:           String?
     let listId:         String?
     let listName:       String?
@@ -276,31 +268,12 @@ struct AcceptInviteResult: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case success, error, role, budget
-        case alreadyMember  = "already_member"
         case listId         = "list_id"
         case listName       = "list_name"
         case listEmoji      = "list_emoji"
         case listType       = "list_type"
         case accentColorHex = "accent_color_hex"
         case ownerId        = "owner_id"
-    }
-}
-
-/// Response from `rpc/preview_invite`.
-struct InvitePreview: Decodable {
-    let error:       String?
-    let listName:    String?
-    let listEmoji:   String?
-    let role:        String?
-    let inviterName: String?
-    let itemCount:   Int?
-
-    enum CodingKeys: String, CodingKey {
-        case error, role
-        case listName    = "list_name"
-        case listEmoji   = "list_emoji"
-        case inviterName = "inviter_name"
-        case itemCount   = "item_count"
     }
 }
 
@@ -379,6 +352,43 @@ struct RemoteList: Decodable {
         case deletedAt      = "deleted_at"
         case updatedAt      = "updated_at"
         case lastModifiedBy = "last_modified_by"
+    }
+}
+
+/// The one body shape per table this app writes. Shared pushes, the first
+/// share and the personal backup all build rows here; callers bring the
+/// models within `ServerBounds` first.
+enum SupabaseRows {
+    /// A `grocery_lists` row. Pin and archive are personal: only a personal
+    /// list or the owner's copy writes them.
+    @MainActor static func list(_ list: ClearList, userID: String?) -> [String: Any] {
+        var row: [String: Any] = [
+            "id":               list.id.uuidString,
+            "name":             list.name,
+            "emoji":            list.emoji,
+            "list_type":        list.listType.rawValue,
+            "accent_color_hex": list.accentColorHex,
+            "is_permanent":     list.isPermanent,
+            "budget":           ServerBounds.amount(list.budget).map { $0 as Any } ?? NSNull()
+        ]
+        if list.shareRole == nil || list.shareRole == "owner" {
+            row["is_pinned"] = list.isPinned
+            row["is_archived"] = list.isArchived
+        }
+        if let userID { row["user_id"] = userID }
+        return row
+    }
+
+    /// A `list_items` row with every synced column (explicit NULLs). deleted_at
+    /// is left out so a stale upsert can't revive an item a collaborator
+    /// deleted; updated_at (the pull cursor) is server-stamped.
+    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?) -> [String: Any] {
+        var row = SyncedItemFields(item).fullBodyFields
+        row["id"] = item.id.uuidString
+        row["list_id"] = listID.uuidString
+        row["source"] = "manual"
+        if let userID { row["user_id"] = userID }
+        return row
     }
 }
 
@@ -531,32 +541,6 @@ final class SupabaseManager: ObservableObject {
 
     // ── MARK: Auth ───────────────────────────────────────────────────────────
 
-    /// Sign up with email + password. Returns the new session.
-    @discardableResult
-    func signUp(email: String, password: String) async throws -> SupabaseSession {
-        let lease = accountLease
-        let session = try await authRequest(
-            path: "/auth/v1/signup",
-            body: ["email": email, "password": password]
-        )
-        try validate(lease)
-        try persist(session: session)
-        return session
-    }
-
-    /// Sign in with email + password.
-    @discardableResult
-    func signIn(email: String, password: String) async throws -> SupabaseSession {
-        let lease = accountLease
-        let session = try await authRequest(
-            path: "/auth/v1/token?grant_type=password",
-            body: ["email": email, "password": password]
-        )
-        try validate(lease)
-        try persist(session: session)
-        return session
-    }
-
     /// Sign out — clears the local session.
     func signOut() throws {
         try prepareIdentityTransition()
@@ -568,8 +552,7 @@ final class SupabaseManager: ObservableObject {
     /// Refresh the access token using the stored refresh token.
     /// Called automatically by request methods when the access token is expired.
     ///
-    /// Coalesced: concurrent callers (e.g. SupabaseSyncService's task group)
-    /// share one in-flight refresh. Supabase rotates refresh tokens, so firing
+    /// Coalesced: concurrent callers share one in-flight refresh. Supabase rotates refresh tokens, so firing
     /// several refreshes at once would invalidate all but the first.
     @discardableResult
     func refreshSession() async throws -> SupabaseSession {
@@ -587,7 +570,7 @@ final class SupabaseManager: ObservableObject {
             try await self.authRequest(
                 path: "/auth/v1/token?grant_type=refresh_token",
                 body: ["refresh_token": current.refreshToken]
-            )
+            ).session
         }
         refreshTask = task
         defer { if accountLease == lease { refreshTask = nil } }
@@ -627,61 +610,23 @@ final class SupabaseManager: ObservableObject {
         fullName: PersonNameComponents? = nil
     ) async throws -> SupabaseSession {
         let lease = accountLease
-        guard let url = URL(string: Config.supabaseURL + "/auth/v1/token?grant_type=id_token") else {
-            throw SupabaseError.invalidURL
+        let (session, email) = try await authRequest(
+            path: "/auth/v1/token?grant_type=id_token",
+            body: ["provider": "apple", "id_token": identityToken, "nonce": rawNonce]
+        )
+        try validate(lease)
+        try persist(session: session)
+
+        // Upsert the profile with Apple's display name (non-nil only on first sign-in)
+        let displayName: String? = fullName.flatMap { parts in
+            let joined = [parts.givenName, parts.familyName]
+                .compactMap { $0 }
+                .joined(separator: " ")
+                .trimmingCharacters(in: .whitespaces)
+            return joined.isEmpty ? nil : joined
         }
-
-        let body: [String: Any] = [
-            "provider":  "apple",
-            "id_token":  identityToken,
-            "nonce":     rawNonce
-        ]
-        let bodyData = try Self.jsonBody(body)
-
-        var request = URLRequest(url: url, timeoutInterval: 30)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (data, response) = try await checkedData(for: request)
-        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
-
-        guard http.statusCode == 200 else {
-            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage
-                ?? "HTTP \(http.statusCode)"
-            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
-        }
-
-        do {
-            let auth = try decoder.decode(AuthResponse.self, from: data)
-            let newSession = SupabaseSession(
-                accessToken:  auth.accessToken,
-                refreshToken: auth.refreshToken,
-                expiresAt:    Date().addingTimeInterval(TimeInterval(auth.expiresIn)),
-                userId:       auth.user.id
-            )
-            try validate(lease)
-            try persist(session: newSession)
-
-            // Upsert the profile with Apple's display name (non-nil only on first sign-in)
-            let displayName: String? = fullName.flatMap { parts in
-                let joined = [parts.givenName, parts.familyName]
-                    .compactMap { $0 }
-                    .joined(separator: " ")
-                    .trimmingCharacters(in: .whitespaces)
-                return joined.isEmpty ? nil : joined
-            }
-            await createOrUpdateProfile(
-                userId:      auth.user.id,
-                displayName: displayName,
-                email:       auth.user.email,
-                token:       auth.accessToken
-            )
-            return newSession
-        } catch {
-            throw SupabaseError.decodingFailed(error.localizedDescription)
-        }
+        await createOrUpdateProfile(userId: session.userId, displayName: displayName, email: email)
+        return session
     }
 
     // ── MARK: Profile ─────────────────────────────────────────────────────────
@@ -689,166 +634,26 @@ final class SupabaseManager: ObservableObject {
     /// Upserts the user's `clearlist_profiles` row.
     /// The row is auto-created by a Supabase DB trigger; this call adds display name / email.
     /// Non-fatal — if it fails the user is still signed in.
-    private func createOrUpdateProfile(
-        userId:      String,
-        displayName: String?,
-        email:       String?,
-        token:       String
-    ) async {
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/clearlist_profiles") else { return }
-
+    private func createOrUpdateProfile(userId: String, displayName: String?, email: String?) async {
         // clearlist_profiles' primary key is `id` (FK to auth.users). The row is
         // auto-created by the handle_new_user trigger; this upsert enriches it.
         var body: [String: Any] = ["id": userId]
-        if let name = displayName, !name.isEmpty { body["display_name"] = name }
-        if let email, !email.isEmpty              { body["email"] = email }
-        guard let bodyData = try? Self.jsonBody(body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-
-        _ = try? await checkedData(for: request)
+        if let name = displayName, !name.isEmpty {
+            body["display_name"] = ServerBounds.text(name, limit: ServerBounds.displayNameLength)
+        }
+        if let email, !email.isEmpty { body["email"] = email }
+        _ = try? await sharingRequest(path: "/rest/v1/clearlist_profiles", method: "POST", body: body,
+                                      prefer: "resolution=merge-duplicates,return=minimal")
     }
 
-    // ── MARK: List Sync ───────────────────────────────────────────────────────
-    //
-    // These write-through helpers let the app sync SwiftData state to Supabase
-    // on every save. CloudKit remains the authoritative real-time device sync;
-    // Supabase stores a cloud-accessible copy for analytics, sharing, and web.
-    //
-    // All methods are non-fatal — they return silently on error so that the
-    // local-first UX is never blocked by network issues.
-
-    /// Upserts a list to `grocery_lists`. Call after any list save.
-    func syncList(
-        id:             String,
-        name:           String,
-        emoji:          String,
-        listType:       String,
-        accentColorHex: String,
-        isPinned:       Bool,
-        isArchived:     Bool,
-        isPermanent:    Bool,
-        budget:         Double?,
-        updatedAt:      Date
-    ) async {
-        guard let token  = try? await validToken(),
-              let userId = currentUserId,
-              let url    = URL(string: "\(Config.supabaseURL)/rest/v1/grocery_lists") else { return }
-
-        let iso = ISO8601DateFormatter()
-        var body: [String: Any] = [
-            "id":           id,
-            "user_id":      userId,
-            "name":         name,
-            "emoji":        emoji,
-            "list_type":    listType,
-            "accent_color_hex": accentColorHex,
-            "is_pinned":    isPinned,
-            "is_archived":  isArchived,
-            "is_permanent": isPermanent,
-            "updated_at":   iso.string(from: updatedAt)
-        ]
-        if let b = budget { body["budget"] = b }
-
-        guard let bodyData = try? Self.jsonBody(body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-
-        _ = try? await checkedData(for: request)
-    }
-
-    /// Upserts a list item to `list_items`. Call after any item save or check-off.
-    func syncListItem(
-        id:           String,
-        listId:       String,
-        name:         String,
-        emoji:        String,
-        quantity:     Double,
-        unit:         String,
-        category:     String,
-        isChecked:    Bool,
-        notes:        String?,
-        price:        Double?,
-        recipeSource: String?,
-        sortOrder:    Int
-    ) async {
-        guard let token  = try? await validToken(),
-              let userId = currentUserId,
-              let url    = URL(string: "\(Config.supabaseURL)/rest/v1/list_items") else { return }
-
-        let iso = ISO8601DateFormatter()
-        var body: [String: Any] = [
-            "id":         id,
-            "list_id":    listId,
-            "user_id":    userId,
-            "name":       name,
-            "emoji":      emoji,
-            "quantity":   quantity,
-            "unit":       unit,
-            "category":   category,
-            "is_checked": isChecked,
-            "source":     "manual",
-            "sort_order": sortOrder,
-            "updated_at": iso.string(from: Date())
-        ]
-        if let n = notes,        !n.isEmpty { body["notes"] = n }
-        if let p = price                    { body["price"] = p }
-        if let r = recipeSource             { body["recipe_source"] = r }
-
-        guard let bodyData = try? Self.jsonBody(body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-
-        _ = try? await checkedData(for: request)
-    }
-
-    /// Marks a list as archived in Supabase (soft delete — preserves data for analytics).
-    func deleteList(id: String) async {
-        guard let token = try? await validToken(),
-              let url   = URL(string: "\(Config.supabaseURL)/rest/v1/grocery_lists?id=eq.\(id)") else { return }
-
-        let body = ["is_archived": true]
-        guard let bodyData = try? Self.jsonBody(body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        _ = try? await checkedData(for: request)
-    }
-
-    /// Hard-deletes a list item from Supabase.
-    func deleteListItem(id: String) async {
-        guard let token = try? await validToken(),
-              let url   = URL(string: "\(Config.supabaseURL)/rest/v1/list_items?id=eq.\(id)") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "DELETE"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,    forHTTPHeaderField: "apikey")
-
-        _ = try? await checkedData(for: request)
+    /// Soft-deletes a list the caller owns and its items (sets deleted_at), e.g.
+    /// the server copy left behind when an owner deletes a list after sharing.
+    func softDeleteList(id: String) async throws {
+        let body = ["deleted_at": SupabaseTimestamp.string(from: Date())]
+        _ = try await sharingRequest(path: "/rest/v1/grocery_lists?id=eq.\(id)", method: "PATCH",
+                                     body: body, prefer: "return=minimal")
+        _ = try await sharingRequest(path: "/rest/v1/list_items?list_id=eq.\(id)&deleted_at=is.null",
+                                     method: "PATCH", body: body, prefer: "return=minimal")
     }
 
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
@@ -964,58 +769,11 @@ final class SupabaseManager: ObservableObject {
         _ = try? await checkedData(for: request)
     }
 
-    // ── MARK: List Sync (Backup to Supabase) ─────────────────────────────────
-    //
-    // These methods are intentionally minimal — CloudKit is the authoritative sync.
-    // Supabase sync is opt-in backup. The pattern is:
-    //   1. User enables "Backup to cloud" in Settings.
-    //   2. After every successful receipt scan, the parsed receipt is upserted here.
-    //   3. iOS-to-iOS sync still happens via CloudKit exclusively.
-
-    /// Upserts a receipt record to Supabase after a successful scan.
-    /// Returns silently on error — this is a non-critical backup operation.
-    func backupReceipt(
-        cloudkitRecordId: String,
-        storeName: String,
-        receiptDate: Date,
-        total: Double?,
-        paymentMethod: String?
-    ) async {
-        guard let token  = try? await validToken(),
-              let userId = currentUserId else { return }
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/purchase_history") else { return }
-
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-
-        let body: [String: Any?] = [
-            "user_id":            userId,
-            "cloudkit_record_id": cloudkitRecordId,
-            "store_name":         storeName,
-            "receipt_date":       formatter.string(from: receiptDate),
-            "total":              total,
-            "payment_method":     paymentMethod
-        ]
-        let bodyClean = body.compactMapValues { $0 }
-        guard let bodyData = try? Self.jsonBody(bodyClean) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // Upsert on CloudKit record ID — idempotent
-        request.setValue("resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
-
-        _ = try? await checkedData(for: request)
-    }
-
     // ── MARK: Cooperative Sharing (list_shares / share_invites / list_activity)
     //
     // Backed by migration 009_cooperative_lists_hardening. Flow:
     //   owner:  pushList+items → bootstrapOwnerMembership → createShareInvite
-    //   invitee: previewInvite → acceptInvite (RPC) → pull list + items
+    //   invitee: acceptInvite (RPC) → pull list + items
     //   both:   SharedListSyncEngine keeps everything live over Realtime.
 
     /// Inserts (or refreshes) the owner's own `list_shares` row.
@@ -1027,7 +785,9 @@ final class SupabaseManager: ObservableObject {
             "user_id": userId,
             "role":    "owner"
         ]
-        if let displayName, !displayName.isEmpty { body["display_name"] = displayName }
+        if let displayName, !displayName.isEmpty {
+            body["display_name"] = ServerBounds.text(displayName, limit: ServerBounds.displayNameLength)
+        }
         _ = try await sharingRequest(
             path:   "/rest/v1/list_shares?on_conflict=list_id,user_id",
             method: "POST",
@@ -1084,17 +844,6 @@ final class SupabaseManager: ObservableObject {
             prefer: "return=minimal"
         )
         InviteTokenStore.remove(forInvite: id)
-    }
-
-    /// Previews an invite before joining. Works without a session (token is the secret).
-    func previewInvite(token: String) async throws -> InvitePreview {
-        let data = try await sharingRequest(
-            path:        "/rest/v1/rpc/preview_invite",
-            method:      "POST",
-            body:        ["p_token": token],
-            requiresAuth: false
-        )
-        return try decoder.decode(InvitePreview.self, from: data)
     }
 
     /// Accepts an invite. The server checks auth, token hash, expiry, revocation,
@@ -1165,10 +914,10 @@ final class SupabaseManager: ObservableObject {
         var body: [String: Any] = [
             "list_id":   listId,
             "user_id":   userId,
-            "user_name": cachedDisplayName ?? "Someone",
+            "user_name": ServerBounds.text(cachedDisplayName ?? "Someone", limit: ServerBounds.displayNameLength),
             "action":    action
         ]
-        if let itemName  { body["item_name"]  = itemName }
+        if let itemName  { body["item_name"]  = ServerBounds.text(itemName, limit: ServerBounds.nameLength) }
         if let itemEmoji { body["item_emoji"] = itemEmoji }
         _ = try? await sharingRequest(path: "/rest/v1/list_activity", method: "POST", body: body, prefer: "return=minimal")
     }
@@ -1213,17 +962,6 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
-    /// Throwing upsert used by SharedListSyncEngine (offline queue needs the
-    /// failure signal that the fire-and-forget sync methods swallow).
-    func upsertListItemRow(_ body: [String: Any]) async throws {
-        _ = try await sharingRequest(
-            path:   "/rest/v1/list_items",
-            method: "POST",
-            body:   body,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
-    }
-
     /// Updates only the given columns of a live item. Returns false when no
     /// live row matched (never uploaded, or deleted by a collaborator).
     func patchListItemRow(id: String, fields: [String: Any]) async throws -> Bool {
@@ -1237,15 +975,6 @@ final class SupabaseManager: ObservableObject {
         return !(rows?.isEmpty ?? true)
     }
 
-    func upsertListRow(_ body: [String: Any]) async throws {
-        _ = try await sharingRequest(
-            path:   "/rest/v1/grocery_lists",
-            method: "POST",
-            body:   body,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
-    }
-
     /// Shared metadata patches exclude ownership and personal pin/archive flags.
     func patchListMetadataRow(id: String, fields: [String: Any]) async throws {
         let data = try await sharingRequest(
@@ -1257,13 +986,10 @@ final class SupabaseManager: ObservableObject {
         }
     }
 
-    // ── Bulk upserts ─────────────────────────────────────────────────────────
-    // PostgREST accepts a JSON array on POST, turning N row syncs into one
-    // round-trip. Used by SupabaseSyncService.syncAll — the foreground sync
-    // previously fired one request per list AND per item.
-    // Caveat: a bulk upsert is a single statement — if any row is rejected
-    // (e.g. RLS), the whole batch fails. Callers must pre-filter rows the
-    // user can't write and keep a per-row fallback.
+    // ── Upserts ──────────────────────────────────────────────────────────────
+    // PostgREST takes a JSON array on POST, so one request writes any number
+    // of rows (built by `SupabaseRows`). A batch is one statement: if any row
+    // is rejected, the whole batch fails.
 
     func upsertListRows(_ bodies: [[String: Any]]) async throws {
         guard !bodies.isEmpty else { return }
@@ -1329,8 +1055,7 @@ final class SupabaseManager: ObservableObject {
         path: String,
         method: String,
         body: Any? = nil,
-        prefer: String? = nil,
-        requiresAuth: Bool = true
+        prefer: String? = nil
     ) async throws -> Data {
         let lease = accountLease
         try validate(lease)
@@ -1342,15 +1067,9 @@ final class SupabaseManager: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let prefer { request.setValue(prefer, forHTTPHeaderField: "Prefer") }
 
-        if requiresAuth {
-            let token = try await validToken()
-            try validate(lease)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } else if let token = session?.accessToken, !(session?.isExpired ?? true) {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } else {
-            request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
-        }
+        let token = try await validToken()
+        try validate(lease)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
         if let body { request.httpBody = try Self.jsonBody(body) }
 
@@ -1458,11 +1177,13 @@ final class SupabaseManager: ObservableObject {
         return s.accessToken
     }
 
-    private func authRequest(path: String, body: [String: String]) async throws -> SupabaseSession {
+    /// Token endpoints (Apple sign-in, refresh). Only decoding failures are
+    /// reported as `decodingFailed`.
+    private func authRequest(path: String, body: [String: String]) async throws -> (session: SupabaseSession, email: String?) {
         guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
         let bodyData = try Self.jsonBody(body)
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.httpBody   = bodyData
         request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
@@ -1478,12 +1199,13 @@ final class SupabaseManager: ObservableObject {
 
         do {
             let auth = try decoder.decode(AuthResponse.self, from: data)
-            return SupabaseSession(
+            let session = SupabaseSession(
                 accessToken:  auth.accessToken,
                 refreshToken: auth.refreshToken,
                 expiresAt:    Date().addingTimeInterval(TimeInterval(auth.expiresIn)),
                 userId:       auth.user.id
             )
+            return (session, auth.user.email)
         } catch {
             throw SupabaseError.decodingFailed(error.localizedDescription)
         }

@@ -8,18 +8,62 @@
 
 import Foundation
 
-/// Bounds for replicated numbers, local or from a collaborator's row.
-/// Everything downstream (formatting, totals, JSON, journals) needs them finite.
-enum SyncedNumber {
+/// What the server's columns accept: CHECK constraints on text and
+/// numeric(10,2) money. Values are brought into range at the sync boundary,
+/// so local == server and a push can never be rejected (and retried) forever.
+enum ServerBounds {
+    static let nameLength = 1000
+    static let notesLength = 10_000
+    static let displayNameLength = 200
+    static let maxAmount = 99_999_999.99
+
     /// Finite and within 0…100 000; a non-finite quantity becomes 1.
     static func quantity(_ value: Double) -> Double {
         value.isFinite ? min(max(value, 0), 100_000) : 1
     }
 
-    /// Prices and budgets: finite and non-negative; non-finite becomes nil.
+    /// Prices and budgets: finite and within 0…maxAmount; non-finite becomes nil.
     static func amount(_ value: Double?) -> Double? {
         guard let value, value.isFinite else { return nil }
-        return max(value, 0)
+        return min(max(value, 0), maxAmount)
+    }
+
+    /// Postgres `char_length` counts Unicode scalars; cut at a Character
+    /// boundary so an emoji or accented letter is never split.
+    static func text(_ value: String, limit: Int) -> String {
+        guard value.unicodeScalars.count > limit else { return value }
+        var scalars = 0
+        var end = value.startIndex
+        for character in value {
+            scalars += character.unicodeScalars.count
+            guard scalars <= limit else { break }
+            end = value.index(after: end)
+        }
+        return String(value[..<end])
+    }
+}
+
+extension ListItem {
+    /// Brings the synced fields within `ServerBounds`, writing only what changes.
+    func fitServerBounds() {
+        let name = ServerBounds.text(self.name, limit: ServerBounds.nameLength)
+        if name != self.name { self.name = name }
+        let notes = notes.map { ServerBounds.text($0, limit: ServerBounds.notesLength) }
+        if notes != self.notes { self.notes = notes }
+        let quantity = ServerBounds.quantity(self.quantity)
+        if quantity != self.quantity { self.quantity = quantity }
+        let price = ServerBounds.amount(estimatedPrice)
+        if price != estimatedPrice { estimatedPrice = price }
+    }
+}
+
+extension ClearList {
+    /// Brings the synced list fields within `ServerBounds` (items separately).
+    func fitServerBounds() {
+        let name = ServerBounds.text(self.name, limit: ServerBounds.nameLength)
+        if name != self.name { self.name = name }
+        let budget = ServerBounds.amount(self.budget)
+        if budget != self.budget { self.budget = budget }
     }
 }
 
@@ -42,13 +86,13 @@ struct SyncedItemFields: Equatable, Codable {
     init(_ item: ListItem) {
         name = item.name
         emoji = item.emoji
-        quantity = SyncedNumber.quantity(item.quantity)
+        quantity = ServerBounds.quantity(item.quantity)
         unit = item.unit
         category = item.category.rawValue
         isChecked = item.isChecked
         sortOrder = item.sortOrder
         notes = item.notes
-        price = SyncedNumber.amount(item.estimatedPrice)
+        price = ServerBounds.amount(item.estimatedPrice)
         recipeSource = item.recipeSource
         checkedBy = item.checkedBy
         checkedAt = item.checkedAt.map { Int($0.timeIntervalSince1970) }
@@ -60,13 +104,13 @@ struct SyncedItemFields: Equatable, Codable {
     init(_ remote: RemoteListItem, fallback item: ListItem) {
         name = remote.name
         emoji = remote.emoji.flatMap { $0.isEmpty ? nil : $0 } ?? item.emoji
-        quantity = SyncedNumber.quantity(remote.quantity)
+        quantity = ServerBounds.quantity(remote.quantity)
         unit = remote.unit
         category = AisleCategory(rawValue: remote.category) != nil ? remote.category : item.category.rawValue
         isChecked = remote.isChecked
         sortOrder = remote.sortOrder
         notes = remote.notes
-        price = SyncedNumber.amount(remote.price)
+        price = ServerBounds.amount(remote.price)
         recipeSource = remote.recipeSource
         checkedBy = remote.checkedBy
         checkedAt = SupabaseTimestamp.parse(remote.checkedAt).map { Int($0.timeIntervalSince1970) }

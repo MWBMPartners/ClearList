@@ -8,6 +8,7 @@
 import SwiftUI
 import SwiftData
 import Charts
+import Combine
 
 // MARK: - Analytics View
 
@@ -30,38 +31,20 @@ struct AnalyticsView: View {
     @State private var itemSearchText = ""
     @State private var snapshot = AnalyticsSnapshot()
     @State private var itemLookup: ItemLookup?
+    @State private var saveRevision = 0
 
     private let accentColor = Color(hex: "#2DD4BF")
 
-    /// Cheap fingerprint of the inputs the analytics depend on. Reading these
-    /// scalar attributes also registers observation, so edits re-key the tasks.
-    private var dataToken: Int {
-        var hasher = Hasher()
-        hasher.combine(allReceipts.count)
-        for receipt in allReceipts {
-            hasher.combine(receipt.id)
-            hasher.combine(receipt.receiptDate)
-            hasher.combine(receipt.total)
-            hasher.combine(receipt.loyaltyCardId)
-            hasher.combine(receipt.householdMemberId)
-            hasher.combine(receipt.nutritionDataAvailable)
-        }
-        for card in loyaltyCards {
-            hasher.combine(card.id)
-            hasher.combine(card.cardName)
-            hasher.combine(card.emoji)
-            hasher.combine(card.accentColorHex)
-            hasher.combine(card.pointsName)
-            hasher.combine(card.pointsPerPound)
-            hasher.combine(card.pointValue)
-        }
-        for member in householdMembers {
-            hasher.combine(member.id)
-            hasher.combine(member.name)
-            hasher.combine(member.emoji)
-            hasher.combine(member.colorHex)
-        }
-        return hasher.finalize()
+    /// Changes when the analytics inputs may have: rows added or removed (including by
+    /// iCloud, via the queries) or a local save touching analytics models. Constant-time,
+    /// so a body evaluation (every Item Lookup keystroke) reads no receipt.
+    private var dataToken: DataToken {
+        DataToken(
+            receipts: allReceipts.count,
+            cards: loyaltyCards.count,
+            members: householdMembers.count,
+            revision: saveRevision
+        )
     }
 
     var body: some View {
@@ -144,57 +127,48 @@ struct AnalyticsView: View {
         .task(id: sectionKey) { refreshSection(sectionKey) }
         .task(id: seriesKey) { refreshSeries(seriesKey) }
         .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { note in
+            if AnalyticsService.touchesAnalyticsData(note) { saveRevision &+= 1 }
+        }
     }
 
     // MARK: - Snapshot Loading
 
+    /// Every refresh aggregates the `@Query` receipts in memory: no receipt fetches.
     private func refreshSection(_ key: SectionKey) {
         let range = key.period.dateRange
+        let receipts = AnalyticsService.receipts(allReceipts, from: range.start, to: range.end)
         let animated = snapshot.lastSectionKey.map { $0.period != key.period } ?? false
 
         switch key.section {
         case .overview:
-            let overview = makeOverviewData()
+            let overview = AnalyticsService.overview(allReceipts, cards: loyaltyCards)
             apply(animated) { snapshot.overview = overview }
         case .spending:
-            let changes = Array(AnalyticsService.priceChanges(
-                from: range.start, to: range.end, in: modelContext
-            ).prefix(5))
+            let changes = Array(AnalyticsService.priceChanges(receipts).prefix(5))
             apply(animated) { snapshot.priceChanges = changes }
         case .categories:
-            let breakdown = AnalyticsService.categoryBreakdown(
-                from: range.start, to: range.end, in: modelContext
-            )
+            let breakdown = AnalyticsService.categoryBreakdown(receipts)
             apply(animated) { snapshot.categories = breakdown }
         case .stores:
-            let stores = AnalyticsService.storeComparison(
-                from: range.start, to: range.end, in: modelContext
-            )
+            let stores = AnalyticsService.storeComparison(receipts)
             apply(animated) { snapshot.stores = stores }
         case .items:
             let items = ItemsData(
-                topItems: AnalyticsService.topItems(
-                    limit: 10, from: range.start, to: range.end, in: modelContext
-                ),
+                topItems: AnalyticsService.topItems(receipts, limit: 10),
                 frequency: AnalyticsService.checkOffFrequency(
-                    limit: 10, from: range.start, to: range.end, in: modelContext
+                    receipts, limit: 10, from: range.start, to: range.end, in: modelContext
                 )
             )
             apply(animated) { snapshot.items = items }
         case .nutrition:
-            let nutrition = makeNutritionData(from: range.start, to: range.end)
+            let nutrition = NutritionData(report: AnalyticsService.nutritionReport(receipts, in: modelContext))
             apply(animated) { snapshot.nutrition = nutrition }
         case .loyaltyPoints:
-            let summary = AnalyticsService.loyaltyPointsSummary(
-                from: range.start, to: range.end,
-                cards: loyaltyCards, in: modelContext
-            )
+            let summary = AnalyticsService.loyaltyPointsSummary(receipts, cards: loyaltyCards)
             apply(animated) { snapshot.loyalty = summary }
         case .household:
-            let breakdown = AnalyticsService.householdBreakdown(
-                from: range.start, to: range.end,
-                members: householdMembers, in: modelContext
-            )
+            let breakdown = AnalyticsService.householdBreakdown(receipts, members: householdMembers)
             apply(animated) { snapshot.household = breakdown }
         }
         snapshot.lastSectionKey = key
@@ -202,6 +176,7 @@ struct AnalyticsView: View {
 
     private func refreshSeries(_ key: SeriesKey) {
         let range = key.period.dateRange
+        let receipts = AnalyticsService.receipts(allReceipts, from: range.start, to: range.end)
         let component = key.interval.calendarComponent
         let animated = snapshot.lastSeriesKey.map {
             $0.period != key.period || $0.interval != key.interval
@@ -209,23 +184,13 @@ struct AnalyticsView: View {
 
         switch key.section {
         case .spending:
-            let data = AnalyticsService.spendOverTime(
-                from: range.start, to: range.end,
-                interval: component, in: modelContext
-            )
+            let data = AnalyticsService.spendOverTime(receipts, interval: component)
             apply(animated) { snapshot.spendSeries = data }
         case .nutrition:
-            let trend = AnalyticsService.nutriScoreTrend(
-                from: range.start, to: range.end,
-                interval: component, in: modelContext
-            )
+            let trend = AnalyticsService.nutriScoreTrend(receipts, interval: component, in: modelContext)
             apply(animated) { snapshot.nutriScoreTrend = trend }
         case .loyaltyPoints:
-            let pointsData = AnalyticsService.loyaltyPointsOverTime(
-                from: range.start, to: range.end,
-                interval: component,
-                cards: loyaltyCards, in: modelContext
-            )
+            let pointsData = AnalyticsService.loyaltyPointsOverTime(receipts, interval: component, cards: loyaltyCards)
             apply(animated) { snapshot.loyaltySeries = pointsData }
         default:
             break
@@ -233,6 +198,7 @@ struct AnalyticsView: View {
         snapshot.lastSeriesKey = key
     }
 
+    /// One `PurchaseHistory` fetch per debounced keystroke; receipts come from the query.
     private func refreshItemLookup(_ key: ItemLookupKey) async {
         guard !key.text.isEmpty else {
             itemLookup = nil
@@ -245,67 +211,21 @@ struct AnalyticsView: View {
         let historyKey = key.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let receiptKey = ReceiptScannerService.publicNormalizeName(key.text)
         let range = key.period.dateRange
-        let receiptStats = AnalyticsService.itemStats(normalizedName: receiptKey, in: modelContext)
+        let receiptStats = AnalyticsService.itemStats(allReceipts, normalizedName: receiptKey)
         let priceHistory = receiptStats.map {
             AnalyticsService.itemPriceHistory(
-                normalizedName: $0.name,
-                from: range.start,
-                to: range.end,
-                in: modelContext
+                AnalyticsService.receipts(allReceipts, from: range.start, to: range.end),
+                normalizedName: $0.name
             )
         } ?? []
-        let checkOffStats = AnalyticsService.checkOffItemDetail(normalizedName: historyKey, in: modelContext)
+        let checkOffStats = AnalyticsService.checkOffItemDetail(
+            normalizedName: historyKey, receipts: allReceipts, in: modelContext
+        )
 
         itemLookup = ItemLookup(
             receiptStats: receiptStats,
             priceHistory: priceHistory,
             checkOffStats: checkOffStats
-        )
-    }
-
-    private func makeOverviewData() -> OverviewData {
-        let calendar = Calendar.current
-        let now = Date.now
-        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
-        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
-        // Same elapsed span of last month, so the change % compares month-to-date figures.
-        let lastMonthToDate = min(calendar.date(byAdding: .month, value: -1, to: now) ?? monthStart, monthStart)
-        let yearStart = calendar.dateInterval(of: .year, for: now)?.start ?? now
-
-        // Find most expensive month
-        let spendByMonth = AnalyticsService.spendOverTime(
-            from: yearStart, to: now, interval: .month, in: modelContext
-        )
-
-        let monthlyPoints: Double
-        if loyaltyCards.isEmpty {
-            monthlyPoints = 0
-        } else {
-            monthlyPoints = AnalyticsService.loyaltyPointsSummary(
-                from: monthStart, to: now,
-                cards: loyaltyCards, in: modelContext
-            ).reduce(0) { $0 + $1.totalPoints }
-        }
-
-        return OverviewData(
-            monthTotal: AnalyticsService.totalSpend(from: monthStart, to: now, in: modelContext),
-            monthTrips: AnalyticsService.tripCount(from: monthStart, to: now, in: modelContext),
-            lastMonthToDateTotal: AnalyticsService.totalSpend(from: lastMonthStart, to: lastMonthToDate, in: modelContext),
-            monthsThisYear: calendar.component(.month, from: now),
-            yearTotal: AnalyticsService.totalSpend(from: yearStart, to: now, in: modelContext),
-            topMonth: spendByMonth.max(by: { $0.amount < $1.amount }),
-            monthlyLoyaltyPoints: monthlyPoints
-        )
-    }
-
-    private func makeNutritionData(from start: Date, to end: Date) -> NutritionData {
-        guard let summary = AnalyticsService.nutritionSummary(from: start, to: end, in: modelContext) else {
-            return NutritionData(summary: nil, categoryNutrition: [], leaderboard: ([], []))
-        }
-        return NutritionData(
-            summary: summary,
-            categoryNutrition: AnalyticsService.categoryNutrition(from: start, to: end, in: modelContext),
-            leaderboard: AnalyticsService.nutritionLeaderboard(from: start, to: end, in: modelContext)
         )
     }
 
@@ -450,8 +370,7 @@ struct AnalyticsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.quaternary)
             }
-            .padding(14)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .analyticsCard(padding: 14)
         }
         .buttonStyle(.plain)
     }
@@ -481,13 +400,12 @@ struct AnalyticsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.quaternary)
             }
-            .padding(14)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .analyticsCard(padding: 14)
         }
         .buttonStyle(.plain)
     }
 
-    private func thisMonthCard(_ overview: OverviewData) -> some View {
+    private func thisMonthCard(_ overview: AnalyticsService.Overview) -> some View {
         let monthTotal = overview.monthTotal
         let monthTrips = overview.monthTrips
         let avgPerTrip = monthTrips > 0 ? monthTotal / Double(monthTrips) : 0
@@ -545,11 +463,10 @@ struct AnalyticsView: View {
                 }
             }
         }
-        .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .analyticsCard()
     }
 
-    private func thisYearCard(_ overview: OverviewData) -> some View {
+    private func thisYearCard(_ overview: AnalyticsService.Overview) -> some View {
         let yearTotal = overview.yearTotal
         let avgMonthly = yearTotal / Double(max(1, overview.monthsThisYear))
         let topMonth = overview.topMonth
@@ -589,8 +506,7 @@ struct AnalyticsView: View {
                 }
             }
         }
-        .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .analyticsCard()
     }
 
     private var emptyAnalyticsCard: some View {
@@ -613,9 +529,8 @@ struct AnalyticsView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(24)
         .frame(maxWidth: .infinity)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .analyticsCard(padding: 24)
     }
 
     // MARK: - Nutrition Section
@@ -624,7 +539,8 @@ struct AnalyticsView: View {
         VStack(spacing: 16) {
             periodPicker
 
-            if let nutrition = snapshot.nutrition, let summary = nutrition.summary {
+            if let nutrition = snapshot.nutrition?.report {
+                let summary = nutrition.summary
                 // Overview card
                 VStack(spacing: 16) {
                     HStack {
@@ -741,8 +657,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
+                .analyticsCard()
 
                 // Nutri-Score trend (the picker stays visible so a sparse interval can be changed)
                 let trend = snapshot.nutriScoreTrend ?? []
@@ -790,8 +705,7 @@ struct AnalyticsView: View {
                         .frame(height: 180)
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
+                .analyticsCard()
 
                 // Category nutrition breakdown
                 let catNutrition = nutrition.categoryNutrition
@@ -819,8 +733,7 @@ struct AnalyticsView: View {
                         }
                         .frame(height: CGFloat(min(catNutrition.count, 8)) * 36)
                     }
-                    .padding(16)
-                    .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
+                    .analyticsCard()
                 }
 
                 // Leaderboard
@@ -839,8 +752,7 @@ struct AnalyticsView: View {
                             }
                         }
                     }
-                    .padding(16)
-                    .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
+                    .analyticsCard()
                 }
 
                 if !leaderboard.watch.isEmpty {
@@ -862,8 +774,7 @@ struct AnalyticsView: View {
                             }
                         }
                     }
-                    .padding(16)
-                    .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
+                    .analyticsCard()
                 }
 
                 // Disclaimer
@@ -890,9 +801,8 @@ struct AnalyticsView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
-                .padding(32)
                 .frame(maxWidth: .infinity)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
+                .analyticsCard(padding: 32)
             }
         }
     }
@@ -995,8 +905,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
             }
 
             // Points over time chart (bars, so a single bucket still reads correctly)
@@ -1029,19 +938,9 @@ struct AnalyticsView: View {
                             }
                         }
                     }
-                    .chartXAxis {
-                        AxisMarks { value in
-                            AxisValueLabel {
-                                if let date = value.as(Date.self) {
-                                    Text(date.formatted(.dateTime.month(.abbreviated).day()))
-                                        .font(.system(size: 10))
-                                }
-                            }
-                        }
-                    }
+                    .chartXAxis { dayXAxis }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
             }
         }
     }
@@ -1086,17 +985,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 200)
-                        .chartYAxis {
-                            AxisMarks(position: .leading) { value in
-                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
-                                AxisValueLabel {
-                                    if let v = value.as(Double.self) {
-                                        Text("\((v).asCurrencyWhole)")
-                                            .font(.system(size: 11))
-                                    }
-                                }
-                            }
-                        }
+                        .chartYAxis { currencyYAxis }
 
                         Divider()
 
@@ -1153,8 +1042,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
             }
         }
     }
@@ -1216,33 +1104,13 @@ struct AnalyticsView: View {
                         }
                     }
                     .frame(height: 220)
-                    .chartYAxis {
-                        AxisMarks(position: .leading) { value in
-                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
-                            AxisValueLabel {
-                                if let v = value.as(Double.self) {
-                                    Text("\((v).asCurrencyWhole)")
-                                        .font(.system(size: 11))
-                                }
-                            }
-                        }
-                    }
-                    .chartXAxis {
-                        AxisMarks { value in
-                            AxisValueLabel {
-                                if let date = value.as(Date.self) {
-                                    Text(date.formatted(.dateTime.month(.abbreviated).day()))
-                                        .font(.system(size: 10))
-                                }
-                            }
-                        }
-                    }
+                    .chartYAxis { currencyYAxis }
+                    .chartXAxis { dayXAxis }
                 }
 
                 intervalPicker
             }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .analyticsCard()
 
             // Price changes
             priceChangesCard
@@ -1282,8 +1150,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
             }
         }
     }
@@ -1337,8 +1204,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
             }
         }
     }
@@ -1375,17 +1241,7 @@ struct AnalyticsView: View {
                             }
                         }
                         .frame(height: 200)
-                        .chartYAxis {
-                            AxisMarks(position: .leading) { value in
-                                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
-                                AxisValueLabel {
-                                    if let v = value.as(Double.self) {
-                                        Text("\((v).asCurrencyWhole)")
-                                            .font(.system(size: 11))
-                                    }
-                                }
-                            }
-                        }
+                        .chartYAxis { currencyYAxis }
 
                         // Store details
                         ForEach(stores) { store in
@@ -1415,8 +1271,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
             }
         }
     }
@@ -1472,8 +1327,7 @@ struct AnalyticsView: View {
                         }
                     }
                 }
-                .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .analyticsCard()
 
                 // Shopping Frequency (from check-offs, enriched with receipts)
                 shoppingFrequencyCard(items.frequency)
@@ -1508,8 +1362,7 @@ struct AnalyticsView: View {
                     }
                 }
             }
-            .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .analyticsCard()
         }
     }
 
@@ -1630,8 +1483,7 @@ struct AnalyticsView: View {
                 }
             }
         }
-        .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .analyticsCard()
     }
 
     // MARK: Check-Off Item Stats
@@ -1688,13 +1540,47 @@ struct AnalyticsView: View {
         .background(Color.systemGroupedBackground, in: RoundedRectangle(cornerRadius: 8))
     }
 
+    // MARK: Chart Axes
+
+    /// Leading axis with dashed grid lines and whole-pound labels, shared by the money charts.
+    private var currencyYAxis: some AxisContent {
+        AxisMarks(position: .leading) { value in
+            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [4]))
+            AxisValueLabel {
+                if let v = value.as(Double.self) {
+                    Text("\(v.asCurrencyWhole)")
+                        .font(.system(size: 11))
+                }
+            }
+        }
+    }
+
+    /// Short "Sep 27" date labels for the time-series charts.
+    private var dayXAxis: some AxisContent {
+        AxisMarks { value in
+            AxisValueLabel {
+                if let date = value.as(Date.self) {
+                    Text(date.formatted(.dateTime.month(.abbreviated).day()))
+                        .font(.system(size: 10))
+                }
+            }
+        }
+    }
+
     // MARK: - Snapshot Types
 
     /// Inputs for the per-section results; `.task(id:)` recomputes when any change.
+    private struct DataToken: Equatable {
+        let receipts: Int
+        let cards: Int
+        let members: Int
+        let revision: Int
+    }
+
     private struct SectionKey: Equatable {
         let section: AnalyticsSection
         let period: TimePeriod
-        let dataToken: Int
+        let dataToken: DataToken
     }
 
     /// Inputs for the interval-bucketed series, kept separate so switching
@@ -1703,24 +1589,13 @@ struct AnalyticsView: View {
         let section: AnalyticsSection
         let period: TimePeriod
         let interval: TimeInterval_
-        let dataToken: Int
+        let dataToken: DataToken
     }
 
     private struct ItemLookupKey: Equatable {
         let text: String
         let period: TimePeriod
-        let dataToken: Int
-    }
-
-    private struct OverviewData {
-        let monthTotal: Double
-        let monthTrips: Int
-        let lastMonthToDateTotal: Double
-        /// Calendar months so far this year, including the current one.
-        let monthsThisYear: Int
-        let yearTotal: Double
-        let topMonth: SpendingPoint?
-        let monthlyLoyaltyPoints: Double
+        let dataToken: DataToken
     }
 
     private struct ItemsData {
@@ -1728,10 +1603,9 @@ struct AnalyticsView: View {
         let frequency: [AnalyticsService.CheckOffFrequencyItem]
     }
 
+    /// A loaded nutrition section; `report` is nil when the period has no receipts.
     private struct NutritionData {
-        let summary: AnalyticsService.NutritionSummary?
-        let categoryNutrition: [AnalyticsService.CategoryNutrition]
-        let leaderboard: (best: [AnalyticsService.ItemNutrition], watch: [AnalyticsService.ItemNutrition])
+        let report: AnalyticsService.NutritionReport?
     }
 
     private struct ItemLookup {
@@ -1743,7 +1617,7 @@ struct AnalyticsView: View {
     /// Cached analytics results. Each section keeps its last result so revisiting
     /// it shows data immediately while a refresh runs; `nil` means never loaded.
     private struct AnalyticsSnapshot {
-        var overview: OverviewData?
+        var overview: AnalyticsService.Overview?
         var priceChanges: [PriceChange]?
         var categories: [CategorySpend]?
         var stores: [StoreSpend]?
@@ -1847,6 +1721,16 @@ enum TimeInterval_: String, CaseIterable, Identifiable {
         case .weekly:  return .weekOfYear
         case .monthly: return .month
         }
+    }
+}
+
+// MARK: - Card Chrome
+
+private extension View {
+    /// The analytics card: padded content on a rounded system-background tile.
+    func analyticsCard(padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

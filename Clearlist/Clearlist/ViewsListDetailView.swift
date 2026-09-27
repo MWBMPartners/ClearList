@@ -33,11 +33,9 @@ struct ListDetailView: View {
     @State private var hasLoaded = false
     @State private var isOnScreen = false
 
-    // ── Add bar ───────────────────────────────────────────────────────
-    @State private var newItemText        = ""
-    @State private var liveEmoji          = "📝"
-    @State private var suggestions: [EmojiSuggestion] = []
-    @FocusState private var addBarFocused: Bool
+    // ── Add bar (its typing state lives in AddItemPanel) ──────────────
+    @State private var addBarFocused = false
+    @State private var addBarHasText = false
 
     // ── UI state ──────────────────────────────────────────────────────
     @State private var isCollectedExpanded = false
@@ -101,17 +99,9 @@ struct ListDetailView: View {
         ].contains(true)
     }
 
-    // ── Purchase history ──────────────────────────────────────────────
-    @State private var suggestionTask: Task<Void, Never>?
-    @State private var quantitySuggestion: (quantity: Double, unit: String)? = nil
+    // ── Quick add chip pool ───────────────────────────────────────────
     @State private var dynamicChips: [QuickAddChip] = []
     @State private var showQuickAddMore = false
-
-    // ── Receipt variant suggestions ───────────────────────────────────
-    /// Distinct full receipt names for the current add-bar text, fetched from
-    /// ReceiptItem history (e.g. "lamb" → ["300g Lamb Leg Steaks", "Lamb Mince 500g"])
-    @State private var receiptVariants: [String] = []
-    @State private var variantTask: Task<Void, Never>?
 
     // ── Frequently bought together ────────────────────────────────────
     /// Items that co-occur with the most recently added item across receipts.
@@ -120,10 +110,7 @@ struct ListDetailView: View {
     /// The name of the item that triggered the current FBT suggestions.
     @State private var fbtSourceName: String = ""
 
-    // ── Voice input ───────────────────────────────────────────────────
-    #if canImport(UIKit)
-    @StateObject private var voiceService = VoiceInputService()
-    #endif
+    // ── Voice input (dictation runs in AddItemPanel) ──────────────────
     @State private var showVoiceConfirmation = false
     @State private var voiceAddedCount       = 0
     @State private var showMicPermissionAlert = false
@@ -154,7 +141,6 @@ struct ListDetailView: View {
     @AppStorage("clearlist.shakeLastTrigger")  private var shakeLastTrigger: Double = 0
     @AppStorage("clearlist.shakeDismissNoAdd") private var shakeDismissNoAdd: Int   = 0
     @AppStorage("clearlist.shakeEnabled")      private var shakeEnabled: Bool        = true
-    @AppStorage("clearlist.smartSuggestions")  private var smartSuggestions: Bool    = true
 
     // ── Budget editing ────────────────────────────────────────────────
     @State private var showBudgetEdit = false
@@ -172,34 +158,7 @@ struct ListDetailView: View {
     // MARK: Derived data
 
     private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        let unchecked = list.items.filter { !$0.isChecked }
-        let grouped   = Dictionary(grouping: unchecked) { $0.category }
-
-        // 3-tier aisle ordering: Manual > Learned > Default
-        let baseOrder: [AisleCategory]
-        if let layout = list.storeLayout, !layout.aisleOrder.isEmpty {
-            baseOrder = layout.aisleOrder
-        } else if let learned = learnedLayout,
-                  learned.confidence >= AisleMemoryService.confidenceThreshold,
-                  !learned.aisleOrder.isEmpty {
-            baseOrder = learned.aisleOrder
-        } else {
-            baseOrder = AisleCategory.defaultOrder
-        }
-
-        let ordered = baseOrder.filter { grouped[$0] != nil }
-        let extra   = grouped.keys.filter { !baseOrder.contains($0) }.sorted { $0.rawValue < $1.rawValue }
-        return (ordered + extra).compactMap { cat in
-            guard let items = grouped[cat] else { return nil }
-            let sorted: [ListItem] = {
-                switch sortOrder {
-                case .category: return items.sorted { $0.sortOrder < $1.sortOrder }
-                case .name:     return items.sorted { $0.name.lowercased() < $1.name.lowercased() }
-                case .added:    return items.sorted { $0.createdAt < $1.createdAt }
-                }
-            }()
-            return (cat, sorted)
-        }
+        groupByCategory(list.items.filter { !$0.isChecked })
     }
 
     private var checkedItems: [ListItem] {
@@ -234,30 +193,30 @@ struct ListDetailView: View {
         list.unassignedItems.filter { !$0.isChecked }
     }
 
+    /// Aisle sections in the list's store order (manual, then learned, then default).
     private func groupByCategory(_ items: [ListItem]) -> [(category: AisleCategory, items: [ListItem])] {
-        let grouped = Dictionary(grouping: items) { $0.category }
-        let baseOrder: [AisleCategory]
-        if let layout = list.storeLayout, !layout.aisleOrder.isEmpty {
-            baseOrder = layout.aisleOrder
-        } else if let learned = learnedLayout,
-                  learned.confidence >= AisleMemoryService.confidenceThreshold,
-                  !learned.aisleOrder.isEmpty {
-            baseOrder = learned.aisleOrder
-        } else {
-            baseOrder = AisleCategory.defaultOrder
-        }
-        let ordered = baseOrder.filter { grouped[$0] != nil }
-        let extra = grouped.keys.filter { !baseOrder.contains($0) }.sorted { $0.rawValue < $1.rawValue }
-        return (ordered + extra).compactMap { cat in
-            guard let catItems = grouped[cat] else { return nil }
-            let sorted: [ListItem] = {
-                switch sortOrder {
-                case .category: return catItems.sorted { $0.sortOrder < $1.sortOrder }
-                case .name:     return catItems.sorted { $0.name.lowercased() < $1.name.lowercased() }
-                case .added:    return catItems.sorted { $0.createdAt < $1.createdAt }
-                }
-            }()
-            return (cat, sorted)
+        Self.sections(
+            of: items,
+            aisleOrder: ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: learnedLayout),
+            sortOrder: sortOrder
+        )
+    }
+
+    /// Groups items into aisle sections following `aisleOrder` (aisles it omits
+    /// follow in default order), sorting each section by `sortOrder`.
+    static func sections(
+        of items: [ListItem],
+        aisleOrder: [AisleCategory],
+        sortOrder: ItemSortOrder
+    ) -> [(category: AisleCategory, items: [ListItem])] {
+        let grouped = Dictionary(grouping: items, by: \.category)
+        return ShoppingItemOrdering.categories(preferred: aisleOrder, available: Set(grouped.keys)).map { category in
+            let items = grouped[category] ?? []
+            switch sortOrder {
+            case .category: return (category, items.sorted { $0.sortOrder < $1.sortOrder })
+            case .name:     return (category, items.sorted { $0.name.lowercased() < $1.name.lowercased() })
+            case .added:    return (category, items.sorted { $0.createdAt < $1.createdAt })
+            }
         }
     }
 
@@ -398,15 +357,11 @@ struct ListDetailView: View {
             hasLoaded = true
             if tipShownCount <= 5 { tipShownCount += 1 }
 
-            // Load learned layout (if no manual layout set)
-            if list.storeLayout == nil {
-                let storeName = list.name
-                learnedLayout = AisleMemoryService.learnedLayout(for: storeName, in: modelContext)
-            }
+            learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
 
             // Build chip pool from SuggestionBankService (all list types)
             let onList = Set(list.items.map { $0.name.lowercased() })
-            let customItems = fetchCustomItems(for: list.listType)
+            let customItems = (try? modelContext.fetch(UserCustomItem.descriptor(for: list.listType))) ?? []
             let frequent: [String] = list.listType == .grocery
                 ? PurchaseHistoryService.frequentItems(limit: 20, in: modelContext)
                     .filter { !onList.contains($0) }
@@ -432,7 +387,6 @@ struct ListDetailView: View {
         .onDisappear {
             isOnScreen = false
             commitPendingDelete()
-            stopVoiceInput()
             if let id = subscribedListID {
                 syncEngine.unsubscribe(from: id)
                 subscribedListID = nil
@@ -463,81 +417,13 @@ struct ListDetailView: View {
                 accentColor: accentColor
             )
         }
-        .onChange(of: newItemText) {
-            let trimmed = newItemText.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                suggestionTask?.cancel()
-                variantTask?.cancel()
-                suggestions        = []
-                liveEmoji          = "📝"
-                quantitySuggestion = nil
-                receiptVariants    = []
-                return
-            }
-            // Clear FBT strip as soon as the user starts typing a new item
-            if !fbtSuggestions.isEmpty { fbtSuggestions = [] }
-            // Bulk paste detection: 2+ lines or 3+ comma segments (skip while mic is live)
-            let lineCount = trimmed.components(separatedBy: .newlines)
-                .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
-            let csvCount  = trimmed.components(separatedBy: ",")
-                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.count
-            #if canImport(UIKit)
-            let micActive = voiceService.isRecording
-            #else
-            let micActive = false
-            #endif
-            if !micActive && (lineCount >= 2 || csvCount >= 3) {
-                let segments = (lineCount >= 2
-                    ? trimmed.components(separatedBy: .newlines)
-                    : trimmed.components(separatedBy: ","))
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty }
-                bulkItems   = segments.map { BulkItem(name: $0) }
-                newItemText = ""
-                showBulkSheet = true
-                return
-            }
-            // Emoji suggestions are fast (in-memory) — update immediately
-            suggestions = EmojiMatchingService.suggestions(for: trimmed)
-            liveEmoji   = CustomEmojiService.bestEmoji(for: trimmed, in: modelContext)
-            // Debounce DB queries (300ms)
-            suggestionTask?.cancel()
-            variantTask?.cancel()
-            suggestionTask = Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                quantitySuggestion = PurchaseHistoryService.resolvedDefaults(for: trimmed, in: modelContext)
-            }
-            // Variant lookup — only for grocery lists with 3+ chars typed
-            if list.listType == .grocery && trimmed.count >= 3 {
-                variantTask = Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    guard !Task.isCancelled else { return }
-                    receiptVariants = fetchReceiptVariants(for: trimmed)
-                }
-            } else {
-                receiptVariants = []
-            }
+        .onChange(of: addBarHasText) {
+            // The frequently-bought-together strip gives way once the user types.
+            if addBarHasText { fbtSuggestions = [] }
         }
         .onChange(of: sortOrder) {
             if sortOrder != .category { editMode = .inactive }
         }
-        #if canImport(UIKit)
-        .onChange(of: voiceService.transcript) {
-            if voiceService.isRecording {
-                newItemText = voiceService.transcript
-            }
-        }
-        .onChange(of: voiceService.isRecording) {
-            if voiceService.isRecording { tipShownCount = 6 }
-            // Auto-process when recognition completes without user tapping mic
-            if !voiceService.isRecording && !voiceService.transcript.isEmpty {
-                let finalTranscript = voiceService.transcript
-                voiceService.transcript = ""
-                processVoiceTranscript(finalTranscript)
-            }
-        }
-        #endif
         .sheet(isPresented: $showBulkSheet) {
             BulkAddSheet(items: $bulkItems, accentColor: accentColor) { names in
                 processBulkAdd(names: names)
@@ -597,9 +483,7 @@ struct ListDetailView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             // The app may be killed in the background before the undo window ends.
-            guard phase != .active else { return }
-            commitPendingDelete()
-            stopVoiceInput()
+            if phase != .active { commitPendingDelete() }
         }
     }
 
@@ -772,17 +656,22 @@ struct ListDetailView: View {
             .listSectionSeparator(.hidden)
         }
 
-        // ── Collected section ─────────────────────────────────────
-        if !checkedItems.isEmpty {
+        collectedSection(checkedItems)
+    }
+
+    /// The collapsible "Collected" section (items computed once per body by the caller).
+    @ViewBuilder
+    private func collectedSection(_ items: [ListItem]) -> some View {
+        if !items.isEmpty {
             Section {
                 if isCollectedExpanded {
-                    ForEach(checkedItems) { item in
+                    ForEach(items) { item in
                         itemRow(item)
                     }
                 }
             } header: {
                 CollectedSectionHeader(
-                    count: checkedItems.count,
+                    count: items.count,
                     isExpanded: $isCollectedExpanded,
                     onClear: isReadOnlyShare ? nil : { showClearCollectedConfirm = true }
                 )
@@ -808,13 +697,14 @@ struct ListDetailView: View {
         }
 
         // ── Unassigned items ───────────────────────────────────
-        if !unassignedUncheckedItems.isEmpty {
+        let unassigned = unassignedUncheckedItems
+        if !unassigned.isEmpty {
             Section {
-                ForEach(unassignedUncheckedItems) { item in
+                ForEach(unassigned) { item in
                     itemRow(item)
                 }
             } header: {
-                UnassignedSectionHeader(count: unassignedUncheckedItems.count)
+                UnassignedSectionHeader(count: unassigned.count)
             }
             .listSectionSeparator(.hidden)
         }
@@ -864,22 +754,7 @@ struct ListDetailView: View {
         }
 
         // ── My collected items ─────────────────────────────────
-        if !myCheckedItems.isEmpty {
-            Section {
-                if isCollectedExpanded {
-                    ForEach(myCheckedItems) { item in
-                        itemRow(item)
-                    }
-                }
-            } header: {
-                CollectedSectionHeader(
-                    count: myCheckedItems.count,
-                    isExpanded: $isCollectedExpanded,
-                    onClear: isReadOnlyShare ? nil : { showClearCollectedConfirm = true }
-                )
-            }
-            .listSectionSeparator(.hidden)
-        }
+        collectedSection(myCheckedItems)
     }
 
     // MARK: Item Row Builder
@@ -1107,7 +982,7 @@ struct ListDetailView: View {
         }
     }
 
-    // MARK: Bottom Bar (chips + suggestions + undo toast + add bar)
+    // MARK: Bottom Bar (chips + add panel + toasts)
 
     private var bottomBar: some View {
         VStack(spacing: 0) {
@@ -1136,92 +1011,10 @@ struct ListDetailView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Autocomplete suggestions
-            if addBarFocused && !suggestions.isEmpty {
-                SuggestionStrip(suggestions: suggestions) { suggestion in
-                    addItem(name: suggestion.name, emoji: suggestion.emoji,
-                            category: suggestion.category)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Quantity suggestion (shown when typed item has purchase history + setting is on)
-            if smartSuggestions, addBarFocused, let qty = quantitySuggestion {
-                QuantitySuggestionBar(
-                    suggestion: qty,
-                    accentColor: accentColor
-                ) {
-                    addItem(name: newItemText, quantity: qty)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Receipt variant suggestions (grocery lists only)
-            if addBarFocused && !receiptVariants.isEmpty {
-                ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor) { variant in
-                    addItem(name: variant)
-                    receiptVariants = []
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Frequently bought together — shown after adding an item, before typing the next
-            if !fbtSuggestions.isEmpty && newItemText.isEmpty {
-                FrequentlyBoughtStrip(
-                    sourceName: fbtSourceName,
-                    suggestions: fbtSuggestions,
-                    accentColor: accentColor,
-                    onSelect: { fbt in
-                        addItem(name: fbt.name, emoji: fbt.emoji)
-                        _ = fbtSuggestions.firstIndex(where: { $0.id == fbt.id }).map {
-                            fbtSuggestions.remove(at: $0)
-                        }
-                    },
-                    onDismiss: { fbtSuggestions = [] }
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Voice confirmation banner
-            if showVoiceConfirmation {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.system(size: 15))
-                    Text("Added \(voiceAddedCount) item\(voiceAddedCount == 1 ? "" : "s")")
-                        .font(.system(size: 14, weight: .medium))
-                    Spacer()
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            // Undo toast
-            if showUndoToast, let item = pendingDelete {
-                UndoToast(itemEmoji: item.emoji, itemName: item.name, onUndo: undoDelete)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            if let templateToast {
-                Label(templateToast, systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            Divider()
-
             // Add bar (hidden for view-only members of a shared list)
             if isReadOnlyShare {
+                bottomToasts
+                Divider()
                 HStack(spacing: 6) {
                     Image(systemName: "eye")
                         .font(.system(size: 13, weight: .semibold))
@@ -1232,16 +1025,23 @@ struct ListDetailView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
             } else {
-                AddItemBar(
-                    text:         $newItemText,
-                    liveEmoji:    liveEmoji,
-                    focused:      _addBarFocused,
-                    onSubmit:     { addItem(name: newItemText) },
-                    isRecording:  isMicRecording,
-                    onMicTap:     { handleMicTap() },
-                    onCameraTap:  { showScanSheet = true },
+                AddItemPanel(
+                    listType: list.listType,
+                    accentColor: accentColor,
+                    isFocused: $addBarFocused,
+                    hasText: $addBarHasText,
+                    onAdd: { addItem(name: $0, emoji: $1, category: $2, quantity: $3) },
+                    onVoiceItems: addVoiceItems,
+                    onBulkPaste: { names in
+                        bulkItems = names.map { BulkItem(name: $0) }
+                        showBulkSheet = true
+                    },
+                    onMicPermissionDenied: { showMicPermissionAlert = true },
+                    onCameraTap: { showScanSheet = true },
                     onBarcodeTap: { showBarcodeScanner = true }
-                )
+                ) {
+                    bottomToasts
+                }
             }
 
             // Tip label — shown first 5 times the view is opened
@@ -1257,53 +1057,72 @@ struct ListDetailView: View {
         }
         .background(.regularMaterial)
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: addBarFocused)
-        .animation(.easeInOut(duration: 0.18), value: suggestions.isEmpty)
         .animation(.easeInOut(duration: 0.2), value: showUndoToast)
         .animation(.easeInOut(duration: 0.2), value: showVoiceConfirmation)
     }
 
-    // MARK: Receipt Variant Lookup
-
-    /// Queries ReceiptItem records to find distinct receipt product names that
-    /// contain the user's typed term (case-insensitive, normalizedName match).
-    /// Returns up to 5 unique display names, excluding exact current input.
-    private func fetchReceiptVariants(for term: String) -> [String] {
-        let lower = term.lowercased().trimmingCharacters(in: .whitespaces)
-        guard lower.count >= 3 else { return [] }
-
-        // normalizedName is stored lowercase, so a plain contains runs in the store.
-        var fetchDescriptor = FetchDescriptor<ReceiptItem>(
-            predicate: #Predicate { $0.normalizedName.contains(lower) }
-        )
-        fetchDescriptor.fetchLimit = 60
-        guard let allItems = try? modelContext.fetch(fetchDescriptor) else { return [] }
-
-        var seen = Set<String>()
-        var results: [String] = []
-        let currentExact = term.lowercased()
-
-        for item in allItems {
-            let norm = item.normalizedName   // already lowercase
-            guard norm.contains(lower) else { continue }
-
-            let display = item.name.trimmingCharacters(in: .whitespaces)
-            let displayLower = display.lowercased()
-
-            // Skip exact match (user already typed it) and duplicates
-            guard displayLower != currentExact, !seen.contains(displayLower) else { continue }
-            seen.insert(displayLower)
-            results.append(display)
-            if results.count == 5 { break }
+    /// Frequently-bought-together strip and toasts, shown just above the add bar.
+    @ViewBuilder
+    private var bottomToasts: some View {
+        // Frequently bought together — shown after adding an item, until the next one is typed
+        if !fbtSuggestions.isEmpty && !addBarHasText {
+            FrequentlyBoughtStrip(
+                sourceName: fbtSourceName,
+                suggestions: fbtSuggestions,
+                accentColor: accentColor,
+                onSelect: { fbt in
+                    addItem(name: fbt.name, emoji: fbt.emoji)
+                    _ = fbtSuggestions.firstIndex(where: { $0.id == fbt.id }).map {
+                        fbtSuggestions.remove(at: $0)
+                    }
+                },
+                onDismiss: { fbtSuggestions = [] }
+            )
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
 
-        return results
+        // Voice confirmation banner
+        if showVoiceConfirmation {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.system(size: 15))
+                Text("Added \(voiceAddedCount) item\(voiceAddedCount == 1 ? "" : "s")")
+                    .font(.system(size: 14, weight: .medium))
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+
+        // Undo toast
+        if showUndoToast, let item = pendingDelete {
+            UndoToast(itemEmoji: item.emoji, itemName: item.name, onUndo: undoDelete)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+
+        if let templateToast {
+            Label(templateToast, systemImage: "checkmark.circle.fill")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     // MARK: Add Item Logic
 
     /// The one way this screen inserts an item, shared by every add path. Emoji
     /// precedence: the user's saved choice, then the caller's `emoji`, then the
-    /// dictionary; quantity defaults come from purchase history unless given.
+    /// catalog; quantity defaults come from purchase history unless given.
     @discardableResult
     private func insertItem(
         name rawName: String,
@@ -1313,8 +1132,7 @@ struct ListDetailView: View {
     ) -> ListItem? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !isReadOnlyShare else { return nil }
-        let emoji    = CustomEmojiService.bestEmoji(for: name, suggested: suggestedEmoji, in: modelContext)
-        let category = category ?? EmojiMatchingService.bestCategory(for: name)
+        let (emoji, category) = CustomEmojiService.resolve(name, suggested: suggestedEmoji, category: category, in: modelContext)
         let amount: (quantity: Double, unit: String) =
             quantity ?? PurchaseHistoryService.resolvedDefaults(for: name, in: modelContext) ?? (1, "each")
         let item = ListItem(
@@ -1337,22 +1155,18 @@ struct ListDetailView: View {
     }
 
     /// A single interactive add (add bar, suggestion strips, barcode, shake):
-    /// inserts, resets the add bar and offers frequently-bought-together items.
+    /// inserts and offers frequently-bought-together items. False when nothing was added.
+    @discardableResult
     private func addItem(
         name: String,
         emoji: String? = nil,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil
-    ) {
-        guard let item = insertItem(name: name, emoji: emoji, category: category, quantity: quantity) else { return }
+    ) -> Bool {
+        guard let item = insertItem(name: name, emoji: emoji, category: category, quantity: quantity) else { return false }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
-        newItemText        = ""
-        liveEmoji          = "📝"
-        suggestions        = []
-        quantitySuggestion = nil
-        // Keep keyboard focused for rapid entry
 
         // Fetch FBT suggestions for grocery lists
         if list.listType == .grocery {
@@ -1368,6 +1182,7 @@ struct ListDetailView: View {
                 fbtSuggestions = suggestions
             }
         }
+        return true
     }
 
     /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
@@ -1394,7 +1209,7 @@ struct ListDetailView: View {
         let normalized = name.lowercased()
         guard !SuggestionBankService.contains(name: normalized, for: list.listType) else { return }
 
-        if let existing = fetchCustomItem(named: normalized, listType: list.listType) {
+        if let existing = UserCustomItem.named(normalized, listType: list.listType, in: modelContext) {
             existing.useCount += 1
             existing.lastUsedAt = .now
         } else {
@@ -1406,25 +1221,6 @@ struct ListDetailView: View {
             )
             modelContext.insert(custom)
         }
-    }
-
-    private func fetchCustomItems(for listType: ListType) -> [UserCustomItem] {
-        let raw = listType.rawValue
-        let descriptor = FetchDescriptor<UserCustomItem>(
-            predicate: #Predicate { $0.listTypeRaw == raw },
-            sortBy: [SortDescriptor(\UserCustomItem.useCount, order: .reverse)]
-        )
-        return (try? modelContext.fetch(descriptor)) ?? []
-    }
-
-    private func fetchCustomItem(named name: String, listType: ListType) -> UserCustomItem? {
-        let raw = listType.rawValue
-        let lower = name.lowercased()
-        let descriptor = FetchDescriptor<UserCustomItem>(
-            predicate: #Predicate { $0.listTypeRaw == raw }
-        )
-        let all = (try? modelContext.fetch(descriptor)) ?? []
-        return all.first { $0.name.lowercased() == lower }
     }
 
     // MARK: Toggle Check (with purchase recording)
@@ -1514,59 +1310,21 @@ struct ListDetailView: View {
 
     // MARK: Voice Input
 
-    private var isMicRecording: Bool {
+    /// Adds dictated items; false when none were added.
+    private func addVoiceItems(_ names: [String]) -> Bool {
+        let addedCount = names.compactMap { insertItem(name: $0) }.count
+        guard addedCount > 0 else { return false }
         #if canImport(UIKit)
-        voiceService.isRecording
-        #else
-        false
-        #endif
-    }
-
-    private func handleMicTap() {
-        #if canImport(UIKit)
-        if voiceService.isRecording {
-            let finalTranscript = voiceService.transcript
-            voiceService.transcript = ""   // clear before stopping to prevent duplicate processing
-            voiceService.stopRecording()
-            processVoiceTranscript(finalTranscript)
-        } else {
-            Task {
-                do {
-                    try await voiceService.start()
-                } catch VoiceInputError.permissionDenied {
-                    showMicPermissionAlert = true
-                } catch {
-                    HapticFeedback.notification(.error)
-                }
-            }
-        }
-        #endif
-    }
-
-    /// Stops dictation when the screen goes away or the app leaves the foreground;
-    /// anything already heard is still added by the `isRecording` observer.
-    private func stopVoiceInput() {
-        #if canImport(UIKit)
-        if voiceService.isRecording { voiceService.stopRecording() }
-        #endif
-    }
-
-    #if canImport(UIKit)
-    private func processVoiceTranscript(_ transcript: String) {
-        let addedCount = VoiceInputService.parseItems(from: transcript)
-            .compactMap { insertItem(name: $0) }
-            .count
-        guard addedCount > 0 else { return }
         HapticFeedback.notification(.success)
+        #endif
         voiceAddedCount       = addedCount
-        newItemText           = ""
         showVoiceConfirmation = true
         Task {
             try? await Task.sleep(for: .seconds(2))
-            await MainActor.run { showVoiceConfirmation = false }
+            showVoiceConfirmation = false
         }
+        return true
     }
-    #endif
 
     // MARK: Bulk Add
 
@@ -1604,7 +1362,7 @@ struct ListDetailView: View {
         // Grocery lists only, for editors, while this screen is frontmost
         guard shakeEnabled, isOnScreen, !isReadOnlyShare, list.listType == .grocery, !isPresentingSomething else { return }
         // While there is typing to undo, the system's shake-to-undo owns the gesture
-        guard !(addBarFocused && !newItemText.isEmpty) else { return }
+        guard !(addBarFocused && addBarHasText) else { return }
         // Rate limit: 60 s if the user dismissed 3× without adding; otherwise 10 s
         let cooldown: TimeInterval = shakeDismissNoAdd >= 3 ? 60.0 : 10.0
         guard Date().timeIntervalSince1970 - shakeLastTrigger >= cooldown else { return }
@@ -1621,12 +1379,8 @@ struct ListDetailView: View {
         if !suggested.isEmpty {
             shakeIsPersonalized = true
             shakeSuggestions = suggested.map { name in
-                let capped = name.prefix(1).uppercased() + name.dropFirst()
-                return ShakeSuggestion(
-                    name:     String(capped),
-                    emoji:    CustomEmojiService.bestEmoji(for: name, in: modelContext),
-                    category: EmojiMatchingService.bestCategory(for: name)
-                )
+                let (emoji, category) = CustomEmojiService.resolve(name, in: modelContext)
+                return ShakeSuggestion(name: name.prefix(1).uppercased() + name.dropFirst(), emoji: emoji, category: category)
             }
         } else {
             // Fallback to hardcoded commonly-forgotten items not already on the list
@@ -1778,6 +1532,246 @@ private struct UnassignedSectionHeader: View {
         .foregroundStyle(.secondary)
         .padding(.top, 10)
         .padding(.bottom, 2)
+    }
+}
+
+// MARK: - Add Item Panel
+//
+// The add bar with its autocomplete, usual-quantity and receipt-variant strips,
+// plus voice dictation. It owns the typing state, so a keystroke re-renders this
+// panel only, never the list above it. Items go back through `onAdd`.
+
+private struct AddItemPanel<Toasts: View>: View {
+    typealias Quantity = (quantity: Double, unit: String)
+
+    let listType: ListType
+    let accentColor: Color
+    /// Mirrors the add bar's focus, and whether it holds any text, for the list screen.
+    @Binding var isFocused: Bool
+    @Binding var hasText: Bool
+    /// Adds one item; false when nothing was added (the typed text is then kept).
+    let onAdd: (_ name: String, _ emoji: String?, _ category: AisleCategory?, _ quantity: Quantity?) -> Bool
+    /// Adds dictated items; false when none were added.
+    let onVoiceItems: ([String]) -> Bool
+    let onBulkPaste: ([String]) -> Void
+    let onMicPermissionDenied: () -> Void
+    let onCameraTap: () -> Void
+    let onBarcodeTap: () -> Void
+    /// Shown between the strips and the add bar.
+    @ViewBuilder let toasts: Toasts
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    /// The user's saved emoji, so the live preview needs no fetch per keystroke.
+    @Query private var customEmojis: [CustomEmojiMapping]
+    @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
+    @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
+
+    @State private var text = ""
+    @State private var liveEmoji = "📝"
+    @State private var suggestions: [EmojiSuggestion] = []
+    @State private var quantitySuggestion: Quantity?
+    /// Distinct receipt names containing the typed text (e.g. "lamb" → "Lamb Mince 500g").
+    @State private var receiptVariants: [String] = []
+    @State private var lookupTask: Task<Void, Never>?
+    @FocusState private var focused: Bool
+    #if canImport(UIKit)
+    @StateObject private var voice = VoiceInputService()
+    #endif
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Autocomplete suggestions
+            if focused && !suggestions.isEmpty {
+                SuggestionStrip(suggestions: suggestions) { suggestion in
+                    add(suggestion.name, emoji: suggestion.emoji, category: suggestion.category)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            // Quantity suggestion (typed item has purchase history + setting is on)
+            if smartSuggestions, focused, let quantity = quantitySuggestion {
+                QuantitySuggestionBar(suggestion: quantity, accentColor: accentColor) {
+                    add(text, quantity: quantity)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            // Receipt variant suggestions (grocery lists only)
+            if focused && !receiptVariants.isEmpty {
+                ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor) { variant in
+                    add(variant)
+                    receiptVariants = []
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            toasts
+
+            Divider()
+
+            AddItemBar(
+                text:         $text,
+                liveEmoji:    liveEmoji,
+                focused:      _focused,
+                onSubmit:     { add(text) },
+                isRecording:  isRecording,
+                onMicTap:     toggleDictation,
+                onCameraTap:  onCameraTap,
+                onBarcodeTap: onBarcodeTap
+            )
+        }
+        .animation(.easeInOut(duration: 0.18), value: suggestions.isEmpty)
+        .onAppear {
+            isFocused = focused
+            hasText = !text.isEmpty
+        }
+        .onChange(of: focused) { isFocused = focused }
+        .onChange(of: text.isEmpty) { hasText = !text.isEmpty }
+        .onChange(of: text) { textChanged() }
+        #if canImport(UIKit)
+        .onChange(of: voice.transcript) {
+            if voice.isRecording { text = voice.transcript }
+        }
+        .onChange(of: voice.isRecording) {
+            if voice.isRecording { tipShownCount = 6 }
+            // Auto-process when recognition completes without the user tapping the mic
+            if !voice.isRecording && !voice.transcript.isEmpty {
+                let transcript = voice.transcript
+                voice.transcript = ""
+                finishDictation(transcript)
+            }
+        }
+        #endif
+        .onDisappear(perform: stopDictation)
+        .onChange(of: scenePhase) {
+            if scenePhase != .active { stopDictation() }
+        }
+    }
+
+    // MARK: Adding
+
+    private func add(_ name: String, emoji: String? = nil, category: AisleCategory? = nil, quantity: Quantity? = nil) {
+        // Keep the keyboard up for rapid entry; just clear the text.
+        if onAdd(name, emoji, category, quantity) { text = "" }
+    }
+
+    // MARK: Typing
+
+    private func textChanged() {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        lookupTask?.cancel()
+        guard !trimmed.isEmpty else {
+            suggestions        = []
+            liveEmoji          = "📝"
+            quantitySuggestion = nil
+            receiptVariants    = []
+            return
+        }
+        // Bulk paste detection: 2+ lines or 3+ comma segments (skip while dictating)
+        let lineCount = trimmed.components(separatedBy: .newlines)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+        let csvCount  = trimmed.components(separatedBy: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.count
+        if !isRecording && (lineCount >= 2 || csvCount >= 3) {
+            let segments = (lineCount >= 2
+                ? trimmed.components(separatedBy: .newlines)
+                : trimmed.components(separatedBy: ","))
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            text = ""
+            onBulkPaste(segments)
+            return
+        }
+        // Catalog lookups are in memory — update immediately
+        suggestions = EmojiMatchingService.suggestions(for: trimmed)
+        let key = EmojiMatchingService.key(for: trimmed)
+        liveEmoji = CustomEmojiService.resolve(trimmed, custom: customEmojis.first { $0.itemName == key }?.emoji).emoji
+        // Receipt variants only for grocery lists with 3+ characters typed
+        let wantsVariants = listType == .grocery && trimmed.count >= 3
+        if !wantsVariants { receiptVariants = [] }
+        // Debounce the store queries
+        lookupTask = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            quantitySuggestion = PurchaseHistoryService.resolvedDefaults(for: trimmed, in: modelContext)
+            guard wantsVariants else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            receiptVariants = fetchReceiptVariants(for: trimmed)
+        }
+    }
+
+    /// Up to 5 distinct receipt product names containing `term` (via the stored
+    /// lowercase normalizedName), excluding the exact text already typed.
+    private func fetchReceiptVariants(for term: String) -> [String] {
+        let lower = term.lowercased().trimmingCharacters(in: .whitespaces)
+        guard lower.count >= 3 else { return [] }
+
+        var fetchDescriptor = FetchDescriptor<ReceiptItem>(
+            predicate: #Predicate { $0.normalizedName.contains(lower) }
+        )
+        fetchDescriptor.fetchLimit = 60
+        guard let receiptItems = try? modelContext.fetch(fetchDescriptor) else { return [] }
+
+        var seen = Set<String>()
+        var results: [String] = []
+        let currentExact = term.lowercased()
+        for item in receiptItems {
+            let display = item.name.trimmingCharacters(in: .whitespaces)
+            let displayLower = display.lowercased()
+            // Skip exact match (user already typed it) and duplicates
+            guard displayLower != currentExact, seen.insert(displayLower).inserted else { continue }
+            results.append(display)
+            if results.count == 5 { break }
+        }
+        return results
+    }
+
+    // MARK: Dictation
+
+    private var isRecording: Bool {
+        #if canImport(UIKit)
+        voice.isRecording
+        #else
+        false
+        #endif
+    }
+
+    private func toggleDictation() {
+        #if canImport(UIKit)
+        if voice.isRecording {
+            let transcript = voice.transcript
+            voice.transcript = ""   // clear before stopping to prevent duplicate processing
+            voice.stopRecording()
+            finishDictation(transcript)
+        } else {
+            Task {
+                do {
+                    try await voice.start()
+                } catch VoiceInputError.permissionDenied {
+                    onMicPermissionDenied()
+                } catch {
+                    HapticFeedback.notification(.error)
+                }
+            }
+        }
+        #endif
+    }
+
+    #if canImport(UIKit)
+    private func finishDictation(_ transcript: String) {
+        let names = VoiceInputService.parseItems(from: transcript)
+        if !names.isEmpty, onVoiceItems(names) { text = "" }
+    }
+    #endif
+
+    /// Stops dictation when the screen goes away or the app leaves the foreground;
+    /// anything already heard is still added by the `isRecording` observer.
+    private func stopDictation() {
+        #if canImport(UIKit)
+        if voice.isRecording { voice.stopRecording() }
+        #endif
     }
 }
 
@@ -2062,11 +2056,8 @@ private struct QuantitySuggestionBar: View {
     }
 
     private var quantityLabel: String {
-        let formatter = NumberFormatter()
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 2
-        let num = formatter.string(from: NSNumber(value: suggestion.quantity)) ?? "\(suggestion.quantity)"
-        return suggestion.unit == "each" ? num : "\(num) \(suggestion.unit)"
+        let number = QuantityFormat.number(suggestion.quantity)
+        return suggestion.unit == "each" ? number : "\(number) \(suggestion.unit)"
     }
 }
 

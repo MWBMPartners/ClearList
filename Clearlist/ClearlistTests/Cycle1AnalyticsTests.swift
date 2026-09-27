@@ -62,8 +62,8 @@ private func addReceipt(
         addReceipt(context, on: date(2026, 2, 14), items: [("Bread", 1, 5)])
         try context.save()
 
-        let february = AnalyticsService.totalSpend(from: date(2026, 2, 1), to: date(2026, 3, 1), in: context)
-        let march = AnalyticsService.totalSpend(from: date(2026, 3, 1), to: date(2026, 4, 1), in: context)
+        let february = AnalyticsService.totalSpend(AnalyticsService.fetchReceipts(from: date(2026, 2, 1), to: date(2026, 3, 1), in: context))
+        let march = AnalyticsService.totalSpend(AnalyticsService.fetchReceipts(from: date(2026, 3, 1), to: date(2026, 4, 1), in: context))
         #expect(february == 5)
         #expect(march == 10)
     }
@@ -89,7 +89,7 @@ private func addReceipt(
         addReceipt(context, on: date(2025, 6, 10), items: [("Butter", 1, 2.50), ("Eggs", 1, 3.05)])
         try context.save()
 
-        let changes = AnalyticsService.priceChanges(from: .distantPast, to: .now, in: context)
+        let changes = AnalyticsService.priceChanges(AnalyticsService.fetchReceipts(from: .distantPast, to: .now, in: context))
         #expect(changes.map(\.name) == ["butter"])
         #expect(abs((changes.first?.changePercent ?? 0) - 25) < 0.000_1)
     }
@@ -100,7 +100,7 @@ private func addReceipt(
         addReceipt(context, on: date(2025, 3, 3), items: [("Butter", 1, 3.00)])
         try context.save()
 
-        #expect(AnalyticsService.priceChanges(from: .distantPast, to: .now, in: context).isEmpty)
+        #expect(AnalyticsService.priceChanges(AnalyticsService.fetchReceipts(from: .distantPast, to: .now, in: context)).isEmpty)
     }
 
     @Test func topItemsCountReceiptOccurrencesNotQuantities() throws {
@@ -109,7 +109,7 @@ private func addReceipt(
         addReceipt(context, on: date(2026, 1, 10), items: [("Milk", 1, 1.10)])
         try context.save()
 
-        let top = AnalyticsService.topItems(from: .distantPast, to: .now, in: context)
+        let top = AnalyticsService.topItems(AnalyticsService.fetchReceipts(from: .distantPast, to: .now, in: context))
         #expect(top.map(\.name) == ["milk", "bananas"])
         #expect(top.map(\.count) == [2, 1])
         #expect(abs((top.last?.totalSpend ?? 0) - 1.20) < 0.000_1)
@@ -128,7 +128,8 @@ private func addReceipt(
         addReceipt(context, store: "Tesco", on: date(2026, 1, 2), items: [("Milk", 2, 1.10)])
         try context.save()
 
-        let frequency = AnalyticsService.checkOffFrequency(from: .distantPast, to: .now, in: context)
+        let receipts = AnalyticsService.fetchReceipts(from: .distantPast, to: .now, in: context)
+        let frequency = AnalyticsService.checkOffFrequency(receipts, from: .distantPast, to: .now, in: context)
         let milk = try #require(frequency.first)
         #expect(frequency.count == 1)
         #expect(milk.checkOffCount == 2)
@@ -136,7 +137,7 @@ private func addReceipt(
         #expect(milk.averagePrice == 1.10)
         #expect(milk.cheapestStore == "Tesco")
 
-        let detail = try #require(AnalyticsService.checkOffItemDetail(normalizedName: "milk", in: context))
+        let detail = try #require(AnalyticsService.checkOffItemDetail(normalizedName: "milk", receipts: receipts, in: context))
         #expect(detail.checkOffCount == 2)
     }
 

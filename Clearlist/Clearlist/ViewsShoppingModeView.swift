@@ -27,7 +27,8 @@ enum ShoppingItemOrdering {
         }
     }
 
-    static func visibleItems(_ items: [ListItem], recentlyChecked: Set<UUID>) -> [ListItem] {
+    /// Unchecked rows plus rows still flashing after a check-off.
+    static func visibleItems<Item: ShoppingModeItem>(_ items: [Item], recentlyChecked: Set<Item.ID>) -> [Item] {
         items.filter { !$0.isChecked || recentlyChecked.contains($0.id) }
     }
 }
@@ -75,7 +76,6 @@ struct ShoppingModeView: View {
 
     @AppStorage("clearlist.keepScreenOn") private var keepScreenOn = true
 
-    @State private var showCollected        = false
     @State private var justCheckedIDs: Set<UUID> = []
     @State private var showSummary          = false
     @State private var summaryCollected     = 0
@@ -116,15 +116,6 @@ struct ShoppingModeView: View {
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
-    /// Running basket total from checked items that have an estimated price.
-    private var basketSubtotal: Double {
-        list.items.filter(\.isChecked).compactMap(\.estimatedPrice).moneySum
-    }
-
-    private var hasBasketPrices: Bool {
-        list.items.contains { $0.isChecked && $0.estimatedPrice != nil }
-    }
-
     // MARK: Body
 
     var body: some View {
@@ -143,14 +134,31 @@ struct ShoppingModeView: View {
 
     private var shoppingContent: some View {
         ZStack {
-            VStack(spacing: 0) {
-                headerSection
-                progressBar
-                learnedLayoutIndicator
-                itemList
-                bottomBar
-            }
-            .background(Color.systemGroupedBackground.ignoresSafeArea())
+            ShoppingModeScaffold(
+                title: "\(list.emoji) \(list.name)",
+                accentColor: accentColor,
+                sections: uncheckedSections,
+                collected: checkedItems,
+                totalCount: list.totalCount,
+                flashingIDs: justCheckedIDs,
+                showsLearnedRoute: showsLearnedRoute,
+                showsBasket: true,
+                budget: list.budget,
+                canEdit: { _ in !list.isSharedViewer },
+                onCheck: checkItem,
+                onUncheck: uncheckItem,
+                onClose: { dismiss() },
+                onDone: {
+                    summaryCollected = list.checkedCount
+                    summaryTotal     = list.totalCount
+                    ShoppingActivityService.shared.end(
+                        checkedCount: list.checkedCount,
+                        total:        list.totalCount
+                    )
+                    activityEnded = true
+                    withAnimation { showSummary = true }
+                }
+            )
             .onAppear {
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 // Subscriptions are reference-counted: exactly one release per hold.
@@ -237,213 +245,10 @@ struct ShoppingModeView: View {
         }
     }
 
-    // MARK: Header
-
-    private var headerSection: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(list.emoji) \(list.name)")
-                    .font(.title2.bold())
-                    .lineLimit(2)
-                Text("\(list.checkedCount) of \(list.totalCount) items")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 30))
-                    .foregroundStyle(Color.systemGray4)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close Shopping Mode")
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 16)
-        .padding(.bottom, 14)
-    }
-
-    // MARK: Progress Bar
-
-    private var progressBar: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(accentColor.opacity(0.15))
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(accentColor)
-                    .frame(width: geo.size.width * min(max(list.progress, 0), 1))
-                    .animation(.spring(response: 0.5, dampingFraction: 0.8), value: list.progress)
-            }
-        }
-        .frame(height: 8)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Shopping progress")
-        .accessibilityValue("\(list.checkedCount) of \(list.totalCount) items collected")
-    }
-
-    // MARK: Learned Layout Indicator
-
-    @ViewBuilder
-    private var learnedLayoutIndicator: some View {
-        if let learnedLayout,
-           learnedLayout.confidence >= AisleMemoryService.confidenceThreshold,
-           !learnedLayout.aisleOrder.isEmpty, list.storeLayout == nil {
-            HStack(spacing: 6) {
-                Image(systemName: "mappin.circle.fill")
-                    .foregroundStyle(accentColor)
-                Text("Sorted by your usual path")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-        }
-    }
-
-    // MARK: Item List
-
-    private var itemList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-
-                // ── Active (unchecked + flashing) sections ────────────────
-                ForEach(uncheckedSections, id: \.category) { group in
-                    Section {
-                        ForEach(group.items) { item in
-                            SwipeableShoppingRow(
-                                isChecked: false,
-                                isEnabled: !list.isSharedViewer,
-                                onSwipeConfirm: { checkItem(item) }
-                            ) {
-                                ShoppingItemRow(
-                                    item:       item,
-                                    isFlashing: justCheckedIDs.contains(item.id)
-                                )
-                            }
-                            .transition(.asymmetric(
-                                insertion: .identity,
-                                removal:   .move(edge: .leading).combined(with: .opacity)
-                            ))
-
-                            Divider()
-                                .padding(.leading, 84)
-                        }
-                    } header: {
-                        ShoppingSectionHeader(category: group.category)
-                    }
-                }
-
-                // ── Collected section ─────────────────────────────────────
-                if !checkedItems.isEmpty {
-                    VStack(spacing: 0) {
-                        // Toggle row
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.22)) {
-                                showCollected.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                                Text(showCollected
-                                     ? "Hide Collected"
-                                     : "Show Collected (\(checkedItems.count))")
-                                Spacer()
-                                Image(systemName: showCollected ? "chevron.up" : "chevron.down")
-                            }
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 14)
-                        }
-                        .buttonStyle(.plain)
-
-                        if showCollected {
-                            ForEach(checkedItems) { item in
-                                SwipeableShoppingRow(
-                                    isChecked: true,
-                                    isEnabled: !list.isSharedViewer,
-                                    onSwipeConfirm: { uncheckItem(item) }
-                                ) {
-                                    ShoppingItemRow(
-                                        item:       item,
-                                        isFlashing: false
-                                    )
-                                }
-
-                                Divider()
-                                    .padding(.leading, 84)
-                            }
-                        }
-                    }
-                    .background(Color.systemGroupedBackground)
-                }
-
-                Color.clear.frame(height: 100)   // breathing room above bottom bar
-            }
-            .animation(.spring(response: 0.4, dampingFraction: 0.78), value: uncheckedSections.map(\.category))
-            .animation(.easeInOut(duration: 0.22), value: showCollected)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    // MARK: Bottom Bar
-
-    private var bottomBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-
-            // Live basket subtotal — only shown when at least one checked item has a price
-            if hasBasketPrices {
-                HStack {
-                    Label("Basket", systemImage: "cart.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\((basketSubtotal).asCurrency)")
-                        .font(.system(size: 22, weight: .bold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: basketSubtotal)
-
-                    if let budget = list.budget, budget > 0 {
-                        Text("of \((budget).asCurrencyWhole)")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
-            }
-
-            Button {
-                summaryCollected = list.checkedCount
-                summaryTotal     = list.totalCount
-                ShoppingActivityService.shared.end(
-                    checkedCount: list.checkedCount,
-                    total:        list.totalCount
-                )
-                activityEnded = true
-                withAnimation { showSummary = true }
-            } label: {
-                Label("Done Shopping", systemImage: "checkmark.circle.fill")
-                    .accentButton(color: accentColor)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, hasBasketPrices ? 8 : 14)
-            .padding(.bottom, 28)
-        }
-        .background(.regularMaterial)
+    /// A confident learned route orders the aisles (no manual layout set).
+    private var showsLearnedRoute: Bool {
+        guard let learnedLayout, list.storeLayout == nil else { return false }
+        return learnedLayout.confidence >= AisleMemoryService.confidenceThreshold && !learnedLayout.aisleOrder.isEmpty
     }
 
     // MARK: Actions
@@ -500,37 +305,7 @@ struct ShoppingModeView: View {
 
     private func updateLiveActivity() {
         guard !activityEnded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
-        let checkedItems = list.items.filter(\.isChecked)
-        let estimatedTotal = checkedItems.compactMap(\.estimatedPrice).moneySum
-        let completedAisles = Set(checkedItems.map(\.category)).count
-        let totalAisles = Set(list.items.map(\.category)).count
-        let currentSection = uncheckedSections.first
-
-        #if canImport(ActivityKit) && os(iOS)
-        let liveItems: [LiveActivityItem]? = currentSection.map { section in
-            section.items.prefix(5).map { item in
-                LiveActivityItem(
-                    id: item.id.uuidString,
-                    listID: list.id.uuidString,
-                    name: item.name,
-                    emoji: item.emoji,
-                    isChecked: item.isChecked
-                )
-            }
-        }
-        #else
-        let liveItems: [Any]? = nil
-        #endif
-
-        ShoppingActivityService.shared.update(
-            checkedCount:      list.checkedCount,
-            currentAisle:      currentSection.map { "\($0.category.emoji) \($0.category.displayName)" },
-            estimatedTotal:    estimatedTotal > 0 ? estimatedTotal : nil,
-            aisleProgress:     completedAisles,
-            totalAisles:       totalAisles,
-            currentAisleItems: liveItems,
-            totalItems:        list.totalCount
-        )
+        ShoppingLiveActivity.update(items: list.items, currentSection: uncheckedSections.first)
     }
 
     /// Called when the user taps "Finish" on the summary overlay.
@@ -554,11 +329,293 @@ struct ShoppingModeView: View {
     }
 }
 
-// MARK: - Shopping Item Row
+// MARK: - Shared Shopping Presentation
 
-private struct ShoppingItemRow: View {
-    let item: ListItem
+/// A shopping-mode row: one list item (solo) or several merged ones (combined).
+protocol ShoppingModeItem: Identifiable {
+    var name: String { get }
+    var emoji: String { get }
+    var category: AisleCategory { get }
+    var isChecked: Bool { get }
+    var quantityText: String { get }
+    /// Secondary line under the name, if any.
+    var shoppingSubtitle: String? { get }
+    /// Estimated prices this row adds to the basket.
+    var basketPrices: [Double] { get }
+    /// The list item and list a Live Activity row toggles.
+    var liveActivityIDs: (item: String, list: String) { get }
+}
+
+extension ListItem: ShoppingModeItem {
+    var shoppingSubtitle: String? { notes }
+    var basketPrices: [Double] { estimatedPrice.map { [$0] } ?? [] }
+    var liveActivityIDs: (item: String, list: String) { (id.uuidString, list?.id.uuidString ?? "") }
+}
+
+enum ShoppingLiveActivity {
+    /// Pushes progress, the basket estimate and the current aisle's first five rows.
+    static func update<Item: ShoppingModeItem>(items: [Item], currentSection: (category: AisleCategory, items: [Item])?) {
+        let checked = items.filter(\.isChecked)
+        let estimatedTotal = checked.flatMap(\.basketPrices).moneySum
+
+        #if canImport(ActivityKit) && os(iOS)
+        let liveItems: [LiveActivityItem]? = currentSection.map { section in
+            section.items.prefix(5).map { item in
+                LiveActivityItem(
+                    id: item.liveActivityIDs.item,
+                    listID: item.liveActivityIDs.list,
+                    name: item.name,
+                    emoji: item.emoji,
+                    isChecked: item.isChecked
+                )
+            }
+        }
+        #else
+        let liveItems: [Any]? = nil
+        #endif
+
+        ShoppingActivityService.shared.update(
+            checkedCount:      checked.count,
+            currentAisle:      currentSection.map { "\($0.category.emoji) \($0.category.displayName)" },
+            estimatedTotal:    estimatedTotal > 0 ? estimatedTotal : nil,
+            aisleProgress:     Set(checked.map(\.category)).count,
+            totalAisles:       Set(items.map(\.category)).count,
+            currentAisleItems: liveItems,
+            totalItems:        items.count
+        )
+    }
+}
+
+/// Header, progress bar, aisle sections, collected rows and the Done bar shared by
+/// solo and combined shopping. Each mode supplies its own rows and actions.
+struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
+    let title: String
+    let accentColor: Color
+    /// Unchecked rows plus rows still flashing after a check-off, by aisle.
+    let sections: [(category: AisleCategory, items: [Item])]
+    let collected: [Item]
+    let totalCount: Int
+    let flashingIDs: Set<Item.ID>
+    var showsLearnedRoute = false
+    /// Shows the running total of collected rows' estimated prices.
+    var showsBasket = false
+    var budget: Double? = nil
+    var subtitleFont: Font = .subheadline
+    let canEdit: (Item) -> Bool
+    let onCheck: (Item) -> Void
+    let onUncheck: (Item) -> Void
+    let onClose: () -> Void
+    let onDone: () -> Void
+
+    @State private var showCollected = false
+
+    private var checkedCount: Int { collected.count }
+    private var progress: Double { totalCount > 0 ? Double(checkedCount) / Double(totalCount) : 0 }
+    private var basketPrices: [Double] { showsBasket ? collected.flatMap(\.basketPrices) : [] }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            headerSection
+            progressBar
+            if showsLearnedRoute { learnedRouteIndicator }
+            itemList
+            bottomBar
+        }
+        .background(Color.systemGroupedBackground.ignoresSafeArea())
+    }
+
+    // MARK: Header
+
+    private var headerSection: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.title2.bold())
+                    .lineLimit(2)
+                Text("\(checkedCount) of \(totalCount) items")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Button(action: onClose) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundStyle(Color.systemGray4)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close Shopping Mode")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 14)
+    }
+
+    // MARK: Progress Bar
+
+    private var progressBar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(accentColor.opacity(0.15))
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(accentColor)
+                    .frame(width: geo.size.width * min(max(progress, 0), 1))
+                    .animation(.spring(response: 0.5, dampingFraction: 0.8), value: progress)
+            }
+        }
+        .frame(height: 8)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Shopping progress")
+        .accessibilityValue("\(checkedCount) of \(totalCount) items collected")
+    }
+
+    private var learnedRouteIndicator: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "mappin.circle.fill")
+                .foregroundStyle(accentColor)
+            Text("Sorted by your usual path")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
+    }
+
+    // MARK: Item List
+
+    private var itemList: some View {
+        ScrollView {
+            LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+
+                // ── Active (unchecked + flashing) sections ────────────────
+                ForEach(sections, id: \.category) { group in
+                    Section {
+                        ForEach(group.items) { item in
+                            SwipeableShoppingRow(
+                                isChecked: false,
+                                isEnabled: canEdit(item) && !item.isChecked,
+                                onSwipeConfirm: { onCheck(item) }
+                            ) {
+                                ShoppingModeRow(item: item, isFlashing: flashingIDs.contains(item.id),
+                                                subtitleFont: subtitleFont)
+                            }
+                            .transition(.asymmetric(
+                                insertion: .identity,
+                                removal:   .move(edge: .leading).combined(with: .opacity)
+                            ))
+
+                            Divider()
+                                .padding(.leading, 84)
+                        }
+                    } header: {
+                        ShoppingSectionHeader(category: group.category)
+                    }
+                }
+
+                // ── Collected section ─────────────────────────────────────
+                if !collected.isEmpty {
+                    VStack(spacing: 0) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                showCollected.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                Text(showCollected
+                                     ? "Hide Collected"
+                                     : "Show Collected (\(collected.count))")
+                                Spacer()
+                                Image(systemName: showCollected ? "chevron.up" : "chevron.down")
+                            }
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+
+                        if showCollected {
+                            ForEach(collected) { item in
+                                SwipeableShoppingRow(
+                                    isChecked: true,
+                                    isEnabled: canEdit(item),
+                                    onSwipeConfirm: { onUncheck(item) }
+                                ) {
+                                    ShoppingModeRow(item: item, isFlashing: false, subtitleFont: subtitleFont)
+                                }
+
+                                Divider()
+                                    .padding(.leading, 84)
+                            }
+                        }
+                    }
+                    .background(Color.systemGroupedBackground)
+                }
+
+                Color.clear.frame(height: 100)   // breathing room above bottom bar
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.78), value: sections.map(\.category))
+            .animation(.easeInOut(duration: 0.22), value: showCollected)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    // MARK: Bottom Bar
+
+    private var bottomBar: some View {
+        let prices = basketPrices
+        return VStack(spacing: 0) {
+            Divider()
+
+            // Live basket subtotal — only shown when at least one collected row has a price
+            if !prices.isEmpty {
+                let subtotal = prices.moneySum
+                HStack {
+                    Label("Basket", systemImage: "cart.fill")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(subtotal.asCurrency)
+                        .font(.system(size: 22, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: subtotal)
+
+                    if let budget, budget > 0 {
+                        Text("of \(budget.asCurrencyWhole)")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            }
+
+            Button(action: onDone) {
+                Label("Done Shopping", systemImage: "checkmark.circle.fill")
+                    .accentButton(color: accentColor)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, prices.isEmpty ? 14 : 8)
+            .padding(.bottom, 28)
+        }
+        .background(.regularMaterial)
+    }
+}
+
+private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
+    let item: Item
     let isFlashing: Bool
+    let subtitleFont: Font
 
     var body: some View {
         HStack(spacing: 16) {
@@ -574,9 +631,9 @@ private struct ShoppingItemRow: View {
                     .strikethrough(item.isChecked, color: .secondary)
                     .lineLimit(2)
 
-                if let notes = item.notes {
-                    Text(notes)
-                        .font(.subheadline)
+                if let subtitle = item.shoppingSubtitle {
+                    Text(subtitle)
+                        .font(subtitleFont)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
@@ -594,16 +651,10 @@ private struct ShoppingItemRow: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .contentShape(Rectangle())
-        .background(
-            isFlashing
-                ? Color.green.opacity(0.15)
-                : Color.systemBackground
-        )
+        .background(isFlashing ? Color.green.opacity(0.15) : Color.systemBackground)
         .animation(.easeOut(duration: 0.3), value: isFlashing)
     }
 }
-
-// MARK: - Shopping Section Header
 
 private struct ShoppingSectionHeader: View {
     let category: AisleCategory

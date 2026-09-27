@@ -1,0 +1,98 @@
+//
+//  ViewsComponentsImagePicker.swift
+//  Clearlist
+//
+//  The one camera / photo-library picker used by item photos, text scanning
+//  and receipt scanning. The caller dismisses it (it reports nil on cancel).
+//  `ImageSourcePicker` is the matching "choose a photo" screen.
+//
+
+#if canImport(UIKit)
+import SwiftUI
+
+struct ImagePickerView: UIViewControllerRepresentable {
+    var sourceType: UIImagePickerController.SourceType = .photoLibrary
+    let onImage: (UIImage?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType    = sourceType
+        picker.allowsEditing = false
+        picker.delegate      = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage) }
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        let onImage: (UIImage?) -> Void
+        init(onImage: @escaping (UIImage?) -> Void) { self.onImage = onImage }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            onImage(info[.originalImage] as? UIImage)
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onImage(nil) }
+    }
+}
+
+/// The "where's the photo?" screen shared by list scanning and receipt scanning:
+/// camera (when available), photo library and, optionally, Files.
+struct ImageSourcePicker: View {
+    let title: String
+    let message: String
+    let accentColor: Color
+    let cameraTitle: String
+    let libraryTitle: String
+    /// Adds an "Import from Files" option when set.
+    var onFiles: (() -> Void)? = nil
+    let onPick: (UIImagePickerController.SourceType) -> Void
+
+    var body: some View {
+        VStack(spacing: 32) {
+            Spacer()
+
+            Image(systemName: "doc.text.viewfinder")
+                .font(.system(size: 64))
+                .foregroundStyle(accentColor)
+
+            VStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 24, weight: .bold))
+                Text(message)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            VStack(spacing: 12) {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    sourceButton(cameraTitle, systemImage: "camera.fill", isPrimary: true) { onPick(.camera) }
+                }
+                sourceButton(libraryTitle, systemImage: "photo.on.rectangle.angled") { onPick(.photoLibrary) }
+                if let onFiles {
+                    sourceButton("Import from Files", systemImage: "folder.fill", action: onFiles)
+                }
+            }
+            .padding(.horizontal, 32)
+
+            Spacer()
+        }
+    }
+
+    private func sourceButton(_ title: String, systemImage: String, isPrimary: Bool = false,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(isPrimary ? Color.white : Color.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(isPrimary ? accentColor : Color.secondarySystemBackground,
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif

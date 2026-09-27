@@ -143,7 +143,7 @@ struct ClearListLogicTests {
         #expect(list.budgetStatusColor == "#34C759")
     }
 
-    @Test func sortedItemsOrdersBySortOrderWithoutLayout() throws {
+    @Test func listSectionsOrderAislesThenSortOrder() throws {
         let (_, context) = try makeContext()
         let list = ClearList(name: "Groceries")
         context.insert(list)
@@ -151,7 +151,8 @@ struct ClearListLogicTests {
         addItem("First",  to: list, in: context, sortOrder: 0)
         addItem("Second", to: list, in: context, sortOrder: 1)
 
-        #expect(list.sortedItems().map(\.name) == ["First", "Second", "Third"])
+        let sections = ListDetailView.sections(of: list.items, aisleOrder: AisleCategory.defaultOrder, sortOrder: .category)
+        #expect(sections.flatMap(\.items).map(\.name) == ["First", "Second", "Third"])
     }
 
     @Test func addAndRemoveItemMaintainMembershipAndTimestamp() throws {

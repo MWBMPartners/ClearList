@@ -228,21 +228,6 @@ enum ItemUnit: String, Codable, CaseIterable, Identifiable {
         case .dozen: return "Dozen"
         }
     }
-    
-    var abbreviation: String {
-        switch self {
-        case .each: return "ea"
-        case .kg: return "kg"
-        case .lb: return "lb"
-        case .g: return "g"
-        case .oz: return "oz"
-        case .L: return "L"
-        case .ml: return "ml"
-        case .pack: return "pk"
-        case .bunch: return "bn"
-        case .dozen: return "dz"
-        }
-    }
 }
 
 // MARK: - NutriScore
@@ -310,15 +295,6 @@ enum NOVAGroup: Int, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var description: String {
-        switch self {
-        case .group1: return "Unprocessed or minimally processed"
-        case .group2: return "Processed culinary ingredients"
-        case .group3: return "Processed foods"
-        case .group4: return "Ultra-processed food and drink products"
-        }
-    }
-
     var colorHex: String {
         switch self {
         case .group1: return "#1E8F4E"
@@ -335,11 +311,6 @@ enum NOVAGroup: Int, Codable, CaseIterable, Identifiable {
         case .group3: return "🥫"
         case .group4: return "🏭"
         }
-    }
-
-    init?(fromAPI value: Int?) {
-        guard let v = value else { return nil }
-        self.init(rawValue: v)
     }
 }
 

@@ -106,14 +106,6 @@ extension Receipt {
         return "🧾"
     }
 
-    /// Formatted total with currency symbol.
-    var formattedTotal: String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        return formatter.string(from: NSNumber(value: total)) ?? "\((total).asCurrency)"
-    }
-
     /// Plain-text export of the receipt.
     var exportText: String {
         var lines: [String] = []
@@ -126,20 +118,13 @@ extension Receipt {
         }
         lines.append("")
         if let sub = subtotal {
-            lines.append("Subtotal: \(formatCurrency(sub))")
+            lines.append("Subtotal: \(sub.asCurrency)")
         }
         if let t = tax {
-            lines.append("Tax: \(formatCurrency(t))")
+            lines.append("Tax: \(t.asCurrency)")
         }
-        lines.append("Total: \(formattedTotal)")
+        lines.append("Total: \(total.asCurrency)")
         return lines.joined(separator: "\n")
-    }
-
-    private func formatCurrency(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        return formatter.string(from: NSNumber(value: value)) ?? "\((value).asCurrency)"
     }
 }
 

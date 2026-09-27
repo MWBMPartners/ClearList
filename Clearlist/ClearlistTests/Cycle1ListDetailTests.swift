@@ -54,12 +54,12 @@ import Testing
 
     @Test func savedEmojiBeatsSuggestionAndDictionary() throws {
         let context = try emojiContext()
-        #expect(CustomEmojiService.bestEmoji(for: "Milk", in: context) == "🥛")
-        #expect(CustomEmojiService.bestEmoji(for: "Milk", suggested: "🧃", in: context) == "🧃")
+        #expect(CustomEmojiService.resolve("Milk", in: context).emoji == "🥛")
+        #expect(CustomEmojiService.resolve("Milk", suggested: "🧃", in: context).emoji == "🧃")
 
         CustomEmojiService.saveMapping(itemName: "  Milk ", emoji: "🐄", in: context)
-        #expect(CustomEmojiService.bestEmoji(for: "milk", in: context) == "🐄")
-        #expect(CustomEmojiService.bestEmoji(for: "MILK", suggested: "🧃", in: context) == "🐄")
+        #expect(CustomEmojiService.resolve("milk", in: context).emoji == "🐄")
+        #expect(CustomEmojiService.resolve("MILK", suggested: "🧃", in: context).emoji == "🐄")
     }
 
     @Test func savingAgainUpdatesTheOneMapping() throws {

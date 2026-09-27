@@ -14,8 +14,6 @@ struct ItemRow: View {
     let accentColor: Color
     /// True when this item was just added by a collaborator — triggers a glow pulse on appear.
     var isNewFromCollaborator: Bool = false
-    /// Show "Added X ago" timestamp line below the subtitle. Defaults to true; disable in compact contexts.
-    var showTimestamp: Bool = true
     /// Hex color for the assignee dot when in split mode. Nil hides the assignee indicator.
     var assigneeColorHex: String? = nil
     let onToggle: () -> Void
@@ -23,6 +21,7 @@ struct ItemRow: View {
     @State private var glowOpacity: Double = 0
 
     var body: some View {
+        let quantityText = item.quantityText
         HStack(spacing: 12) {
 
             // ── Emoji ──────────────────────────────────────────────────
@@ -51,7 +50,7 @@ struct ItemRow: View {
 
                 subtitleText
 
-                if showTimestamp && !item.isChecked {
+                if !item.isChecked {
                     timestampText
                 }
             }
@@ -59,8 +58,8 @@ struct ItemRow: View {
             Spacer()
 
             // ── Quantity badge ─────────────────────────────────────────
-            if !item.quantityText.isEmpty {
-                Text(item.quantityText)
+            if !quantityText.isEmpty {
+                Text(quantityText)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
@@ -107,11 +106,6 @@ struct ItemRow: View {
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
-        } else if !item.isChecked, !showTimestamp, let addedBy = item.addedBy {
-            // Collaborator-added item (only when timestamp line is hidden, otherwise timestamp shows attribution)
-            Text("Added by \(addedBy)")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
         } else if !item.isChecked, let recipe = item.recipeSource {
             // Recipe-imported item
             HStack(spacing: 3) {

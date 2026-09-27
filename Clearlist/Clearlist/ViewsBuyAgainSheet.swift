@@ -50,7 +50,7 @@ struct BuyAgainSheet: View {
     /// One line per product, skipping anything already on the list. Both sides are
     /// compared by normalised name, so a re-added "Tesco Milk 2pt" still counts as on the list.
     static func newItems(from receiptItems: [ReceiptItem], excludingListNames listNames: [String]) -> [ReceiptItem] {
-        var taken = Set(listNames.map(ReceiptScannerService.publicNormalizeName))
+        var taken = Set(listNames.map { ReceiptScannerService.publicNormalizeName($0) })
         return receiptItems.filter { item in
             let keys = ReceiptScannerService.matchKeys(name: item.name, normalizedName: item.normalizedName)
             guard taken.isDisjoint(with: keys) else { return false }

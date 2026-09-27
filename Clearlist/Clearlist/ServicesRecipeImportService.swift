@@ -107,43 +107,23 @@ struct RecipeImportService {
 
     // MARK: - JSON-LD Parsing
 
-    private static func parseRecipeFromJSONLD(_ jsonString: String, sourceURL: String) -> ParsedRecipe? {
+    /// First Recipe in a JSON-LD block: a Recipe object, an array of objects, or either
+    /// with the Recipe nested in `@graph`.
+    static func parseRecipeFromJSONLD(_ jsonString: String, sourceURL: String) -> ParsedRecipe? {
         guard let data = jsonString.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) else {
             return nil
         }
 
-        // Handle direct Recipe object
-        if let dict = json as? [String: Any] {
-            if let recipe = extractRecipe(from: dict, sourceURL: sourceURL) {
-                return recipe
-            }
-            // Handle @graph array
-            if let graph = dict["@graph"] as? [[String: Any]] {
-                for node in graph {
-                    if let recipe = extractRecipe(from: node, sourceURL: sourceURL) {
-                        return recipe
-                    }
-                }
-            }
-        }
-
-        // Handle top-level array
-        if let array = json as? [[String: Any]] {
-            for dict in array {
-                if let recipe = extractRecipe(from: dict, sourceURL: sourceURL) {
+        let objects = (json as? [[String: Any]]) ?? (json as? [String: Any]).map { [$0] } ?? []
+        for object in objects {
+            let candidates = [object] + ((object["@graph"] as? [[String: Any]]) ?? [])
+            for candidate in candidates {
+                if let recipe = extractRecipe(from: candidate, sourceURL: sourceURL) {
                     return recipe
                 }
-                if let graph = dict["@graph"] as? [[String: Any]] {
-                    for node in graph {
-                        if let recipe = extractRecipe(from: node, sourceURL: sourceURL) {
-                            return recipe
-                        }
-                    }
-                }
             }
         }
-
         return nil
     }
 

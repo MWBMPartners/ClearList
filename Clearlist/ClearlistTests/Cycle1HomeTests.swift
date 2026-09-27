@@ -42,10 +42,10 @@ import Testing
     }
 
     @Test func destinationFollowsTripPhraseEvenWhenLowercasingChangesLength() {
-        #expect(TravelDetectionService.parseTrip(from: "Flight to Lisbon, 3 nights")?.destination == "Lisbon")
+        #expect(TravelDetectionService.extractDestination(from: "Flight to Lisbon, 3 nights") == "Lisbon")
         // "İ" lowercases to two scalars; a range found in a lowercased copy would
         // point past the end of the original text.
-        #expect(TravelDetectionService.parseTrip(from: "İİİİİİ FLIGHT TO X")?.destination == "X")
+        #expect(TravelDetectionService.extractDestination(from: "İİİİİİ FLIGHT TO X") == "X")
     }
 
     @Test func singleDayAllDayEventsWithoutLocationAreNotTrips() throws {

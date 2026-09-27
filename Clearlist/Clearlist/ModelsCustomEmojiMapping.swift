@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  Stores user-chosen emoji overrides per item name.
-//  Checked before the built-in EmojiMatchingService dictionary.
+//  Checked before the built-in EmojiMatchingService catalog.
 //
 
 import Foundation

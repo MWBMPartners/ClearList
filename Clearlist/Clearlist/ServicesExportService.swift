@@ -118,35 +118,13 @@ struct ExportService {
         return csv.data(using: .utf8) ?? Data()
     }
 
-    // MARK: Single Receipt Text
-
-    /// Clean plain-text summary of a single receipt for sharing.
-    static func shareableText(for receipt: Receipt) -> String {
-        var lines: [String] = []
-        lines.append("\(receipt.storeEmoji) \(receipt.storeName) — \(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))")
-        lines.append("\(receipt.itemCount) items — \(receipt.formattedTotal)")
-        lines.append("")
-
-        for item in receipt.items.sorted(by: { $0.name < $1.name }) {
-            let qty = item.quantity > 1 ? " x\(item.quantity)" : ""
-            lines.append("\(item.emoji) \(item.name)\(qty) — \(item.formattedPrice)")
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
     // MARK: - Helpers
 
     /// Receipts on the calendar days `startDay` through `endDay` inclusive, whatever
     /// time of day the date pickers hold.
     private static func fetchReceipts(from startDay: Date, to endDay: Date, in context: ModelContext) -> [Receipt] {
         let range = dayRange(from: startDay, to: endDay)
-        let start = range.start, end = range.end
-        let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> { $0.receiptDate >= start && $0.receiptDate < end },
-            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
+        return AnalyticsService.fetchReceipts(from: range.start, to: range.end, in: context)
     }
 
     /// Half-open range from the start of `startDay` to the start of the day after `endDay`.

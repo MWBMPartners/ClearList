@@ -57,7 +57,7 @@ struct ListSummary: Codable, Identifiable {
 }
 
 /// One pending import written by the Share Extension / AppIntent, consumed by the main app.
-struct ImportQueueItem: Codable {
+nonisolated struct ImportQueueItem: Codable {
     let listID: String      // ListSummary.id (UUID string)
     let items: [ImportItem]
     let recipeSource: String?
@@ -65,7 +65,7 @@ struct ImportQueueItem: Codable {
 }
 
 /// A single item to be imported.
-struct ImportItem: Codable {
+nonisolated struct ImportItem: Codable {
     let name: String
     let quantity: Double
     let unit: String
@@ -80,7 +80,7 @@ struct ImportItem: Codable {
 // MARK: - Travel Import Types
 
 /// A detected travel booking shared from the Share Extension.
-struct TravelImportItem: Codable {
+nonisolated struct TravelImportItem: Codable {
     var destination: String
     var startDate: Date?
     var endDate: Date?
@@ -92,7 +92,7 @@ struct TravelImportItem: Codable {
 // MARK: - Widget Snapshot Types
 
 /// Full list snapshot written by the main app and read by the widget extension.
-struct WidgetListSnapshot: Codable {
+struct WidgetListSnapshot: Codable, Equatable {
     let id:             String
     let name:           String
     let emoji:          String
@@ -128,7 +128,7 @@ struct WidgetListSnapshot: Codable {
     }
 }
 
-struct WidgetItemSnapshot: Codable, Identifiable {
+struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     let id:       String
     let name:     String
     let emoji:    String
@@ -163,7 +163,7 @@ extension WidgetListSnapshot {
 // MARK: - Toggle Queue Type
 
 /// A widget-initiated toggle request consumed by the main app on next foreground.
-struct ToggleQueueItem: Codable {
+nonisolated struct ToggleQueueItem: Codable {
     let listID:        String
     let itemID:        String
     let targetChecked: Bool
@@ -187,7 +187,7 @@ struct SpendingSummary: Codable {
 // MARK: - Create List Queue
 
 /// A Siri intent / Shortcuts request to create a new list, consumed by the main app.
-struct CreateListQueueItem: Codable {
+nonisolated struct CreateListQueueItem: Codable {
     let name: String
     let listTypeRaw: String
     let emoji: String?
@@ -207,7 +207,7 @@ struct AIExportBlob: Codable {
     let exportedAt: Date
 }
 
-struct AIExportList: Codable {
+struct AIExportList: Codable, Equatable {
     let id: String
     let name: String
     let emoji: String
@@ -217,7 +217,7 @@ struct AIExportList: Codable {
     let items: [AIExportItem]
 }
 
-struct AIExportItem: Codable {
+struct AIExportItem: Codable, Equatable {
     let name: String
     let emoji: String
     let quantity: Double
@@ -272,13 +272,13 @@ struct AIExportPurchase: Codable {
 
 // MARK: - Transactional mutation inbox
 
-struct InboxEntry<Payload: Codable>: Codable, Identifiable {
+nonisolated struct InboxEntry<Payload: Codable>: Codable, Identifiable {
     let id: UUID
     let accountScope: String
     let payload: Payload
 }
 
-enum AppGroupInboxError: LocalizedError {
+nonisolated enum AppGroupInboxError: LocalizedError {
     case unavailable, accountChanged, readOnly, corrupt, unsupportedVersion
     var errorDescription: String? {
         switch self {
@@ -294,46 +294,60 @@ enum AppGroupInboxError: LocalizedError {
 /// Every process opens the SAME lock file; the inbox is replaced atomically
 /// while that independent lock remains held. Acknowledgments match immutable
 /// IDs, never positions, so arrivals after a read cannot be erased by its ack.
-struct AppGroupInbox {
+/// Thread- and process-agnostic, hence nonisolated.
+nonisolated struct AppGroupInbox {
     struct Operation: Codable {
         let id: UUID
         let accountScope: String
         let kind: String
         let payload: Data
+        /// The sender chose the ID and may deliver it again (WatchConnectivity retries).
+        var isRedeliverable: Bool? = nil
     }
     struct State: Codable {
         var version = 1
         var activeScope: String?
         var legacyMigrated = false
         var operations: [Operation] = []
-        var completedIDs: [String: Set<UUID>] = [:]
+        /// Acknowledged redeliverable IDs per scope, oldest first, capped at
+        /// `completedIDLimit`: retries arrive long before 1000 later check-offs,
+        /// and per-source toggle sequences still reject anything older.
+        var completedIDs: [String: [UUID]] = [:]
         var toggleSourceID: String?
         var lastToggleSequence: Int64?
     }
+    static let completedIDLimit = 1000
     let directory: URL
     private var inboxURL: URL { directory.appendingPathComponent("inbox.json") }
 
+    /// Readers share the lock; writers hold it exclusively and skip the disk
+    /// write when the transaction left the inbox unchanged.
     private func access<T>(write: Bool, _ action: (inout State) throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                attributes: [.posixPermissions: 0o700])
         let descriptor = open(directory.appendingPathComponent("inbox.lock").path, O_CREAT | O_RDWR, 0o600)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(descriptor) }
-        while flock(descriptor, LOCK_EX) != 0 {
+        while flock(descriptor, write ? LOCK_EX : LOCK_SH) != 0 {
             if errno == EINTR { continue }
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         defer { flock(descriptor, LOCK_UN) }
         var state: State
+        var stored: Data?
         if FileManager.default.fileExists(atPath: inboxURL.path) {
             let data = try Data(contentsOf: inboxURL)
             do { state = try JSONDecoder().decode(State.self, from: data) }
             catch { throw AppGroupInboxError.corrupt }
             guard state.version == 1 else { throw AppGroupInboxError.unsupportedVersion }
+            stored = data
         } else { state = State() }
         let result = try action(&state)
         if write {
-            let data = try JSONEncoder().encode(state)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let data = try encoder.encode(state)
+            guard data != stored else { return result }
             #if os(iOS) || os(watchOS)
             try data.write(to: inboxURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             #else
@@ -383,14 +397,19 @@ struct AppGroupInbox {
         }
     }
 
-    func enqueue<T: Codable>(_ payload: T, kind: String, scope: String, id: UUID = UUID()) throws {
+    /// Returns false when a sender-chosen `id` is already queued or was applied,
+    /// so a redelivery (for example over WatchConnectivity) is never repeated.
+    @discardableResult
+    func enqueue<T: Codable>(_ payload: T, kind: String, scope: String, id: UUID? = nil) throws -> Bool {
         let data = try JSONEncoder().encode(payload)
-        try access(write: true) { state in
+        return try access(write: true) { state in
             guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
-            // Stable IDs also make redelivery (for example WatchConnectivity) safe.
-            if state.completedIDs[scope]?.contains(id) != true && !state.operations.contains(where: { $0.id == id }) {
-                state.operations.append(Operation(id: id, accountScope: scope, kind: kind, payload: data))
+            if let id, state.completedIDs[scope]?.contains(id) == true || state.operations.contains(where: { $0.id == id }) {
+                return false
             }
+            state.operations.append(Operation(id: id ?? UUID(), accountScope: scope, kind: kind, payload: data,
+                                              isRedeliverable: id == nil ? nil : true))
+            return true
         }
     }
 
@@ -454,9 +473,13 @@ struct AppGroupInbox {
     func acknowledge(ids: Set<UUID>, kind: String, scope: String) throws {
         try access(write: true) { state in
             guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
-            let completed = state.operations.filter { $0.kind == kind && $0.accountScope == scope && ids.contains($0.id) }.map(\.id)
-            state.completedIDs[scope, default: []].formUnion(completed)
-            state.operations.removeAll { $0.kind == kind && $0.accountScope == scope && ids.contains($0.id) }
+            let isAcknowledged = { (operation: Operation) in
+                operation.kind == kind && operation.accountScope == scope && ids.contains(operation.id)
+            }
+            let redeliverable = state.operations.filter { isAcknowledged($0) && $0.isRedeliverable == true }.map(\.id)
+            state.operations.removeAll(where: isAcknowledged)
+            if !redeliverable.isEmpty { state.completedIDs[scope, default: []].append(contentsOf: redeliverable) }
+            state.completedIDs = state.completedIDs.mapValues { Array($0.suffix(Self.completedIDLimit)) }
         }
     }
 }
@@ -501,7 +524,9 @@ enum AppGroupService {
     // MARK: Widget data (main app → widget extension)
 
     /// Writes full list+item snapshots so the widget can render without SwiftData.
-    static func writeWidgetData(_ snapshots: [WidgetListSnapshot], accountScope: String? = nil) {
+    /// Returns whether the stored snapshot changed (callers reload widgets only then).
+    @discardableResult
+    static func writeWidgetData(_ snapshots: [WidgetListSnapshot], accountScope: String? = nil) -> Bool {
         writeSnapshot(snapshots, key: widgetDataKey, accountScope: accountScope ?? snapshots.first?.accountScope)
     }
 
@@ -511,7 +536,9 @@ enum AppGroupService {
 
     // MARK: Toggle queue (widget extension → main app)
 
-    static func enqueueToggle(_ item: ToggleQueueItem, accountScope: String, operationID: UUID = UUID()) throws {
+    /// `operationID` is the sender's own ID when it may redeliver; returns false for a repeat.
+    @discardableResult
+    static func enqueueToggle(_ item: ToggleQueueItem, accountScope: String, operationID: UUID? = nil) throws -> Bool {
         try inbox.enqueue(item, kind: toggleQueueKey, scope: accountScope, id: operationID)
     }
 
@@ -547,7 +574,8 @@ enum AppGroupService {
 
     // MARK: Grocery list ID (main app → Siri intents / Watch)
 
-    static func writeGroceryListID(_ id: String, accountScope: String? = nil) {
+    @discardableResult
+    static func writeGroceryListID(_ id: String, accountScope: String? = nil) -> Bool {
         writeSnapshot(id, key: groceryListIDKey, accountScope: accountScope)
     }
 
@@ -630,6 +658,10 @@ enum AppGroupService {
         try inbox.pendingOperations(scope: accountScope).count
     }
 
+    static func pendingOperationIDs(accountScope: String) throws -> Set<UUID> {
+        Set(try inbox.pendingOperations(scope: accountScope).map(\.id))
+    }
+
     static func exportPendingOperationsData(accountScope: String) throws -> Data {
         try exportOperations(try inbox.pendingOperations(scope: accountScope))
     }
@@ -674,10 +706,22 @@ enum AppGroupService {
         let value: Value
     }
 
-    private static func writeSnapshot<T: Codable>(_ value: T, key: String, accountScope: String?) {
+    /// Sorted keys keep equal snapshots byte-identical, so an unchanged one is not rewritten.
+    @discardableResult
+    private static func writeSnapshot<T: Codable>(_ value: T, key: String, accountScope: String?) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
         guard let active = try? activeAccountScope(), accountScope == nil || accountScope == active,
-              let data = try? JSONEncoder().encode(Snapshot(accountScope: accountScope ?? active, value: value)) else { return }
-        sharedDefaults?.set(data, forKey: key)
+              let defaults = sharedDefaults,
+              let data = try? encoder.encode(Snapshot(accountScope: accountScope ?? active, value: value)) else { return false }
+        return replace(key, with: data, in: defaults)
+    }
+
+    /// Stores `data` unless those exact bytes are already stored; returns whether it wrote.
+    static func replace(_ key: String, with data: Data, in defaults: UserDefaults) -> Bool {
+        guard defaults.data(forKey: key) != data else { return false }
+        defaults.set(data, forKey: key)
+        return true
     }
 
     private static func readSnapshot<T: Codable>(_ type: T.Type, key: String) -> T? {

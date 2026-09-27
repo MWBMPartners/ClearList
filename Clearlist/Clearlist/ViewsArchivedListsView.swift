@@ -18,18 +18,8 @@ struct ArchivedListsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    // Two @Query properties — Bool SortDescriptor not allowed (see CLAUDE.md)
-    @Query(
-        filter: #Predicate<ClearList> { $0.isArchived == true && $0.isPinned == true },
-        sort: \ClearList.updatedAt, order: .reverse
-    ) private var archivedPinned: [ClearList]
-
-    @Query(
-        filter: #Predicate<ClearList> { $0.isArchived == true && $0.isPinned == false },
-        sort: \ClearList.updatedAt, order: .reverse
-    ) private var archivedRegular: [ClearList]
-
-    private var archived: [ClearList] { (archivedPinned + archivedRegular).filter { $0.isVisibleToCurrentAccount } }
+    /// Visible archived lists, newest first — HomeView's query, which also drives its badge.
+    let archived: [ClearList]
 
     @State private var pendingDelete: ClearList?
     @State private var deleteErrorMessage: String?
@@ -234,6 +224,9 @@ struct ArchivedListsView: View {
 // MARK: - Preview
 
 #Preview("Archived Lists") {
-    ArchivedListsView()
-        .modelContainer(.preview)
+    ArchivedListsView(archived: [
+        ClearList(name: "Christmas Shopping", emoji: "🎄", listType: .gift, accentColorHex: "#FF2D55"),
+        ClearList(name: "Camping Trip", emoji: "🏕️", listType: .packing, accentColorHex: "#5856D6"),
+    ])
+    .modelContainer(.preview)
 }

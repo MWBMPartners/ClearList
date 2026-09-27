@@ -89,10 +89,7 @@ struct SettingsView: View {
     @State private var layoutToReset: String?
 
     // ── Data ──────────────────────────────────────────────────────────────
-    /// List check-offs only: rows older builds wrote per receipt line (no list name)
-    /// feed nothing, so they aren't counted (Clear still removes them).
-    @Query(filter: #Predicate<PurchaseHistory> { $0.listName != nil })
-    private var allHistory: [PurchaseHistory]
+    @State private var historyCount = 0
     @Query private var storedLists: [ClearList]
     private var allLists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount } }
 
@@ -142,6 +139,7 @@ struct SettingsView: View {
                 }
             }
             .onAppear {
+                refreshHistoryCount()
                 do {
                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
                     pendingOperationCount = try AppGroupService.pendingOperationCount(accountScope: supabase.accountScope)
@@ -230,7 +228,7 @@ struct SettingsView: View {
                 Button("Clear", role: .destructive) { clearHistory() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes all \(allHistory.count) purchase records used for quantity suggestions and quick-add chips. This cannot be undone.")
+                Text("This removes all \(historyCount) purchase records used for quantity suggestions and quick-add chips. This cannot be undone.")
             }
             .sheet(isPresented: $showExportSheet) {
                 ExportSheet()
@@ -426,7 +424,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: – Learned Store Layouts
+    // MARK: – Learned Shopping Routes
 
     private var learnedLayoutsSection: some View {
         Section {
@@ -434,7 +432,7 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "mappin.and.ellipse")
                         .foregroundStyle(.secondary)
-                    Text("Shop at a store 3+ times and Clearlist will learn your route")
+                    Text("Shop a list 3+ times and Clearlist will learn your route through the store")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -462,10 +460,10 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            Label("Learned Store Routes", systemImage: "mappin.circle")
+            Label("Learned Shopping Routes", systemImage: "mappin.circle")
         } footer: {
             if !learnedLayouts.isEmpty {
-                Text("Swipe to reset a learned route and start fresh.")
+                Text("Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.")
             }
         }
         .alert("Reset Learned Route?", isPresented: $showResetLayoutAlert) {
@@ -527,13 +525,6 @@ struct SettingsView: View {
                 }
             }
             .accessibilityIdentifier("auto-detect-receipts")
-
-            Button {
-                showExportSheet = true
-            } label: {
-                Label("Export Data", systemImage: "square.and.arrow.up")
-                    .foregroundStyle(Color.primary)
-            }
         }
     }
 
@@ -725,20 +716,27 @@ struct SettingsView: View {
                 HStack {
                     Text("Clear Purchase History")
                     Spacer()
-                    Text(allHistory.isEmpty
+                    Text(historyCount == 0
                          ? (historyCleared ? "Cleared" : "Empty")
-                         : "\(allHistory.count) records")
+                         : "\(historyCount) records")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }
-            .disabled(allHistory.isEmpty)
+            .disabled(historyCount == 0)
+
+            Button {
+                showExportSheet = true
+            } label: {
+                Text("Export Spending (CSV)")
+                    .foregroundStyle(Color.primary)
+            }
 
             Button {
                 listsExport = ListsExport(text: exportText())
             } label: {
                 HStack {
-                    Text("Export All Lists")
+                    Text("Export All Lists (Text)")
                         .foregroundStyle(Color.primary)
                     Spacer()
                     Text("\(allLists.count) list\(allLists.count == 1 ? "" : "s")")
@@ -834,6 +832,14 @@ struct SettingsView: View {
         HapticFeedback.notification(.success)
         #endif
         historyCleared = true
+        refreshHistoryCount()
+    }
+
+    /// List check-offs only: rows older builds wrote per receipt line (no list name)
+    /// feed nothing, so they aren't counted (Clear still removes them).
+    private func refreshHistoryCount() {
+        let checkOffs = FetchDescriptor<PurchaseHistory>(predicate: #Predicate { $0.listName != nil })
+        historyCount = (try? modelContext.fetchCount(checkOffs)) ?? 0
     }
 
     /// Plain-text export of every visible list, built only when the user taps Export.

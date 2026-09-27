@@ -16,13 +16,9 @@ import Foundation
 // MARK: - Barcode Product Result
 
 struct BarcodeProductResult {
-    let barcode: String
     let name: String
     let emoji: String
     let category: AisleCategory
-    let brand: String?
-    let caloriesPer100g: Double?
-    let nutriScore: String?
 }
 
 // MARK: - Barcode Scanner Service
@@ -30,7 +26,7 @@ struct BarcodeProductResult {
 struct BarcodeScannerService {
 
     private static let baseURL = "https://world.openfoodfacts.org/api/v2/product"
-    private static let fields  = "product_name,product_name_en,brands,categories_tags,nutriscore_grade,nutriments"
+    private static let fields  = "product_name,product_name_en,categories_tags"
 
     /// Fetches product info from Open Food Facts for the given EAN/UPC barcode.
     /// Throws `BarcodeScanError.productNotFound` if the barcode isn't in the database.
@@ -68,24 +64,11 @@ struct BarcodeScannerService {
             ?? ""
         guard !rawName.isEmpty else { throw BarcodeScanError.productNotFound }
 
-        let brand       = (product["brands"] as? String)?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces)
-        let nutriScore  = product["nutriscore_grade"] as? String
-        let nutriments  = product["nutriments"] as? [String: Any]
-        let calories    = nutriments?["energy-kcal_100g"] as? Double
-
         let tags     = product["categories_tags"] as? [String] ?? []
         let category = categoryFromOFFTags(tags, name: rawName)
         let emoji    = EmojiMatchingService.bestEmoji(for: rawName.lowercased())
 
-        return BarcodeProductResult(
-            barcode:        barcode,
-            name:           rawName,
-            emoji:          emoji,
-            category:       category,
-            brand:          brand,
-            caloriesPer100g: calories,
-            nutriScore:     nutriScore
-        )
+        return BarcodeProductResult(name: rawName, emoji: emoji, category: category)
     }
 
     // MARK: - Category inference from Open Food Facts taxonomy tags

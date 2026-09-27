@@ -22,6 +22,10 @@ struct ReceiptDetailView: View {
     @State private var showDeleteAlert = false
     @State private var showBuyAgain = false
     @State private var receiptNutritionData: [ReceiptItemNutrition] = []
+    #if canImport(UIKit)
+    /// Decoded once; re-creating it from the stored data would re-decode the photo every render.
+    @State private var photo: UIImage?
+    #endif
 
     @Query private var loyaltyCards: [LoyaltyCard]
     @Query private var householdMembers: [HouseholdMember]
@@ -102,9 +106,10 @@ struct ReceiptDetailView: View {
         }
         .task { loadNutritionData() }
         #if canImport(UIKit)
+        .task { photo = receipt.receiptImageData.flatMap(UIImage.init(data:)) }
         .fullScreenCover(isPresented: $showFullImage) {
-            if let data = receipt.receiptImageData, let img = UIImage(data: data) {
-                ReceiptFullImageView(image: img)
+            if let photo {
+                ReceiptFullImageView(image: photo)
             }
         }
         #endif
@@ -115,9 +120,9 @@ struct ReceiptDetailView: View {
     private var receiptImageSection: some View {
         Group {
             #if canImport(UIKit)
-            if let data = receipt.receiptImageData, let img = UIImage(data: data) {
+            if let photo {
                 Button { showFullImage = true } label: {
-                    Image(uiImage: img)
+                    Image(uiImage: photo)
                         .resizable()
                         .scaledToFill()
                         .frame(height: 180)
@@ -312,7 +317,7 @@ struct ReceiptDetailView: View {
                     Text("Total")
                         .font(.system(size: 18, weight: .bold))
                     Spacer()
-                    Text(receipt.formattedTotal)
+                    Text(receipt.total.asCurrency)
                         .font(.system(size: 22, weight: .bold))
                         .monospacedDigit()
                 }

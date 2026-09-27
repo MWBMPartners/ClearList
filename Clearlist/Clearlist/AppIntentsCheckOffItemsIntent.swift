@@ -25,35 +25,20 @@ struct CheckOffItemsIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canCheckOff else {
-            throw AISettings.permissionDeniedError(for: "Checking off items")
+        try AISettings.require(AISettings.canCheckOff, for: "Checking off items")
+
+        let list: WidgetListSnapshot
+        do { list = try listSnapshot(named: listName) }
+        catch { return .result(dialog: "\(error.localizedDescription)") }
+
+        let names = splitItemNames(itemNames)
+        guard !names.isEmpty else {
+            return .result(dialog: "\(ClearlistIntentError.noItems.localizedDescription) Say the items to check off, separated by commas.")
         }
 
-        let api = ClearlistLocalAPI()
-        let allLists = api.listAll()
-
-        guard let list = allLists.first(where: {
-            $0.name.localizedCaseInsensitiveCompare(listName) == .orderedSame
-        }) ?? allLists.first(where: {
-            $0.name.localizedCaseInsensitiveContains(listName)
-        }) else {
-            return .result(dialog: "No list named '\(listName)' found.")
-        }
-
-        let names = itemNames
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-
-        var checked: [String] = []
-        var notFound: [String] = []
-        for name in names {
-            if try api.checkOff(itemName: name, in: list.id) {
-                checked.append(name)
-            } else {
-                notFound.append(name)
-            }
-        }
+        let matches = try ClearlistLocalAPI().checkOff(names, in: list)
+        let checked = zip(names, matches).compactMap { $1 == nil ? nil : $0 }
+        let notFound = zip(names, matches).compactMap { $1 == nil ? $0 : nil }
 
         var msg = ""
         if !checked.isEmpty {

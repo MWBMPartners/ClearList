@@ -10,7 +10,6 @@ import SwiftData
 import Combine
 
 #if canImport(UIKit)
-import CloudKit
 import UserNotifications
 
 class AppDelegate: NSObject, UIApplicationDelegate {
@@ -21,15 +20,6 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // manager, which must exist (with a context) before any view appears.
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
         return true
-    }
-
-    /// Called by the OS when the user accepts a CloudKit share invitation.
-    /// Phase 2: CollaborationService.accept will also create a local ClearList from the shared record.
-    func application(_ application: UIApplication,
-                     userDidAcceptCloudKitShareWith shareMetadata: CKShare.Metadata) {
-        Task {
-            try? await CollaborationService.shared.accept(shareMetadata: shareMetadata)
-        }
     }
 }
 

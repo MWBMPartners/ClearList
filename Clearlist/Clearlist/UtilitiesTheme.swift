@@ -12,22 +12,6 @@ import SwiftUI
 /// Central theme namespace. Color(hex:) lives in UtilitiesExtensions.swift.
 enum AppTheme {
 
-    // MARK: Palette
-
-    /// Ten named accent colours used throughout the app.
-    enum Palette {
-        static let teal    = Color(hex: "#2DD4BF")
-        static let coral   = Color(hex: "#FF6B6B")
-        static let indigo  = Color(hex: "#5856D6")
-        static let amber   = Color(hex: "#FFCC00")
-        static let emerald = Color(hex: "#34C759")
-        static let rose    = Color(hex: "#FF2D55")
-        static let violet  = Color(hex: "#AF52DE")
-        static let sky     = Color(hex: "#5AC8FA")
-        static let orange  = Color(hex: "#FF9500")
-        static let slate   = Color(hex: "#636366")
-    }
-
     // MARK: Preset colour picker
 
     /// Ordered list for the colour picker in NewListSheet.

@@ -34,10 +34,9 @@ struct ClaudeReceiptService {
 
     /// True when any AI receipt path is available:
     ///   - Supabase auth session (Edge Function)
-    ///   - Cloudflare Worker proxy
     ///   - User's own Anthropic API key
     static var isConfigured: Bool {
-        SupabaseManager.shared.isAuthenticated || apiKey != nil || ReceiptProxyService.isAvailable
+        SupabaseManager.shared.isAuthenticated || apiKey != nil
     }
 
     // MARK: Migration
@@ -72,10 +71,9 @@ extension ClaudeReceiptService {
     ///
     /// Routing priority (most secure → least secure):
     ///  1. Supabase Edge Function — user is authenticated; key lives in Supabase secrets.
-    ///  2. Cloudflare Worker proxy — API key lives on the Cloudflare server.
-    ///  3. User's own Anthropic API key stored in Keychain — direct call.
+    ///  2. User's own Anthropic API key stored in Keychain — direct call.
     ///
-    /// Throws `ClaudeReceiptError` (or bridged `SupabaseError` / `ReceiptProxyError`) on failure.
+    /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure.
     /// The caller should catch and fall back to `ReceiptScannerService` (on-device OCR).
     static func parse(image: UIImage) async throws -> ParsedReceipt {
         // ── Route 1: Supabase Edge Function (authenticated users) ───────────
@@ -83,12 +81,7 @@ extension ClaudeReceiptService {
             return try await parseViaSupabase(image: image)
         }
 
-        // ── Route 2: Cloudflare Worker proxy (distribution) ─────────────────
-        if ReceiptProxyService.isAvailable {
-            return try await ReceiptProxyService.parse(image: image)
-        }
-
-        // ── Route 3: Direct Anthropic API (user's own key) ──────────────────
+        // ── Route 2: Direct Anthropic API (user's own key) ──────────────────
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
 
         guard let imageData = await image.receiptUploadJPEG() else {

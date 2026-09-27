@@ -19,12 +19,9 @@ struct GetNutritionProfileIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canReadSpending else {
-            throw AISettings.permissionDeniedError(for: "Reading nutrition data")
-        }
+        try AISettings.require(AISettings.canReadSpending, for: "Reading nutrition data")
 
-        let api = ClearlistLocalAPI()
-        guard let profile = api.nutritionProfile() else {
+        guard let profile = aiExportBlob()?.nutrition else {
             return .result(dialog: "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases.")
         }
 

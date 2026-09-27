@@ -8,7 +8,6 @@
 
 #if canImport(UIKit)
 import SwiftUI
-import Vision
 
 // MARK: - Scanned Item Model
 
@@ -81,56 +80,15 @@ struct OCRScanSheet: View {
     // MARK: - Pick Source
 
     private var pickSourceView: some View {
-        VStack(spacing: 32) {
-            Spacer()
-
-            Image(systemName: "doc.text.viewfinder")
-                .font(.system(size: 64))
-                .foregroundStyle(accentColor)
-
-            VStack(spacing: 8) {
-                Text("Scan a List")
-                    .font(.system(size: 24, weight: .bold))
-                Text("Take a photo or choose a screenshot\nto import items automatically.")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            VStack(spacing: 12) {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button {
-                        pickerSourceType = .camera
-                        showPicker = true
-                    } label: {
-                        Label("Take a Photo", systemImage: "camera.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
-                            .background(accentColor,
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-                    pickerSourceType = .photoLibrary
-                    showPicker = true
-                } label: {
-                    Label("Choose from Library", systemImage: "photo.on.rectangle.angled")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(Color.secondarySystemBackground,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 32)
-
-            Spacer()
+        ImageSourcePicker(
+            title: "Scan a List",
+            message: "Take a photo or choose a screenshot\nto import items automatically.",
+            accentColor: accentColor,
+            cameraTitle: "Take a Photo",
+            libraryTitle: "Choose from Library"
+        ) { source in
+            pickerSourceType = source
+            showPicker = true
         }
     }
 
@@ -249,24 +207,8 @@ struct OCRScanSheet: View {
     // MARK: - Vision OCR
 
     private func performOCR(on image: UIImage) {
-        guard let cgImage = image.cgImage else {
-            phase = .noText
-            return
-        }
-        let orientation = CGImagePropertyOrientation(image.imageOrientation)
         Task {
-            // Vision is CPU-intensive — run off the main thread
-            let lines: [String] = await Task.detached(priority: .userInitiated) {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel       = .accurate
-                request.usesLanguageCorrection = true
-                let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
-                try? handler.perform([request])
-                return (request.results ?? [])
-                    .compactMap { $0.topCandidates(1).first?.string }
-            }.value
-
-            // EmojiMatchingService may be @MainActor-inferred; parse here on main
+            let lines = await ReceiptScannerService.recogniseText(in: image).map(\.text)
             let parsed = OCRScanSheet.parseItems(from: lines)
             if parsed.isEmpty {
                 phase = .noText
@@ -327,32 +269,4 @@ struct OCRScanSheet: View {
     }
 }
 
-// MARK: - UIImagePickerController Wrapper
-
-private struct ImagePickerView: UIViewControllerRepresentable {
-    let sourceType: UIImagePickerController.SourceType
-    let onImage: (UIImage?) -> Void
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType    = sourceType
-        picker.allowsEditing = false
-        picker.delegate      = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage) }
-
-    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let onImage: (UIImage?) -> Void
-        init(onImage: @escaping (UIImage?) -> Void) { self.onImage = onImage }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            onImage(info[.originalImage] as? UIImage)
-        }
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onImage(nil) }
-    }
-}
 #endif

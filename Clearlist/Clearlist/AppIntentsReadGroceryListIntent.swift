@@ -19,9 +19,7 @@ struct ReadGroceryListIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canReadLists else {
-            throw AISettings.permissionDeniedError(for: "Reading lists")
-        }
+        try AISettings.require(AISettings.canReadLists, for: "Reading lists")
 
         let snapshot = try grocerySnapshot()
 
@@ -31,15 +29,6 @@ struct ReadGroceryListIntent: AppIntent {
             return .result(dialog: "Your grocery list is empty. Nothing left to get!")
         }
 
-        let names = unchecked.map(\.name)
-        let itemList: String
-        if names.count <= 10 {
-            itemList = ListFormatter.localizedString(byJoining: names)
-        } else {
-            let first10 = ListFormatter.localizedString(byJoining: Array(names.prefix(10)))
-            itemList = "\(first10), and \(names.count - 10) more"
-        }
-
-        return .result(dialog: "You have \(unchecked.count) items: \(itemList).")
+        return .result(dialog: "You have \(unchecked.count) items: \(spokenList(unchecked.map(\.name))).")
     }
 }

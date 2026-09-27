@@ -108,8 +108,11 @@ struct ReceiptReviewView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
+                    .disabled(isSaving)
             }
         }
+        // The photo is compressed off-main during a save; don't let the sheet close mid-save.
+        .interactiveDismissDisabled(isSaving)
         .task {
             await loadPriceDeltas()
         }
@@ -579,7 +582,7 @@ struct ReceiptReviewView: View {
                     .buttonStyle(.plain)
 
                     Button {
-                        saveReceipt()
+                        Task { await saveReceipt() }
                     } label: {
                         Text("Save Receipt")
                             .font(.system(size: 15, weight: .semibold))
@@ -626,12 +629,13 @@ struct ReceiptReviewView: View {
 
     // MARK: - Save
 
-    private func saveReceipt() {
+    private func saveReceipt() async {
         guard !isSaving else { return }
         isSaving = true
         HapticFeedback.notification(.success)
 
-        let imageData = image.jpegData(compressionQuality: 0.7)
+        let imageData = await image.receiptUploadJPEG(maxDimension: ReceiptImage.maxDimension,
+                                                      maxBytes: ReceiptImage.maxBytes)
 
         let receipt = Receipt(
             storeName: storeName,

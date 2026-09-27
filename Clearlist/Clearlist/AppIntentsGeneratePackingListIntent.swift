@@ -31,9 +31,7 @@ struct GeneratePackingListIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canCreateLists else {
-            throw AISettings.permissionDeniedError(for: "Creating packing lists")
-        }
+        try AISettings.require(AISettings.canCreateLists, for: "Creating packing lists")
 
         // Clamped like the generator, so the dialog states the trip length actually planned.
         let range = PackingListGenerator.dayRange
@@ -41,16 +39,14 @@ struct GeneratePackingListIntent: AppIntent {
         let start = Date.now
         let end = Calendar.current.date(byAdding: .day, value: numDays, to: start) ?? start
 
-        let request = APIPackingRequest(
+        try ClearlistLocalAPI().generatePackingList(TravelImportItem(
             destination: destination,
             startDate: start,
             endDate: end,
-            tripType: tripType ?? "general",
-            weatherCategory: weather ?? "mild"
-        )
-
-        let api = ClearlistLocalAPI()
-        try api.generatePackingList(request: request)
+            tripTypeRaw: tripType ?? "general",
+            weatherCategoryRaw: weather ?? "mild",
+            rawText: "AI-generated packing list for \(destination)"
+        ))
 
         return .result(dialog: "Generating a \(numDays)-day packing list for \(destination). Open Clearlist to see it.")
     }

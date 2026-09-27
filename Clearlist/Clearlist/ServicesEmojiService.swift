@@ -18,6 +18,8 @@ struct EmojiSuggestion: Identifiable {
 
 // MARK: - Emoji Matching Service
 
+/// The one item catalog: every known item name with its keywords, emoji and aisle.
+/// Autocomplete, add paths, suggestion banks and receipts all resolve through it.
 struct EmojiMatchingService {
 
     /// Shortest name the best-match lookups will complete by prefix. Shorter
@@ -25,9 +27,14 @@ struct EmojiMatchingService {
     /// this length only exact name/keyword matches count.
     static let minimumPrefixLength = 4
 
+    /// The lookup key for an item name (also the key of saved custom emoji).
+    static func key(for name: String) -> String {
+        name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Returns up to `limit` autocomplete suggestions for the query, best first.
     static func suggestions(for query: String, limit: Int = 5) -> [EmojiSuggestion] {
-        rankedMatches(for: query, minimumPrefixLength: 1)
+        rankedMatches(for: key(for: query), minimumPrefixLength: 1)
             .prefix(limit)
             .map { EmojiSuggestion(emoji: $0.emoji, name: $0.name, category: $0.category) }
     }
@@ -42,36 +49,49 @@ struct EmojiMatchingService {
         bestMatch(for: name)?.category ?? .other
     }
 
-    private static func bestMatch(for name: String) -> ItemEntry? {
-        rankedMatches(for: name, minimumPrefixLength: minimumPrefixLength).first
+    /// Emoji and aisle of the best catalog match: an exact name or keyword match,
+    /// else (from `minimumPrefixLength` characters) the best prefix match.
+    static func bestMatch(for name: String) -> (emoji: String, category: AisleCategory)? {
+        let key = key(for: name)
+        let entry = exactIndex[key] ?? rankedMatches(for: key, minimumPrefixLength: minimumPrefixLength).first
+        return entry.map { ($0.emoji, $0.category) }
+    }
+
+    /// Emoji and aisle of the entry an item name matches exactly (name or keyword).
+    static func exactMatch(for name: String) -> (emoji: String, category: AisleCategory)? {
+        exactIndex[key(for: name)].map { ($0.emoji, $0.category) }
     }
 
     /// Matching entries ordered exact name, exact keyword, name prefix, keyword
     /// prefix; database order breaks ties within a tier.
-    private static func rankedMatches(for query: String, minimumPrefixLength: Int) -> [ItemEntry] {
-        let lower = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !lower.isEmpty else { return [] }
-        let allowsPrefix = lower.count >= minimumPrefixLength
-        return database.enumerated()
-            .compactMap { index, entry -> (tier: Int, index: Int, entry: ItemEntry)? in
-                let name = entry.name.lowercased()
-                let tier: Int
-                if name == lower {
-                    tier = 0
-                } else if entry.keywords.contains(lower) {
-                    tier = 1
-                } else if allowsPrefix && name.hasPrefix(lower) {
-                    tier = 2
-                } else if allowsPrefix && entry.keywords.contains(where: { $0.hasPrefix(lower) }) {
-                    tier = 3
-                } else {
-                    return nil
-                }
-                return (tier, index, entry)
+    private static func rankedMatches(for key: String, minimumPrefixLength: Int) -> [ItemEntry] {
+        guard !key.isEmpty else { return [] }
+        let allowsPrefix = key.count >= minimumPrefixLength
+        var tiers: [[ItemEntry]] = [[], [], [], []]
+        for entry in database {
+            if entry.key == key {
+                tiers[0].append(entry)
+            } else if entry.keywords.contains(key) {
+                tiers[1].append(entry)
+            } else if allowsPrefix && entry.key.hasPrefix(key) {
+                tiers[2].append(entry)
+            } else if allowsPrefix && entry.keywords.contains(where: { $0.hasPrefix(key) }) {
+                tiers[3].append(entry)
             }
-            .sorted { ($0.tier, $0.index) < ($1.tier, $1.index) }
-            .map(\.entry)
+        }
+        return Array(tiers.joined())
     }
+
+    /// Exact lookups by key: a name beats a keyword, and earlier entries win ties
+    /// (the same winner `rankedMatches` puts first).
+    private static let exactIndex: [String: ItemEntry] = {
+        var index: [String: ItemEntry] = [:]
+        for entry in database where index[entry.key] == nil { index[entry.key] = entry }
+        for entry in database {
+            for keyword in entry.keywords where index[keyword] == nil { index[keyword] = entry }
+        }
+        return index
+    }()
 }
 
 // MARK: - Item Database
@@ -83,6 +103,16 @@ private extension EmojiMatchingService {
         let keywords: [String]
         let emoji: String
         let category: AisleCategory
+        /// Lowercased name, computed once.
+        let key: String
+
+        init(name: String, keywords: [String], emoji: String, category: AisleCategory) {
+            self.name = name
+            self.keywords = keywords
+            self.emoji = emoji
+            self.category = category
+            self.key = name.lowercased()
+        }
     }
 
     // swiftlint:disable line_length
@@ -140,7 +170,7 @@ private extension EmojiMatchingService {
         .init(name: "Pasta Sauce",     keywords: ["pasta sauce", "marinara", "tomato sauce"], emoji: "🥫", category: .cannedPantry),
         .init(name: "Canned Tomatoes", keywords: ["canned tomatoes", "tinned tomatoes"],      emoji: "🥫", category: .cannedPantry),
         .init(name: "Beans",           keywords: ["bean", "beans", "chickpea", "lentils"],    emoji: "🫘", category: .cannedPantry),
-        .init(name: "Olive Oil",       keywords: ["olive oil", "oil"],                        emoji: "🫒", category: .cannedPantry),
+        .init(name: "Olive Oil",       keywords: ["olive oil", "oil"],                        emoji: "🫒", category: .spicesCondiments),
         .init(name: "Flour",           keywords: ["flour"],                                   emoji: "🌾", category: .cannedPantry),
         .init(name: "Sugar",           keywords: ["sugar"],                                   emoji: "🍬", category: .cannedPantry),
         .init(name: "Honey",           keywords: ["honey"],                                   emoji: "🍯", category: .cannedPantry),
@@ -165,8 +195,8 @@ private extension EmojiMatchingService {
         .init(name: "Chips",           keywords: ["chips", "crisps"],                         emoji: "🍿", category: .snacks),
         .init(name: "Chocolate",       keywords: ["chocolate"],                               emoji: "🍫", category: .snacks),
         .init(name: "Nuts",            keywords: ["nuts", "almonds", "cashews", "peanuts"],   emoji: "🥜", category: .snacks),
-        .init(name: "Crackers",        keywords: ["crackers", "biscuits"],                    emoji: "🍘", category: .snacks),
-        .init(name: "Cookies",         keywords: ["cookie", "cookies"],                       emoji: "🍪", category: .snacks),
+        .init(name: "Crackers",        keywords: ["crackers"],                                emoji: "🍘", category: .snacks),
+        .init(name: "Cookies",         keywords: ["cookie", "cookies", "biscuit", "biscuits"], emoji: "🍪", category: .snacks),
 
         // ── Spices & Condiments ───────────────────────────────────────
         .init(name: "Salt",            keywords: ["salt"],                                    emoji: "🧂", category: .spicesCondiments),
@@ -292,8 +322,8 @@ private extension EmojiMatchingService {
         // ── Gift Ideas ──────────────────────────────────────────────
         .init(name: "Gift Card",        keywords: ["gift card", "voucher"],                      emoji: "💳", category: .other),
         .init(name: "Flowers",          keywords: ["flowers", "bouquet"],                        emoji: "💐", category: .other),
-        .init(name: "Chocolates",       keywords: ["chocolates", "chocolate box"],               emoji: "🍫", category: .other),
-        .init(name: "Champagne",        keywords: ["champagne", "prosecco"],                     emoji: "🥂", category: .other),
+        .init(name: "Chocolates",       keywords: ["chocolates"],                                emoji: "🍫", category: .other),
+        .init(name: "Champagne",        keywords: ["champagne", "prosecco"],                     emoji: "🥂", category: .beverages),
         .init(name: "Perfume",          keywords: ["perfume", "cologne", "fragrance"],           emoji: "🌸", category: .other),
         .init(name: "Jewellery",        keywords: ["jewellery", "jewelry", "necklace", "bracelet"], emoji: "💍", category: .other),
         .init(name: "Candle",           keywords: ["candle", "candles"],                         emoji: "🕯️", category: .other),
@@ -310,6 +340,158 @@ private extension EmojiMatchingService {
         .init(name: "Puzzle",           keywords: ["puzzle", "jigsaw"],                          emoji: "🧩", category: .other),
         .init(name: "Stuffed Animal",   keywords: ["stuffed animal", "teddy bear", "teddy"],     emoji: "🧸", category: .other),
         .init(name: "Sports Equipment", keywords: ["sports equipment", "football", "basketball"], emoji: "⚽", category: .other),
+
+        // ── Grocery (suggestion bank) ───────────────────────────────
+        .init(name: "Soft Drinks",            keywords: [], emoji: "🥤", category: .beverages),
+        .init(name: "Cranberry Sauce",        keywords: [], emoji: "🫙", category: .cannedPantry),
+        .init(name: "Mince Pies",             keywords: [], emoji: "🥧", category: .bakery),
+        .init(name: "Christmas Pudding",      keywords: [], emoji: "🎄", category: .bakery),
+        .init(name: "Mulled Wine",            keywords: [], emoji: "🍷", category: .beverages),
+        .init(name: "Selection Boxes",        keywords: [], emoji: "🍫", category: .snacks),
+        .init(name: "Chocolate Box",          keywords: [], emoji: "🍫", category: .snacks),
+        .init(name: "Easter Eggs",            keywords: [], emoji: "🥚", category: .snacks),
+        .init(name: "Hot Cross Buns",         keywords: [], emoji: "🧁", category: .bakery),
+        .init(name: "Allergy Tablets",        keywords: [], emoji: "💊", category: .healthPharmacy),
+        .init(name: "BBQ Charcoal",           keywords: [], emoji: "🔥", category: .household),
+        .init(name: "Burgers",                keywords: [], emoji: "🍔", category: .meatSeafood),
+        .init(name: "Hot Dog Buns",           keywords: [], emoji: "🌭", category: .bakery),
+        .init(name: "Ice Lollies",            keywords: [], emoji: "🍦", category: .frozen),
+        .init(name: "Watermelon",             keywords: [], emoji: "🍉", category: .produce),
+        .init(name: "Lemonade",               keywords: [], emoji: "🍋", category: .beverages),
+        .init(name: "Pumpkin",                keywords: [], emoji: "🎃", category: .produce),
+        .init(name: "Sweets",                 keywords: [], emoji: "🍬", category: .snacks),
+        .init(name: "Toffee Apples",          keywords: [], emoji: "🍎", category: .snacks),
+        .init(name: "Sweet Potatoes",         keywords: [], emoji: "🍠", category: .produce),
+        .init(name: "Pumpkin Pie",            keywords: [], emoji: "🥧", category: .bakery),
+
+        // ── To-Do (suggestion bank) ─────────────────────────────────
+        .init(name: "Fix Leak",               keywords: [], emoji: "🔧", category: .other),
+        .init(name: "Replace Light Bulb",     keywords: [], emoji: "💡", category: .other),
+        .init(name: "Declutter Room",         keywords: [], emoji: "📦", category: .other),
+        .init(name: "Clean Gutters",          keywords: [], emoji: "🏠", category: .other),
+        .init(name: "Tidy Garage",            keywords: [], emoji: "🔧", category: .other),
+        .init(name: "Organise Wardrobe",      keywords: [], emoji: "👔", category: .other),
+        .init(name: "Call Bank",              keywords: [], emoji: "🏦", category: .other),
+        .init(name: "Renew Passport",         keywords: [], emoji: "🛂", category: .other),
+        .init(name: "Update Address",         keywords: [], emoji: "📮", category: .other),
+        .init(name: "Review Contracts",       keywords: [], emoji: "📑", category: .other),
+        .init(name: "Organise Documents",     keywords: [], emoji: "🗂️", category: .other),
+        .init(name: "Call Family",            keywords: [], emoji: "📞", category: .other),
+        .init(name: "Buy Birthday Gift",      keywords: [], emoji: "🎁", category: .other),
+        .init(name: "Plan Weekend",           keywords: [], emoji: "🗓️", category: .other),
+        .init(name: "Team Meeting Notes",     keywords: [], emoji: "🗒️", category: .other),
+        .init(name: "Submit Report",          keywords: [], emoji: "📤", category: .other),
+        .init(name: "Follow Up Client",       keywords: [], emoji: "🤝", category: .other),
+        .init(name: "Clean Desk",             keywords: [], emoji: "🖥️", category: .other),
+        .init(name: "Review PR",              keywords: [], emoji: "💻", category: .other),
+        .init(name: "Pick Up Dry Cleaning",   keywords: [], emoji: "👔", category: .other),
+        .init(name: "Get Car Washed",         keywords: [], emoji: "🚗", category: .other),
+        .init(name: "Collect Prescription",   keywords: [], emoji: "💊", category: .other),
+        .init(name: "Drop Off Donation",      keywords: [], emoji: "🤲", category: .other),
+        .init(name: "Get Keys Cut",           keywords: [], emoji: "🔑", category: .other),
+        .init(name: "Book MOT",               keywords: [], emoji: "🔧", category: .other),
+        .init(name: "Garden Prep",            keywords: [], emoji: "🌱", category: .other),
+        .init(name: "Set Goals",              keywords: [], emoji: "🎯", category: .other),
+        .init(name: "Review Budget",          keywords: [], emoji: "💰", category: .other),
+        .init(name: "Gym Membership",         keywords: [], emoji: "🏋️", category: .other),
+        .init(name: "School Supplies",        keywords: [], emoji: "📚", category: .other),
+        .init(name: "Label Uniform",          keywords: [], emoji: "👕", category: .other),
+
+        // ── Packing (suggestion bank) ───────────────────────────────
+        .init(name: "Cash",                   keywords: [], emoji: "💵", category: .other),
+        .init(name: "ID Card",                keywords: [], emoji: "🪪", category: .other),
+        .init(name: "Watch",                  keywords: [], emoji: "⌚", category: .other),
+        .init(name: "Snacks",                 keywords: [], emoji: "🍫", category: .other),
+        .init(name: "Razor",                  keywords: [], emoji: "🪒", category: .other),
+        .init(name: "Moisturiser",            keywords: [], emoji: "🧴", category: .other),
+        .init(name: "Lip Balm",               keywords: [], emoji: "💋", category: .other),
+        .init(name: "Contact Lenses",         keywords: [], emoji: "👁️", category: .other),
+        .init(name: "Hair Brush",             keywords: [], emoji: "💇", category: .other),
+        .init(name: "Shorts",                 keywords: [], emoji: "🩳", category: .other),
+        .init(name: "Jumper",                 keywords: [], emoji: "🧥", category: .other),
+        .init(name: "Smart Outfit",           keywords: [], emoji: "👔", category: .other),
+        .init(name: "Trainers",               keywords: [], emoji: "👟", category: .other),
+        .init(name: "Sandals",                keywords: [], emoji: "🩴", category: .other),
+        .init(name: "Beach Towel",            keywords: [], emoji: "🏖️", category: .other),
+        .init(name: "Flip Flops",             keywords: [], emoji: "🩴", category: .other),
+        .init(name: "Sun Hat",                keywords: [], emoji: "👒", category: .other),
+        .init(name: "Snorkel",                keywords: [], emoji: "🤿", category: .other),
+        .init(name: "Pool Float",             keywords: [], emoji: "🛟", category: .other),
+        .init(name: "After Sun",              keywords: [], emoji: "🧴", category: .other),
+        .init(name: "Water Bottle",           keywords: [], emoji: "🧊", category: .other),
+        .init(name: "Beanie",                 keywords: [], emoji: "🧢", category: .other),
+        .init(name: "Thermal Layers",         keywords: [], emoji: "🧥", category: .other),
+        .init(name: "Waterproof Jacket",      keywords: [], emoji: "🌧️", category: .other),
+        .init(name: "Hand Warmers",           keywords: [], emoji: "🔥", category: .other),
+        .init(name: "Kindle / Book",          keywords: [], emoji: "📖", category: .other),
+        .init(name: "Portable Speaker",       keywords: [], emoji: "🔊", category: .other),
+        .init(name: "Charging Cables",        keywords: [], emoji: "🔌", category: .other),
+        .init(name: "Ear Plugs",              keywords: [], emoji: "👂", category: .other),
+        .init(name: "Travel Blanket",         keywords: [], emoji: "🛏️", category: .other),
+        .init(name: "Reusable Bag",           keywords: [], emoji: "👜", category: .other),
+        .init(name: "Laundry Bag",            keywords: [], emoji: "👕", category: .other),
+        .init(name: "Hotel Confirmation",     keywords: [], emoji: "🏨", category: .other),
+        .init(name: "Car Hire Booking",       keywords: [], emoji: "🚗", category: .other),
+        .init(name: "Visa",                   keywords: [], emoji: "📄", category: .other),
+        .init(name: "Vaccination Certificate",keywords: [], emoji: "💉", category: .other),
+        .init(name: "Driving Licence",        keywords: [], emoji: "🪪", category: .other),
+        .init(name: "Copies of Documents",    keywords: [], emoji: "📋", category: .other),
+        .init(name: "Emergency Contacts",     keywords: [], emoji: "📞", category: .other),
+        .init(name: "Maps / Directions",      keywords: [], emoji: "🗺️", category: .other),
+        .init(name: "Extra Sunscreen",        keywords: [], emoji: "☀️", category: .other),
+        .init(name: "Mosquito Net",           keywords: [], emoji: "🦟", category: .other),
+        .init(name: "Cooling Towel",          keywords: [], emoji: "❄️", category: .other),
+        .init(name: "Ski Goggles",            keywords: [], emoji: "🎿", category: .other),
+        .init(name: "Thick Socks",            keywords: [], emoji: "🧦", category: .other),
+        .init(name: "Hot Water Bottle",       keywords: [], emoji: "🔥", category: .other),
+
+        // ── Gifts (suggestion bank) ─────────────────────────────────
+        .init(name: "Spa Gift Set",           keywords: [], emoji: "🧖", category: .other),
+        .init(name: "Bath Bombs",             keywords: [], emoji: "🛁", category: .other),
+        .init(name: "Skincare Set",           keywords: [], emoji: "🧴", category: .other),
+        .init(name: "Makeup Set",             keywords: [], emoji: "💄", category: .other),
+        .init(name: "Beard Kit",              keywords: [], emoji: "🧔", category: .other),
+        .init(name: "Essential Oils",         keywords: [], emoji: "🌿", category: .other),
+        .init(name: "Scented Diffuser",       keywords: [], emoji: "🌺", category: .other),
+        .init(name: "Mug",                    keywords: [], emoji: "☕", category: .other),
+        .init(name: "Throw Blanket",          keywords: [], emoji: "🛋️", category: .other),
+        .init(name: "Kitchen Gadget",         keywords: [], emoji: "🍳", category: .other),
+        .init(name: "Wine Glasses",           keywords: [], emoji: "🍷", category: .other),
+        .init(name: "Cutting Board",          keywords: [], emoji: "🪵", category: .other),
+        .init(name: "Wireless Earbuds",       keywords: [], emoji: "🎧", category: .other),
+        .init(name: "Smart Speaker",          keywords: [], emoji: "🔊", category: .other),
+        .init(name: "Phone Case",             keywords: [], emoji: "📱", category: .other),
+        .init(name: "Fitness Tracker",        keywords: [], emoji: "⌚", category: .other),
+        .init(name: "Streaming Subscription", keywords: [], emoji: "📺", category: .other),
+        .init(name: "E-Reader",               keywords: [], emoji: "📖", category: .other),
+        .init(name: "Restaurant Voucher",     keywords: [], emoji: "🍽️", category: .other),
+        .init(name: "Cooking Class",          keywords: [], emoji: "👨‍🍳", category: .other),
+        .init(name: "Theatre Tickets",        keywords: [], emoji: "🎭", category: .other),
+        .init(name: "Adventure Day",          keywords: [], emoji: "🧗", category: .other),
+        .init(name: "Museum Pass",            keywords: [], emoji: "🏛️", category: .other),
+        .init(name: "Wine Tasting",           keywords: [], emoji: "🍷", category: .other),
+        .init(name: "Craft Kit",              keywords: [], emoji: "✂️", category: .other),
+        .init(name: "Gift Voucher",           keywords: [], emoji: "🎟️", category: .other),
+        .init(name: "Advent Calendar",        keywords: [], emoji: "🎄", category: .other),
+        .init(name: "Christmas Hamper",       keywords: [], emoji: "🧺", category: .other),
+        .init(name: "Stocking Fillers",       keywords: [], emoji: "🧦", category: .other),
+        .init(name: "Personalised Ornament",  keywords: [], emoji: "🎅", category: .other),
+        .init(name: "Valentine's Card",       keywords: [], emoji: "💌", category: .other),
+        .init(name: "Heart Chocolates",       keywords: [], emoji: "💝", category: .other),
+        .init(name: "Red Roses",              keywords: [], emoji: "🌹", category: .other),
+        .init(name: "Pamper Set",             keywords: [], emoji: "💆", category: .other),
+        .init(name: "BBQ Set",                keywords: [], emoji: "🔥", category: .other),
+        .init(name: "Whisky",                 keywords: [], emoji: "🥃", category: .other),
+
+        // ── General (suggestion bank) ───────────────────────────────
+        .init(name: "Research",               keywords: [], emoji: "🔍", category: .other),
+        .init(name: "Call",                   keywords: [], emoji: "📞", category: .other),
+        .init(name: "Email",                  keywords: [], emoji: "📧", category: .other),
+        .init(name: "Buy",                    keywords: [], emoji: "🛒", category: .other),
+        .init(name: "Fix",                    keywords: [], emoji: "🔧", category: .other),
+        .init(name: "Schedule",               keywords: [], emoji: "📅", category: .other),
+        .init(name: "Review",                 keywords: [], emoji: "📋", category: .other),
+        .init(name: "Organise",               keywords: [], emoji: "🗂️", category: .other),
     ]
     // swiftlint:enable line_length
 }

@@ -2,30 +2,64 @@
 //  AppIntentsGroceryHelpers.swift
 //  Clearlist
 //
-//  Shared helpers for all grocery-focused Siri intents.
+//  Shared helpers for the Siri / Shortcuts intents: list lookup, item-name parsing,
+//  spoken lists, the AI export and the intents' errors.
 //  Uses App Group data only — no SwiftData, no UIKit.
 //
 
 import Foundation
 
-// MARK: - Grocery Snapshot Lookup
+// MARK: - List Lookup
 
 /// The grocery intents' list — see `WidgetListSnapshot.primary`. Writes pass
 /// `writable: true` so they never target a list the user can only view.
 func grocerySnapshot(writable: Bool = false) throws -> WidgetListSnapshot {
     let snapshots = AppGroupService.readWidgetData()
     guard let list = WidgetListSnapshot.primary(in: snapshots, groceryID: AppGroupService.readGroceryListID(), writable: writable) else {
-        throw snapshots.isEmpty ? GroceryIntentError.noGroceryList : GroceryIntentError.noWritableList
+        throw snapshots.isEmpty ? ClearlistIntentError.noGroceryList : ClearlistIntentError.noWritableList
     }
     return list
 }
 
-// MARK: - Grocery Intent Errors
+/// The list named `query`: a case-insensitive exact match first, then the first name
+/// containing it. `writable` skips view-only lists, for intents that change the list.
+func listSnapshot(named query: String, writable: Bool = false,
+                  in snapshots: [WidgetListSnapshot] = AppGroupService.readWidgetData()) throws -> WidgetListSnapshot {
+    let lists = writable ? snapshots.filter(\.allowsChanges) : snapshots
+    guard let list = lists.first(where: { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame })
+            ?? lists.first(where: { $0.name.localizedCaseInsensitiveContains(query) })
+    else { throw ClearlistIntentError.listNotFound(query, available: lists.map { "\($0.emoji) \($0.name)" }) }
+    return list
+}
 
-enum GroceryIntentError: LocalizedError {
+// MARK: - Parsing & Speech
+
+/// Item names from a comma-separated Siri / Shortcuts parameter, trimmed, blanks dropped.
+func splitItemNames(_ text: String?) -> [String] {
+    (text ?? "")
+        .components(separatedBy: ",")
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+}
+
+/// Names for a spoken reply: all of them up to 10, otherwise the first 10 "and N more".
+func spokenList(_ names: [String]) -> String {
+    guard names.count > 10 else { return ListFormatter.localizedString(byJoining: names) }
+    return "\(ListFormatter.localizedString(byJoining: Array(names.prefix(10)))), and \(names.count - 10) more"
+}
+
+/// The analytics blob the app exports for AI intents; nil until the app has synced one.
+func aiExportBlob() -> AIExportBlob? {
+    AppGroupService.readAIExport().flatMap { try? JSONDecoder().decode(AIExportBlob.self, from: $0) }
+}
+
+// MARK: - Errors
+
+enum ClearlistIntentError: LocalizedError {
     case noGroceryList
     case noWritableList
     case noItems
+    case listNotFound(String, available: [String])
 
     var errorDescription: String? {
         switch self {
@@ -35,6 +69,9 @@ enum GroceryIntentError: LocalizedError {
             return "Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access."
         case .noItems:
             return "No item names were provided."
+        case .listNotFound(let name, let available):
+            let hint = available.isEmpty ? "Open Clearlist first to sync your lists." : "Available: \(available.joined(separator: ", "))"
+            return "No list named '\(name)' found. \(hint)"
         }
     }
 }

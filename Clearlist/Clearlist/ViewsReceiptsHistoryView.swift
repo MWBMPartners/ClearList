@@ -190,6 +190,11 @@ struct ReceiptsHistoryView: View {
 private struct ReceiptCardView: View {
     let receipt: Receipt
 
+    #if canImport(UIKit)
+    @Environment(\.displayScale) private var displayScale
+    @State private var thumbnail: UIImage?
+    #endif
+
     var body: some View {
         HStack(spacing: 14) {
             // Receipt thumbnail or store emoji
@@ -199,7 +204,7 @@ private struct ReceiptCardView: View {
                     .frame(width: 54, height: 54)
 
                 #if canImport(UIKit)
-                if let data = receipt.receiptImageData, let img = UIImage(data: data) {
+                if let img = thumbnail ?? ReceiptImage.cachedThumbnail(for: receipt.id) {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFill()
@@ -237,7 +242,7 @@ private struct ReceiptCardView: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(receipt.formattedTotal)
+                Text(receipt.total.asCurrency)
                     .font(.system(size: 18, weight: .bold))
                     .monospacedDigit()
 
@@ -250,8 +255,41 @@ private struct ReceiptCardView: View {
         }
         .padding(14)
         .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        #if canImport(UIKit)
+        .task(id: receipt.id) {
+            thumbnail = await ReceiptImage.thumbnail(for: receipt, side: 54 * displayScale)
+        }
+        #endif
     }
 }
+
+#if canImport(UIKit)
+/// Stored receipt photos are downscaled; list cards show a small thumbnail that is
+/// decoded off the main thread once per receipt and then served from memory.
+enum ReceiptImage {
+    static let maxDimension: CGFloat = 1600
+    static let maxBytes = 500_000
+
+    private static let thumbnails = NSCache<NSUUID, UIImage>()
+
+    static func cachedThumbnail(for receiptID: UUID) -> UIImage? {
+        thumbnails.object(forKey: receiptID as NSUUID)
+    }
+
+    /// Aspect-filled to `side` pixels on the shorter edge.
+    static func thumbnail(for receipt: Receipt, side: CGFloat) async -> UIImage? {
+        let id = receipt.id
+        if let cached = cachedThumbnail(for: id) { return cached }
+        guard let data = receipt.receiptImageData, let image = UIImage(data: data),
+              image.size.width > 0, image.size.height > 0 else { return nil }
+        let scale = min(1, side / min(image.size.width, image.size.height))
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        guard let thumbnail = await image.byPreparingThumbnail(ofSize: size) else { return nil }
+        thumbnails.setObject(thumbnail, forKey: id as NSUUID)
+        return thumbnail
+    }
+}
+#endif
 
 // MARK: - Sort Options
 

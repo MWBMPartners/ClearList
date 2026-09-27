@@ -154,7 +154,7 @@ struct SplitShoppingTests {
         #expect(items[0].assignedTo == nil)
     }
 
-    @Test func progressCountsCheckedWithinAssigneesItems() throws {
+    @Test func assigneeItemsSplitByCheckedState() throws {
         let (_, context) = try makeContext()
         let list = ClearList(name: "Groceries")
         context.insert(list)
@@ -167,12 +167,10 @@ struct SplitShoppingTests {
         items[1].assignedTo = "Alex"
         items[2].assignedTo = "Sam"
 
-        let alexProgress = SplitListService.progress(for: "Alex", in: list)
-        #expect(alexProgress.checked == 1)
-        #expect(alexProgress.total == 2)
-
-        let samProgress = SplitListService.progress(for: "Sam", in: list)
-        #expect(samProgress.checked == 0)
-        #expect(samProgress.total == 1)
+        #expect(list.checkedItems(for: "Alex").map(\.name) == ["Milk"])
+        #expect(list.uncheckedItems(for: "Alex").map(\.name) == ["Cheese"])
+        #expect(list.checkedItems(for: "Sam").isEmpty)
+        #expect(list.uncheckedItems(for: "Sam").map(\.name) == ["Bread"])
+        #expect(list.checkedItems(for: "Nobody").isEmpty && list.uncheckedItems(for: "Nobody").isEmpty)
     }
 }

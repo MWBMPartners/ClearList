@@ -18,9 +18,7 @@ struct GroceryCountIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canReadLists else {
-            throw AISettings.permissionDeniedError(for: "Reading lists")
-        }
+        try AISettings.require(AISettings.canReadLists, for: "Reading lists")
 
         let snapshot = try grocerySnapshot()
 

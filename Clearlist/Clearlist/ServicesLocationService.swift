@@ -45,11 +45,7 @@ final class LocationService: NSObject, ObservableObject {
 
     // MARK: - Authorization
 
-    func requestWhenInUseAuthorization() {
-        locationManager.requestWhenInUseAuthorization()
-    }
-
-    func requestAlwaysAuthorization() {
+    private func requestAlwaysAuthorization() {
         UserDefaults.standard.set(true, forKey: Self.requestedAlwaysKey)
         locationManager.requestAlwaysAuthorization()
     }
@@ -267,8 +263,6 @@ final class LocationService: ObservableObject {
     var isDenied: Bool { false }
     var arrivalAlertsNeedSettings: Bool { false }
     func configure(with context: ModelContext) {}
-    func requestWhenInUseAuthorization() {}
-    func requestAlwaysAuthorization() {}
     func enableArrivalAlerts() {}
     var canSendArrivalAlerts: Bool { false }
     func registerGeofences() {}

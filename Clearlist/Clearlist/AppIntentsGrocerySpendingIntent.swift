@@ -19,19 +19,13 @@ struct GrocerySpendingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canReadSpending else {
-            throw AISettings.permissionDeniedError(for: "Reading spending data")
-        }
+        try AISettings.require(AISettings.canReadSpending, for: "Reading spending data")
 
         guard let summary = AppGroupService.readSpendingSummary() else {
             return .result(dialog: "No spending data available yet. Open Clearlist and scan some receipts first.")
         }
 
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = summary.currency
-
-        let amount = formatter.string(from: NSNumber(value: summary.thisMonthTotal)) ?? "£0"
+        let amount = summary.thisMonthTotal.asCurrency
         let trips = summary.thisMonthTripCount
         let tripsText = trips == 1 ? "1 shopping trip" : "\(trips) shopping trips"
 

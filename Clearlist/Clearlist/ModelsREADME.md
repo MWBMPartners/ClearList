@@ -10,7 +10,7 @@ The main list container model representing a complete list (grocery, to-do, pack
 - `id`: Unique identifier
 - `name`: List name (e.g., "Weekly Groceries")
 - `emoji`: List emoji icon
-- `listType`: Type of list (grocery, todo, packing, gift, general, mealPlan)
+- `listType`: Type of list (grocery, todo, packing, gift, general)
 - `accentColorHex`: Custom accent color for the list
 - `isPinned`: Whether the list is pinned to the top
 - `isArchived`: Whether the list is archived
@@ -47,6 +47,8 @@ Individual items within a list (e.g., "Bananas", "Call dentist").
 - `recurringInterval`: How often it recurs (weekly, biweekly, monthly)
 - `recipeSource`: Reference to recipe if applicable
 - `addedBy`: Name of person who added it
+- `assignedTo`: Shopper the item is assigned to in split shopping
+- `photoData`: Optional item photo (JPEG; newly picked photos are downscaled to 1600 px)
 - `sortOrder`: Custom sort order
 - `createdAt`: Creation timestamp
 
@@ -76,7 +78,6 @@ Categories of lists with default emojis:
 - `.packing` → 🧳
 - `.gift` → 🎁
 - `.general` → 📝
-- `.mealPlan` → 🍽️
 
 ### AisleCategory
 Grocery store departments with emojis and colors:
@@ -101,17 +102,19 @@ How often items repeat:
 - `.monthly` → "Monthly"
 
 ### ItemUnit
-Units of measurement with abbreviations:
-- `.each` → "ea"
-- `.kg` → "kg"
-- `.lb` → "lb"
-- `.g` → "g"
-- `.oz` → "oz"
-- `.L` → "L"
-- `.ml` → "ml"
-- `.pack` → "pk"
-- `.bunch` → "bn"
-- `.dozen` → "dz"
+Units of measurement. `ListItem.unit` stores the raw value (e.g. `"kg"`), and
+`QuantityFormat.text(_:unit:)` renders quantity + unit ("2 kg"; "" for 1 each).
+Display names for pickers:
+- `.each` → "Each"
+- `.kg` → "Kilogram"
+- `.lb` → "Pound"
+- `.g` → "Gram"
+- `.oz` → "Ounce"
+- `.L` → "Liter"
+- `.ml` → "Milliliter"
+- `.pack` → "Pack"
+- `.bunch` → "Bunch"
+- `.dozen` → "Dozen"
 
 ## Usage Example
 
@@ -152,8 +155,14 @@ print("Items remaining: \(groceryList.uncheckedCount)")
 
 ## Files
 
-- `Enums.swift` - All enum types used across models
-- `ClearList.swift` - Main list container model (renamed from List.swift)
-- `ListItem.swift` - Individual list item model
-- `StoreLayout.swift` - Store aisle layout model (renamed from Category.swift)
+- `ModelsEnums.swift` - Enum types used across models (also compiled into the Watch app)
+- `ModelsList.swift` - `ClearList`, the main list container model
+- `ModelsListItem.swift` - `ListItem`, an individual list item
+- `ModelsCategory.swift` - `StoreLayout` and `AisleCategory.defaultOrder`
+
+Other `Models*.swift` files hold the receipt, purchase-history, aisle-memory,
+loyalty-card, household, basket-tracking, custom-emoji, learned-item, trip,
+nutrition, recipe and store-location models, plus the non-persisted combined
+shopping session and Live Activity types. Every `@Model` type is listed in the
+schema in `ClearlistApp.sharedModelContainer`, which CloudKit mirrors.
 

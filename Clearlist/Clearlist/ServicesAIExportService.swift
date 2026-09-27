@@ -2,151 +2,143 @@
 //  ServicesAIExportService.swift
 //  Clearlist
 //
-//  Generates a structured JSON blob (AIExportBlob) with all user data
-//  for AI intents to read. Called from ContentView on each foreground.
-//  Respects individual AI sub-toggles.
+//  Builds the spending summary (Siri) and the structured AI export blob
+//  (AIExportBlob) that AI intents read from the App Group. Respects the
+//  individual AI sub-toggles. The receipt-derived parts are the expensive
+//  ones, so ContentView recomputes them only when receipts change.
 //
 
 import Foundation
 import SwiftData
 
-struct AIExportService {
+enum AIExportService {
 
-    /// Generate and write the full AI export blob to App Group.
-    /// Called from ContentView on every foreground if AI is enabled.
-    static func syncAIExport(in context: ModelContext, accountScope: String? = nil) {
-        guard AISettings.isEnabled else {
-            // Clear stale export data if user disabled AI
-            AppGroupService.writeAIExport(Data(), accountScope: accountScope)
-            return
-        }
-
-        let blob = generateExportBlob(in: context)
-        guard let data = try? JSONEncoder().encode(blob) else { return }
-        AppGroupService.writeAIExport(data, accountScope: accountScope)
+    /// The AI export's receipt-derived sections, kept between exports.
+    struct ReceiptSections {
+        let spending: AIExportSpending
+        let nutrition: AIExportNutrition?
+        let recentPurchases: [AIExportPurchase]
+        let itemPriceHistories: [String: [AIExportPricePoint]]
     }
 
-    // MARK: - Private
-
-    private static func generateExportBlob(in context: ModelContext) -> AIExportBlob {
+    /// Siri's spending summary, plus the AI sections when AI may read spending, from
+    /// one receipt fetch (and the 20 latest receipts and their nutrition rows for AI).
+    static func receiptData(in context: ModelContext, includingAI: Bool = AISettings.canReadSpending,
+                            now: Date = .now) -> (summary: SpendingSummary, sections: ReceiptSections?) {
         let calendar = Calendar.current
-        let now = Date.now
         let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
-        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? now
+        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
         let weekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
         let threeMonthsAgo = calendar.date(byAdding: .month, value: -3, to: now) ?? now
-
-        // Lists
-        var exportLists: [AIExportList]?
-        if AISettings.canReadLists {
-            let allLists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
-            exportLists = allLists.filter { $0.isVisibleToCurrentAccount && !$0.isArchived && !$0.isTemplate }.map { list in
-                AIExportList(
-                    id: list.id.uuidString,
-                    name: list.name,
-                    emoji: list.emoji,
-                    type: list.listType.rawValue,
-                    totalItems: list.totalCount,
-                    checkedItems: list.checkedCount,
-                    items: list.items.map { item in
-                        AIExportItem(
-                            name: item.name,
-                            emoji: item.emoji,
-                            quantity: item.quantity,
-                            unit: item.unit,
-                            isChecked: item.isChecked,
-                            category: item.category.rawValue
-                        )
-                    }
-                )
-            }
+        let earliest = min(lastMonthStart, weekStart, includingAI ? threeMonthsAgo : .distantFuture)
+        let receipts = AnalyticsService.fetchReceipts(from: earliest, to: now, in: context)
+        func total(from start: Date, to end: Date) -> Double {
+            AnalyticsService.totalSpend(AnalyticsService.receipts(receipts, from: start, to: end))
         }
+        let summary = SpendingSummary(
+            thisMonthTotal: total(from: monthStart, to: now),
+            lastMonthTotal: total(from: lastMonthStart, to: monthStart),
+            thisWeekTotal: total(from: weekStart, to: now),
+            thisMonthTripCount: AnalyticsService.receipts(receipts, from: monthStart, to: now).count,
+            currency: "GBP",
+            syncedAt: now
+        )
+        guard includingAI else { return (summary, nil) }
 
-        // Spending
-        var exportSpending: AIExportSpending?
-        if AISettings.canReadSpending {
-            let thisMonth = AnalyticsService.totalSpend(from: monthStart, to: now, in: context)
-            let lastMonth = AnalyticsService.totalSpend(from: lastMonthStart, to: monthStart, in: context)
-            let thisWeek = AnalyticsService.totalSpend(from: weekStart, to: now, in: context)
-            let trips = AnalyticsService.tripCount(from: monthStart, to: now, in: context)
+        let quarter = AnalyticsService.receipts(receipts, from: threeMonthsAgo, to: now)
+        let nutrition = AnalyticsService.nutritionReport(quarter, in: context).map { report in
+            AIExportNutrition(
+                avgCaloriesPerShop: report.summary.avgCaloriesPerShop,
+                totalProtein: report.summary.totalProtein,
+                totalCarbs: report.summary.totalCarbs,
+                totalFat: report.summary.totalFat,
+                nutriScoreDistribution: Dictionary(uniqueKeysWithValues:
+                    report.summary.nutriScoreDistribution.map { ($0.key.rawValue, $0.value) }
+                ),
+                receiptCount: report.summary.receiptCount
+            )
+        }
+        var recent = FetchDescriptor<Receipt>(sortBy: [SortDescriptor(\.receiptDate, order: .reverse)])
+        recent.fetchLimit = 20
 
-            let categories = AnalyticsService.categoryBreakdown(from: threeMonthsAgo, to: now, in: context)
-            let stores = AnalyticsService.storeComparison(from: threeMonthsAgo, to: now, in: context)
-
-            exportSpending = AIExportSpending(
-                thisMonthTotal: thisMonth,
-                lastMonthTotal: lastMonth,
-                thisWeekTotal: thisWeek,
-                tripCount: trips,
-                currency: "GBP",
-                categoryBreakdown: categories.map {
+        let sections = ReceiptSections(
+            spending: AIExportSpending(
+                thisMonthTotal: summary.thisMonthTotal,
+                lastMonthTotal: summary.lastMonthTotal,
+                thisWeekTotal: summary.thisWeekTotal,
+                tripCount: summary.thisMonthTripCount,
+                currency: summary.currency,
+                categoryBreakdown: AnalyticsService.categoryBreakdown(quarter).map {
                     AIExportCategorySpend(category: $0.category.displayName, amount: $0.amount, percentage: $0.percentage)
                 },
-                storeBreakdown: stores.map {
+                storeBreakdown: AnalyticsService.storeComparison(quarter).map {
                     AIExportStoreSpend(store: $0.store, totalSpend: $0.totalSpend,
                                        tripCount: $0.tripCount, averageSpend: $0.averageSpend)
                 }
-            )
-        }
-
-        // Nutrition
-        var exportNutrition: AIExportNutrition?
-        if AISettings.canReadSpending,
-           let nutri = AnalyticsService.nutritionSummary(from: threeMonthsAgo, to: now, in: context) {
-            exportNutrition = AIExportNutrition(
-                avgCaloriesPerShop: nutri.avgCaloriesPerShop,
-                totalProtein: nutri.totalProtein,
-                totalCarbs: nutri.totalCarbs,
-                totalFat: nutri.totalFat,
-                nutriScoreDistribution: Dictionary(uniqueKeysWithValues:
-                    nutri.nutriScoreDistribution.map { ($0.key.rawValue, $0.value) }
-                ),
-                receiptCount: nutri.receiptCount
-            )
-        }
-
-        // Recent purchases (last 20 receipts)
-        var exportPurchases: [AIExportPurchase]?
-        if AISettings.canReadSpending {
-            let recentReceipts = (try? context.fetch(
-                FetchDescriptor<Receipt>(
-                    sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
-                )
-            )) ?? []
-            exportPurchases = recentReceipts.prefix(20).map { r in
-                AIExportPurchase(
-                    date: r.receiptDate,
-                    store: r.storeName,
-                    total: r.total,
-                    itemCount: r.items.count
-                )
-            }
-        }
-
-        // Top item price histories (top 20 items)
-        var priceHistories: [String: [AIExportPricePoint]]?
-        if AISettings.canReadSpending {
-            var histories: [String: [AIExportPricePoint]] = [:]
-            let topItems = AnalyticsService.topItems(limit: 20, from: threeMonthsAgo, to: now, in: context)
-            for topItem in topItems {
-                let history = AnalyticsService.itemPriceHistory(
-                    normalizedName: topItem.name,
-                    from: threeMonthsAgo, to: now, in: context
-                )
-                histories[topItem.name.lowercased()] = history.map {
-                    AIExportPricePoint(date: $0.date, price: $0.price)
-                }
-            }
-            priceHistories = histories
-        }
-
-        return AIExportBlob(
-            lists: exportLists,
-            spending: exportSpending,
-            nutrition: exportNutrition,
-            recentPurchases: exportPurchases,
-            itemPriceHistories: priceHistories,
-            exportedAt: now
+            ),
+            nutrition: nutrition,
+            recentPurchases: ((try? context.fetch(recent)) ?? []).map {
+                AIExportPurchase(date: $0.receiptDate, store: $0.storeName, total: $0.total, itemCount: $0.items.count)
+            },
+            itemPriceHistories: topItemPriceHistories(quarter)
         )
+        return (summary, sections)
+    }
+
+    /// Price history of the 20 most-bought items, keyed by lowercased name, oldest
+    /// first, gathered in one pass over `receipts`.
+    static func topItemPriceHistories(_ receipts: [Receipt]) -> [String: [AIExportPricePoint]] {
+        let top = AnalyticsService.topItems(receipts, limit: 20)
+        var points: [String: [AIExportPricePoint]] = Dictionary(uniqueKeysWithValues: top.map { ($0.name, []) })
+        for receipt in receipts {
+            for item in receipt.items where points[item.normalizedName] != nil {
+                points[item.normalizedName]?.append(AIExportPricePoint(date: receipt.receiptDate, price: item.unitPrice))
+            }
+        }
+        return Dictionary(top.map { ($0.name.lowercased(), (points[$0.name] ?? []).sorted { $0.date < $1.date }) },
+                          uniquingKeysWith: { _, last in last })
+    }
+
+    /// Nil unless AI may read lists.
+    static func exportLists(_ lists: [ClearList]) -> [AIExportList]? {
+        guard AISettings.canReadLists else { return nil }
+        return lists.map { list in
+            AIExportList(
+                id: list.id.uuidString,
+                name: list.name,
+                emoji: list.emoji,
+                type: list.listType.rawValue,
+                totalItems: list.totalCount,
+                checkedItems: list.checkedCount,
+                items: list.items.map { item in
+                    AIExportItem(
+                        name: item.name,
+                        emoji: item.emoji,
+                        quantity: item.quantity,
+                        unit: item.unit,
+                        isChecked: item.isChecked,
+                        category: item.category.rawValue
+                    )
+                }
+            )
+        }
+    }
+
+    /// Writes the blob for AI intents, or clears it when AI is off.
+    static func write(lists: [AIExportList]?, sections: ReceiptSections?, accountScope: String) {
+        guard AISettings.isEnabled else {
+            AppGroupService.writeAIExport(Data(), accountScope: accountScope)
+            return
+        }
+        let blob = AIExportBlob(
+            lists: lists,
+            spending: sections?.spending,
+            nutrition: sections?.nutrition,
+            recentPurchases: sections?.recentPurchases,
+            itemPriceHistories: sections?.itemPriceHistories,
+            exportedAt: .now
+        )
+        guard let data = try? JSONEncoder().encode(blob) else { return }
+        AppGroupService.writeAIExport(data, accountScope: accountScope)
     }
 }

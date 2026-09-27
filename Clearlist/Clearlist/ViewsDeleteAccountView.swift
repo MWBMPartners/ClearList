@@ -1,21 +1,5 @@
 import SwiftUI
 import AuthenticationServices
-import CryptoKit
-import Security
-
-/// Generates a fresh proof for either sign-in or irreversible account deletion.
-enum AppleAuthorizationNonce {
-    static func make() throws -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-            throw SupabaseError.encodingFailed
-        }
-        return bytes.map { String(format: "%02x", $0) }.joined()
-    }
-    static func hash(_ value: String) -> String {
-        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
-}
 
 struct DeleteAccountView: View {
     @Environment(\.dismiss) private var dismiss

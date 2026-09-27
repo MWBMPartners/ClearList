@@ -30,7 +30,6 @@ final class CombinedShoppingSession: Identifiable {
                 && (!originallySharedListIDs.contains(list.id) || list.isSharedRemotely)
         }
     }
-    let startedAt = Date()
 
     /// All items from all source lists, deduplicated by name.
     var allItems: [CombinedItem] {
@@ -162,9 +161,5 @@ struct CombinedItem: Identifiable {
 
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
 
-    var sourceLabel: String {
-        let names = sourceListNames.sorted()
-        if names.count == 1 { return names[0] }
-        return names.joined(separator: ", ")
-    }
+    var sourceLabel: String { sourceListNames.sorted().joined(separator: ", ") }
 }

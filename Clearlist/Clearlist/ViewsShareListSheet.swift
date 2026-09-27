@@ -407,7 +407,7 @@ struct ShareListSheet: View {
         return HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
                 ZStack {
-                    Circle().fill(Color(hex: Collaborator.avatarColorHex(for: name)))
+                    Circle().fill(Color(hex: Collaborator.avatarColorHex(for: member.userId)))
                     Text(String(name.prefix(1)).uppercased())
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(.white)

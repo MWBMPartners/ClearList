@@ -52,11 +52,21 @@ enum CurrencyFormat {
 
     /// The bare symbol for the active currency ("£", "€", "US$"), for input
     /// field prefixes.
-    static var symbol: String {
+    static var symbol: String { symbol(for: currencyCode, locale: .current) }
+
+    /// The last symbol looked up: building a NumberFormatter per render is costly,
+    /// and the answer only changes with the currency code or the locale.
+    private static var lastSymbol: (code: String, locale: String, symbol: String)?
+
+    static func symbol(for code: String, locale: Locale) -> String {
+        if let last = lastSymbol, last.code == code, last.locale == locale.identifier { return last.symbol }
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
-        formatter.currencyCode = currencyCode
-        return formatter.currencySymbol ?? currencyCode
+        formatter.locale = locale
+        formatter.currencyCode = code
+        let symbol = formatter.currencySymbol ?? code
+        lastSymbol = (code, locale.identifier, symbol)
+        return symbol
     }
 
     /// SF Symbol for budget affordances that matches the active currency.

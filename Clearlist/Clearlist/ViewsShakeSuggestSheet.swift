@@ -19,17 +19,11 @@ struct ShakeSuggestion: Identifiable {
 
     /// Fallback list shown when no purchase history is available.
     static let commonlyForgotten: [ShakeSuggestion] = [
-        .init(name: "Butter",       emoji: "🧈", category: .dairy),
-        .init(name: "Salt",         emoji: "🧂", category: .spicesCondiments),
-        .init(name: "Toilet Paper", emoji: "🧻", category: .household),
-        .init(name: "Sponges",      emoji: "🧽", category: .cleaning),
-        .init(name: "Bin Bags",     emoji: "🗑️", category: .household),
-        .init(name: "Olive Oil",    emoji: "🫒", category: .cannedPantry),
-        .init(name: "Garlic",       emoji: "🧄", category: .produce),
-        .init(name: "Onions",       emoji: "🧅", category: .produce),
-        .init(name: "Eggs",         emoji: "🥚", category: .dairy),
-        .init(name: "Milk",         emoji: "🥛", category: .dairy),
-    ]
+        "Butter", "Salt", "Toilet Paper", "Sponges", "Bin Bags", "Olive Oil", "Garlic", "Onions", "Eggs", "Milk",
+    ].map { name in
+        let match = EmojiMatchingService.exactMatch(for: name)
+        return ShakeSuggestion(name: name, emoji: match?.emoji ?? "📦", category: match?.category ?? .other)
+    }
 }
 
 // MARK: - Shake Suggest Sheet

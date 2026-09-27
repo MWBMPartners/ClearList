@@ -27,20 +27,6 @@ final class StoreLayout {
         self.aisleOrder = aisleOrder
     }
 }
-// MARK: - Helper Methods
-
-extension StoreLayout {
-    /// Reset to default aisle order
-    func resetToDefault() {
-        aisleOrder = AisleCategory.defaultOrder
-    }
-    
-    /// Move an aisle category to a new position
-    func moveCategory(_ category: AisleCategory, to index: Int) {
-        aisleOrder.removeAll { $0 == category }
-        aisleOrder.insert(category, at: min(index, aisleOrder.count))
-    }
-}
 
 // MARK: - AisleCategory Default Order
 

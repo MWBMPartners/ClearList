@@ -22,30 +22,12 @@ struct CheckOffItemIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canCheckOff else {
-            throw AISettings.permissionDeniedError(for: "Checking off items")
-        }
+        try AISettings.require(AISettings.canCheckOff, for: "Checking off items")
 
         let snapshot = try grocerySnapshot(writable: true)
-
-        let target = itemName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let unchecked = snapshot.items.filter { !$0.isChecked }
-
-        // Exact match first, then prefix, then contains
-        let match = unchecked.first(where: {
-            $0.name.lowercased() == target
-        }) ?? unchecked.first(where: {
-            $0.name.lowercased().hasPrefix(target)
-        }) ?? unchecked.first(where: {
-            $0.name.localizedCaseInsensitiveContains(target)
-        })
-
-        guard let item = match else {
+        guard let item = try ClearlistLocalAPI().checkOff([itemName], in: snapshot).first ?? nil else {
             return .result(dialog: "I couldn't find \"\(itemName)\" on your grocery list.")
         }
-
-        guard let scope = snapshot.accountScope else { throw AppGroupInboxError.accountChanged }
-        try CompanionInbox.enqueueToggle(listID: snapshot.id, itemID: item.id, checked: true, accountScope: scope)
 
         return .result(dialog: "Checked off \(item.emoji) \(item.name).")
     }

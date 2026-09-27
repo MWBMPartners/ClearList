@@ -15,11 +15,6 @@ struct OpenFoodFactsSearchResponse: Decodable {
     let products: [OpenFoodFactsProduct]
 }
 
-struct OpenFoodFactsProductResponse: Decodable {
-    let status: Int
-    let product: OpenFoodFactsProduct?
-}
-
 struct OpenFoodFactsProduct: Decodable {
     let code: String?
     let productName: String?
@@ -27,7 +22,6 @@ struct OpenFoodFactsProduct: Decodable {
     let nutriscoreGrade: String?
     let novaGroup: Int?
     let nutriments: OpenFoodFactsNutriments?
-    let imageSmallUrl: String?
 
     enum CodingKeys: String, CodingKey {
         case code
@@ -36,7 +30,6 @@ struct OpenFoodFactsProduct: Decodable {
         case nutriscoreGrade = "nutriscore_grade"
         case novaGroup = "nova_group"
         case nutriments
-        case imageSmallUrl = "image_small_url"
     }
 
     init(from decoder: Decoder) throws {
@@ -47,7 +40,6 @@ struct OpenFoodFactsProduct: Decodable {
         nutriscoreGrade = try? c.decodeIfPresent(String.self, forKey: .nutriscoreGrade)
         novaGroup = c.lenientDouble(forKey: .novaGroup).flatMap { Int(exactly: $0) }
         nutriments = try? c.decodeIfPresent(OpenFoodFactsNutriments.self, forKey: .nutriments)
-        imageSmallUrl = try? c.decodeIfPresent(String.self, forKey: .imageSmallUrl)
     }
 }
 
@@ -126,7 +118,6 @@ private actor RateLimiter {
 
 struct NutritionService {
 
-    private static let baseURL = "https://world.openfoodfacts.org/api/v2"
     /// The uk. subdomain scopes results to UK products; the anonymous API rejects
     /// explicit country tag filters (`tagtype_0=countries`) with HTTP 503.
     private static let searchEndpoint = "https://uk.openfoodfacts.org/cgi/search.pl"
@@ -187,51 +178,6 @@ struct NutritionService {
         }
     }
 
-    /// Fetches nutrition data by barcode.
-    static func fetchNutritionByBarcode(_ barcode: String, in context: ModelContext) async -> NutritionCache? {
-        let trimmed = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        purgeStaleCacheIfNeeded(in: context)
-
-        // Check cache by barcode
-        let descriptor = FetchDescriptor<NutritionCache>(
-            predicate: #Predicate<NutritionCache> { $0.barcode == trimmed }
-        )
-        if let cached = try? context.fetch(descriptor).first {
-            if !cached.isExpired { return cached.isEmptyResult ? nil : cached }
-            context.delete(cached)
-        }
-
-        await rateLimiter.waitForSlot()
-
-        guard let url = URL(string: "\(baseURL)/product/\(trimmed).json") else { return nil }
-
-        do {
-            let (data, httpResponse) = try await session.data(from: url)
-            // Server errors must not be cached as "no nutrition data".
-            guard (httpResponse as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            let response = try JSONDecoder().decode(OpenFoodFactsProductResponse.self, from: data)
-
-            guard let product = response.product, product.nutriments != nil else {
-                let empty = NutritionCache(
-                    normalizedItemName: trimmed,
-                    barcode: trimmed,
-                    isEmptyResult: true
-                )
-                context.insert(empty)
-                return nil
-            }
-
-            let name = product.productName?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) ?? trimmed
-            let cache = mapProductToCache(product, normalizedItemName: name)
-            cache.barcode = trimmed
-            context.insert(cache)
-            return cache
-        } catch {
-            return nil
-        }
-    }
-
     /// Fetches nutrition for all items on a receipt (background batch).
     /// The receipt can be deleted during the lookups, so its lines are read up front
     /// and the result is written only if it is still in the context.
@@ -242,14 +188,8 @@ struct NutritionService {
         var hasAnyData = false
 
         for line in lines where !line.name.isEmpty {
-            let calories: Double?
-            if let existing = lookupCache(for: line.name, in: context), !existing.isExpired {
-                calories = existing.isEmptyResult ? nil : existing.caloriesPer100g
-            } else {
-                calories = await fetchNutrition(for: line.name, in: context)?.caloriesPer100g
-            }
-
-            if let calories {
+            // Served from the cache when fresh; only misses reach the network.
+            if let calories = await fetchNutrition(for: line.name, in: context)?.caloriesPer100g {
                 // Estimate: 200g default serving × quantity
                 totalCalories += calories * 2.0 * Double(line.quantity)
                 hasAnyData = true
@@ -269,6 +209,18 @@ struct NutritionService {
             predicate: #Predicate<NutritionCache> { $0.normalizedItemName == normalizedName }
         )
         return try? context.fetch(descriptor).first
+    }
+
+    /// Cached rows for `names`, keyed by name, in one fetch limited to those names.
+    static func cachedEntries(for names: Set<String>, in context: ModelContext) -> [String: NutritionCache] {
+        guard !names.isEmpty else { return [:] }
+        purgeStaleCacheIfNeeded(in: context)
+        let wanted = Array(names)
+        let descriptor = FetchDescriptor<NutritionCache>(
+            predicate: #Predicate<NutritionCache> { wanted.contains($0.normalizedItemName) }
+        )
+        let rows = (try? context.fetch(descriptor)) ?? []
+        return Dictionary(rows.map { ($0.normalizedItemName, $0) }, uniquingKeysWith: { _, last in last })
     }
 
     /// Deletes every cached row once per device when `cacheVersion` changes.

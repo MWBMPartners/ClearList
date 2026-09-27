@@ -446,10 +446,6 @@ struct SplitListSetupSheet: View {
     }
 }
 
-// MARK: - Legacy Alias
-
-typealias SplitShoppingSetupSheet = SplitListSetupSheet
-
 // MARK: - Preview
 
 #Preview("Split List Setup") {

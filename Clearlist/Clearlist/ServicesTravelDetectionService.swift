@@ -2,13 +2,12 @@
 //  ServicesTravelDetectionService.swift
 //  Clearlist
 //
-//  Detects upcoming trips from calendar events and shared text.
+//  Detects upcoming trips from calendar events.
 //  Infers destination, weather, and trip type for smart packing list generation.
 //
 
 import Foundation
 import SwiftData
-import Combine
 
 #if canImport(UIKit)
 import EventKit
@@ -17,12 +16,12 @@ import EventKit
 // MARK: - TravelDetectionService
 
 @MainActor
-final class TravelDetectionService: ObservableObject {
-
-    @Published var isScanning = false
+final class TravelDetectionService {
 
     #if canImport(UIKit)
-    private let eventStore = EKEventStore()
+    /// One store per process: HomeView and Settings re-create this service with
+    /// every view init, and an EKEventStore is costly to set up.
+    private static let eventStore = EKEventStore()
     #endif
 
     // MARK: - Calendar Access
@@ -38,7 +37,7 @@ final class TravelDetectionService: ObservableObject {
     func requestCalendarAccess() async -> Bool {
         #if canImport(UIKit)
         do {
-            return try await eventStore.requestFullAccessToEvents()
+            return try await Self.eventStore.requestFullAccessToEvents()
         } catch {
             return false
         }
@@ -53,23 +52,20 @@ final class TravelDetectionService: ObservableObject {
         #if canImport(UIKit)
         guard hasCalendarAccess() else { return [] }
 
-        isScanning = true
-        defer { isScanning = false }
-
         let now = Date()
         guard let endDate = Calendar.current.date(byAdding: .day, value: 60, to: now) else {
             return []
         }
 
         // Birthdays and subscribed calendars (public holidays, fixtures) aren't the user's trips.
-        let calendars = eventStore.calendars(for: .event).filter {
+        let calendars = Self.eventStore.calendars(for: .event).filter {
             $0.type != .birthday && $0.type != .subscription
         }
         guard !calendars.isEmpty else { return [] }
-        let predicate = eventStore.predicateForEvents(
+        let predicate = Self.eventStore.predicateForEvents(
             withStart: now, end: endDate, calendars: calendars
         )
-        let events = eventStore.events(matching: predicate)
+        let events = Self.eventStore.events(matching: predicate)
 
         var trips: [DetectedTrip] = []
         for event in events {
@@ -97,7 +93,7 @@ final class TravelDetectionService: ObservableObject {
         let combined = "\(title) \(location) \(notes)"
         guard Self.isTravelText(combined) else { return nil }
 
-        let destination = Self.extractDestinationFromText(combined)
+        let destination = Self.extractDestination(from: combined)
         let month = Calendar.current.component(.month, from: startDate)
 
         let tripType = Self.inferTripType(from: combined)
@@ -115,31 +111,6 @@ final class TravelDetectionService: ObservableObject {
         )
     }
     #endif
-
-    // MARK: - Text-Based Parsing (for Share Extension)
-
-    static func parseTrip(from text: String) -> DetectedTrip? {
-        guard isTravelText(text) else { return nil }
-
-        let destination = extractDestinationFromText(text)
-        let dates = extractDates(from: text)
-        let startDate = dates.start ?? Date()
-        let endDate = dates.end ?? Calendar.current.date(byAdding: .day, value: 5, to: startDate)!
-        let month = Calendar.current.component(.month, from: startDate)
-
-        let tripType = inferTripType(from: text)
-        let weather = inferWeather(destination: destination, month: month)
-
-        return DetectedTrip(
-            destination: destination,
-            startDate: startDate,
-            endDate: endDate,
-            tripTypeRaw: tripType.rawValue,
-            weatherCategoryRaw: weather.rawValue,
-            source: "shareSheet",
-            rawText: text
-        )
-    }
 
     // MARK: - Travel Detection Keywords
 
@@ -219,7 +190,7 @@ final class TravelDetectionService: ObservableObject {
 
     // MARK: - Destination Extraction
 
-    private static func extractDestinationFromText(_ text: String) -> String {
+    static func extractDestination(from text: String) -> String {
         // Try "trip to {destination}" pattern. Search `text` itself: lowercasing can
         // change its length ("İ"), so a range found in a lowercased copy may not fit it.
         let tripPatterns = ["trip to ", "travel to ", "traveling to ", "travelling to ",
@@ -269,32 +240,6 @@ final class TravelDetectionService: ObservableObject {
         "SCL": "Santiago", "LIM": "Lima", "CUN": "Cancun", "YYZ": "Toronto",
         "YVR": "Vancouver", "HNL": "Honolulu",
     ]
-
-    // MARK: - Date Extraction
-
-    private static func extractDates(from text: String) -> (start: Date?, end: Date?) {
-        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue)
-        let range = NSRange(text.startIndex..., in: text)
-        let matches = detector?.matches(in: text, range: range) ?? []
-
-        var dates: [Date] = []
-        for match in matches {
-            if let date = match.date {
-                dates.append(date)
-            }
-        }
-
-        dates.sort()
-
-        switch dates.count {
-        case 0:
-            return (nil, nil)
-        case 1:
-            return (dates[0], nil)
-        default:
-            return (dates[0], dates[1])
-        }
-    }
 
     // MARK: - Trip Type Inference
 

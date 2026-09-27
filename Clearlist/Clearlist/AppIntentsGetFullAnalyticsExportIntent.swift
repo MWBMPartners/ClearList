@@ -19,12 +19,9 @@ struct GetFullAnalyticsExportIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        guard AISettings.canReadSpending && AISettings.canReadLists else {
-            throw AISettings.permissionDeniedError(for: "Full data export")
-        }
+        try AISettings.require(AISettings.canReadSpending && AISettings.canReadLists, for: "Full data export")
 
-        let api = ClearlistLocalAPI()
-        guard let data = api.fullExport(),
+        guard let data = AppGroupService.readAIExport(),
               !data.isEmpty,
               let jsonString = String(data: data, encoding: .utf8)
         else {

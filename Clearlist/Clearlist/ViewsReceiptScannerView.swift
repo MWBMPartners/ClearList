@@ -67,7 +67,7 @@ struct ReceiptScannerView: View {
             if let initialImage, capturedImage == nil { process(initialImage) }
         }
         .sheet(isPresented: $showPicker) {
-            ReceiptImagePickerView(sourceType: pickerSourceType) { image in
+            ImagePickerView(sourceType: pickerSourceType) { image in
                 showPicker = false
                 if let image { process(image) } else { phase = .pickSource }
             }
@@ -83,69 +83,16 @@ struct ReceiptScannerView: View {
     // MARK: Pick Source
 
     private var pickSourceView: some View {
-        VStack(spacing: 32) {
-            Spacer()
-
-            Image(systemName: "doc.text.viewfinder")
-                .font(.system(size: 64))
-                .foregroundStyle(accentColor)
-
-            VStack(spacing: 8) {
-                Text("Add Receipt")
-                    .font(.system(size: 24, weight: .bold))
-                Text("Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            VStack(spacing: 12) {
-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button {
-                        pickerSourceType = .camera
-                        showPicker = true
-                    } label: {
-                        Label("Scan Paper Receipt", systemImage: "camera.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
-                            .background(accentColor,
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-                    pickerSourceType = .photoLibrary
-                    showPicker = true
-                } label: {
-                    Label("Upload Screenshot or Photo", systemImage: "photo.on.rectangle.angled")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(Color.secondarySystemBackground,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showFilePicker = true
-                } label: {
-                    Label("Import from Files", systemImage: "folder.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(Color.secondarySystemBackground,
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 32)
-
-            Spacer()
+        ImageSourcePicker(
+            title: "Add Receipt",
+            message: "Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.",
+            accentColor: accentColor,
+            cameraTitle: "Scan Paper Receipt",
+            libraryTitle: "Upload Screenshot or Photo",
+            onFiles: { showFilePicker = true }
+        ) { source in
+            pickerSourceType = source
+            showPicker = true
         }
     }
 
@@ -264,27 +211,22 @@ struct ReceiptScannerView: View {
         claudeError = nil
 
         Task {
-            var parsed: ParsedReceipt
-
+            var aiParsed: ParsedReceipt?
             if ClaudeReceiptService.isConfigured {
                 do {
                     // Primary path: Claude Vision — far more accurate for complex receipts
-                    parsed = try await ClaudeReceiptService.parse(image: image)
+                    aiParsed = try await ClaudeReceiptService.parse(image: image)
                 } catch {
-                    // Graceful fallback: log the error, use on-device OCR instead
-                    let msg = (error as? ClaudeReceiptError)?.errorDescription
-                        ?? error.localizedDescription
-                    claudeError = msg
+                    // Graceful fallback: surface the error, use on-device OCR instead
+                    claudeError = (error as? ClaudeReceiptError)?.errorDescription ?? error.localizedDescription
                     usingClaudeVision = false
-
-                    let lines = await ReceiptScannerService.recogniseText(in: image)
-                    parsed = ReceiptScannerService.parse(lines: lines)
                 }
+            }
+            let parsed: ParsedReceipt
+            if let aiParsed {
+                parsed = aiParsed
             } else {
-                // No API key — use on-device Vision OCR
-                let lines = await ReceiptScannerService.recogniseText(in: image)
-                ShoppingActivityService.shared.updateReceiptScan(itemsFound: lines.count, storeName: nil)
-                parsed = ReceiptScannerService.parse(lines: lines)
+                parsed = ReceiptScannerService.parse(lines: await ReceiptScannerService.recogniseText(in: image))
             }
 
             ShoppingActivityService.shared.updateReceiptScan(
@@ -315,35 +257,6 @@ struct ReceiptAIFallbackBanner: View {
         }
         .padding(10)
         .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
-    }
-}
-
-// MARK: - Image Picker (Receipt-specific wrapper)
-
-private struct ReceiptImagePickerView: UIViewControllerRepresentable {
-    let sourceType: UIImagePickerController.SourceType
-    let onImage: (UIImage?) -> Void
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = sourceType
-        picker.allowsEditing = false
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(onImage: onImage) }
-
-    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let onImage: (UIImage?) -> Void
-        init(onImage: @escaping (UIImage?) -> Void) { self.onImage = onImage }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            onImage(info[.originalImage] as? UIImage)
-        }
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onImage(nil) }
     }
 }
 

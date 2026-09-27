@@ -55,11 +55,10 @@ enum AISettings {
 
     // MARK: - Permission Error Helper
 
-    static func permissionDeniedError(for action: String) -> AIPermissionError {
-        if !isEnabled {
-            return .aiDisabled
-        }
-        return .featureDisabled(action)
+    /// Intents call this first: throws the reason `action` isn't allowed (AI off, or that permission off).
+    static func require(_ allowed: Bool, for action: String) throws {
+        guard !allowed else { return }
+        throw isEnabled ? AIPermissionError.featureDisabled(action) : AIPermissionError.aiDisabled
     }
 }
 

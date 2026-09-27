@@ -64,40 +64,88 @@ struct PriceChange: Identifiable {
 
 // MARK: - Analytics Service
 
+/// Spending, item, loyalty, household and nutrition aggregations. Aggregations take a
+/// newest-first receipt array so one fetch (or a view's `@Query`) feeds every figure on a
+/// screen; the `in:` forms fetch for callers that need a single figure.
 struct AnalyticsService {
 
-    // MARK: Total Spend
+    // MARK: Receipts
 
-    static func totalSpend(from startDate: Date, to endDate: Date, in context: ModelContext) -> Double {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        return receipts.map(\.total).moneySum
+    /// Receipts dated in the half-open range `startDate..<endDate`, newest first, so
+    /// adjacent periods (this month / last month) never both count a boundary receipt.
+    static func fetchReceipts(from startDate: Date, to endDate: Date, in context: ModelContext) -> [Receipt] {
+        let descriptor = FetchDescriptor<Receipt>(
+            predicate: #Predicate<Receipt> {
+                $0.receiptDate >= startDate && $0.receiptDate < endDate
+            },
+            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
     }
 
-    // MARK: Trip Count
-
-    static func tripCount(from startDate: Date, to endDate: Date, in context: ModelContext) -> Int {
-        fetchReceipts(from: startDate, to: endDate, in: context).count
+    /// The receipts in a newest-first array dated in `startDate..<endDate`.
+    static func receipts(_ receipts: [Receipt], from startDate: Date, to endDate: Date) -> [Receipt] {
+        receipts.filter { $0.receiptDate >= startDate && $0.receiptDate < endDate }
     }
 
-    // MARK: Average Spend Per Trip
+    /// Whether a `ModelContext.didSave` notification touched any model analytics read.
+    static func touchesAnalyticsData(_ notification: Notification) -> Bool {
+        let keys: [ModelContext.NotificationKey] = [.insertedIdentifiers, .updatedIdentifiers, .deletedIdentifiers]
+        return keys.contains { key in
+            (notification.savedIdentifiers(key) ?? []).contains { analyticsEntities.contains($0.entityName) }
+        }
+    }
 
-    static func averageSpendPerTrip(from startDate: Date, to endDate: Date, in context: ModelContext) -> Double {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        guard !receipts.isEmpty else { return 0 }
-        return receipts.map(\.total).moneySum / Double(receipts.count)
+    private static let analyticsEntities: Set<String> = [
+        "Receipt", "ReceiptItem", "LoyaltyCard", "HouseholdMember", "PurchaseHistory", "NutritionCache",
+    ]
+
+    // MARK: Totals
+
+    static func totalSpend(_ receipts: [Receipt]) -> Double {
+        receipts.map(\.total).moneySum
+    }
+
+    // MARK: Overview
+
+    struct Overview {
+        let monthTotal: Double
+        let monthTrips: Int
+        /// Last month up to the same point, so the change % compares like with like.
+        let lastMonthToDateTotal: Double
+        /// Calendar months so far this year, including the current one.
+        let monthsThisYear: Int
+        let yearTotal: Double
+        let topMonth: SpendingPoint?
+        let monthlyLoyaltyPoints: Double
+    }
+
+    /// This month, the same span of last month, and this year, from newest-first receipts
+    /// reaching back at least to the start of last month and of this year.
+    static func overview(_ receipts: [Receipt], cards: [LoyaltyCard], now: Date = .now) -> Overview {
+        let calendar = Calendar.current
+        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
+        let lastMonthToDate = min(calendar.date(byAdding: .month, value: -1, to: now) ?? monthStart, monthStart)
+        let yearStart = calendar.dateInterval(of: .year, for: now)?.start ?? now
+
+        let thisMonth = Self.receipts(receipts, from: monthStart, to: now)
+        let thisYear = Self.receipts(receipts, from: yearStart, to: now)
+        return Overview(
+            monthTotal: totalSpend(thisMonth),
+            monthTrips: thisMonth.count,
+            lastMonthToDateTotal: totalSpend(Self.receipts(receipts, from: lastMonthStart, to: lastMonthToDate)),
+            monthsThisYear: calendar.component(.month, from: now),
+            yearTotal: totalSpend(thisYear),
+            topMonth: spendOverTime(thisYear, interval: .month).max { $0.amount < $1.amount },
+            monthlyLoyaltyPoints: loyaltyPointsSummary(thisMonth, cards: cards).reduce(0) { $0 + $1.totalPoints }
+        )
     }
 
     // MARK: Spend Over Time
 
-    static func spendOverTime(
-        from startDate: Date,
-        to endDate: Date,
-        interval: Calendar.Component,
-        in context: ModelContext
-    ) -> [SpendingPoint] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
+    static func spendOverTime(_ receipts: [Receipt], interval: Calendar.Component) -> [SpendingPoint] {
         let calendar = Calendar.current
-
         var grouped: [Date: (amount: Double, count: Int)] = [:]
 
         for receipt in receipts {
@@ -112,21 +160,13 @@ struct AnalyticsService {
 
     // MARK: Item Price History
 
-    static func itemPriceHistory(
-        normalizedName: String,
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> [(date: Date, price: Double)] {
-        let allReceipts = fetchReceipts(from: startDate, to: endDate, in: context)
+    static func itemPriceHistory(_ receipts: [Receipt], normalizedName: String) -> [(date: Date, price: Double)] {
         var history: [(date: Date, price: Double)] = []
-
-        for receipt in allReceipts {
+        for receipt in receipts {
             for item in receipt.items where item.normalizedName == normalizedName {
                 history.append((date: receipt.receiptDate, price: item.unitPrice))
             }
         }
-
         return history.sorted { $0.date < $1.date }
     }
 
@@ -134,8 +174,10 @@ struct AnalyticsService {
 
     /// `normalizedName` must come from `ReceiptScannerService.publicNormalizeName`.
     static func itemStats(normalizedName: String, in context: ModelContext) -> ItemStats? {
-        // Only fetch receipts that actually contain this item by scanning once
-        let allReceipts = fetchReceipts(from: .distantPast, to: .distantFuture, in: context)
+        itemStats(fetchReceipts(from: .distantPast, to: .distantFuture, in: context), normalizedName: normalizedName)
+    }
+
+    static func itemStats(_ receipts: [Receipt], normalizedName: String) -> ItemStats? {
         var prices: [Double] = []
         var lineTotals: [Double] = []
         var quantities: [Int] = []
@@ -143,23 +185,19 @@ struct AnalyticsService {
         var storePrices: [String: (total: Double, count: Int)] = [:]
         var emoji = "📦"
 
-        for receipt in allReceipts {
+        for receipt in receipts {
             for item in receipt.items where item.normalizedName == normalizedName {
                 prices.append(item.unitPrice)
                 lineTotals.append(item.totalPrice)
                 quantities.append(item.quantity)
                 dates.append(receipt.receiptDate)
                 emoji = item.emoji
-                let store = receipt.storeName
-                let existing = storePrices[store, default: (0, 0)]
-                storePrices[store] = (existing.total + item.unitPrice, existing.count + 1)
+                let existing = storePrices[receipt.storeName, default: (0, 0)]
+                storePrices[receipt.storeName] = (existing.total + item.unitPrice, existing.count + 1)
             }
         }
 
         guard !prices.isEmpty else { return nil }
-
-        let sortedDates = dates.sorted()
-        let daysBetween = Self.averageDaysBetween(sortedDates)
 
         return ItemStats(
             name: normalizedName,
@@ -169,7 +207,7 @@ struct AnalyticsService {
             maxPrice: prices.max() ?? 0,
             purchaseCount: prices.count,
             totalSpend: lineTotals.moneySum,
-            averageDaysBetween: daysBetween,
+            averageDaysBetween: averageDaysBetween(dates.sorted()),
             averageQuantity: Double(quantities.reduce(0, +)) / Double(quantities.count),
             cheapestStore: cheapestStore(storePrices)
         )
@@ -177,14 +215,8 @@ struct AnalyticsService {
 
     // MARK: Category Breakdown
 
-    static func categoryBreakdown(
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> [CategorySpend] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
+    static func categoryBreakdown(_ receipts: [Receipt]) -> [CategorySpend] {
         var totals: [AisleCategory: Double] = [:]
-
         for receipt in receipts {
             for item in receipt.items {
                 totals[item.category, default: 0] += item.totalPrice
@@ -201,14 +233,8 @@ struct AnalyticsService {
 
     // MARK: Store Comparison
 
-    static func storeComparison(
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> [StoreSpend] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
+    static func storeComparison(_ receipts: [Receipt]) -> [StoreSpend] {
         var storeData: [String: (total: Double, count: Int)] = [:]
-
         for receipt in receipts {
             let existing = storeData[receipt.storeName, default: (0, 0)]
             storeData[receipt.storeName] = (existing.total + receipt.total, existing.count + 1)
@@ -226,15 +252,8 @@ struct AnalyticsService {
 
     // MARK: Top Items
 
-    static func topItems(
-        limit: Int = 10,
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> [TopItem] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
+    static func topItems(_ receipts: [Receipt], limit: Int = 10) -> [TopItem] {
         var itemData: [String: (emoji: String, count: Int, totalSpend: Double)] = [:]
-
         for receipt in receipts {
             for item in receipt.items {
                 let existing = itemData[item.normalizedName, default: (item.emoji, 0, 0)]
@@ -257,22 +276,17 @@ struct AnalyticsService {
 
     // MARK: Price Changes
 
-    static func priceChanges(
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> [PriceChange] {
-        // Single fetch (newest first), split in memory at the midpoint of the receipts'
-        // own dates so an open-ended period ("All") still has two halves.
-        let allReceipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        guard let newest = allReceipts.first?.receiptDate,
-              let oldest = allReceipts.last?.receiptDate else { return [] }
+    /// Average unit price in the older vs newer half of the receipts (5%+ changes only). The
+    /// split is the midpoint of the receipts' own dates, so an open-ended period still has two halves.
+    static func priceChanges(_ receipts: [Receipt]) -> [PriceChange] {
+        guard let newest = receipts.first?.receiptDate,
+              let oldest = receipts.last?.receiptDate else { return [] }
         let midpoint = oldest.addingTimeInterval(newest.timeIntervalSince(oldest) / 2)
 
         var oldPrices: [String: (emoji: String, prices: [Double])] = [:]
         var newPrices: [String: (emoji: String, prices: [Double])] = [:]
 
-        for receipt in allReceipts {
+        for receipt in receipts {
             let isOlder = receipt.receiptDate < midpoint
             for item in receipt.items {
                 if isOlder {
@@ -310,26 +324,6 @@ struct AnalyticsService {
         return changes.sorted { abs($0.changePercent) > abs($1.changePercent) }
     }
 
-    // MARK: Monthly Budget
-
-    static func monthlyProjection(
-        budgetAmount: Double?,
-        in context: ModelContext
-    ) -> (spent: Double, projected: Double, daysRemaining: Int)? {
-        let calendar = Calendar.current
-        guard let monthInterval = calendar.dateInterval(of: .month, for: .now) else { return nil }
-
-        let spent = totalSpend(from: monthInterval.start, to: .now, in: context)
-        let daysSoFar = max(1, calendar.dateComponents([.day], from: monthInterval.start, to: .now).day ?? 1)
-        let totalDays = calendar.dateComponents([.day], from: monthInterval.start, to: monthInterval.end).day ?? 30
-        let daysRemaining = totalDays - daysSoFar
-
-        let dailyRate = spent / Double(daysSoFar)
-        let projected = dailyRate * Double(totalDays)
-
-        return (spent: spent, projected: projected, daysRemaining: daysRemaining)
-    }
-
     // MARK: Loyalty Points
 
     struct LoyaltyPointsSummary: Identifiable {
@@ -342,45 +336,33 @@ struct AnalyticsService {
         let totalValue: Double
     }
 
-    static func loyaltyPointsSummary(
-        from startDate: Date,
-        to endDate: Date,
-        cards: [LoyaltyCard],
-        in context: ModelContext
-    ) -> [LoyaltyPointsSummary] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-
-        var pointsByCard: [UUID: Double] = [:]
+    static func loyaltyPointsSummary(_ receipts: [Receipt], cards: [LoyaltyCard]) -> [LoyaltyPointsSummary] {
+        var spendByCard: [UUID: Double] = [:]
         for receipt in receipts {
             guard let cardId = receipt.loyaltyCardId else { continue }
-            pointsByCard[cardId, default: 0] += receipt.total
+            spendByCard[cardId, default: 0] += receipt.total
         }
 
         return cards.compactMap { card in
-            guard let spend = pointsByCard[card.id], spend > 0 else { return nil }
-            let points = card.estimatedPoints(for: spend)
-            let value = card.estimatedValue(for: spend)
+            guard let spend = spendByCard[card.id], spend > 0 else { return nil }
             return LoyaltyPointsSummary(
                 cardName: card.cardName,
                 emoji: card.emoji,
                 accentHex: card.accentColorHex,
                 pointsName: card.pointsName,
-                totalPoints: points,
-                totalValue: value
+                totalPoints: card.estimatedPoints(for: spend),
+                totalValue: card.estimatedValue(for: spend)
             )
         }
     }
 
     static func loyaltyPointsOverTime(
-        from startDate: Date,
-        to endDate: Date,
+        _ receipts: [Receipt],
         interval: Calendar.Component,
-        cards: [LoyaltyCard],
-        in context: ModelContext
+        cards: [LoyaltyCard]
     ) -> [SpendingPoint] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
         let calendar = Calendar.current
-        let cardsById = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
+        let cardsById = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var grouped: [Date: Double] = [:]
         for receipt in receipts {
@@ -404,19 +386,11 @@ struct AnalyticsService {
         let colorHex: String
         let totalSpend: Double
         let tripCount: Int
-        let averagePerTrip: Double
         let favouriteStore: String?
     }
 
-    static func householdBreakdown(
-        from startDate: Date,
-        to endDate: Date,
-        members: [HouseholdMember],
-        in context: ModelContext
-    ) -> [MemberSpend] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        let membersById = Dictionary(uniqueKeysWithValues: members.map { ($0.id, $0) })
-
+    static func householdBreakdown(_ receipts: [Receipt], members: [HouseholdMember]) -> [MemberSpend] {
+        let membersById = Dictionary(members.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var data: [UUID: (total: Double, count: Int, stores: [String: Int])] = [:]
 
         for receipt in receipts {
@@ -430,7 +404,6 @@ struct AnalyticsService {
 
         return data.compactMap { memberId, info in
             guard let member = membersById[memberId] else { return nil }
-            let favStore = info.stores.max(by: { $0.value < $1.value })?.key
             return MemberSpend(
                 memberId: memberId,
                 memberName: member.name,
@@ -438,24 +411,9 @@ struct AnalyticsService {
                 colorHex: member.colorHex,
                 totalSpend: info.total,
                 tripCount: info.count,
-                averagePerTrip: info.count > 0 ? info.total / Double(info.count) : 0,
-                favouriteStore: favStore
+                favouriteStore: info.stores.max(by: { $0.value < $1.value })?.key
             )
         }.sorted { $0.totalSpend > $1.totalSpend }
-    }
-
-    /// Fetch receipts filtered by household member.
-    static func totalSpendByMember(
-        memberId: UUID?,
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> Double {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        if let memberId {
-            return receipts.filter { $0.householdMemberId == memberId }.map(\.total).moneySum
-        }
-        return receipts.map(\.total).moneySum
     }
 
     // MARK: - Nutrition Analytics
@@ -470,12 +428,6 @@ struct AnalyticsService {
         let receiptCount: Int
     }
 
-    struct MacroBreakdown {
-        let protein: Double
-        let carbs: Double
-        let fat: Double
-    }
-
     struct NutriScorePoint: Identifiable {
         let id = UUID()
         let date: Date
@@ -487,7 +439,6 @@ struct AnalyticsService {
         let category: AisleCategory
         let calories: Double
         let caloriePercentage: Double
-        let spendPercentage: Double
     }
 
     struct ItemNutrition: Identifiable {
@@ -498,16 +449,18 @@ struct AnalyticsService {
         let purchaseCount: Int
     }
 
-    static func nutritionSummary(
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> NutritionSummary? {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        guard !receipts.isEmpty else { return nil }
+    struct NutritionReport {
+        let summary: NutritionSummary
+        let categoryNutrition: [CategoryNutrition]
+        let leaderboard: (best: [ItemNutrition], watch: [ItemNutrition])
+    }
 
-        // Batch-load all unique item names, then look up nutrition once per name
-        let nutritionCache = batchNutritionLookup(for: receipts, in: context)
+    /// Nutrition summary, calories by category and the best/watch leaderboards in one pass,
+    /// reading cache rows for just these receipts' items in one fetch. Nil without receipts.
+    /// Estimates assume a 200 g serving per unit bought.
+    static func nutritionReport(_ receipts: [Receipt], in context: ModelContext) -> NutritionReport? {
+        guard !receipts.isEmpty else { return nil }
+        let cache = nutritionCache(for: receipts, in: context)
 
         var totalCal: Double = 0
         var totalP: Double = 0
@@ -515,26 +468,30 @@ struct AnalyticsService {
         var totalF: Double = 0
         var scoreDist: [NutriScore: Int] = [:]
         var novaDist: [NOVAGroup: Int] = [:]
+        var caloriesByCategory: [AisleCategory: Double] = [:]
+        var scoredItems: [String: (emoji: String, score: NutriScore, count: Int)] = [:]
 
         for receipt in receipts {
             for item in receipt.items {
-                guard let cache = nutritionCache[item.normalizedName],
-                      !cache.isEmptyResult else { continue }
+                guard let entry = cache[item.normalizedName], !entry.isEmptyResult else { continue }
                 let mult = 2.0 * Double(item.quantity)
-                totalCal += (cache.caloriesPer100g ?? 0) * mult
-                totalP += (cache.proteinPer100g ?? 0) * mult
-                totalC += (cache.carbsPer100g ?? 0) * mult
-                totalF += (cache.fatPer100g ?? 0) * mult
-                if cache.nutriScore != .unknown {
-                    scoreDist[cache.nutriScore, default: 0] += 1
-                }
-                if let nova = cache.nova {
+                let calories = (entry.caloriesPer100g ?? 0) * mult
+                totalCal += calories
+                totalP += (entry.proteinPer100g ?? 0) * mult
+                totalC += (entry.carbsPer100g ?? 0) * mult
+                totalF += (entry.fatPer100g ?? 0) * mult
+                caloriesByCategory[item.category, default: 0] += calories
+                if let nova = entry.nova {
                     novaDist[nova, default: 0] += 1
                 }
+                guard entry.nutriScore != .unknown else { continue }
+                scoreDist[entry.nutriScore, default: 0] += 1
+                let existing = scoredItems[item.normalizedName, default: (item.emoji, entry.nutriScore, 0)]
+                scoredItems[item.normalizedName] = (existing.emoji, existing.score, existing.count + item.quantity)
             }
         }
 
-        return NutritionSummary(
+        let summary = NutritionSummary(
             avgCaloriesPerShop: totalCal / Double(receipts.count),
             totalProtein: totalP,
             totalCarbs: totalC,
@@ -543,28 +500,50 @@ struct AnalyticsService {
             novaDistribution: novaDist,
             receiptCount: receipts.count
         )
+
+        let categories: [CategoryNutrition] = totalCal > 0
+            ? caloriesByCategory.map { cat, cal in
+                CategoryNutrition(category: cat, calories: cal, caloriePercentage: (cal / totalCal) * 100)
+            }.sorted { $0.calories > $1.calories }
+            : []
+
+        var best: [ItemNutrition] = []
+        var watch: [ItemNutrition] = []
+        for (name, data) in scoredItems {
+            let item = ItemNutrition(name: name, emoji: data.emoji, nutriScore: data.score, purchaseCount: data.count)
+            switch data.score {
+            case .a, .b: best.append(item)
+            case .d, .e: watch.append(item)
+            default: break
+            }
+        }
+        best.sort { $0.purchaseCount > $1.purchaseCount }
+        watch.sort { $0.purchaseCount > $1.purchaseCount }
+
+        return NutritionReport(
+            summary: summary,
+            categoryNutrition: categories,
+            leaderboard: (Array(best.prefix(10)), Array(watch.prefix(10)))
+        )
     }
 
     static func nutriScoreTrend(
-        from startDate: Date,
-        to endDate: Date,
+        _ receipts: [Receipt],
         interval: Calendar.Component,
         in context: ModelContext
     ) -> [NutriScorePoint] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
         let calendar = Calendar.current
-        let nutritionCache = batchNutritionLookup(for: receipts, in: context)
-
+        let cache = nutritionCache(for: receipts, in: context)
         var grouped: [Date: (total: Double, count: Int)] = [:]
 
         for receipt in receipts {
             let periodStart = calendar.dateInterval(of: interval, for: receipt.receiptDate)?.start ?? receipt.receiptDate
             for item in receipt.items {
-                guard let cache = nutritionCache[item.normalizedName],
-                      !cache.isEmptyResult,
-                      cache.nutriScore != .unknown else { continue }
+                guard let entry = cache[item.normalizedName],
+                      !entry.isEmptyResult,
+                      entry.nutriScore != .unknown else { continue }
                 let existing = grouped[periodStart, default: (0, 0)]
-                grouped[periodStart] = (existing.total + Double(cache.nutriScore.numericValue), existing.count + 1)
+                grouped[periodStart] = (existing.total + Double(entry.nutriScore.numericValue), existing.count + 1)
             }
         }
 
@@ -573,86 +552,9 @@ struct AnalyticsService {
         }.sorted { $0.date < $1.date }
     }
 
-    static func categoryNutrition(
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> [CategoryNutrition] {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        let nutritionCache = batchNutritionLookup(for: receipts, in: context)
-        var caloriesByCategory: [AisleCategory: Double] = [:]
-        var spendByCategory: [AisleCategory: Double] = [:]
-
-        for receipt in receipts {
-            for item in receipt.items {
-                spendByCategory[item.category, default: 0] += item.totalPrice
-                guard let cache = nutritionCache[item.normalizedName],
-                      !cache.isEmptyResult else { continue }
-                let cal = (cache.caloriesPer100g ?? 0) * 2.0 * Double(item.quantity)
-                caloriesByCategory[item.category, default: 0] += cal
-            }
-        }
-
-        let totalCal = caloriesByCategory.values.reduce(0, +)
-        let totalSpend = spendByCategory.values.moneySum
-        guard totalCal > 0 else { return [] }
-
-        return caloriesByCategory.map { cat, cal in
-            CategoryNutrition(
-                category: cat,
-                calories: cal,
-                caloriePercentage: (cal / totalCal) * 100,
-                spendPercentage: (spendByCategory[cat, default: 0] / max(totalSpend, 1)) * 100
-            )
-        }.sorted { $0.calories > $1.calories }
-    }
-
-    static func nutritionLeaderboard(
-        from startDate: Date,
-        to endDate: Date,
-        in context: ModelContext
-    ) -> (best: [ItemNutrition], watch: [ItemNutrition]) {
-        let receipts = fetchReceipts(from: startDate, to: endDate, in: context)
-        let nutritionCache = batchNutritionLookup(for: receipts, in: context)
-        var items: [String: (emoji: String, score: NutriScore, count: Int)] = [:]
-
-        for receipt in receipts {
-            for item in receipt.items {
-                guard let cache = nutritionCache[item.normalizedName],
-                      !cache.isEmptyResult,
-                      cache.nutriScore != .unknown else { continue }
-                if let existing = items[item.normalizedName] {
-                    items[item.normalizedName] = (
-                        existing.emoji,
-                        existing.score,
-                        existing.count + item.quantity
-                    )
-                } else {
-                    items[item.normalizedName] = (item.emoji, cache.nutriScore, item.quantity)
-                }
-            }
-        }
-
-        // Partition into best/watch in a single pass, then sort each
-        var bestItems: [ItemNutrition] = []
-        var watchItems: [ItemNutrition] = []
-
-        for (name, data) in items {
-            let item = ItemNutrition(name: name, emoji: data.emoji, nutriScore: data.score, purchaseCount: data.count)
-            switch data.score {
-            case .a, .b: bestItems.append(item)
-            case .d, .e: watchItems.append(item)
-            default: break
-            }
-        }
-
-        bestItems.sort { $0.purchaseCount > $1.purchaseCount }
-        watchItems.sort { $0.purchaseCount > $1.purchaseCount }
-
-        return (
-            Array(bestItems.prefix(10)),
-            Array(watchItems.prefix(10))
-        )
+    /// Cache rows for the items on `receipts`, fetched by name in one query.
+    private static func nutritionCache(for receipts: [Receipt], in context: ModelContext) -> [String: NutritionCache] {
+        NutritionService.cachedEntries(for: Set(receipts.flatMap { $0.items.map(\.normalizedName) }), in: context)
     }
 
     // MARK: - Check-Off Frequency Analytics
@@ -669,12 +571,12 @@ struct AnalyticsService {
         let cheapestStore: String?
     }
 
-    /// Top items by check-off frequency from grocery lists, enriched with receipt pricing.
-    /// Receipt data overpowers check-off data for price/quantity.
-    /// Cross-checks receipt dates against check-off dates (±1 day window).
+    /// Top items by check-off frequency from grocery lists, enriched with pricing from
+    /// `receipts` (the same period, newest first) dated within a day of a check-off.
     /// Only list check-offs count (`listName != nil`); older builds also wrote a history
     /// row per receipt line, which would double count every scanned purchase.
     static func checkOffFrequency(
+        _ receipts: [Receipt],
         limit: Int = 10,
         from startDate: Date,
         to endDate: Date,
@@ -687,88 +589,50 @@ struct AnalyticsService {
         )
         guard let records = try? context.fetch(descriptor), !records.isEmpty else { return [] }
 
-        // Group check-offs by item name
-        var itemData: [String: (emoji: String, count: Int, dates: [Date])] = [:]
+        var itemData: [String: (emoji: String, dates: [Date])] = [:]
         for record in records {
-            var existing = itemData[record.itemName, default: (record.emoji ?? "📦", 0, [])]
-            existing.count += 1
+            var existing = itemData[record.itemName, default: (record.emoji ?? "📦", [])]
             existing.dates.append(record.purchasedAt)
             if let emoji = record.emoji { existing.emoji = emoji }
             itemData[record.itemName] = existing
         }
 
-        // Fetch all receipts in range for cross-referencing
-        let allReceipts = fetchReceipts(from: startDate, to: endDate, in: context)
-
-        return Array(
-            itemData.map { name, data in
-                let sortedDates = data.dates.sorted()
-                let avgDays = Self.averageDaysBetween(sortedDates)
-
-                // Pre-compute date boundaries for O(1) matching
-                let (matchedPrices, matchedQuantities, storePrices) =
-                    Self.crossReferenceReceipts(allReceipts, itemName: name, checkOffDates: sortedDates)
-
-                let avgPrice = matchedPrices.isEmpty ? nil : matchedPrices.reduce(0, +) / Double(matchedPrices.count)
-                let avgQty = matchedQuantities.isEmpty ? nil : matchedQuantities.reduce(0, +) / Double(matchedQuantities.count)
-
-                return CheckOffFrequencyItem(
-                    name: name,
-                    emoji: data.emoji,
-                    checkOffCount: data.count,
-                    averageDaysBetween: avgDays,
-                    lastCheckedOff: sortedDates.last,
-                    averagePrice: avgPrice,
-                    averageQuantity: avgQty,
-                    cheapestStore: cheapestStore(storePrices)
-                )
-            }
-            .sorted { $0.checkOffCount > $1.checkOffCount }
+        // Rank first, then cross-reference receipts only for the items shown.
+        return itemData
+            .sorted { $0.value.dates.count > $1.value.dates.count }
             .prefix(limit)
-        )
+            .map { checkOffItem(name: $0.key, emoji: $0.value.emoji, dates: $0.value.dates, receipts: receipts) }
     }
 
-    /// Detailed check-off stats for a single item, enriched with receipt data.
-    /// `normalizedName` is a `PurchaseHistory.itemName` key (lowercased, trimmed).
-    static func checkOffItemDetail(normalizedName: String, in context: ModelContext) -> CheckOffFrequencyItem? {
+    /// Detailed check-off stats for a single item. `normalizedName` is a
+    /// `PurchaseHistory.itemName` key (lowercased, trimmed); `receipts` may be any
+    /// newest-first superset of the check-off days, since matching is by date.
+    static func checkOffItemDetail(
+        normalizedName: String,
+        receipts: [Receipt],
+        in context: ModelContext
+    ) -> CheckOffFrequencyItem? {
         let descriptor = FetchDescriptor<PurchaseHistory>(
             predicate: #Predicate<PurchaseHistory> { $0.itemName == normalizedName && $0.listName != nil }
         )
         guard let records = try? context.fetch(descriptor), !records.isEmpty else { return nil }
 
-        let sortedDates = records.map(\.purchasedAt).sorted()
-        let avgDays = Self.averageDaysBetween(sortedDates)
-
         let emoji = records.last(where: { $0.emoji != nil })?.emoji ?? "📦"
+        return checkOffItem(name: normalizedName, emoji: emoji, dates: records.map(\.purchasedAt), receipts: receipts)
+    }
 
-        // Scope receipt fetch to actual check-off date range ± 2 days buffer
-        let calendar = Calendar.current
-        guard let firstDate = sortedDates.first, let lastDate = sortedDates.last else {
-            return CheckOffFrequencyItem(
-                name: normalizedName, emoji: emoji, checkOffCount: records.count,
-                averageDaysBetween: nil, lastCheckedOff: nil,
-                averagePrice: nil, averageQuantity: nil, cheapestStore: nil
-            )
-        }
-        let bufferStart = calendar.date(byAdding: .day, value: -2, to: firstDate) ?? firstDate
-        let bufferEnd = calendar.date(byAdding: .day, value: 2, to: lastDate) ?? lastDate
-        let allReceipts = fetchReceipts(from: bufferStart, to: bufferEnd, in: context)
-
-        let (matchedPrices, matchedQuantities, storePrices) =
-            Self.crossReferenceReceipts(allReceipts, itemName: normalizedName, checkOffDates: sortedDates)
-
-        let avgPrice = matchedPrices.isEmpty ? nil : matchedPrices.reduce(0, +) / Double(matchedPrices.count)
-        let avgQty = matchedQuantities.isEmpty ? nil : matchedQuantities.reduce(0, +) / Double(matchedQuantities.count)
-
+    private static func checkOffItem(name: String, emoji: String, dates: [Date], receipts: [Receipt]) -> CheckOffFrequencyItem {
+        let sortedDates = dates.sorted()
+        let matched = crossReferenceReceipts(receipts, itemName: name, checkOffDates: sortedDates)
         return CheckOffFrequencyItem(
-            name: normalizedName,
+            name: name,
             emoji: emoji,
-            checkOffCount: records.count,
-            averageDaysBetween: avgDays,
+            checkOffCount: dates.count,
+            averageDaysBetween: averageDaysBetween(sortedDates),
             lastCheckedOff: sortedDates.last,
-            averagePrice: avgPrice,
-            averageQuantity: avgQty,
-            cheapestStore: cheapestStore(storePrices)
+            averagePrice: average(matched.prices),
+            averageQuantity: average(matched.quantities),
+            cheapestStore: cheapestStore(matched.storePrices)
         )
     }
 
@@ -795,16 +659,8 @@ struct AnalyticsService {
 
     // MARK: - Private Helpers
 
-    /// Receipts dated in the half-open range `startDate..<endDate`, newest first, so
-    /// adjacent periods (this month / last month) never both count a boundary receipt.
-    private static func fetchReceipts(from startDate: Date, to endDate: Date, in context: ModelContext) -> [Receipt] {
-        let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> {
-                $0.receiptDate >= startDate && $0.receiptDate < endDate
-            },
-            sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
+    private static func average(_ values: [Double]) -> Double? {
+        values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
     }
 
     /// Compute average days between sorted dates. Returns nil if fewer than 2 dates.
@@ -862,34 +718,6 @@ struct AnalyticsService {
         storePrices.min(by: {
             ($0.value.total / Double($0.value.count), $0.key) < ($1.value.total / Double($1.value.count), $1.key)
         })?.key
-    }
-
-    /// Batch-load NutritionCache for all unique item names across receipts.
-    /// Single query instead of per-item N+1 lookups.
-    private static func batchNutritionLookup(
-        for receipts: [Receipt],
-        in context: ModelContext
-    ) -> [String: NutritionCache] {
-        // Collect unique item names
-        var names = Set<String>()
-        for receipt in receipts {
-            for item in receipt.items {
-                names.insert(item.normalizedName)
-            }
-        }
-        guard !names.isEmpty else { return [:] }
-        NutritionService.purgeStaleCacheIfNeeded(in: context)
-
-        // Fetch all NutritionCache entries at once
-        let descriptor = FetchDescriptor<NutritionCache>()
-        guard let allCaches = try? context.fetch(descriptor) else { return [:] }
-
-        // Build lookup dictionary filtered to only names we need
-        var result: [String: NutritionCache] = [:]
-        for cache in allCaches where names.contains(cache.normalizedItemName) {
-            result[cache.normalizedItemName] = cache
-        }
-        return result
     }
 
     // MARK: Frequently Bought Together

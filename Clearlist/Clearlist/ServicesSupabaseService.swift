@@ -2,169 +2,118 @@
 //  ServicesSupabaseService.swift
 //  Clearlist
 //
-//  Supplementary Supabase helpers — bulk foreground sync.
-//
-//  All auth, session management, and core API communication live in
-//  ServicesSupabaseManager.swift (SupabaseManager singleton). This file
-//  delegates to that manager and adds:
-//
-//    SupabaseSyncService  — bulk push of all lists + items on app foreground.
-//                          Call syncAll(context:) from ContentView on launch.
-//
-//  NOTE: ServicesSupabaseManager.swift defines SupabaseError, SupabaseSession,
-//  and all auth types. This file intentionally defines NONE of those to avoid
-//  duplicate-type compile errors.
+//  SupabaseSyncService — the personal-list backup to Supabase, run on launch
+//  and every foreground. All auth and REST plumbing lives in SupabaseManager.
 //
 
 import Foundation
 import SwiftData
+import CryptoKit
 
-// MARK: - Bulk Sync Service
+// MARK: - Personal backup
 
-/// Pushes the full local SwiftData state to Supabase in the background.
-/// This is the "pull on launch / push on foreground" sync strategy described
-/// in the architecture docs. CloudKit remains the authoritative real-time
-/// device sync; Supabase gets an eventually-consistent cloud copy.
-///
-/// All operations are non-fatal. If any single row fails, the rest still proceed.
+/// Uploads personal lists (not shared ones, which SharedListSyncEngine owns)
+/// that changed since this account's last successful backup. CloudKit remains
+/// the authoritative device sync; Supabase gets an eventually-consistent copy.
 @MainActor
 enum SupabaseSyncService {
 
-    /// Push every non-archived list and its items to Supabase.
-    /// Safe to call on every foreground — upserts are idempotent.
-    ///
-    /// EFFICIENCY: rows are batched into ONE bulk upsert per table (PostgREST
-    /// accepts JSON arrays), so a typical foreground costs 2 requests instead
-    /// of one per list + one per item. Items are chunked at 400 rows.
-    /// A bulk statement is all-or-nothing, so:
-    ///   • viewer-role shared lists are excluded (RLS rejects their writes,
-    ///     which would poison the whole batch), and
-    ///   • on any bulk failure we fall back to the per-list path so a single
-    ///     bad row can't block everything else.
-    static func syncAll(context: ModelContext) async {
-        let lease = AccountOperation.lease ?? SupabaseManager.shared.accountLease
-        guard (try? SupabaseManager.shared.validate(lease)) != nil else { return }
-        await AccountOperation.$lease.withValue(lease) {
+    /// One personal list's rows, captured before any request: the model may
+    /// be deleted while the upload is suspended.
+    struct Snapshot {
+        let listID: String
+        let list: [String: Any]
+        let items: [[String: Any]]
+        /// Content hash of the rows; unchanged means nothing to upload.
+        let fingerprint: String
 
-        let manager = SupabaseManager.shared
-        guard manager.isAuthenticated, let userId = manager.currentUserId else { return }
-
-        let lists = (try? context.fetch(
-            FetchDescriptor<ClearList>(
-                predicate: #Predicate { $0.isArchived == false && $0.isTemplate == false }
-            )
-        )) ?? []
-
-        // Shared lists sync through SharedListSyncEngine. Backing them up here
-        // would push stale local snapshots over collaborators' newer edits.
-        let pushable = lists.filter { $0.isEligibleForBackup(in: manager.accountScope) }
-        guard !pushable.isEmpty else { return }
-
-        let iso = ISO8601DateFormatter()
-        let now = iso.string(from: Date())
-
-        var listBodies:  [[String: Any]] = []
-        var itemBodies:  [[String: Any]] = []
-
-        for list in pushable {
-            var listBody: [String: Any] = [
-                "id":               list.id.uuidString,
-                "user_id":          userId,
-                "name":             list.name,
-                "emoji":            list.emoji,
-                "list_type":        list.listType.rawValue,
-                "accent_color_hex": list.accentColorHex,
-                "is_pinned":        list.isPinned,
-                "is_archived":      list.isArchived,
-                "is_permanent":     list.isPermanent,
-                "updated_at":       iso.string(from: list.updatedAt)
-            ]
-            if let budget = list.budget { listBody["budget"] = budget }
-            listBodies.append(listBody)
-
-            for item in list.items {
-                var itemBody: [String: Any] = [
-                    "id":         item.id.uuidString,
-                    "list_id":    list.id.uuidString,
-                    "user_id":    userId,
-                    "name":       item.name,
-                    "emoji":      item.emoji,
-                    "quantity":   item.quantity,
-                    "unit":       item.unit,
-                    "category":   item.category.rawValue,
-                    "is_checked": item.isChecked,
-                    "source":     "manual",
-                    "sort_order": item.sortOrder,
-                    "updated_at": now
-                ]
-                if let notes = item.notes, !notes.isEmpty { itemBody["notes"] = notes }
-                if let price = item.estimatedPrice        { itemBody["price"] = price }
-                if let recipe = item.recipeSource         { itemBody["recipe_source"] = recipe }
-                itemBodies.append(itemBody)
-            }
-        }
-
-        do {
-            // Lists first — items FK-reference them.
-            try await manager.upsertListRows(listBodies)
-            for chunk in stride(from: 0, to: itemBodies.count, by: 400).map({
-                Array(itemBodies[$0..<min($0 + 400, itemBodies.count)])
-            }) {
-                try await manager.upsertListItemRows(chunk)
-            }
-        } catch {
-            // Bulk path rejected (one bad row fails the whole statement) —
-            // degrade to per-list sequential sync so the rest still lands.
-            guard (try? manager.validate(lease)) != nil else { return }
-            for list in pushable {
-                await syncList(list)
-            }
-        }
-
+        init(_ list: ClearList, userID: String) {
+            list.fitServerBounds()
+            for item in list.items { item.fitServerBounds() }
+            listID = list.id.uuidString
+            self.list = SupabaseRows.list(list, userID: userID)
+            // Relationship order isn't stable across launches; the fingerprint must be.
+            items = list.items.sorted { $0.id.uuidString < $1.id.uuidString }
+                .map { SupabaseRows.item($0, listID: list.id, userID: userID) }
+            let canonical = (try? JSONSerialization.data(withJSONObject: [self.list, items] as [Any],
+                                                         options: .sortedKeys)) ?? Data()
+            fingerprint = Data(SHA256.hash(data: canonical)).base64EncodedString()
         }
     }
 
-    /// Convenience: sync a single list and all its items immediately.
-    /// Call this right after a list or item is saved in SwiftData for write-through behaviour.
-    static func syncList(_ list: ClearList) async {
-        let lease = AccountOperation.lease ?? SupabaseManager.shared.accountLease
-        guard (try? SupabaseManager.shared.validate(lease)) != nil else { return }
-        await AccountOperation.$lease.withValue(lease) {
+    /// The table writers, injectable so tests can count requests.
+    struct Uploader {
+        var lists: ([[String: Any]]) async throws -> Void
+        var items: ([[String: Any]]) async throws -> Void
+    }
 
+    /// Safe to call on every foreground: upserts are idempotent, and a call that
+    /// overlaps another (e.g. Settings adopting lists mid-backup) still uploads
+    /// what it sees.
+    static func syncAll(context: ModelContext) async {
         let manager = SupabaseManager.shared
-        guard manager.isAuthenticated, list.isEligibleForBackup(in: manager.accountScope) else { return }
-
-        await SupabaseManager.shared.syncList(
-            id:             list.id.uuidString,
-            name:           list.name,
-            emoji:          list.emoji,
-            listType:       list.listType.rawValue,
-            accentColorHex: list.accentColorHex,
-            isPinned:       list.isPinned,
-            isArchived:     list.isArchived,
-            isPermanent:    list.isPermanent,
-            budget:         list.budget,
-            updatedAt:      list.updatedAt
-        )
-
-        for item in list.items {
+        let lease = AccountOperation.lease ?? manager.accountLease
+        guard (try? manager.validate(lease)) != nil else { return }
+        await AccountOperation.$lease.withValue(lease) {
+            guard manager.isAuthenticated, let userID = manager.currentUserId else { return }
+            let lists = (try? context.fetch(
+                FetchDescriptor<ClearList>(predicate: #Predicate { $0.isArchived == false && $0.isTemplate == false })
+            )) ?? []
+            // Shared lists sync through SharedListSyncEngine. Backing them up here
+            // would push stale local snapshots over collaborators' newer edits.
+            let snapshots = lists.filter { $0.isEligibleForBackup(in: manager.accountScope) }
+                .map { Snapshot($0, userID: userID) }
+            let key = "clearlist.backup.\(lease.scope).fingerprints"
+            var uploaded = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+            await upload(snapshots, uploaded: &uploaded,
+                         using: Uploader(lists: manager.upsertListRows, items: manager.upsertListItemRows))
             guard (try? manager.validate(lease)) != nil else { return }
-            await SupabaseManager.shared.syncListItem(
-                id:           item.id.uuidString,
-                listId:       list.id.uuidString,
-                name:         item.name,
-                emoji:        item.emoji,
-                quantity:     item.quantity,
-                unit:         item.unit,
-                category:     item.category.rawValue,
-                isChecked:    item.isChecked,
-                notes:        item.notes,
-                price:        item.estimatedPrice,
-                recipeSource: item.recipeSource,
-                sortOrder:    item.sortOrder
-            )
+            UserDefaults.standard.set(uploaded, forKey: key)
         }
+    }
 
+    /// Sends every snapshot whose fingerprint differs from `uploaded` in one
+    /// bulk upsert per table and records what landed. A bulk statement is
+    /// all-or-nothing, so when the server rejects it (HTTP 4xx: one bad row)
+    /// each list is retried as its own bulk upsert; offline or a server error
+    /// stops the run and the next foreground retries. Lists that no longer
+    /// exist are dropped from `uploaded`.
+    static func upload(_ snapshots: [Snapshot], uploaded: inout [String: String], using uploader: Uploader) async {
+        let current = Set(snapshots.map(\.listID))
+        uploaded = uploaded.filter { current.contains($0.key) }
+        let changed = snapshots.filter { uploaded[$0.listID] != $0.fingerprint }
+        guard !changed.isEmpty else { return }
+        do {
+            try await send(changed, using: uploader)
+            for snapshot in changed { uploaded[snapshot.listID] = snapshot.fingerprint }
+        } catch where isRejection(error) {
+            for snapshot in changed {
+                do {
+                    try await send([snapshot], using: uploader)
+                    uploaded[snapshot.listID] = snapshot.fingerprint
+                } catch where isRejection(error) {
+                    continue
+                } catch {
+                    return
+                }
+            }
+        } catch {
+            return
         }
+    }
+
+    private static func send(_ snapshots: [Snapshot], using uploader: Uploader) async throws {
+        // Lists first — items FK-reference them. Items go in chunks of 400.
+        try await uploader.lists(snapshots.map(\.list))
+        let rows = snapshots.flatMap(\.items)
+        for start in stride(from: 0, to: rows.count, by: 400) {
+            try await uploader.items(Array(rows[start..<min(start + 400, rows.count)]))
+        }
+    }
+
+    /// The server refused the rows themselves (not auth, not connectivity).
+    private static func isRejection(_ error: Error) -> Bool {
+        guard case SupabaseError.httpError(let status, _) = error else { return false }
+        return (400..<500).contains(status) && status != 401
     }
 }

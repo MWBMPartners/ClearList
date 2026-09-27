@@ -7,7 +7,6 @@
 //
 
 import Foundation
-import Combine
 
 extension Notification.Name {
     static let appGroupQueueFailure = Notification.Name("clearlist.appGroupQueueFailure")
@@ -17,12 +16,18 @@ extension Notification.Name {
 import WatchConnectivity
 
 @MainActor
-final class WatchConnectivityService: NSObject, ObservableObject {
+final class WatchConnectivityService: NSObject {
     static let shared = WatchConnectivityService()
 
-    @Published var isWatchReachable = false
-
     private var session: WCSession?
+
+    /// What the Watch last received, so an unchanged snapshot isn't sent again.
+    private struct WatchContent: Equatable {
+        let lists: [WidgetListSnapshot]
+        let accountScope: String
+        let groceryListID: String
+    }
+    private var lastSent: WatchContent?
 
     override init() {
         super.init()
@@ -34,22 +39,45 @@ final class WatchConnectivityService: NSObject, ObservableObject {
 
     // MARK: - Send List Data to Watch
 
-    /// Pushes the current list snapshot data to the Watch via applicationContext.
-    /// Called after syncListsToAppGroup() so the Watch stays in sync.
-    func sendListsToWatch() {
-        guard let session, session.activationState == .activated else { return }
+    /// Pushes the App Group snapshot (or its removal after sign-out) to the Watch.
+    func sendListsToWatch(force: Bool = false) {
+        guard canReachWatchApp else { return }
+        sendListsToWatch(AppGroupService.readWidgetData(), groceryListID: AppGroupService.readGroceryListID() ?? "",
+                         accountScope: (try? AppGroupService.activeAccountScope()) ?? "", force: force)
+    }
 
-        let snapshots = AppGroupService.readWidgetData()
-        guard let data = try? JSONEncoder().encode(snapshots) else { return }
-
+    /// Updates the Watch's applicationContext when the content changed (or `force`,
+    /// when the Watch asks). The timestamp only makes a forced resend deliverable:
+    /// WatchConnectivity drops a context identical to the last one.
+    func sendListsToWatch(_ lists: [WidgetListSnapshot], groceryListID: String, accountScope: String, force: Bool = false) {
+        let content = WatchContent(lists: lists, accountScope: accountScope, groceryListID: groceryListID)
+        guard let session, canReachWatchApp, force || content != lastSent,
+              let data = try? JSONEncoder().encode(lists) else { return }
         let context: [String: Any] = [
             "lists": data,
-            "accountScope": (try? AppGroupService.activeAccountScope()) ?? "",
-            "groceryListID": AppGroupService.readGroceryListID() ?? "",
+            "accountScope": accountScope,
+            "groceryListID": groceryListID,
             "timestamp": Date().timeIntervalSince1970
         ]
+        do {
+            try session.updateApplicationContext(context)
+            lastSent = content
+        } catch {}
+    }
 
-        try? session.updateApplicationContext(context)
+    private var canReachWatchApp: Bool {
+        guard let session else { return false }
+        return session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
+    }
+
+    /// Immediate while the Watch app is reachable, otherwise (or if that fails) queued.
+    private func deliver(_ message: [String: Any]) {
+        guard let session else { return }
+        if session.isReachable {
+            session.sendMessage(message, replyHandler: nil) { _ in session.transferUserInfo(message) }
+        } else {
+            session.transferUserInfo(message)
+        }
     }
 }
 
@@ -62,9 +90,8 @@ extension WatchConnectivityService: WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        Task { @MainActor in
-            isWatchReachable = session.isReachable
-        }
+        // A (re)activation can mean a different Watch: send it the next snapshot.
+        Task { @MainActor in lastSent = nil }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
@@ -72,12 +99,6 @@ extension WatchConnectivityService: WCSessionDelegate {
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         // Re-activate for multi-watch support
         session.activate()
-    }
-
-    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in
-            isWatchReachable = session.isReachable
-        }
     }
 
     /// Receives toggle and sync-request messages from the Watch.
@@ -109,19 +130,19 @@ extension WatchConnectivityService: WCSessionDelegate {
             else { return }
             let requestedAt = (message["requestedAt"] as? TimeInterval)
                 .map(Date.init(timeIntervalSince1970:)) ?? .now
+            let sourceID = message["sourceID"] as? String
+            let sourceSequence = (message["sourceSequence"] as? NSNumber)?.int64Value
 
             Task { @MainActor in
                 do {
-                    try AppGroupService.enqueueToggle(ToggleQueueItem(
+                    let inserted = try AppGroupService.enqueueToggle(ToggleQueueItem(
                         listID: listID, itemID: itemID, targetChecked: isChecked, requestedAt: requestedAt,
-                        sourceID: message["sourceID"] as? String,
-                        sourceSequence: (message["sourceSequence"] as? NSNumber)?.int64Value
+                        sourceID: sourceID, sourceSequence: sourceSequence
                     ), accountScope: scope, operationID: operationID)
-                    // Acknowledge only once the phone has durably accepted it.
-                    let ack: [String: Any] = ["type": "queueAccepted", "operationID": operation, "accountScope": scope]
-                    self.session?.transferUserInfo(ack)
-                    if self.session?.isReachable == true { self.session?.sendMessage(ack, replyHandler: nil) }
-                    NotificationCenter.default.post(name: .companionInboxChanged, object: nil)
+                    // Acknowledge once the phone has durably accepted it — a redelivery
+                    // too, since the Watch keeps a toggle until it hears back.
+                    self.deliver(["type": "queueAccepted", "operationID": operation, "accountScope": scope])
+                    if inserted { NotificationCenter.default.post(name: .companionInboxChanged, object: nil) }
                 } catch {
                     let rejected: [String: Any] = ["type": "queueRejected", "message": error.localizedDescription]
                     self.session?.transferUserInfo(rejected)
@@ -132,7 +153,7 @@ extension WatchConnectivityService: WCSessionDelegate {
 
         case "requestSync":
             Task { @MainActor in
-                WatchConnectivityService.shared.sendListsToWatch()
+                WatchConnectivityService.shared.sendListsToWatch(force: true)
             }
 
         default:
@@ -146,9 +167,10 @@ extension WatchConnectivityService: WCSessionDelegate {
 // MARK: - Stub for non-iOS platforms (macOS)
 
 @MainActor
-final class WatchConnectivityService: NSObject, ObservableObject {
+final class WatchConnectivityService: NSObject {
     static let shared = WatchConnectivityService()
-    func sendListsToWatch() {}
+    func sendListsToWatch(force: Bool = false) {}
+    func sendListsToWatch(_ lists: [WidgetListSnapshot], groceryListID: String, accountScope: String, force: Bool = false) {}
 }
 
 #endif

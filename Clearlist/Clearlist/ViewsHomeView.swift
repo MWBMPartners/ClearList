@@ -39,38 +39,6 @@ struct HomeView: View {
 
     private var lists: [ClearList] { pinnedLists + regularLists }
 
-    /// Lists whose NAME matches the query — shown as full cards.
-    private var filteredLists: [ClearList] {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return lists }
-        return lists.filter { $0.name.localizedCaseInsensitiveContains(query) }
-    }
-
-    /// Pinned subset of filteredLists — preserves section structure during search.
-    private var filteredPinned: [ClearList] {
-        filteredLists.filter { $0.isPinned }
-    }
-
-    /// Regular (unpinned) subset of filteredLists.
-    private var filteredRegular: [ClearList] {
-        filteredLists.filter { !$0.isPinned }
-    }
-
-    /// Item-level matches: lists that DON'T match by name but contain matching items.
-    /// Returns (list, matchingItems) pairs — shown as a secondary search-result section.
-    private var itemLevelMatches: [(list: ClearList, items: [ListItem])] {
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return [] }
-        let listNameMatches = Set(filteredLists.map { ObjectIdentifier($0) })
-        return lists.compactMap { list in
-            guard !listNameMatches.contains(ObjectIdentifier(list)) else { return nil }
-            let matched = list.items.filter {
-                $0.name.localizedCaseInsensitiveContains(query)
-            }
-            return matched.isEmpty ? nil : (list, matched)
-        }
-    }
-
     @State private var showNewListSheet = false
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
@@ -79,7 +47,6 @@ struct HomeView: View {
     @State private var rowAppeared: [ObjectIdentifier: Bool] = [:]
     @State private var showBuyAgain = false
     @State private var searchText = ""
-    @State private var isSearching = false
     @State private var listToArchive: ClearList?
 
     // Rename
@@ -94,12 +61,17 @@ struct HomeView: View {
     @State private var listToDelete: ClearList?
     @State private var deleteErrorMessage: String?
 
-    private var hasAnyLists: Bool { !lists.isEmpty || !templateLists.isEmpty }
+    /// Only the newest receipt can drive the Buy Again card.
+    static let latestReceiptDescriptor: FetchDescriptor<Receipt> = {
+        var descriptor = FetchDescriptor<Receipt>(sortBy: [SortDescriptor(\.receiptDate, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return descriptor
+    }()
+    @Query(HomeView.latestReceiptDescriptor) private var latestReceipts: [Receipt]
 
-    @Query(sort: \Receipt.receiptDate, order: .reverse)
-    private var recentReceipts: [Receipt]
-
-    @Query(filter: #Predicate<ClearList> { $0.isArchived == true })
+    /// Drives the archive badge and feeds ArchivedListsView (one query for both).
+    @Query(filter: #Predicate<ClearList> { $0.isArchived == true },
+           sort: \ClearList.updatedAt, order: .reverse)
     private var storedArchivedLists: [ClearList]
     private var archivedLists: [ClearList] { storedArchivedLists.filter { $0.isVisibleToCurrentAccount } }
 
@@ -149,7 +121,9 @@ struct HomeView: View {
     }
 
     private var homeScreen: some View {
-        ZStack(alignment: .bottomTrailing) {
+        let sections = HomeListSections(pinned: pinnedLists, regular: regularLists,
+                                        templates: templateLists, query: searchText)
+        return ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 #if canImport(UIKit)
                 if autoDetectReceipts && receiptDetector.showBanner {
@@ -158,7 +132,7 @@ struct HomeView: View {
                 }
                 #endif
 
-                if firstGroceryList != nil, let latestReceipt = recentReceiptsLast30Days.first,
+                if firstGroceryList != nil, let latestReceipt = recentReceipt,
                    latestReceipt.id.uuidString != dismissedBuyAgainReceiptID {
                     buyAgainCard(receipt: latestReceipt)
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -175,22 +149,22 @@ struct HomeView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                if !hasAnyLists {
+                if !sections.hasAnyLists {
                     EmptyStateView(onCreateList: { showNewListSheet = true })
                         .transition(.opacity)
                 } else {
-                    listContent
+                    listContent(sections)
                 }
             }
 
-            if hasAnyLists {
+            if sections.hasAnyLists {
                 FloatingAddButton(action: { showNewListSheet = true })
                     .padding(.trailing, 20)
                     .padding(.bottom, 28)
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: hasAnyLists)
+        .animation(.easeInOut(duration: 0.2), value: sections.hasAnyLists)
         .navigationTitle("Clearlist")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.large)
@@ -253,9 +227,9 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showArchive) {
-            ArchivedListsView()
+            ArchivedListsView(archived: archivedLists)
         }
-        .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search lists and items")
+        .searchable(text: $searchText, prompt: "Search lists and items")
         .navigationDestination(item: $selectedList) { list in
             ListDetailView(list: list)
         }
@@ -454,9 +428,10 @@ struct HomeView: View {
 
     // MARK: Buy Again
 
-    private var recentReceiptsLast30Days: [Receipt] {
+    /// The newest receipt, if it's from the last 30 days.
+    private var recentReceipt: Receipt? {
         let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .distantPast
-        return recentReceipts.filter { $0.receiptDate >= cutoff }
+        return latestReceipts.first { $0.receiptDate >= cutoff }
     }
 
     /// Where Buy Again adds items; read-only shared lists can't take them.
@@ -628,11 +603,9 @@ struct HomeView: View {
 
     // MARK: List Content
 
-    private var listContent: some View {
+    private func listContent(_ sections: HomeListSections) -> some View {
         Group {
-            // When searching with no results at all, show a no-results state
-            let totalMatches = filteredLists.count + itemLevelMatches.count
-            if !searchText.isEmpty && totalMatches == 0 {
+            if !searchText.isEmpty && sections.isEmpty {
                 VStack(spacing: 14) {
                     Spacer()
                     Image(systemName: "magnifyingglass")
@@ -650,11 +623,10 @@ struct HomeView: View {
             } else {
                 List {
                     // ── Pinned lists matching by name ──────────────────────
-                    let shownPinned = searchText.isEmpty ? pinnedLists : filteredPinned
-                    if !shownPinned.isEmpty {
+                    if !sections.pinned.isEmpty {
                         Section {
-                            ForEach(shownPinned) { list in
-                                listRow(for: list)
+                            ForEach(Array(sections.pinned.enumerated()), id: \.element.id) { position, list in
+                                listRow(for: list, position: position)
                             }
                         } header: {
                             SectionLabel(title: "Pinned", icon: "pin.fill")
@@ -663,14 +635,13 @@ struct HomeView: View {
                     }
 
                     // ── Regular lists matching by name ─────────────────────
-                    let shownRegular = searchText.isEmpty ? regularLists : filteredRegular
-                    if !shownRegular.isEmpty {
+                    if !sections.regular.isEmpty {
                         Section {
-                            ForEach(shownRegular) { list in
-                                listRow(for: list)
+                            ForEach(Array(sections.regular.enumerated()), id: \.element.id) { position, list in
+                                listRow(for: list, position: sections.pinned.count + position)
                             }
                         } header: {
-                            if !shownPinned.isEmpty {
+                            if !sections.pinned.isEmpty {
                                 SectionLabel(title: "Lists", icon: nil)
                                     .padding(.top, 6)
                             }
@@ -678,31 +649,30 @@ struct HomeView: View {
                         .listSectionSeparator(.hidden)
                     }
 
+                    let topPadding: CGFloat = sections.pinned.isEmpty && sections.regular.isEmpty ? 0 : 6
+
                     // ── Templates ──────────────────────────────────────────
-                    let shownTemplates = searchText.isEmpty
-                        ? templateLists
-                        : templateLists.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
-                    if !shownTemplates.isEmpty {
+                    if !sections.templates.isEmpty {
                         Section {
-                            ForEach(shownTemplates) { template in
+                            ForEach(sections.templates) { template in
                                 templateRow(for: template)
                             }
                         } header: {
                             SectionLabel(title: "Templates", icon: "square.on.square")
-                                .padding(.top, shownPinned.isEmpty && shownRegular.isEmpty ? 0 : 6)
+                                .padding(.top, topPadding)
                         }
                         .listSectionSeparator(.hidden)
                     }
 
                     // ── Item-level matches (list doesn't match by name) ────
-                    if !searchText.isEmpty && !itemLevelMatches.isEmpty {
+                    if !sections.itemMatches.isEmpty {
                         Section {
-                            ForEach(itemLevelMatches, id: \.list.id) { match in
+                            ForEach(sections.itemMatches, id: \.list.id) { match in
                                 itemMatchRow(list: match.list, matchingItems: match.items)
                             }
                         } header: {
                             SectionLabel(title: "Items in Lists", icon: "text.magnifyingglass")
-                                .padding(.top, shownPinned.isEmpty && shownRegular.isEmpty ? 0 : 6)
+                                .padding(.top, topPadding)
                         }
                         .listSectionSeparator(.hidden)
                     }
@@ -786,13 +756,12 @@ struct HomeView: View {
 
     // MARK: List Row Builder
 
+    /// `position` is the row's place among the shown lists; it staggers the entrance.
     @ViewBuilder
-    private func listRow(for list: ClearList) -> some View {
+    private func listRow(for list: ClearList, position: Int) -> some View {
         let id = ObjectIdentifier(list)
         let appeared = rowAppeared[id] ?? false
-        let allLists = pinnedLists + regularLists
-        let index = allLists.firstIndex(where: { ObjectIdentifier($0) == id }) ?? 0
-        let staggerDelay = Double(min(index, 6)) * 0.055
+        let staggerDelay = Double(min(position, 6)) * 0.055
 
         Button {
             selectedList = list
@@ -1085,6 +1054,39 @@ struct HomeView: View {
     private func togglePermanent(_ list: ClearList) {
         list.isPermanent.toggle()
         list.markAsUpdated()
+    }
+}
+
+// MARK: - Search
+
+/// What the Lists screen shows for a search, worked out once per render: lists
+/// and templates whose name matches, then other lists holding matching items.
+struct HomeListSections {
+    let pinned: [ClearList]
+    let regular: [ClearList]
+    let templates: [ClearList]
+    let itemMatches: [(list: ClearList, items: [ListItem])]
+    /// Whether there is anything to show before searching.
+    let hasAnyLists: Bool
+
+    var isEmpty: Bool { pinned.isEmpty && regular.isEmpty && templates.isEmpty && itemMatches.isEmpty }
+
+    init(pinned: [ClearList], regular: [ClearList], templates: [ClearList], query: String) {
+        hasAnyLists = !pinned.isEmpty || !regular.isEmpty || !templates.isEmpty
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else {
+            (self.pinned, self.regular, self.templates, itemMatches) = (pinned, regular, templates, [])
+            return
+        }
+        func matches(_ name: String) -> Bool { name.localizedCaseInsensitiveContains(query) }
+        self.pinned = pinned.filter { matches($0.name) }
+        self.regular = regular.filter { matches($0.name) }
+        self.templates = templates.filter { matches($0.name) }
+        itemMatches = (pinned + regular).compactMap { list in
+            guard !matches(list.name) else { return nil }
+            let items = list.items.filter { matches($0.name) }
+            return items.isEmpty ? nil : (list, items)
+        }
     }
 }
 

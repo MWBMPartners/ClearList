@@ -28,18 +28,10 @@ struct CreateListIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canCreateLists else {
-            throw AISettings.permissionDeniedError(for: "Creating lists")
-        }
+        try AISettings.require(AISettings.canCreateLists, for: "Creating lists")
 
-        let api = ClearlistLocalAPI()
-        let type = listType ?? "general"
-        let itemNames = items?
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty } ?? []
-
-        try api.createList(name: listName, type: type, emoji: nil, items: itemNames)
+        let itemNames = splitItemNames(items)
+        try ClearlistLocalAPI().createList(name: listName, type: listType ?? "general", items: itemNames)
 
         let countStr = itemNames.isEmpty ? "" : " with \(itemNames.count) items"
         return .result(dialog: "Creating \(listName)\(countStr). Open Clearlist to see it.")

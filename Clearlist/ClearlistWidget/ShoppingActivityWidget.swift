@@ -14,20 +14,17 @@ import SwiftUI
 import ActivityKit
 import AppIntents
 
+private extension ActivityViewContext where Attributes == ShoppingActivityAttributes {
+    /// The live total (a combined session can change size), else the count at start.
+    var totalItems: Int { state.totalItems ?? attributes.totalItems }
+    var progress: CGFloat { totalItems > 0 ? CGFloat(state.checkedCount) / CGFloat(totalItems) : 0 }
+    var accentColor: Color { Color(hex: attributes.accentColorHex) }
+}
+
 // MARK: - Lock Screen / Banner View
 
 private struct ShoppingLockScreenView: View {
     let context: ActivityViewContext<ShoppingActivityAttributes>
-
-    private var progress: CGFloat {
-        (context.state.totalItems ?? context.attributes.totalItems) > 0
-            ? CGFloat(context.state.checkedCount) / CGFloat((context.state.totalItems ?? context.attributes.totalItems))
-            : 0
-    }
-
-    private var accentColor: Color {
-        Color(hex: context.attributes.accentColorHex)
-    }
 
     var body: some View {
         switch context.attributes.mode {
@@ -45,10 +42,10 @@ private struct ShoppingLockScreenView: View {
             // Progress ring
             ZStack {
                 Circle()
-                    .stroke(accentColor.opacity(0.2), lineWidth: 5)
+                    .stroke(context.accentColor.opacity(0.2), lineWidth: 5)
                 Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .trim(from: 0, to: context.progress)
+                    .stroke(context.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(context.attributes.listEmoji)
                     .font(.system(size: 22))
@@ -64,7 +61,7 @@ private struct ShoppingLockScreenView: View {
                     .font(.system(size: 17, weight: .bold))
                     .lineLimit(1)
                 HStack(spacing: 4) {
-                    Text("\(context.state.checkedCount) of \((context.state.totalItems ?? context.attributes.totalItems)) items")
+                    Text("\(context.state.checkedCount) of \(context.totalItems) items")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                     if let aisle = context.state.currentAisle {
@@ -86,7 +83,7 @@ private struct ShoppingLockScreenView: View {
                     if let total = context.state.estimatedTotal, total > 0 {
                         Text("~\(total, specifier: "%.2f")")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(context.accentColor)
                     }
                 }
             }
@@ -148,13 +145,7 @@ struct ShoppingLiveActivity: Widget {
                 .activitySystemActionForegroundColor(.primary)
 
         } dynamicIsland: { context in
-
-            let progress = (context.state.totalItems ?? context.attributes.totalItems) > 0
-                ? CGFloat(context.state.checkedCount) / CGFloat((context.state.totalItems ?? context.attributes.totalItems))
-                : CGFloat(0)
-            let accentColor = Color(hex: context.attributes.accentColorHex)
-
-            return DynamicIsland {
+            DynamicIsland {
 
                 // ── Expanded: leading ────────────────────────────────────
                 DynamicIslandExpandedRegion(.leading) {
@@ -163,12 +154,12 @@ struct ShoppingLiveActivity: Widget {
 
                 // ── Expanded: trailing ───────────────────────────────────
                 DynamicIslandExpandedRegion(.trailing) {
-                    expandedTrailing(context: context, accentColor: accentColor)
+                    expandedTrailing(context: context)
                 }
 
                 // ── Expanded: bottom ─────────────────────────────────────
                 DynamicIslandExpandedRegion(.bottom) {
-                    expandedBottom(context: context, progress: progress, accentColor: accentColor)
+                    expandedBottom(context: context)
                 }
 
             } compactLeading: {
@@ -204,7 +195,7 @@ struct ShoppingLiveActivity: Widget {
     private func compactTrailing(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
-            Text("\(context.state.checkedCount)/\((context.state.totalItems ?? context.attributes.totalItems))")
+            Text("\(context.state.checkedCount)/\(context.totalItems)")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .padding(.trailing, 2)
@@ -257,17 +248,17 @@ struct ShoppingLiveActivity: Widget {
     }
 
     @ViewBuilder
-    private func expandedTrailing(context: ActivityViewContext<ShoppingActivityAttributes>, accentColor: Color) -> some View {
+    private func expandedTrailing(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(context.state.checkedCount)/\((context.state.totalItems ?? context.attributes.totalItems))")
+                Text("\(context.state.checkedCount)/\(context.totalItems)")
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
                 if let total = context.state.estimatedTotal, total > 0 {
                     Text("~\(total, specifier: "%.2f")")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(context.accentColor)
                 } else {
                     Text("collected")
                         .font(.system(size: 11))
@@ -290,11 +281,7 @@ struct ShoppingLiveActivity: Widget {
     }
 
     @ViewBuilder
-    private func expandedBottom(
-        context: ActivityViewContext<ShoppingActivityAttributes>,
-        progress: CGFloat,
-        accentColor: Color
-    ) -> some View {
+    private func expandedBottom(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
             VStack(spacing: 6) {
@@ -328,8 +315,8 @@ struct ShoppingLiveActivity: Widget {
                     ZStack(alignment: .leading) {
                         Capsule().fill(.quaternary)
                         Capsule()
-                            .fill(accentColor)
-                            .frame(width: max(0, geo.size.width * progress))
+                            .fill(context.accentColor)
+                            .frame(width: max(0, geo.size.width * context.progress))
                     }
                 }
                 .frame(height: 4)

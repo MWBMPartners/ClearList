@@ -355,20 +355,20 @@ private struct LoyaltyCardDetailView: View {
                     if let number = card.cardNumber {
                         // Barcode area
                         VStack(spacing: 8) {
-                            switch barcode {
-                            case .ean13(let modules):
-                                EAN13BarcodeView(modules: modules)
-                                    .frame(height: 80)
-                                    .padding(.horizontal, 20)
-                            case .image(let image):
-                                Image(decorative: image, scale: 1)
-                                    .interpolation(.none)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 80)
-                                    .padding(.horizontal, 20)
-                            case nil:
-                                EmptyView()
+                            if let barcode {
+                                Group {
+                                    switch barcode {
+                                    case .ean13(let modules):
+                                        EAN13BarcodeView(modules: modules)
+                                    case .image(let image):
+                                        Image(decorative: image, scale: 1)
+                                            .interpolation(.none)
+                                            .resizable()
+                                            .scaledToFit()
+                                    }
+                                }
+                                .frame(height: 80)
+                                .padding(.horizontal, 20)
                             }
 
                             Text(number)

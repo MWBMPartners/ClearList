@@ -83,39 +83,19 @@ struct AisleMemoryService {
         // Collect all unique categories seen across trips
         let allCategories = Array(Set(records.flatMap(\.categorySequence)))
 
-        // Build pairwise frequency matrix: how often A appears before B
+        // Pairwise counts: how often A appeared before B in a trip
         var pairCount: [String: [String: Int]] = [:]
-        var pairTotal: [String: [String: Int]] = [:]
-
-        for catA in allCategories {
-            pairCount[catA] = [:]
-            pairTotal[catA] = [:]
-            for catB in allCategories where catA != catB {
-                pairCount[catA]?[catB] = 0
-                pairTotal[catA]?[catB] = 0
-            }
-        }
-
         for record in records {
             let seq = record.categorySequence
             for i in 0..<seq.count {
-                for j in (i + 1)..<seq.count {
-                    let a = seq[i]
-                    let b = seq[j]
-                    guard a != b else { continue }
-                    // A appeared before B in this trip
-                    pairCount[a]?[b, default: 0] += 1
-                    pairTotal[a]?[b, default: 0] += 1
-                    pairTotal[b]?[a, default: 0] += 1
+                for j in (i + 1)..<seq.count where seq[i] != seq[j] {
+                    pairCount[seq[i], default: [:]][seq[j], default: 0] += 1
                 }
             }
         }
 
-        // Build directed edges where A → B if A usually comes before B
+        // Directed edges A → B where A usually comes before B (ties count at 0.5 strength)
         var edges: [(from: String, to: String, strength: Double)] = []
-        var totalStrength = 0.0
-        var edgeCount = 0
-
         for catA in allCategories {
             for catB in allCategories where catA < catB {
                 let abCount = pairCount[catA]?[catB] ?? 0
@@ -125,31 +105,21 @@ struct AisleMemoryService {
 
                 let abStrength = Double(abCount) / Double(total)
                 let baStrength = Double(baCount) / Double(total)
-
                 if abStrength > 0.5 {
                     edges.append((from: catA, to: catB, strength: abStrength))
-                    totalStrength += abStrength
                 } else if baStrength > 0.5 {
                     edges.append((from: catB, to: catA, strength: baStrength))
-                    totalStrength += baStrength
                 } else {
-                    // Tied — still count but with 0.5 strength
                     edges.append((from: catA, to: catB, strength: 0.5))
-                    totalStrength += 0.5
                 }
-                edgeCount += 1
             }
         }
 
-        let confidence = edgeCount > 0 ? totalStrength / Double(edgeCount) : 0.0
+        let confidence = edges.isEmpty ? 0.0 : edges.map(\.strength).reduce(0, +) / Double(edges.count)
 
-        // Topological sort using Kahn's algorithm
-        let sorted = topologicalSort(nodes: allCategories, edges: edges)
-
-        // Include any default categories not seen in trips, appended at end
-        let defaultOrder = AisleCategory.defaultOrder.map(\.rawValue)
-        var finalOrder = sorted
-        for cat in defaultOrder where !finalOrder.contains(cat) {
+        // Topological sort, then any default categories not seen in trips appended at the end
+        var finalOrder = topologicalSort(nodes: allCategories, edges: edges)
+        for cat in AisleCategory.defaultOrder.map(\.rawValue) where !finalOrder.contains(cat) {
             finalOrder.append(cat)
         }
 
@@ -193,12 +163,17 @@ struct AisleMemoryService {
             inDegree[edge.to, default: 0] += 1
         }
 
-        // Start with nodes that have no incoming edges
-        var queue = nodes.filter { (inDegree[$0] ?? 0) == 0 }
-        // Sort queue by default order for stability
-        let defaultOrder = AisleCategory.defaultOrder.map(\.rawValue)
-        queue.sort { (defaultOrder.firstIndex(of: $0) ?? Int.max) < (defaultOrder.firstIndex(of: $1) ?? Int.max) }
+        // Ties break by the default aisle order so the result is stable
+        let defaultRank = Dictionary(
+            AisleCategory.defaultOrder.enumerated().map { ($1.rawValue, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let byDefaultOrder: (String, String) -> Bool = {
+            (defaultRank[$0] ?? Int.max) < (defaultRank[$1] ?? Int.max)
+        }
 
+        // Start with nodes that have no incoming edges
+        var queue = nodes.filter { (inDegree[$0] ?? 0) == 0 }.sorted(by: byDefaultOrder)
         var result: [String] = []
 
         while !queue.isEmpty {
@@ -209,17 +184,14 @@ struct AisleMemoryService {
                 inDegree[neighbor, default: 0] -= 1
                 if (inDegree[neighbor] ?? 0) == 0 {
                     queue.append(neighbor)
-                    // Re-sort to maintain stability
-                    queue.sort { (defaultOrder.firstIndex(of: $0) ?? Int.max) < (defaultOrder.firstIndex(of: $1) ?? Int.max) }
+                    queue.sort(by: byDefaultOrder)
                 }
             }
         }
 
         // If there are cycles (shouldn't happen often), append remaining nodes
         let remaining = nodes.filter { !result.contains($0) }
-        result.append(contentsOf: remaining.sorted {
-            (defaultOrder.firstIndex(of: $0) ?? Int.max) < (defaultOrder.firstIndex(of: $1) ?? Int.max)
-        })
+        result.append(contentsOf: remaining.sorted(by: byDefaultOrder))
 
         return result
     }
@@ -233,14 +205,6 @@ struct AisleMemoryService {
             predicate: #Predicate<LearnedStoreLayout> { $0.storeName == normalized }
         )
         return try? context.fetch(descriptor).first
-    }
-
-    /// Returns all learned layouts, sorted by most recently updated.
-    static func allLearnedLayouts(in context: ModelContext) -> [LearnedStoreLayout] {
-        let descriptor = FetchDescriptor<LearnedStoreLayout>(
-            sortBy: [SortDescriptor(\.lastUpdatedAt, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
     }
 
     // MARK: - Delete

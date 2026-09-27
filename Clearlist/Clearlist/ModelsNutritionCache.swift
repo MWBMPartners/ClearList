@@ -15,7 +15,7 @@ final class NutritionCache {
 
     /// Lowercase, trimmed item name used as the primary lookup key.
     var normalizedItemName: String = ""
-    /// Open Food Facts barcode, if looked up that way.
+    /// Open Food Facts product code of the matched product.
     var barcode: String?
 
     // Per-100g macros
@@ -44,13 +44,11 @@ final class NutritionCache {
     // MARK: - Computed
 
     var nutriScore: NutriScore {
-        get { NutriScore(rawValue: nutriScoreRaw) ?? .unknown }
-        set { nutriScoreRaw = newValue.rawValue }
+        NutriScore(rawValue: nutriScoreRaw) ?? .unknown
     }
 
     var nova: NOVAGroup? {
-        get { novaGroup.flatMap { NOVAGroup(rawValue: $0) } }
-        set { novaGroup = newValue?.rawValue }
+        novaGroup.flatMap { NOVAGroup(rawValue: $0) }
     }
 
     /// Cache expires after 30 days.

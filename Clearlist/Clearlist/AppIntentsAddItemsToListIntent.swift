@@ -21,7 +21,7 @@ struct AddItemsToListIntent: AppIntent {
     )
 
     /// The exact (or partial) list name — matched case-insensitively against the
-    /// list summaries cached in the shared App Group UserDefaults.
+    /// list snapshots cached in the shared App Group UserDefaults.
     @Parameter(title: "List Name", description: "Name of the list to add items to.")
     var listName: String
 
@@ -38,33 +38,14 @@ struct AddItemsToListIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canAddItems else {
-            throw AISettings.permissionDeniedError(for: "Adding items")
-        }
+        try AISettings.require(AISettings.canAddItems, for: "Adding items")
 
-        // 1. Find the target list from the App Group cache (populated by the main app on every launch).
-        let allLists = AppGroupService.readLists()
-        guard
-            let list = allLists.first(where: {
-                $0.name.localizedCaseInsensitiveCompare(listName) == .orderedSame
-            }) ?? allLists.first(where: {
-                $0.name.localizedCaseInsensitiveContains(listName)
-            })
-        else {
-            let available = allLists.map { "\($0.emoji) \($0.name)" }.joined(separator: ", ")
-            let hint = available.isEmpty ? "Open Clearlist first to sync your lists." : "Available: \(available)"
-            throw IntentError.listNotFound(listName, hint: hint)
-        }
+        // 1. Find the target list among those the user can change.
+        let list = try listSnapshot(named: listName, writable: true)
 
         // 2. Parse item names.
-        let names = itemNames
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-
-        guard !names.isEmpty else {
-            throw IntentError.noItems
-        }
+        let names = splitItemNames(itemNames)
+        guard !names.isEmpty else { throw ClearlistIntentError.noItems }
 
         // 3. Write to the import queue — a running app applies it at once, otherwise on next foreground.
         let recipe = recipeSource.flatMap { $0.isEmpty ? nil : $0 }
@@ -74,21 +55,5 @@ struct AddItemsToListIntent: AppIntent {
         let countStr = names.count == 1 ? "1 item" : "\(names.count) items"
         let suffix = recipe.map { " from \($0)" } ?? ""
         return .result(dialog: "Added \(countStr)\(suffix) to \(list.emoji) \(list.name). Open Clearlist to see them.")
-    }
-}
-
-// MARK: - Errors
-
-private enum IntentError: LocalizedError {
-    case listNotFound(String, hint: String)
-    case noItems
-
-    var errorDescription: String? {
-        switch self {
-        case .listNotFound(let name, let hint):
-            return "No list named '\(name)' found. \(hint)"
-        case .noItems:
-            return "No item names were provided."
-        }
     }
 }

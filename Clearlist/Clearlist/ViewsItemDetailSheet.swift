@@ -28,6 +28,10 @@ struct ItemDetailSheet: View {
     /// restored on dismiss, and a changed emoji is remembered for the name.
     @State private var originalName: String?
     @State private var originalEmoji = ""
+    #if canImport(UIKit)
+    /// `photoData` decoded off the main actor, refreshed only when the data changes.
+    @State private var photo: UIImage?
+    #endif
 
     private var isReadOnly: Bool {
         !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
@@ -101,10 +105,27 @@ struct ItemDetailSheet: View {
             }
             #if canImport(UIKit)
             .sheet(isPresented: $showPhotoPicker) {
-                ImagePicker { image in
-                    guard !isReadOnly else { return }
-                    item.photoData = image.compressedJPEG(maxBytes: 1_048_576, initialQuality: 0.6)
+                ImagePickerView { image in
+                    showPhotoPicker = false
+                    guard let image, !isReadOnly else { return }
+                    Task {
+                        // Downscale + encode off the main actor; the item may be gone by then.
+                        let data = await image.receiptUploadJPEG(maxDimension: 1600, maxBytes: 1_048_576)
+                        guard let data, !isReadOnly else { return }
+                        item.photoData = data
+                    }
                 }
+            }
+            .task(id: item.photoData) {
+                guard ListViewSafety.isAvailable(item, in: modelContext), let data = item.photoData else {
+                    photo = nil
+                    return
+                }
+                let decoded = await Task.detached(priority: .userInitiated) {
+                    UIImage(data: data)?.preparingForDisplay()
+                }.value
+                // A newer photo (or its removal) restarted this task; don't show the old one.
+                if !Task.isCancelled { photo = decoded }
             }
             #endif
             .confirmationDialog(
@@ -176,32 +197,36 @@ struct ItemDetailSheet: View {
 
     private var photoSection: some View {
         Group {
-            if let photoData = item.photoData {
+            if item.photoData != nil {
                 #if canImport(UIKit)
-                if let uiImage = UIImage(data: photoData) {
-                    ZStack(alignment: .topTrailing) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 200)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                        Button {
-                            guard !isReadOnly else { return }
-                            item.photoData = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 24))
-                                .foregroundStyle(.white)
-                                .shadow(radius: 4)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+                ZStack(alignment: .topTrailing) {
+                    Group {
+                        if let photo {
+                            Image(uiImage: photo)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            Color.secondarySystemBackground   // while decoding
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove Photo")
-                        .padding(2)
                     }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                    Button {
+                        guard !isReadOnly else { return }
+                        item.photoData = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundStyle(.white)
+                            .shadow(radius: 4)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove Photo")
+                    .padding(2)
                 }
                 #endif
             } else {
@@ -257,7 +282,7 @@ struct ItemDetailSheet: View {
                     .disabled(item.quantity <= 0)
                     .accessibilityLabel("Decrease Quantity")
 
-                    Text(quantityDisplayText)
+                    Text(QuantityFormat.number(item.quantity))
                         .font(.system(size: 20, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -320,7 +345,7 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     HStack(spacing: 4) {
-                        Text(currencySymbol)
+                        Text(CurrencyFormat.symbol)
                             .foregroundStyle(.secondary)
                         TextField("0.00", text: $priceString)
                             #if canImport(UIKit)
@@ -351,13 +376,13 @@ struct ItemDetailSheet: View {
             sectionHeader("Purchase Intelligence")
 
             VStack(spacing: 12) {
-                statRow(label: "Avg. Price", value: formatPrice(stats.averagePrice))
+                statRow(label: "Avg. Price", value: stats.averagePrice.asCurrency)
                 Divider()
-                statRow(label: "Price Range", value: "\(formatPrice(stats.minPrice)) – \(formatPrice(stats.maxPrice))")
+                statRow(label: "Price Range", value: "\(stats.minPrice.asCurrency) – \(stats.maxPrice.asCurrency)")
                 Divider()
                 statRow(label: "Times Purchased", value: "\(stats.purchaseCount)")
                 Divider()
-                statRow(label: "Total Spend", value: formatPrice(stats.totalSpend))
+                statRow(label: "Total Spend", value: stats.totalSpend.asCurrency)
                 if let store = stats.cheapestStore {
                     Divider()
                     statRow(label: "Cheapest At", value: store)
@@ -500,18 +525,6 @@ struct ItemDetailSheet: View {
         }
     }
 
-    private var quantityDisplayText: String {
-        item.quantity.formatted(.number.precision(.fractionLength(0...2)))
-    }
-
-    private var currencySymbol: String {
-        CurrencyFormat.symbol
-    }
-
-    private func formatPrice(_ value: Double) -> String {
-        value.asCurrency
-    }
-
     private var trimmedName: String {
         item.name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -523,7 +536,7 @@ struct ItemDetailSheet: View {
     }
 
     /// Saves a newly picked emoji as the user's choice for this item name, so
-    /// future adds of the same item use it instead of the dictionary emoji.
+    /// future adds of the same item use it instead of the catalog emoji.
     private func rememberEmojiChoice() {
         guard !isReadOnly, item.emoji != originalEmoji else { return }
         let name = trimmedName.isEmpty ? originalName ?? "" : trimmedName
@@ -539,46 +552,6 @@ struct ItemDetailSheet: View {
     }
 }
 
-// MARK: - Image Picker (UIKit)
-
-#if canImport(UIKit)
-private struct ImagePicker: UIViewControllerRepresentable {
-    let onImagePicked: (UIImage) -> Void
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .photoLibrary
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onImagePicked: onImagePicked)
-    }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let onImagePicked: (UIImage) -> Void
-
-        init(onImagePicked: @escaping (UIImage) -> Void) {
-            self.onImagePicked = onImagePicked
-        }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.editedImage] as? UIImage ?? info[.originalImage] as? UIImage {
-                onImagePicked(image)
-            }
-            picker.dismiss(animated: true)
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            picker.dismiss(animated: true)
-        }
-    }
-}
-#endif
 
 // MARK: - Preview
 

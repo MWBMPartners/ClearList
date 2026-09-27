@@ -22,24 +22,13 @@ struct GetListSummaryIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard AISettings.canReadLists else {
-            throw AISettings.permissionDeniedError(for: "Reading lists")
-        }
+        try AISettings.require(AISettings.canReadLists, for: "Reading lists")
 
-        let api = ClearlistLocalAPI()
-        let allLists = api.listAll()
-
-        guard let list = allLists.first(where: {
-            $0.name.localizedCaseInsensitiveCompare(listName) == .orderedSame
-        }) ?? allLists.first(where: {
-            $0.name.localizedCaseInsensitiveContains(listName)
-        }) else {
-            let available = allLists.map { "\($0.emoji) \($0.name)" }.joined(separator: ", ")
-            let hint = available.isEmpty ? "Open Clearlist first." : "Available: \(available)"
-            return .result(dialog: "No list named '\(listName)' found. \(hint)")
-        }
+        let list: WidgetListSnapshot
+        do { list = try listSnapshot(named: listName) }
+        catch { return .result(dialog: "\(error.localizedDescription)") }
 
         let pct = Int(list.progress * 100)
-        return .result(dialog: "\(list.emoji) \(list.name): \(list.totalItems) items total, \(list.checkedItems) done (\(pct)% complete).")
+        return .result(dialog: "\(list.emoji) \(list.name): \(list.totalCount) items total, \(list.checkedCount) done (\(pct)% complete).")
     }
 }
