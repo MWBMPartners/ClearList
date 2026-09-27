@@ -27,7 +27,6 @@ struct AnalyticsView: View {
     @State private var selectedSection: AnalyticsSection = .overview
     @State private var showReceiptScanner = false
     @State private var showExportSheet = false
-    @State private var showHouseholdSpending = false
     @State private var itemSearchText = ""
     @State private var snapshot = AnalyticsSnapshot()
     @State private var itemLookup: ItemLookup?
@@ -77,16 +76,11 @@ struct AnalyticsView: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 AIHintBanner(
-                    message: "Ask Siri about your spending — try \"My spending summary in Clearlist\"",
+                    message: "Ask Siri about your spending — try \"My grocery spending in Clearlist\"",
                     dismissKey: "clearlist.ai.hint.analytics.dismissed"
                 )
 
                 sectionPicker
-
-                // Household toggle
-                if householdMembers.count >= 2 {
-                    householdToggle
-                }
 
                 switch selectedSection {
                 case .overview:       overviewSection
@@ -248,9 +242,10 @@ struct AnalyticsView: View {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
 
-        let normalized = key.text.lowercased().trimmingCharacters(in: .whitespaces)
+        let historyKey = key.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let receiptKey = ReceiptScannerService.publicNormalizeName(key.text)
         let range = key.period.dateRange
-        let receiptStats = AnalyticsService.itemStats(normalizedName: normalized, in: modelContext)
+        let receiptStats = AnalyticsService.itemStats(normalizedName: receiptKey, in: modelContext)
         let priceHistory = receiptStats.map {
             AnalyticsService.itemPriceHistory(
                 normalizedName: $0.name,
@@ -259,7 +254,7 @@ struct AnalyticsView: View {
                 in: modelContext
             )
         } ?? []
-        let checkOffStats = AnalyticsService.checkOffItemDetail(normalizedName: normalized, in: modelContext)
+        let checkOffStats = AnalyticsService.checkOffItemDetail(normalizedName: historyKey, in: modelContext)
 
         itemLookup = ItemLookup(
             receiptStats: receiptStats,
@@ -270,13 +265,16 @@ struct AnalyticsView: View {
 
     private func makeOverviewData() -> OverviewData {
         let calendar = Calendar.current
-        let monthStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
+        let now = Date.now
+        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
         let lastMonthStart = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
-        let yearStart = calendar.dateInterval(of: .year, for: .now)?.start ?? .now
+        // Same elapsed span of last month, so the change % compares month-to-date figures.
+        let lastMonthToDate = min(calendar.date(byAdding: .month, value: -1, to: now) ?? monthStart, monthStart)
+        let yearStart = calendar.dateInterval(of: .year, for: now)?.start ?? now
 
         // Find most expensive month
         let spendByMonth = AnalyticsService.spendOverTime(
-            from: yearStart, to: .now, interval: .month, in: modelContext
+            from: yearStart, to: now, interval: .month, in: modelContext
         )
 
         let monthlyPoints: Double
@@ -284,17 +282,17 @@ struct AnalyticsView: View {
             monthlyPoints = 0
         } else {
             monthlyPoints = AnalyticsService.loyaltyPointsSummary(
-                from: monthStart, to: .now,
+                from: monthStart, to: now,
                 cards: loyaltyCards, in: modelContext
             ).reduce(0) { $0 + $1.totalPoints }
         }
 
         return OverviewData(
-            monthTotal: AnalyticsService.totalSpend(from: monthStart, to: .now, in: modelContext),
-            monthTrips: AnalyticsService.tripCount(from: monthStart, to: .now, in: modelContext),
-            lastMonthTotal: AnalyticsService.totalSpend(from: lastMonthStart, to: monthStart, in: modelContext),
-            yearStart: yearStart,
-            yearTotal: AnalyticsService.totalSpend(from: yearStart, to: .now, in: modelContext),
+            monthTotal: AnalyticsService.totalSpend(from: monthStart, to: now, in: modelContext),
+            monthTrips: AnalyticsService.tripCount(from: monthStart, to: now, in: modelContext),
+            lastMonthToDateTotal: AnalyticsService.totalSpend(from: lastMonthStart, to: lastMonthToDate, in: modelContext),
+            monthsThisYear: calendar.component(.month, from: now),
+            yearTotal: AnalyticsService.totalSpend(from: yearStart, to: now, in: modelContext),
             topMonth: spendByMonth.max(by: { $0.amount < $1.amount }),
             monthlyLoyaltyPoints: monthlyPoints
         )
@@ -371,6 +369,33 @@ struct AnalyticsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+        }
+    }
+
+    // MARK: Interval Picker
+
+    /// Bucket size shared by the spending, Nutri-Score and points charts.
+    private var intervalPicker: some View {
+        HStack(spacing: 6) {
+            ForEach(TimeInterval_.allCases) { interval in
+                Button {
+                    withAnimation { selectedInterval = interval }
+                } label: {
+                    Text(interval.label)
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            selectedInterval == interval
+                                ? accentColor.opacity(0.15) : Color.clear,
+                            in: Capsule()
+                        )
+                        .foregroundStyle(
+                            selectedInterval == interval ? accentColor : .secondary
+                        )
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -467,8 +492,8 @@ struct AnalyticsView: View {
         let monthTrips = overview.monthTrips
         let avgPerTrip = monthTrips > 0 ? monthTotal / Double(monthTrips) : 0
 
-        // Last month comparison
-        let lastMonthTotal = overview.lastMonthTotal
+        // Comparison with the same point last month
+        let lastMonthTotal = overview.lastMonthToDateTotal
         let changePercent = lastMonthTotal > 0 ? ((monthTotal - lastMonthTotal) / lastMonthTotal) * 100 : 0
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -525,10 +550,8 @@ struct AnalyticsView: View {
     }
 
     private func thisYearCard(_ overview: OverviewData) -> some View {
-        let calendar = Calendar.current
         let yearTotal = overview.yearTotal
-        let monthsElapsed = max(1, calendar.dateComponents([.month], from: overview.yearStart, to: .now).month ?? 1)
-        let avgMonthly = yearTotal / Double(monthsElapsed)
+        let avgMonthly = yearTotal / Double(max(1, overview.monthsThisYear))
         let topMonth = overview.topMonth
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -593,24 +616,6 @@ struct AnalyticsView: View {
         .padding(24)
         .frame(maxWidth: .infinity)
         .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    // MARK: Household Toggle
-
-    private var householdToggle: some View {
-        HStack(spacing: 8) {
-            Image(systemName: showHouseholdSpending ? "person.2.fill" : "person.fill")
-                .font(.system(size: 13))
-            Text(showHouseholdSpending ? "Household Spending" : "My Spending")
-                .font(.system(size: 14, weight: .medium))
-            Spacer()
-            Toggle("", isOn: $showHouseholdSpending)
-                .labelsHidden()
-                .tint(accentColor)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - Nutrition Section
@@ -739,35 +744,21 @@ struct AnalyticsView: View {
                 .padding(16)
                 .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
 
-                // Nutri-Score trend
+                // Nutri-Score trend (the picker stays visible so a sparse interval can be changed)
                 let trend = snapshot.nutriScoreTrend ?? []
-                if trend.count >= 2 {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Nutri-Score Trend")
-                            .font(.system(size: 17, weight: .bold))
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Nutri-Score Trend")
+                        .font(.system(size: 17, weight: .bold))
 
-                        HStack(spacing: 6) {
-                            ForEach(TimeInterval_.allCases) { interval in
-                                Button {
-                                    withAnimation { selectedInterval = interval }
-                                } label: {
-                                    Text(interval.label)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(
-                                            selectedInterval == interval
-                                                ? accentColor.opacity(0.15) : Color.clear,
-                                            in: Capsule()
-                                        )
-                                        .foregroundStyle(
-                                            selectedInterval == interval ? accentColor : .secondary
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
+                    intervalPicker
 
+                    if trend.count < 2 {
+                        Text("Not enough scored items for a trend at this interval")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 20)
+                            .frame(maxWidth: .infinity)
+                    } else {
                         Chart(trend) { point in
                             LineMark(
                                 x: .value("Date", point.date),
@@ -798,9 +789,9 @@ struct AnalyticsView: View {
                         }
                         .frame(height: 180)
                     }
-                    .padding(16)
-                    .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .padding(16)
+                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14))
 
                 // Category nutrition breakdown
                 let catNutrition = nutrition.categoryNutrition
@@ -973,7 +964,7 @@ struct AnalyticsView: View {
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\((totalValue / 100).asCurrency)")
+                                Text("\(totalValue.asCurrency)")
                                     .font(.system(size: 28, weight: .bold))
                                     .monospacedDigit()
                                 Text("estimated value")
@@ -997,7 +988,7 @@ struct AnalyticsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text("\((item.totalValue / 100).asCurrency)")
+                                Text("\(item.totalValue.asCurrency)")
                                     .font(.system(size: 15, weight: .semibold))
                                     .monospacedDigit()
                             }
@@ -1008,13 +999,15 @@ struct AnalyticsView: View {
                 .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
-            // Points over time chart
+            // Points over time chart (bars, so a single bucket still reads correctly)
             let pointsData = snapshot.loyaltySeries ?? []
 
-            if pointsData.count >= 2 {
+            if !pointsData.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Points Over Time")
                         .font(.system(size: 17, weight: .bold))
+
+                    intervalPicker
 
                     Chart(pointsData) { point in
                         BarMark(
@@ -1246,28 +1239,7 @@ struct AnalyticsView: View {
                     }
                 }
 
-                // Interval picker
-                HStack(spacing: 6) {
-                    ForEach(TimeInterval_.allCases) { interval in
-                        Button {
-                            withAnimation { selectedInterval = interval }
-                        } label: {
-                            Text(interval.label)
-                                .font(.system(size: 12, weight: .medium))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    selectedInterval == interval
-                                        ? accentColor.opacity(0.15) : Color.clear,
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(
-                                    selectedInterval == interval ? accentColor : .secondary
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                intervalPicker
             }
             .padding(16)
             .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1743,8 +1715,9 @@ struct AnalyticsView: View {
     private struct OverviewData {
         let monthTotal: Double
         let monthTrips: Int
-        let lastMonthTotal: Double
-        let yearStart: Date
+        let lastMonthToDateTotal: Double
+        /// Calendar months so far this year, including the current one.
+        let monthsThisYear: Int
         let yearTotal: Double
         let topMonth: SpendingPoint?
         let monthlyLoyaltyPoints: Double

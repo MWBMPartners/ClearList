@@ -26,6 +26,22 @@ struct StoreLocationsView: View {
     @State private var showAddStore = false
     @State private var newStoreName = ""
     @State private var selectedListID: UUID?
+    @State private var locationProblem: LocationProblem?
+
+    private enum LocationProblem {
+        case denied, needsAlways, noFix
+
+        var message: String {
+            switch self {
+            case .denied:
+                return "Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts."
+            case .needsAlways:
+                return "Arrival alerts need location access set to \u{201C}Always\u{201D}. You can change this in Settings."
+            case .noFix:
+                return "Couldn't find your current location. Check your signal and try again."
+            }
+        }
+    }
 
     var body: some View {
         List {
@@ -40,7 +56,11 @@ struct StoreLocationsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button("Enable Location") {
-                            locationService.enableArrivalAlerts()
+                            if locationService.isDenied {
+                                locationProblem = .denied
+                            } else {
+                                locationService.enableArrivalAlerts()
+                            }
                         }
                         .font(.subheadline)
                     }
@@ -56,7 +76,11 @@ struct StoreLocationsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button("Turn On Arrival Alerts") {
-                            locationService.enableArrivalAlerts()
+                            if locationService.arrivalAlertsNeedSettings {
+                                locationProblem = .needsAlways
+                            } else {
+                                locationService.enableArrivalAlerts()
+                            }
                         }
                         .font(.subheadline)
                     }
@@ -98,7 +122,11 @@ struct StoreLocationsView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    showAddStore = true
+                    if locationService.isDenied {
+                        locationProblem = .denied
+                    } else {
+                        showAddStore = true
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -114,6 +142,23 @@ struct StoreLocationsView: View {
             }
         } message: {
             Text("Save your current location as a store for arrival notifications.")
+        }
+        .alert("Location Unavailable", isPresented: .init(
+            get: { locationProblem != nil },
+            set: { if !$0 { locationProblem = nil } }
+        ), presenting: locationProblem) { problem in
+            #if canImport(UIKit)
+            if problem != .noFix {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+            }
+            #endif
+            Button("OK", role: .cancel) {}
+        } message: { problem in
+            Text(problem.message)
         }
     }
 
@@ -168,7 +213,10 @@ struct StoreLocationsView: View {
 
         #if canImport(UIKit)
         LocationService.shared.requestCurrentLocation { location in
-            guard let location else { return }
+            guard let location else {
+                locationProblem = LocationService.shared.isDenied ? .denied : .noFix
+                return
+            }
             LocationService.shared.saveStore(
                 name: name,
                 location: location,

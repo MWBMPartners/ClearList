@@ -38,10 +38,8 @@ struct ListEntityQuery: EntityQuery {
     }
 
     func defaultResult() async -> ListEntity? {
-        // Default: first pinned list, or first list
-        let all = AppGroupService.readWidgetData()
-        let snap = all.first { $0.isPinned } ?? all.first
-        return snap.map { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji) }
+        WidgetListSnapshot.primary(in: AppGroupService.readWidgetData(), groceryID: AppGroupService.readGroceryListID())
+            .map { ListEntity(id: $0.id, name: $0.name, emoji: $0.emoji) }
     }
 }
 

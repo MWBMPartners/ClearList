@@ -11,8 +11,18 @@ import Combine
 
 #if canImport(UIKit)
 import CloudKit
+import UserNotifications
 
 class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        // A store-arrival relaunch delivers its region event to the location
+        // manager, which must exist (with a context) before any view appears.
+        LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
+        return true
+    }
+
     /// Called by the OS when the user accepts a CloudKit share invitation.
     /// Phase 2: CollaborationService.accept will also create a local ClearList from the shared record.
     func application(_ application: UIApplication,
@@ -20,6 +30,15 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         Task {
             try? await CollaborationService.shared.accept(shareMetadata: shareMetadata)
         }
+    }
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// Tapping a store-arrival alert opens its linked list (HomeView observes the key).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse) async {
+        guard let listID = response.notification.request.content.userInfo["listID"] as? String else { return }
+        await MainActor.run { UserDefaults.standard.set(listID, forKey: "clearlist.openListID") }
     }
 }
 #endif
@@ -52,7 +71,7 @@ struct ClearlistApp: App {
         }
     }
 
-    var sharedModelContainer: ModelContainer = {
+    static let sharedModelContainer: ModelContainer = {
         let schema = Schema([
             ClearList.self,
             AppliedInboxOperation.self,
@@ -153,6 +172,6 @@ struct ClearlistApp: App {
             .id(supabase.accountGeneration)
             .preferredColorScheme(preferredColorScheme)
         }
-        .modelContainer(sharedModelContainer)
+        .modelContainer(Self.sharedModelContainer)
     }
 }

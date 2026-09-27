@@ -36,24 +36,21 @@ enum AISettings {
         defaults?.bool(forKey: masterKey) ?? false
     }
 
-    static var canAddItems: Bool {
-        isEnabled && (defaults?.bool(forKey: addingItemsKey) ?? false)
-    }
+    static var canAddItems: Bool { allows(addingItemsKey, in: defaults) }
 
-    static var canReadLists: Bool {
-        isEnabled && (defaults?.bool(forKey: readingListsKey) ?? false)
-    }
+    static var canReadLists: Bool { allows(readingListsKey, in: defaults) }
 
-    static var canReadSpending: Bool {
-        isEnabled && (defaults?.bool(forKey: readingSpendingKey) ?? false)
-    }
+    static var canReadSpending: Bool { allows(readingSpendingKey, in: defaults) }
 
-    static var canCreateLists: Bool {
-        isEnabled && (defaults?.bool(forKey: creatingListsKey) ?? false)
-    }
+    static var canCreateLists: Bool { allows(creatingListsKey, in: defaults) }
 
-    static var canCheckOff: Bool {
-        isEnabled && (defaults?.bool(forKey: checkingOffKey) ?? false)
+    static var canCheckOff: Bool { allows(checkingOffKey, in: defaults) }
+
+    /// Sub-permissions are on by default (as Settings shows them) until the user turns one
+    /// off, so an unset key allows the action; the master switch still gates them all.
+    static func allows(_ key: String, in defaults: UserDefaults?) -> Bool {
+        guard let defaults, defaults.bool(forKey: masterKey) else { return false }
+        return defaults.object(forKey: key) as? Bool ?? true
     }
 
     // MARK: - Permission Error Helper

@@ -6,6 +6,8 @@ import get from "../../public/open-app.html?raw";
 import apache from "../../public/.htaccess?raw";
 import redirects from "../../public/_redirects?raw";
 import appSource from "../App.tsx?raw";
+import authSource from "../auth.tsx?raw";
+import { sessionStorageKey } from "./config";
 
 function page(kind: string) {
   const elements = new Map<string, { hidden: boolean; textContent: string; attributes: Record<string, string>; setAttribute: (k: string, v: string) => void }>();
@@ -33,6 +35,8 @@ describe("release configuration", () => {
     expect(apache).toContain("^join/?$ invite.html");
     expect(apache).toContain("^get/?$ open-app.html");
     expect(redirects).toContain("/join /invite.html 200");
+    expect(invite).toContain('data-page="invite"');
+    expect(get).toContain('href="clearlist://"');
   });
 });
 describe("actual public-page controller", () => {
@@ -65,6 +69,12 @@ describe("actual public-page controller", () => {
     expect(appSource).not.toContain("AuthPage");
     expect(appSource).toContain("Sign out of browser");
     expect(appSource).toContain("older email account");
+  });
+  it("loads supabase-js only to sign out an existing legacy session", () => {
+    expect(sessionStorageKey).toBe("sb-awflqeelefizohkgcopn-auth-token");
+    expect(authSource).not.toMatch(/^import .*supabase/m);
+    expect(authSource).toContain('await import("./lib/supabase")');
+    expect(authSource).not.toContain("getSession");
   });
 });
 

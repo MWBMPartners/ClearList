@@ -221,6 +221,11 @@ extension ClearList {
         updatedAt = Date()
     }
     
+    /// Sort order that places a newly inserted item after every existing one.
+    var nextSortOrder: Int {
+        (items.map(\.sortOrder).max() ?? -1) + 1
+    }
+
     /// Add a new item to the list
     func addItem(_ item: ListItem) {
         items.append(item)

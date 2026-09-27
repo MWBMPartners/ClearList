@@ -66,19 +66,12 @@ struct AddItemsToListIntent: AppIntent {
             throw IntentError.noItems
         }
 
-        // 3. Write to the import queue — the main app processes this on next foreground.
-        let entry = ImportQueueItem(
-            listID: list.id,
-            items: names.map { ImportItem(name: $0) },
-            recipeSource: recipeSource.flatMap { $0.isEmpty ? nil : $0 },
-            addedAt: Date()
-        )
-        guard let scope = list.accountScope else { throw AppGroupInboxError.accountChanged }
-        try AppGroupService.enqueue(entry, accountScope: scope)
+        // 3. Write to the import queue — a running app applies it at once, otherwise on next foreground.
+        let recipe = recipeSource.flatMap { $0.isEmpty ? nil : $0 }
+        try ClearlistLocalAPI().addItems(to: list.id, items: names.map { ImportItem(name: $0) }, recipeSource: recipe)
 
         // 4. Confirm to the user.
         let countStr = names.count == 1 ? "1 item" : "\(names.count) items"
-        let recipe = recipeSource.flatMap { $0.isEmpty ? nil : $0 }
         let suffix = recipe.map { " from \($0)" } ?? ""
         return .result(dialog: "Added \(countStr)\(suffix) to \(list.emoji) \(list.name). Open Clearlist to see them.")
     }

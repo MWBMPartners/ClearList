@@ -3,7 +3,8 @@
 //  ClearlistWatch
 //
 //  Shows items in a list with large tap targets for quick check-off.
-//  Navigates to WatchCompletionView when all items are checked.
+//  Shows WatchCompletionView as a header once every item is checked; the Done
+//  section stays so an accidental last tap can be undone.
 //
 
 import SwiftUI
@@ -22,65 +23,67 @@ struct WatchListDetailView: View {
                 let unchecked = snap.items.filter { !$0.isChecked }
                 let checked = snap.items.filter { $0.isChecked }
 
-                if unchecked.isEmpty && !snap.items.isEmpty {
-                    WatchCompletionView(listName: snap.name, emoji: snap.emoji)
-                } else {
-                    List {
-                        // Progress header
-                        if !snap.items.isEmpty {
-                            Section {
-                                HStack {
-                                    Text("\(checked.count) of \(snap.items.count)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    ProgressView(
-                                        value: Double(checked.count),
-                                        total: Double(snap.items.count)
-                                    )
-                                    .tint(Color(hex: snap.accentColorHex))
-                                    .frame(width: 60)
-                                }
+                List {
+                    // Completion or progress header
+                    if unchecked.isEmpty && !snap.items.isEmpty {
+                        Section {
+                            WatchCompletionView(listName: snap.name, emoji: snap.emoji)
+                                .frame(maxWidth: .infinity)
+                                .listRowBackground(Color.clear)
+                        }
+                    } else if !snap.items.isEmpty {
+                        Section {
+                            HStack {
+                                Text("\(checked.count) of \(snap.items.count)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                ProgressView(
+                                    value: Double(checked.count),
+                                    total: Double(snap.items.count)
+                                )
+                                .tint(Color(hex: snap.accentColorHex))
+                                .frame(width: 60)
                             }
                         }
+                    }
 
-                        // Unchecked items
-                        if !unchecked.isEmpty {
-                            Section("To Get") {
-                                ForEach(unchecked) { item in
-                                    WatchItemRow(
-                                        item: item,
-                                        accentHex: snap.accentColorHex,
-                                        onToggle: {
-                                            connectivity.toggleItem(
-                                                listID: snap.id,
-                                                itemID: item.id,
-                                                currentlyChecked: item.isChecked
-                                            )
-                                        }
-                                    )
-                                    .disabled(!connectivity.isReadyForChanges || !snap.allowsChanges)
-                                }
+                    // Unchecked items
+                    if !unchecked.isEmpty {
+                        Section("To Get") {
+                            ForEach(unchecked) { item in
+                                WatchItemRow(
+                                    item: item,
+                                    accentHex: snap.accentColorHex,
+                                    onToggle: {
+                                        connectivity.toggleItem(
+                                            listID: snap.id,
+                                            itemID: item.id,
+                                            currentlyChecked: item.isChecked
+                                        )
+                                    }
+                                )
+                                .disabled(!connectivity.isReadyForChanges || !snap.allowsChanges)
                             }
                         }
+                    }
 
-                        // Checked items
-                        if !checked.isEmpty {
-                            Section("Done (\(checked.count))") {
-                                ForEach(checked) { item in
-                                    WatchItemRow(
-                                        item: item,
-                                        accentHex: snap.accentColorHex,
-                                        onToggle: {
-                                            connectivity.toggleItem(
-                                                listID: snap.id,
-                                                itemID: item.id,
-                                                currentlyChecked: item.isChecked
-                                            )
-                                        }
-                                    )
-                                    .disabled(!connectivity.isReadyForChanges || !snap.allowsChanges)
-                                }
+                    // Checked items
+                    if !checked.isEmpty {
+                        Section("Done (\(checked.count))") {
+                            ForEach(checked) { item in
+                                WatchItemRow(
+                                    item: item,
+                                    accentHex: snap.accentColorHex,
+                                    onToggle: {
+                                        connectivity.toggleItem(
+                                            listID: snap.id,
+                                            itemID: item.id,
+                                            currentlyChecked: item.isChecked
+                                        )
+                                    }
+                                )
+                                .disabled(!connectivity.isReadyForChanges || !snap.allowsChanges)
                             }
                         }
                     }

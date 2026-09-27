@@ -35,7 +35,9 @@ struct GeneratePackingListIntent: AppIntent {
             throw AISettings.permissionDeniedError(for: "Creating packing lists")
         }
 
-        let numDays = days ?? 7
+        // Clamped like the generator, so the dialog states the trip length actually planned.
+        let range = PackingListGenerator.dayRange
+        let numDays = min(max(days ?? 7, range.lowerBound), range.upperBound)
         let start = Date.now
         let end = Calendar.current.date(byAdding: .day, value: numDays, to: start) ?? start
 

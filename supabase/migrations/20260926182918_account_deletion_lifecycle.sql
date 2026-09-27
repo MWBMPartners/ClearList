@@ -87,16 +87,59 @@ $$;
 REVOKE ALL ON FUNCTION public.clearlist_deletion_storage(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_deletion_storage(uuid) TO service_role;
 
--- Legacy RLS helpers need authenticated EXECUTE, not public RPC exposure.
-DO $$ DECLARE fn record; BEGIN
-  FOR fn IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public' AND p.proname IN ('has_shared_write', 'is_shared_collaborator')
-  LOOP
-    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', fn.signature);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated, service_role', fn.signature);
-  END LOOP;
-END $$;
+-- Legacy shared_lists membership helpers: no policy, view or client uses them
+-- (sharing_security_hardening removed their last policy references). No
+-- CASCADE, so an unexpected live dependency stops the migration.
+DROP FUNCTION IF EXISTS public.has_shared_write(uuid, uuid);
+DROP FUNCTION IF EXISTS public.is_shared_collaborator(uuid, uuid);
+
+-- list_items.user_id cascades from auth.users, so deleting a collaborator
+-- would hard-delete items they added to other owners' shared lists. Those
+-- lists belong to their owners: hand the items to the list owner first. The
+-- UPDATE bumps updated_at/version, so delta pulls and realtime see the row.
+-- Pin user_id only for end-user writes; service-role maintenance (no JWT
+-- subject, as in grocery_lists_guard_owner_columns) may reassign it.
+CREATE OR REPLACE FUNCTION public.clearlist_stamp_modified() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF auth.uid() IS NOT NULL THEN
+      NEW.user_id = OLD.user_id;
+    END IF;
+    IF TG_TABLE_NAME = 'list_items' THEN
+      NEW.version = COALESCE(OLD.version, 0) + 1;
+    END IF;
+  END IF;
+
+  IF auth.uid() IS NOT NULL THEN
+    NEW.last_modified_by = auth.uid();
+  END IF;
+
+  IF TG_TABLE_NAME = 'list_items' THEN
+    NEW.last_modified_at = now();
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.clearlist_handover_shared_items(p_user uuid)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_count integer;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.clearlist_account_deletions
+    WHERE user_id = p_user AND phase = 'apple_revoked') THEN
+    RAISE EXCEPTION 'No authorized pending deletion' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.list_items li SET user_id = gl.user_id
+  FROM public.grocery_lists gl
+  WHERE li.list_id = gl.id AND li.user_id = p_user AND gl.user_id <> p_user;
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.clearlist_handover_shared_items(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_handover_shared_items(uuid) TO service_role;
 
 -- Live catalog verified: refresh_tokens.session_id and mfa_amr_claims.session_id
 -- reference auth.sessions(id) ON DELETE CASCADE. This fallback handles exact

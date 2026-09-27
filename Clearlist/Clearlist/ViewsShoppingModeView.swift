@@ -7,9 +7,19 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 /// Shared ordering rules keep partial learned routes from hiding other aisles.
 enum ShoppingItemOrdering {
+    /// Manual store layout first, then a confident learned route, then the default aisle order.
+    static func preferredOrder(storeLayout: StoreLayout?, learned: LearnedStoreLayout?) -> [AisleCategory] {
+        if let storeLayout, !storeLayout.aisleOrder.isEmpty { return storeLayout.aisleOrder }
+        if let learned, learned.confidence >= AisleMemoryService.confidenceThreshold, !learned.aisleOrder.isEmpty {
+            return learned.aisleOrder
+        }
+        return AisleCategory.defaultOrder
+    }
+
     static func categories(preferred: [AisleCategory], available: Set<AisleCategory>) -> [AisleCategory] {
         var seen = Set<AisleCategory>()
         return (preferred + AisleCategory.defaultOrder + AisleCategory.allCases).filter {
@@ -19,6 +29,39 @@ enum ShoppingItemOrdering {
 
     static func visibleItems(_ items: [ListItem], recentlyChecked: Set<UUID>) -> [ListItem] {
         items.filter { !$0.isChecked || recentlyChecked.contains($0.id) }
+    }
+}
+
+/// Store routing and the Finish step shared by solo and combined shopping mode.
+enum ShoppingTrip {
+    /// The store a list's aisle memory is recorded under.
+    private static func storeName(for list: ClearList) -> String {
+        list.storeLayout?.storeName ?? list.name
+    }
+
+    /// The learned route for the list's store, unless a manual layout overrides it.
+    static func learnedLayout(for list: ClearList, in context: ModelContext) -> LearnedStoreLayout? {
+        guard list.storeLayout == nil else { return nil }
+        return AisleMemoryService.learnedLayout(for: storeName(for: list), in: context)
+    }
+
+    /// Records the aisle path for the first (primary) list's store, then archives
+    /// and clears the collected items of every permanent list the trip covered.
+    static func finish(_ lists: [ClearList], checkOffSequence: [AisleCategory], itemCount: Int, in context: ModelContext) {
+        let lists = lists.filter { ListViewSafety.isAvailable($0, in: context) }
+        if let primary = lists.first, primary.listType == .grocery, checkOffSequence.count >= 2 {
+            AisleMemoryService.recordPath(
+                storeName: storeName(for: primary),
+                categorySequence: checkOffSequence.map(\.rawValue),
+                itemCount: itemCount,
+                in: context
+            )
+        }
+        for list in lists where list.isPermanent && !list.isSharedViewer {
+            PermanentListCycle.archiveTripAndClear(list, in: context) { item in
+                SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
+            }
+        }
     }
 }
 
@@ -38,6 +81,8 @@ struct ShoppingModeView: View {
     @State private var summaryCollected     = 0
     @State private var summaryTotal         = 0
     @State private var showReceiptScanner   = false
+    @State private var activityEnded        = false
+    @State private var subscribedListID: UUID?
 
     // ── Aisle memory ────────────────────────────────────────────────
     @State private var checkOffSequence: [AisleCategory] = []
@@ -56,20 +101,7 @@ struct ShoppingModeView: View {
     private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
         let visible = ShoppingItemOrdering.visibleItems(list.items, recentlyChecked: justCheckedIDs)
         let grouped = Dictionary(grouping: visible) { $0.category }
-
-        let order: [AisleCategory]
-        if let layout = list.storeLayout, !layout.aisleOrder.isEmpty {
-            // 1. Manual store layout takes priority
-            order = layout.aisleOrder
-        } else if let learned = learnedLayout,
-                  learned.confidence >= AisleMemoryService.confidenceThreshold,
-                  !learned.aisleOrder.isEmpty {
-            // 2. Learned layout (confidence > threshold)
-            order = learned.aisleOrder
-        } else {
-            // 3. Default order
-            order = AisleCategory.defaultOrder
-        }
+        let order = ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: learnedLayout)
 
         return ShoppingItemOrdering.categories(preferred: order, available: Set(grouped.keys))
             .compactMap { cat -> (AisleCategory, [ListItem])? in
@@ -96,6 +128,20 @@ struct ShoppingModeView: View {
     // MARK: Body
 
     var body: some View {
+        Group {
+            // Sync, CloudKit or another device can delete the list mid-shop.
+            if ListViewSafety.isAvailable(list, in: modelContext) {
+                shoppingContent
+            } else {
+                Color.systemGroupedBackground.ignoresSafeArea().onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(list, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var shoppingContent: some View {
         ZStack {
             VStack(spacing: 0) {
                 headerSection
@@ -106,23 +152,35 @@ struct ShoppingModeView: View {
             }
             .background(Color.systemGroupedBackground.ignoresSafeArea())
             .onAppear {
-                ShoppingActivityService.shared.start(for: list)
+                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+                // Subscriptions are reference-counted: exactly one release per hold.
+                if list.isSharedRemotely, subscribedListID == nil {
+                    subscribedListID = list.id
+                    SharedListSyncEngine.shared.subscribe(to: list)
+                }
+                startLiveActivity()
+                LocationService.shared.refreshCurrentLocation()
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = keepScreenOn
                 #endif
             }
             .onDisappear {
-                ShoppingActivityService.shared.endAll()
+                if let subscribedListID {
+                    SharedListSyncEngine.shared.unsubscribe(from: subscribedListID)
+                    self.subscribedListID = nil
+                }
+                // After Done the ended activity lingers on its own for a few seconds.
+                if !activityEnded { ShoppingActivityService.shared.endAll() }
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = false
                 #endif
             }
+            // Also catches check-offs applied from the companion queue or by collaborators.
+            .onChange(of: [list.checkedCount, list.totalCount]) {
+                updateLiveActivity()
+            }
             .task {
-                // Load learned layout for this store (if no manual layout exists)
-                if list.storeLayout == nil {
-                    let storeName = list.storeLayout?.storeName ?? list.name
-                    learnedLayout = AisleMemoryService.learnedLayout(for: storeName, in: modelContext)
-                }
+                learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
             }
 
             if showSummary {
@@ -133,7 +191,10 @@ struct ShoppingModeView: View {
                     isGrocery:      list.listType == .grocery,
                     clearsCollected: list.isPermanent && summaryCollected > 0,
                     onDismiss:      { finishShopping() },
-                    onKeepShopping: { withAnimation { showSummary = false } },
+                    onKeepShopping: {
+                        withAnimation { showSummary = false }
+                        startLiveActivity()
+                    },
                     onScanReceipt:  {
                         withAnimation { showSummary = false }
                         showReceiptScanner = true
@@ -147,7 +208,7 @@ struct ShoppingModeView: View {
         .sheet(isPresented: $showReceiptScanner, onDismiss: {
             finishShopping()
         }) {
-            ReceiptScannerView()
+            ReceiptScannerView(targetList: list)
         }
         #endif
         .alert("Save Store Location?", isPresented: $showSaveStorePrompt) {
@@ -156,12 +217,13 @@ struct ShoppingModeView: View {
                 #if canImport(UIKit)
                 let storeName = saveStoreName.trimmingCharacters(in: .whitespaces)
                 guard !storeName.isEmpty else { return }
+                let listID = ListViewSafety.isAvailable(list, in: modelContext) ? list.id : nil
                 LocationService.shared.requestCurrentLocation { location in
                     guard let location else { return }
                     LocationService.shared.saveStore(
                         name: storeName,
                         location: location,
-                        linkedListID: list.id
+                        linkedListID: listID
                     )
                 }
                 #endif
@@ -191,7 +253,6 @@ struct ShoppingModeView: View {
             Spacer()
 
             Button {
-                ShoppingActivityService.shared.endAll()
                 dismiss()
             } label: {
                 Image(systemName: "xmark.circle.fill")
@@ -372,6 +433,7 @@ struct ShoppingModeView: View {
                     checkedCount: list.checkedCount,
                     total:        list.totalCount
                 )
+                activityEnded = true
                 withAnimation { showSummary = true }
             } label: {
                 Label("Done Shopping", systemImage: "checkmark.circle.fill")
@@ -387,17 +449,17 @@ struct ShoppingModeView: View {
     // MARK: Actions
 
     private func checkItem(_ item: ListItem) {
-        guard !list.isSharedViewer, !item.isChecked else { return }
-        // Capture current aisle before the item moves out of uncheckedSections
-        let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
+        guard ListViewSafety.isAvailable(list, in: modelContext),
+              ListViewSafety.isAvailable(item, in: modelContext),
+              !list.isSharedViewer, !item.isChecked else { return }
+        let itemID = item.id
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             item.toggleChecked(by: list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil)
             list.markAsUpdated()
-            _ = justCheckedIDs.insert(item.id)
+            _ = justCheckedIDs.insert(itemID)
         }
         SharedListSyncEngine.shared.itemToggled(item, in: list)
-        // Record purchase history for grocery lists
         if list.listType == .grocery {
             PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
         }
@@ -405,16 +467,17 @@ struct ShoppingModeView: View {
         if checkOffSequence.last != item.category {
             checkOffSequence.append(item.category)
         }
-        updateLiveActivity(currentAisle: aisleText)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                _ = justCheckedIDs.remove(item.id)
+                _ = justCheckedIDs.remove(itemID)
             }
         }
     }
 
     private func uncheckItem(_ item: ListItem) {
-        guard !list.isSharedViewer, item.isChecked else { return }
+        guard ListViewSafety.isAvailable(list, in: modelContext),
+              ListViewSafety.isAvailable(item, in: modelContext),
+              !list.isSharedViewer, item.isChecked else { return }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
             item.toggleChecked()
@@ -422,18 +485,29 @@ struct ShoppingModeView: View {
             _ = justCheckedIDs.remove(item.id)
         }
         SharedListSyncEngine.shared.itemToggled(item, in: list)
-        let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
-        updateLiveActivity(currentAisle: aisleText)
+        if list.listType == .grocery {
+            PurchaseHistoryService.unrecord(item, in: modelContext)
+        }
     }
 
-    private func updateLiveActivity(currentAisle: String?) {
+    /// (Re)starts the Live Activity and seeds it with the current aisle.
+    private func startLiveActivity() {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        ShoppingActivityService.shared.start(for: list)
+        activityEnded = false
+        updateLiveActivity()
+    }
+
+    private func updateLiveActivity() {
+        guard !activityEnded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
         let checkedItems = list.items.filter(\.isChecked)
         let estimatedTotal = checkedItems.compactMap(\.estimatedPrice).moneySum
         let completedAisles = Set(checkedItems.map(\.category)).count
         let totalAisles = Set(list.items.map(\.category)).count
+        let currentSection = uncheckedSections.first
 
         #if canImport(ActivityKit) && os(iOS)
-        let liveItems: [LiveActivityItem]? = uncheckedSections.first.map { section in
+        let liveItems: [LiveActivityItem]? = currentSection.map { section in
             section.items.prefix(5).map { item in
                 LiveActivityItem(
                     id: item.id.uuidString,
@@ -450,35 +524,20 @@ struct ShoppingModeView: View {
 
         ShoppingActivityService.shared.update(
             checkedCount:      list.checkedCount,
-            currentAisle:      currentAisle,
+            currentAisle:      currentSection.map { "\($0.category.emoji) \($0.category.displayName)" },
             estimatedTotal:    estimatedTotal > 0 ? estimatedTotal : nil,
             aisleProgress:     completedAisles,
             totalAisles:       totalAisles,
-            currentAisleItems: liveItems
+            currentAisleItems: liveItems,
+            totalItems:        list.totalCount
         )
     }
 
     /// Called when the user taps "Finish" on the summary overlay.
     /// For permanent lists, deletes all collected items — they're already in purchase history.
     private func finishShopping() {
-        // Record aisle memory path for grocery lists
-        if list.listType == .grocery && checkOffSequence.count >= 2 {
-            let storeName = list.storeLayout?.storeName ?? list.name
-            let sequence = checkOffSequence.map(\.rawValue)
-            AisleMemoryService.recordPath(
-                storeName: storeName,
-                categorySequence: sequence,
-                itemCount: list.totalCount,
-                in: modelContext
-            )
-        }
-
-        if list.isPermanent && !list.isSharedViewer {
-            let list = list
-            PermanentListCycle.archiveTripAndClear(list, in: modelContext) { item in
-                SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
-            }
-        }
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
+        ShoppingTrip.finish([list], checkOffSequence: checkOffSequence, itemCount: list.totalCount, in: modelContext)
 
         // Offer to save store location if authorized and no nearby store exists
         #if canImport(UIKit)

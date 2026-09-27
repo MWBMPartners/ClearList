@@ -25,7 +25,8 @@ enum ExtensionItemMutation {
         // ordering. A sequence orders one Watch, not clocks across devices.
         item.isChecked = toggle.targetChecked
         item.checkedAt = toggle.targetChecked ? toggle.requestedAt : nil
-        item.checkedBy = nil
+        // Same attribution as an in-app check: collaborators see who ticked it.
+        item.checkedBy = toggle.targetChecked && list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil
         list.markAsUpdated()
         return true
     }

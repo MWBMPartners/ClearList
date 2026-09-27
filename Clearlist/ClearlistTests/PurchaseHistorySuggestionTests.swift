@@ -10,7 +10,8 @@ import Testing
         let container = try ModelContainer(for: PurchaseHistory.self, configurations: configuration)
         let context = ModelContext(container)
         for (quantity, unit, time) in entries {
-            context.insert(PurchaseHistory(itemName: "Milk", quantity: quantity, unit: unit, purchasedAt: Date(timeIntervalSince1970: time)))
+            context.insert(PurchaseHistory(itemName: "Milk", quantity: quantity, unit: unit,
+                                           purchasedAt: Date(timeIntervalSince1970: time), listName: "Weekly"))
         }
         try context.save()
         return context

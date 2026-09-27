@@ -37,8 +37,9 @@ struct CustomEmojiService {
         }
     }
 
-    /// Best emoji for an item: custom override first, then built-in dictionary.
-    static func bestEmoji(for name: String, in context: ModelContext) -> String {
-        customEmoji(for: name, in: context) ?? EmojiMatchingService.bestEmoji(for: name)
+    /// Best emoji for an item: the user's saved override first, then the caller's
+    /// `suggested` emoji (e.g. from a chip or barcode lookup), then the built-in dictionary.
+    static func bestEmoji(for name: String, suggested: String? = nil, in context: ModelContext) -> String {
+        customEmoji(for: name, in: context) ?? suggested ?? EmojiMatchingService.bestEmoji(for: name)
     }
 }

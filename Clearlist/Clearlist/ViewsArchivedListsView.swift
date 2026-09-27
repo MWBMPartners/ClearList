@@ -10,6 +10,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 // MARK: - Archived Lists View
 
@@ -31,7 +32,7 @@ struct ArchivedListsView: View {
     private var archived: [ClearList] { (archivedPinned + archivedRegular).filter { $0.isVisibleToCurrentAccount } }
 
     @State private var pendingDelete: ClearList?
-    @State private var showDeleteConfirmation = false
+    @State private var deleteErrorMessage: String?
 
     // MARK: Body
 
@@ -55,18 +56,36 @@ struct ArchivedListsView: View {
             }
             .confirmationDialog(
                 "Delete \"\(pendingDelete?.name ?? "")\"?",
-                isPresented: $showDeleteConfirmation,
+                isPresented: .init(
+                    get: { pendingDelete != nil },
+                    set: { if !$0 { pendingDelete = nil } }
+                ),
                 titleVisibility: .visible
             ) {
                 Button("Delete Permanently", role: .destructive) {
                     if let list = pendingDelete {
-                        modelContext.delete(list)
-                        pendingDelete = nil
+                        ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
                     }
+                    pendingDelete = nil
                 }
                 Button("Cancel", role: .cancel) { pendingDelete = nil }
             } message: {
-                Text("This will permanently remove the list and all its items. This cannot be undone.")
+                Text(pendingDelete.map { "\($0.deletionSummary) This can't be undone." } ?? "")
+            }
+            .alert("Couldn't Delete List", isPresented: .init(
+                get: { deleteErrorMessage != nil },
+                set: { if !$0 { deleteErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteErrorMessage ?? "")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+                // A saved deletion (sync, CloudKit) detaches the retained list; the
+                // dialog must not read it afterwards.
+                if let list = pendingDelete, !ListViewSafety.isAvailable(list, in: modelContext) {
+                    pendingDelete = nil
+                }
             }
         }
         .presentationDetents([.medium, .large])
@@ -166,7 +185,6 @@ struct ArchivedListsView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 pendingDelete = list
-                showDeleteConfirmation = true
             } label: {
                 Label("Delete", systemImage: "trash")
             }

@@ -8,12 +8,12 @@ struct SyncedListMetadata: Codable, Equatable {
 
     init(_ list: ClearList) {
         name = list.name; emoji = list.emoji
-        accentColorHex = list.accentColorHex; budget = list.budget
+        accentColorHex = list.accentColorHex; budget = SyncedNumber.amount(list.budget)
     }
 
     init(_ list: RemoteList) {
         name = list.name; emoji = list.emoji
-        accentColorHex = list.accentColorHex; budget = list.budget
+        accentColorHex = list.accentColorHex; budget = SyncedNumber.amount(list.budget)
     }
 
     func merging(local: Self, baseline: Self?) -> Self {

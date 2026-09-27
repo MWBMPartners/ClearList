@@ -613,24 +613,12 @@ struct BasketDetailView: View {
             sortBy: [SortDescriptor(\.receiptDate)]
         )
         let receipts = (try? modelContext.fetch(descriptor)) ?? []
-
-        // Track running latest prices
-        var latestPrices: [String: Double] = [:]
-        var points: [BasketCostPoint] = []
-
-        for receipt in receipts {
-            var updated = false
-            for item in receipt.items where itemNames.contains(item.normalizedName) {
-                latestPrices[item.normalizedName] = item.unitPrice
-                updated = true
-            }
-            if updated && latestPrices.count >= max(1, itemNames.count / 2) {
-                let total = latestPrices.values.moneySum
-                points.append(BasketCostPoint(date: receipt.receiptDate, cost: total))
-            }
+        let observations = receipts.map { receipt in
+            (date: receipt.receiptDate,
+             prices: receipt.items.map { (name: $0.normalizedName, unitPrice: $0.unitPrice) })
         }
-
-        return points
+        return BasketCost.series(observations, trackedNames: itemNames)
+            .map { BasketCostPoint(date: $0.date, cost: $0.cost) }
     }
 
     private func computeLatestItemPrices() -> [String: (price: Double, store: String)] {
@@ -666,7 +654,8 @@ struct BasketDetailView: View {
         let endDate = range.end
         let midpoint = Date(timeIntervalSince1970: (startDate.timeIntervalSince1970 + endDate.timeIntervalSince1970) / 2)
         let itemNames = Set(basket.trackedItems.map(\.normalizedItemName))
-        let itemEmojis = Dictionary(uniqueKeysWithValues: basket.trackedItems.map { ($0.normalizedItemName, $0.emoji) })
+        let itemEmojis = Dictionary(basket.trackedItems.map { ($0.normalizedItemName, $0.emoji) },
+                                    uniquingKeysWith: { first, _ in first })
 
         let allReceipts = (try? modelContext.fetch(FetchDescriptor<Receipt>(
             predicate: #Predicate<Receipt> { $0.receiptDate >= startDate && $0.receiptDate <= endDate },

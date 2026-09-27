@@ -1,19 +1,19 @@
 -- SECURITY DEFINER bypasses table RLS: explicitly guard every caller-facing
--- function that mutates account data, and each authenticated membership helper.
--- Definitions below preserve the recovered deployed implementations and grants.
--- Original 19-function inventory:
--- Guarded mutators: accept_invite, share_list, set_display_name.
--- Guarded membership readers: has_list_role, has_shared_write, is_list_member,
--- is_list_owner, is_shared_collaborator. They also reject cross-user probes.
--- Service-only account targets: check_scan_rate_limit, reserve_receipt_scan,
--- plus reserve_receipt_scan_attempt introduced by the quota patch.
--- Intentionally unchanged: preview_invite is an anonymous token capability;
+-- function that mutates account data or reads membership for another user.
+-- Inventory of the recovered public functions after this patch:
+-- Guarded mutators: accept_invite, set_display_name (active account required).
+-- Membership readers has_list_role, is_list_member, is_list_owner reject
+-- cross-user probes. They deliberately do NOT re-check the account state per
+-- row: the restrictive "clearlist: active account" policy on every public
+-- table already denies pending/deleted accounts once per statement.
+-- Service-only: reserve_receipt_scan_attempt (active account required).
+-- preview_invite is an anonymous token capability (hash lookup only);
 -- handle_new_user is an Auth INSERT trigger, not callable as an RPC.
--- Non-definer triggers: clearlist_stamp_modified, grocery_lists_guard_owner_columns,
--- increment_recipe_import_count, set_updated_at, share_invites_before_write,
--- sync_recipe_save_count; create_updated_at_trigger uses invoker privileges.
--- New lifecycle functions are already service-only or themselves check active
--- account/verified deletion state; they must remain usable during cleanup.
+-- Dead, dropped instead of patched: check_scan_rate_limit and
+-- reserve_receipt_scan (superseded by reserve_receipt_scan_attempt);
+-- share_list, has_shared_write and is_shared_collaborator are dropped by the
+-- earlier pending patches. Raw invite tokens were nulled by
+-- hash_only_invites_and_scan_quota, so the raw `token =` lookup is removed.
 
 CREATE FUNCTION public.clearlist_user_active(p_user uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -54,13 +54,6 @@ BEGIN
   FROM share_invites
   WHERE token_hash = v_hash
   FOR UPDATE;
-
-  IF NOT FOUND THEN
-    SELECT * INTO v_invite
-    FROM share_invites
-    WHERE token = trim(p_token)
-    FOR UPDATE;
-  END IF;
 
   IF NOT FOUND THEN
     RETURN json_build_object('error', 'This invite link is not valid');
@@ -144,50 +137,53 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.share_list(p_list_id uuid)
-RETURNS json
-LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
+CREATE OR REPLACE FUNCTION "public"."preview_invite"("p_token" "text") RETURNS json
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'pg_temp'
+    AS $$
 DECLARE
-  v_uid uuid := auth.uid();
-  v_owner uuid;
-  v_deleted_at timestamptz;
+  v_invite  share_invites%ROWTYPE;
+  v_list    grocery_lists%ROWTYPE;
+  v_inviter text;
+  v_count   integer;
 BEGIN
-  IF NOT public.clearlist_account_active() THEN
-    RETURN json_build_object('error', 'Account unavailable');
-  END IF;
-  IF v_uid IS NULL THEN
-    RETURN json_build_object('error', 'Sign in to share a list');
-  END IF;
-  IF p_list_id IS NULL THEN
-    RETURN json_build_object('error', 'A list is required');
+  IF p_token IS NULL OR length(trim(p_token)) = 0 THEN
+    RETURN json_build_object('error', 'This invite link is not valid');
   END IF;
 
-  INSERT INTO public.grocery_lists (id, user_id, name)
-  VALUES (p_list_id, v_uid, 'Shared list')
-  ON CONFLICT (id) DO NOTHING;
-
-  SELECT user_id, deleted_at INTO v_owner, v_deleted_at
-  FROM public.grocery_lists
-  WHERE id = p_list_id
-  FOR UPDATE;
-
-  IF NOT FOUND OR v_owner IS DISTINCT FROM v_uid THEN
-    RETURN json_build_object('error', 'This list is linked to a different account. Sign in with the account that created it to share it.');
+  SELECT * INTO v_invite FROM share_invites
+  WHERE token_hash = encode(extensions.digest(trim(p_token), 'sha256'), 'hex');
+  IF NOT FOUND THEN
+    RETURN json_build_object('error', 'This invite link is not valid');
   END IF;
-  IF v_deleted_at IS NOT NULL THEN
+  IF v_invite.expires_at <= now() THEN
+    RETURN json_build_object('error', 'This invite has expired');
+  END IF;
+  IF v_invite.revoked_at IS NOT NULL THEN
+    RETURN json_build_object('error', 'This invite has been revoked');
+  END IF;
+  IF v_invite.use_count >= v_invite.max_uses THEN
+    RETURN json_build_object('error', 'This invite has already been used');
+  END IF;
+
+  SELECT * INTO v_list FROM grocery_lists
+  WHERE id = v_invite.list_id AND deleted_at IS NULL;
+  IF NOT FOUND THEN
     RETURN json_build_object('error', 'This list no longer exists');
   END IF;
 
-  INSERT INTO public.list_shares (list_id, user_id, role, display_name)
-  VALUES (
-    p_list_id, v_uid, 'owner',
-    (SELECT NULLIF(trim(display_name), '') FROM public.clearlist_profiles WHERE id = v_uid)
-  )
-  ON CONFLICT (list_id, user_id) DO UPDATE SET role = 'owner';
+  SELECT NULLIF(trim(display_name), '') INTO v_inviter
+  FROM clearlist_profiles WHERE id = v_invite.invited_by;
 
-  RETURN json_build_object('success', true, 'role', 'owner', 'list_id', p_list_id, 'owner_id', v_uid);
+  SELECT count(*)::integer INTO v_count
+  FROM list_items WHERE list_id = v_list.id AND deleted_at IS NULL;
+
+  RETURN json_build_object(
+    'list_name', v_list.name, 'list_emoji', v_list.emoji,
+    'role', v_invite.role,
+    'inviter_name', COALESCE(v_inviter, 'A ClearList user'),
+    'item_count', v_count
+  );
 END;
 $$;
 
@@ -214,62 +210,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION "public"."check_scan_rate_limit"("p_user_id" "uuid" DEFAULT NULL::"uuid", "p_device_token" "text" DEFAULT NULL::"text", "p_daily_limit" integer DEFAULT 20) RETURNS boolean
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public', 'pg_temp'
-    AS $$
-DECLARE
-    scan_count integer;
-    window_start timestamptz := now() - interval '24 hours';
-BEGIN
-  IF NOT public.clearlist_user_active(p_user_id) THEN
-    RETURN false;
-  END IF;
-    IF p_user_id IS NOT NULL THEN
-        SELECT COUNT(*) INTO scan_count FROM receipt_scan_log
-        WHERE user_id = p_user_id AND created_at > window_start AND success = true;
-    ELSIF p_device_token IS NOT NULL THEN
-        SELECT COUNT(*) INTO scan_count FROM receipt_scan_log
-        WHERE device_token = p_device_token AND created_at > window_start AND success = true;
-    ELSE
-        RETURN false;
-    END IF;
-    RETURN scan_count < p_daily_limit;
-END;
-$$;
-
-CREATE OR REPLACE FUNCTION "public"."reserve_receipt_scan"("p_user" "uuid", "p_limit" integer) RETURNS json
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public', 'pg_temp'
-    AS $$
-DECLARE
-  v_used integer;
-  v_id   uuid;
-BEGIN
-  IF NOT public.clearlist_user_active(p_user) THEN
-    RETURN json_build_object('allowed', false, 'used', 0, 'reason', 'account_unavailable');
-  END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended('receipt-scan:' || p_user::text, 0));
-
-  SELECT count(*)::integer INTO v_used
-  FROM clearlist_api_usage
-  WHERE user_id  = p_user
-    AND endpoint = 'parse-receipt'
-    AND success
-    AND called_at >= now() - interval '24 hours';
-
-  IF v_used >= p_limit THEN
-    RETURN json_build_object('allowed', false, 'used', v_used);
-  END IF;
-
-  INSERT INTO clearlist_api_usage (user_id, endpoint, success, error_code)
-  VALUES (p_user, 'parse-receipt', true, 'PENDING')
-  RETURNING id INTO v_id;
-
-  RETURN json_build_object('allowed', true, 'used', v_used + 1, 'reservation_id', v_id);
-END;
-$$;
-
 CREATE OR REPLACE FUNCTION public.reserve_receipt_scan_attempt(p_user uuid, p_limit integer)
 RETURNS json
 LANGUAGE plpgsql SECURITY DEFINER
@@ -286,7 +226,7 @@ BEGIN
   IF p_user IS NULL OR p_limit IS NULL OR p_limit < 1 OR p_limit > 30 THEN
     RAISE EXCEPTION 'Invalid scan quota parameters' USING ERRCODE = '22023';
   END IF;
-  -- Same lock key as the old RPC: a rolling deployment cannot race reservations.
+  -- Per-user transaction lock: concurrent requests cannot all pass the count.
   PERFORM pg_advisory_xact_lock(hashtextextended('receipt-scan:' || p_user::text, 0));
   SELECT count(*) FILTER (WHERE success)::integer, count(*)::integer
   INTO v_used, v_attempts
@@ -305,27 +245,18 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS public.check_scan_rate_limit(uuid, text, integer);
+DROP FUNCTION IF EXISTS public.reserve_receipt_scan(uuid, integer);
+
 CREATE OR REPLACE FUNCTION "public"."has_list_role"("p_list_id" "uuid", "p_user" "uuid", "p_roles" "text"[]) RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
   SELECT (auth.role() = 'service_role' OR p_user = auth.uid())
-    AND public.clearlist_user_active(p_user)
     AND EXISTS (
     SELECT 1 FROM list_shares
     WHERE list_id = p_list_id AND user_id = p_user AND role = ANY (p_roles)
   );
-$$;
-
-CREATE OR REPLACE FUNCTION "public"."has_shared_write"("p_list_id" "uuid", "p_user" "uuid") RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'pg_temp'
-    AS $$
-  SELECT (auth.role() = 'service_role' OR p_user = auth.uid())
-    AND public.clearlist_user_active(p_user)
-    AND EXISTS (SELECT 1 FROM shared_lists
-    WHERE list_id = p_list_id AND collaborator_id = p_user AND accepted_at IS NOT NULL
-      AND role IN ('owner', 'editor'));
 $$;
 
 CREATE OR REPLACE FUNCTION "public"."is_list_member"("p_list_id" "uuid", "p_user" "uuid") RETURNS boolean
@@ -333,7 +264,6 @@ CREATE OR REPLACE FUNCTION "public"."is_list_member"("p_list_id" "uuid", "p_user
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
   SELECT (auth.role() = 'service_role' OR p_user = auth.uid())
-    AND public.clearlist_user_active(p_user)
     AND EXISTS (
     SELECT 1 FROM list_shares
     WHERE list_id = p_list_id AND user_id = p_user
@@ -345,20 +275,8 @@ CREATE OR REPLACE FUNCTION "public"."is_list_owner"("p_list_id" "uuid", "p_user"
     SET "search_path" TO 'public', 'pg_temp'
     AS $$
   SELECT (auth.role() = 'service_role' OR p_user = auth.uid())
-    AND public.clearlist_user_active(p_user)
     AND EXISTS (
     SELECT 1 FROM grocery_lists
     WHERE id = p_list_id AND user_id = p_user
   );
 $$;
-
-CREATE OR REPLACE FUNCTION "public"."is_shared_collaborator"("p_list_id" "uuid", "p_user" "uuid") RETURNS boolean
-    LANGUAGE "sql" STABLE SECURITY DEFINER
-    SET "search_path" TO 'public', 'pg_temp'
-    AS $$
-  SELECT (auth.role() = 'service_role' OR p_user = auth.uid())
-    AND public.clearlist_user_active(p_user)
-    AND EXISTS (SELECT 1 FROM shared_lists
-    WHERE list_id = p_list_id AND collaborator_id = p_user AND accepted_at IS NOT NULL);
-$$;
-

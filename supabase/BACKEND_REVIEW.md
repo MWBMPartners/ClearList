@@ -6,11 +6,12 @@ Release still requires the external configuration and rollout checks in
 
 ## Verified changes
 
-- `share_list` now locks and verifies the actual list owner after an insert
-  conflict and rejects tombstones. The original SECURITY DEFINER implementation
-  permitted owner-membership takeover of another user's soft-deleted list.
-  The regression executes the exploit before applying the fix. The lead's
-  read-only live owner/membership inconsistency audit returned zero violations.
+- `share_list` is dropped: nothing calls it (the app bootstraps ownership via
+  the `list_shares: owner bootstrap` policy). The live SECURITY DEFINER version
+  permits owner-membership takeover of another user's soft-deleted list; the
+  regression runs that exploit against the recovered live function, then shows
+  the pending patch removes the RPC. The lead's read-only live owner/membership
+  inconsistency audit returned zero violations.
 - The unauthenticated Cloudflare receipt worker now returns 410 without touching
   provider secrets, KV or network. Recovered unmaintained `parse-natural-language`
   and `collab-notify` Edge routes are also retired with no-work responses.
@@ -33,17 +34,21 @@ Release still requires the external configuration and rollout checks in
   calls. See [the protocol](functions/delete-account/README.md).
 - Restrictive active-account RLS rejects pending/deleted accounts even while old
   JWTs remain cryptographically valid. Profiles are owner-readable only; public
-  legacy membership-helper grants are removed. Verified FK changes remove
+  legacy `shared_lists` membership helpers are dropped. Verified FK changes remove
   associated activity/device records and authored invites on deletion, while
   used-by references anonymize without resetting usage.
 - A follow-up migration explicitly guards SECURITY DEFINER RPCs because table
-  RLS alone does not constrain elevated function bodies. Three user mutators,
-  five membership readers and three service receipt checks now require an active
-  account; membership readers reject cross-user probing. The regression executes
-  the pending-account bypass before the patch and checks denial afterward.
-  Anonymous invitation-secret preview semantics remain unchanged.
-- All active SDK imports are pinned and the Edge dependency lockfile is present.
-  Complete Deno checks passed for all five entry points.
+  RLS alone does not constrain elevated function bodies. The user mutators
+  (`accept_invite`, `set_display_name`) and the service quota RPC require an
+  active account; the three membership readers reject cross-user probing and
+  rely on the restrictive active-account policy (once per statement) rather
+  than a per-row account check. Dead `share_list`, `has_shared_write`,
+  `is_shared_collaborator`, `check_scan_rate_limit` and `reserve_receipt_scan`
+  are dropped. The regression executes the pending-account bypass before the
+  patch and checks denial afterward. Invite lookups are hash-only.
+- All active SDK imports are pinned and the Edge dependency lockfile is present
+  (the unused `std/http` import was removed). Complete Deno checks passed for
+  all five entry points.
 
 ## Authoritative schema and tests
 
@@ -59,14 +64,13 @@ migration-history repair.
 
 ```sh
 npm ci --prefix supabase/tests --ignore-scripts
-node --test supabase/tests/*.test.mjs
+node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
 deno check --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
 ```
 
-The lead verified 22 backend regression tests and complete Edge typechecks before
-the follow-up RPC guard. That guard adds an additional exploit/denial regression;
-its complete suite must be rerun before rollout.
+The 27 September follow-up below was verified locally with 24 backend
+regression tests and complete Edge typechecks; rerun the suite before rollout.
 Tests cover actual recovered app RLS for owner/editor/viewer/revoked/stranger,
 profile privacy, invitation hashing/expiry/single use, deletion FK cleanup,
 exact-proof replay boundaries, quota and receipt validation, retired endpoints,
@@ -88,3 +92,44 @@ Recovered schema/extensions showed no `ltree`, `btree_gist` or legacy PGP cipher
 usage; the notice's custom-operator catalog check remains outstanding. Complete
 applicable compatibility detection before scheduling an upgrade. No database
 upgrade or automatic remediation was performed.
+
+## 27 September follow-up (local only, not deployed)
+
+- **Client DDL privileges (High).** Live default grants let `anon` call the
+  invoker-rights `create_updated_at_trigger(text)` macro and hold TRIGGER on
+  every public table: an anonymous PostgREST call could attach
+  `set_updated_at` to `share_invites` and break every `accept_invite`. The
+  regression reproduces that against the recovered grants. `20260927100000`
+  drops the macro, revokes TRIGGER/TRUNCATE/REFERENCES from `anon` and
+  `authenticated` (existing and default privileges), revokes EXECUTE on trigger
+  functions and removes stray `set_updated_at` triggers. ROLLOUT.md lists the
+  live `pg_trigger` check.
+- **Collaborator deletion.** `list_items.user_id` cascades from `auth.users`,
+  so deleting a collaborator silently hard-deleted their items in other
+  owners' shared lists (no tombstone for delta pulls). A service-only,
+  deletion-ledger-gated `clearlist_handover_shared_items` now hands those items
+  to the list owner (bumping `updated_at`/`version`) before the Auth delete;
+  `clearlist_stamp_modified` pins `user_id` only for end-user writes.
+- **Performance/lean.** Membership helpers no longer call
+  `clearlist_user_active` per row (about 10x faster on a 3,000-item embedded
+  benchmark). Three prefix-duplicate indexes are dropped and the quota window
+  uses `(user_id, called_at)`. Edge functions share `_shared/http.ts`, use
+  `Deno.serve`, and Apple's JWKS is memoized per isolate (honoring max-age)
+  with 8 s per-call timeouts. The legacy `join` function is a pure redirect to
+  the website. Receipt requests from pending-deletion accounts return 403.
+- **Bounded shared text.** `NOT VALID` length checks on shared names/notes;
+  `list_activity.user_name` comes from the author's profile, so members can no
+  longer post feed entries under another name.
+
+### Proposal: unused schema (not dropped)
+
+No app, website or Edge code references these tables or views. Drop them only
+after exporting any live rows and confirming no external consumer:
+`shared_lists`, `shared_list_activity`, `shared_list_presence`,
+`shared_list_spending`, `shared_item_comments`, `household_members`,
+`budget_history`, `frequently_bought_together`, `item_variants`,
+`recipe_saves`, `purchase_items`, `receipt_scan_log`, and the views
+`item_purchase_frequency`, `item_store_prices`, `monthly_item_prices`,
+`user_spending_summary`, `user_top_items` (the views depend on
+`purchase_items`/`purchase_history`, so drop them first). The `proxy/`
+Cloudflare Worker remains until the operator confirms no Worker is deployed.

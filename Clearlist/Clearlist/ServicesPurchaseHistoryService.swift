@@ -12,13 +12,17 @@ import SwiftData
 
 /// Static service for recording and querying item purchase patterns.
 /// All functions take an explicit `ModelContext` to stay threading-neutral.
+///
+/// Only list check-offs (`listName != nil`) are read or undone. Older builds also
+/// wrote a row per receipt line with no list name — raw receipt names and "each" —
+/// which would skew suggestions, so those rows are ignored (not deleted).
 struct PurchaseHistoryService {
 
     // MARK: Record
 
     /// Records a checked-off item as a purchase.
     /// Only call when transitioning unchecked → checked on a grocery list.
-    static func record(_ item: ListItem, listName: String? = nil, in context: ModelContext) {
+    static func record(_ item: ListItem, listName: String, in context: ModelContext) {
         let entry = PurchaseHistory(
             itemName: item.name,
             quantity: item.quantity,
@@ -28,6 +32,22 @@ struct PurchaseHistoryService {
             category: item.category.rawValue
         )
         context.insert(entry)
+    }
+
+    /// Undoes `record` when an item is unchecked again: removes the newest entry
+    /// for the same item recorded in the last 12 hours, so check → uncheck → check
+    /// counts as one purchase. Call only on a checked → unchecked transition.
+    static func unrecord(_ item: ListItem, in context: ModelContext) {
+        let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let cutoff = Date.now.addingTimeInterval(-12 * 60 * 60)
+        var descriptor = FetchDescriptor<PurchaseHistory>(
+            predicate: #Predicate { $0.itemName == name && $0.purchasedAt >= cutoff && $0.listName != nil },
+            sortBy: [SortDescriptor(\.purchasedAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        if let latest = try? context.fetch(descriptor).first {
+            context.delete(latest)
+        }
     }
 
     // MARK: Unit Memory (1+ purchases)
@@ -85,7 +105,7 @@ struct PurchaseHistoryService {
         guard !normalized.isEmpty else { return nil }
 
         let descriptor = FetchDescriptor<PurchaseHistory>(
-            predicate: #Predicate<PurchaseHistory> { $0.itemName == normalized }
+            predicate: #Predicate<PurchaseHistory> { $0.itemName == normalized && $0.listName != nil }
         )
         return try? context.fetch(descriptor)
     }
@@ -124,7 +144,9 @@ struct PurchaseHistoryService {
     /// history yet to show personalised chips.
     /// Uses itemName grouping with a lightweight fetch (only itemName field needed).
     static func frequentItems(limit: Int = 8, in context: ModelContext) -> [String] {
-        let descriptor = FetchDescriptor<PurchaseHistory>()
+        let descriptor = FetchDescriptor<PurchaseHistory>(
+            predicate: #Predicate<PurchaseHistory> { $0.listName != nil }
+        )
         guard let all = try? context.fetch(descriptor), all.count >= 5 else { return [] }
 
         // Group and count in a single pass
@@ -152,7 +174,7 @@ struct PurchaseHistoryService {
     ) -> [String] {
         let cutoff = Calendar.current.date(byAdding: .day, value: -lookbackDays, to: .now) ?? .now
         let descriptor = FetchDescriptor<PurchaseHistory>(
-            predicate: #Predicate<PurchaseHistory> { $0.purchasedAt >= cutoff }
+            predicate: #Predicate<PurchaseHistory> { $0.purchasedAt >= cutoff && $0.listName != nil }
         )
         guard let recent = try? context.fetch(descriptor) else { return [] }
 

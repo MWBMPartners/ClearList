@@ -7,6 +7,8 @@
 
 import SwiftUI
 import SwiftData
+import Combine
+import CoreImage
 
 // MARK: - Loyalty Cards View
 
@@ -315,8 +317,24 @@ private struct LoyaltyCardDetailView: View {
 
     let card: LoyaltyCard
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @State private var barcode: LoyaltyBarcode?
 
     var body: some View {
+        Group {
+            // iCloud sync can delete the card while its sheet is open.
+            if ListViewSafety.isAvailable(card, in: modelContext) {
+                cardContent
+            } else {
+                Color.clear.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(card, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var cardContent: some View {
         NavigationStack {
             VStack(spacing: 24) {
                 Spacer()
@@ -337,16 +355,21 @@ private struct LoyaltyCardDetailView: View {
                     if let number = card.cardNumber {
                         // Barcode area
                         VStack(spacing: 8) {
-                            #if canImport(UIKit)
-                            if let barcodeImage = generateBarcode(from: number, format: card.barcodeFormat) {
-                                Image(uiImage: barcodeImage)
+                            switch barcode {
+                            case .ean13(let modules):
+                                EAN13BarcodeView(modules: modules)
+                                    .frame(height: 80)
+                                    .padding(.horizontal, 20)
+                            case .image(let image):
+                                Image(decorative: image, scale: 1)
                                     .interpolation(.none)
                                     .resizable()
                                     .scaledToFit()
                                     .frame(height: 80)
                                     .padding(.horizontal, 20)
+                            case nil:
+                                EmptyView()
                             }
-                            #endif
 
                             Text(number)
                                 .font(.system(size: 18, weight: .medium, design: .monospaced))
@@ -402,29 +425,106 @@ private struct LoyaltyCardDetailView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .task(id: card.cardNumber) {
+                barcode = card.cardNumber.flatMap { LoyaltyBarcode.make(for: $0, format: card.barcodeFormat) }
+            }
         }
     }
+}
 
-    #if canImport(UIKit)
-    private func generateBarcode(from string: String, format: String?) -> UIImage? {
-        let filterName: String
+// MARK: - Barcode Rendering
+
+/// A card's barcode, generated once per card number rather than on every render.
+private enum LoyaltyBarcode {
+    case ean13([Bool])
+    case image(CGImage)
+
+    private static let ciContext = CIContext()
+
+    /// CoreImage has no EAN-13 generator, so EAN-13 is encoded here and drawn as bars.
+    /// A number that isn't a valid EAN-13 (e.g. a longer member number) falls back to Code 128.
+    static func make(for number: String, format: String?) -> LoyaltyBarcode? {
         switch format?.lowercased() {
-        case "qr":     filterName = "CIQRCodeGenerator"
-        case "ean13":  filterName = "CIEAN13BarcodeGenerator"
-        default:       filterName = "CICode128BarcodeGenerator"
+        case "qr":
+            return generated("CIQRCodeGenerator", message: number)
+        case "ean13":
+            if let modules = EAN13.modules(for: number.filter { !$0.isWhitespace }) {
+                return .ean13(modules)
+            }
+            return generated("CICode128BarcodeGenerator", message: number)
+        default:
+            return generated("CICode128BarcodeGenerator", message: number)
         }
-
-        guard let filter = CIFilter(name: filterName) else { return nil }
-        filter.setValue(string.data(using: .ascii), forKey: "inputMessage")
-
-        guard let output = filter.outputImage else { return nil }
-        let transform = CGAffineTransform(scaleX: 4, y: 4)
-        let scaled = output.transformed(by: transform)
-        let context = CIContext()
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
     }
-    #endif
+
+    private static func generated(_ filterName: String, message: String) -> LoyaltyBarcode? {
+        guard let filter = CIFilter(name: filterName),
+              let data = message.data(using: .ascii) else { return nil }
+        filter.setValue(data, forKey: "inputMessage")
+        guard let output = filter.outputImage,
+              let image = ciContext.createCGImage(output, from: output.extent) else { return nil }
+        return .image(image)
+    }
+}
+
+/// EAN-13 bar pattern: 95 modules (start guard, 6 left digits, centre guard, 6 right digits, end guard).
+enum EAN13 {
+    /// Left-hand odd-parity ("L") patterns for digits 0–9. "R" is the complement, "G" is "R" reversed.
+    private static let lPatterns: [[Bool]] = [
+        "0001101", "0011001", "0010011", "0111101", "0100011",
+        "0110001", "0101111", "0111011", "0110111", "0001011",
+    ].map { $0.map { $0 == "1" } }
+
+    /// L/G parity of the six left digits, selected by the first (implicit) digit.
+    private static let leftParity: [String] = [
+        "LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG",
+        "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL",
+    ]
+
+    /// Modules (`true` = bar) for a 13-digit code, or nil if it isn't 13 ASCII digits
+    /// with a valid check digit.
+    static func modules(for code: String) -> [Bool]? {
+        guard code.count == 13, code.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        let digits = code.compactMap(\.wholeNumberValue)
+        guard checkDigit(for: Array(digits.prefix(12))) == digits[12] else { return nil }
+
+        let parity = Array(leftParity[digits[0]])
+        var modules: [Bool] = [true, false, true]
+        for (index, digit) in digits[1...6].enumerated() {
+            let l = lPatterns[digit]
+            modules += parity[index] == "L" ? l : l.reversed().map { !$0 }
+        }
+        modules += [false, true, false, true, false]
+        for digit in digits[7...12] {
+            modules += lPatterns[digit].map { !$0 }
+        }
+        modules += [true, false, true]
+        return modules
+    }
+
+    /// Check digit for the first 12 digits (weights 1, 3, 1, 3, …).
+    static func checkDigit(for digits: [Int]) -> Int {
+        let sum = digits.enumerated().reduce(0) { $0 + $1.element * ($1.offset.isMultiple(of: 2) ? 1 : 3) }
+        return (10 - sum % 10) % 10
+    }
+}
+
+/// Draws EAN-13 modules as black bars on a white quiet zone, snapped to whole-point widths.
+private struct EAN13BarcodeView: View {
+    let modules: [Bool]
+
+    var body: some View {
+        Canvas { context, size in
+            let quietZone = 9
+            let moduleWidth = max(1, (size.width / CGFloat(modules.count + quietZone * 2)).rounded(.down))
+            let originX = ((size.width - moduleWidth * CGFloat(modules.count)) / 2).rounded(.down)
+            for (index, isBar) in modules.enumerated() where isBar {
+                let rect = CGRect(x: originX + CGFloat(index) * moduleWidth, y: 0, width: moduleWidth, height: size.height)
+                context.fill(Path(rect), with: .color(.black))
+            }
+        }
+        .background(Color.white)
+    }
 }
 
 // MARK: - Preview

@@ -81,7 +81,6 @@ struct HomeView: View {
     @State private var searchText = ""
     @State private var isSearching = false
     @State private var listToArchive: ClearList?
-    @State private var showArchiveReasonDialog = false
 
     // Rename
     @State private var showRenameAlert = false
@@ -93,6 +92,7 @@ struct HomeView: View {
     @State private var startFromTemplateName = ""
     @State private var listToClearCollected: ClearList?
     @State private var listToDelete: ClearList?
+    @State private var deleteErrorMessage: String?
 
     private var hasAnyLists: Bool { !lists.isEmpty || !templateLists.isEmpty }
 
@@ -103,7 +103,8 @@ struct HomeView: View {
     private var storedArchivedLists: [ClearList]
     private var archivedLists: [ClearList] { storedArchivedLists.filter { $0.isVisibleToCurrentAccount } }
 
-    @AppStorage("clearlist.buyAgainDismissed") private var buyAgainDismissed = false
+    /// The receipt whose Buy Again card was dismissed; a newer receipt shows it again.
+    @AppStorage("clearlist.buyAgainDismissedReceiptID") private var dismissedBuyAgainReceiptID = ""
 
     /// IDs of lists whose auto-archive nudge card has been dismissed this session.
     @State private var dismissedNudgeIDs: Set<String> = []
@@ -143,157 +144,165 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
-                VStack(spacing: 0) {
-                    #if canImport(UIKit)
-                    if autoDetectReceipts && receiptDetector.showBanner {
-                        receiptDetectedBanner
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                    #endif
+            listActionDialogs(homeScreen)
+        }
+    }
 
-                    if !buyAgainDismissed, let latestReceipt = recentReceiptsLast30Days.first {
-                        buyAgainCard(receipt: latestReceipt)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-
-                    if travelEnabled, let trip = pendingTrips.first {
-                        tripSuggestionCard(trip: trip)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-
-                    // Auto-archive nudge: one card per completed list, up to 2
-                    ForEach(completionNudgeLists.prefix(2)) { list in
-                        completionNudgeCard(for: list)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-
-                    if !hasAnyLists {
-                        EmptyStateView(onCreateList: { showNewListSheet = true })
-                            .transition(.opacity)
-                    } else {
-                        listContent
-                    }
-                }
-
-                if hasAnyLists {
-                    FloatingAddButton(action: { showNewListSheet = true })
-                        .padding(.trailing, 20)
-                        .padding(.bottom, 28)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: hasAnyLists)
-            .navigationTitle("Clearlist")
-            #if canImport(UIKit)
-            .navigationBarTitleDisplayMode(.large)
-            #endif
-            .toolbar {
-                // Settings gear — always visible
+    private var homeScreen: some View {
+        ZStack(alignment: .bottomTrailing) {
+            VStack(spacing: 0) {
                 #if canImport(UIKit)
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gear")
-                    }
-                    .accessibilityLabel("Settings")
-                }
-                #else
-                ToolbarItem(placement: .automatic) {
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gear")
-                    }
-                    .accessibilityLabel("Settings")
+                if autoDetectReceipts && receiptDetector.showBanner {
+                    receiptDetectedBanner
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 #endif
 
-                // Archive button — shown when there are archived lists
-                if !archivedLists.isEmpty {
-                    #if canImport(UIKit)
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showArchive = true } label: {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: "archivebox")
-                                // Badge showing the archive count (max 99)
-                                Text(archivedLists.count > 99 ? "99+" : "\(archivedLists.count)")
-                                    .font(.system(size: 8, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 3)
-                                    .background(Color.orange, in: Capsule())
-                                    .offset(x: 8, y: -6)
-                            }
-                        }
-                        .accessibilityLabel("Archived lists (\(archivedLists.count))")
-                    }
-                    #else
-                    ToolbarItem(placement: .automatic) {
-                        Button { showArchive = true } label: {
-                            Image(systemName: "archivebox")
-                        }
-                        .accessibilityLabel("Archived lists (\(archivedLists.count))")
-                    }
-                    #endif
+                if firstGroceryList != nil, let latestReceipt = recentReceiptsLast30Days.first,
+                   latestReceipt.id.uuidString != dismissedBuyAgainReceiptID {
+                    buyAgainCard(receipt: latestReceipt)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if travelEnabled, let trip = pendingTrips.first {
+                    tripSuggestionCard(trip: trip)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                // Auto-archive nudge: one card per completed list, up to 2
+                ForEach(completionNudgeLists.prefix(2)) { list in
+                    completionNudgeCard(for: list)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if !hasAnyLists {
+                    EmptyStateView(onCreateList: { showNewListSheet = true })
+                        .transition(.opacity)
+                } else {
+                    listContent
                 }
             }
-            .sheet(isPresented: $showNewListSheet) {
-                NewListSheet()
+
+            if hasAnyLists {
+                FloatingAddButton(action: { showNewListSheet = true })
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 28)
+                    .transition(.scale.combined(with: .opacity))
             }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-            }
-            .sheet(isPresented: $showBuyAgain) {
-                if let groceryList = firstGroceryList {
-                    BuyAgainSheet(targetList: groceryList, accentColor: Color(hex: groceryList.accentColorHex))
-                }
-            }
-            .sheet(isPresented: $showArchive) {
-                ArchivedListsView()
-            }
-            .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search lists and items")
-            .navigationDestination(item: $selectedList) { list in
-                ListDetailView(list: list)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-                if let list = selectedList, !ListViewSafety.isAvailable(list, in: modelContext) {
-                    selectedList = nil
-                }
-            }
-            .onChange(of: openListID) {
-                guard !openListID.isEmpty else { return }
-                let target = openListID
-                openListID = ""   // clear before state mutation to avoid re-triggering
-                if let list = pinnedLists.first(where: { $0.id.uuidString == target })
-                              ?? regularLists.first(where: { $0.id.uuidString == target })
-                              ?? templateLists.first(where: { $0.id.uuidString == target }) {
-                    selectedList = list
-                }
-            }
-            .task {
-                guard travelEnabled, travelService.hasCalendarAccess() else { return }
-                let trips = await travelService.scanCalendar()
-                for trip in trips {
-                    // Deduplicate by calendarEventID
-                    guard let eventID = trip.calendarEventID else { continue }
-                    let existing = pendingTrips.contains { $0.calendarEventID == eventID }
-                    if !existing {
-                        modelContext.insert(trip)
-                    }
-                }
-            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: hasAnyLists)
+        .navigationTitle("Clearlist")
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.large)
+        #endif
+        .toolbar {
+            // Settings gear — always visible
             #if canImport(UIKit)
-            .task {
-                receiptDetector.scanRecentPhotosIfNeeded()
+            ToolbarItem(placement: .topBarLeading) {
+                Button { showSettings = true } label: {
+                    Image(systemName: "gear")
+                }
+                .accessibilityLabel("Settings")
             }
-            .onChange(of: autoDetectReceipts) { _, enabled in
-                receiptDetector.preferenceDidChange(isEnabled: enabled)
-            }
-            .sheet(isPresented: $showReceiptScanner) {
-                ReceiptScannerView()
+            #else
+            ToolbarItem(placement: .automatic) {
+                Button { showSettings = true } label: {
+                    Image(systemName: "gear")
+                }
+                .accessibilityLabel("Settings")
             }
             #endif
+
+            // Archive button — shown when there are archived lists
+            if !archivedLists.isEmpty {
+                #if canImport(UIKit)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showArchive = true } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "archivebox")
+                            // Badge showing the archive count (max 99)
+                            Text(archivedLists.count > 99 ? "99+" : "\(archivedLists.count)")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 3)
+                                .background(Color.orange, in: Capsule())
+                                .offset(x: 8, y: -6)
+                        }
+                    }
+                    .accessibilityLabel("Archived lists (\(archivedLists.count))")
+                }
+                #else
+                ToolbarItem(placement: .automatic) {
+                    Button { showArchive = true } label: {
+                        Image(systemName: "archivebox")
+                    }
+                    .accessibilityLabel("Archived lists (\(archivedLists.count))")
+                }
+                #endif
+            }
+        }
+        .sheet(isPresented: $showNewListSheet) {
+            NewListSheet()
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
+        .sheet(isPresented: $showBuyAgain) {
+            if let groceryList = firstGroceryList {
+                BuyAgainSheet(targetList: groceryList, accentColor: Color(hex: groceryList.accentColorHex))
+            }
+        }
+        .sheet(isPresented: $showArchive) {
+            ArchivedListsView()
+        }
+        .searchable(text: $searchText, isPresented: $isSearching, prompt: "Search lists and items")
+        .navigationDestination(item: $selectedList) { list in
+            ListDetailView(list: list)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            dropUnavailableListReferences()
+            openRequestedList()
+        }
+        .task(id: openListID) {
+            // The list may still be arriving (join import, CloudKit): each save
+            // retries, and an unresolved request expires rather than lingering.
+            guard !openListID.isEmpty else { return }
+            openRequestedList()
+            try? await Task.sleep(for: .seconds(30))
+            if !Task.isCancelled { openListID = "" }
+        }
+        .task {
+            guard travelEnabled, travelService.hasCalendarAccess() else { return }
+            let trips = await travelService.scanCalendar()
+            guard !Task.isCancelled else { return }
+            for trip in TravelDetectionService.unseenTrips(trips, in: modelContext) {
+                modelContext.insert(trip)
+            }
+        }
+        #if canImport(UIKit)
+        .task {
+            receiptDetector.scanRecentPhotosIfNeeded()
+        }
+        .onChange(of: autoDetectReceipts) { _, enabled in
+            receiptDetector.preferenceDidChange(isEnabled: enabled)
+        }
+        .sheet(isPresented: $showReceiptScanner) {
+            ReceiptScannerView(initialImage: receiptDetector.detectedImage)
+        }
+        #endif
+    }
+
+    /// Confirmations and prompts for list actions (split out of `homeScreen`
+    /// to keep each modifier chain small enough to type-check).
+    private func listActionDialogs(_ content: some View) -> some View {
+        content
             // Archive-reason picker — shown when user archives a list
             .confirmationDialog(
                 "Archive \"\(listToArchive?.name ?? "")\"?",
-                isPresented: $showArchiveReasonDialog,
+                isPresented: .init(
+                    get: { listToArchive != nil },
+                    set: { if !$0 { listToArchive = nil } }
+                ),
                 titleVisibility: .visible
             ) {
                 ForEach(ClearList.archiveReasons, id: \.self) { reason in
@@ -369,14 +378,21 @@ struct HomeView: View {
                 titleVisibility: .visible
             ) {
                 Button(listToDelete?.isTemplate == true ? "Delete Template" : "Delete List", role: .destructive) {
-                    if let list = listToDelete { withAnimation { deleteList(list) } }
+                    if let list = listToDelete { deleteList(list) }
                     listToDelete = nil
                 }
                 Button("Cancel", role: .cancel) { listToDelete = nil }
             } message: {
-                Text(listToDelete.map { "\($0.totalCount) item\($0.totalCount == 1 ? "" : "s") will be removed from all your devices. Archive keeps a list without showing it here." } ?? "")
+                Text(listToDelete.map { "\($0.deletionSummary) Archive keeps a list without showing it here." } ?? "")
             }
-        }
+            .alert("Couldn't Delete List", isPresented: .init(
+                get: { deleteErrorMessage != nil },
+                set: { if !$0 { deleteErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteErrorMessage ?? "")
+            }
     }
 
     // MARK: Completion Nudge
@@ -404,7 +420,6 @@ struct HomeView: View {
             Button {
                 withAnimation {
                     listToArchive = list
-                    showArchiveReasonDialog = true
                     _ = dismissedNudgeIDs.insert(list.id.uuidString)
                 }
             } label: {
@@ -444,8 +459,10 @@ struct HomeView: View {
         return recentReceipts.filter { $0.receiptDate >= cutoff }
     }
 
+    /// Where Buy Again adds items; read-only shared lists can't take them.
     private var firstGroceryList: ClearList? {
-        lists.first { $0.listType == .grocery } ?? lists.first
+        let writable = lists.filter { !$0.isSharedViewer }
+        return writable.first { $0.listType == .grocery } ?? writable.first
     }
 
     private func buyAgainCard(receipt: Receipt) -> some View {
@@ -468,7 +485,7 @@ struct HomeView: View {
                 Spacer()
 
                 Button {
-                    withAnimation { buyAgainDismissed = true }
+                    withAnimation { dismissedBuyAgainReceiptID = receipt.id.uuidString }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
@@ -1015,13 +1032,39 @@ struct HomeView: View {
 
     private func deleteList(_ list: ClearList) {
         guard !list.isPermanent else { return }
-        modelContext.delete(list)
+        ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
     }
 
     private func archiveList(_ list: ClearList) {
         guard !list.isPermanent else { return }
         listToArchive = list
-        showArchiveReasonDialog = true
+    }
+
+    /// Opens the list named by `openListID` (widget, Siri, deep link, join, arrival
+    /// alert) once it exists on this device; otherwise leaves the request pending.
+    private func openRequestedList() {
+        guard let id = UUID(uuidString: openListID) else { return }
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false })
+        guard let list = (try? modelContext.fetch(descriptor))?.first(where: { $0.isVisibleToCurrentAccount }) else { return }
+        openListID = ""
+        selectedList = list
+    }
+
+    /// A saved deletion (here, by sync or CloudKit) detaches retained models;
+    /// reading them afterwards can crash, so forget any that are gone.
+    private func dropUnavailableListReferences() {
+        func isGone(_ list: ClearList?) -> Bool {
+            list.map { !ListViewSafety.isAvailable($0, in: modelContext) } ?? false
+        }
+        if isGone(selectedList) { selectedList = nil }
+        if isGone(listToArchive) { listToArchive = nil }
+        if isGone(listToDelete) { listToDelete = nil }
+        if isGone(listToClearCollected) { listToClearCollected = nil }
+        if isGone(templateToStart) { templateToStart = nil }
+        if isGone(listToRename) {
+            listToRename = nil
+            showRenameAlert = false
+        }
     }
 
     private func performArchive(_ list: ClearList, reason: String?) {
@@ -1042,6 +1085,43 @@ struct HomeView: View {
     private func togglePermanent(_ list: ClearList) {
         list.isPermanent.toggle()
         list.markAsUpdated()
+    }
+}
+
+// MARK: - List Deletion
+
+extension ClearList {
+    /// What deleting this list does, for confirmation dialogs.
+    var deletionSummary: String {
+        guard isSharedRemotely, shareRole != "revoked" else {
+            return "\(totalCount) item\(totalCount == 1 ? "" : "s") will be removed from all your devices."
+        }
+        return shareRole == "owner"
+            ? "Sharing stops and the list is deleted from your devices. Members keep a read-only copy."
+            : "You'll leave this shared list and it will be removed from your devices."
+    }
+}
+
+enum ListDeletion {
+    /// Personal lists are deleted at once. Shared lists go through the sync engine
+    /// (leave / stop sharing) so other members keep their items; if that fails
+    /// (e.g. offline) the list stays and `failed` gets a message to show.
+    static func delete(_ list: ClearList, in context: ModelContext, failed: @escaping (String) -> Void) {
+        guard list.isSharedRemotely else {
+            withAnimation { context.delete(list) }
+            return
+        }
+        let name = list.name
+        Task {
+            // Sync may have deleted it before this runs.
+            guard ListViewSafety.isAvailable(list, in: context) else { return }
+            do {
+                try await SharedListSyncEngine.shared.deleteList(list)
+            } catch is CancellationError {
+            } catch {
+                failed("\u{201C}\(name)\u{201D} is still on this device. \(error.localizedDescription)")
+            }
+        }
     }
 }
 

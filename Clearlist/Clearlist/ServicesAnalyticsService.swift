@@ -132,24 +132,27 @@ struct AnalyticsService {
 
     // MARK: Item Stats
 
+    /// `normalizedName` must come from `ReceiptScannerService.publicNormalizeName`.
     static func itemStats(normalizedName: String, in context: ModelContext) -> ItemStats? {
         // Only fetch receipts that actually contain this item by scanning once
         let allReceipts = fetchReceipts(from: .distantPast, to: .distantFuture, in: context)
         var prices: [Double] = []
+        var lineTotals: [Double] = []
         var quantities: [Int] = []
         var dates: [Date] = []
-        var storeSpends: [String: (total: Double, count: Int)] = [:]
+        var storePrices: [String: (total: Double, count: Int)] = [:]
         var emoji = "📦"
 
         for receipt in allReceipts {
             for item in receipt.items where item.normalizedName == normalizedName {
                 prices.append(item.unitPrice)
+                lineTotals.append(item.totalPrice)
                 quantities.append(item.quantity)
                 dates.append(receipt.receiptDate)
                 emoji = item.emoji
                 let store = receipt.storeName
-                let existing = storeSpends[store, default: (0, 0)]
-                storeSpends[store] = (existing.total + item.totalPrice, existing.count + 1)
+                let existing = storePrices[store, default: (0, 0)]
+                storePrices[store] = (existing.total + item.unitPrice, existing.count + 1)
             }
         }
 
@@ -158,10 +161,6 @@ struct AnalyticsService {
         let sortedDates = dates.sorted()
         let daysBetween = Self.averageDaysBetween(sortedDates)
 
-        let cheapest = storeSpends.min(by: {
-            ($0.value.total / Double($0.value.count)) < ($1.value.total / Double($1.value.count))
-        })?.key
-
         return ItemStats(
             name: normalizedName,
             emoji: emoji,
@@ -169,10 +168,10 @@ struct AnalyticsService {
             minPrice: prices.min() ?? 0,
             maxPrice: prices.max() ?? 0,
             purchaseCount: prices.count,
-            totalSpend: prices.moneySum,
+            totalSpend: lineTotals.moneySum,
             averageDaysBetween: daysBetween,
             averageQuantity: Double(quantities.reduce(0, +)) / Double(quantities.count),
-            cheapestStore: cheapest
+            cheapestStore: cheapestStore(storePrices)
         )
     }
 
@@ -241,7 +240,7 @@ struct AnalyticsService {
                 let existing = itemData[item.normalizedName, default: (item.emoji, 0, 0)]
                 itemData[item.normalizedName] = (
                     existing.emoji,
-                    existing.count + item.quantity,
+                    existing.count + 1,
                     existing.totalSpend + item.totalPrice
                 )
             }
@@ -263,12 +262,12 @@ struct AnalyticsService {
         to endDate: Date,
         in context: ModelContext
     ) -> [PriceChange] {
-        let midpoint = Date(
-            timeIntervalSince1970: (startDate.timeIntervalSince1970 + endDate.timeIntervalSince1970) / 2
-        )
-
-        // Single fetch, split in memory
+        // Single fetch (newest first), split in memory at the midpoint of the receipts'
+        // own dates so an open-ended period ("All") still has two halves.
         let allReceipts = fetchReceipts(from: startDate, to: endDate, in: context)
+        guard let newest = allReceipts.first?.receiptDate,
+              let oldest = allReceipts.last?.receiptDate else { return [] }
+        let midpoint = oldest.addingTimeInterval(newest.timeIntervalSince(oldest) / 2)
 
         var oldPrices: [String: (emoji: String, prices: [Double])] = [:]
         var newPrices: [String: (emoji: String, prices: [Double])] = [:]
@@ -673,6 +672,8 @@ struct AnalyticsService {
     /// Top items by check-off frequency from grocery lists, enriched with receipt pricing.
     /// Receipt data overpowers check-off data for price/quantity.
     /// Cross-checks receipt dates against check-off dates (±1 day window).
+    /// Only list check-offs count (`listName != nil`); older builds also wrote a history
+    /// row per receipt line, which would double count every scanned purchase.
     static func checkOffFrequency(
         limit: Int = 10,
         from startDate: Date,
@@ -681,7 +682,7 @@ struct AnalyticsService {
     ) -> [CheckOffFrequencyItem] {
         let descriptor = FetchDescriptor<PurchaseHistory>(
             predicate: #Predicate<PurchaseHistory> {
-                $0.purchasedAt >= startDate && $0.purchasedAt <= endDate
+                $0.purchasedAt >= startDate && $0.purchasedAt < endDate && $0.listName != nil
             }
         )
         guard let records = try? context.fetch(descriptor), !records.isEmpty else { return [] }
@@ -705,14 +706,11 @@ struct AnalyticsService {
                 let avgDays = Self.averageDaysBetween(sortedDates)
 
                 // Pre-compute date boundaries for O(1) matching
-                let (matchedPrices, matchedQuantities, storeSpends) =
+                let (matchedPrices, matchedQuantities, storePrices) =
                     Self.crossReferenceReceipts(allReceipts, itemName: name, checkOffDates: sortedDates)
 
                 let avgPrice = matchedPrices.isEmpty ? nil : matchedPrices.reduce(0, +) / Double(matchedPrices.count)
                 let avgQty = matchedQuantities.isEmpty ? nil : matchedQuantities.reduce(0, +) / Double(matchedQuantities.count)
-                let cheapest = storeSpends.min(by: {
-                    ($0.value.total / Double($0.value.count)) < ($1.value.total / Double($1.value.count))
-                })?.key
 
                 return CheckOffFrequencyItem(
                     name: name,
@@ -722,7 +720,7 @@ struct AnalyticsService {
                     lastCheckedOff: sortedDates.last,
                     averagePrice: avgPrice,
                     averageQuantity: avgQty,
-                    cheapestStore: cheapest
+                    cheapestStore: cheapestStore(storePrices)
                 )
             }
             .sorted { $0.checkOffCount > $1.checkOffCount }
@@ -731,9 +729,10 @@ struct AnalyticsService {
     }
 
     /// Detailed check-off stats for a single item, enriched with receipt data.
+    /// `normalizedName` is a `PurchaseHistory.itemName` key (lowercased, trimmed).
     static func checkOffItemDetail(normalizedName: String, in context: ModelContext) -> CheckOffFrequencyItem? {
         let descriptor = FetchDescriptor<PurchaseHistory>(
-            predicate: #Predicate<PurchaseHistory> { $0.itemName == normalizedName }
+            predicate: #Predicate<PurchaseHistory> { $0.itemName == normalizedName && $0.listName != nil }
         )
         guard let records = try? context.fetch(descriptor), !records.isEmpty else { return nil }
 
@@ -755,14 +754,11 @@ struct AnalyticsService {
         let bufferEnd = calendar.date(byAdding: .day, value: 2, to: lastDate) ?? lastDate
         let allReceipts = fetchReceipts(from: bufferStart, to: bufferEnd, in: context)
 
-        let (matchedPrices, matchedQuantities, storeSpends) =
+        let (matchedPrices, matchedQuantities, storePrices) =
             Self.crossReferenceReceipts(allReceipts, itemName: normalizedName, checkOffDates: sortedDates)
 
         let avgPrice = matchedPrices.isEmpty ? nil : matchedPrices.reduce(0, +) / Double(matchedPrices.count)
         let avgQty = matchedQuantities.isEmpty ? nil : matchedQuantities.reduce(0, +) / Double(matchedQuantities.count)
-        let cheapest = storeSpends.min(by: {
-            ($0.value.total / Double($0.value.count)) < ($1.value.total / Double($1.value.count))
-        })?.key
 
         return CheckOffFrequencyItem(
             name: normalizedName,
@@ -772,7 +768,7 @@ struct AnalyticsService {
             lastCheckedOff: sortedDates.last,
             averagePrice: avgPrice,
             averageQuantity: avgQty,
-            cheapestStore: cheapest
+            cheapestStore: cheapestStore(storePrices)
         )
     }
 
@@ -799,10 +795,12 @@ struct AnalyticsService {
 
     // MARK: - Private Helpers
 
+    /// Receipts dated in the half-open range `startDate..<endDate`, newest first, so
+    /// adjacent periods (this month / last month) never both count a boundary receipt.
     private static func fetchReceipts(from startDate: Date, to endDate: Date, in context: ModelContext) -> [Receipt] {
         let descriptor = FetchDescriptor<Receipt>(
             predicate: #Predicate<Receipt> {
-                $0.receiptDate >= startDate && $0.receiptDate <= endDate
+                $0.receiptDate >= startDate && $0.receiptDate < endDate
             },
             sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
         )
@@ -826,8 +824,9 @@ struct AnalyticsService {
         _ receipts: [Receipt],
         itemName: String,
         checkOffDates: [Date]
-    ) -> (prices: [Double], quantities: [Double], storeSpends: [String: (total: Double, count: Int)]) {
+    ) -> (prices: [Double], quantities: [Double], storePrices: [String: (total: Double, count: Int)]) {
         let calendar = Calendar.current
+        let receiptKey = ReceiptScannerService.publicNormalizeName(itemName)
 
         // Build a Set of day-ordinals (±1 day) from check-off dates for O(1) lookup
         var matchDays = Set<Int>()
@@ -840,21 +839,29 @@ struct AnalyticsService {
 
         var prices: [Double] = []
         var quantities: [Double] = []
-        var storeSpends: [String: (total: Double, count: Int)] = [:]
+        var storePrices: [String: (total: Double, count: Int)] = [:]
 
         for receipt in receipts {
             let receiptDay = calendar.ordinality(of: .day, in: .era, for: receipt.receiptDate) ?? 0
             guard matchDays.contains(receiptDay) else { continue }
 
-            for receiptItem in receipt.items where receiptItem.normalizedName == itemName {
+            for receiptItem in receipt.items where receiptItem.normalizedName == receiptKey {
                 prices.append(receiptItem.unitPrice)
                 quantities.append(Double(receiptItem.quantity))
-                let existing = storeSpends[receipt.storeName, default: (0, 0)]
-                storeSpends[receipt.storeName] = (existing.total + receiptItem.totalPrice, existing.count + 1)
+                let existing = storePrices[receipt.storeName, default: (0, 0)]
+                storePrices[receipt.storeName] = (existing.total + receiptItem.unitPrice, existing.count + 1)
             }
         }
 
-        return (prices, quantities, storeSpends)
+        return (prices, quantities, storePrices)
+    }
+
+    /// Store with the lowest average unit price, from per-store (sum of unit prices, count).
+    /// Ties resolve alphabetically so the result is stable.
+    private static func cheapestStore(_ storePrices: [String: (total: Double, count: Int)]) -> String? {
+        storePrices.min(by: {
+            ($0.value.total / Double($0.value.count), $0.key) < ($1.value.total / Double($1.value.count), $1.key)
+        })?.key
     }
 
     /// Batch-load NutritionCache for all unique item names across receipts.
@@ -871,6 +878,7 @@ struct AnalyticsService {
             }
         }
         guard !names.isEmpty else { return [:] }
+        NutritionService.purgeStaleCacheIfNeeded(in: context)
 
         // Fetch all NutritionCache entries at once
         let descriptor = FetchDescriptor<NutritionCache>()

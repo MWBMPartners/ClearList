@@ -10,29 +10,29 @@ import Foundation
 
 // MARK: - Grocery Snapshot Lookup
 
-/// Finds the user's primary grocery list from App Group widget data.
-/// Priority: stored grocery list ID → first pinned list → first list.
-func findGrocerySnapshot() -> WidgetListSnapshot? {
-    let allSnapshots = AppGroupService.readWidgetData()
-
-    if let id = AppGroupService.readGroceryListID(),
-       let snap = allSnapshots.first(where: { $0.id == id }) {
-        return snap
+/// The grocery intents' list — see `WidgetListSnapshot.primary`. Writes pass
+/// `writable: true` so they never target a list the user can only view.
+func grocerySnapshot(writable: Bool = false) throws -> WidgetListSnapshot {
+    let snapshots = AppGroupService.readWidgetData()
+    guard let list = WidgetListSnapshot.primary(in: snapshots, groceryID: AppGroupService.readGroceryListID(), writable: writable) else {
+        throw snapshots.isEmpty ? GroceryIntentError.noGroceryList : GroceryIntentError.noWritableList
     }
-
-    return allSnapshots.first(where: { $0.isPinned }) ?? allSnapshots.first
+    return list
 }
 
 // MARK: - Grocery Intent Errors
 
 enum GroceryIntentError: LocalizedError {
     case noGroceryList
+    case noWritableList
     case noItems
 
     var errorDescription: String? {
         switch self {
         case .noGroceryList:
             return "No grocery list found. Open Clearlist first to sync your lists."
+        case .noWritableList:
+            return "Your lists are view-only, so nothing was changed. Open Clearlist to refresh your access."
         case .noItems:
             return "No item names were provided."
         }

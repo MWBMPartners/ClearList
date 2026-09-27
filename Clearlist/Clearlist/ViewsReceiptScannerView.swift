@@ -13,6 +13,11 @@ import SwiftData
 
 struct ReceiptScannerView: View {
 
+    /// A photo to parse immediately (e.g. the receipt found in the user's Photos).
+    var initialImage: UIImage? = nil
+    /// The list the scan was started from; receipt check-off targets it when set.
+    var targetList: ClearList? = nil
+
     @Environment(\.dismiss)      private var dismiss
     @Environment(\.modelContext) private var modelContext
 
@@ -24,11 +29,10 @@ struct ReceiptScannerView: View {
     @State private var showFilePicker = false
     @State private var usingClaudeVision = false
     @State private var claudeError: String? = nil
-    @State private var showClaudeErrorBanner = false
 
     private let accentColor = Color(hex: "#2DD4BF") // teal
 
-    enum ScanPhase { case pickSource, processing, review }
+    enum ScanPhase { case pickSource, processing, noItems, review }
 
     var body: some View {
         NavigationStack {
@@ -36,12 +40,15 @@ struct ReceiptScannerView: View {
                 switch phase {
                 case .pickSource:  pickSourceView
                 case .processing:  processingView
+                case .noItems:     noItemsView
                 case .review:
                     if let receipt = parsedReceipt, let image = capturedImage {
                         ReceiptReviewView(
                             parsed: receipt,
                             image: image,
-                            accentColor: accentColor
+                            accentColor: accentColor,
+                            targetList: targetList,
+                            aiFallbackMessage: claudeError
                         )
                     }
                 }
@@ -56,28 +63,19 @@ struct ReceiptScannerView: View {
                 }
             }
         }
+        .task {
+            if let initialImage, capturedImage == nil { process(initialImage) }
+        }
         .sheet(isPresented: $showPicker) {
             ReceiptImagePickerView(sourceType: pickerSourceType) { image in
                 showPicker = false
-                if let image {
-                    capturedImage = image
-                    phase = .processing
-                    processImage(image)
-                } else {
-                    phase = .pickSource
-                }
+                if let image { process(image) } else { phase = .pickSource }
             }
         }
         .sheet(isPresented: $showFilePicker) {
             ReceiptDocumentPicker { image in
                 showFilePicker = false
-                if let image {
-                    capturedImage = image
-                    phase = .processing
-                    processImage(image)
-                } else {
-                    phase = .pickSource
-                }
+                if let image { process(image) } else { phase = .pickSource }
             }
         }
     }
@@ -193,19 +191,62 @@ struct ReceiptScannerView: View {
                     .foregroundStyle(.tertiary)
             }
 
-            // Non-blocking error banner (only shown after fallback completes)
-            if showClaudeErrorBanner, let err = claudeError {
-                HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.orange)
-                    Text("AI unavailable — used on-device OCR. \(err)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+            // Non-blocking error banner while the on-device fallback runs
+            if let claudeError {
+                ReceiptAIFallbackBanner(message: claudeError)
+                    .padding(.horizontal, 20)
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, 32)
+    }
+
+    // MARK: No Items
+
+    private var noItemsView: some View {
+        VStack(spacing: 20) {
+            Spacer()
+
+            Image(systemName: "doc.text.magnifyingglass")
+                .font(.system(size: 56))
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 8) {
+                Text("No Items Found")
+                    .font(.system(size: 22, weight: .bold))
+                Text("We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            if let claudeError {
+                ReceiptAIFallbackBanner(message: claudeError)
+            }
+
+            VStack(spacing: 12) {
+                Button {
+                    capturedImage = nil
+                    parsedReceipt = nil
+                    phase = .pickSource
+                } label: {
+                    Text("Try Another Photo")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(accentColor,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .padding(10)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 20)
+                .buttonStyle(.plain)
+
+                Button("Enter Items Manually") {
+                    withAnimation { phase = .review }
+                }
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(accentColor)
+                .frame(minHeight: 44)
             }
 
             Spacer()
@@ -215,11 +256,12 @@ struct ReceiptScannerView: View {
 
     // MARK: Process
 
-    private func processImage(_ image: UIImage) {
+    private func process(_ image: UIImage) {
+        capturedImage = image
+        phase = .processing
         ShoppingActivityService.shared.startReceiptScan()
         usingClaudeVision = ClaudeReceiptService.isConfigured
         claudeError = nil
-        showClaudeErrorBanner = false
 
         Task {
             var parsed: ParsedReceipt
@@ -233,7 +275,6 @@ struct ReceiptScannerView: View {
                     let msg = (error as? ClaudeReceiptError)?.errorDescription
                         ?? error.localizedDescription
                     claudeError = msg
-                    showClaudeErrorBanner = true
                     usingClaudeVision = false
 
                     let lines = await ReceiptScannerService.recogniseText(in: image)
@@ -252,8 +293,28 @@ struct ReceiptScannerView: View {
             )
             ShoppingActivityService.shared.endAll()
             self.parsedReceipt = parsed
-            withAnimation { phase = .review }
+            withAnimation { phase = parsed.items.isEmpty ? .noItems : .review }
         }
+    }
+}
+
+// MARK: - AI Fallback Banner
+
+/// Tells the user the AI parse failed and on-device OCR was used instead.
+struct ReceiptAIFallbackBanner: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 12))
+                .foregroundStyle(.orange)
+            Text("AI unavailable — used on-device OCR. \(message)")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

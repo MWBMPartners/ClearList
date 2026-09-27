@@ -46,15 +46,16 @@
  * ERRORS
  * ------
  * 401  missing or invalid JWT
+ * 403  account unavailable (deletion pending or deleted)
  * 422  missing imageBase64 and ocrText
  * 429  rolling 24 h limit exceeded (30 successful scans or 60 attempts/user)
  * 502  Anthropic API error
  * 500  unexpected internal error
  */
 
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedReceipt, type RequestBody } from "./validation.ts";
+import { json, preflight } from "../_shared/http.ts";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -110,17 +111,8 @@ Output this exact JSON structure:
 // Main handler
 // ---------------------------------------------------------------------------
 
-serve(async (req: Request) => {
-  // ── CORS pre-flight (for web app in future) ────────────────────────────
-  if (req.method === "OPTIONS") {
-    return new Response(null, {
-      headers: {
-        "Access-Control-Allow-Origin":  "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type",
-      },
-    });
-  }
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return preflight();
 
   if (req.method !== "POST") {
     return jsonError(405, "Method not allowed");
@@ -170,6 +162,9 @@ serve(async (req: Request) => {
       return jsonError(500, "Could not check rate limit");
     }
     if (!quota.allowed) {
+      if (quota.reason === "account_unavailable") {
+        return jsonError(403, "Account unavailable");
+      }
       if (quota.reason === "attempts") {
         return jsonError(429, "Receipt scan attempt limit reached. Please try again after the rolling 24-hour window.");
       }
@@ -226,20 +221,7 @@ serve(async (req: Request) => {
     const newUsedToday = usedToday;
     const scansRemaining = Math.max(0, DAILY_LIMIT - newUsedToday);
 
-    return new Response(
-      JSON.stringify({
-        receipt,
-        scansUsedToday: newUsedToday,
-        scansRemaining,
-      }),
-      {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return json({ receipt, scansUsedToday: newUsedToday, scansRemaining });
   } catch (err) {
     console.error("Unhandled error:", err);
     return jsonError(500, "Internal server error");
@@ -341,14 +323,5 @@ async function recordOutcome(
 }
 
 function jsonError(status: number, message: string): Response {
-  return new Response(
-    JSON.stringify({ error: message }),
-    {
-      status,
-      headers: {
-        "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": "*",
-      },
-    }
-  );
+  return json({ error: message }, status);
 }

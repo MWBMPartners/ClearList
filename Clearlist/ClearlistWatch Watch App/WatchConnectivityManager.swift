@@ -39,9 +39,7 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
 
     /// The primary grocery list, or first available list.
     var groceryList: WidgetListSnapshot? {
-        lists.first(where: { $0.id == groceryListID })
-            ?? lists.first(where: { $0.isPinned })
-            ?? lists.first
+        WidgetListSnapshot.primary(in: lists, groceryID: groceryListID)
     }
 
     // MARK: - Send Toggle

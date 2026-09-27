@@ -78,7 +78,6 @@ struct SettingsView: View {
 
     // ── Travel ──────────────────────────────────────────────────────────
     @AppStorage("clearlist.travelDetectionEnabled")  private var travelDetectionEnabled  = true
-    @AppStorage("clearlist.travelSuggestionsEnabled") private var travelSuggestionsEnabled = true
     @State private var travelService = TravelDetectionService()
     @State private var showTravelScanAlert = false
     @State private var travelScanCount = 0
@@ -87,16 +86,20 @@ struct SettingsView: View {
     @Query(sort: \LearnedStoreLayout.lastUpdatedAt, order: .reverse)
     private var learnedLayouts: [LearnedStoreLayout]
     @State private var showResetLayoutAlert = false
-    @State private var layoutToReset: LearnedStoreLayout?
+    @State private var layoutToReset: String?
 
     // ── Data ──────────────────────────────────────────────────────────────
-    @Query private var allHistory: [PurchaseHistory]
+    /// List check-offs only: rows older builds wrote per receipt line (no list name)
+    /// feed nothing, so they aren't counted (Clear still removes them).
+    @Query(filter: #Predicate<PurchaseHistory> { $0.listName != nil })
+    private var allHistory: [PurchaseHistory]
     @Query private var storedLists: [ClearList]
     private var allLists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount } }
 
     @State private var showClearHistoryAlert = false
     @State private var historyCleared        = false
     @State private var showExportSheet       = false
+    @State private var listsExport: ListsExport?
 
     // ── iCloud / icon ─────────────────────────────────────────────────────
     @State private var iCloudStatus: String   = "Checking…"
@@ -232,6 +235,11 @@ struct SettingsView: View {
             .sheet(isPresented: $showExportSheet) {
                 ExportSheet()
             }
+            #if canImport(UIKit)
+            .sheet(item: $listsExport) { export in
+                ShareSheetView(items: [export.text])
+            }
+            #endif
         }
     }
 
@@ -445,21 +453,11 @@ struct SettingsView: View {
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
-                            layoutToReset = layout
+                            layoutToReset = layout.storeName
                             showResetLayoutAlert = true
                         } label: {
                             Label("Reset", systemImage: "trash")
                         }
-
-                        Button {
-                            AisleMemoryService.convertToManual(layout, in: modelContext)
-                            #if canImport(UIKit)
-                            HapticFeedback.notification(.success)
-                            #endif
-                        } label: {
-                            Label("Convert", systemImage: "arrow.right.square")
-                        }
-                        .tint(.blue)
                     }
                 }
             }
@@ -467,20 +465,20 @@ struct SettingsView: View {
             Label("Learned Store Routes", systemImage: "mappin.circle")
         } footer: {
             if !learnedLayouts.isEmpty {
-                Text("Swipe to convert a learned route to a manual store layout, or reset to start fresh.")
+                Text("Swipe to reset a learned route and start fresh.")
             }
         }
         .alert("Reset Learned Route?", isPresented: $showResetLayoutAlert) {
             Button("Reset", role: .destructive) {
-                if let layout = layoutToReset {
-                    AisleMemoryService.deleteLayout(storeName: layout.storeName, in: modelContext)
+                if let storeName = layoutToReset {
+                    AisleMemoryService.deleteLayout(storeName: storeName, in: modelContext)
                     layoutToReset = nil
                 }
             }
             Button("Cancel", role: .cancel) { layoutToReset = nil }
         } message: {
-            if let layout = layoutToReset {
-                Text("This will delete all learned route data for \(layout.storeName.capitalized). This cannot be undone.")
+            if let storeName = layoutToReset {
+                Text("This will delete all learned route data for \(storeName.capitalized). This cannot be undone.")
             }
         }
     }
@@ -666,14 +664,13 @@ struct SettingsView: View {
                 }
             }
 
-            Toggle(isOn: $travelSuggestionsEnabled) {
-                Label("Trip Suggestions", systemImage: "sparkles")
-            }
-
             Button {
                 Task {
                     let trips = await travelService.scanCalendar()
-                    travelScanCount = trips.count
+                    // Surface new trips now, deduped like Home, and count only those.
+                    let newTrips = TravelDetectionService.unseenTrips(trips, in: modelContext)
+                    for trip in newTrips { modelContext.insert(trip) }
+                    travelScanCount = newTrips.count
                     showTravelScanAlert = true
                 }
             } label: {
@@ -688,7 +685,7 @@ struct SettingsView: View {
         .alert("Calendar Scan Complete", isPresented: $showTravelScanAlert) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Found \(travelScanCount) upcoming trip\(travelScanCount == 1 ? "" : "s").")
+            Text("Found \(travelScanCount) new upcoming trip\(travelScanCount == 1 ? "" : "s").")
         }
     }
     #endif
@@ -737,7 +734,9 @@ struct SettingsView: View {
             }
             .disabled(allHistory.isEmpty)
 
-            ShareLink(item: exportText) {
+            Button {
+                listsExport = ListsExport(text: exportText())
+            } label: {
                 HStack {
                     Text("Export All Lists")
                         .foregroundStyle(Color.primary)
@@ -829,14 +828,16 @@ struct SettingsView: View {
     // MARK: – Private helpers
 
     private func clearHistory() {
-        for record in allHistory { modelContext.delete(record) }
+        let records = (try? modelContext.fetch(FetchDescriptor<PurchaseHistory>())) ?? []
+        for record in records { modelContext.delete(record) }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
         historyCleared = true
     }
 
-    private var exportText: String {
+    /// Plain-text export of every visible list, built only when the user taps Export.
+    private func exportText() -> String {
         var lines = ["Clearlist Export", ""]
         for list in allLists.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             lines.append("\(list.emoji) \(list.name)")
@@ -844,10 +845,8 @@ struct SettingsView: View {
             let unchecked = list.items.filter { !$0.isChecked }.sorted { $0.sortOrder < $1.sortOrder }
             let checked   = list.items.filter {  $0.isChecked }.sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
             for item in unchecked {
-                let qty = (item.quantity != 1 || item.unit != "each")
-                    ? " (\(formatQty(item.quantity)) \(item.unit))"
-                    : ""
-                lines.append("☐ \(item.emoji) \(item.name)\(qty)")
+                let qty = QuantityFormat.text(item.quantity, unit: item.unit)
+                lines.append("☐ \(item.emoji) \(item.name)\(qty.isEmpty ? "" : " (\(qty))")")
             }
             for item in checked {
                 lines.append("☑ \(item.emoji) \(item.name)")
@@ -855,12 +854,6 @@ struct SettingsView: View {
             lines.append("")
         }
         return lines.joined(separator: "\n")
-    }
-
-    private func formatQty(_ qty: Double) -> String {
-        qty.truncatingRemainder(dividingBy: 1) == 0
-            ? String(Int(qty))
-            : String(format: "%.1f", qty)
     }
 
     private func loadiCloudStatus() async {
@@ -885,4 +878,9 @@ struct SettingsView: View {
         }
     }
 
+    /// Text handed to the share sheet; `sheet(item:)` presents exactly this snapshot.
+    private struct ListsExport: Identifiable {
+        let id = UUID()
+        let text: String
+    }
 }

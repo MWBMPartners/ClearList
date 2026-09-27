@@ -24,64 +24,60 @@ struct PackingListGenerator {
         AccountDataMigration.bindNewPersonalList(list)
         modelContext.insert(list)
 
-        var order = 0
-
-        // Core essentials
-        for item in coreEssentials {
-            addItem(item, to: list, sortOrder: &order, modelContext: modelContext)
-        }
-
-        // Clothing (scaled by duration)
-        for item in clothingItems(for: trip) {
-            addItem(item, to: list, sortOrder: &order, modelContext: modelContext)
-        }
-
-        // Weather-based items
-        for item in weatherItems(for: trip.weatherCategory) {
-            addItem(item, to: list, sortOrder: &order, modelContext: modelContext)
-        }
-
-        // Trip-type-specific items
-        for item in tripTypeItems(for: trip.tripType) {
-            addItem(item, to: list, sortOrder: &order, modelContext: modelContext)
-        }
-
-        // Duration extras
-        if trip.durationDays > 5 {
-            for item in longTripExtras {
-                addItem(item, to: list, sortOrder: &order, modelContext: modelContext)
-            }
+        let packItems = items(days: trip.durationDays, weather: trip.weatherCategory, tripType: trip.tripType)
+        for (order, packItem) in packItems.enumerated() {
+            let item = ListItem(
+                name: packItem.name,
+                emoji: EmojiMatchingService.bestEmoji(for: packItem.name),
+                quantity: packItem.quantity,
+                unit: "each",
+                category: .other,
+                sortOrder: order
+            )
+            modelContext.insert(item)
+            list.items.append(item)
         }
 
         list.markAsUpdated()
         return list
     }
 
-    // MARK: - Item Creation
+    /// Trip length the generator plans for; Siri can pass any number of days.
+    static let dayRange = 1...60
 
-    private static func addItem(
-        _ packItem: PackItem,
-        to list: ClearList,
-        sortOrder: inout Int,
-        modelContext: ModelContext
-    ) {
-        let emoji = EmojiMatchingService.bestEmoji(for: packItem.name)
-        let item = ListItem(
-            name: packItem.name,
-            emoji: emoji,
-            quantity: packItem.quantity,
-            unit: "each",
-            category: .other,
-            sortOrder: sortOrder
-        )
-        modelContext.insert(item)
-        list.items.append(item)
-        sortOrder += 1
+    /// Essentials, clothing, weather, trip-type and long-trip items in list order, with
+    /// items named by more than one group (e.g. Swimsuit for warm weather and cruises) listed once.
+    static func items(days: Int, weather: WeatherCategory, tripType: TripType) -> [PackItem] {
+        let days = min(max(days, dayRange.lowerBound), dayRange.upperBound)
+        var items = coreEssentials(days: days)
+        items += clothingItems(days: days, tripType: tripType)
+        items += weatherItems(for: weather)
+        items += tripTypeItems(for: tripType)
+        if days > 5 {
+            items += longTripExtras
+        }
+        return deduplicated(items)
+    }
+
+    /// Keeps the first occurrence of each name (case-insensitive) with the largest quantity requested.
+    static func deduplicated(_ items: [PackItem]) -> [PackItem] {
+        var result: [PackItem] = []
+        var indexByName: [String: Int] = [:]
+        for item in items {
+            let key = item.name.lowercased()
+            if let index = indexByName[key] {
+                result[index] = PackItem(result[index].name, quantity: max(result[index].quantity, item.quantity))
+            } else {
+                indexByName[key] = result.count
+                result.append(item)
+            }
+        }
+        return result
     }
 
     // MARK: - Pack Item Type
 
-    private struct PackItem {
+    struct PackItem: Equatable {
         let name: String
         let quantity: Double
 
@@ -93,27 +89,30 @@ struct PackingListGenerator {
 
     // MARK: - Core Essentials
 
-    private static let coreEssentials: [PackItem] = [
-        PackItem("Passport"),
-        PackItem("Phone Charger"),
-        PackItem("Wallet"),
-        PackItem("Keys"),
-        PackItem("Headphones"),
-        PackItem("Medications"),
-        PackItem("Toothbrush"),
-        PackItem("Toothpaste"),
-        PackItem("Deodorant"),
-        PackItem("Shampoo"),
-        PackItem("Underwear", quantity: 5),
-        PackItem("Socks", quantity: 5),
-        PackItem("Pajamas"),
-        PackItem("Travel Pillow"),
-    ]
+    /// Underwear and socks: one per day plus a spare, capped at 10 (long trips add laundry items).
+    private static func coreEssentials(days: Int) -> [PackItem] {
+        let daily = Double(min(days + 1, 10))
+        return [
+            PackItem("Passport"),
+            PackItem("Phone Charger"),
+            PackItem("Wallet"),
+            PackItem("Keys"),
+            PackItem("Headphones"),
+            PackItem("Medications"),
+            PackItem("Toothbrush"),
+            PackItem("Toothpaste"),
+            PackItem("Deodorant"),
+            PackItem("Shampoo"),
+            PackItem("Underwear", quantity: daily),
+            PackItem("Socks", quantity: daily),
+            PackItem("Pajamas"),
+            PackItem("Travel Pillow"),
+        ]
+    }
 
     // MARK: - Clothing (Duration Scaled)
 
-    private static func clothingItems(for trip: DetectedTrip) -> [PackItem] {
-        let days = trip.durationDays
+    private static func clothingItems(days: Int, tripType: TripType) -> [PackItem] {
         var items: [PackItem] = []
 
         let tShirtCount = max(2, Double((days + 1) / 2))
@@ -122,7 +121,7 @@ struct PackingListGenerator {
         items.append(PackItem("T-Shirts", quantity: tShirtCount))
         items.append(PackItem("Pants", quantity: pantsCount))
 
-        if trip.tripType == .business {
+        if tripType == .business {
             let outfitCount = Double(min(days, 5))
             items.append(PackItem("Dress Shirts", quantity: outfitCount))
         }

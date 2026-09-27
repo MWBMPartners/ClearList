@@ -28,7 +28,7 @@ struct ExportService {
         csv += "Receipt Date,Store,Payment Method,Shopped By,Item Name,Category,Quantity,Unit Price,Total Price,Receipt Total,Loyalty Card,Estimated Points\n"
 
         for receipt in receipts {
-            let date = formatISO(receipt.receiptDate)
+            let date = csvDate(receipt.receiptDate)
             let store = csvEscape(receipt.storeName)
             let payment = csvEscape(receipt.paymentMethod ?? "")
             let member = memberName(for: receipt.householdMemberId, members: householdMembers)
@@ -109,7 +109,7 @@ struct ExportService {
 
         for receipt in receipts {
             for item in receipt.items {
-                csv += "\(csvEscape(item.name)),\(formatISO(receipt.receiptDate)),"
+                csv += "\(csvEscape(item.name)),\(csvDate(receipt.receiptDate)),"
                 csv += "\(csvEscape(receipt.storeName)),"
                 csv += "\(String(format: "%.2f", item.unitPrice)),\(item.quantity)\n"
             }
@@ -137,26 +137,45 @@ struct ExportService {
 
     // MARK: - Helpers
 
-    private static func fetchReceipts(from start: Date, to end: Date, in context: ModelContext) -> [Receipt] {
+    /// Receipts on the calendar days `startDay` through `endDay` inclusive, whatever
+    /// time of day the date pickers hold.
+    private static func fetchReceipts(from startDay: Date, to endDay: Date, in context: ModelContext) -> [Receipt] {
+        let range = dayRange(from: startDay, to: endDay)
+        let start = range.start, end = range.end
         let descriptor = FetchDescriptor<Receipt>(
-            predicate: #Predicate<Receipt> { $0.receiptDate >= start && $0.receiptDate <= end },
+            predicate: #Predicate<Receipt> { $0.receiptDate >= start && $0.receiptDate < end },
             sortBy: [SortDescriptor(\.receiptDate, order: .reverse)]
         )
         return (try? context.fetch(descriptor)) ?? []
     }
 
-    private static func csvEscape(_ field: String) -> String {
-        if field.contains(",") || field.contains("\"") || field.contains("\n") {
+    /// Half-open range from the start of `startDay` to the start of the day after `endDay`.
+    static func dayRange(from startDay: Date, to endDay: Date, calendar: Calendar = .current) -> (start: Date, end: Date) {
+        let start = calendar.startOfDay(for: startDay)
+        let lastDay = calendar.startOfDay(for: endDay)
+        return (start, calendar.date(byAdding: .day, value: 1, to: lastDay) ?? lastDay)
+    }
+
+    static func csvEscape(_ field: String) -> String {
+        if field.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) {
             return "\"\(field.replacingOccurrences(of: "\"", with: "\"\""))\""
         }
         return field
     }
 
-    private static func formatISO(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-        return formatter.string(from: date)
+    /// Receipt date as `yyyy-MM-dd` on the user's calendar day (receipts are stored at local midnight).
+    static func csvDate(_ date: Date) -> String {
+        csvDateFormatter.string(from: date)
     }
+
+    private static let csvDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 
     private static func memberName(for id: UUID?, members: [HouseholdMember]) -> String {
         guard let id else { return "" }

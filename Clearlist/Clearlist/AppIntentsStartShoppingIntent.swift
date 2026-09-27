@@ -3,7 +3,7 @@
 //  Clearlist
 //
 //  Siri Shortcut: "Start shopping"
-//  Opens Clearlist so the user can tap "Start Shopping" on their grocery list.
+//  Opens Clearlist on the grocery list so the user can tap "Start Shopping".
 //
 
 import AppIntents
@@ -21,10 +21,10 @@ struct StartShoppingIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard findGrocerySnapshot() != nil else {
-            throw GroceryIntentError.noGroceryList
-        }
+        let list = try grocerySnapshot()
+        // HomeView observes this key and navigates to the list.
+        UserDefaults.standard.set(list.id, forKey: "clearlist.openListID")
 
-        return .result(dialog: "Opening Clearlist. Tap Start Shopping to begin!")
+        return .result(dialog: "Opening \(list.emoji) \(list.name). Tap Start Shopping to begin!")
     }
 }

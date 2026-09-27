@@ -25,6 +25,7 @@ async function harness(options = {}) {
   const rows = new Map();
   let failStorage = options.failStorage;
   let failFinish = options.failFinish;
+  let failHandover = options.failHandover;
   let authenticated = !options.unauthenticated;
   const userID = "00000000-0000-4000-8000-000000000001";
   const store = {
@@ -34,10 +35,12 @@ async function harness(options = {}) {
     async user(jwt) { events.push("user"); return !authenticated || jwt !== "original-session" ? null : { id: userID, identities: [{ provider: "apple", identity_data: { sub: options.userSubject ?? "apple-subject" } }] }; },
     async signOut() { events.push("sessions"); },
     async removeStorage(id) { assert.equal(id, userID); events.push("storage"); if (failStorage) { failStorage = false; throw new Error("storage unavailable"); } },
+    async handOverSharedItems(id) { assert.equal(id, userID); events.push("handover"); if (failHandover) { failHandover = false; throw new Error("database unavailable"); } },
     async deleteUser(id) { assert.equal(id, userID); events.push("delete"); for (const row of rows.values()) row.user_id = null; },
   };
+  const counts = { keys: 0 };
   const fetcher = async (url, init) => {
-    if (url.endsWith("/keys")) return Response.json({ keys: [jwk] });
+    if (url.endsWith("/keys")) { counts.keys++; return Response.json({ keys: [jwk] }); }
     if (url.endsWith("/token")) {
       events.push("exchange");
       assert.equal(init.body.get("code"), "fresh-code");
@@ -59,7 +62,7 @@ async function harness(options = {}) {
     method: "POST", headers: { Authorization: `Bearer ${bearer}` },
     body: JSON.stringify({ authorizationCode: "fresh-code", identityToken, nonce, ...overrides }),
   });
-  return { handler, request, rows, events, fetcher, expireSession() { authenticated = false; } };
+  return { handler, request, rows, events, fetcher, counts, expireSession() { authenticated = false; } };
 }
 
 test("fresh Apple proof revokes provider and sessions before storage/auth deletion; exact retry is idempotent", async () => {
@@ -67,7 +70,9 @@ test("fresh Apple proof revokes provider and sessions before storage/auth deleti
   const result = await h.handler(h.request({ userId: "victim-ignored" }));
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { deleted: true });
-  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "delete", "finish"]);
+  assert.deepEqual(h.events, ["user", "exchange", "revoke", "remember", "sessions", "storage", "handover", "delete", "finish"]);
+  // Both Apple tokens verify against one memoized JWKS fetch (G-13).
+  assert.equal(h.counts.keys, 1);
   const before = h.events.length;
   assert.equal((await h.handler(h.request())).status, 200);
   assert.equal(h.events.length, before);
@@ -95,6 +100,12 @@ test("failed revocation leaves data intact; failed cleanup resumes without reusi
   assert.equal((await cleanup.handler(cleanup.request())).status, 200);
   assert.equal(cleanup.events.filter(e => e === "exchange").length, 1);
   assert.equal(cleanup.events.filter(e => e === "revoke").length, 1);
+  // Shared items are never cascade-deleted: a failed handover stops before Auth deletion.
+  const handover = await harness({ failHandover: true });
+  assert.equal((await handover.handler(handover.request())).status, 500);
+  assert.equal(handover.events.includes("delete"), false);
+  assert.equal((await handover.handler(handover.request())).status, 200);
+  assert.deepEqual(handover.events.slice(-3), ["handover", "delete", "finish"]);
 });
 
 test("lost completion checkpoint after auth cascade is safely recognized on retry", async () => {
@@ -128,4 +139,20 @@ test("Apple cryptography rejects invalid audience, issuer, expiry, signature and
   const parts = valid.split(".");
   parts[1] = encode({ sub: "attacker" });
   await assert.rejects(verifyAppleToken(parts.join("."), config.clientID, nonce, h.fetcher));
+});
+
+test("Apple signing keys are memoized per isolate and honor Cache-Control max-age", async () => {
+  const valid = await token();
+  const counting = (cacheControl) => {
+    const fetcher = async () => { fetcher.calls++; return Response.json({ keys: [jwk] }, { headers: cacheControl ? { "Cache-Control": cacheControl } : {} }); };
+    fetcher.calls = 0;
+    return fetcher;
+  };
+  for (const [cacheControl, expected] of [["public, max-age=600", 1], [undefined, 1], ["max-age=0", 3]]) {
+    const fetcher = counting(cacheControl);
+    for (let i = 0; i < 3; i++) await verifyAppleToken(valid, config.clientID, nonce, fetcher);
+    assert.equal(fetcher.calls, expected, String(cacheControl));
+  }
+  const failing = async () => new Response(null, { status: 503 });
+  await assert.rejects(verifyAppleToken(valid, config.clientID, nonce, failing), error => error.status === 502);
 });

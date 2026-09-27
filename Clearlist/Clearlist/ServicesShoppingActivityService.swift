@@ -152,14 +152,18 @@ final class ShoppingActivityService {
 
     // MARK: - End All (immediate cleanup)
 
-    /// Call on xmark dismiss or as an onDisappear safety net.
+    /// Call on xmark dismiss, at launch, or as an onDisappear safety net. Ends exactly the
+    /// activities that exist now: they are captured before any await, so an activity a
+    /// `start…` call requests right after this can never be ended by it.
     func endAll() {
+        let stale = Activity<ShoppingActivityAttributes>.activities
+        currentActivity = nil
+        guard !stale.isEmpty else { return }
         Task {
-            for activity in Activity<ShoppingActivityAttributes>.activities {
+            for activity in stale {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
         }
-        currentActivity = nil
     }
 
     // MARK: - Private

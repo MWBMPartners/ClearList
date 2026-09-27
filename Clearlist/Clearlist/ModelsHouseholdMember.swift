@@ -35,6 +35,32 @@ final class HouseholdMember {
     }
 }
 
+// MARK: - Current User
+
+extension HouseholdMember {
+    /// Every device creates its own "You" and CloudKit merges them, so keep
+    /// exactly one: the oldest, with the id as tiebreak so every device keeps
+    /// the same row. Receipts credited to a removed duplicate move to it.
+    static func ensureSingleCurrentUser(in context: ModelContext) throws {
+        let currentUsers = try context.fetch(FetchDescriptor<HouseholdMember>(
+            predicate: #Predicate { $0.isCurrentUser == true }
+        )).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+
+        guard let survivor = currentUsers.first else {
+            context.insert(HouseholdMember(name: "You", isCurrentUser: true))
+            return
+        }
+        for duplicate in currentUsers.dropFirst() {
+            let duplicateID: UUID? = duplicate.id
+            let credited = try context.fetch(FetchDescriptor<Receipt>(
+                predicate: #Predicate { $0.householdMemberId == duplicateID }
+            ))
+            for receipt in credited { receipt.householdMemberId = survivor.id }
+            context.delete(duplicate)
+        }
+    }
+}
+
 // MARK: - Default Member Colors
 
 extension HouseholdMember {

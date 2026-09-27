@@ -189,7 +189,8 @@ struct ExportSheet: View {
 #if canImport(UIKit)
 import UIKit
 
-private struct ShareSheetView: UIViewControllerRepresentable {
+/// Presents the system share sheet for already-prepared items.
+struct ShareSheetView: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

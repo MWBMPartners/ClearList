@@ -139,88 +139,89 @@ struct ShortcutConcept: Identifiable {
     let intentNames: [String]
     let setupSteps: [String]
 
+    /// Every step names a real Clearlist action (by its Shortcuts title) or Siri phrase.
+    /// Only "Export Analytics Data" returns a value another action can use; the other
+    /// actions answer with a spoken/shown reply.
     static let all: [ShortcutConcept] = [
         ShortcutConcept(
             emoji: "🍽️",
             name: "AI Meal Planner",
-            description: "Ask ChatGPT or Claude to plan your weekly meals, then automatically add them to Clearlist with ingredients on your grocery list.",
-            intentNames: ["Create Meal Plan", "Add to Grocery List"],
+            description: "Ask ChatGPT or Claude to plan your weekly meals, then add the ingredients straight to your Clearlist grocery list.",
+            intentNames: ["Add to Grocery List"],
             setupSteps: [
                 "Open the Shortcuts app",
                 "Create a new shortcut",
                 "Add 'Ask ChatGPT' (or your preferred AI) action",
-                "Prompt: 'Plan 7 dinners for the week with ingredients'",
-                "Add Clearlist's 'Plan Meal' action for each day",
-                "Add 'Add to Grocery List' to add all ingredients"
+                "Prompt: 'Plan 7 dinners for the week. Reply with only the ingredients, as one comma-separated list'",
+                "Add Clearlist's 'Add to Grocery List' action",
+                "Set its Items to the AI's response"
             ]
         ),
         ShortcutConcept(
             emoji: "📊",
             name: "AI Spending Analyst",
-            description: "Export your spending data to an AI for personalised budget advice and spending pattern analysis.",
-            intentNames: ["Export Analytics", "Get Spending Data"],
+            description: "Send your spending data to an AI for personalised budget advice and spending pattern analysis.",
+            intentNames: ["Export Analytics Data"],
             setupSteps: [
-                "Open the Shortcuts app",
-                "Create a new shortcut",
+                "In Clearlist Settings, turn on 'Read Lists' and 'Read Spending & Analytics'",
+                "Open the Shortcuts app and create a new shortcut",
                 "Add Clearlist's 'Export Analytics Data' action",
-                "Add 'Ask ChatGPT' action",
+                "Add 'Ask ChatGPT' (or your preferred AI) action",
                 "Prompt: 'Analyse my grocery spending and suggest ways to save'",
-                "Pass the export data as context"
+                "Include the 'Export Analytics Data' result in the prompt"
             ]
         ),
         ShortcutConcept(
             emoji: "🥗",
             name: "AI Nutrition Review",
-            description: "Get AI-powered nutrition advice based on your actual purchase history and NutriScore data.",
-            intentNames: ["Nutrition Profile", "Export Analytics"],
+            description: "Get AI nutrition advice based on your actual purchases and their Nutri-Scores.",
+            intentNames: ["Export Analytics Data"],
             setupSteps: [
-                "Open the Shortcuts app",
-                "Create a new shortcut",
-                "Add Clearlist's 'Get Nutrition Profile' action",
-                "Add 'Ask ChatGPT' action",
-                "Prompt: 'Review my nutrition profile and suggest healthier swaps'",
-                "Pass the nutrition data as context"
+                "In Clearlist Settings, turn on 'Read Lists' and 'Read Spending & Analytics'",
+                "Open the Shortcuts app and create a new shortcut",
+                "Add Clearlist's 'Export Analytics Data' action",
+                "Add 'Ask ChatGPT' (or your preferred AI) action",
+                "Prompt: 'Using the nutrition section of this data, suggest healthier swaps'",
+                "Include the 'Export Analytics Data' result in the prompt"
             ]
         ),
         ShortcutConcept(
             emoji: "🧳",
             name: "AI Trip Packer",
-            description: "Tell an AI where you're going and have it generate a smart packing list tailored to your destination.",
+            description: "Tell Clearlist where you're going and for how long, and it builds a packing list for the trip.",
             intentNames: ["Generate Packing List"],
             setupSteps: [
                 "Open the Shortcuts app",
                 "Create a new shortcut",
-                "Add 'Ask for Input' — destination and dates",
+                "Add 'Ask for Input' for the destination, and another for the number of days",
                 "Add Clearlist's 'Generate Packing List' action",
-                "Set destination, trip type, days, and weather from your input"
+                "Set Destination and Days from your input; optionally set Trip Type and Weather",
+                "Or just say 'Pack for a trip in Clearlist' to Siri"
             ]
         ),
         ShortcutConcept(
             emoji: "🛒",
             name: "Quick Weekly Shop",
-            description: "One-tap shortcut that reads your grocery list aloud, starts shopping mode, and can text the list to a partner.",
+            description: "One shortcut that reads out what's left on your grocery list, then opens Clearlist ready to shop.",
             intentNames: ["Read Grocery List", "Start Shopping"],
             setupSteps: [
                 "Open the Shortcuts app",
                 "Create a new shortcut",
-                "Add Clearlist's 'Read Grocery List' action",
-                "Add 'Speak Text' action with the result",
+                "Add Clearlist's 'Read Grocery List' action — it reads out your unchecked items",
                 "Add Clearlist's 'Start Shopping' action",
-                "Optionally add 'Send Message' to share the list"
+                "Name the shortcut (e.g. 'Weekly shop') and run it by saying that name to Siri"
             ]
         ),
         ShortcutConcept(
             emoji: "💰",
             name: "Budget Check",
-            description: "Quick voice command to check your spending and get a budget alert if you're over target.",
+            description: "A quick voice check of this month's grocery spending, with last month and top categories for context.",
             intentNames: ["Grocery Spending", "Get Spending Data"],
             setupSteps: [
-                "Open the Shortcuts app",
-                "Create a new shortcut",
-                "Add Clearlist's 'Grocery Spending' action",
-                "Add an 'If' action to check against your budget",
-                "Add 'Show Notification' if over budget",
-                "Assign to a Siri phrase like 'Budget check'"
+                "No setup needed: say 'My grocery spending in Clearlist' to Siri for this month's total",
+                "For more detail, open the Shortcuts app and create a new shortcut",
+                "Add Clearlist's 'Get Spending Data' action — it adds last month and your top categories",
+                "Name the shortcut 'Budget check' and run it by saying that name to Siri"
             ]
         )
     ]

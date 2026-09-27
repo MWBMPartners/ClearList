@@ -39,12 +39,11 @@ struct ClearlistProvider: AppIntentTimelineProvider {
     }
     #endif
 
+    /// The configured list; if none is set, or it was deleted or archived, the primary list.
     private func resolveList(for configuration: SelectListIntent) -> WidgetListSnapshot? {
         let all = AppGroupService.readWidgetData()
-        if let id = configuration.list?.id {
-            return all.first { $0.id == id }
-        }
-        return all.first { $0.isPinned } ?? all.first
+        return all.first { $0.id == configuration.list?.id }
+            ?? WidgetListSnapshot.primary(in: all, groceryID: AppGroupService.readGroceryListID())
     }
 }
 
@@ -52,7 +51,7 @@ struct ClearlistProvider: AppIntentTimelineProvider {
 
 struct ClearlistWidget: Widget {
 
-    let kind = "ClearlistWidget"
+    let kind = CompanionInbox.widgetKind
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(

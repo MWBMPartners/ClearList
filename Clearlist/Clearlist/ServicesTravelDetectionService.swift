@@ -61,8 +61,13 @@ final class TravelDetectionService: ObservableObject {
             return []
         }
 
+        // Birthdays and subscribed calendars (public holidays, fixtures) aren't the user's trips.
+        let calendars = eventStore.calendars(for: .event).filter {
+            $0.type != .birthday && $0.type != .subscription
+        }
+        guard !calendars.isEmpty else { return [] }
         let predicate = eventStore.predicateForEvents(
-            withStart: now, end: endDate, calendars: nil
+            withStart: now, end: endDate, calendars: calendars
         )
         let events = eventStore.events(matching: predicate)
 
@@ -83,13 +88,16 @@ final class TravelDetectionService: ObservableObject {
         let title = event.title ?? ""
         let location = event.location ?? ""
         let notes = event.notes ?? ""
-        let combined = "\(title) \(location) \(notes)"
-
-        guard isTravelEvent(combined) else { return nil }
-
-        let destination = extractDestination(from: combined)
         let startDate = event.startDate ?? Date()
         let endDate = event.endDate ?? Calendar.current.date(byAdding: .day, value: 3, to: startDate)!
+        guard !Self.isDayMarker(isAllDay: event.isAllDay, location: location, start: startDate, end: endDate) else {
+            return nil
+        }
+
+        let combined = "\(title) \(location) \(notes)"
+        guard Self.isTravelText(combined) else { return nil }
+
+        let destination = Self.extractDestinationFromText(combined)
         let month = Calendar.current.component(.month, from: startDate)
 
         let tripType = Self.inferTripType(from: combined)
@@ -136,13 +144,13 @@ final class TravelDetectionService: ObservableObject {
     // MARK: - Travel Detection Keywords
 
     private static let airlineKeywords: Set<String> = [
-        "american airlines", "delta", "united", "southwest", "jetblue",
+        "american airlines", "delta air", "united airlines", "southwest", "jetblue",
         "british airways", "lufthansa", "emirates", "ryanair", "easyjet",
         "air france", "klm", "qantas", "singapore airlines", "cathay pacific",
-        "alaska airlines", "spirit", "frontier", "air canada", "turkish airlines",
+        "alaska airlines", "spirit airlines", "frontier airlines", "air canada", "turkish airlines",
         "iberia", "virgin atlantic", "hawaiian airlines", "air new zealand",
-        "swiss", "austrian", "tap portugal", "icelandair", "norwegian",
-        "wizz air", "vueling", "aer lingus", "finnair", "sas",
+        "swiss international", "austrian airlines", "tap portugal", "icelandair", "norwegian air",
+        "wizz air", "vueling", "aer lingus", "finnair", "scandinavian airlines",
     ]
 
     private static let airportCodes: Set<String> = [
@@ -169,56 +177,55 @@ final class TravelDetectionService: ObservableObject {
         "boarding pass", "e-ticket", "passenger", "round trip",
     ]
 
-    private func isTravelEvent(_ text: String) -> Bool {
-        Self.isTravelText(text)
-    }
-
     /// `text` keeps its original case: airport codes only count when written
     /// in capitals, so "man" or "sin" in prose don't trigger a trip.
-    private static func isTravelText(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        // Check airline names
-        for airline in airlineKeywords {
-            if lower.contains(airline) { return true }
-        }
+    static func isTravelText(_ text: String) -> Bool {
+        let words = normalizedWords(text)
+        let mentionsTravel = [airlineKeywords, hotelKeywords, travelKeywords].joined()
+            .contains { containsPhrase($0, in: words) }
+        return mentionsTravel || text.split { !$0.isLetter }.contains { airportCodes.contains(String($0)) }
+    }
 
-        // Check airport codes (3-letter uppercase)
-        for word in text.components(separatedBy: .whitespacesAndNewlines) {
-            let cleaned = word.trimmingCharacters(in: .punctuationCharacters)
-            if cleaned.count == 3, cleaned == cleaned.uppercased(),
-               cleaned.allSatisfy({ $0.isLetter }),
-               airportCodes.contains(cleaned) {
-                return true
-            }
-        }
+    /// Lowercased letter/digit runs joined by single spaces and padded, so a
+    /// phrase normalised the same way only matches whole words.
+    static func normalizedWords(_ text: String) -> String {
+        " " + text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " "
+    }
 
-        // Check hotel keywords
-        for keyword in hotelKeywords {
-            if lower.contains(keyword) { return true }
-        }
+    /// Whole-word match against `normalizedWords` output: "inn" finds
+    /// "Holiday Inn" but not "dinner"; "check-in" finds "Check in".
+    static func containsPhrase(_ phrase: String, in normalizedText: String) -> Bool {
+        normalizedText.contains(normalizedWords(phrase))
+    }
 
-        // Check travel keywords
-        for keyword in travelKeywords {
-            if lower.contains(keyword) { return true }
-        }
+    /// All-day entries with no location that fit in one day ("Bank Holiday",
+    /// "Book flights") are observances or reminders, not trips.
+    static func isDayMarker(isAllDay: Bool, location: String, start: Date, end: Date) -> Bool {
+        guard isAllDay, location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return (Calendar.current.dateComponents([.day], from: start, to: end).day ?? 0) < 1
+    }
 
-        return false
+    /// Calendar trips never suggested before, in any state, so dismissed or converted
+    /// suggestions stay gone; one per event (recurring occurrences share an ID).
+    static func unseenTrips(_ trips: [DetectedTrip], in context: ModelContext) -> [DetectedTrip] {
+        let known = FetchDescriptor<DetectedTrip>(predicate: #Predicate { $0.calendarEventID != nil })
+        guard let knownTrips = try? context.fetch(known) else { return [] }
+        var seen = Set(knownTrips.compactMap(\.calendarEventID))
+        return trips.filter { trip in
+            guard let eventID = trip.calendarEventID else { return false }
+            return seen.insert(eventID).inserted
+        }
     }
 
     // MARK: - Destination Extraction
 
-    private func extractDestination(from text: String) -> String {
-        Self.extractDestinationFromText(text)
-    }
-
     private static func extractDestinationFromText(_ text: String) -> String {
-        let lower = text.lowercased()
-
-        // Try "trip to {destination}" pattern
+        // Try "trip to {destination}" pattern. Search `text` itself: lowercasing can
+        // change its length ("İ"), so a range found in a lowercased copy may not fit it.
         let tripPatterns = ["trip to ", "travel to ", "traveling to ", "travelling to ",
                             "flying to ", "flight to ", "headed to "]
         for pattern in tripPatterns {
-            if let range = lower.range(of: pattern) {
+            if let range = text.range(of: pattern, options: .caseInsensitive) {
                 let after = String(text[range.upperBound...])
                 let destination = after.components(separatedBy: CharacterSet.newlines).first ?? after
                 let cleaned = destination.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -231,19 +238,14 @@ final class TravelDetectionService: ObservableObject {
         }
 
         // Check for known destinations in the text
-        for (destination, _) in destinationWeatherMap {
-            if lower.contains(destination.lowercased()) {
-                return destination
-            }
+        let words = normalizedWords(text)
+        if let destination = destinationWeatherMap.keys.first(where: { containsPhrase($0, in: words) }) {
+            return destination
         }
 
         // Check for airport codes → city names
-        let words = text.components(separatedBy: .whitespacesAndNewlines)
-        for word in words {
-            let cleaned = word.trimmingCharacters(in: .punctuationCharacters)
-            if cleaned.count == 3, cleaned == cleaned.uppercased(),
-               cleaned.allSatisfy({ $0.isLetter }),
-               let city = airportCodeToCity[cleaned] {
+        for word in text.split(whereSeparator: { !$0.isLetter }) {
+            if let city = airportCodeToCity[String(word)] {
                 return city
             }
         }
@@ -297,7 +299,7 @@ final class TravelDetectionService: ObservableObject {
     // MARK: - Trip Type Inference
 
     static func inferTripType(from text: String) -> TripType {
-        let lower = text.lowercased()
+        let words = normalizedWords(text)
 
         let mapping: [(keywords: [String], type: TripType)] = [
             (["beach", "resort", "surf", "snorkel", "island", "coastal"], .beach),
@@ -306,14 +308,12 @@ final class TravelDetectionService: ObservableObject {
             (["ski", "skiing", "snowboard", "snowboarding", "slopes", "snow", "winter sport"], .ski),
             (["camp", "camping", "tent", "trail", "backpack", "wilderness"], .camping),
             (["cruise", "ship", "sail", "sailing", "ocean liner"], .cruise),
-            (["road trip", "road-trip", "drive", "driving", "cross country"], .roadTrip),
+            (["road trip", "drive", "driving", "cross country"], .roadTrip),
             (["family", "kids", "children", "disney", "theme park", "amusement"], .family),
         ]
 
-        for entry in mapping {
-            for keyword in entry.keywords {
-                if lower.contains(keyword) { return entry.type }
-            }
+        for entry in mapping where entry.keywords.contains(where: { containsPhrase($0, in: words) }) {
+            return entry.type
         }
 
         return .city
@@ -354,10 +354,9 @@ final class TravelDetectionService: ObservableObject {
 
     static func inferWeather(destination: String, month: Int) -> WeatherCategory {
         // Check known destinations
-        for (place, weather) in destinationWeatherMap {
-            if destination.lowercased().contains(place.lowercased()) {
-                return weather
-            }
+        let words = normalizedWords(destination)
+        for (place, weather) in destinationWeatherMap where containsPhrase(place, in: words) {
+            return weather
         }
 
         // Fall back to month-based default

@@ -160,14 +160,7 @@ struct CombinedItem: Identifiable {
     /// Names of source lists this item came from.
     var sourceListNames: Set<String>
 
-    var quantityText: String {
-        if quantity == 1 && unit == "each" { return "" }
-        let fmt = NumberFormatter()
-        fmt.minimumFractionDigits = 0
-        fmt.maximumFractionDigits = 2
-        let qStr = fmt.string(from: NSNumber(value: quantity)) ?? "\(quantity)"
-        return "\(qStr) \(unit)"
-    }
+    var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
 
     var sourceLabel: String {
         let names = sourceListNames.sorted()

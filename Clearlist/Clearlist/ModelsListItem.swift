@@ -82,18 +82,7 @@ final class ListItem {
 
 extension ListItem {
     /// Full display text for quantity and unit
-    var quantityText: String {
-        if quantity == 1 && unit == "each" {
-            return ""
-        }
-        
-        let formatter = NumberFormatter()
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 2
-        
-        let quantityStr = formatter.string(from: NSNumber(value: quantity)) ?? "\(quantity)"
-        return "\(quantityStr) \(unit)"
-    }
+    var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
     
     /// Toggle checked state
     func toggleChecked(by userName: String? = nil) {

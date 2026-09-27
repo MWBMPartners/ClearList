@@ -24,6 +24,10 @@ struct ItemDetailSheet: View {
     @State private var showPhotoPicker    = false
     @State private var priceString        = ""
     @State private var itemStats: ItemStats?
+    /// Name and emoji as they were when the sheet opened: an emptied name is
+    /// restored on dismiss, and a changed emoji is remembered for the name.
+    @State private var originalName: String?
+    @State private var originalEmoji = ""
 
     private var isReadOnly: Bool {
         !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
@@ -90,7 +94,7 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(accentColor)
                 }
             }
-            .sheet(isPresented: $showEmojiPicker) {
+            .sheet(isPresented: $showEmojiPicker, onDismiss: rememberEmojiChoice) {
                 if ListViewSafety.isAvailable(item, in: modelContext) {
                     EmojiPickerSheet(selectedEmoji: editableBinding(\.emoji))
                 }
@@ -117,14 +121,19 @@ struct ItemDetailSheet: View {
                 }
             }
             .onAppear {
-                guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                guard originalName == nil, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                originalName = item.name
+                originalEmoji = item.emoji
                 if let price = item.estimatedPrice, price > 0 {
                     priceString = String(format: "%.2f", price)
                 }
-                // Load purchase intelligence
-                let name = item.name.lowercased()
+            }
+            .task {
+                guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
+                let name = ReceiptScannerService.publicNormalizeName(item.name)
                 itemStats = AnalyticsService.itemStats(normalizedName: name, in: modelContext)
             }
+            .onDisappear(perform: restoreEmptiedName)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -501,6 +510,25 @@ struct ItemDetailSheet: View {
 
     private func formatPrice(_ value: Double) -> String {
         value.asCurrency
+    }
+
+    private var trimmedName: String {
+        item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A cleared name is never saved: put the original back when the sheet closes.
+    private func restoreEmptiedName() {
+        guard !isReadOnly, trimmedName.isEmpty, let originalName else { return }
+        item.name = originalName
+    }
+
+    /// Saves a newly picked emoji as the user's choice for this item name, so
+    /// future adds of the same item use it instead of the dictionary emoji.
+    private func rememberEmojiChoice() {
+        guard !isReadOnly, item.emoji != originalEmoji else { return }
+        let name = trimmedName.isEmpty ? originalName ?? "" : trimmedName
+        CustomEmojiService.saveMapping(itemName: name, emoji: item.emoji, in: modelContext)
+        originalEmoji = item.emoji
     }
 
     private var recurringIntervalBinding: Binding<RecurringInterval> {

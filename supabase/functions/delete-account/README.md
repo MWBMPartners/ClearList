@@ -19,9 +19,12 @@ identifier accepted by the Apple provider), `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
 `APPLE_PRIVATE_KEY` (PKCS#8 `.p8` contents). Supabase supplies `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY`. Never put these Apple credentials in the app.
 
-The handler verifies Apple's signature against the fixed Apple JWKS endpoint,
-issuer, audience, expiration, issuance within ten minutes, hashed nonce, and
-subject matching a server-returned Supabase Apple identity. It creates a
+The handler verifies Apple's signature against the fixed Apple JWKS endpoint
+(memoized per isolate, honoring its `Cache-Control` max-age; an unknown key ID
+refetches at most once a minute), issuer, audience, expiration, issuance within
+ten minutes, hashed nonce, and subject matching a server-returned Supabase
+Apple identity. Each Apple call times out after 8 s, so the three sequential
+calls stay well inside the app's 60 s request timeout. It creates a
 five-minute ES256 client secret, exchanges the code and verifies that token's
 subject before revoking its refresh grant. Provider failure deletes no app data.
 
@@ -29,8 +32,10 @@ After successful revocation, a service-only ledger saves the SHA-256 digest of
 the exact bearer/code/token/nonce tuple, account UUID, and phase. Raw proof and
 Apple grants are never stored server-side or logged. Restrictive RLS denies
 normal authenticated table access while cleanup is pending. The handler then
-revokes Supabase sessions, removes owned storage through the Storage API, and
-hard-deletes the Auth user. Verified FK cascades remove owned app data; activity
+revokes Supabase sessions, removes owned storage through the Storage API, hands
+items the user added to other owners' shared lists to those list owners
+(`clearlist_handover_shared_items`, so other members keep them and their delta
+pulls see the change), and hard-deletes the Auth user. Verified FK cascades remove owned app data; activity
 and receipt device logs now cascade, authored invitations cascade, and used-by
 references are anonymized without resetting invite usage counts.
 

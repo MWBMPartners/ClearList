@@ -75,7 +75,11 @@ final class RealtimeChannel {
     fileprivate var presenceKey: String?
     fileprivate var presencePayload: [String: Any]?
     fileprivate var isJoined = false
+    /// Ref of the latest join; frames tagged with an older join are dropped.
     fileprivate var joinRef: String = ""
+    /// Pending retry of a rejected or server-closed join.
+    fileprivate var rejoinTask: Task<Void, Never>?
+    fileprivate var rejoinAttempt = 0
     /// key → metas array, mirroring Phoenix presence state.
     fileprivate var presenceState: [String: [[String: Any]]] = [:]
 
@@ -102,19 +106,21 @@ final class RealtimeClient {
 
     // ── State ──────────────────────────────────────────────────────────────
     private(set) var isConnected = false
-    /// Called after a successful (re)connect + rejoin so the owner can
-    /// delta-pull anything missed while the socket was down.
+    /// Called after a successful (re)connect + rejoin, or a retried channel join,
+    /// so the owner can delta-pull anything missed while the stream was down.
     var onReconnected: (() -> Void)?
 
     private var task: URLSessionWebSocketTask?
     private var channels: [String: RealtimeChannel] = [:]
     private var refCounter = 0
     private var heartbeatTask: Task<Void, Never>?
+    /// Ref of the last heartbeat; still unanswered at the next tick means the socket is dead.
+    private var pendingHeartbeatRef: String?
     private var receiveTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var reconnectAttempt = 0
     private var manuallyClosed = false
-    /// Set by a reconnect; the first acknowledged join fires `onReconnected`.
+    /// Set when the socket drops; the first acknowledged join afterwards fires `onReconnected`.
     private var awaitingRejoin = false
 
     /// `projectURL` is the https Supabase URL; `tokenProvider` must return the
@@ -136,6 +142,7 @@ final class RealtimeClient {
     func connect() {
         guard task == nil, let url = socketURL else { return }
         manuallyClosed = false
+        reconnectTask?.cancel(); reconnectTask = nil
 
         let socket = URLSession.shared.webSocketTask(with: url)
         task = socket
@@ -147,7 +154,7 @@ final class RealtimeClient {
         startHeartbeat()
         startReceiving()
 
-        // (Re)join every registered channel.
+        // The one join each registered channel gets on this socket.
         for channel in channels.values {
             sendJoin(channel)
         }
@@ -155,13 +162,24 @@ final class RealtimeClient {
 
     func disconnect() {
         manuallyClosed = true
+        awaitingRejoin = false
+        reconnectTask?.cancel(); reconnectTask = nil
+        closeSocket(code: .goingAway)
+    }
+
+    /// Drops the socket and everything tied to it; channels stay registered
+    /// so the next `connect()` rejoins them.
+    private func closeSocket(code: URLSessionWebSocketTask.CloseCode) {
         heartbeatTask?.cancel(); heartbeatTask = nil
         receiveTask?.cancel();   receiveTask = nil
-        reconnectTask?.cancel(); reconnectTask = nil
-        task?.cancel(with: .goingAway, reason: nil)
+        pendingHeartbeatRef = nil
+        task?.cancel(with: code, reason: nil)
         task = nil
         isConnected = false
-        for channel in channels.values { channel.isJoined = false }
+        for channel in channels.values {
+            channel.isJoined = false
+            channel.rejoinTask?.cancel(); channel.rejoinTask = nil
+        }
     }
 
     /// True when there is a live socket; used by the scene-active probe.
@@ -178,7 +196,7 @@ final class RealtimeClient {
     }
 
     /// Joins a channel with the given Postgres bindings and (optionally)
-    /// presence tracking. Safe to call again — re-sends the join frame.
+    /// presence tracking. Safe to call again — the new join supersedes the old.
     func join(
         _ channel: RealtimeChannel,
         postgresChanges: [RealtimePostgresBinding],
@@ -188,39 +206,50 @@ final class RealtimeClient {
         channel.bindings = postgresChanges
         channel.presenceKey = presenceKey
         channel.presencePayload = presencePayload
-        connect()
-        if isConnected { sendJoin(channel) }
+        if task == nil {
+            connect()   // joins every registered channel, this one included
+        } else {
+            sendJoin(channel)
+        }
     }
 
     func leave(topic: String) {
         guard let channel = channels.removeValue(forKey: topic) else { return }
-        guard channel.isJoined else { return }
+        channel.rejoinTask?.cancel(); channel.rejoinTask = nil
+        channel.isJoined = false
+        // Sent even while the join is unacknowledged, so the server never keeps it.
         send([
             "topic":   topic,
             "event":   "phx_leave",
             "payload": [String: Any](),
             "ref":     nextRef()
         ])
-        channel.isJoined = false
         if channels.isEmpty { disconnect() }
     }
 
-    /// Pushes a fresh JWT to all joined channels (call after token refresh).
+    /// Call after a token refresh: pushes the fresh JWT to joined channels and
+    /// rejoins the rest with it (e.g. a join rejected for an expired token).
     func refreshAccessToken() {
-        guard let token = tokenProvider() else { return }
-        for channel in channels.values where channel.isJoined {
-            send([
-                "topic":   channel.topic,
-                "event":   "access_token",
-                "payload": ["access_token": token],
-                "ref":     nextRef()
-            ])
+        guard task != nil, let token = tokenProvider() else { return }
+        for channel in channels.values {
+            if channel.isJoined {
+                send([
+                    "topic":   channel.topic,
+                    "event":   "access_token",
+                    "payload": ["access_token": token],
+                    "ref":     nextRef()
+                ])
+            } else {
+                sendJoin(channel)
+            }
         }
     }
 
     // ── Frame Sending ──────────────────────────────────────────────────────
 
     private func sendJoin(_ channel: RealtimeChannel) {
+        channel.rejoinTask?.cancel(); channel.rejoinTask = nil
+        channel.isJoined = false
         let ref = nextRef()
         channel.joinRef = ref
 
@@ -261,12 +290,16 @@ final class RealtimeClient {
     }
 
     private func send(_ frame: [String: Any]) {
-        guard let task,
+        guard let socket = task,
               let data = try? JSONSerialization.data(withJSONObject: frame),
               let text = String(data: data, encoding: .utf8) else { return }
-        task.send(.string(text)) { [weak self] error in
+        socket.send(.string(text)) { [weak self] error in
             guard error != nil else { return }
-            Task { @MainActor [weak self] in self?.handleSocketFailure() }
+            Task { @MainActor [weak self] in
+                // Sends still queued on a replaced socket fail; that says nothing about the current one.
+                guard let self, self.task === socket else { return }
+                self.handleSocketFailure()
+            }
         }
     }
 
@@ -279,15 +312,23 @@ final class RealtimeClient {
 
     private func startHeartbeat() {
         heartbeatTask?.cancel()
+        pendingHeartbeatRef = nil
         heartbeatTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(25))
-                guard !Task.isCancelled else { return }
-                self?.send([
+                guard !Task.isCancelled, let self else { return }
+                guard self.pendingHeartbeatRef == nil else {
+                    // Half-open socket: nothing is arriving, so reconnect and catch up.
+                    self.handleSocketFailure()
+                    return
+                }
+                let ref = self.nextRef()
+                self.pendingHeartbeatRef = ref
+                self.send([
                     "topic":   "phoenix",
                     "event":   "heartbeat",
                     "payload": [String: Any](),
-                    "ref":     self?.nextRef() ?? "0"
+                    "ref":     ref
                 ])
             }
         }
@@ -320,20 +361,33 @@ final class RealtimeClient {
               let event = frame["event"] as? String else { return }
 
         let payload = frame["payload"] as? [String: Any] ?? [:]
+        let ref = frame["ref"] as? String
 
-        guard let channel = channels[topic] else { return }   // phoenix heartbeats etc.
+        if topic == "phoenix" {
+            if let ref, ref == pendingHeartbeatRef { pendingHeartbeatRef = nil }
+            return
+        }
+        guard let channel = channels[topic],
+              Self.belongsToCurrentJoin(event: event, ref: ref, joinRef: frame["join_ref"] as? String,
+                                        currentJoinRef: channel.joinRef) else { return }
 
         switch event {
         case "phx_reply":
-            let status = payload["status"] as? String
-            if status == "ok", (frame["ref"] as? String) == channel.joinRef, !channel.isJoined {
-                channel.isJoined = true
-                reconnectAttempt = 0
-                sendPresenceTrack(channel)
-                if awaitingRejoin {
-                    awaitingRejoin = false
-                    onReconnected?()
-                }
+            // Only the reply to the latest join matters; replies to other pushes are ignored.
+            guard ref == channel.joinRef, !channel.isJoined else { return }
+            guard payload["status"] as? String == "ok" else {
+                scheduleRejoin(channel)
+                return
+            }
+            // A rejected or server-closed join left a gap in this channel's stream too.
+            let missedChanges = awaitingRejoin || channel.rejoinAttempt > 0
+            channel.isJoined = true
+            channel.rejoinAttempt = 0
+            reconnectAttempt = 0
+            sendPresenceTrack(channel)
+            if missedChanges {
+                awaitingRejoin = false
+                onReconnected?()
             }
 
         case "postgres_changes":
@@ -362,11 +416,22 @@ final class RealtimeClient {
 
         case "phx_error", "phx_close":
             channel.isJoined = false
-            if isConnected { sendJoin(channel) }
+            scheduleRejoin(channel)
 
         default:
             break
         }
+    }
+
+    /// Whether a frame belongs to the channel's latest join rather than one it
+    /// superseded (whose close must not un-join the live channel). Protocol v1
+    /// omits `join_ref`, but lifecycle events carry the join's ref in `ref`.
+    nonisolated static func belongsToCurrentJoin(
+        event: String, ref: String?, joinRef: String?, currentJoinRef: String
+    ) -> Bool {
+        if let joinRef { return joinRef == currentJoinRef }
+        guard let ref, event == "phx_close" || event == "phx_error" else { return true }
+        return ref == currentJoinRef
     }
 
     /// `{"<key>": {"metas": [{...}]}}` → key → metas
@@ -384,29 +449,41 @@ final class RealtimeClient {
 
     private func handleSocketFailure() {
         guard !manuallyClosed else { return }
-        heartbeatTask?.cancel(); heartbeatTask = nil
-        receiveTask?.cancel();   receiveTask = nil
-        task?.cancel(with: .abnormalClosure, reason: nil)
-        task = nil
-        isConnected = false
-        for channel in channels.values { channel.isJoined = false }
+        closeSocket(code: .abnormalClosure)
+        awaitingRejoin = true
         scheduleReconnect()
     }
 
     private func scheduleReconnect() {
         guard reconnectTask == nil, !channels.isEmpty else { return }
-        let delay = min(30.0, pow(2.0, Double(reconnectAttempt)))   // 1,2,4,8,16,30…
+        let delay = Self.backoffDelay(attempt: reconnectAttempt)
         reconnectAttempt += 1
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                self.reconnectTask = nil
-                guard !self.manuallyClosed, self.task == nil else { return }
-                self.awaitingRejoin = true
-                self.connect()
-            }
+            guard !Task.isCancelled, let self else { return }
+            self.reconnectTask = nil
+            // Every channel may have been left while waiting.
+            guard !self.manuallyClosed, !self.channels.isEmpty else { return }
+            self.connect()
         }
+    }
+
+    /// Retries a rejected or server-closed join with the reconnect backoff.
+    private func scheduleRejoin(_ channel: RealtimeChannel) {
+        guard channel.rejoinTask == nil else { return }
+        let delay = Self.backoffDelay(attempt: channel.rejoinAttempt)
+        channel.rejoinAttempt += 1
+        channel.rejoinTask = Task { [weak self, weak channel] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, let channel else { return }
+            channel.rejoinTask = nil
+            guard self.task != nil else { return }
+            self.sendJoin(channel)
+        }
+    }
+
+    /// 1, 2, 4, 8, 16, then 30 s for every later attempt.
+    nonisolated static func backoffDelay(attempt: Int) -> Double {
+        min(30.0, pow(2.0, Double(attempt)))
     }
 }

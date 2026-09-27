@@ -13,6 +13,22 @@ import Darwin
 import Glibc
 #endif
 
+// MARK: - Quantity formatting
+
+/// The one quantity/unit display rule shared by the app, widget, Watch and exports.
+enum QuantityFormat {
+    /// "" for the default single item, otherwise e.g. "2 kg" or "0.5 L" (up to 2 decimals).
+    static func text(_ quantity: Double, unit: String) -> String {
+        if quantity == 1 && unit == "each" { return "" }
+        return "\(number(quantity)) \(unit)"
+    }
+
+    /// Locale-aware number with at most two fraction digits; never traps on huge or non-finite values.
+    static func number(_ quantity: Double) -> String {
+        quantity.formatted(.number.precision(.fractionLength(0...2)))
+    }
+}
+
 // MARK: - App Group
 
 /// Shared App Group identifier.
@@ -20,6 +36,13 @@ import Glibc
 /// To set up: Xcode → target → Signing & Capabilities → + Capability → App Groups → add "group.com.mwbm.Clearlist"
 enum AppGroup {
     static let identifier = "group.com.mwbm.Clearlist"
+}
+
+extension Notification.Name {
+    /// Posted in the app process whenever a companion (Watch, Siri/App Intent, widget or
+    /// Live Activity intent) has written to the App Group inbox; ContentView applies the queues.
+    /// Extensions may post it too — it only reaches observers in the posting process.
+    static let companionInboxChanged = Notification.Name("clearlist.companionInboxChanged")
 }
 
 // MARK: - Shared Types
@@ -77,7 +100,7 @@ struct WidgetListSnapshot: Codable {
     let isPinned:       Bool
     var budget:         Double? = nil
     var estimatedSpend: Double? = nil
-    var items:          [WidgetItemSnapshot]   // var — ToggleItemIntent mutates this
+    var items:          [WidgetItemSnapshot]   // var — optimistic companion check-offs
     var accountScope: String? = nil
     var isReadOnly: Bool? = nil
     /// Old snapshots carry no permissions; wait for a fresh phone snapshot.
@@ -95,6 +118,14 @@ struct WidgetListSnapshot: Codable {
         guard let budget, budget > 0, let estimatedSpend else { return nil }
         return estimatedSpend / budget
     }
+
+    /// The list Siri, the widget and the Watch treat as "my list": the app's grocery list,
+    /// else the first pinned list, else the first list. `writable` skips lists the user
+    /// can't change, so a write never targets a view-only list.
+    static func primary(in snapshots: [WidgetListSnapshot], groceryID: String?, writable: Bool = false) -> WidgetListSnapshot? {
+        let candidates = writable ? snapshots.filter(\.allowsChanges) : snapshots
+        return candidates.first { $0.id == groceryID } ?? candidates.first { $0.isPinned } ?? candidates.first
+    }
 }
 
 struct WidgetItemSnapshot: Codable, Identifiable {
@@ -103,16 +134,10 @@ struct WidgetItemSnapshot: Codable, Identifiable {
     let emoji:    String
     let quantity: Double
     let unit:     String
-    var isChecked: Bool     // var — optimistic update in ToggleItemIntent
+    var isChecked: Bool     // var — optimistic companion check-offs
     var category: String?   // optional — backward-compatible addition for AI export
 
-    var quantityText: String {
-        if quantity == 1 && unit == "each" { return "" }
-        let fmt = NumberFormatter()
-        fmt.minimumFractionDigits = 0
-        fmt.maximumFractionDigits = 2
-        return "\(fmt.string(from: NSNumber(value: quantity)) ?? "\(quantity)") \(unit)"
-    }
+    var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
 }
 
 extension WidgetListSnapshot {

@@ -1,27 +1,24 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { User } from "@supabase/supabase-js";
-import { supabase } from "./lib/supabase";
-// Legacy browser sessions can be signed out. No new browser authentication or
-// automatic invite redemption is exposed until the full lifecycle is verified.
-const AuthContext = createContext<{ user: User | null; signOut: () => Promise<void> } | null>(null);
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  useEffect(() => {
-    let active = true;
-    void supabase.auth.getSession().then(({ data }) => { if (active) setUser(data.session?.user ?? null); }).catch(() => {});
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => { if (active) setUser(session?.user ?? null); });
-    return () => { active = false; data.subscription.unsubscribe(); };
-  }, []);
-  return <AuthContext.Provider value={{ user, async signOut() {
-    const { error } = await supabase.auth.signOut({ scope: "local" });
-    if (error) throw error;
-    localStorage.removeItem("clearlist.displayName");
-    sessionStorage.removeItem("clearlist.pendingInvite");
-    setUser(null);
-  } }}>{children}</AuthContext.Provider>;
+import { useState } from "react";
+import { sessionStorageKey } from "./lib/config";
+
+// Browser sign-in and editing are withdrawn. A legacy browser session can
+// still be signed out. Nothing touches the network on page load: the button
+// appears only when a stored session exists, and supabase-js loads on click.
+function hasStoredSession(): boolean {
+  try { return localStorage.getItem(sessionStorageKey) !== null; } catch { return false; }
 }
-export function useAuth() {
-  const value = useContext(AuthContext);
-  if (!value) throw new Error("Missing AuthProvider");
-  return value;
+
+export function useLegacySession() {
+  const [signedIn, setSignedIn] = useState(hasStoredSession);
+  return {
+    signedIn,
+    async signOut() {
+      const { supabase } = await import("./lib/supabase");
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error && hasStoredSession()) throw error;
+      localStorage.removeItem("clearlist.displayName");
+      sessionStorage.removeItem("clearlist.pendingInvite");
+      setSignedIn(false);
+    },
+  };
 }

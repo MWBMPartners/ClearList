@@ -253,13 +253,14 @@ struct OCRScanSheet: View {
             phase = .noText
             return
         }
+        let orientation = CGImagePropertyOrientation(image.imageOrientation)
         Task {
             // Vision is CPU-intensive — run off the main thread
             let lines: [String] = await Task.detached(priority: .userInitiated) {
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel       = .accurate
                 request.usesLanguageCorrection = true
-                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
                 try? handler.perform([request])
                 return (request.results ?? [])
                     .compactMap { $0.topCandidates(1).first?.string }

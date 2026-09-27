@@ -42,17 +42,22 @@ struct ReceiptScannerService {
 
     // MARK: OCR
 
-    /// Runs Vision OCR on the given image and returns recognised text lines with confidence scores.
-    static func recogniseText(in image: UIImage) async -> [(text: String, confidence: Float)] {
+    /// Runs Vision OCR off the main actor and returns recognised text lines with confidence scores.
+    /// `.fast` suits quick classification; `.accurate` (with language correction) suits parsing.
+    static func recogniseText(
+        in image: UIImage,
+        level: VNRequestTextRecognitionLevel = .accurate
+    ) async -> [(text: String, confidence: Float)] {
         guard let cgImage = image.cgImage else { return [] }
+        let orientation = CGImagePropertyOrientation(image.imageOrientation)
 
         return await Task.detached(priority: .userInitiated) {
             let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
+            request.recognitionLevel = level
+            request.usesLanguageCorrection = level == .accurate
             request.recognitionLanguages = ["en-GB", "en"]
 
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
             try? handler.perform([request])
 
             return (request.results ?? []).compactMap { observation in
@@ -200,24 +205,28 @@ struct ReceiptScannerService {
         for line in lines {
             let lower = line.lowercased()
             guard keywords.contains(where: { lower.contains($0) }) else { continue }
-            if let price = extractPrice(from: line) {
+            // Totals are never negative; skip savings lines such as "TOTAL SAVINGS -1.50".
+            if let price = extractPrice(from: line), price >= 0 {
                 lastMatch = price
             }
         }
         return lastMatch
     }
 
-    /// Extracts the last price-like number from a string (e.g. "£12.50" or "12.50").
+    /// Extracts the last price-like number from a string (e.g. "£12.50", "12.50",
+    /// or a discount such as "-£0.50" / "£-0.50", which stays negative).
     private static func extractPrice(from text: String) -> Double? {
-        let pattern = #"[£$€]?\s*(\d+\.\d{2})"#
+        let pattern = #"(-)?[£$€]?\s*(-)?(\d+\.\d{2})"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let nsRange = NSRange(text.startIndex..., in: text)
         let matches = regex.matches(in: text, range: nsRange)
 
         // Take the last match — rightmost price on the line is typically the total
         guard let last = matches.last,
-              let range = Range(last.range(at: 1), in: text) else { return nil }
-        return Double(text[range])
+              let range = Range(last.range(at: 3), in: text),
+              let value = Double(text[range]) else { return nil }
+        let isNegative = last.range(at: 1).location != NSNotFound || last.range(at: 2).location != NSNotFound
+        return isNegative ? -value : value
     }
 
     // MARK: - Item Extraction
@@ -274,22 +283,24 @@ struct ReceiptScannerService {
 
     /// Extracts the item name portion from a receipt line (before the price).
     private static func extractItemName(from line: String) -> String {
-        // Remove price from the end
-        let pricePattern = #"\s*[£$€]?\s*\d+\.\d{2}\s*[A-Za-z]?\s*$"#
+        // Remove price (and any discount minus sign) from the end
+        let pricePattern = #"\s*-?\s*[£$€]?\s*-?\d+\.\d{2}\s*[A-Za-z]?\s*$"#
         let cleaned = line.replacingOccurrences(of: pricePattern, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Remove common receipt noise
-        let noisePattern = #"^\d+\s+"# // leading product codes
+        let noisePattern = #"^\d+\s+(?![xX×]\s)"# // leading product codes, not "2 x" quantities
         return cleaned.replacingOccurrences(of: noisePattern, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Extracts quantity from prefixes like "2 x", "x2", "QTY 2" and returns (quantity, cleanedName).
+    /// Extracts quantity from markers like "2 x Milk", "Milk x2", "QTY 2 Milk" and returns
+    /// (quantity, cleanedName). The marker must stand apart from the name, so a trailing
+    /// pack size ("WEETABIX 24") or a leading size ("3XL TEE") is not read as a quantity.
     private static func extractQuantity(from name: String) -> (Int, String) {
         let patterns: [(regex: String, qtyGroup: Int)] = [
-            (#"^(\d+)\s*[xX×]\s*(.+)$"#, 1),       // "2 x Milk"
-            (#"^(.+)\s*[xX×]\s*(\d+)$"#, 2),       // "Milk x 2"
+            (#"^(\d+)\s*[xX×]\s+(.+)$"#, 1),       // "2 x Milk"
+            (#"^(.+?)\s+[xX×]\s*(\d+)$"#, 2),      // "Milk x 2"
             (#"^QTY\s*(\d+)\s+(.+)$"#, 1),          // "QTY 2 Milk"
         ]
 
@@ -313,6 +324,13 @@ struct ReceiptScannerService {
 
     /// Public wrapper so `ClaudeReceiptService` (and tests) can reuse the same normalisation logic.
     static func publicNormalizeName(_ name: String) -> String { normalizeName(name) }
+
+    /// Names a receipt line can match a list item by (compare with the list item's
+    /// `publicNormalizeName`): the parser's normalised name — an AI parse reduces it
+    /// to the core product — and the normalised printed name.
+    static func matchKeys(name: String, normalizedName: String) -> Set<String> {
+        Set([normalizedName, normalizeName(name)].filter { !$0.isEmpty })
+    }
 
     /// Normalizes a receipt item name for cross-receipt matching.
     private static func normalizeName(_ name: String) -> String {
@@ -352,6 +370,23 @@ struct ReceiptScannerService {
         ).trimmingCharacters(in: .whitespacesAndNewlines)
 
         return normalized
+    }
+}
+
+extension CGImagePropertyOrientation {
+    /// Vision reads raw pixel data, so pass the photo's orientation along with it.
+    nonisolated init(_ orientation: UIImage.Orientation) {
+        switch orientation {
+        case .up:            self = .up
+        case .upMirrored:    self = .upMirrored
+        case .down:          self = .down
+        case .downMirrored:  self = .downMirrored
+        case .left:          self = .left
+        case .leftMirrored:  self = .leftMirrored
+        case .right:         self = .right
+        case .rightMirrored: self = .rightMirrored
+        @unknown default:    self = .up
+        }
     }
 }
 #endif

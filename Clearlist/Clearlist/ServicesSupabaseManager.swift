@@ -636,9 +636,7 @@ final class SupabaseManager: ObservableObject {
             "id_token":  identityToken,
             "nonce":     rawNonce
         ]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-            throw SupabaseError.encodingFailed
-        }
+        let bodyData = try Self.jsonBody(body)
 
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.httpMethod = "POST"
@@ -704,7 +702,7 @@ final class SupabaseManager: ObservableObject {
         var body: [String: Any] = ["id": userId]
         if let name = displayName, !name.isEmpty { body["display_name"] = name }
         if let email, !email.isEmpty              { body["email"] = email }
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let bodyData = try? Self.jsonBody(body) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -758,7 +756,7 @@ final class SupabaseManager: ObservableObject {
         ]
         if let b = budget { body["budget"] = b }
 
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let bodyData = try? Self.jsonBody(body) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -809,7 +807,7 @@ final class SupabaseManager: ObservableObject {
         if let p = price                    { body["price"] = p }
         if let r = recipeSource             { body["recipe_source"] = r }
 
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let bodyData = try? Self.jsonBody(body) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -828,7 +826,7 @@ final class SupabaseManager: ObservableObject {
               let url   = URL(string: "\(Config.supabaseURL)/rest/v1/grocery_lists?id=eq.\(id)") else { return }
 
         let body = ["is_archived": true]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let bodyData = try? Self.jsonBody(body) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
@@ -867,9 +865,7 @@ final class SupabaseManager: ObservableObject {
         }
 
         let bodyDict: [String: String] = ["imageBase64": imageBase64, "mimeType": mimeType]
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyDict) else {
-            throw SupabaseError.encodingFailed
-        }
+        let bodyData = try Self.jsonBody(bodyDict)
 
         var request = URLRequest(url: url, timeoutInterval: 90)
         request.httpMethod = "POST"
@@ -955,7 +951,7 @@ final class SupabaseManager: ObservableObject {
 
         var body: [String: Any] = ["recipe_id": recipeId]
         if let listId { body["list_id"] = listId }
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let bodyData = try? Self.jsonBody(body) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -1001,7 +997,7 @@ final class SupabaseManager: ObservableObject {
             "payment_method":     paymentMethod
         ]
         let bodyClean = body.compactMapValues { $0 }
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: bodyClean) else { return }
+        guard let bodyData = try? Self.jsonBody(bodyClean) else { return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -1318,6 +1314,16 @@ final class SupabaseManager: ObservableObject {
         return name
     }
 
+    /// JSONSerialization raises an uncatchable Objective-C exception for NaN
+    /// or infinity, so validate first and report an ordinary encoding error.
+    nonisolated static func jsonBody(_ body: Any) throws -> Data {
+        guard JSONSerialization.isValidJSONObject(body),
+              let data = try? JSONSerialization.data(withJSONObject: body) else {
+            throw SupabaseError.encodingFailed
+        }
+        return data
+    }
+
     /// Shared request runner for the sharing endpoints. Throws on non-2xx.
     private func sharingRequest(
         path: String,
@@ -1346,12 +1352,7 @@ final class SupabaseManager: ObservableObject {
             request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
         }
 
-        if let body {
-            guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else {
-                throw SupabaseError.encodingFailed
-            }
-            request.httpBody = bodyData
-        }
+        if let body { request.httpBody = try Self.jsonBody(body) }
 
         let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
@@ -1459,7 +1460,7 @@ final class SupabaseManager: ObservableObject {
 
     private func authRequest(path: String, body: [String: String]) async throws -> SupabaseSession {
         guard let url = URL(string: Config.supabaseURL + path) else { throw SupabaseError.invalidURL }
-        guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { throw SupabaseError.encodingFailed }
+        let bodyData = try Self.jsonBody(body)
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

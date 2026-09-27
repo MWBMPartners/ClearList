@@ -69,7 +69,8 @@ struct SplitListService {
     ) -> SplitAssignment {
         guard !shoppers.isEmpty else { return SplitAssignment(assignments: [:]) }
         guard shoppers.count > 1 else {
-            let all = Dictionary(uniqueKeysWithValues: items.filter { !$0.isChecked }.map { ($0.id, shoppers[0].id) })
+            let all = Dictionary(items.filter { !$0.isChecked }.map { ($0.id, shoppers[0].id) },
+                                 uniquingKeysWith: { first, _ in first })
             return SplitAssignment(assignments: all)
         }
 
@@ -125,7 +126,7 @@ struct SplitListService {
     ) -> SplitAssignment {
         guard let first = shoppers.first else { return SplitAssignment(assignments: [:]) }
         let unchecked = items.filter { !$0.isChecked }
-        let all = Dictionary(uniqueKeysWithValues: unchecked.map { ($0.id, first.id) })
+        let all = Dictionary(unchecked.map { ($0.id, first.id) }, uniquingKeysWith: { existing, _ in existing })
         return SplitAssignment(assignments: all)
     }
 
@@ -137,7 +138,7 @@ struct SplitListService {
         to list: ClearList,
         shoppers: [SplitShopper]
     ) {
-        let shopperLookup = Dictionary(uniqueKeysWithValues: shoppers.map { ($0.id, $0.name) })
+        let shopperLookup = Dictionary(shoppers.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
 
         for item in list.items where !item.isChecked {
             if let shopperID = assignment.assignments[item.id],

@@ -2,8 +2,8 @@
 //  ViewsShakeSuggestSheet.swift
 //  Clearlist
 //
-//  Shake detection + "Forgotten something?" suggestion sheet.
-//  Flow: device shake → rate-limit check → build suggestions → show chip grid sheet.
+//  "Forgotten something?" suggestion sheet, shown when the device is shaken
+//  (detection: `onShake` in UtilitiesExtensions.swift).
 //
 
 import SwiftUI
@@ -147,48 +147,3 @@ private struct ShakeChip: View {
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: item.isAdded)
     }
 }
-
-// MARK: - Shake Detection (iOS only)
-
-#if canImport(UIKit)
-import UIKit
-
-private final class ShakeableUIView: UIView {
-    var onShake: (() -> Void)?
-
-    override var canBecomeFirstResponder: Bool { true }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil { becomeFirstResponder() }
-    }
-
-    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
-        super.motionEnded(motion, with: event)
-        if motion == .motionShake { onShake?() }
-    }
-}
-
-private struct ShakeDetectorView: UIViewRepresentable {
-    let onShake: () -> Void
-
-    func makeUIView(context: Context) -> ShakeableUIView {
-        let v = ShakeableUIView()
-        v.onShake = onShake
-        v.backgroundColor = .clear
-        v.isUserInteractionEnabled = false
-        return v
-    }
-
-    func updateUIView(_ uiView: ShakeableUIView, context: Context) {
-        uiView.onShake = onShake
-    }
-}
-
-extension View {
-    /// Calls `action` when the device is shaken. iOS only.
-    func onShake(_ action: @escaping () -> Void) -> some View {
-        self.background(ShakeDetectorView(onShake: action).frame(width: 0, height: 0))
-    }
-}
-#endif

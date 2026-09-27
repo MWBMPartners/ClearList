@@ -263,18 +263,4 @@ struct AisleMemoryService {
             for record in records { context.delete(record) }
         }
     }
-
-    // MARK: - Convert to Manual
-
-    /// Creates a manual StoreLayout from a learned layout.
-    @discardableResult
-    static func convertToManual(_ layout: LearnedStoreLayout, in context: ModelContext) -> StoreLayout {
-        let order = layout.aisleOrder
-        let storeLayout = StoreLayout(
-            storeName: layout.storeName.capitalized,
-            aisleOrder: order.isEmpty ? AisleCategory.defaultOrder : order
-        )
-        context.insert(storeLayout)
-        return storeLayout
-    }
 }

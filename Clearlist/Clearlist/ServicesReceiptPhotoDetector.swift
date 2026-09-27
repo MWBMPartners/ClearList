@@ -156,40 +156,18 @@ final class ReceiptPhotoDetector: ObservableObject {
     // MARK: Classification
 
     private func classifyAsReceipt(image: UIImage) async -> Bool {
-        guard let cgImage = image.cgImage else { return false }
+        let lines = await ReceiptScannerService.recogniseText(in: image, level: .fast)
+        return Self.looksLikeReceipt(lines.map(\.text))
+    }
 
-        return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                guard error == nil,
-                      let observations = request.results as? [VNRecognizedTextObservation] else {
-                    continuation.resume(returning: false)
-                    return
-                }
-
-                let allText = observations.compactMap { $0.topCandidates(1).first?.string }
-                let joined = allText.joined(separator: " ").lowercased()
-
-                let receiptKeywords = ["total", "subtotal", "vat", "tax", "change", "cash", "card",
-                                       "receipt", "items", "qty", "price"]
-                let currencyPattern = joined.contains("£") || joined.contains("gbp")
-                let keywordHits = receiptKeywords.filter { joined.contains($0) }.count
-
-                // Heuristic: at least 3 keyword matches AND currency detected
-                let isReceipt = keywordHits >= 3 && currencyPattern
-                continuation.resume(returning: isReceipt)
-            }
-
-            request.recognitionLevel = .fast
-            request.recognitionLanguages = ["en-GB", "en"]
-            request.usesLanguageCorrection = false
-
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            do {
-                try handler.perform([request])
-            } catch {
-                continuation.resume(returning: false)
-            }
-        }
+    /// Heuristic: at least 3 receipt keywords AND a currency marker.
+    static func looksLikeReceipt(_ lines: [String]) -> Bool {
+        let joined = lines.joined(separator: " ").lowercased()
+        let receiptKeywords = ["total", "subtotal", "vat", "tax", "change", "cash", "card",
+                               "receipt", "items", "qty", "price"]
+        let hasCurrency = joined.contains("£") || joined.contains("gbp")
+        let keywordHits = receiptKeywords.filter { joined.contains($0) }.count
+        return keywordHits >= 3 && hasCurrency
     }
 
     // MARK: Image Loading

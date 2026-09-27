@@ -54,6 +54,10 @@ const store: DeletionStore = {
     }
     throw new DeletionError(502, "Your photos are still being removed. Please try again to finish deletion.");
   },
+  async handOverSharedItems(userID) {
+    const { error } = await client.rpc("clearlist_handover_shared_items", { p_user: userID });
+    if (error) throw error;
+  },
   async deleteUser(userID) {
     const { error } = await client.auth.admin.deleteUser(userID, false);
     if (error && error.status !== 404) throw error;

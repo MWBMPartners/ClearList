@@ -1,4 +1,5 @@
 import { DeletionError, revokeAppleGrant, sha256, verifyAppleToken, type AppleConfig } from "./apple.ts";
+import { json, preflight } from "../_shared/http.ts";
 
 // Structural dependency boundary keeps the production handler testable without
 // importing remote SDKs. The entry point supplies the real Supabase client.
@@ -9,6 +10,8 @@ export interface DeletionStore {
   user(jwt: string): Promise<{ id: string; identities?: { provider: string; identity_data?: { sub?: string } }[] } | null>;
   signOut(jwt: string, userID: string): Promise<void>;
   removeStorage(userID: string): Promise<void>;
+  /** Hands items the user added to other owners' shared lists to those owners. */
+  handOverSharedItems(userID: string): Promise<void>;
   deleteUser(userID: string): Promise<void>;
 }
 
@@ -39,16 +42,9 @@ async function body(req: Request): Promise<Proof> {
   finally { reader.releaseLock(); }
 }
 
-const headers = {
-  "Content-Type": "application/json", "Cache-Control": "no-store",
-  "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-function json(value: unknown, status: number): Response { return new Response(JSON.stringify(value), { status, headers }); }
-
 export function createDeletionHandler(store: DeletionStore, config: AppleConfig, fetcher = fetch) {
   return async (req: Request): Promise<Response> => {
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (req.method === "OPTIONS") return preflight();
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
     const jwt = req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
     if (!jwt || jwt.length > 16_384) return json({ error: "Sign in to delete your account." }, 401);
@@ -82,6 +78,8 @@ export function createDeletionHandler(store: DeletionStore, config: AppleConfig,
       // present. Session revocation and storage cleanup can safely be retried.
       await store.signOut(jwt, userID);
       await store.removeStorage(userID);
+      // Before the Auth delete: list_items.user_id cascades from auth.users.
+      await store.handOverSharedItems(userID);
       await store.deleteUser(userID);
       await store.finish(digest);
       return json({ deleted: true }, 200);

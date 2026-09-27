@@ -81,3 +81,34 @@ extension TrackedBasket {
         ("potatoes", "🥔"),
     ]
 }
+
+// MARK: - Basket Cost
+
+enum BasketCost {
+    /// Basket cost over time, like-for-like: the first point fixes the basket to the
+    /// items priced by then (at least half the tracked items), and every later point
+    /// sums the latest prices of only those items — so an item first seen later can't
+    /// look like inflation. `observations` must be in date order.
+    static func series(
+        _ observations: [(date: Date, prices: [(name: String, unitPrice: Double)])],
+        trackedNames: Set<String>
+    ) -> [(date: Date, cost: Double)] {
+        var latestPrices: [String: Double] = [:]
+        var basket: Set<String>?
+        var points: [(date: Date, cost: Double)] = []
+
+        for observation in observations {
+            let tracked = observation.prices.filter { trackedNames.contains($0.name) }
+            guard !tracked.isEmpty else { continue }
+            for price in tracked { latestPrices[price.name] = price.unitPrice }
+
+            if basket == nil, latestPrices.count >= max(1, trackedNames.count / 2) {
+                basket = Set(latestPrices.keys)
+            }
+            guard let basket, tracked.contains(where: { basket.contains($0.name) }) else { continue }
+            let cost = basket.compactMap { latestPrices[$0] }.moneySum
+            points.append((observation.date, cost))
+        }
+        return points
+    }
+}

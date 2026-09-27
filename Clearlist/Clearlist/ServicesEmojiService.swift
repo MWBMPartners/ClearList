@@ -20,27 +20,57 @@ struct EmojiSuggestion: Identifiable {
 
 struct EmojiMatchingService {
 
-    /// Returns up to `limit` suggestions that match the query by name or keyword prefix.
+    /// Shortest name the best-match lookups will complete by prefix. Shorter
+    /// fragments are usually words of their own ("car", "pan", "tin"), so below
+    /// this length only exact name/keyword matches count.
+    static let minimumPrefixLength = 4
+
+    /// Returns up to `limit` autocomplete suggestions for the query, best first.
     static func suggestions(for query: String, limit: Int = 5) -> [EmojiSuggestion] {
-        let lower = query.lowercased().trimmingCharacters(in: .whitespaces)
-        guard !lower.isEmpty else { return [] }
-        return database
-            .filter { entry in
-                entry.name.lowercased().hasPrefix(lower) ||
-                entry.keywords.contains { $0.hasPrefix(lower) }
-            }
+        rankedMatches(for: query, minimumPrefixLength: 1)
             .prefix(limit)
             .map { EmojiSuggestion(emoji: $0.emoji, name: $0.name, category: $0.category) }
     }
 
     /// Best single emoji for an item name, falling back to "📦".
     static func bestEmoji(for name: String) -> String {
-        suggestions(for: name, limit: 1).first?.emoji ?? "📦"
+        bestMatch(for: name)?.emoji ?? "📦"
     }
 
     /// Best category for an item name, falling back to `.other`.
     static func bestCategory(for name: String) -> AisleCategory {
-        suggestions(for: name, limit: 1).first?.category ?? .other
+        bestMatch(for: name)?.category ?? .other
+    }
+
+    private static func bestMatch(for name: String) -> ItemEntry? {
+        rankedMatches(for: name, minimumPrefixLength: minimumPrefixLength).first
+    }
+
+    /// Matching entries ordered exact name, exact keyword, name prefix, keyword
+    /// prefix; database order breaks ties within a tier.
+    private static func rankedMatches(for query: String, minimumPrefixLength: Int) -> [ItemEntry] {
+        let lower = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !lower.isEmpty else { return [] }
+        let allowsPrefix = lower.count >= minimumPrefixLength
+        return database.enumerated()
+            .compactMap { index, entry -> (tier: Int, index: Int, entry: ItemEntry)? in
+                let name = entry.name.lowercased()
+                let tier: Int
+                if name == lower {
+                    tier = 0
+                } else if entry.keywords.contains(lower) {
+                    tier = 1
+                } else if allowsPrefix && name.hasPrefix(lower) {
+                    tier = 2
+                } else if allowsPrefix && entry.keywords.contains(where: { $0.hasPrefix(lower) }) {
+                    tier = 3
+                } else {
+                    return nil
+                }
+                return (tier, index, entry)
+            }
+            .sorted { ($0.tier, $0.index) < ($1.tier, $1.index) }
+            .map(\.entry)
     }
 }
 

@@ -70,7 +70,7 @@ struct HouseholdView: View {
             Text("They'll be removed from your household. This can't be undone.")
         }
         .task {
-            ensureCurrentUserExists()
+            try? HouseholdMember.ensureSingleCurrentUser(in: modelContext)
         }
     }
 
@@ -145,19 +145,6 @@ struct HouseholdView: View {
             Spacer()
             Spacer()
         }
-    }
-
-    // MARK: Auto-Create Current User
-
-    private func ensureCurrentUserExists() {
-        guard !members.contains(where: { $0.isCurrentUser }) else { return }
-        let me = HouseholdMember(
-            name: "You",
-            emoji: "🧑",
-            colorHex: "#2DD4BF",
-            isCurrentUser: true
-        )
-        modelContext.insert(me)
     }
 }
 

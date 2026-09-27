@@ -209,6 +209,7 @@ struct ClearlistLocalAPI: ClearlistAPI {
             recipeSource: recipeSource,
             addedAt: .now
         ), accountScope: scope)
+        CompanionInbox.didEnqueue()
     }
 
     func createList(name: String, type: String, emoji: String?, items: [String]) throws {
@@ -220,6 +221,7 @@ struct ClearlistLocalAPI: ClearlistAPI {
             itemNames: items,
             requestedAt: .now
         ), accountScope: scope)
+        CompanionInbox.didEnqueue()
     }
 
     func checkOff(itemName: String, in listID: String) throws -> Bool {
@@ -236,15 +238,7 @@ struct ClearlistLocalAPI: ClearlistAPI {
 
         let scope = try mutationScope()
         guard list.accountScope == scope else { throw AppGroupInboxError.accountChanged }
-        try AppGroupService.enqueueToggle(ToggleQueueItem(
-            listID: listID, itemID: item.id, targetChecked: true, requestedAt: .now
-        ), accountScope: scope)
-        var allSnapshots = snapshots
-        if let li = allSnapshots.firstIndex(where: { $0.id == listID }),
-           let ii = allSnapshots[li].items.firstIndex(where: { $0.id == item.id }) {
-            allSnapshots[li].items[ii].isChecked = true
-            AppGroupService.writeWidgetData(allSnapshots, accountScope: scope)
-        }
+        try CompanionInbox.enqueueToggle(listID: listID, itemID: item.id, checked: true, accountScope: scope)
         return true
     }
 
@@ -258,5 +252,6 @@ struct ClearlistLocalAPI: ClearlistAPI {
             weatherCategoryRaw: request.weatherCategory,
             rawText: "AI-generated packing list for \(request.destination)"
         ), accountScope: scope)
+        CompanionInbox.didEnqueue()
     }
 }

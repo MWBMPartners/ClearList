@@ -1,7 +1,4 @@
-/** Retired endpoint. Never read credentials, request bodies, or call providers. */
-Deno.serve((_request: Request) => new Response(JSON.stringify({
-  error: "This natural-language service has been retired.",
-}), {
-  status: 410,
-  headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-}));
+/** Retired endpoint. Never reads credentials, request bodies, or calls providers. */
+import { retired } from "../_shared/http.ts";
+
+Deno.serve(retired("This natural-language service has been retired."));

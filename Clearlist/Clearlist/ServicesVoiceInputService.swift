@@ -13,6 +13,15 @@ import Speech
 
 // MARK: - Voice Input Service
 
+enum VoiceInputError: Error {
+    /// Speech recognition or microphone access was refused.
+    case permissionDenied
+    /// No recogniser for the current locale, or it is temporarily unavailable.
+    case recognizerUnavailable
+    /// No usable audio input route (e.g. during a phone call).
+    case noAudioInput
+}
+
 /// On-device speech recognition service.
 /// All UI-facing state is published on the main actor.
 @MainActor
@@ -26,62 +35,82 @@ final class VoiceInputService: ObservableObject {
     private var audioEngine:      AVAudioEngine?
     private var request:          SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask:  SFSpeechRecognitionTask?
+    private var isSessionActive = false
 
     init() {
         authStatus = SFSpeechRecognizer.authorizationStatus()
     }
 
-    // MARK: - Permission
-
-    func requestPermission() async {
-        authStatus = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { status in
-                continuation.resume(returning: status)
-            }
-        }
-        guard authStatus == .authorized else { return }
-        // Also request microphone (AVAudioApplication is the iOS 17+ replacement for AVAudioSession)
-        _ = await AVAudioApplication.requestRecordPermission()
-    }
-
     // MARK: - Recording
 
-    func startRecording() throws {
+    /// Asks for speech-recognition and microphone access if not yet decided,
+    /// then starts recording. Throws `permissionDenied` when either is refused.
+    func start() async throws {
+        if authStatus == .notDetermined {
+            authStatus = await withCheckedContinuation { continuation in
+                SFSpeechRecognizer.requestAuthorization { status in
+                    continuation.resume(returning: status)
+                }
+            }
+        }
+        guard authStatus == .authorized else { throw VoiceInputError.permissionDenied }
+
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted:
+            break
+        case .undetermined:
+            guard await AVAudioApplication.requestRecordPermission() else { throw VoiceInputError.permissionDenied }
+        default:
+            throw VoiceInputError.permissionDenied
+        }
+        try startRecording()
+    }
+
+    private func startRecording() throws {
         stopRecording()   // clean up any previous session
+        guard let recognizer, recognizer.isAvailable else { throw VoiceInputError.recognizerUnavailable }
 
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .measurement, options: .duckOthers)
         try session.setActive(true, options: .notifyOthersOnDeactivation)
+        isSessionActive = true
 
-        let engine  = AVAudioEngine()
-        let req     = SFSpeechAudioBufferRecognitionRequest()
+        let engine = AVAudioEngine()
+        audioEngine = engine
+        let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults  = true
         // Keep grocery dictation on the device whenever the locale supports it.
-        req.requiresOnDeviceRecognition = recognizer?.supportsOnDeviceRecognition ?? false
+        req.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        request = req
 
-        let inputNode = engine.inputNode
-        let format    = inputNode.outputFormat(forBus: 0)
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak req] buffer, _ in
-            req?.append(buffer)
+        do {
+            let inputNode = engine.inputNode
+            let format    = inputNode.outputFormat(forBus: 0)
+            // Without an input route the format is 0 ch / 0 Hz, and installing a
+            // tap with it raises an Objective-C exception that can't be caught.
+            guard format.channelCount > 0, format.sampleRate > 0 else { throw VoiceInputError.noAudioInput }
+            inputNode.removeTap(onBus: 0)
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak req] buffer, _ in
+                req?.append(buffer)
+            }
+            engine.prepare()
+            try engine.start()
+        } catch {
+            stopRecording()
+            throw error
         }
-
-        engine.prepare()
-        try engine.start()
 
         transcript  = ""
         isRecording = true
-        audioEngine = engine
-        request     = req
 
-        recognitionTask = recognizer?.recognitionTask(with: req) { [weak self] result, error in
-            guard let self else { return }
-            if let result {
-                Task { @MainActor in
-                    self.transcript = result.bestTranscription.formattedString
-                }
-            }
-            if error != nil || result?.isFinal == true {
-                Task { @MainActor in self.stopRecording() }
+        recognitionTask = recognizer.recognitionTask(with: req) { [weak self] result, error in
+            let text = result?.bestTranscription.formattedString
+            let isFinished = error != nil || result?.isFinal == true
+            Task { @MainActor in
+                // Ignore late callbacks from a session that was stopped or replaced.
+                guard let self, self.request === req else { return }
+                if let text { self.transcript = text }
+                if isFinished { self.stopRecording() }
             }
         }
     }
@@ -95,6 +124,11 @@ final class VoiceInputService: ObservableObject {
         request         = nil
         recognitionTask = nil
         isRecording     = false
+        if isSessionActive {
+            // Lets music or podcasts the recording ducked resume.
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            isSessionActive = false
+        }
         // NOTE: transcript is intentionally preserved so callers can read it after stopping.
     }
 

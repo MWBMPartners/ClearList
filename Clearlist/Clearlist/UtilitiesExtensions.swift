@@ -152,6 +152,32 @@ enum HapticFeedback {
 }
 #endif
 
+// MARK: - Shake Detection
+
+#if canImport(UIKit) && !os(watchOS)
+extension Notification.Name {
+    static let deviceDidShake = Notification.Name("clearlist.deviceDidShake")
+}
+
+extension UIWindow {
+    // Motion events climb the responder chain to the window whichever view is
+    // first responder, so shakes still arrive while a text field has focus.
+    open override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        super.motionEnded(motion, with: event)
+        if motion == .motionShake {
+            NotificationCenter.default.post(name: .deviceDidShake, object: nil)
+        }
+    }
+}
+
+extension View {
+    /// Calls `action` when the device is shaken. iOS only.
+    func onShake(_ action: @escaping () -> Void) -> some View {
+        onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in action() }
+    }
+}
+#endif
+
 // MARK: - Shimmer Modifier
 
 struct ShimmerModifier: ViewModifier {

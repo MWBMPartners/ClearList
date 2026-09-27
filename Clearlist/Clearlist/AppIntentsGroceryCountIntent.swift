@@ -22,9 +22,7 @@ struct GroceryCountIntent: AppIntent {
             throw AISettings.permissionDeniedError(for: "Reading lists")
         }
 
-        guard let snapshot = findGrocerySnapshot() else {
-            throw GroceryIntentError.noGroceryList
-        }
+        let snapshot = try grocerySnapshot()
 
         let unchecked = snapshot.items.filter { !$0.isChecked }.count
         let total = snapshot.items.count

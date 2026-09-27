@@ -36,6 +36,10 @@ struct ShareListSheet: View {
     @State private var newInviteRole = "editor"
     @State private var isWorking = false
     @State private var errorMessage: String?
+    /// Members / invite links couldn't be fetched; offer a retry instead of a spinner.
+    @State private var loadFailed = false
+    /// Balances this sheet's own `subscribe` when it goes away.
+    @State private var subscribedListID: UUID?
     @State private var showAuthSheet = false
     @State private var showStopSharingConfirm = false
     @State private var showLeaveConfirm = false
@@ -97,20 +101,37 @@ struct ShareListSheet: View {
         .task {
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             guard list.isSharedRemotely, supabase.isAuthenticated else { return }
-            let listID = list.id
-            engine.subscribe(to: list)
-            await engine.refreshMembers(listID: listID)
+            if subscribedListID == nil {
+                subscribedListID = list.id
+                engine.subscribe(to: list)
+            }
+            await loadSharedState()
+        }
+        .onDisappear {
+            if let id = subscribedListID { engine.unsubscribe(from: id) }
+            subscribedListID = nil
+        }
+        .onChange(of: supabase.isAuthenticated) { _, signedIn in
+            if signedIn { showAuthSheet = false }
+        }
+    }
+
+    private func loadSharedState() async {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        let listID = list.id
+        loadFailed = false
+        do {
+            try await engine.refreshMembers(listID: listID)
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             await engine.refreshActivity(listID: listID)
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             if isOwner {
-                let refreshed = await engine.refreshInvites(for: list)
+                let refreshed = try await engine.refreshInvites(for: list)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 invites = refreshed
             }
-        }
-        .onChange(of: supabase.isAuthenticated) { _, signedIn in
-            if signedIn { showAuthSheet = false }
+        } catch {
+            loadFailed = true
         }
     }
 
@@ -200,7 +221,7 @@ struct ShareListSheet: View {
                 let invite = try await engine.shareList(list, inviteRole: newInviteRole)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
                 invites = [invite]
-                await engine.refreshMembers(listID: listID)
+                do { try await engine.refreshMembers(listID: listID) } catch { loadFailed = true }
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -211,6 +232,9 @@ struct ShareListSheet: View {
 
     private var sharedManagement: some View {
         List {
+            if loadFailed {
+                loadErrorSection
+            }
             if isOwner {
                 inviteSection
             }
@@ -219,6 +243,17 @@ struct ShareListSheet: View {
                 activitySection
             }
             dangerSection
+        }
+    }
+
+    private var loadErrorSection: some View {
+        Section {
+            Label("Couldn't load sharing details. Check your connection.", systemImage: "exclamationmark.triangle")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+            Button("Try Again") {
+                Task { await loadSharedState() }
+            }
         }
     }
 
@@ -293,11 +328,12 @@ struct ShareListSheet: View {
             Button(role: .destructive) {
                 Task {
                     guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                    await engine.revokeInvite(invite)
-                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                    let refreshed = await engine.refreshInvites(for: list)
-                    guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                    invites = refreshed
+                    do {
+                        try await engine.revokeInvite(invite)
+                        invites.removeAll { $0.id == invite.id }
+                    } catch {
+                        errorMessage = "Couldn't revoke the link, so it may still work. \(error.localizedDescription)"
+                    }
                 }
             } label: {
                 Label("Revoke", systemImage: "xmark.circle")
@@ -317,11 +353,9 @@ struct ShareListSheet: View {
             defer { isWorking = false }
             guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
             do {
-                _ = try await engine.createInvite(for: list, role: role)
+                let invite = try await engine.createInvite(for: list, role: role)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                let refreshed = await engine.refreshInvites(for: list)
-                guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                invites = refreshed
+                invites.insert(invite, at: 0)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -332,7 +366,7 @@ struct ShareListSheet: View {
 
     private var membersSection: some View {
         Section {
-            if members.isEmpty {
+            if members.isEmpty && !loadFailed {
                 Text("Loading members…")
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
@@ -361,7 +395,7 @@ struct ShareListSheet: View {
                 memberPendingRemoval = nil
             }
         } message: {
-            Text("They'll lose access immediately. Their copy of the list becomes a private copy on their device.")
+            Text("They'll lose access immediately. Their copy moves to Archived on their devices as a read-only list.")
         }
     }
 
@@ -490,7 +524,7 @@ struct ShareListSheet: View {
                         }
                     }
                 } message: {
-                    Text("All members lose access. Everyone keeps a private copy of the list as it is right now.")
+                    Text("All members lose access. You keep this list; members keep a read-only copy in their Archived lists.")
                 }
             } else {
                 Button(role: .destructive) {

@@ -39,13 +39,14 @@ final class DetectedTrip {
 
     // MARK: - Computed
 
+    /// Lenient: Siri and Shortcuts pass free text ("Road trip", "Beach").
     var tripType: TripType {
-        get { TripType(rawValue: tripTypeRaw) ?? .general }
+        get { TripType(lenientRawValue: tripTypeRaw) ?? .general }
         set { tripTypeRaw = newValue.rawValue }
     }
 
     var weatherCategory: WeatherCategory {
-        get { WeatherCategory(rawValue: weatherCategoryRaw) ?? .mild }
+        get { WeatherCategory(lenientRawValue: weatherCategoryRaw) ?? .mild }
         set { weatherCategoryRaw = newValue.rawValue }
     }
 
@@ -87,5 +88,18 @@ final class DetectedTrip {
         self.convertedListID = convertedListID
         self.detectedAt = detectedAt
         self.rawText = rawText
+    }
+}
+
+// MARK: - Free-text enum lookup
+
+extension CaseIterable where Self: RawRepresentable, RawValue == String {
+    /// Matches a case ignoring case, spaces and punctuation, so values typed or
+    /// spoken into Siri/Shortcuts parameters resolve: "Road trip" → `.roadTrip`.
+    init?(lenientRawValue text: String) {
+        func key(_ value: String) -> String { value.lowercased().filter { $0.isLetter || $0.isNumber } }
+        let wanted = key(text)
+        guard let match = Self.allCases.first(where: { key($0.rawValue) == wanted }) else { return nil }
+        self = match
     }
 }

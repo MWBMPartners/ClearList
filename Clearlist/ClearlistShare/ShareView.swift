@@ -30,6 +30,7 @@ struct ShareView: View {
     @State private var queueScope: String?
     @State private var queueError: String?
     @State private var isAdding:       Bool           = false
+    @FocusState private var focusedItemID: UUID?
 
     // Travel detection state
     @State private var isTravelBooking = false
@@ -48,6 +49,9 @@ struct ShareView: View {
                 itemImportForm
             }
         }
+        // Once per share: re-running on each form appearance would re-detect travel
+        // and undo "Switch to Item Import".
+        .task { setupInitialState() }
         .alert("Couldn’t Save Changes", isPresented: .init(get: { queueError != nil }, set: { if !$0 { queueError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(queueError ?? "") }
@@ -87,7 +91,7 @@ struct ShareView: View {
 
             Section {
                 Button {
-                    switchToItemImport()
+                    isTravelBooking = false
                 } label: {
                     Label("Switch to Item Import", systemImage: "list.bullet")
                         .foregroundStyle(.blue)
@@ -142,17 +146,26 @@ struct ShareView: View {
             Section("Items to add") {
                 ForEach($items) { $item in
                     HStack {
-                        Toggle(isOn: $item.isSelected) {
-                            Text(item.name)
-                                .strikethrough(!item.isSelected, color: .secondary)
-                                .foregroundStyle(item.isSelected ? .primary : .secondary)
+                        Button {
+                            item.isSelected.toggle()
+                        } label: {
+                            Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(item.isSelected ? .blue : .secondary)
                         }
-                        .toggleStyle(.checkmark)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.isSelected ? "Don’t add \(item.name)" : "Add \(item.name)")
+
+                        TextField("Item name", text: $item.name)
+                            .focused($focusedItemID, equals: item.id)
+                            .strikethrough(!item.isSelected, color: .secondary)
+                            .foregroundStyle(item.isSelected ? .primary : .secondary)
                     }
                 }
 
                 Button("Add item") {
-                    items.append(EditableItem(name: ""))
+                    let item = EditableItem(name: "")
+                    items.append(item)
+                    focusedItemID = item.id
                 }
                 .font(.subheadline)
             }
@@ -168,11 +181,8 @@ struct ShareView: View {
                     addItems()
                 }
                 .bold()
-                .disabled(selectedListID.isEmpty || !items.contains { $0.isSelected && !$0.name.isEmpty } || isAdding)
+                .disabled(selectedListID.isEmpty || selectedItemNames.isEmpty || isAdding)
             }
-        }
-        .onAppear {
-            setupInitialState()
         }
     }
 
@@ -185,12 +195,9 @@ struct ShareView: View {
         selectedListID = lists.first?.id ?? ""
 
         // Seed items from the page title — split on commas / newlines as a heuristic.
+        // Seeded even for travel text so "Switch to Item Import" has something to edit.
         let seed = pageTitle.isEmpty ? (pageURL?.lastPathComponent.replacingOccurrences(of: "-", with: " ") ?? "") : pageTitle
-
-        // Check if shared text looks like a travel booking
-        if detectTravelBooking(from: seed) {
-            return // travel form is shown instead
-        }
+        detectTravelBooking(from: seed)
 
         let split = seed
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
@@ -208,7 +215,8 @@ struct ShareView: View {
 
     // MARK: - Travel Detection
 
-    private func detectTravelBooking(from text: String) -> Bool {
+    /// Shows the travel form, pre-filled, when the shared text looks like a booking.
+    private func detectTravelBooking(from text: String) {
         let lower = text.lowercased()
 
         let travelKeywords = [
@@ -220,8 +228,7 @@ struct ShareView: View {
             "ryanair", "marriott", "hilton", "hyatt",
         ]
 
-        let isTravelRelated = travelKeywords.contains { lower.contains($0) }
-        guard isTravelRelated else { return false }
+        guard travelKeywords.contains(where: { lower.contains($0) }) else { return }
 
         isTravelBooking = true
 
@@ -255,12 +262,6 @@ struct ShareView: View {
                 break
             }
         }
-
-        return true
-    }
-
-    private func switchToItemImport() {
-        isTravelBooking = false
     }
 
     private func createTravelImport() {
@@ -308,14 +309,20 @@ struct ShareView: View {
 
     // MARK: - Add
 
+    /// Ticked rows with a name; blank rows (e.g. an unused "Add item") are ignored.
+    private var selectedItemNames: [String] {
+        items.filter(\.isSelected)
+            .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
     private func addItems() {
         guard !selectedListID.isEmpty else { return }
         isAdding = true
 
-        let selected = items.filter { $0.isSelected && !$0.name.isEmpty }
         let entry = ImportQueueItem(
             listID:       selectedListID,
-            items:        selected.map { ImportItem(name: $0.name) },
+            items:        selectedItemNames.map { ImportItem(name: $0) },
             recipeSource: recipeName.isEmpty ? nil : recipeName,
             addedAt:      Date()
         )
@@ -333,26 +340,5 @@ private struct EditableItem: Identifiable {
     let id = UUID()
     var name:       String
     var isSelected: Bool = true
-}
-
-// MARK: - Checkmark Toggle Style
-
-private struct CheckmarkToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            HStack {
-                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(configuration.isOn ? .blue : .secondary)
-                configuration.label
-            }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private extension ToggleStyle where Self == CheckmarkToggleStyle {
-    static var checkmark: CheckmarkToggleStyle { CheckmarkToggleStyle() }
 }
 #endif

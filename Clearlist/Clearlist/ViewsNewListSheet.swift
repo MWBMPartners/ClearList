@@ -22,6 +22,9 @@ struct NewListSheet: View {
     /// Tracks whether the user manually chose an emoji via the picker.
     /// When false, the emoji auto-updates with the selected type.
     @State private var emojiManuallySet = false
+    /// True once the colour comes from the user (Settings default accent, a swatch
+    /// or a template). When false, the colour follows the selected type.
+    @State private var colorManuallySet: Bool
     /// Optional budget string — converted to Double on save.
     @State private var budgetText: String = ""
     /// Template the new list copies its items from, if any.
@@ -42,6 +45,7 @@ struct NewListSheet: View {
         _selectedType    = State(initialValue: type)
         _selectedEmoji   = State(initialValue: type.defaultEmoji)
         _selectedColorHex = State(initialValue: colorHex)
+        _colorManuallySet = State(initialValue: !savedHex.isEmpty)
     }
 
     @FocusState private var nameFieldFocused: Bool
@@ -205,6 +209,7 @@ struct NewListSheet: View {
         selectedType = template.listType
         selectedEmoji = template.emoji
         selectedColorHex = template.accentColorHex
+        colorManuallySet = true
         emojiManuallySet = true
         budgetText = template.budget.map { String(format: "%.2f", $0) } ?? ""
     }
@@ -224,7 +229,9 @@ struct NewListSheet: View {
                             accentColor: accentColor
                         ) {
                             selectedType = type
-                            selectedColorHex = AppTheme.defaultAccentHex(for: type)
+                            if !colorManuallySet {
+                                selectedColorHex = AppTheme.defaultAccentHex(for: type)
+                            }
                             if !emojiManuallySet {
                                 selectedEmoji = type.defaultEmoji
                             }
@@ -339,7 +346,10 @@ struct NewListSheet: View {
     @ViewBuilder
     private func colorSwatch(hex: String) -> some View {
         let isSelected = selectedColorHex == hex
-        Button { selectedColorHex = hex } label: {
+        Button {
+            selectedColorHex = hex
+            colorManuallySet = true
+        } label: {
             Circle()
                 .fill(Color(hex: hex))
                 .frame(width: 34, height: 34)

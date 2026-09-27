@@ -16,8 +16,8 @@ export const supabaseAnonKey =
   import.meta.env.VITE_SUPABASE_ANON_KEY ??
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M"; // gitleaks:allow -- public Supabase anon key; RLS controls access
 
-/** Canonical site. Universal Links are registered for this host. */
-export const publicOrigin = import.meta.env.VITE_PUBLIC_ORIGIN ?? "https://clearl1st.mwbm.io";
+/** Where supabase-js keeps a browser session (its default key for this project URL). */
+export const sessionStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`;
 
 export const appStoreUrl = releaseURL(import.meta.env.VITE_RELEASE_URL);
 

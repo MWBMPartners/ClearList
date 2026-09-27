@@ -5,7 +5,10 @@ support pages. Invitations open `clearlist://joinList?token=…` in the native a
 the website never redeems them or exposes private list contents. Browser
 registration and editing are withdrawn pending verification of their complete
 account lifecycle. Existing browser sessions retain sign-out and account-support
-access, including a documented deletion route for legacy email accounts.
+access, including a documented deletion route for legacy email accounts. The
+**Sign out of browser** button appears only when a stored supabase-js session
+key exists; supabase-js is a separate chunk loaded on click, so a normal visit
+makes no Supabase request and does not download the SDK.
 
 ## Development and release configuration
 

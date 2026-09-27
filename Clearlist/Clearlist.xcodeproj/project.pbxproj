@@ -156,6 +156,7 @@
 		8748100F2F4F0E3900A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistWidgetExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppIntentsToggleItemIntent.swift,
 				ModelsShoppingActivity.swift,
 				UtilitiesAppGroup.swift,
 				UtilitiesExtensions.swift,

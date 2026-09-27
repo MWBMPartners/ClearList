@@ -8,6 +8,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 struct CombinedShoppingModeView: View {
     @Bindable var session: CombinedShoppingSession
@@ -20,20 +21,32 @@ struct CombinedShoppingModeView: View {
     @State private var showCollected    = false
     @State private var justCheckedIDs: Set<String> = []
     @State private var showSummary      = false
+    @State private var activityEnded    = false
+    @State private var subscribedListIDs: [UUID] = []
+    @State private var checkOffSequence: [AisleCategory] = []
+    @State private var learnedLayout: LearnedStoreLayout?
 
     private var accentColor: Color { Color(hex: session.accentColorHex) }
 
     // MARK: Derived data
 
+    /// Sections follow the primary (first) list's store route, like solo mode.
     private var uncheckedSections: [(category: AisleCategory, items: [CombinedItem])] {
         let visible = session.allItems.filter {
             !$0.isChecked || justCheckedIDs.contains($0.id)
         }
         let grouped = Dictionary(grouping: visible) { $0.category }
-        return AisleCategory.allCases.compactMap { cat in
+        let order = ShoppingItemOrdering.preferredOrder(
+            storeLayout: session.sourceLists.first?.storeLayout, learned: learnedLayout
+        )
+        return ShoppingItemOrdering.categories(preferred: order, available: Set(grouped.keys)).compactMap { cat in
             guard let items = grouped[cat], !items.isEmpty else { return nil }
             return (cat, items)
         }
+    }
+
+    private var clearsCollected: Bool {
+        session.sourceLists.contains { $0.isPermanent && $0.checkedCount > 0 }
     }
 
     private var checkedItems: [CombinedItem] {
@@ -43,6 +56,20 @@ struct CombinedShoppingModeView: View {
     // MARK: Body
 
     var body: some View {
+        Group {
+            // The session drops lists deleted, archived or unshared mid-shop; with none left, leave.
+            if session.sourceLists.isEmpty {
+                Color.systemGroupedBackground.ignoresSafeArea().onAppear { dismiss() }
+            } else {
+                shoppingContent
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if session.sourceLists.isEmpty { dismiss() }
+        }
+    }
+
+    private var shoppingContent: some View {
         ZStack {
             VStack(spacing: 0) {
                 headerSection
@@ -53,6 +80,12 @@ struct CombinedShoppingModeView: View {
             .background(Color.systemGroupedBackground.ignoresSafeArea())
             .onAppear {
                 session.refreshMembership()
+                // Subscriptions are reference-counted: exactly one release per hold.
+                if subscribedListIDs.isEmpty {
+                    let sharedLists = session.sourceLists.filter(\.isSharedRemotely)
+                    subscribedListIDs = sharedLists.map(\.id)
+                    sharedLists.forEach { SharedListSyncEngine.shared.subscribe(to: $0) }
+                }
                 ShoppingActivityService.shared.startCombined(
                     name:           session.displayName,
                     emoji:          session.displayEmoji,
@@ -60,20 +93,30 @@ struct CombinedShoppingModeView: View {
                     checkedCount:   session.checkedCount,
                     accentColorHex: session.accentColorHex
                 )
+                updateLiveActivity()
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = keepScreenOn
                 #endif
             }
+            // Covers in-app taps, companion-queue check-offs and collaborator edits.
             .onChange(of: session.membershipFingerprint) {
                 session.refreshMembership()
                 justCheckedIDs.formIntersection(Set(session.allItems.map(\.id)))
-                updateLiveActivity(currentAisle: uncheckedSections.first?.category.displayName)
+                updateLiveActivity()
             }
             .onDisappear {
-                ShoppingActivityService.shared.endAll()
+                subscribedListIDs.forEach { SharedListSyncEngine.shared.unsubscribe(from: $0) }
+                subscribedListIDs = []
+                // After Done the ended activity lingers on its own for a few seconds.
+                if !activityEnded { ShoppingActivityService.shared.endAll() }
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = false
                 #endif
+            }
+            .task {
+                if let primary = session.sourceLists.first {
+                    learnedLayout = ShoppingTrip.learnedLayout(for: primary, in: modelContext)
+                }
             }
 
             if showSummary {
@@ -100,7 +143,6 @@ struct CombinedShoppingModeView: View {
             Spacer()
 
             Button {
-                ShoppingActivityService.shared.endAll()
                 dismiss()
             } label: {
                 Image(systemName: "xmark.circle.fill")
@@ -231,6 +273,7 @@ struct CombinedShoppingModeView: View {
                     checkedCount: session.checkedCount,
                     total:        session.totalCount
                 )
+                activityEnded = true
                 withAnimation { showSummary = true }
             } label: {
                 Label("Done Shopping", systemImage: "checkmark.circle.fill")
@@ -262,9 +305,23 @@ struct CombinedShoppingModeView: View {
                 Text("From \(session.sourceLists.count) lists")
                     .font(.system(size: 15))
                     .foregroundStyle(.tertiary)
+                if clearsCollected {
+                    Text("Finishing clears collected items from permanent lists. The trip is saved in Archive.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                        .padding(.top, 4)
+                }
             }
 
             Button {
+                ShoppingTrip.finish(
+                    session.sourceLists,
+                    checkOffSequence: checkOffSequence,
+                    itemCount: session.totalCount,
+                    in: modelContext
+                )
                 dismiss()
             } label: {
                 Text("Finish")
@@ -281,27 +338,27 @@ struct CombinedShoppingModeView: View {
     // MARK: Actions
 
     private func checkItem(_ item: CombinedItem) {
+        let itemID = item.id
         var changedItems: [ListItem] = []
-        let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
         // Haptic is handled by SwipeableShoppingRow
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             changedItems = session.checkItem(item, userName: SharedListSyncEngine.shared.myName)
-            _ = justCheckedIDs.insert(item.id)
+            _ = justCheckedIDs.insert(itemID)
         }
         guard !changedItems.isEmpty else { return }
-        // Record purchase history for source items
         for sourceItem in changedItems {
-            if let list = sourceItem.list {
-                SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
-            }
-            if sourceItem.list?.listType == .grocery {
-                PurchaseHistoryService.record(sourceItem, listName: sourceItem.list?.name, in: modelContext)
+            guard let list = sourceItem.list else { continue }
+            SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
+            if list.listType == .grocery {
+                PurchaseHistoryService.record(sourceItem, listName: list.name, in: modelContext)
             }
         }
-        updateLiveActivity(currentAisle: aisleText)
+        if checkOffSequence.last != item.category {
+            checkOffSequence.append(item.category)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                _ = justCheckedIDs.remove(item.id)
+                _ = justCheckedIDs.remove(itemID)
             }
         }
     }
@@ -314,23 +371,25 @@ struct CombinedShoppingModeView: View {
             _ = justCheckedIDs.remove(item.id)
         }
         for sourceItem in changedItems {
-            if let list = sourceItem.list {
-                SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
+            guard let list = sourceItem.list else { continue }
+            SharedListSyncEngine.shared.itemToggled(sourceItem, in: list)
+            if list.listType == .grocery {
+                PurchaseHistoryService.unrecord(sourceItem, in: modelContext)
             }
         }
-        let aisleText = uncheckedSections.first.map { "\($0.category.emoji) \($0.category.displayName)" }
-        updateLiveActivity(currentAisle: aisleText)
     }
 
-    private func updateLiveActivity(currentAisle: String?) {
+    private func updateLiveActivity() {
+        guard !activityEnded else { return }
         let checkedItems = session.allItems.filter(\.isChecked)
         let estimatedTotal = checkedItems.flatMap(\.sourceItems).compactMap(\.estimatedPrice).moneySum
         let completedAisles = Set(checkedItems.map(\.category)).count
         let totalAisles = Set(session.allItems.map(\.category)).count
+        let currentSection = uncheckedSections.first
 
         #if canImport(ActivityKit) && os(iOS)
         let primaryListID = session.sourceLists.first?.id.uuidString ?? ""
-        let liveItems: [LiveActivityItem]? = uncheckedSections.first.map { section in
+        let liveItems: [LiveActivityItem]? = currentSection.map { section in
             section.items.prefix(5).map { item in
                 LiveActivityItem(
                     id: item.sourceItems.first?.id.uuidString ?? item.id,
@@ -347,7 +406,7 @@ struct CombinedShoppingModeView: View {
 
         ShoppingActivityService.shared.update(
             checkedCount:      session.checkedCount,
-            currentAisle:      currentAisle,
+            currentAisle:      currentSection.map { "\($0.category.emoji) \($0.category.displayName)" },
             estimatedTotal:    estimatedTotal > 0 ? estimatedTotal : nil,
             aisleProgress:     completedAisles,
             totalAisles:       totalAisles,

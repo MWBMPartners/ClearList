@@ -8,6 +8,21 @@
 
 import Foundation
 
+/// Bounds for replicated numbers, local or from a collaborator's row.
+/// Everything downstream (formatting, totals, JSON, journals) needs them finite.
+enum SyncedNumber {
+    /// Finite and within 0…100 000; a non-finite quantity becomes 1.
+    static func quantity(_ value: Double) -> Double {
+        value.isFinite ? min(max(value, 0), 100_000) : 1
+    }
+
+    /// Prices and budgets: finite and non-negative; non-finite becomes nil.
+    static func amount(_ value: Double?) -> Double? {
+        guard let value, value.isFinite else { return nil }
+        return max(value, 0)
+    }
+}
+
 struct SyncedItemFields: Equatable, Codable {
     var name: String
     var emoji: String
@@ -27,30 +42,31 @@ struct SyncedItemFields: Equatable, Codable {
     init(_ item: ListItem) {
         name = item.name
         emoji = item.emoji
-        quantity = item.quantity
+        quantity = SyncedNumber.quantity(item.quantity)
         unit = item.unit
         category = item.category.rawValue
         isChecked = item.isChecked
         sortOrder = item.sortOrder
         notes = item.notes
-        price = item.estimatedPrice
+        price = SyncedNumber.amount(item.estimatedPrice)
         recipeSource = item.recipeSource
         checkedBy = item.checkedBy
         checkedAt = item.checkedAt.map { Int($0.timeIntervalSince1970) }
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
-    /// missing or unknown to this app version.
+    /// missing or unknown to this app version. Numbers are clamped: another
+    /// client (or the web) can store values this app would never produce.
     init(_ remote: RemoteListItem, fallback item: ListItem) {
         name = remote.name
         emoji = remote.emoji.flatMap { $0.isEmpty ? nil : $0 } ?? item.emoji
-        quantity = remote.quantity
+        quantity = SyncedNumber.quantity(remote.quantity)
         unit = remote.unit
         category = AisleCategory(rawValue: remote.category) != nil ? remote.category : item.category.rawValue
         isChecked = remote.isChecked
         sortOrder = remote.sortOrder
         notes = remote.notes
-        price = remote.price
+        price = SyncedNumber.amount(remote.price)
         recipeSource = remote.recipeSource
         checkedBy = remote.checkedBy
         checkedAt = SupabaseTimestamp.parse(remote.checkedAt).map { Int($0.timeIntervalSince1970) }
@@ -78,7 +94,7 @@ struct SyncedItemFields: Equatable, Codable {
         return result
     }
 
-    /// Column → value for fields that differ from `base`, ready for PATCH.
+    /// Every replicated column → value, with explicit NULLs, for full-row upserts.
     var fullBodyFields: [String: Any] {
         ["name": name, "emoji": emoji, "quantity": quantity, "unit": unit,
          "category": category, "is_checked": isChecked, "sort_order": sortOrder,

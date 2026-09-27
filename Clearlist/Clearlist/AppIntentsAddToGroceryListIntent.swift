@@ -26,15 +26,7 @@ struct AddToGroceryListIntent: AppIntent {
             throw AISettings.permissionDeniedError(for: "Adding items")
         }
 
-        let allLists = AppGroupService.readLists()
-
-        // Find the grocery list
-        let groceryID = AppGroupService.readGroceryListID() ?? ""
-        guard let list = allLists.first(where: { $0.id == groceryID })
-                ?? allLists.first
-        else {
-            throw GroceryIntentError.noGroceryList
-        }
+        let list = try grocerySnapshot(writable: true)
 
         let names = itemNames
             .components(separatedBy: ",")
@@ -45,13 +37,7 @@ struct AddToGroceryListIntent: AppIntent {
             throw GroceryIntentError.noItems
         }
 
-        guard let scope = list.accountScope else { throw AppGroupInboxError.accountChanged }
-        try AppGroupService.enqueue(ImportQueueItem(
-            listID: list.id,
-            items: names.map { ImportItem(name: $0) },
-            recipeSource: nil,
-            addedAt: .now
-        ), accountScope: scope)
+        try ClearlistLocalAPI().addItems(to: list.id, items: names.map { ImportItem(name: $0) }, recipeSource: nil)
 
         let countStr = names.count == 1 ? names[0] : "\(names.count) items"
         return .result(dialog: "Added \(countStr) to \(list.emoji) \(list.name).")

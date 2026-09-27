@@ -21,7 +21,12 @@ final class LocationService: NSObject, ObservableObject {
 
     private let locationManager = CLLocationManager()
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
-    @Published var currentLocation: CLLocation?
+
+    /// The latest fix Core Location holds (kept fresh by `refreshCurrentLocation`).
+    var currentLocation: CLLocation? { locationManager.location }
+
+    /// iOS offers the Always upgrade prompt once; after that only Settings can grant it.
+    private static let requestedAlwaysKey = "clearlist.location.requestedAlways"
 
     /// Set when a one-shot location request completes.
     private var locationCompletion: ((CLLocation?) -> Void)?
@@ -45,6 +50,7 @@ final class LocationService: NSObject, ObservableObject {
     }
 
     func requestAlwaysAuthorization() {
+        UserDefaults.standard.set(true, forKey: Self.requestedAlwaysKey)
         locationManager.requestAlwaysAuthorization()
     }
 
@@ -55,7 +61,7 @@ final class LocationService: NSObject, ObservableObject {
         if authorizationStatus == .notDetermined {
             locationManager.requestWhenInUseAuthorization()
         } else {
-            locationManager.requestAlwaysAuthorization()
+            requestAlwaysAuthorization()
         }
     }
 
@@ -64,6 +70,15 @@ final class LocationService: NSObject, ObservableObject {
     }
 
     var canSendArrivalAlerts: Bool { authorizationStatus == .authorizedAlways }
+
+    /// Denied or restricted: iOS won't ask again, only Settings can grant access.
+    var isDenied: Bool { authorizationStatus == .denied || authorizationStatus == .restricted }
+
+    /// Arrival alerts can now only be turned on in Settings.
+    var arrivalAlertsNeedSettings: Bool {
+        isDenied || (authorizationStatus == .authorizedWhenInUse
+                     && UserDefaults.standard.bool(forKey: Self.requestedAlwaysKey))
+    }
 
     // MARK: - Geofencing
 
@@ -94,10 +109,27 @@ final class LocationService: NSObject, ObservableObject {
 
     // MARK: - Current Location
 
-    /// Request a one-shot location fix.
+    /// Request a one-shot location fix, asking for access first if it was never
+    /// requested. Completes with nil when access is refused or the fix fails.
     func requestCurrentLocation(completion: @escaping (CLLocation?) -> Void) {
-        self.locationCompletion = completion
+        locationCompletion = completion
+        if authorizationStatus == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+        } else {
+            locationManager.requestLocation()
+        }
+    }
+
+    /// Asks for a fresh one-shot fix when a shopping trip starts, so the
+    /// post-shopping "Save Store Location?" check reads a recent `currentLocation`.
+    func refreshCurrentLocation() {
+        guard isAuthorized else { return }
         locationManager.requestLocation()
+    }
+
+    private func finishLocationRequest(_ location: CLLocation?) {
+        locationCompletion?(location)
+        locationCompletion = nil
     }
 
     // MARK: - Store Management
@@ -196,25 +228,29 @@ extension LocationService: CLLocationManagerDelegate {
                 registerGeofences()
             case .authorizedWhenInUse where previous == .notDetermined:
                 // iOS only offers Always as a second, separate prompt.
-                manager.requestAlwaysAuthorization()
+                requestAlwaysAuthorization()
             default:
                 break
+            }
+            // A fix requested before access was decided.
+            guard locationCompletion != nil else { return }
+            if isAuthorized {
+                manager.requestLocation()
+            } else if authorizationStatus != .notDetermined {
+                finishLocationRequest(nil)
             }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         Task { @MainActor in
-            currentLocation = locations.last
-            locationCompletion?(locations.last)
-            locationCompletion = nil
+            finishLocationRequest(locations.last)
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
-            locationCompletion?(nil)
-            locationCompletion = nil
+            finishLocationRequest(nil)
         }
     }
 }
@@ -226,8 +262,10 @@ extension LocationService: CLLocationManagerDelegate {
 final class LocationService: ObservableObject {
     static let shared = LocationService()
     @Published var authorizationStatus: Int = 0
-    @Published var currentLocation: Any?
+    var currentLocation: Any? { nil }
     var isAuthorized: Bool { false }
+    var isDenied: Bool { false }
+    var arrivalAlertsNeedSettings: Bool { false }
     func configure(with context: ModelContext) {}
     func requestWhenInUseAuthorization() {}
     func requestAlwaysAuthorization() {}
@@ -235,6 +273,7 @@ final class LocationService: ObservableObject {
     var canSendArrivalAlerts: Bool { false }
     func registerGeofences() {}
     func requestCurrentLocation(completion: @escaping (Any?) -> Void) { completion(nil) }
+    func refreshCurrentLocation() {}
     func saveStore(name: String, location: Any, linkedListID: UUID?) {}
 }
 

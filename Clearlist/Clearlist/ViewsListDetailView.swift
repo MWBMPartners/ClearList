@@ -8,9 +8,6 @@
 import SwiftUI
 import SwiftData
 import Combine
-#if canImport(UIKit)
-import Speech
-#endif
 
 // MARK: - Sort Order
 
@@ -29,7 +26,12 @@ struct ListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    /// Set while this view holds its realtime subscription (released on disappear).
     @State private var subscribedListID: UUID?
+    /// The chip pool, learned layout and tip count load once per view lifetime,
+    /// not again each time a full-screen cover closes.
+    @State private var hasLoaded = false
+    @State private var isOnScreen = false
 
     // ── Add bar ───────────────────────────────────────────────────────
     @State private var newItemText        = ""
@@ -87,6 +89,16 @@ struct ListDetailView: View {
     /// True when the current user can only view this shared list.
     private var isReadOnlyShare: Bool {
         !ListViewSafety.isAvailable(list, in: modelContext) || list.isSharedViewer
+    }
+
+    /// True while any sheet, cover, alert or dialog from this screen is up.
+    private var isPresentingSomething: Bool {
+        detailItem != nil || combinedSession != nil || [
+            showQuickAddMore, showShoppingMode, showCombineSheet, showSplitSetup, showEndSplitAlert,
+            showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
+            showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
+            showMicPermissionAlert, showBudgetEdit,
+        ].contains(true)
     }
 
     // ── Purchase history ──────────────────────────────────────────────
@@ -253,10 +265,6 @@ struct ListDetailView: View {
         householdMembers.first { $0.name == name }?.colorHex
     }
 
-    private var nextSortOrder: Int {
-        (list.items.map(\.sortOrder).max() ?? -1) + 1
-    }
-
     /// Up to 8 chips from the frequency-sorted pool, excluding items already
     /// on the list or tapped this session. Recomputes live as items are added
     /// from any source (chips, text bar, voice, bulk, scan).
@@ -328,12 +336,14 @@ struct ListDetailView: View {
                 .keyboardType(.decimalPad)
                 #endif
             Button("Save") {
+                guard !isReadOnlyShare else { return }
                 let val = CurrencyFormat.parseInput(budgetEditText)
                 list.budget = (val ?? 0) > 0 ? val : nil
                 list.markAsUpdated()
             }
             if list.budget != nil {
                 Button("Remove Budget", role: .destructive) {
+                    guard !isReadOnlyShare else { return }
                     list.budget = nil
                     list.markAsUpdated()
                 }
@@ -384,13 +394,9 @@ struct ListDetailView: View {
             ShareListSheet(list: list, onLeave: { dismiss() })
         }
         .task {
-            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-            subscribedListID = list.id
-            // Open the realtime channel for shared lists (idempotent; also
-            // reconciles any changes that happened while this view was closed).
-            if list.isSharedRemotely {
-                syncEngine.subscribe(to: list)
-            }
+            guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            hasLoaded = true
+            if tipShownCount <= 5 { tipShownCount += 1 }
 
             // Load learned layout (if no manual layout set)
             if list.storeLayout == nil {
@@ -413,8 +419,24 @@ struct ListDetailView: View {
                 limit: 20
             )
         }
+        .onAppear {
+            isOnScreen = true
+            // Realtime channel for shared lists (a no-op for personal ones, but held so a
+            // list shared from this screen is released on leave); also reconciles
+            // changes made while closed. Balanced by the unsubscribe in onDisappear.
+            if subscribedListID == nil, ListViewSafety.isAvailable(list, in: modelContext) {
+                subscribedListID = list.id
+                syncEngine.subscribe(to: list)
+            }
+        }
         .onDisappear {
-            if let id = subscribedListID { syncEngine.unsubscribe(from: id) }
+            isOnScreen = false
+            commitPendingDelete()
+            stopVoiceInput()
+            if let id = subscribedListID {
+                syncEngine.unsubscribe(from: id)
+                subscribedListID = nil
+            }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if !shareParticipants.isEmpty {
@@ -477,7 +499,7 @@ struct ListDetailView: View {
             }
             // Emoji suggestions are fast (in-memory) — update immediately
             suggestions = EmojiMatchingService.suggestions(for: trimmed)
-            liveEmoji   = suggestions.first?.emoji ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext)
+            liveEmoji   = CustomEmojiService.bestEmoji(for: trimmed, in: modelContext)
             // Debounce DB queries (300ms)
             suggestionTask?.cancel()
             variantTask?.cancel()
@@ -496,9 +518,6 @@ struct ListDetailView: View {
             } else {
                 receiptVariants = []
             }
-        }
-        .onAppear {
-            if tipShownCount <= 5 { tipShownCount += 1 }
         }
         .onChange(of: sortOrder) {
             if sortOrder != .category { editMode = .inactive }
@@ -532,18 +551,12 @@ struct ListDetailView: View {
         }
         .fullScreenCover(isPresented: $showBarcodeScanner) {
             BarcodeScannerSheet { result in
-                addItem(
-                    name:     result.name,
-                    emoji:    result.emoji,
-                    category: result.category
-                )
+                addItem(name: result.name, emoji: result.emoji, category: result.category)
             }
         }
-        #if canImport(UIKit)
         .sheet(isPresented: $showReceiptScanner) {
-            ReceiptScannerView()
+            ReceiptScannerView(targetList: list)
         }
-        #endif
         .sheet(isPresented: $showRecipeImport) {
             RecipeImportSheet(list: list)
         }
@@ -582,10 +595,11 @@ struct ListDetailView: View {
         } message: {
             Text("To use voice input, allow microphone access in Settings > Privacy > Microphone.")
         }
-        .onDisappear { commitPendingDelete() }
         .onChange(of: scenePhase) { _, phase in
             // The app may be killed in the background before the undo window ends.
-            if phase != .active { commitPendingDelete() }
+            guard phase != .active else { return }
+            commitPendingDelete()
+            stopVoiceInput()
         }
     }
 
@@ -616,7 +630,8 @@ struct ListDetailView: View {
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("Tap to set a budget")
+                        // Viewers can't set a budget: just label the total.
+                        Text(isReadOnlyShare ? "estimated" : "Tap to set a budget")
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                     }
@@ -637,10 +652,10 @@ struct ListDetailView: View {
                     } else {
                         ZStack(alignment: .leading) {
                             Capsule().fill(barColor.opacity(0.15)).frame(width: 60, height: 5)
-                            Capsule().fill(barColor).frame(width: 60 * min(ratio, 1.0), height: 5)
+                            Capsule().fill(barColor).frame(width: 60 * ListViewSafety.budgetDisplayRatio(ratio), height: 5)
                         }
                     }
-                } else {
+                } else if !isReadOnlyShare {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
@@ -655,6 +670,7 @@ struct ListDetailView: View {
             )
         }
         .buttonStyle(.plain)
+        .disabled(isReadOnlyShare)
     }
 
     // MARK: Template Banner
@@ -1135,17 +1151,7 @@ struct ListDetailView: View {
                     suggestion: qty,
                     accentColor: accentColor
                 ) {
-                    // Apply suggestion: re-derive name/emoji/category then add with the suggested quantity
-                    let name = newItemText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !name.isEmpty else { return }
-                    let match = EmojiMatchingService.suggestions(for: name, limit: 1).first
-                    addItem(
-                        name:     name,
-                        emoji:    match?.emoji    ?? CustomEmojiService.bestEmoji(for: name, in: modelContext),
-                        category: match?.category ?? EmojiMatchingService.bestCategory(for: name),
-                        quantity: qty.quantity,
-                        unit:     qty.unit
-                    )
+                    addItem(name: newItemText, quantity: qty)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -1153,8 +1159,7 @@ struct ListDetailView: View {
             // Receipt variant suggestions (grocery lists only)
             if addBarFocused && !receiptVariants.isEmpty {
                 ReceiptVariantStrip(variants: receiptVariants, accentColor: accentColor) { variant in
-                    newItemText = variant
-                    addItemFromBar()
+                    addItem(name: variant)
                     receiptVariants = []
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1167,11 +1172,7 @@ struct ListDetailView: View {
                     suggestions: fbtSuggestions,
                     accentColor: accentColor,
                     onSelect: { fbt in
-                        addItem(
-                            name:     fbt.name,
-                            emoji:    fbt.emoji,
-                            category: EmojiMatchingService.bestCategory(for: fbt.name)
-                        )
+                        addItem(name: fbt.name, emoji: fbt.emoji)
                         _ = fbtSuggestions.firstIndex(where: { $0.id == fbt.id }).map {
                             fbtSuggestions.remove(at: $0)
                         }
@@ -1235,7 +1236,7 @@ struct ListDetailView: View {
                     text:         $newItemText,
                     liveEmoji:    liveEmoji,
                     focused:      _addBarFocused,
-                    onSubmit:     addItemFromBar,
+                    onSubmit:     { addItem(name: newItemText) },
                     isRecording:  isMicRecording,
                     onMicTap:     { handleMicTap() },
                     onCameraTap:  { showScanSheet = true },
@@ -1300,52 +1301,50 @@ struct ListDetailView: View {
 
     // MARK: Add Item Logic
 
-    /// Returns (quantity, unit) from purchase history.
-    /// Unit remembered after 1 purchase; quantity (average) after 3+.
-    /// Uses single-fetch resolvedDefaults to avoid redundant DB queries.
-    private func resolvedQuantityUnit(for name: String) -> (quantity: Double, unit: String) {
-        guard let defaults = PurchaseHistoryService.resolvedDefaults(for: name, in: modelContext) else {
-            return (1, "each")
-        }
-        return defaults
-    }
-
-    private func addItemFromBar() {
-        let name = newItemText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        let suggestion = EmojiMatchingService.suggestions(for: name, limit: 1).first
-        let (qty, unit) = resolvedQuantityUnit(for: name)
-        addItem(
-            name:     name,
-            emoji:    suggestion?.emoji    ?? CustomEmojiService.bestEmoji(for: name, in: modelContext),
-            category: suggestion?.category ?? EmojiMatchingService.bestCategory(for: name),
-            quantity: qty,
-            unit:     unit
-        )
-    }
-
-    private func addItem(
-        name: String,
-        emoji: String,
-        category: AisleCategory,
-        quantity: Double = 1,
-        unit: String = "each"
-    ) {
-        guard !isReadOnlyShare else { return }
+    /// The one way this screen inserts an item, shared by every add path. Emoji
+    /// precedence: the user's saved choice, then the caller's `emoji`, then the
+    /// dictionary; quantity defaults come from purchase history unless given.
+    @discardableResult
+    private func insertItem(
+        name rawName: String,
+        emoji suggestedEmoji: String? = nil,
+        category: AisleCategory? = nil,
+        quantity: (quantity: Double, unit: String)? = nil
+    ) -> ListItem? {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !isReadOnlyShare else { return nil }
+        let emoji    = CustomEmojiService.bestEmoji(for: name, suggested: suggestedEmoji, in: modelContext)
+        let category = category ?? EmojiMatchingService.bestCategory(for: name)
+        let amount: (quantity: Double, unit: String) =
+            quantity ?? PurchaseHistoryService.resolvedDefaults(for: name, in: modelContext) ?? (1, "each")
         let item = ListItem(
             name: name,
             emoji: emoji,
-            quantity: quantity,
-            unit: unit,
+            quantity: amount.quantity,
+            unit: amount.unit,
             category: category,
             assignedTo: list.isSplit ? currentUserName : nil,
-            sortOrder: nextSortOrder
+            sortOrder: list.nextSortOrder
         )
         modelContext.insert(item)
         withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
             list.items.append(item)
         }
+        list.markAsUpdated()
         syncEngine.itemAdded(item, in: list)
+        autoLearnItem(name: name, emoji: emoji, category: category)
+        return item
+    }
+
+    /// A single interactive add (add bar, suggestion strips, barcode, shake):
+    /// inserts, resets the add bar and offers frequently-bought-together items.
+    private func addItem(
+        name: String,
+        emoji: String? = nil,
+        category: AisleCategory? = nil,
+        quantity: (quantity: Double, unit: String)? = nil
+    ) {
+        guard let item = insertItem(name: name, emoji: emoji, category: category, quantity: quantity) else { return }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
@@ -1355,12 +1354,9 @@ struct ListDetailView: View {
         quantitySuggestion = nil
         // Keep keyboard focused for rapid entry
 
-        // Auto-learn custom items not in the suggestion bank
-        autoLearnItem(name: name, emoji: emoji, category: category)
-
         // Fetch FBT suggestions for grocery lists
         if list.listType == .grocery {
-            let normalizedName = ReceiptScannerService.publicNormalizeName(name)
+            let normalizedName = ReceiptScannerService.publicNormalizeName(item.name)
             let alreadyOnList  = Set(list.items.map { ReceiptScannerService.publicNormalizeName($0.name) })
             let suggestions = AnalyticsService.frequentlyBoughtTogether(
                 with: normalizedName,
@@ -1368,36 +1364,27 @@ struct ListDetailView: View {
                 in: modelContext
             ).filter { !alreadyOnList.contains($0.normalizedName) }
             if !suggestions.isEmpty {
-                fbtSourceName  = name
+                fbtSourceName  = item.name
                 fbtSuggestions = suggestions
             }
         }
     }
 
+    /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
+    private func addOrIncrement(name: String, emoji: String, category: AisleCategory) {
+        guard !isReadOnlyShare else { return }
+        guard let existing = list.items.first(where: { $0.name.lowercased() == name.lowercased() }) else {
+            insertItem(name: name, emoji: emoji, category: category)
+            return
+        }
+        withAnimation { existing.quantity += 1 }
+        list.markAsUpdated()
+        if list.isSharedRemotely { syncEngine.pushItem(existing, listID: list.id) }
+    }
+
     /// Adds items from the SuggestionBank "More" sheet.
     private func quickAddFromBank(_ bankItem: SuggestionBankItem) {
-        guard !isReadOnlyShare else { return }
-        if let existing = list.items.first(where: {
-            $0.name.lowercased() == bankItem.name.lowercased()
-        }) {
-            withAnimation { existing.quantity += 1 }
-            syncEngine.pushItem(existing, listID: list.id)
-        } else {
-            let (qty, unit) = resolvedQuantityUnit(for: bankItem.name)
-            let item = ListItem(
-                name: bankItem.name,
-                emoji: bankItem.emoji,
-                quantity: qty,
-                unit: unit,
-                category: bankItem.category,
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
-            )
-            modelContext.insert(item)
-            withAnimation { list.items.append(item) }
-            syncEngine.itemAdded(item, in: list)
-        }
-        list.markAsUpdated()
+        addOrIncrement(name: bankItem.name, emoji: bankItem.emoji, category: bankItem.category)
     }
 
     // MARK: Auto-Learn
@@ -1442,7 +1429,8 @@ struct ListDetailView: View {
 
     // MARK: Toggle Check (with purchase recording)
 
-    /// Toggles an item's checked state and records a purchase when checking off a grocery item.
+    /// Toggles an item's checked state; on grocery lists checking off records a
+    /// purchase and unchecking takes it back.
     private func toggleCheck(_ item: ListItem) {
         guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         let wasChecked = item.isChecked
@@ -1454,8 +1442,12 @@ struct ListDetailView: View {
             list.markAsUpdated()
         }
         syncEngine.itemToggled(item, in: list)
-        if !wasChecked && list.listType == .grocery {
-            PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
+        if list.listType == .grocery {
+            if wasChecked {
+                PurchaseHistoryService.unrecord(item, in: modelContext)
+            } else {
+                PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
+            }
         }
     }
 
@@ -1538,51 +1530,35 @@ struct ListDetailView: View {
             voiceService.stopRecording()
             processVoiceTranscript(finalTranscript)
         } else {
-            switch voiceService.authStatus {
-            case .authorized:
-                try? voiceService.startRecording()
-            case .notDetermined:
-                Task {
-                    await voiceService.requestPermission()
-                    if voiceService.authStatus == .authorized {
-                        try? voiceService.startRecording()
-                    } else if voiceService.authStatus != .authorized {
-                        showMicPermissionAlert = true
-                    }
+            Task {
+                do {
+                    try await voiceService.start()
+                } catch VoiceInputError.permissionDenied {
+                    showMicPermissionAlert = true
+                } catch {
+                    HapticFeedback.notification(.error)
                 }
-            default:
-                showMicPermissionAlert = true
             }
         }
         #endif
     }
 
+    /// Stops dictation when the screen goes away or the app leaves the foreground;
+    /// anything already heard is still added by the `isRecording` observer.
+    private func stopVoiceInput() {
+        #if canImport(UIKit)
+        if voiceService.isRecording { voiceService.stopRecording() }
+        #endif
+    }
+
     #if canImport(UIKit)
     private func processVoiceTranscript(_ transcript: String) {
-        let names = VoiceInputService.parseItems(from: transcript)
-        guard !names.isEmpty else { return }
-        for name in names {
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            let match = EmojiMatchingService.suggestions(for: trimmed, limit: 1).first
-            let (qty, unit) = resolvedQuantityUnit(for: trimmed)
-            let item = ListItem(
-                name:      trimmed,
-                emoji:     match?.emoji    ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext),
-                quantity:  qty,
-                unit:      unit,
-                category:  match?.category ?? EmojiMatchingService.bestCategory(for: trimmed),
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
-            )
-            modelContext.insert(item)
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
-                list.items.append(item)
-            }
-        }
+        let addedCount = VoiceInputService.parseItems(from: transcript)
+            .compactMap { insertItem(name: $0) }
+            .count
+        guard addedCount > 0 else { return }
         HapticFeedback.notification(.success)
-        list.markAsUpdated()
-        voiceAddedCount       = names.count
+        voiceAddedCount       = addedCount
         newItemText           = ""
         showVoiceConfirmation = true
         Task {
@@ -1595,29 +1571,10 @@ struct ListDetailView: View {
     // MARK: Bulk Add
 
     private func processBulkAdd(names: [String]) {
-        for name in names {
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            let match = EmojiMatchingService.suggestions(for: trimmed, limit: 1).first
-            let (qty, unit) = resolvedQuantityUnit(for: trimmed)
-            let item = ListItem(
-                name:      trimmed,
-                emoji:     match?.emoji    ?? CustomEmojiService.bestEmoji(for: trimmed, in: modelContext),
-                quantity:  qty,
-                unit:      unit,
-                category:  match?.category ?? EmojiMatchingService.bestCategory(for: trimmed),
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
-            )
-            modelContext.insert(item)
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
-                list.items.append(item)
-            }
-        }
+        for name in names { insertItem(name: name) }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
-        list.markAsUpdated()
         showBulkSheet = false
     }
 
@@ -1625,25 +1582,7 @@ struct ListDetailView: View {
 
     private func quickAdd(chip: QuickAddChip) {
         guard !isReadOnlyShare else { return }
-        if let existing = list.items.first(where: {
-            $0.name.lowercased() == chip.name.lowercased()
-        }) {
-            withAnimation { existing.quantity += 1 }
-        } else {
-            let (qty, unit) = resolvedQuantityUnit(for: chip.name)
-            let item = ListItem(
-                name: chip.name,
-                emoji: chip.emoji,
-                quantity: qty,
-                unit: unit,
-                category: chip.category,
-                assignedTo: list.isSplit ? currentUserName : nil,
-                sortOrder: nextSortOrder
-            )
-            modelContext.insert(item)
-            withAnimation { list.items.append(item) }
-        }
-        list.markAsUpdated()
+        addOrIncrement(name: chip.name, emoji: chip.emoji, category: chip.category)
 
         withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) {
             _ = tappedChips.insert(chip.id)
@@ -1662,12 +1601,10 @@ struct ListDetailView: View {
 
     #if canImport(UIKit)
     private func handleShake() {
-        guard shakeEnabled else { return }
-        // Only on grocery lists
-        guard list.listType == .grocery else { return }
-        // Don't trigger when another sheet / modal is already open
-        guard !showShakeSuggest, !showShoppingMode, !showBulkSheet,
-              !showScanSheet, !showBarcodeScanner, detailItem == nil, !showActivityFeed else { return }
+        // Grocery lists only, for editors, while this screen is frontmost
+        guard shakeEnabled, isOnScreen, !isReadOnlyShare, list.listType == .grocery, !isPresentingSomething else { return }
+        // While there is typing to undo, the system's shake-to-undo owns the gesture
+        guard !(addBarFocused && !newItemText.isEmpty) else { return }
         // Rate limit: 60 s if the user dismissed 3× without adding; otherwise 10 s
         let cooldown: TimeInterval = shakeDismissNoAdd >= 3 ? 60.0 : 10.0
         guard Date().timeIntervalSince1970 - shakeLastTrigger >= cooldown else { return }

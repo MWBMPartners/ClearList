@@ -11,7 +11,6 @@ import Combine
 
 extension Notification.Name {
     static let appGroupQueueFailure = Notification.Name("clearlist.appGroupQueueFailure")
-    static let watchToggleReceived = Notification.Name("clearlist.watchToggleReceived")
 }
 
 #if canImport(WatchConnectivity)
@@ -122,7 +121,7 @@ extension WatchConnectivityService: WCSessionDelegate {
                     let ack: [String: Any] = ["type": "queueAccepted", "operationID": operation, "accountScope": scope]
                     self.session?.transferUserInfo(ack)
                     if self.session?.isReachable == true { self.session?.sendMessage(ack, replyHandler: nil) }
-                    NotificationCenter.default.post(name: .watchToggleReceived, object: nil)
+                    NotificationCenter.default.post(name: .companionInboxChanged, object: nil)
                 } catch {
                     let rejected: [String: Any] = ["type": "queueRejected", "message": error.localizedDescription]
                     self.session?.transferUserInfo(rejected)

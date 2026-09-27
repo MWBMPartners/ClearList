@@ -17,6 +17,10 @@ struct ReceiptReviewView: View {
     let parsed: ParsedReceipt
     let image: UIImage
     let accentColor: Color
+    /// The list the scan was started from; check-off targets it instead of the default grocery list.
+    let targetList: ClearList?
+    /// Why the AI parse failed, when the items came from on-device OCR instead.
+    let aiFallbackMessage: String?
 
     @Environment(\.dismiss)      private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -39,17 +43,17 @@ struct ReceiptReviewView: View {
     @State private var editingItemID: UUID?
     @State private var showSaveAlert = false
     @State private var showGroceryCheckOff = false
-    @State private var savedReceipt: Receipt?
+    @State private var isSaving = false
     @State private var matchedGroceryCount = 0
+    @State private var checkOffListName = ""
     @State private var selectedLoyaltyCardId: UUID?
     @State private var selectedHouseholdMemberId: UUID?
 
     // Price alerts: item ID → % change vs historical median (positive = more expensive)
     @State private var priceDeltas: [UUID: Double] = [:]
 
-    @Query(filter: #Predicate<ClearList> { $0.isPermanent == true })
-    private var storedPermanentLists: [ClearList]
-    private var permanentLists: [ClearList] { storedPermanentLists.filter { $0.isVisibleToCurrentAccount && !$0.isSharedViewer } }
+    @Query(filter: #Predicate<ClearList> { $0.isPermanent == true }, sort: \ClearList.createdAt)
+    private var permanentLists: [ClearList]
 
     @Query(sort: \LoyaltyCard.createdAt) private var loyaltyCards: [LoyaltyCard]
     @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]
@@ -59,10 +63,13 @@ struct ReceiptReviewView: View {
         "Card (Visa)", "Card (Mastercard)", "Debit Card", "Credit Card"
     ]
 
-    init(parsed: ParsedReceipt, image: UIImage, accentColor: Color) {
+    init(parsed: ParsedReceipt, image: UIImage, accentColor: Color,
+         targetList: ClearList? = nil, aiFallbackMessage: String? = nil) {
         self.parsed = parsed
         self.image = image
         self.accentColor = accentColor
+        self.targetList = targetList
+        self.aiFallbackMessage = aiFallbackMessage
 
         _storeName = State(initialValue: parsed.storeName)
         _receiptDate = State(initialValue: parsed.receiptDate)
@@ -77,6 +84,12 @@ struct ReceiptReviewView: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if let aiFallbackMessage {
+                        ReceiptAIFallbackBanner(message: aiFallbackMessage)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                    }
                     receiptImageSection
                     headerSection
                     itemsSection
@@ -107,7 +120,7 @@ struct ReceiptReviewView: View {
             }
             Button("Skip", role: .cancel) { dismiss() }
         } message: {
-            Text("Found \(matchedGroceryCount) matching items in your grocery list.")
+            Text("Found \(matchedGroceryCount) matching items in \(checkOffListName).")
         }
     }
 
@@ -367,6 +380,7 @@ struct ReceiptReviewView: View {
                     .onChange(of: item.wrappedValue.name) { _, newValue in
                         item.wrappedValue.emoji = EmojiMatchingService.bestEmoji(for: newValue)
                         item.wrappedValue.category = EmojiMatchingService.bestCategory(for: newValue)
+                        item.wrappedValue.normalizedName = ReceiptScannerService.publicNormalizeName(newValue)
                     }
             }
 
@@ -576,6 +590,7 @@ struct ReceiptReviewView: View {
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .disabled(isSaving)
                 }
             }
             .padding(.horizontal, 20)
@@ -612,6 +627,8 @@ struct ReceiptReviewView: View {
     // MARK: - Save
 
     private func saveReceipt() {
+        guard !isSaving else { return }
+        isSaving = true
         HapticFeedback.notification(.success)
 
         let imageData = image.jpegData(compressionQuality: 0.7)
@@ -635,7 +652,9 @@ struct ReceiptReviewView: View {
         for item in items where !item.name.isEmpty {
             let receiptItem = ReceiptItem(
                 name: item.name,
-                normalizedName: item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
+                normalizedName: item.normalizedName.isEmpty
+                    ? ReceiptScannerService.publicNormalizeName(item.name)
+                    : item.normalizedName,
                 emoji: item.emoji,
                 category: item.category,
                 quantity: item.quantity,
@@ -647,43 +666,17 @@ struct ReceiptReviewView: View {
             )
             receiptItem.receipt = receipt
             modelContext.insert(receiptItem)
-
-            // Feed into purchase history
-            let history = PurchaseHistory(
-                itemName: item.name,
-                quantity: Double(item.quantity),
-                unit: "each",
-                purchasedAt: receiptDate,
-                storeName: storeName,
-                listName: nil
-            )
-            modelContext.insert(history)
         }
 
-        savedReceipt = receipt
+        // Persist first so the receipt exists before the nutrition lookup runs.
+        try? modelContext.save()
+        Task { await NutritionService.fetchNutritionForReceipt(receipt, in: modelContext) }
 
-        // Background nutrition fetch
-        let container = modelContext.container
-        let receiptId = receipt.id
-        Task.detached {
-            let bgContext = ModelContext(container)
-            let descriptor = FetchDescriptor<Receipt>(
-                predicate: #Predicate<Receipt> { $0.id == receiptId }
-            )
-            guard let bgReceipt = try? bgContext.fetch(descriptor).first else { return }
-            await NutritionService.fetchNutritionForReceipt(bgReceipt, in: bgContext)
-            try? bgContext.save()
-        }
-
-        // Check if we can auto-match against grocery list
-        if let groceryList = permanentLists.first(where: { $0.listType == .grocery }) {
-            let receiptNames = Set(items.map { $0.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) })
-            let matchCount = groceryList.items.filter { item in
-                !item.isChecked && receiptNames.contains(item.name.lowercased())
-            }.count
-
+        if let list = checkOffList {
+            let matchCount = ReceiptCheckOff.matches(in: list, receiptKeys: receiptKeys).count
             if matchCount > 0 {
                 matchedGroceryCount = matchCount
+                checkOffListName = list.name
                 showGroceryCheckOff = true
                 return
             }
@@ -692,17 +685,29 @@ struct ReceiptReviewView: View {
         dismiss()
     }
 
-    private func checkOffGroceryItems() {
-        guard let groceryList = permanentLists.first(where: { $0.listType == .grocery }) else { return }
-        let receiptNames = Set(items.map { $0.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) })
+    private var checkOffList: ClearList? {
+        ReceiptCheckOff.targetList(targetList, candidates: permanentLists, in: modelContext)
+    }
 
-        for item in groceryList.items where !item.isChecked {
-            if receiptNames.contains(item.name.lowercased()) {
-                item.isChecked = true
-                item.checkedAt = Date()
+    private var receiptKeys: Set<String> {
+        items.reduce(into: Set<String>()) {
+            $0.formUnion(ReceiptScannerService.matchKeys(name: $1.name, normalizedName: $1.normalizedName))
+        }
+    }
+
+    /// Checks off matching items like a tap in the list would, so shared lists
+    /// sync and grocery purchases are recorded once.
+    private func checkOffGroceryItems() {
+        guard let list = checkOffList else { return }
+        let userName = list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil
+        for item in ReceiptCheckOff.matches(in: list, receiptKeys: receiptKeys) {
+            item.toggleChecked(by: userName)
+            SharedListSyncEngine.shared.itemToggled(item, in: list)
+            if list.listType == .grocery {
+                PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
             }
         }
-        groceryList.markAsUpdated()
+        list.markAsUpdated()
     }
 
     private func autoSuggestLoyaltyCard() {
@@ -721,11 +726,8 @@ struct ReceiptReviewView: View {
     /// Populates `priceDeltas` with % changes for items that moved ≥ 5%.
     private func loadPriceDeltas() async {
         var deltas: [UUID: Double] = [:]
-        for item in items {
-            let normalizedName = item.name.lowercased()
-                .trimmingCharacters(in: .whitespaces)
-            guard !normalizedName.isEmpty else { continue }
-            if let median = AnalyticsService.recentMedianPrice(for: normalizedName, in: modelContext),
+        for item in items where !item.normalizedName.isEmpty {
+            if let median = AnalyticsService.recentMedianPrice(for: item.normalizedName, in: modelContext),
                median > 0 {
                 let delta = ((item.unitPrice - median) / median) * 100
                 if abs(delta) >= 5 {
@@ -737,11 +739,36 @@ struct ReceiptReviewView: View {
     }
 }
 
+// MARK: - Receipt Check-Off
+
+enum ReceiptCheckOff {
+    /// The list the scan came from, else the oldest active permanent grocery list.
+    /// `candidates` must already be sorted oldest first.
+    static func targetList(_ target: ClearList?, candidates: [ClearList], in context: ModelContext) -> ClearList? {
+        func isEditable(_ list: ClearList) -> Bool {
+            ListViewSafety.isAvailable(list, in: context) && list.isVisibleToCurrentAccount && !list.isSharedViewer
+        }
+        if let target { return isEditable(target) ? target : nil }
+        return candidates.first {
+            $0.isPermanent && !$0.isArchived && !$0.isTemplate && $0.listType == .grocery && isEditable($0)
+        }
+    }
+
+    /// Unchecked items whose normalised name matches a receipt line's `matchKeys`.
+    static func matches(in list: ClearList, receiptKeys: Set<String>) -> [ListItem] {
+        list.items.filter {
+            !$0.isChecked && receiptKeys.contains(ReceiptScannerService.publicNormalizeName($0.name))
+        }
+    }
+}
+
 // MARK: - Editable Receipt Item
 
 struct EditableReceiptItem: Identifiable {
     let id: UUID
     var name: String
+    /// Key shared with past receipts for price history and basket tracking.
+    var normalizedName: String
     var emoji: String
     var category: AisleCategory
     var quantity: Int
@@ -755,6 +782,7 @@ struct EditableReceiptItem: Identifiable {
     init(from parsed: ParsedReceiptItem) {
         self.id = parsed.id
         self.name = parsed.name
+        self.normalizedName = parsed.normalizedName
         self.emoji = parsed.emoji
         self.category = parsed.category
         self.quantity = parsed.quantity
@@ -769,6 +797,7 @@ struct EditableReceiptItem: Identifiable {
     init(name: String, unitPrice: Double, confidence: Double, needsReview: Bool) {
         self.id = UUID()
         self.name = name
+        self.normalizedName = ReceiptScannerService.publicNormalizeName(name)
         self.emoji = name.isEmpty ? "📦" : EmojiMatchingService.bestEmoji(for: name)
         self.category = name.isEmpty ? .other : EmojiMatchingService.bestCategory(for: name)
         self.quantity = 1

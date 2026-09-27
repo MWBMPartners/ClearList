@@ -44,12 +44,17 @@ struct BuyAgainSheet: View {
     /// Deduplicated items from the active receipt, excluding items already on the target list.
     private var availableItems: [ReceiptItem] {
         guard let receipt = activeReceipt else { return [] }
-        let onList = Set(targetList.items.map { $0.name.lowercased() })
-        var seen: Set<String> = []
-        return receipt.items.filter { item in
-            let norm = item.normalizedName
-            guard !onList.contains(norm), !seen.contains(norm) else { return false }
-            seen.insert(norm)
+        return Self.newItems(from: receipt.items, excludingListNames: targetList.items.map(\.name))
+    }
+
+    /// One line per product, skipping anything already on the list. Both sides are
+    /// compared by normalised name, so a re-added "Tesco Milk 2pt" still counts as on the list.
+    static func newItems(from receiptItems: [ReceiptItem], excludingListNames listNames: [String]) -> [ReceiptItem] {
+        var taken = Set(listNames.map(ReceiptScannerService.publicNormalizeName))
+        return receiptItems.filter { item in
+            let keys = ReceiptScannerService.matchKeys(name: item.name, normalizedName: item.normalizedName)
+            guard taken.isDisjoint(with: keys) else { return false }
+            taken.formUnion(keys)
             return true
         }
     }
@@ -263,22 +268,17 @@ struct BuyAgainSheet: View {
     // MARK: - Logic
 
     private func addSelectedItems() {
-        guard let receipt = activeReceipt else { return }
-        let onList = Set(targetList.items.map { $0.name.lowercased() })
+        guard ListViewSafety.isAvailable(targetList, in: modelContext) else { return }
         var count = 0
 
-        for receiptItem in receipt.items {
-            let norm = receiptItem.normalizedName
-            guard selectedItems.contains(norm), !onList.contains(norm) else { continue }
-
-            let nextOrder = (targetList.items.map(\.sortOrder).max() ?? -1) + 1
+        for receiptItem in availableItems where selectedItems.contains(receiptItem.normalizedName) {
             let listItem = ListItem(
                 name: receiptItem.name,
                 emoji: receiptItem.emoji,
                 quantity: Double(receiptItem.quantity),
                 unit: "each",
                 category: receiptItem.category,
-                sortOrder: nextOrder
+                sortOrder: targetList.nextSortOrder
             )
             modelContext.insert(listItem)
             targetList.items.append(listItem)

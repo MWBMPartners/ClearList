@@ -35,6 +35,8 @@ struct ContentView: View {
     @State private var queueErrorMessage: String?
     @State private var companionRefreshTask: Task<Void, Never>?
     @State private var lastAIPermissions: [Bool] = []
+    /// Process-wide (survives the account remount): see `endStaleLiveActivitiesOnce`.
+    private static var hasEndedStaleLiveActivities = false
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -49,6 +51,7 @@ struct ContentView: View {
         }
         .task {
             guard isCurrentAccount else { return }
+            if scenePhase == .active { endStaleLiveActivitiesOnce() }
             do {
                 try AccountDataMigration.prepare(in: modelContext, manager: supabase)
                 try AppGroupService.activateAccountScope(accountScope, legacyOwnerScope: supabase.legacyOwnerScope)
@@ -67,9 +70,6 @@ struct ContentView: View {
             resetPermanentListBudgetsIfNeeded()
             updateListCompletionDates()
             refreshCompanionData()
-            // Configure location service for geo-fenced store detection
-            LocationService.shared.configure(with: modelContext)
-            LocationService.shared.registerGeofences()
             // Push all local lists to Supabase as initial backup (no-op if not
             // signed in). Plain Task (not detached): ModelContext is bound to
             // the main actor and must not be fetched from off it — the await
@@ -91,6 +91,7 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, newPhase in
             guard isCurrentAccount else { return }
             if newPhase == .active {
+                endStaleLiveActivitiesOnce()
                 // Widget, Siri, Watch and Share Extension changes must land in
                 // SwiftData before the snapshot below overwrites the App Group.
                 applyExtensionQueues()
@@ -124,9 +125,15 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .appGroupQueueFailure)) { notification in
             queueErrorMessage = notification.userInfo?["message"] as? String
         }
-        .onReceive(NotificationCenter.default.publisher(for: .watchToggleReceived)) { _ in
-            processToggleQueue()
-            refreshCompanionData()
+        .onReceive(NotificationCenter.default.publisher(for: .companionInboxChanged)) { _ in
+            // Posts arrive in bursts ("check off milk, eggs, bread"): apply each,
+            // publish once.
+            applyExtensionQueues()
+            scheduleCompanionRefresh()
+        }
+        .onChange(of: openListID, initial: true) {
+            // Widgets, Siri, deep links, joins and notifications open lists on the Lists tab.
+            if !openListID.isEmpty { selectedTab = 0 }
         }
         .onOpenURL { url in
             handleDeepLink(url)
@@ -153,6 +160,17 @@ struct ContentView: View {
     }
 
     // MARK: - First Launch
+
+    /// Shopping state doesn't survive the process, so a Live Activity left by the
+    /// previous one would never be updated or ended: end it the first time this
+    /// process comes to the foreground, before any shopping trip can start. Not at
+    /// launch — a Live Activity button can relaunch the app in the background to
+    /// handle its tap.
+    private func endStaleLiveActivitiesOnce() {
+        guard !Self.hasEndedStaleLiveActivities else { return }
+        Self.hasEndedStaleLiveActivities = true
+        ShoppingActivityService.shared.endAll()
+    }
 
     private func seedNativeGroceryListIfNeeded() {
         guard nativeGroceryListID.isEmpty else { return }
@@ -407,22 +425,22 @@ struct ContentView: View {
             }
             modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
             completed.insert(envelope.id)
+            var sortOrder = list.nextSortOrder
             for imp in entry.items {
                 // Apply remembered unit/quantity from purchase history if import uses defaults
-                var qty = imp.quantity
-                var unit = imp.unit
-                if qty == 1 && unit == "each" {
-                    unit = PurchaseHistoryService.suggestedUnit(for: imp.name, in: modelContext) ?? "each"
-                    qty = PurchaseHistoryService.suggestedQuantity(for: imp.name, in: modelContext)?.quantity ?? 1
-                }
+                let remembered = imp.quantity == 1 && imp.unit == "each"
+                    ? PurchaseHistoryService.resolvedDefaults(for: imp.name, in: modelContext)
+                    : nil
                 let item = ListItem(
                     name:         imp.name,
                     emoji:        CustomEmojiService.bestEmoji(for: imp.name, in: modelContext),
-                    quantity:     qty,
-                    unit:         unit,
+                    quantity:     remembered?.quantity ?? imp.quantity,
+                    unit:         remembered?.unit ?? imp.unit,
                     category:     EmojiMatchingService.bestCategory(for: imp.name),
-                    recipeSource: entry.recipeSource
+                    recipeSource: entry.recipeSource,
+                    sortOrder:    sortOrder
                 )
+                sortOrder += 1
                 item.list = list
                 modelContext.insert(item)
             }
@@ -433,7 +451,8 @@ struct ContentView: View {
 
     // MARK: - Widget Toggle Queue
 
-    /// Applies item check/uncheck taps made inside the widget to SwiftData.
+    /// Applies check/uncheck taps from the widget, Watch, Siri and Live Activity
+    /// to SwiftData, keeping purchase history in step like in-app check-offs.
     private func processToggleQueue() {
         guard isCurrentAccount, let queue = readInbox({ try AppGroupService.readToggleQueue(accountScope: accountScope) }) else { return }
         guard !queue.isEmpty else { return }
@@ -446,7 +465,14 @@ struct ContentView: View {
             modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
             let toggle = envelope.payload
             guard let itemID = UUID(uuidString: toggle.itemID), let item = itemsByID[itemID] else { continue }
-            ExtensionItemMutation.apply(toggle, to: item)
+            let wasChecked = item.isChecked
+            guard ExtensionItemMutation.apply(toggle, to: item), item.isChecked != wasChecked,
+                  let list = item.list, list.listType == .grocery else { continue }
+            if item.isChecked {
+                PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
+            } else {
+                PurchaseHistoryService.unrecord(item, in: modelContext)
+            }
         }
         if commitQueueChanges() { acknowledgeInbox { try AppGroupService.clearToggleQueue(processedIDs: Set(queue.map(\.id)), accountScope: accountScope) } }
         WidgetCenter.shared.reloadAllTimelines()
@@ -495,7 +521,7 @@ struct ContentView: View {
         for envelope in queue where !applied.contains(envelope.id) {
             modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
             let entry = envelope.payload
-            let listType = ListType(rawValue: entry.listTypeRaw) ?? .general
+            let listType = ListType(lenientRawValue: entry.listTypeRaw) ?? .general
             let emoji = entry.emoji ?? listType.defaultEmoji
             let list = ClearList(
                 name: entry.name,
@@ -611,7 +637,6 @@ struct ContentView: View {
                 try supabase.validate(producingLease)
                 let listID = try await SharedListSyncEngine.shared.joinList(token: token)
                 try supabase.validate(producingLease)
-                selectedTab = 0
                 openListID = listID.uuidString   // HomeView observes and navigates
             } catch {
                 joinErrorMessage = error.localizedDescription
@@ -642,6 +667,7 @@ struct ContentView: View {
         let allLists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
         guard let list = allLists.first(where: { $0.id.uuidString == listId && $0.isVisible(in: accountScope) && !$0.isSharedViewer }) else { return }
 
+        var sortOrder = list.nextSortOrder
         itemsParam
             .components(separatedBy: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -651,8 +677,10 @@ struct ContentView: View {
                     name:         name,
                     emoji:        CustomEmojiService.bestEmoji(for: name, in: modelContext),
                     category:     EmojiMatchingService.bestCategory(for: name),
-                    recipeSource: recipe
+                    recipeSource: recipe,
+                    sortOrder:    sortOrder
                 )
+                sortOrder += 1
                 item.list = list
                 modelContext.insert(item)
             }
@@ -664,8 +692,7 @@ struct ContentView: View {
         var params: [String: String] = [:]
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
         guard let id = params["id"], !id.isEmpty else { return }
-        selectedTab = 0    // Switch to Lists tab
-        openListID  = id   // HomeView observes and navigates
+        openListID = id   // HomeView observes and navigates
     }
 
     /// `clearlist://recipe?code=XXXXXX` — imports a shared recipe's ingredients.
@@ -689,7 +716,9 @@ struct ContentView: View {
                     .filter { !$0.isArchived && !$0.isTemplate && $0.isVisible(in: accountScope) && !$0.isSharedViewer }
                 guard let list = allLists.first(where: { $0.listType == .grocery })
                     ?? allLists.first else { return }
+                let listID = list.id.uuidString
 
+                var sortOrder = list.nextSortOrder
                 for ingredient in ingredients {
                     let item = ListItem(
                         name:         ingredient.name,
@@ -698,8 +727,10 @@ struct ContentView: View {
                         quantity:     ingredient.quantity ?? 1,
                         unit:         ingredient.unit ?? "each",
                         category:     AisleCategory(rawValue: ingredient.groceryCategory) ?? .other,
-                        recipeSource: recipe.title
+                        recipeSource: recipe.title,
+                        sortOrder:    sortOrder
                     )
+                    sortOrder += 1
                     item.list = list
                     modelContext.insert(item)
                 }
@@ -708,13 +739,12 @@ struct ContentView: View {
                 // Log the import and navigate to the list
                 await SupabaseManager.shared.recordRecipeImport(
                     recipeId: recipe.id,
-                    listId:   list.id.uuidString
+                    listId:   listID
                 )
 
                 await MainActor.run {
                     guard isCurrentAccount else { return }
-                    selectedTab = 0
-                    openListID  = list.id.uuidString
+                    openListID = listID
                 }
             } catch {
                 print("[DeepLink] Recipe import failed: \(error.localizedDescription)")
