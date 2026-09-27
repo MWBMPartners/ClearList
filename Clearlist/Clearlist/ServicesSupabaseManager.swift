@@ -759,22 +759,11 @@ final class SupabaseManager: ObservableObject {
     /// Records that the authenticated user imported a recipe into a list.
     /// Non-fatal: if this fails, the import still succeeds — only the counter is affected.
     func recordRecipeImport(recipeId: String, listId: String?) async {
-        guard let token = try? await validToken() else { return }
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/recipe_imports") else { return }
-
-        var body: [String: Any] = ["recipe_id": recipeId]
+        // `user_id` is NOT NULL with no default and RLS requires it to be the caller.
+        guard let userId = currentUserId else { return }
+        var body: [String: Any] = ["recipe_id": recipeId, "user_id": userId]
         if let listId { body["list_id"] = listId }
-        guard let bodyData = try? Self.jsonBody(body) else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue(Config.anonKey,     forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("return=minimal",   forHTTPHeaderField: "Prefer")
-
-        _ = try? await checkedData(for: request)
+        _ = try? await sharingRequest(path: "/rest/v1/recipe_imports", method: "POST", body: body, prefer: "return=minimal")
     }
 
     // ── MARK: Cooperative Sharing (list_shares / share_invites / list_activity)
@@ -786,6 +775,10 @@ final class SupabaseManager: ObservableObject {
 
     /// Inserts (or refreshes) the owner's own `list_shares` row.
     /// Must exist before invites can be created (RLS enforces role='owner').
+    /// Any ON CONFLICT form (upsert or ignore-duplicates) also checks the
+    /// member-read policy against the new row, which fails until the owner row
+    /// exists — so plain INSERT, treat "already exists" (409) as done, then
+    /// refresh the name as the owner.
     func bootstrapOwnerMembership(listId: String, displayName: String?) async throws {
         guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
         var body: [String: Any] = [
@@ -793,15 +786,21 @@ final class SupabaseManager: ObservableObject {
             "user_id": userId,
             "role":    "owner"
         ]
-        if let displayName, !displayName.isEmpty {
-            body["display_name"] = ServerBounds.text(displayName, limit: ServerBounds.displayNameLength)
+        let name = displayName.flatMap { $0.isEmpty ? nil : ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        if let name { body["display_name"] = name }
+        do {
+            _ = try await sharingRequest(path: "/rest/v1/list_shares", method: "POST", body: body, prefer: "return=minimal")
+        } catch SupabaseError.httpError(statusCode: 409, _) {
+            // The owner row is already there (re-share).
         }
-        _ = try await sharingRequest(
-            path:   "/rest/v1/list_shares?on_conflict=list_id,user_id",
-            method: "POST",
-            body:   body,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
+        if let name {
+            _ = try await sharingRequest(
+                path:   "/rest/v1/list_shares?list_id=eq.\(listId)&user_id=eq.\(userId)",
+                method: "PATCH",
+                body:   ["display_name": name],
+                prefer: "return=minimal"
+            )
+        }
     }
 
     /// 32 hex characters. Sending one means the share sheet always has a token.

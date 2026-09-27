@@ -80,8 +80,8 @@
 			</array>
 		</dict>
 		<dict>
-			<!-- Receipt/purchase backup rows (purchase_history) and shared
-			     list contents synced to the user's Supabase account. -->
+			<!-- Shopping-list items and prices backed up and shared through the
+			     user's Supabase account, and receipts sent for parsing. -->
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypePurchaseHistory</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
