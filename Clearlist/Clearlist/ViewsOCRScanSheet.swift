@@ -8,6 +8,7 @@
 
 #if canImport(UIKit)
 import SwiftUI
+import SwiftData
 
 // MARK: - Scanned Item Model
 
@@ -15,7 +16,6 @@ struct OCRScannedItem: Identifiable {
     let id       = UUID()
     var name:      String
     let emoji:     String
-    let category:  AisleCategory
     var isSelected: Bool = true
 }
 
@@ -28,6 +28,7 @@ struct OCRScanSheet: View {
     let onAdd: ([String]) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
 
     @State private var phase: ScanPhase = .pickSource
     @State private var items: [OCRScannedItem] = []
@@ -112,22 +113,26 @@ struct OCRScanSheet: View {
             List {
                 Section {
                     ForEach($items) { $item in
-                        HStack(spacing: 12) {
-                            Image(systemName: item.isSelected
-                                  ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 22))
-                                .foregroundStyle(item.isSelected
-                                                 ? accentColor : Color.systemGray3)
-                            Text(item.emoji).font(.system(size: 20))
-                            Text(item.name).font(.system(size: 16))
-                            Spacer()
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture {
+                        Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
                                 item.isSelected.toggle()
                             }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.isSelected
+                                      ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 22))
+                                    .foregroundStyle(item.isSelected
+                                                     ? accentColor : Color.systemGray3)
+                                Text(item.emoji).font(.system(size: 20))
+                                Text(item.name).font(.system(size: 16))
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.name)
+                        .accessibilityAddTraits(item.isSelected ? .isSelected : [])
                     }
                 } header: {
                     HStack {
@@ -209,7 +214,7 @@ struct OCRScanSheet: View {
     private func performOCR(on image: UIImage) {
         Task {
             let lines = await ReceiptScannerService.recogniseText(in: image).map(\.text)
-            let parsed = OCRScanSheet.parseItems(from: lines)
+            let parsed = OCRScanSheet.parseItems(from: lines, in: modelContext)
             if parsed.isEmpty {
                 phase = .noText
             } else {
@@ -221,7 +226,8 @@ struct OCRScanSheet: View {
 
     // MARK: - Text Parsing
 
-    static func parseItems(from lines: [String]) -> [OCRScannedItem] {
+    /// Emoji resolve as they will when added, so the user's saved choices show.
+    static func parseItems(from lines: [String], in context: ModelContext) -> [OCRScannedItem] {
         var seen   = Set<String>()
         var result = [OCRScannedItem]()
 
@@ -240,9 +246,8 @@ struct OCRScanSheet: View {
             seen.insert(key)
 
             result.append(OCRScannedItem(
-                name:     cleaned,
-                emoji:    EmojiMatchingService.bestEmoji(for: cleaned),
-                category: EmojiMatchingService.bestCategory(for: cleaned)
+                name:  cleaned,
+                emoji: CustomEmojiService.resolve(cleaned, in: context).emoji
             ))
         }
         return result

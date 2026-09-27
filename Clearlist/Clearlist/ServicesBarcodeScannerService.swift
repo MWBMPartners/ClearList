@@ -64,17 +64,18 @@ struct BarcodeScannerService {
             ?? ""
         guard !rawName.isEmpty else { throw BarcodeScanError.productNotFound }
 
-        let tags     = product["categories_tags"] as? [String] ?? []
-        let category = categoryFromOFFTags(tags, name: rawName)
-        let emoji    = EmojiMatchingService.bestEmoji(for: rawName.lowercased())
+        // OFF's own category wins; the item catalog fills in the emoji and any missing aisle.
+        let tags  = product["categories_tags"] as? [String] ?? []
+        let match = CustomEmojiService.resolve(rawName, custom: nil, category: categoryFromOFFTags(tags))
 
-        return BarcodeProductResult(name: rawName, emoji: emoji, category: category)
+        return BarcodeProductResult(name: rawName, emoji: match.emoji, category: match.category)
     }
 
     // MARK: - Category inference from Open Food Facts taxonomy tags
 
-    /// Maps OFF `categories_tags` (e.g. "en:dairy-products") to the app's `AisleCategory`.
-    private static func categoryFromOFFTags(_ tags: [String], name: String) -> AisleCategory {
+    /// Maps OFF `categories_tags` (e.g. "en:dairy-products") to the app's `AisleCategory`;
+    /// nil when no tag is recognised.
+    static func categoryFromOFFTags(_ tags: [String]) -> AisleCategory? {
         let flat = tags.joined(separator: " ").lowercased()
 
         if flat.contains("vegetable") || flat.contains("fresh-produce") || flat.contains("fruit") { return .produce }
@@ -87,9 +88,7 @@ struct BarcodeScannerService {
         if flat.contains("canned") || flat.contains("pasta") || flat.contains("rice") || flat.contains("sauce") || flat.contains("condiment") || flat.contains("spice") { return .cannedPantry }
         if flat.contains("household") || flat.contains("cleaning") || flat.contains("laundry") { return .cleaning }
         if flat.contains("health") || flat.contains("supplement") || flat.contains("pharmacy") || flat.contains("vitamin") { return .healthPharmacy }
-
-        // Fall back to name-based inference
-        return EmojiMatchingService.bestCategory(for: name.lowercased())
+        return nil
     }
 }
 

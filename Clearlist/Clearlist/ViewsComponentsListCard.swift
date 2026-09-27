@@ -70,6 +70,7 @@ struct ListCard: View {
                             Image(systemName: "pin.fill")
                                 .font(.system(size: 10))
                                 .foregroundStyle(accentColor)
+                                .accessibilityLabel("Pinned")
                         }
                     }
 
@@ -80,6 +81,7 @@ struct ListCard: View {
                     HStack(spacing: 4) {
                         Image(systemName: "clock")
                             .font(.system(size: 10))
+                            .accessibilityHidden(true)
                         Text(list.updatedAt.relativeFormatted)
                             .font(.system(size: 12))
 
@@ -90,12 +92,13 @@ struct ListCard: View {
                             Image(systemName: "person.2.fill")
                                 .font(.system(size: 11))
                                 .foregroundStyle(accentColor.opacity(0.7))
+                                .accessibilityLabel("Shared")
                         }
                     }
                     .foregroundStyle(.tertiary)
                 }
 
-                // Progress ring
+                // Progress ring (the "x of y items" line already says it)
                 ProgressRing(progress: progress, color: accentColor)
                     .frame(width: 40, height: 40)
                     .overlay {
@@ -105,6 +108,7 @@ struct ListCard: View {
                                 .foregroundStyle(accentColor)
                         }
                     }
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 14)
             .padding(.top, 13)

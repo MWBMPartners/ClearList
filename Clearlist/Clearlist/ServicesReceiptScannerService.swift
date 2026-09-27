@@ -263,12 +263,13 @@ struct ReceiptScannerService {
 
             let unitPrice = quantity > 1 ? price / Double(quantity) : price
             let normalizedName = normalizeName(cleanName)
+            let match = CustomEmojiService.resolve(cleanName, custom: nil)
 
             let item = ParsedReceiptItem(
                 name: cleanName,
                 normalizedName: normalizedName,
-                emoji: EmojiMatchingService.bestEmoji(for: cleanName),
-                category: EmojiMatchingService.bestCategory(for: cleanName),
+                emoji: match.emoji,
+                category: match.category,
                 quantity: quantity,
                 unitPrice: unitPrice,
                 totalPrice: price,

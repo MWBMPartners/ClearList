@@ -7,6 +7,24 @@
 
 import SwiftUI
 
+// MARK: - Avatar Circle
+
+/// A collaborator's initial on their palette colour. Decorative: every use shows the name beside it.
+struct AvatarCircle: View {
+    let name: String
+    let colorHex: String
+    var size: CGFloat = 26
+
+    var body: some View {
+        Text(String(name.prefix(1)).uppercased())
+            .font(.system(size: size * 0.4, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Color(hex: colorHex), in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Collaborator Avatars View
 
 /// Overlapping avatar stack showing CloudKit share participants.
@@ -21,25 +39,14 @@ struct CollaboratorAvatarsView: View {
         let overflow = participants.count - visible.count
         HStack(spacing: -(avatarSize * 0.3)) {
             ForEach(Array(visible.enumerated()), id: \.element.id) { index, p in
-                avatarView(p)
+                AvatarCircle(name: p.name, colorHex: p.avatarColorHex, size: avatarSize)
+                    .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
                     .zIndex(Double(maxVisible - index))
             }
             if overflow > 0 {
                 overflowView(count: overflow)
             }
         }
-    }
-
-    private func avatarView(_ p: Collaborator) -> some View {
-        ZStack {
-            Circle()
-                .fill(Color(hex: p.avatarColorHex))
-            Text(p.initial)
-                .font(.system(size: avatarSize * 0.38, weight: .bold))
-                .foregroundStyle(.white)
-        }
-        .frame(width: avatarSize, height: avatarSize)
-        .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
     }
 
     private func overflowView(count: Int) -> some View {
@@ -52,5 +59,6 @@ struct CollaboratorAvatarsView: View {
         }
         .frame(width: avatarSize, height: avatarSize)
         .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
+        .accessibilityHidden(true)
     }
 }

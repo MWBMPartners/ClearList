@@ -91,7 +91,7 @@ struct ListDetailView: View {
 
     /// True while any sheet, cover, alert or dialog from this screen is up.
     private var isPresentingSomething: Bool {
-        detailItem != nil || combinedSession != nil || [
+        detailItem != nil || combinedSession != nil || templateStart != nil || [
             showQuickAddMore, showShoppingMode, showCombineSheet, showSplitSetup, showEndSplitAlert,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
@@ -149,6 +149,9 @@ struct ListDetailView: View {
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
     @State private var templateToast: String?
+    @State private var templateStart: TemplateStartRequest?
+    /// HomeView opens the list named here (used to open a list started from this template).
+    @AppStorage("clearlist.openListID") private var openListID = ""
 
     // ── Tip label ─────────────────────────────────────────────────────
     @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
@@ -311,6 +314,7 @@ struct ListDetailView: View {
         } message: {
             Text("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
         }
+        .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
         .sheet(item: $detailItem) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
                 ItemDetailSheet(item: item, accentColor: accentColor)
@@ -572,10 +576,7 @@ struct ListDetailView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            Button("Start List") {
-                let started = ListTemplates.startList(from: list, in: modelContext)
-                showTemplateToast("Started \(started.name) from this template")
-            }
+            Button("Start List") { templateStart = TemplateStartRequest(list) }
             .font(.system(size: 13, weight: .semibold))
             .buttonStyle(.borderedProminent)
             .tint(accentColor)
@@ -828,16 +829,14 @@ struct ListDetailView: View {
         #endif
         ToolbarItem(placement: placement) {
             HStack(spacing: 4) {
-                // Collaborator avatars (visible when list is shared)
-                if !shareParticipants.isEmpty {
-                    CollaboratorAvatarsView(participants: shareParticipants, avatarSize: 24)
-                }
-
                 if list.isSplit {
                     Button {
                         withAnimation { showMyItemsOnly.toggle() }
                     } label: {
-                        Image(systemName: showMyItemsOnly ? "person.fill" : "person.2.fill")
+                        // Filled while filtered to my items.
+                        Image(systemName: showMyItemsOnly
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
                     }
                     .accessibilityLabel(showMyItemsOnly ? "Show everyone's items" : "Show only my items")
                 }
@@ -930,18 +929,16 @@ struct ListDetailView: View {
 
             Section {
                 if list.isTemplate {
-                    Button {
-                        let started = ListTemplates.startList(from: list, in: modelContext)
-                        showTemplateToast("Started \(started.name) from this template")
-                    } label: {
+                    Button { templateStart = TemplateStartRequest(list) } label: {
                         Label("Start List from Template", systemImage: "plus.square.on.square")
                     }
+                    .disabled(list.items.isEmpty)
                 } else if !list.items.isEmpty {
                     Button {
                         ListTemplates.saveAsTemplate(list, in: modelContext)
                         showTemplateToast("Saved \(list.name) as a template")
                     } label: {
-                        Label("Save as Template", systemImage: "square.on.square")
+                        Label("Save Copy as Template", systemImage: "doc.on.doc")
                     }
                 }
                 if list.isSharedRemotely {
@@ -1995,6 +1992,7 @@ private struct FrequentlyBoughtStrip: View {
                             .background(Color.systemFill, in: Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss suggestions")
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -2095,12 +2093,15 @@ private struct BulkAddSheet: View {
                             }
                             .buttonStyle(.plain)
                             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: item.isSelected)
+                            .accessibilityLabel(item.name)
+                            .accessibilityAddTraits(item.isSelected ? .isSelected : [])
 
                             Text(item.name.prefix(1).uppercased() + item.name.dropFirst())
                                 .font(.system(size: 16))
                                 .strikethrough(!item.isSelected, color: .secondary)
                                 .foregroundStyle(item.isSelected ? Color.primary : Color.secondary)
                                 .animation(.easeInOut(duration: 0.15), value: item.isSelected)
+                                .accessibilityHidden(true)   // the checkbox reads the name
                         }
                     }
                 } header: {

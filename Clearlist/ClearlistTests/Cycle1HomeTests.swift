@@ -9,21 +9,21 @@ import Testing
     // MARK: Travel keyword matching
 
     @Test func travelKeywordsMatchWholeWordsOnly() {
-        #expect(!TravelDetectionService.isTravelText("Dinner with Sam"))            // "inn"
-        #expect(!TravelDetectionService.isTravelText("Colgate order"))              // "gate"
-        #expect(!TravelDetectionService.isTravelText("Butterfly house visit"))      // "fly"
-        #expect(!TravelDetectionService.isTravelText("Sassy book club"))            // "sas"
-        #expect(!TravelDetectionService.isTravelText("Manchester United v Arsenal"))
-        #expect(TravelDetectionService.isTravelText("Check in at Holiday Inn Express"))
-        #expect(TravelDetectionService.isTravelText("B&B in the Lakes"))
-        #expect(TravelDetectionService.isTravelText("United Airlines UA 901"))
-        #expect(TravelDetectionService.isTravelText("Flight BA117"))
+        #expect(!TravelParsing.isTravelText("Dinner with Sam"))            // "inn"
+        #expect(!TravelParsing.isTravelText("Colgate order"))              // "gate"
+        #expect(!TravelParsing.isTravelText("Butterfly house visit"))      // "fly"
+        #expect(!TravelParsing.isTravelText("Sassy book club"))            // "sas"
+        #expect(!TravelParsing.isTravelText("Manchester United v Arsenal"))
+        #expect(TravelParsing.isTravelText("Check in at Holiday Inn Express"))
+        #expect(TravelParsing.isTravelText("B&B in the Lakes"))
+        #expect(TravelParsing.isTravelText("United Airlines UA 901"))
+        #expect(TravelParsing.isTravelText("Flight BA117"))
     }
 
     @Test func airportCodesCountOnlyInCapitalsAsWholeWords() {
-        #expect(TravelDetectionService.isTravelText("LHR→JFK"))
-        #expect(!TravelDetectionService.isTravelText("lhr jfk"))
-        #expect(!TravelDetectionService.isTravelText("MADNESS tour"))
+        #expect(TravelParsing.isTravelText("LHR→JFK"))
+        #expect(!TravelParsing.isTravelText("lhr jfk"))
+        #expect(!TravelParsing.isTravelText("MADNESS tour"))
     }
 
     @Test func tripTypeIgnoresKeywordsInsideOtherWords() {

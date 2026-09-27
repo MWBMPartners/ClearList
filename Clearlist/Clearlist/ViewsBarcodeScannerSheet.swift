@@ -5,8 +5,8 @@
 //  Created by Xavi Manasse on 26/03/2026.
 //
 //  Full-screen barcode scanner using AVCaptureSession + AVCaptureMetadataOutput.
-//  Detects EAN-13, EAN-8, UPC-A/E, and QR codes, then calls BarcodeScannerService
-//  to fetch product info from Open Food Facts.
+//  Detects EAN-13 (which includes UPC-A), EAN-8, UPC-E and Code 128 barcodes,
+//  then calls BarcodeScannerService to fetch product info from Open Food Facts.
 //
 //  iOS only — AVCaptureSession requires UIKit.
 
@@ -23,23 +23,29 @@ struct BarcodeScannerSheet: View {
     /// Called on the main actor with the resolved product when scan succeeds.
     let onScanned: (BarcodeProductResult) -> Void
 
+    @State private var camera: CameraAccess?   // nil until checked (and asked, the first time)
     @State private var isLookingUp   = false
     @State private var errorMessage: String?
     @State private var lastScanned:  String?   // prevents re-triggering on same barcode
 
     var body: some View {
         ZStack {
-            // Camera feed
-            BarcodeCameraView { code in
-                guard code != lastScanned, !isLookingUp else { return }
-                lastScanned = code
-                Task { await lookup(code) }
-            }
-            .ignoresSafeArea()
-
-            // Viewfinder overlay
-            ScannerOverlay()
+            if camera == .granted {
+                // Camera feed
+                BarcodeCameraView { code in
+                    guard code != lastScanned, !isLookingUp else { return }
+                    lastScanned = code
+                    Task { await lookup(code) }
+                }
                 .ignoresSafeArea()
+
+                // Viewfinder overlay
+                ScannerOverlay()
+                    .ignoresSafeArea()
+            } else {
+                Color.black.ignoresSafeArea()
+                if let camera { cameraUnavailableView(camera) }
+            }
 
             // Controls & status
             VStack {
@@ -57,37 +63,64 @@ struct BarcodeScannerSheet: View {
                 Spacer()
 
                 // Status pill at the bottom
-                Group {
-                    if isLookingUp {
-                        HStack(spacing: 10) {
-                            ProgressView().tint(.white)
-                            Text("Looking up product…")
-                                .foregroundStyle(.white)
-                        }
-                    } else if let error = errorMessage {
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(.orange)
-                            Text(error)
-                                .foregroundStyle(.white)
-                        }
-                    } else {
-                        HStack(spacing: 8) {
-                            Image(systemName: "barcode.viewfinder")
-                                .foregroundStyle(.white)
-                            Text("Point at a product barcode")
-                                .foregroundStyle(.white)
-                        }
-                    }
+                if camera == .granted {
+                    statusPill
                 }
-                .font(.system(size: 15, weight: .medium))
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(.black.opacity(0.55), in: Capsule())
-                .padding(.bottom, 50)
             }
         }
         .preferredColorScheme(.dark)
+        .task { camera = await CameraAccess.check() }
+    }
+
+    private var statusPill: some View {
+        Group {
+            if isLookingUp {
+                HStack(spacing: 10) {
+                    ProgressView().tint(.white)
+                    Text("Looking up product…")
+                        .foregroundStyle(.white)
+                }
+            } else if let error = errorMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.orange)
+                    Text(error)
+                        .foregroundStyle(.white)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "barcode.viewfinder")
+                        .foregroundStyle(.white)
+                    Text("Point at a product barcode")
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .font(.system(size: 15, weight: .medium))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.black.opacity(0.55), in: Capsule())
+        .padding(.bottom, 50)
+    }
+
+    @ViewBuilder
+    private func cameraUnavailableView(_ access: CameraAccess) -> some View {
+        if let explanation = access.explanation {
+            ContentUnavailableView {
+                Label(explanation.title, systemImage: "barcode.viewfinder")
+            } description: {
+                Text(explanation.message)
+            } actions: {
+                if access == .denied {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+        }
     }
 
     // MARK: - Lookup
@@ -110,6 +143,33 @@ struct BarcodeScannerSheet: View {
     }
 }
 
+// MARK: - Camera Access
+
+private enum CameraAccess {
+    case granted, denied, restricted, unavailable
+
+    /// Asks for access the first time; a device without a camera is `unavailable`.
+    static func check() async -> CameraAccess {
+        guard AVCaptureDevice.default(for: .video) != nil else { return .unavailable }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:    return .granted
+        case .notDetermined: return await AVCaptureDevice.requestAccess(for: .video) ? .granted : .denied
+        case .denied:        return .denied
+        default:             return .restricted
+        }
+    }
+
+    /// What to show in place of the camera feed; nil when access is granted.
+    var explanation: (title: String, message: String)? {
+        switch self {
+        case .granted:     nil
+        case .denied:      ("Camera Access Needed", "Allow camera access in Settings to scan product barcodes.")
+        case .restricted:  ("Camera Restricted", "Camera access is restricted on this device, so barcodes can’t be scanned.")
+        case .unavailable: ("No Camera Available", "This device has no camera for scanning barcodes.")
+        }
+    }
+}
+
 // MARK: - Camera View (UIViewRepresentable)
 
 /// Backed by the preview layer itself, so the camera feed always fills the view.
@@ -121,6 +181,9 @@ private final class CameraPreviewView: UIView {
 private struct BarcodeCameraView: UIViewRepresentable {
 
     let onCode: (String) -> Void
+
+    /// Serial, so a stop queued as the sheet closes always runs after the start.
+    private static let sessionQueue = DispatchQueue(label: "com.mwbm.Clearlist.barcode-session")
 
     func makeUIView(context: Context) -> UIView {
         let view = CameraPreviewView()
@@ -144,20 +207,23 @@ private struct BarcodeCameraView: UIViewRepresentable {
         preview.videoGravity = .resizeAspectFill
 
         context.coordinator.session = session
-        context.coordinator.preview = preview
 
-        DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
+        Self.sessionQueue.async { session.startRunning() }
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        guard let session = coordinator.session else { return }
+        sessionQueue.async { session.stopRunning() }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
 
     final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
         let onCode: (String) -> Void
         var session: AVCaptureSession?
-        var preview: AVCaptureVideoPreviewLayer?
 
         init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
 

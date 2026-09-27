@@ -434,15 +434,23 @@ enum SupabaseError: LocalizedError {
     case invalidURL
     case encodingFailed
     case httpError(statusCode: Int, message: String)
+    /// The app's own account-lifecycle refusal (deletion pending/running), written for people.
+    case accountLifecycle(String)
     case decodingFailed(String)
     case rateLimited(String)
     case missingConfig
+
+    /// The server's reply for an account whose deletion is pending or complete.
+    static let accountUnavailable = "Account unavailable"
+    static let accountUnavailableMessage = "Account deletion is in progress, so this account can't do that. Your personal data remains available."
 
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:        return "Not signed in to Supabase."
         case .invalidURL:              return "Invalid Supabase URL."
         case .encodingFailed:          return "Failed to encode the request."
+        case .httpError(403, Self.accountUnavailable): return Self.accountUnavailableMessage
+        case .accountLifecycle(let m): return m
         case .httpError(let c, let m): return "Supabase error \(c): \(m)"
         case .decodingFailed(let s):   return "Could not decode Supabase response: \(s)"
         case .rateLimited(let m):      return m
@@ -493,7 +501,7 @@ final class SupabaseManager: ObservableObject {
 
     private func prepareIdentityTransition(completingDeletion: Bool = false) throws {
         guard completingDeletion || !hasPendingAccountDeletion else {
-            throw SupabaseError.httpError(statusCode: 409, message: "Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available.")
+            throw SupabaseError.accountLifecycle("Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available.")
         }
         try SharedListSyncEngine.shared.saveBeforeAccountTransition()
         try AppGroupService.deactivateAccountScope()
@@ -1092,7 +1100,7 @@ final class SupabaseManager: ObservableObject {
     func deleteAccount(authorizationCode: String, identityToken: String, nonce: String) async throws {
         try await deletionFlight.run {
             guard !hasPendingAccountDeletion else {
-                throw SupabaseError.httpError(statusCode: 409, message: "Account deletion is already in progress. Use Retry Account Deletion to resume it.")
+                throw SupabaseError.accountLifecycle("Account deletion is already in progress. Use Retry Account Deletion to resume it.")
             }
             let lease = accountLease
             let token = try await validToken()
@@ -1167,7 +1175,7 @@ final class SupabaseManager: ObservableObject {
     /// Returns a valid access token, refreshing if needed.
     private func validToken() async throws -> String {
         guard !hasPendingAccountDeletion else {
-            throw SupabaseError.httpError(statusCode: 409, message: "Account deletion is in progress. Open Settings to retry deletion.")
+            throw SupabaseError.accountLifecycle("Account deletion is in progress. Open Settings to retry deletion.")
         }
         try validate(accountLease)
         guard let s = session else { throw SupabaseError.notAuthenticated }

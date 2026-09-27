@@ -142,6 +142,7 @@
 		87480FEC2F4F07E000A4B6CF /* Exceptions for "Clearlist" folder in "ClearlistShare" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				ServicesTravelParsing.swift,
 				UtilitiesAppGroup.swift,
 			);
 			target = 87480FD52F4F050800A4B6CF /* ClearlistShare */;
@@ -159,6 +160,7 @@
 				AppIntentsToggleItemIntent.swift,
 				ModelsShoppingActivity.swift,
 				UtilitiesAppGroup.swift,
+				UtilitiesCurrency.swift,
 				UtilitiesExtensions.swift,
 			);
 			target = 87480FF02F4F0DF900A4B6CF /* ClearlistWidgetExtension */;

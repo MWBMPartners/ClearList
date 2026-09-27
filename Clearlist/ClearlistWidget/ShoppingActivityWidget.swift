@@ -81,9 +81,10 @@ private struct ShoppingLockScreenView: View {
                             .foregroundStyle(.tertiary)
                     }
                     if let total = context.state.estimatedTotal, total > 0 {
-                        Text("~\(total, specifier: "%.2f")")
+                        Text("~\(total.asCurrency)")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(context.accentColor)
+                            .accessibilityLabel("Estimated total \(total.asCurrency)")
                     }
                 }
             }
@@ -256,9 +257,10 @@ struct ShoppingLiveActivity: Widget {
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
                 if let total = context.state.estimatedTotal, total > 0 {
-                    Text("~\(total, specifier: "%.2f")")
+                    Text("~\(total.asCurrency)")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(context.accentColor)
+                        .accessibilityLabel("Estimated total \(total.asCurrency)")
                 } else {
                     Text("collected")
                         .font(.system(size: 11))

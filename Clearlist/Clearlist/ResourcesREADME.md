@@ -4,7 +4,6 @@ Static resources bundled with the app.
 
 ## Contents
 - `Assets.xcassets` — app icon and accent colour
-- `AppIconMinimal@2x.png` / `@3x.png` — loose icon images (not referenced by code or Info.plist)
 - `PrivacyInfo.xcprivacy` — privacy manifest
 
 The app ships no JSON data files. The item catalog (names, keywords, emoji and

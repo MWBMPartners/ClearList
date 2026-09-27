@@ -55,8 +55,7 @@ struct HomeView: View {
     @State private var listToRename: ClearList?
 
     // Templates + collected items
-    @State private var templateToStart: ClearList?
-    @State private var startFromTemplateName = ""
+    @State private var templateStart: TemplateStartRequest?
     @State private var listToClearCollected: ClearList?
     @State private var listToDelete: ClearList?
     @State private var deleteErrorMessage: String?
@@ -216,7 +215,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showNewListSheet) {
-            NewListSheet()
+            NewListSheet { selectedList = $0 }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -231,17 +230,22 @@ struct HomeView: View {
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
         .navigationDestination(item: $selectedList) { list in
+            // A new identity per list, so opening another list over this one
+            // (template start, widget) never inherits its state.
             ListDetailView(list: list)
+                .id(list.id)
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
             dropUnavailableListReferences()
             openRequestedList()
         }
+        // onChange, not only the task: a request made while a list covers this
+        // screen (a list started from a template, a widget tap) must still open.
+        .onChange(of: openListID, initial: true) { openRequestedList() }
         .task(id: openListID) {
             // The list may still be arriving (join import, CloudKit): each save
             // retries, and an unresolved request expires rather than lingering.
             guard !openListID.isEmpty else { return }
-            openRequestedList()
             try? await Task.sleep(for: .seconds(30))
             if !Task.isCancelled { openListID = "" }
         }
@@ -305,28 +309,7 @@ struct HomeView: View {
                 }
                 Button("Cancel", role: .cancel) { }
             }
-            .alert("Start from Template", isPresented: .init(
-                get: { templateToStart != nil },
-                set: { if !$0 { templateToStart = nil } }
-            )) {
-                TextField("List name", text: $startFromTemplateName)
-                Button("Start") {
-                    guard let template = templateToStart else { return }
-                    let started = ListTemplates.startList(
-                        from: template,
-                        named: startFromTemplateName,
-                        in: modelContext
-                    )
-                    templateToStart = nil
-                    #if canImport(UIKit) && !os(watchOS)
-                    HapticFeedback.notification(.success)
-                    #endif
-                    selectedList = started
-                }
-                Button("Cancel", role: .cancel) { templateToStart = nil }
-            } message: {
-                Text("Creates a new list with every item from \(templateToStart?.name ?? "this template"), ready to tick off.")
-            }
+            .startFromTemplateAlert($templateStart) { selectedList = $0 }
             .confirmationDialog(
                 "Clear collected items from \"\(listToClearCollected?.name ?? "")\"?",
                 isPresented: .init(
@@ -440,41 +423,47 @@ struct HomeView: View {
         return writable.first { $0.listType == .grocery } ?? writable.first
     }
 
+    /// The card opens Buy Again; its ✕ is a sibling, not nested in that button,
+    /// so VoiceOver reaches both.
     private func buyAgainCard(receipt: Receipt) -> some View {
-        Button {
-            showBuyAgain = true
-        } label: {
-            HStack(spacing: 12) {
-                Text("🔄")
-                    .font(.system(size: 24))
+        HStack(spacing: 12) {
+            Button {
+                showBuyAgain = true
+            } label: {
+                HStack(spacing: 12) {
+                    Text("🔄")
+                        .font(.system(size: 24))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Buy Again")
-                        .font(.system(size: 15, weight: .semibold))
-                    Text("From \(receipt.storeName) · \(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Buy Again")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("From \(receipt.storeName) · \(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
                 }
-
-                Spacer()
-
-                Button {
-                    withAnimation { dismissedBuyAgainReceiptID = receipt.id.uuidString }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 24, height: 24)
-                }
-                .buttonStyle(.plain)
+                .contentShape(Rectangle())
             }
-            .padding(12)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation { dismissedBuyAgainReceiptID = receipt.id.uuidString }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss Buy Again")
         }
-        .buttonStyle(.plain)
+        .padding(12)
+        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 
     // MARK: Trip Suggestion Card
@@ -511,6 +500,7 @@ struct HomeView: View {
                         .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss trip suggestion")
             }
 
             HStack(spacing: 12) {
@@ -592,6 +582,7 @@ struct HomeView: View {
                     .background(Color.systemGray4, in: Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss detected receipt")
         }
         .padding(12)
         .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -757,6 +748,22 @@ struct HomeView: View {
     // MARK: List Row Builder
 
     /// `position` is the row's place among the shown lists; it staggers the entrance.
+    private func saveCopyAsTemplateButton(_ list: ClearList) -> some View {
+        Button {
+            withAnimation { _ = ListTemplates.saveAsTemplate(list, in: modelContext) }
+        } label: {
+            Label("Save Copy as Template", systemImage: "doc.on.doc")
+        }
+    }
+
+    private func moveToTemplatesButton(_ list: ClearList) -> some View {
+        Button {
+            withAnimation { markAsTemplate(list) }
+        } label: {
+            Label("Move to Templates", systemImage: "rectangle.stack.badge.plus")
+        }
+    }
+
     @ViewBuilder
     private func listRow(for list: ClearList, position: Int) -> some View {
         let id = ObjectIdentifier(list)
@@ -851,19 +858,21 @@ struct HomeView: View {
                 }
             }
             Divider()
-            if !list.items.isEmpty {
-                Button {
-                    withAnimation { _ = ListTemplates.saveAsTemplate(list, in: modelContext) }
+            // Copy (the list stays) vs convert (the list becomes the template);
+            // grouped only when both apply, so a lone action stays one tap.
+            let canCopy = !list.items.isEmpty
+            let canMove = !list.isSharedRemotely
+            if canCopy && canMove {
+                Menu {
+                    saveCopyAsTemplateButton(list)
+                    moveToTemplatesButton(list)
                 } label: {
-                    Label("Save as Template", systemImage: "square.on.square")
+                    Label("Template", systemImage: "square.on.square")
                 }
-            }
-            if !list.isSharedRemotely {
-                Button {
-                    withAnimation { markAsTemplate(list) }
-                } label: {
-                    Label("Turn into Template", systemImage: "rectangle.stack.badge.plus")
-                }
+            } else if canCopy {
+                saveCopyAsTemplateButton(list)
+            } else if canMove {
+                moveToTemplatesButton(list)
             }
             if !list.isPermanent {
                 Divider()
@@ -888,8 +897,7 @@ struct HomeView: View {
         let accentColor = Color(hex: template.accentColorHex)
 
         Button {
-            startFromTemplateName = template.name
-            templateToStart = template
+            templateStart = TemplateStartRequest(template)
         } label: {
             HStack(spacing: 12) {
                 ZStack {
@@ -938,8 +946,7 @@ struct HomeView: View {
         }
         .contextMenu {
             Button {
-                startFromTemplateName = template.name
-                templateToStart = template
+                templateStart = TemplateStartRequest(template)
             } label: {
                 Label("Start List", systemImage: "plus.square.on.square")
             }
@@ -1012,11 +1019,17 @@ struct HomeView: View {
     /// Opens the list named by `openListID` (widget, Siri, deep link, join, arrival
     /// alert) once it exists on this device; otherwise leaves the request pending.
     private func openRequestedList() {
-        guard let id = UUID(uuidString: openListID) else { return }
-        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false })
-        guard let list = (try? modelContext.fetch(descriptor))?.first(where: { $0.isVisibleToCurrentAccount }) else { return }
+        guard let list = Self.requestedList(openListID, in: modelContext) else { return }
         openListID = ""
         selectedList = list
+    }
+
+    /// The active list an open request names, if it is on this device yet
+    /// (including one inserted but not yet saved, like a just-started list).
+    static func requestedList(_ id: String, in context: ModelContext) -> ClearList? {
+        guard let id = UUID(uuidString: id) else { return nil }
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { $0.id == id && $0.isArchived == false })
+        return (try? context.fetch(descriptor))?.first { $0.isVisibleToCurrentAccount }
     }
 
     /// A saved deletion (here, by sync or CloudKit) detaches retained models;
@@ -1029,7 +1042,7 @@ struct HomeView: View {
         if isGone(listToArchive) { listToArchive = nil }
         if isGone(listToDelete) { listToDelete = nil }
         if isGone(listToClearCollected) { listToClearCollected = nil }
-        if isGone(templateToStart) { templateToStart = nil }
+        if isGone(templateStart?.template) { templateStart = nil }
         if isGone(listToRename) {
             listToRename = nil
             showRenameAlert = false
@@ -1123,6 +1136,68 @@ enum ListDeletion {
             } catch {
                 failed("\u{201C}\(name)\u{201D} is still on this device. \(error.localizedDescription)")
             }
+        }
+    }
+}
+
+// MARK: - Start from Template
+
+/// A "Start from Template" prompt in progress: the template and the name typed so far.
+struct TemplateStartRequest {
+    let template: ClearList
+    /// Captured up front: the prompt must not read a template sync has deleted.
+    let templateName: String
+    var name: String
+
+    init(_ template: ClearList) {
+        self.template = template
+        templateName = template.name
+        name = template.name
+    }
+
+    /// Copies the template into a new list (a blank name keeps the template's);
+    /// nil when the template was deleted while the prompt was up.
+    func start(in context: ModelContext) -> ClearList? {
+        guard ListViewSafety.isAvailable(template, in: context) else { return nil }
+        return ListTemplates.startList(from: template, named: name, in: context)
+    }
+}
+
+extension View {
+    /// The one "Start from Template" prompt (Home and the template's own screen):
+    /// asks for a name, creates the list and hands it to `onStart` to open.
+    func startFromTemplateAlert(_ request: Binding<TemplateStartRequest?>,
+                                onStart: @escaping (ClearList) -> Void) -> some View {
+        modifier(StartFromTemplateAlert(request: request, onStart: onStart))
+    }
+}
+
+private struct StartFromTemplateAlert: ViewModifier {
+    @Binding var request: TemplateStartRequest?
+    let onStart: (ClearList) -> Void
+    @Environment(\.modelContext) private var modelContext
+
+    func body(content: Content) -> some View {
+        content.alert("Start from Template", isPresented: .init(
+            get: { request != nil },
+            set: { if !$0 { request = nil } }
+        )) {
+            TextField("List name", text: .init(
+                get: { request?.name ?? "" },
+                set: { request?.name = $0 }
+            ))
+            Button("Start") {
+                let started = request?.start(in: modelContext)
+                request = nil
+                guard let started else { return }
+                #if canImport(UIKit)
+                HapticFeedback.notification(.success)
+                #endif
+                onStart(started)
+            }
+            Button("Cancel", role: .cancel) { request = nil }
+        } message: {
+            Text("Creates a new list with every item from \(request?.templateName ?? "this template"), ready to tick off.")
         }
     }
 }

@@ -36,7 +36,11 @@ struct NewListSheet: View {
     ) private var storedTemplates: [ClearList]
     private var templates: [ClearList] { storedTemplates.filter { $0.isVisibleToCurrentAccount } }
 
-    init() {
+    /// Receives the created list, to open it.
+    private let onCreate: (ClearList) -> Void
+
+    init(onCreate: @escaping (ClearList) -> Void) {
+        self.onCreate = onCreate
         let type = ListType(rawValue: UserDefaults.standard.string(
             forKey: "clearlist.defaultListType") ?? "grocery") ?? .grocery
         let savedHex = UserDefaults.standard.string(forKey: "clearlist.defaultAccentHex") ?? ""
@@ -142,6 +146,8 @@ struct NewListSheet: View {
             }
             .buttonStyle(.plain)
             .animation(.easeInOut(duration: 0.15), value: selectedColorHex)
+            .accessibilityLabel("Choose emoji")
+            .accessibilityValue(selectedEmoji)
 
             // Name field
             TextField("List name", text: $name)
@@ -253,7 +259,7 @@ struct NewListSheet: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(presetColors, id: \.hex) { item in
-                        colorSwatch(hex: item.hex)
+                        colorSwatch(hex: item.hex, name: item.label)
                     }
                 }
                 .padding(.horizontal, 2)
@@ -344,7 +350,7 @@ struct NewListSheet: View {
     }
 
     @ViewBuilder
-    private func colorSwatch(hex: String) -> some View {
+    private func colorSwatch(hex: String, name: String) -> some View {
         let isSelected = selectedColorHex == hex
         Button {
             selectedColorHex = hex
@@ -366,6 +372,8 @@ struct NewListSheet: View {
         }
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.15), value: isSelected)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: Actions
@@ -393,6 +401,7 @@ struct NewListSheet: View {
         let budgetValue = CurrencyFormat.parseInput(budgetText)
         newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
         dismiss()
+        onCreate(newList)
     }
 }
 
@@ -424,12 +433,13 @@ private struct ListTypeChip: View {
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.15), value: isSelected)
         .animation(.easeInOut(duration: 0.15), value: accentColor)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
 // MARK: - Previews
 
 #Preview("New List Sheet") {
-    NewListSheet()
+    NewListSheet { _ in }
         .modelContainer(.preview)
 }

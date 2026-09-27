@@ -217,51 +217,10 @@ struct ShareView: View {
 
     /// Shows the travel form, pre-filled, when the shared text looks like a booking.
     private func detectTravelBooking(from text: String) {
-        let lower = text.lowercased()
-
-        let travelKeywords = [
-            "flight", "boarding pass", "e-ticket", "itinerary",
-            "booking confirmation", "reservation", "hotel",
-            "airbnb", "check-in", "departure", "arrival",
-            "american airlines", "delta", "united", "southwest",
-            "jetblue", "british airways", "lufthansa", "emirates",
-            "ryanair", "marriott", "hilton", "hyatt",
-        ]
-
-        guard travelKeywords.contains(where: { lower.contains($0) }) else { return }
-
+        guard TravelParsing.isTravelText(text) else { return }
         isTravelBooking = true
-
-        // Try to extract destination from the text
-        let destPatterns = ["trip to ", "flight to ", "flying to ", "travel to "]
-        for pattern in destPatterns {
-            if let range = lower.range(of: pattern) {
-                let after = String(text[range.upperBound...])
-                let cleaned = after.components(separatedBy: CharacterSet.newlines).first ?? after
-                let words = cleaned.trimmingCharacters(in: .whitespaces)
-                    .split(separator: " ").prefix(3).joined(separator: " ")
-                if !words.isEmpty {
-                    travelDestination = words
-                    break
-                }
-            }
-        }
-
-        // Infer trip type
-        let tripTypeMapping: [(keywords: [String], type: String)] = [
-            (["beach", "resort", "surf"], "beach"),
-            (["conference", "meeting", "business"], "business"),
-            (["hike", "trek", "adventure"], "adventure"),
-            (["ski", "snowboard", "slopes"], "ski"),
-            (["camp", "tent", "trail"], "camping"),
-            (["cruise", "ship", "sail"], "cruise"),
-        ]
-        for entry in tripTypeMapping {
-            if entry.keywords.contains(where: { lower.contains($0) }) {
-                travelTripType = entry.type
-                break
-            }
-        }
+        travelDestination = TravelParsing.destination(in: text) ?? ""
+        travelTripType = TravelParsing.tripTypeRaw(from: text)
     }
 
     private func createTravelImport() {
@@ -269,7 +228,7 @@ struct ShareView: View {
         isAdding = true
 
         let month = Calendar.current.component(.month, from: travelStartDate)
-        let weather = inferWeatherForShare(destination: travelDestination, month: month)
+        let weather = TravelParsing.weatherRaw(destination: travelDestination, month: month)
 
         let travelItem = TravelImportItem(
             destination: travelDestination,
@@ -284,27 +243,6 @@ struct ShareView: View {
             try AppGroupService.enqueueTravelImport(travelItem, accountScope: queueScope)
             onComplete()
         } catch { queueError = error.localizedDescription; isAdding = false }
-    }
-
-    /// Lightweight weather inference for the share extension (no EventKit dependency).
-    private func inferWeatherForShare(destination: String, month: Int) -> String {
-        let lower = destination.lowercased()
-
-        let tropical = ["hawaii", "bali", "cancun", "maldives", "thailand", "caribbean", "miami", "puerto rico"]
-        let warm = ["los angeles", "barcelona", "greece", "dubai", "sydney", "austin", "san diego", "rome", "lisbon"]
-        let cold = ["new york", "chicago", "iceland", "stockholm", "copenhagen", "oslo", "helsinki", "munich", "denver"]
-        let arctic = ["alaska", "anchorage", "tromsø", "svalbard", "rovaniemi"]
-
-        if tropical.contains(where: { lower.contains($0) }) { return "tropical" }
-        if warm.contains(where: { lower.contains($0) }) { return "warm" }
-        if cold.contains(where: { lower.contains($0) }) { return "cold" }
-        if arctic.contains(where: { lower.contains($0) }) { return "arctic" }
-
-        switch month {
-        case 6, 7, 8:  return "warm"
-        case 12, 1, 2: return "cold"
-        default:        return "mild"
-        }
     }
 
     // MARK: - Add

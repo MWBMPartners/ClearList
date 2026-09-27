@@ -19,9 +19,11 @@
 //
 //  SKIP AUTH
 //  ─────────
-//  A "Continue without signing in" button sets @AppStorage clearlist.skippedAuth
-//  to true so ClearlistApp shows ContentView anyway. The receipt scanner and
-//  cloud sync won't work without auth, but the local-first app functions fully.
+//  On ClearlistApp's full-screen gate, "Continue without signing in" sets
+//  @AppStorage clearlist.skippedAuth to true so ClearlistApp shows ContentView
+//  anyway. The receipt scanner and cloud sync won't work without auth, but the
+//  local-first app functions fully. Presented as a sheet, the view offers
+//  Cancel instead.
 //
 //  NOTES
 //  ─────
@@ -52,6 +54,10 @@ enum AppleAuthorizationNonce {
 }
 
 struct AuthView: View {
+    /// ClearlistApp's full-screen gate, which offers local-only use; otherwise a sheet with Cancel.
+    var isAppGate = false
+    /// Signing in rebuilds the view tree on Home; this list is reopened afterwards.
+    var returnToListID: UUID?
 
     /// When true, ClearlistApp shows ContentView even without a Supabase session.
     @AppStorage("clearlist.skippedAuth") private var hasSkippedAuth = false
@@ -59,12 +65,29 @@ struct AuthView: View {
     @ObservedObject private var supabase = SupabaseManager.shared
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
 
     @State private var currentNonce: String?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
     var body: some View {
+        if isAppGate {
+            content
+        } else {
+            NavigationStack {
+                content
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { dismiss() }
+                                .disabled(isLoading)
+                        }
+                    }
+            }
+        }
+    }
+
+    private var content: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 32) {
@@ -117,17 +140,19 @@ struct AuthView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        Button {
-                            hasSkippedAuth = true
-                        } label: {
-                            Text("Continue without signing in")
-                                .font(.subheadline.weight(.medium))
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
+                        if isAppGate {
+                            Button {
+                                hasSkippedAuth = true
+                            } label: {
+                                Text("Continue without signing in")
+                                    .font(.subheadline.weight(.medium))
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: 440)
@@ -165,7 +190,11 @@ struct AuthView: View {
                         rawNonce:      nonce,
                         fullName:      credential.fullName
                     )
-                    // SupabaseManager.session is now set → ClearlistApp swaps view automatically
+                    // SupabaseManager.session is now set → ClearlistApp swaps view automatically.
+                    // The account transition clears openListID, so request the list only now.
+                    if let returnToListID {
+                        UserDefaults.standard.set(returnToListID.uuidString, forKey: "clearlist.openListID")
+                    }
                 } catch {
                     await MainActor.run {
                         errorMessage = error.localizedDescription
@@ -210,5 +239,5 @@ private struct FeatureRow: View {
 // MARK: - Preview
 
 #Preview {
-    AuthView()
+    AuthView(isAppGate: true)
 }

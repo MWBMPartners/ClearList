@@ -18,7 +18,6 @@ struct Collaborator: Identifiable {
     let name: String
     let isCurrentUser: Bool
 
-    var initial: String { String(name.prefix(1)).uppercased() }
     var avatarColorHex: String { Collaborator.avatarColorHex(for: id) }
 
     static let avatarPalette = ["#2DD4BF", "#007AFF", "#5856D6", "#AF52DE", "#FF6B6B", "#34C759", "#FF9500"]

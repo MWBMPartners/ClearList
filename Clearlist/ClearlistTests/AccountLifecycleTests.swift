@@ -180,7 +180,7 @@ import Testing
         do {
             try await flight.run { storedProof = "second-proof" }
             Issue.record("Concurrent deletion should be rejected")
-        } catch SupabaseError.httpError(let status, _) { #expect(status == 409) }
+        } catch SupabaseError.accountLifecycle { }
         #expect(storedProof == nil)
         refresh?.resume()
         try await first.value

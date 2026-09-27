@@ -32,6 +32,7 @@ struct ParticipantBar: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -123,15 +124,9 @@ struct ActivityFeedSheet: View {
     private var feedList: some View {
         List(sorted) { entry in
             HStack(alignment: .top, spacing: 10) {
-                // Avatar
-                ZStack {
-                    Circle()
-                        .fill(Color(hex: Collaborator.avatarColorHex(for: entry.collaboratorName)))
-                    Text(String(entry.collaboratorName.prefix(1)).uppercased())
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 28, height: 28)
+                AvatarCircle(name: entry.collaboratorName,
+                             colorHex: Collaborator.avatarColorHex(for: entry.collaboratorName),
+                             size: 28)
 
                 // Description + timestamp
                 VStack(alignment: .leading, spacing: 2) {
@@ -146,6 +141,7 @@ struct ActivityFeedSheet: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+            .accessibilityElement(children: .combine)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -161,6 +157,7 @@ struct ActivityFeedSheet: View {
             Image(systemName: "clock.arrow.circlepath")
                 .font(.system(size: 44))
                 .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
             Text("No activity yet")
                 .font(.system(size: 17, weight: .semibold))
             Text("Collaborator activity will appear here")

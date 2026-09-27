@@ -88,7 +88,7 @@ struct ShareListSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showAuthSheet) {
-            AuthView()
+            AuthView(returnToListID: list.id)
         }
         .alert("Sharing Error", isPresented: .init(
             get: { errorMessage != nil },
@@ -143,6 +143,7 @@ struct ShareListSheet: View {
             Image(systemName: "person.2.circle")
                 .font(.system(size: 56))
                 .foregroundStyle(accentColor)
+                .accessibilityHidden(true)
             Text("Sign in to share lists")
                 .font(.system(size: 20, weight: .bold, design: .rounded))
             Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
@@ -285,19 +286,25 @@ struct ShareListSheet: View {
     }
 
     private func inviteRow(_ invite: ShareInvite) -> some View {
-        HStack(spacing: 10) {
+        let kind = invite.role == "viewer" ? "View-only" : "Editor"
+        let detail = invite.joinURLString == nil
+            ? "Created on another device · revoke and make a new one here"
+            : expiryLabel(for: invite)
+        return HStack(spacing: 10) {
             Image(systemName: "link")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(accentColor)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(invite.role == "viewer" ? "View-only link" : "Editor link")
+                Text("\(kind) link")
                     .font(.system(size: 15, weight: .medium))
-                Text(invite.joinURLString == nil
-                     ? "Created on another device · revoke and make a new one here"
-                     : expiryLabel(for: invite))
+                Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(kind) invite link")
+            .accessibilityValue(detail)
             Spacer()
             if let link = invite.joinURLString {
                 Button {
@@ -312,7 +319,7 @@ struct ShareListSheet: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Send invite link")
+                .accessibilityLabel("Send \(kind.lowercased()) invite link")
             }
         }
         .contextMenu {
@@ -403,16 +410,11 @@ struct ShareListSheet: View {
         let isMe = member.userId.lowercased() == (supabase.currentUserId ?? "").lowercased()
         let isOnline = onlineIDs.contains(member.userId)
         let name = member.displayName ?? "Member"
+        let shownName = isMe ? "\(name) (You)" : name
 
         return HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
-                ZStack {
-                    Circle().fill(Color(hex: Collaborator.avatarColorHex(for: member.userId)))
-                    Text(String(name.prefix(1)).uppercased())
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 32, height: 32)
+                AvatarCircle(name: name, colorHex: Collaborator.avatarColorHex(for: member.userId), size: 32)
 
                 if isOnline {
                     Circle()
@@ -423,12 +425,15 @@ struct ShareListSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(isMe ? "\(name) (You)" : name)
+                Text(shownName)
                     .font(.system(size: 15, weight: .medium))
                 Text(isOnline ? "Online now" : roleLabel(member.role))
                     .font(.system(size: 12))
                     .foregroundStyle(isOnline ? .green : .secondary)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(shownName), \(roleLabel(member.role))")
+            .accessibilityValue(isOnline ? "Online now" : "")
 
             Spacer()
 
@@ -451,10 +456,13 @@ struct ShareListSheet: View {
                         .padding(.vertical, 5)
                         .background(Color.systemFill, in: Capsule())
                 }
+                .accessibilityLabel("Manage \(name)")
+                .accessibilityValue(roleLabel(member.role))
             } else {
                 Text(roleLabel(member.role))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -491,6 +499,7 @@ struct ShareListSheet: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.tertiary)
                 }
+                .accessibilityElement(children: .combine)
             }
         } header: {
             Text("Recent Activity")

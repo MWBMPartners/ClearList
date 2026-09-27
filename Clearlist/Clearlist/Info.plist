@@ -21,7 +21,7 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>ClearList scans your calendar for upcoming trips to suggest smart packing lists.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Clearlist uses the camera to scan handwritten lists and recipes.</string>
+	<string>Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Clearlist accesses your photo library so you can import lists from screenshots.</string>
 	<key>NSMicrophoneUsageDescription</key>

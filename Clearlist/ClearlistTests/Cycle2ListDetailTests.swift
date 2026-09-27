@@ -22,7 +22,7 @@ import Testing
                 #expect(match != nil, "\(item.name) is missing from the catalog")
                 #expect(item.emoji == match?.emoji && item.category == match?.category, "\(item.name)")
                 // Typing the chip's name adds the same emoji and aisle the chip shows.
-                #expect(EmojiMatchingService.bestCategory(for: item.name) == item.category, "\(item.name)")
+                #expect(EmojiMatchingService.bestMatch(for: item.name)?.category == item.category, "\(item.name)")
             }
         }
         for suggestion in ShakeSuggestion.commonlyForgotten {
@@ -31,20 +31,20 @@ import Testing
     }
 
     @Test func formerConflictsResolveToTheMoreSpecificAisle() {
-        #expect(EmojiMatchingService.bestCategory(for: "Olive Oil") == .spicesCondiments)
+        #expect(EmojiMatchingService.bestMatch(for: "Olive Oil")?.category == .spicesCondiments)
         #expect(ShakeSuggestion.commonlyForgotten.first { $0.name == "Olive Oil" }?.category == .spicesCondiments)
-        #expect(EmojiMatchingService.bestCategory(for: "Champagne") == .beverages)
+        #expect(EmojiMatchingService.bestMatch(for: "Champagne")?.category == .beverages)
         let packing = SuggestionBankService.items(for: .packing)
         #expect(packing.first { $0.name == "Toothpaste" }?.category == .healthPharmacy)
         #expect(SuggestionBankService.items(for: .gift).first { $0.name == "Wine" }?.category == .beverages)
         // The Valentine's grocery chip keeps its Snacks aisle (not the gift "Chocolates" entry's Other).
         let valentines = SuggestionBankService.seasonalItems(for: .grocery, month: 2)
         #expect(valentines.first { $0.name == "Chocolate Box" }?.category == .snacks)
-        #expect(EmojiMatchingService.bestCategory(for: "chocolate box") == .snacks)
-        #expect(EmojiMatchingService.bestCategory(for: "Chocolates") == .other)
+        #expect(EmojiMatchingService.bestMatch(for: "chocolate box")?.category == .snacks)
+        #expect(EmojiMatchingService.bestMatch(for: "Chocolates")?.category == .other)
         // Bank-only items are now known when typed.
-        #expect(EmojiMatchingService.bestCategory(for: "soft drinks") == .beverages)
-        #expect(EmojiMatchingService.bestEmoji(for: "Mince Pies") == "🥧")
+        #expect(EmojiMatchingService.bestMatch(for: "soft drinks")?.category == .beverages)
+        #expect(EmojiMatchingService.bestMatch(for: "Mince Pies")?.emoji == "🥧")
     }
 
     @Test func exactIndexAgreesWithTheRankedSearch() {

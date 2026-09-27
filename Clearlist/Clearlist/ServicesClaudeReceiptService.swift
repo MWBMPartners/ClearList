@@ -134,13 +134,15 @@ extension ClaudeReceiptService {
         }
 
         let items = sr.items.map { item in
-            ParsedReceiptItem(
+            let normalizedName = item.normalizedName.isEmpty
+                ? ReceiptScannerService.publicNormalizeName(item.name)
+                : item.normalizedName
+            let match = CustomEmojiService.resolve(normalizedName, custom: nil)
+            return ParsedReceiptItem(
                 name:           item.name,
-                normalizedName: item.normalizedName.isEmpty
-                    ? ReceiptScannerService.publicNormalizeName(item.name)
-                    : item.normalizedName,
-                emoji:          EmojiMatchingService.bestEmoji(for: item.normalizedName),
-                category:       EmojiMatchingService.bestCategory(for: item.normalizedName),
+                normalizedName: normalizedName,
+                emoji:          match.emoji,
+                category:       match.category,
                 quantity:       item.quantity,
                 unitPrice:      item.unitPrice,
                 totalPrice:     item.totalPrice,
@@ -303,12 +305,13 @@ extension ClaudeReceiptService {
         // ReceiptReviewView instead of silently passing.
         let rawConfidence = dict["confidence"] as? Double ?? 0.9
         let confidence    = min(max(rawConfidence, 0), 1)
+        let match         = CustomEmojiService.resolve(normName, custom: nil)
 
         return ParsedReceiptItem(
             name:           name,
             normalizedName: normName,
-            emoji:          EmojiMatchingService.bestEmoji(for: normName),
-            category:       EmojiMatchingService.bestCategory(for: normName),
+            emoji:          match.emoji,
+            category:       match.category,
             quantity:       quantity,
             unitPrice:      unitPrice,
             totalPrice:     totalPrice,

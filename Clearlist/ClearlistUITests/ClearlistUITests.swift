@@ -34,12 +34,11 @@ final class ClearlistUITests: XCTestCase {
         nameField.typeText(listName)
         app.buttons["create-list"].tap()
 
+        // Creating a list opens it.
         let card = app.buttons["list-\(listName)"]
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
-        capture("Created list on home", app: app)
-        card.tap()
         let addItem = app.textFields["add-item"]
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        capture("Created list opens", app: app)
         addItem.tap()
         addItem.typeText("Milk\n")
         addItem.tap()
@@ -98,6 +97,8 @@ final class ClearlistUITests: XCTestCase {
         name.typeText(listName)
         app.buttons["create-list"].tap()
         let card = app.buttons["list-\(listName)"]
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
         for index in 1...3 {
             XCTAssertTrue(card.waitForExistence(timeout: 5))
@@ -169,6 +170,8 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(create.isHittable, "Create must remain reachable with the keyboard and accessibility text")
         capture("Dark mode accessibility text create sheet", app: app)
         create.tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         let created = app.buttons["list-\(title)"]
         XCTAssertTrue(created.waitForExistence(timeout: 5))
         XCTAssertTrue(created.isHittable)
@@ -193,11 +196,11 @@ final class ClearlistUITests: XCTestCase {
     @MainActor
     private func checkbox(for itemName: String, in app: XCUIApplication) -> XCUIElement {
         // SwiftUI also exposes the containing detail button with the child's
-        // identifier. Match the checkbox's own semantic label, which stays
-        // distinct from the row's combined name/category/timestamp label.
+        // identifier. Match the checkbox's own label (the item name alone),
+        // which stays distinct from the row's combined name/category/timestamp label.
         app.buttons.matching(NSPredicate(
-            format: "identifier == %@ AND (label == %@ OR label == %@)",
-            "item-toggle-\(itemName)", "Collected", "Not collected"
+            format: "identifier == %@ AND label == %@",
+            "item-toggle-\(itemName)", itemName
         )).element
     }
 

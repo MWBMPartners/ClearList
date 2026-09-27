@@ -202,7 +202,7 @@ final class AccountDeletionFlight {
     private var inFlight = false
     func run<T>(_ operation: () async throws -> T) async throws -> T {
         guard !inFlight else {
-            throw SupabaseError.httpError(statusCode: 409, message: "A deletion request is already running. Please wait for it to finish.")
+            throw SupabaseError.accountLifecycle("A deletion request is already running. Please wait for it to finish.")
         }
         inFlight = true
         defer { inFlight = false }

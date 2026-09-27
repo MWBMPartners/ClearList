@@ -381,8 +381,7 @@ struct ReceiptReviewView: View {
                     .font(.system(size: 15))
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: item.wrappedValue.name) { _, newValue in
-                        item.wrappedValue.emoji = EmojiMatchingService.bestEmoji(for: newValue)
-                        item.wrappedValue.category = EmojiMatchingService.bestCategory(for: newValue)
+                        (item.wrappedValue.emoji, item.wrappedValue.category) = CustomEmojiService.resolve(newValue, custom: nil)
                         item.wrappedValue.normalizedName = ReceiptScannerService.publicNormalizeName(newValue)
                     }
             }
@@ -802,8 +801,7 @@ struct EditableReceiptItem: Identifiable {
         self.id = UUID()
         self.name = name
         self.normalizedName = ReceiptScannerService.publicNormalizeName(name)
-        self.emoji = name.isEmpty ? "📦" : EmojiMatchingService.bestEmoji(for: name)
-        self.category = name.isEmpty ? .other : EmojiMatchingService.bestCategory(for: name)
+        (self.emoji, self.category) = CustomEmojiService.resolve(name, custom: nil)
         self.quantity = 1
         self.unitPrice = unitPrice
         self.unitPriceText = String(format: "%.2f", unitPrice)

@@ -143,7 +143,7 @@ struct ClearlistApp: App {
                     ContentView()
                         .environmentObject(supabase)
                 } else {
-                    AuthView()
+                    AuthView(isAppGate: true)
                         // Capture an invite opened while signed out (the join
                         // deep link arrives before ContentView exists); redeemed
                         // after sign-in.

@@ -39,16 +39,6 @@ struct EmojiMatchingService {
             .map { EmojiSuggestion(emoji: $0.emoji, name: $0.name, category: $0.category) }
     }
 
-    /// Best single emoji for an item name, falling back to "📦".
-    static func bestEmoji(for name: String) -> String {
-        bestMatch(for: name)?.emoji ?? "📦"
-    }
-
-    /// Best category for an item name, falling back to `.other`.
-    static func bestCategory(for name: String) -> AisleCategory {
-        bestMatch(for: name)?.category ?? .other
-    }
-
     /// Emoji and aisle of the best catalog match: an exact name or keyword match,
     /// else (from `minimumPrefixLength` characters) the best prefix match.
     static func bestMatch(for name: String) -> (emoji: String, category: AisleCategory)? {

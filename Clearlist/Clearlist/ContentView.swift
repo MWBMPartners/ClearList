@@ -736,13 +736,13 @@ struct ContentView: View {
 
                 var sortOrder = list.nextSortOrder
                 for ingredient in ingredients {
+                    let style = Self.itemStyle(for: ingredient, in: modelContext)
                     let item = ListItem(
                         name:         ingredient.name,
-                        emoji:        ingredient.emoji
-                            ?? EmojiMatchingService.bestEmoji(for: ingredient.normalizedName),
+                        emoji:        style.emoji,
                         quantity:     ingredient.quantity ?? 1,
                         unit:         ingredient.unit ?? "each",
-                        category:     AisleCategory(rawValue: ingredient.groceryCategory) ?? .other,
+                        category:     style.category,
                         recipeSource: recipe.title,
                         sortOrder:    sortOrder
                     )
@@ -766,6 +766,18 @@ struct ContentView: View {
                 print("[DeepLink] Recipe import failed: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Emoji and aisle for a shared-recipe ingredient: the user's saved emoji for
+    /// the item name, else the recipe's; the recipe's aisle when it names a known
+    /// one; the catalog (matched on the normalised name) for anything missing.
+    static func itemStyle(for ingredient: SharedRecipeIngredient, in context: ModelContext) -> (emoji: String, category: AisleCategory) {
+        CustomEmojiService.resolve(
+            ingredient.normalizedName,
+            custom: CustomEmojiService.customEmoji(for: ingredient.name, in: context),
+            suggested: ingredient.emoji,
+            category: AisleCategory(rawValue: ingredient.groceryCategory)
+        )
     }
 }
 

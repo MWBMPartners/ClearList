@@ -432,7 +432,10 @@ final class SharedListSyncEngine: ObservableObject {
             guard result.success == true,
                   let listIdString = result.listId,
                   let listID = UUID(uuidString: listIdString) else {
-                throw SharedListError.joinFailed(result.error ?? "Couldn't join this list.")
+                let reason = result.error == SupabaseError.accountUnavailable
+                    ? SupabaseError.accountUnavailableMessage
+                    : result.error
+                throw SharedListError.joinFailed(reason ?? "Couldn't join this list.")
             }
 
             let list: ClearList

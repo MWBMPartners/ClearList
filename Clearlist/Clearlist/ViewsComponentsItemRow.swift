@@ -68,9 +68,8 @@ struct ItemRow: View {
             }
 
             // ── Checkbox ───────────────────────────────────────────────
-            CheckboxButton(isChecked: item.isChecked, color: accentColor, onToggle: onToggle)
+            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: accentColor, onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
-                .accessibilityValue(item.isChecked ? "Collected" : "Not collected")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -154,6 +153,8 @@ struct ItemRow: View {
 // MARK: - Checkbox Button
 
 struct CheckboxButton: View {
+    /// What VoiceOver announces the checkbox as: "Milk, Not collected, Button".
+    let itemName: String
     let isChecked: Bool
     let color: Color
     let onToggle: () -> Void
@@ -213,7 +214,8 @@ struct CheckboxButton: View {
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .accessibilityLabel(isChecked ? "Collected" : "Not collected")
+        .accessibilityLabel(itemName)
+        .accessibilityValue(isChecked ? "Collected" : "Not collected")
         .accessibilityHint(isChecked ? "Double-tap to mark not collected" : "Double-tap to mark collected")
     }
 }

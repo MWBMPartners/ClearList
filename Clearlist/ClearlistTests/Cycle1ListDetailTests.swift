@@ -10,30 +10,30 @@ import Testing
 
     @Test func exactNameBeatsAnEarlierKeywordMatch() {
         // "Bell Peppers" lists "pepper" as a keyword and comes first in the database.
-        #expect(EmojiMatchingService.bestCategory(for: "Pepper") == .spicesCondiments)
-        #expect(EmojiMatchingService.bestEmoji(for: "pepper") == "🌶️")
+        #expect(EmojiMatchingService.bestMatch(for: "Pepper")?.category == .spicesCondiments)
+        #expect(EmojiMatchingService.bestMatch(for: "pepper")?.emoji == "🌶️")
         #expect(EmojiMatchingService.suggestions(for: "Pepper").first?.name == "Pepper")
     }
 
     @Test func shortFragmentsDoNotCompleteToUnrelatedItems() {
-        #expect(EmojiMatchingService.bestEmoji(for: "Pan") == "📦")      // not 🩲 via "pants"
-        #expect(EmojiMatchingService.bestCategory(for: "Pen") == .other) // not Pasta via "penne"
-        #expect(EmojiMatchingService.bestCategory(for: "Tin") == .other) // not Canned Tomatoes
-        #expect(EmojiMatchingService.bestEmoji(for: "Car") == "📦")      // not 🥕 Carrots
+        #expect(EmojiMatchingService.bestMatch(for: "Pan") == nil)   // not 🩲 via "pants"
+        #expect(EmojiMatchingService.bestMatch(for: "Pen") == nil)   // not Pasta via "penne"
+        #expect(EmojiMatchingService.bestMatch(for: "Tin") == nil)   // not Canned Tomatoes
+        #expect(EmojiMatchingService.bestMatch(for: "Car") == nil)   // not 🥕 Carrots
     }
 
     @Test func shortExactWordsStillMatch() {
-        #expect(EmojiMatchingService.bestEmoji(for: "Tea") == "🍵")
-        #expect(EmojiMatchingService.bestCategory(for: "egg") == .dairy)
-        #expect(EmojiMatchingService.bestCategory(for: "Ham") == .meatSeafood)
+        #expect(EmojiMatchingService.bestMatch(for: "Tea")?.emoji == "🍵")
+        #expect(EmojiMatchingService.bestMatch(for: "egg")?.category == .dairy)
+        #expect(EmojiMatchingService.bestMatch(for: "Ham")?.category == .meatSeafood)
     }
 
     @Test func prefixesCompleteOnceLongEnough() {
-        #expect(EmojiMatchingService.bestEmoji(for: "carr") == "🥕")
-        #expect(EmojiMatchingService.bestCategory(for: "Banan") == .produce)
-        #expect(EmojiMatchingService.bestCategory(for: "  milk \n") == .dairy)
-        #expect(EmojiMatchingService.bestEmoji(for: "") == "📦")
-        #expect(EmojiMatchingService.bestCategory(for: "zzzz") == .other)
+        #expect(EmojiMatchingService.bestMatch(for: "carr")?.emoji == "🥕")
+        #expect(EmojiMatchingService.bestMatch(for: "Banan")?.category == .produce)
+        #expect(EmojiMatchingService.bestMatch(for: "  milk \n")?.category == .dairy)
+        #expect(EmojiMatchingService.bestMatch(for: "") == nil)
+        #expect(EmojiMatchingService.bestMatch(for: "zzzz") == nil)
     }
 
     @Test func autocompleteStillOffersPrefixesForShortInput() {
