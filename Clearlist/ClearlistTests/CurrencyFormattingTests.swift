@@ -9,23 +9,30 @@ import Testing
 import Foundation
 @testable import Clearlist
 
+// Formats with an explicit GBP code: the active code comes from the App Group
+// (FeatureCurrencyTests covers that with throwaway suites), which the host
+// simulator may have set to another currency.
 struct CurrencyFormattingTests {
 
-    @Test func defaultsToGBPWhenUnset() {
-        // No "clearlist.currencyCode" set in the test environment.
-        #expect(CurrencyFormat.currencyCode == "GBP")
+    private func gbp(_ value: Double, fractionDigits: Int = 2) -> String {
+        CurrencyFormat.string(value, fractionDigits: fractionDigits, code: "GBP")
+    }
+
+    @Test func asCurrencyUsesTheActiveCode() {
+        #expect((1.5).asCurrency == CurrencyFormat.string(1.5, fractionDigits: 2))
+        #expect((42.0).asCurrencyWhole == CurrencyFormat.string(42, fractionDigits: 0))
     }
 
     @Test func gbpUsesPoundSymbolAndTwoDecimals() {
         // The £ symbol comes from the GBP currency code regardless of locale.
-        let s = (1.5).asCurrency
+        let s = gbp(1.5)
         #expect(s.contains("£"))
         #expect(s.contains("1"))
         #expect(s.contains("50"))
     }
 
     @Test func wholeVariantHasNoDecimalSeparator() {
-        let s = (42.0).asCurrencyWhole
+        let s = gbp(42, fractionDigits: 0)
         #expect(s.contains("£"))
         #expect(s.contains("42"))
         #expect(!s.contains(".00"))
@@ -35,14 +42,14 @@ struct CurrencyFormattingTests {
     @Test func roundsToTwoPlaces() {
         // 2.345 → 2.35 (banker's/half-up via the format style); assert the
         // value is present with two fraction digits.
-        let s = (2.345).asCurrency
+        let s = gbp(2.345)
         #expect(s.contains("2"))
         #expect(s.contains("3"))   // 2.34 or 2.35 — either way the leading digits are present
     }
 
     @Test func negativeValuesFormat() {
         // Discounts/refunds can be negative — must still render.
-        let s = (-3.20).asCurrency
+        let s = gbp(-3.20)
         #expect(s.contains("3"))
         #expect(s.contains("£"))
     }

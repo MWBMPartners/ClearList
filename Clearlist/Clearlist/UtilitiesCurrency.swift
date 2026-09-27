@@ -10,9 +10,9 @@
 //  format style, which derives the symbol from the currency code and the number
 //  formatting from the current locale.
 //
-//  The currency code defaults to GBP (the app's home currency, so existing UK
-//  output — "£1.50" — is unchanged) and reads from `clearlist.currencyCode`,
-//  ready for a future Settings picker / the synced `clearlist_profiles.currency`.
+//  The currency code comes from the Settings picker, stored in the App Group
+//  suite so the widget, Live Activity and intents follow it. It defaults to
+//  GBP (the app's home currency, so existing UK output — "£1.50" — is unchanged).
 //
 
 import Foundation
@@ -44,10 +44,18 @@ enum CurrencyFormat {
 
     static let defaultsKey = "clearlist.currencyCode"
 
-    /// The active ISO 4217 currency code. Defaults to GBP when unset/empty.
-    static var currencyCode: String {
-        let stored = UserDefaults.standard.string(forKey: defaultsKey)
-        return (stored?.isEmpty == false) ? stored! : "GBP"
+    /// Where the chosen code is stored; shared with the widget, Live Activity and intents.
+    static let sharedDefaults = UserDefaults(suiteName: AppGroup.identifier)
+
+    /// The active ISO 4217 currency code.
+    static var currencyCode: String { currencyCode(shared: sharedDefaults, legacy: .standard) }
+
+    /// The App Group choice, else a value stored in `legacy` before the picker existed, else GBP.
+    static func currencyCode(shared: UserDefaults?, legacy: UserDefaults) -> String {
+        for defaults in [shared, legacy] {
+            if let code = defaults?.string(forKey: defaultsKey), !code.isEmpty { return code }
+        }
+        return "GBP"
     }
 
     /// The bare symbol for the active currency ("£", "€", "US$"), for input
@@ -83,9 +91,9 @@ enum CurrencyFormat {
 
     /// Formats `value` as currency with a fixed number of fraction digits,
     /// using the active currency code and the current locale.
-    static func string(_ value: Double, fractionDigits: Int) -> String {
+    static func string(_ value: Double, fractionDigits: Int, code: String = currencyCode) -> String {
         value.formatted(
-            .currency(code: currencyCode).precision(.fractionLength(fractionDigits))
+            .currency(code: code).precision(.fractionLength(fractionDigits))
         )
     }
 }

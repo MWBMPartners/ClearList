@@ -643,6 +643,7 @@ struct ReceiptReviewView: View {
             receiptImageData: imageData,
             subtotal: CurrencyFormat.parseInput(subtotalText),
             tax: CurrencyFormat.parseInput(taxText),
+            currency: CurrencyFormat.currencyCode,
             paymentMethod: paymentMethod.isEmpty ? nil : paymentMethod,
             isFullyVerified: items.allSatisfy(\.isVerified),
             loyaltyCardId: selectedLoyaltyCardId,

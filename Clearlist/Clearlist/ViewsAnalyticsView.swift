@@ -32,6 +32,8 @@ struct AnalyticsView: View {
     @State private var snapshot = AnalyticsSnapshot()
     @State private var itemLookup: ItemLookup?
     @State private var saveRevision = 0
+    /// Observed so amounts redraw in a newly chosen currency; this tab stays alive while Settings changes it.
+    @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -80,6 +82,7 @@ struct AnalyticsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
+            .id(currencySetting)
         }
         .background(Color.systemGroupedBackground)
         .navigationTitle("Analytics")

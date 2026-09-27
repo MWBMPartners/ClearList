@@ -40,7 +40,7 @@ enum AIExportService {
             lastMonthTotal: total(from: lastMonthStart, to: monthStart),
             thisWeekTotal: total(from: weekStart, to: now),
             thisMonthTripCount: AnalyticsService.receipts(receipts, from: monthStart, to: now).count,
-            currency: "GBP",
+            currency: CurrencyFormat.currencyCode,
             syncedAt: now
         )
         guard includingAI else { return (summary, nil) }

@@ -59,7 +59,7 @@ extension LoyaltyCard {
         amount * pointsPerPound
     }
 
-    /// Monetary value of estimated points for a given spend amount, in pounds.
+    /// Monetary value of estimated points for a given spend amount, in whole currency units.
     func estimatedValue(for amount: Double) -> Double {
         estimatedPoints(for: amount) * pointValue / 100.0
     }

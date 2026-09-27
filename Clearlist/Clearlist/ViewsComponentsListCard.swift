@@ -31,6 +31,8 @@ struct ProgressRing: View {
 
 struct ListCard: View {
     let list: ClearList
+    /// Observed so the budget line redraws in a newly chosen currency.
+    @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
     private var hasBudgetBar: Bool {
         list.budget != nil && list.estimatedTotal != nil
@@ -145,6 +147,7 @@ struct ListCard: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(barColor)
                 }
+                .id(currencySetting)
                 Spacer()
                 Text(ratio >= 1.0 ? "Over budget" : "\(Int((1.0 - clampedRatio) * 100))% left")
                     .font(.system(size: 10))

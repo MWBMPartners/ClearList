@@ -242,7 +242,7 @@ private struct AddLoyaltyCardSheet: View {
                 Section("Points System") {
                     TextField("Points Name", text: $pointsName)
                     HStack {
-                        Text("Points per £1")
+                        Text("Points per \(1.0.asCurrencyWhole)")
                             .foregroundStyle(.secondary)
                         Spacer()
                         TextField("1.0", text: $pointsPerPound)
@@ -253,7 +253,7 @@ private struct AddLoyaltyCardSheet: View {
                             .frame(width: 80)
                     }
                     HStack {
-                        Text("Point value (pence)")
+                        Text("Point value (\(PointValue.unit))")
                             .foregroundStyle(.secondary)
                         Spacer()
                         TextField("1.0", text: $pointValue)
@@ -395,12 +395,12 @@ private struct LoyaltyCardDetailView: View {
                         VStack {
                             Text("\(String(format: "%.1f", card.pointsPerPound))")
                                 .font(.system(size: 20, weight: .bold))
-                            Text("per £1 spent")
+                            Text("per \(1.0.asCurrencyWhole) spent")
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                         }
                         VStack {
-                            Text("\(String(format: "%.1f", card.pointValue))p")
+                            Text(PointValue.text(card.pointValue))
                                 .font(.system(size: 20, weight: .bold))
                             Text("per point")
                                 .font(.system(size: 12))
@@ -429,6 +429,21 @@ private struct LoyaltyCardDetailView: View {
                 barcode = card.cardNumber.flatMap { LoyaltyBarcode.make(for: $0, format: card.barcodeFormat) }
             }
         }
+    }
+}
+
+// MARK: - Point Value
+
+/// A point's value is stored in hundredths of the currency: pence for GBP, cents otherwise.
+private enum PointValue {
+    private static var isPence: Bool { CurrencyFormat.currencyCode == "GBP" }
+
+    static var unit: String { isPence ? "pence" : "cents" }
+
+    /// "0.5p" for GBP, "0.5 cents" otherwise.
+    static func text(_ value: Double) -> String {
+        let number = String(format: "%.1f", value)
+        return isPence ? "\(number)p" : "\(number) cents"
     }
 }
 

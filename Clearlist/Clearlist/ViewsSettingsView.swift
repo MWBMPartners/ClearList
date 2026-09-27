@@ -19,6 +19,8 @@ struct SettingsView: View {
     // ── Appearance ────────────────────────────────────────────────────────
     @AppStorage("clearlist.colorScheme")      private var colorSchemeRaw   = "system"
     @AppStorage("clearlist.defaultAccentHex") private var defaultAccentHex = ""
+    @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults)
+    private var currencyCode = CurrencyFormat.currencyCode
 
     // ── Shopping ──────────────────────────────────────────────────────────
     @AppStorage("clearlist.shakeEnabled")     private var shakeEnabled     = true
@@ -377,6 +379,12 @@ struct SettingsView: View {
                 }
             }
             .padding(.vertical, 4)
+
+            NavigationLink {
+                CurrencyPickerView(selection: $currencyCode)
+            } label: {
+                LabeledContent("Currency", value: CurrencyCatalog.summary(for: currencyCode))
+            }
         }
     }
 

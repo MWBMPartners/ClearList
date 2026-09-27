@@ -52,7 +52,7 @@ struct ClearlistShortcutsProvider: AppShortcutsProvider {
                 "My grocery spending in \(.applicationName)"
             ],
             shortTitle: "Grocery Spending",
-            systemImageName: "sterlingsign.circle"
+            systemImageName: "banknote"
         )
 
         AppShortcut(
