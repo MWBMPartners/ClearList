@@ -9,8 +9,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { uuid_ossp } from "@electric-sql/pglite/contrib/uuid_ossp";
+import { DROP_UNUSED_SCHEMA, droppedFunctions, droppedTables, droppedViews, keptTables } from "./dropped-schema.mjs";
 
-test("guarded bootstrap restores snapshot, exact history, auth trigger, publications and pending patches atomically", async () => {
+test("guarded bootstrap restores snapshot, exact history, auth trigger, publications and pending patches (incl. the legacy-schema drop) atomically", async () => {
   const directory = await mkdtemp(join(tmpdir(), "clearlist-bootstrap-test-"));
   const db = new PGlite({ extensions: { pgcrypto, pg_trgm, uuid_ossp } });
   try {
@@ -32,6 +33,11 @@ test("guarded bootstrap restores snapshot, exact history, auth trigger, publicat
     for (const row of expectedHistory) assert.deepEqual(history.find(h => h.version === row.version), row);
     assert.ok(history.length >= expectedHistory.length + 3);
     assert.equal((await db.query("SELECT count(*)::int AS count FROM pg_publication_tables WHERE pubname='supabase_realtime'")).rows[0].count, 4);
+    // The recovered snapshot still has the legacy schema; the pending drop removes it.
+    assert.ok(history.some(h => h.version === DROP_UNUSED_SCHEMA));
+    for (const name of [...droppedTables, ...droppedViews]) assert.equal((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);
+    for (const fn of droppedFunctions) assert.equal((await db.query("SELECT to_regprocedure($1) AS r", [`public.${fn}`])).rows[0].r, null, fn);
+    for (const name of keptTables) assert.notEqual((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);
     const user = "00000000-0000-4000-8000-000000000099";
     await db.query("INSERT INTO auth.users(id,email) VALUES($1,'fresh@example.test')", [user]);
     assert.equal((await db.query("SELECT email FROM public.clearlist_profiles WHERE id=$1", [user])).rows[0].email, "fresh@example.test");

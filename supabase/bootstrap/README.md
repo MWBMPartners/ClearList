@@ -6,6 +6,13 @@ platform bindings recovered read-only from the app's actual Supabase project.
 `provenance.json` records the schema checksum. No user rows, object names, API
 keys, passwords, or tokens are included.
 
+`public-schema.sql` is checksummed live evidence and is never edited. Pending
+local migrations are layered on top in version order, so a restore matches the
+post-push target: for example, the snapshot still contains the unused legacy
+tables and views that `20260927200000_drop_unused_legacy_schema` removes, and a
+full bootstrap applies that drop in the same transaction (`--baseline-only`
+keeps the live shape).
+
 Use a **fresh local Supabase stack with no app migrations applied**. Start it
 from a separate empty Supabase working directory, not this repository's broken
 historical chain. The platform must already provide `auth`, `storage`, and its
@@ -36,7 +43,8 @@ explicit administrative operation outside this local helper.
 
 Verification: `node --test supabase/tests/bootstrap.test.mjs` executes the emitted
 SQL in embedded PostgreSQL, checks every recovered migration record, verifies
-the auth trigger and four realtime publication entries, and proves a second
+the auth trigger and four realtime publication entries, checks that the legacy
+tables/views are gone while every app table remains, and proves a second
 restore is rejected without losing data. Auth/storage in that test are minimal
 platform stand-ins; `full-schema.test.mjs` executes real recovered app RLS,
 triggers and invite/deletion functions. This is not a full hosted restore drill

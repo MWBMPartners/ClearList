@@ -42,7 +42,7 @@ filenames precede migrations already present in remote history.
 ```sh
 supabase migration list --linked
 supabase db push --linked --include-all --dry-run
-# Expected, exactly these seven files:
+# Expected, exactly these eight files, in this order:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -50,16 +50,120 @@ supabase db push --linked --include-all --dry-run
 #   20260927100000_revoke_client_ddl_privileges
 #   20260927100100_index_cleanup_and_quota_index
 #   20260927100200_bound_shared_text_and_activity_names
-# After reviewing that concrete plan:
+#   20260927200000_drop_unused_legacy_schema
+```
+
+**STOP. Do not push until "Export the legacy tables" below is complete**: the
+last file permanently drops 13 tables and 5 views. After that export and a
+reviewed plan:
+
+```sh
 supabase db push --linked --include-all
 ```
 
 Never rename or repair already-applied historical migrations. An unexpected
 plan is a stop condition. The earlier read-only plan contained the first four
 (then named `..._guard_share_list_existing_ownership` for 081115; that file was
-never applied and now only drops the unused RPC). The three `20260927` files
+never applied and now only drops the unused RPC). The four `20260927` files
 were added locally afterwards, so re-run the dry run. Test target-specific
 RLS/invite/deletion behavior in staging before the production application step.
+
+### Export the legacy tables (mandatory; blocks the push)
+
+`20260927200000_drop_unused_legacy_schema` drops `budget_history`,
+`frequently_bought_together`, `household_members`, `item_variants`,
+`purchase_history`, `purchase_items`, `receipt_scan_log`, `recipe_saves`,
+`shared_item_comments`, `shared_list_activity`, `shared_list_presence`,
+`shared_list_spending`, `shared_lists`, the views `item_purchase_frequency`,
+`item_store_prices`, `monthly_item_prices`, `user_spending_summary`,
+`user_top_items`, and the orphaned trigger function `sync_recipe_save_count()`.
+Nothing in the app, website or Edge functions uses them (evidence in
+[BACKEND_REVIEW.md](BACKEND_REVIEW.md)), but they may hold user rows. The
+export contains personal data (names, receipts, device tokens): keep it outside
+the checkout and any synced folder, owner-only, on an encrypted volume. Use
+PostgreSQL 17 client tools and the project's `postgres` connection string
+(Dashboard → Connect; direct or session pooler), entered without echo:
+
+```sh
+umask 077
+export CLEARLIST_DROP_EXPORT="$HOME/clearlist-private/legacy-schema-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$CLEARLIST_DROP_EXPORT"
+read -rs CLEARLIST_DB_URL && export CLEARLIST_DB_URL   # not echoed, not in history
+pg_dump --version                                      # must be 17.x
+
+# 1. Exact row count and latest write per table (read-only). It aborts if the
+#    role is subject to RLS, which would filter both counts and the dump.
+psql "$CLEARLIST_DB_URL" --no-psqlrc --quiet -v ON_ERROR_STOP=1 --csv \
+  -f supabase/rollout/drop-unused-schema-counts.sql > "$CLEARLIST_DROP_EXPORT/row-counts.csv"
+
+# 2. Schema and data of every dropped table and view (restorable archive).
+pg_dump "$CLEARLIST_DB_URL" --format=custom --no-owner --no-privileges \
+  --table=public.budget_history --table=public.frequently_bought_together \
+  --table=public.household_members --table=public.item_variants \
+  --table=public.purchase_history --table=public.purchase_items \
+  --table=public.receipt_scan_log --table=public.recipe_saves \
+  --table=public.shared_item_comments --table=public.shared_list_activity \
+  --table=public.shared_list_presence --table=public.shared_list_spending \
+  --table=public.shared_lists --table=public.item_purchase_frequency \
+  --table=public.item_store_prices --table=public.monthly_item_prices \
+  --table=public.user_spending_summary --table=public.user_top_items \
+  --file="$CLEARLIST_DROP_EXPORT/legacy-schema.dump"
+
+# 3. The dropped trigger function (pg_dump --table does not include functions).
+psql "$CLEARLIST_DB_URL" --no-psqlrc -v ON_ERROR_STOP=1 -At \
+  -c "SELECT pg_get_functiondef('public.sync_recipe_save_count()'::regprocedure) || ';'" \
+  > "$CLEARLIST_DROP_EXPORT/sync_recipe_save_count.sql"
+
+# 4. Verify the archive, then checksum everything.
+pg_restore --list "$CLEARLIST_DROP_EXPORT/legacy-schema.dump" | grep -c ' TABLE DATA public '  # expect 13
+pg_restore --list "$CLEARLIST_DROP_EXPORT/legacy-schema.dump" | grep -c ' VIEW public '        # expect 5
+(cd "$CLEARLIST_DROP_EXPORT" && shasum -a 256 row-counts.csv legacy-schema.dump sync_recipe_save_count.sql > SHA256SUMS)
+cat "$CLEARLIST_DROP_EXPORT/row-counts.csv"
+```
+
+Record the 13 `row_count` values (counts only, no row data), the export path
+and the `SHA256SUMS` line for `legacy-schema.dump` in the release record. Stop
+conditions: the role check fails; either `pg_restore --list` count differs;
+any `last_write` is within the last 30 days, meaning something still writes
+there (identify it from API/Edge logs before continuing; the pre-retirement
+`collab-notify` is the only known writer, to `shared_list_activity`); or App
+Store Connect shows any build older than 11 June 2026 still available to
+testers or customers. Builds from the old `clearlist-dev` /
+`claude/review-codebase-QIT5u` lineage (build 7 or 8) call `shared_lists`,
+`shared_list_*`, `shared_item_comments` and `household_members`.
+
+Immediately before `supabase db push`, prove nothing changed since the export
+(any diff output means re-export):
+
+```sh
+psql "$CLEARLIST_DB_URL" --no-psqlrc --quiet -v ON_ERROR_STOP=1 --csv \
+  -f supabase/rollout/drop-unused-schema-counts.sql | diff "$CLEARLIST_DROP_EXPORT/row-counts.csv" - && echo "unchanged since export"
+```
+
+The migration uses explicit per-object drops without `CASCADE`: an object
+created outside migrations that depends on these tables stops the push with a
+"depends on" error instead of being removed; review it before continuing.
+After the push, this must return zero rows:
+
+```sql
+SELECT t FROM unnest(ARRAY['budget_history','frequently_bought_together','household_members',
+  'item_variants','purchase_history','purchase_items','receipt_scan_log','recipe_saves',
+  'shared_item_comments','shared_list_activity','shared_list_presence','shared_list_spending',
+  'shared_lists','item_purchase_frequency','item_store_prices','monthly_item_prices',
+  'user_spending_summary','user_top_items']) t
+WHERE to_regclass('public.' || t) IS NOT NULL;
+```
+
+Restoring, if ever needed (rehearse in staging first; grants were not
+exported, so re-grant deliberately):
+
+```sh
+psql "$CLEARLIST_DB_URL" --no-psqlrc -v ON_ERROR_STOP=1 -f "$CLEARLIST_DROP_EXPORT/sync_recipe_save_count.sql"
+pg_restore --single-transaction --no-owner --dbname "$CLEARLIST_DB_URL" "$CLEARLIST_DROP_EXPORT/legacy-schema.dump"
+```
+
+Keep the export only as long as a restore may be needed, then delete it
+securely; an account deletion after the export also applies to its rows.
 
 ### Client DDL privileges and stray triggers (run before and after the push)
 
@@ -79,8 +183,9 @@ WHERE n.nspname = 'public' AND NOT t.tgisinternal
   AND (t.tgname LIKE 'trg\_%\_updated\_at' OR p.proname = 'set_updated_at')
 ORDER BY 1, 2;
 -- Expected exactly one trg_<table>_updated_at -> set_updated_at row for each of:
--- clearlist_profiles, frequently_bought_together, grocery_lists, item_variants,
--- list_items, purchase_history, purchase_items, recipes.
+-- clearlist_profiles, grocery_lists, list_items, recipes; before the push also
+-- frequently_bought_together, item_variants, purchase_history, purchase_items
+-- (20260927200000 drops those tables).
 
 SELECT table_name, grantee, privilege_type FROM information_schema.role_table_grants
 WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated')
@@ -90,8 +195,9 @@ WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated')
 
 Any other row before the push is a stray, client-created trigger: record it,
 review auth/API logs for the creating request, and confirm the push removed it
-(or drop it manually after review if it is on a table that has `updated_at`,
-e.g. `shared_list_spending`, which the migration deliberately leaves alone).
+(a stray trigger on a table that 20260927200000 drops, e.g.
+`shared_list_spending`, goes with the table; on a kept table that has
+`updated_at`, drop it manually after review).
 
 ### Text bounds
 
@@ -135,7 +241,10 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # which the currently deployed parse-receipt may still call: until the new
 # version is live, receipt scans fail closed with 500 (no provider call).
 # The new delete-account calls clearlist_handover_shared_items, created by
-# the push. Shared helpers in functions/_shared are bundled on deploy.
+# the push. The pre-retirement collab-notify reads shared_lists and writes
+# shared_list_activity (dropped by the push; it has no caller); its retired
+# replacement touches no database, so it may also be deployed before the push.
+# Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
 supabase functions deploy join --project-ref awflqeelefizohkgcopn
 supabase functions deploy delete-account --project-ref awflqeelefizohkgcopn

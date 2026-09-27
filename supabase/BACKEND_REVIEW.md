@@ -69,7 +69,7 @@ node --test proxy/*.test.mjs
 deno check --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
 ```
 
-The 27 September follow-up below was verified locally with 24 backend
+The 27 September follow-up below was verified locally with 28 backend
 regression tests and complete Edge typechecks; rerun the suite before rollout.
 Tests cover actual recovered app RLS for owner/editor/viewer/revoked/stranger,
 profile privacy, invitation hashing/expiry/single use, deletion FK cleanup,
@@ -121,15 +121,59 @@ upgrade or automatic remediation was performed.
   `list_activity.user_name` comes from the author's profile, so members can no
   longer post feed entries under another name.
 
-### Proposal: unused schema (not dropped)
+### Unused schema dropped — done (pending deploy)
 
-No app, website or Edge code references these tables or views. Drop them only
-after exporting any live rows and confirming no external consumer:
-`shared_lists`, `shared_list_activity`, `shared_list_presence`,
-`shared_list_spending`, `shared_item_comments`, `household_members`,
-`budget_history`, `frequently_bought_together`, `item_variants`,
-`recipe_saves`, `purchase_items`, `receipt_scan_log`, and the views
-`item_purchase_frequency`, `item_store_prices`, `monthly_item_prices`,
-`user_spending_summary`, `user_top_items` (the views depend on
-`purchase_items`/`purchase_history`, so drop them first). The `proxy/`
-Cloudflare Worker remains until the operator confirms no Worker is deployed.
+Owner-approved 27 September. `20260927200000_drop_unused_legacy_schema` drops
+the objects below, views first, one explicit `DROP ... IF EXISTS` each and no
+`CASCADE`. It is local only; ROLLOUT.md makes a verified row export and
+recorded row counts a blocking pre-push step.
+
+| Object | References found | Result |
+| --- | --- | --- |
+| `shared_lists` | Main-line Swift until 2795e0b (2026-06-11, replaced by `list_shares`); still in the old `clearlist-dev` / `claude/review-codebase-QIT5u` lineage (build ≤ 7, stash bumps to 8, last code 2026-04-27); read policies of the four `shared_*` tables below and `household_members`; dead helpers dropped by 182918; archived pre-retirement `collab-notify` | Dropped |
+| `shared_list_activity` | Same Swift history as `shared_lists`; archived `collab-notify` insert (live retired route has no caller) | Dropped |
+| `shared_list_presence`, `shared_list_spending`, `shared_item_comments`, `household_members` | Same Swift history as `shared_lists`; own policies only | Dropped |
+| `budget_history`, `frequently_bought_together`, `item_variants`, `recipe_saves` | None in any commit's Swift; own policies/triggers only | Dropped |
+| `purchase_items` | Five views below; own policies only | Dropped |
+| `purchase_history` | `backupReceipt` writer never had a call site in any commit (not in the build-15 binary) and was deleted in cycle 2; five views; `purchase_items` FK | Dropped |
+| `receipt_scan_log` | `check_scan_rate_limit` (dropped by 190855); FK respec in 182918 (runs first); one lifecycle test row (removed) | Dropped |
+| `item_purchase_frequency`, `item_store_prices`, `monthly_item_prices`, `user_spending_summary`, `user_top_items` | None outside the schema | Dropped |
+| `sync_recipe_save_count()` | Only `recipe_saves`' trigger; REVOKE in 100000 (runs first) | Dropped (orphaned) |
+| `recipes` (`save_count`), `recipe_imports`, `increment_recipe_import_count()` | App decodes `save_count`; app writes `recipe_imports` | Kept |
+
+Searched: current `Clearlist/` sources and every commit/branch/stash, the
+build-15 archive binaries (app, widget, share, Watch), `supabase/functions`,
+`web/`, `proxy/`, every migration and the recovered snapshot (functions,
+policies, triggers, views, grants, the realtime publication and
+account-deletion lists). After the earlier pending patches, catalog
+dependencies on these objects are only each other. The recovered `public-schema.sql` stays unmodified live evidence; the
+bootstrap applies the drop as a pending patch.
+
+Tests: from the recovered live shape with a row in every dropped table, the
+catalog diff is exactly these 18 relations and one function plus their own
+indexes/constraints/policies/triggers; kept tables keep their rows; re-applying
+is a no-op; an unexpected dependent view stops the drop atomically; the
+ROLLOUT.md counts query runs and refuses an RLS-filtered role; a fresh
+bootstrap lacks the objects and keeps all app tables and four realtime
+entries; the app's REST flows, `accept_invite`, `set_display_name`,
+`reserve_receipt_scan_attempt` and recipe reads/imports still work.
+
+Found while testing (pre-existing on the live snapshot) and fixed in the app:
+the owner bootstrap `POST list_shares?on_conflict=list_id,user_id` with
+`resolution=merge-duplicates` becomes `INSERT ... ON CONFLICT DO UPDATE`, which
+RLS rejects ("new row violates row-level security policy") because the new row
+must also pass the `list_shares: member read` policy before it exists.
+`resolution=ignore-duplicates` fails the same way on a first share. The app
+now sends a plain insert, treats a re-share's 409 (SQLSTATE 23505, not an RLS
+denial) as existing and then PATCHes the display name; a regression test
+covers both and non-owner denial. `recordRecipeImport` omitted the required
+`user_id`, so its non-fatal insert always failed; it now sends the caller's
+id. Unchanged: the invoker-rights import counter only increments for the
+recipe's author.
+
+Residual risk: an installed build from the old lineage would lose its legacy
+collaboration screens. ROLLOUT.md requires confirming no such build is still
+distributed and stops on any write in the last 30 days.
+
+The `proxy/` Cloudflare Worker remains until the operator confirms no Worker
+is deployed.

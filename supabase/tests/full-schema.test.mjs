@@ -4,6 +4,7 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { DROP_UNUSED_SCHEMA, droppedFunctions, droppedTables, droppedViews, keptTables } from "./dropped-schema.mjs";
 
 const snapshot = await readFile(new URL("../bootstrap/public-schema.sql", import.meta.url), "utf8");
 // Pending patches = every migration absent from the recovered live history,
@@ -164,7 +165,6 @@ test("authoritative lifecycle: private ledger, storage ownership, JWT denial and
   try {
     await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action) VALUES($1,$2,'private name','joined')", [list, editor]);
     await db.query("INSERT INTO share_invites(list_id,invited_by,token,used_by,use_count) VALUES($1,$2,'used-test-token',$3,1)", [list, owner, editor]);
-    await db.query("INSERT INTO receipt_scan_log(user_id,device_token) VALUES($1,'private-device')", [editor]);
     await db.query("INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES('receipts','editor-object',$1),('receipts','owner-object',$2)", [editor, owner]);
     const editorList = id(11), editorItem = id(21), sharedItem = id(22);
     await asUser(editor);
@@ -209,7 +209,6 @@ test("authoritative lifecycle: private ledger, storage ownership, JWT denial and
     assert.equal((await db.query("SELECT user_id FROM list_items WHERE id=$1", [sharedItem])).rows[0].user_id, owner);
     assert.equal((await db.query("SELECT * FROM list_items WHERE id=$1 OR list_id=$2", [editorItem, editorList])).rows.length, 0);
     assert.equal((await db.query("SELECT * FROM list_activity WHERE user_id=$1", [editor])).rows.length, 0);
-    assert.equal((await db.query("SELECT * FROM receipt_scan_log WHERE device_token='private-device'")).rows.length, 0);
     assert.equal((await db.query("SELECT used_by FROM share_invites")).rows[0].used_by, null);
     assert.equal((await db.query("SELECT user_id FROM clearlist_account_deletions")).rows[0].user_id, null);
     assert.equal((await db.query("SELECT * FROM clearlist_find_deletion_request($1)", ["a".repeat(64)])).rows.length, 1);
@@ -281,7 +280,9 @@ test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe o
 test("clients cannot attach triggers to, truncate or reference public tables (G-01)", async () => {
   // Exploit against the recovered live grants: anon attaches set_updated_at to
   // share_invites (no updated_at column) and every accept_invite then fails.
-  const live = await fixture({ skip: ["20260927100000"] });
+  // Keep version order: the drop removes sync_recipe_save_count(), which
+  // 20260927100000 revokes.
+  const live = await fixture({ skip: ["20260927100000", DROP_UNUSED_SCHEMA] });
   try {
     await live.db.query("INSERT INTO share_invites(list_id,invited_by,token) VALUES($1,$2,'trigger-test-token')", [list, owner]);
     await live.asUser(null, "anon");
@@ -290,6 +291,7 @@ test("clients cannot attach triggers to, truncate or reference public tables (G-
     await assert.rejects(live.db.query("SELECT accept_invite('trigger-test-token')"), /updated_at/);
     await live.admin();
     await live.db.exec(patch("20260927100000")); // also removes the planted trigger
+    await live.db.exec(patch(DROP_UNUSED_SCHEMA));
     await live.asUser(stranger);
     assert.equal((await live.db.query("SELECT accept_invite('trigger-test-token') AS r")).rows[0].r.success, true);
   } finally { await live.db.close(); }
@@ -314,5 +316,187 @@ test("clients cannot attach triggers to, truncate or reference public tables (G-
     await asUser(editor);
     const updated = (await db.query("UPDATE list_items SET name='Still stamped' WHERE id=$1 RETURNING version, last_modified_by", [item])).rows[0];
     assert.equal(updated.version, 2); assert.equal(updated.last_modified_by, editor);
+  } finally { await db.close(); }
+});
+
+// Every public relation and function, plus each table-level object keyed by
+// its table, so a diff shows exactly what a migration removed.
+async function catalog(db) {
+  return new Set((await db.query(`
+    SELECT 'rel:' || c.relkind::text || ':' || c.relname AS k FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+    UNION ALL SELECT 'fn:' || p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
+    UNION ALL SELECT 'idx:' || tablename || ':' || indexname FROM pg_indexes WHERE schemaname = 'public'
+    UNION ALL SELECT 'con:' || conrelid::regclass::text || ':' || conname FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid <> 0
+    UNION ALL SELECT 'pol:' || tablename || ':' || policyname FROM pg_policies WHERE schemaname IN ('public', 'storage')
+    UNION ALL SELECT 'trg:' || tgrelid::regclass::text || ':' || tgname FROM pg_trigger WHERE NOT tgisinternal
+    UNION ALL SELECT 'pub:' || pubname || ':' || tablename FROM pg_publication_tables`)).rows.map(r => r.k));
+}
+const rowCounts = async (db, tables) => {
+  const counts = {};
+  for (const t of tables) counts[t] = (await db.query(`SELECT count(*)::int AS n FROM public.${t}`)).rows[0].n;
+  return counts;
+};
+
+test("unused legacy schema: from the recovered live schema with rows present, the drop removes exactly the proven-unused objects", async () => {
+  const { db, asUser, admin } = await fixture({ skip: [DROP_UNUSED_SCHEMA] });
+  try {
+    const recipe = id(30), receipt = id(40);
+    // One row in every table the migration drops (FKs, triggers and view joins populated).
+    await db.exec(`INSERT INTO shared_lists(list_id,owner_id,collaborator_id,accepted_at) VALUES ('${list}','${owner}','${editor}',now());
+      INSERT INTO shared_list_activity(list_id,user_id,action) VALUES ('${list}','${editor}','added');
+      INSERT INTO shared_list_presence(list_id,user_id) VALUES ('${list}','${editor}');
+      INSERT INTO shared_list_spending(list_id,user_id,amount) VALUES ('${list}','${editor}',4.5);
+      INSERT INTO shared_item_comments(list_id,item_id,user_id,comment) VALUES ('${list}','${item}','${editor}','Semi-skimmed');
+      INSERT INTO household_members(user_id,name) VALUES ('${owner}','Owner');
+      INSERT INTO budget_history(user_id,list_id,week_start,budget_amount,spent_amount) VALUES ('${owner}','${list}','2026-09-21',50,40);
+      INSERT INTO frequently_bought_together(user_id,item_a,item_b) VALUES ('${owner}','bread','milk');
+      INSERT INTO item_variants(user_id,normalized_name,raw_name) VALUES ('${owner}','milk','Whole milk 2L');
+      INSERT INTO recipes(id,author_id,title,is_public) VALUES ('${recipe}','${owner}','Soup',true);
+      INSERT INTO recipe_saves(recipe_id,user_id) VALUES ('${recipe}','${editor}');
+      INSERT INTO purchase_history(id,user_id,total,linked_list_id) VALUES ('${receipt}','${owner}',12.5,'${list}');
+      INSERT INTO purchase_items(receipt_id,user_id,raw_name,normalized_name,unit_price,total_price) VALUES ('${receipt}','${owner}','MILK 2L','milk',1.5,1.5);
+      INSERT INTO receipt_scan_log(user_id,device_token) VALUES ('${owner}','device');`);
+    for (const view of droppedViews) assert.equal((await db.query(`SELECT count(*)::int AS n FROM public.${view}`)).rows[0].n, 1, view);
+    // The operator's ROLLOUT.md pre-push query runs read-only against this shape
+    // and refuses a role whose counts RLS would filter.
+    const countsSql = await readFile(new URL("../rollout/drop-unused-schema-counts.sql", import.meta.url), "utf8");
+    await asUser(editor);
+    await assert.rejects(db.exec(countsSql), /subject to RLS/);
+    await db.exec("ROLLBACK");
+    await admin();
+    const precheck = (await db.exec(countsSql)).find(r => r.fields.some(f => f.name === "row_count"));
+    assert.deepEqual(precheck.rows.map(r => r.tbl), [...droppedTables].sort());
+    for (const row of precheck.rows) { assert.equal(Number(row.row_count), 1, row.tbl); assert.ok(row.last_write, row.tbl); }
+    const keptBefore = await rowCounts(db, keptTables);
+    const before = await catalog(db);
+
+    await db.exec(patch(DROP_UNUSED_SCHEMA));
+    const after = await catalog(db);
+    assert.deepEqual([...after].filter(k => !before.has(k)), []);
+    const removed = [...before].filter(k => !after.has(k)).sort();
+    assert.deepEqual(removed.filter(k => k.startsWith("rel:")),
+      [...droppedTables.map(t => `rel:r:${t}`), ...droppedViews.map(v => `rel:v:${v}`)].sort());
+    assert.deepEqual(removed.filter(k => k.startsWith("fn:")), droppedFunctions.map(f => `fn:${f}`));
+    // Every other removed index/constraint/policy/trigger belonged to a dropped table.
+    const gone = new Set(droppedTables);
+    for (const k of removed.filter(k => !/^(rel|fn):/.test(k))) assert.ok(gone.has(k.split(":")[1]), k);
+    assert.ok(removed.includes("pol:household_members:household: read")); // a policy that read shared_lists
+    // Kept tables keep their rows (recipes.save_count, which the app decodes, is untouched).
+    assert.deepEqual(await rowCounts(db, keptTables), keptBefore);
+    assert.equal((await db.query("SELECT save_count FROM recipes WHERE id=$1", [recipe])).rows[0].save_count, 1);
+    // Explicit IF EXISTS drops: re-applying is a no-op.
+    await db.exec(patch(DROP_UNUSED_SCHEMA));
+    assert.deepEqual([...await catalog(db)].sort(), [...after].sort());
+  } finally { await db.close(); }
+});
+
+test("unused legacy schema: an unexpected dependency stops the drop atomically (no CASCADE)", async () => {
+  const { db } = await fixture({ skip: [DROP_UNUSED_SCHEMA] });
+  try {
+    await db.exec("CREATE VIEW public.external_consumer AS SELECT id FROM public.shared_lists");
+    await assert.rejects(db.exec(patch(DROP_UNUSED_SCHEMA)), /depends? on/);
+    for (const name of ["external_consumer", "shared_lists", "item_purchase_frequency", "purchase_history"]) {
+      assert.notEqual((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);
+    }
+  } finally { await db.close(); }
+});
+
+test("after the drop, every table and RPC the app, website and Edge functions use still works", async () => {
+  const { db, asUser, admin } = await fixture();
+  try {
+    for (const name of [...droppedTables, ...droppedViews]) assert.equal((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);
+    for (const name of keptTables) assert.notEqual((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);
+    const list2 = id(12), item2 = id(23);
+    // Owner: profile upsert, list/item upserts, owner membership bootstrap, invite (ServicesSupabaseManager).
+    await asUser(owner);
+    await db.query("INSERT INTO clearlist_profiles(id,display_name,email) VALUES($1,'Olive','owner@example.test') ON CONFLICT (id) DO UPDATE SET display_name=EXCLUDED.display_name,email=EXCLUDED.email", [owner]);
+    await db.query("INSERT INTO grocery_lists(id,user_id,name) VALUES($1,$2,'Weekly shop') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name", [list2, owner]);
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name) VALUES($1,$2,$3,'Eggs') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name", [item2, list2, owner]);
+    // Plain first insert: the app's ON CONFLICT DO UPDATE form is rejected by
+    // list_shares RLS on the unmodified live snapshot too (BACKEND_REVIEW.md).
+    await db.query("INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES($1,$2,'owner','Olive')", [list2, owner]);
+    await db.query("INSERT INTO share_invites(list_id,invited_by,role,token,expires_at) VALUES($1,$2,'editor','app-surface-token',now()+interval '7 days')", [list2, owner]);
+    assert.equal((await db.query("SELECT id FROM share_invites WHERE list_id=$1 AND used_by IS NULL AND revoked_at IS NULL AND expires_at>now()", [list2])).rows.length, 1);
+    // Invitee: accept_invite and set_display_name RPCs, pull, patch, activity feed, leave.
+    await asUser(stranger);
+    assert.equal((await db.query("SELECT accept_invite('app-surface-token') AS r")).rows[0].r.list_id, list2);
+    await db.query("SELECT set_display_name('Sam')");
+    assert.equal((await db.query("SELECT display_name FROM clearlist_profiles WHERE id=$1", [stranger])).rows[0].display_name, "Sam");
+    assert.deepEqual((await db.query("SELECT role,display_name FROM list_shares WHERE user_id=$1", [stranger])).rows, [{ role: "editor", display_name: "Sam" }]);
+    assert.equal((await db.query("SELECT * FROM list_shares WHERE list_id=$1 ORDER BY joined_at", [list2])).rows.length, 2);
+    assert.equal((await db.query("SELECT * FROM grocery_lists WHERE id=$1", [list2])).rows.length, 1);
+    assert.equal((await db.query("SELECT * FROM list_items WHERE list_id=$1 ORDER BY updated_at", [list2])).rows.length, 1);
+    assert.equal((await db.query("UPDATE list_items SET is_checked=true WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
+    await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name) VALUES($1,$2,'Sam','checked','Eggs')", [list2, stranger]);
+    assert.equal((await db.query("SELECT user_name FROM list_activity WHERE list_id=$1 ORDER BY created_at DESC LIMIT 50", [list2])).rows[0].user_name, "Sam");
+    await db.query("UPDATE list_items SET deleted_at=now() WHERE id=$1", [item2]);
+    await db.query("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [list2, stranger]);
+    // Owner: revoke invite, soft-delete and unshare.
+    await asUser(owner);
+    await db.query("UPDATE share_invites SET revoked_at=now() WHERE list_id=$1", [list2]);
+    await db.query("UPDATE grocery_lists SET deleted_at=now() WHERE id=$1", [list2]);
+    await db.query("DELETE FROM share_invites WHERE list_id=$1", [list2]);
+    await db.query("DELETE FROM list_shares WHERE list_id=$1", [list2]);
+    // Recipes: public fetch by share code (anon), ingredients, import counter trigger.
+    const recipe = (await db.query("INSERT INTO recipes(author_id,title,is_public) VALUES($1,'Soup',true) RETURNING id,share_code", [owner])).rows[0];
+    await db.query("INSERT INTO recipe_ingredients(recipe_id,name,normalized_name) VALUES($1,'Leeks','leek')", [recipe.id]);
+    await asUser(null, "anon");
+    const fetched = (await db.query("SELECT * FROM recipes WHERE share_code=$1", [recipe.share_code])).rows[0];
+    assert.equal(fetched.save_count, 0); assert.equal(fetched.import_count, 0);
+    assert.equal((await db.query("SELECT * FROM recipe_ingredients WHERE recipe_id=$1 ORDER BY sort_order", [recipe.id])).rows.length, 1);
+    await asUser(editor);
+    await db.query("INSERT INTO recipe_imports(recipe_id,user_id,list_id) VALUES($1,$2,$3)", [recipe.id, editor, list]);
+    assert.equal((await db.query("SELECT * FROM recipe_imports WHERE recipe_id=$1", [recipe.id])).rows.length, 1);
+    // The counter trigger runs with caller rights, so only the author's own
+    // import passes recipes RLS (unchanged live behavior).
+    await asUser(owner);
+    await db.query("INSERT INTO recipe_imports(recipe_id,user_id) VALUES($1,$2)", [recipe.id, owner]);
+    assert.equal((await db.query("SELECT import_count FROM recipes WHERE id=$1", [recipe.id])).rows[0].import_count, 1);
+    // parse-receipt: service quota reservation and usage update; owner reads own usage.
+    await asUser(null, "service_role");
+    const quota = (await db.query("SELECT reserve_receipt_scan_attempt($1,30) AS r", [owner])).rows[0].r;
+    assert.equal(quota.allowed, true);
+    await db.query("UPDATE clearlist_api_usage SET success=true,latency_ms=10 WHERE id=$1", [quota.reservation_id]);
+    await asUser(owner);
+    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 1);
+    await admin();
+  } finally { await db.close(); }
+});
+
+// PostgREST upserts name the conflict target, and ON CONFLICT (cols) needs
+// SELECT on the new row: "list_shares: member read" cannot pass before it
+// exists. The app therefore sends a plain insert and treats 409 as existing.
+const ownerUpsert = "INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES($1,$2,'owner',$3) ON CONFLICT (list_id,user_id) DO UPDATE SET role=EXCLUDED.role,display_name=EXCLUDED.display_name";
+const ownerInsert = "INSERT INTO list_shares(list_id,user_id,role,display_name) VALUES($1,$2,'owner',$3)";
+
+test("owner membership bootstrap: merge-duplicates is RLS-rejected; plain insert, 23505 on re-share, name PATCH and non-owner denial", async () => {
+  const { db, asUser, admin } = await fixture();
+  try {
+    const fresh = id(13);
+    await asUser(owner);
+    await db.query("INSERT INTO grocery_lists(id,user_id,name) VALUES($1,$2,'First share')", [fresh, owner]);
+    // (a) Old client (resolution=merge-duplicates) on a first share.
+    await assert.rejects(db.query(ownerUpsert, [fresh, owner, "Olive"]), e => e.code === "42501" && /row-level security/.test(e.message));
+    // (b) New client: plain insert on first share; a re-share is a unique
+    // violation (PostgREST 409), not an RLS denial, and changes nothing.
+    assert.equal((await db.query(ownerInsert, [fresh, owner, "Olive"])).affectedRows, 1);
+    await assert.rejects(db.query(ownerInsert, [fresh, owner, "Other"]), e => e.code === "23505");
+    // (c) Follow-up PATCH of the owner's display name.
+    assert.equal((await db.query("UPDATE list_shares SET display_name=$1 WHERE list_id=$2 AND user_id=$3", ["Olive O", fresh, owner])).affectedRows, 1);
+    await admin();
+    assert.deepEqual((await db.query("SELECT user_id,role,display_name FROM list_shares WHERE list_id=$1", [fresh])).rows, [{ user_id: owner, role: "owner", display_name: "Olive O" }]);
+    // (d) Neither insert path, nor the PATCH, lets a stranger or an existing editor become owner.
+    for (const [uid, target] of [[stranger, fresh], [stranger, list], [editor, list]]) {
+      await asUser(uid);
+      await assert.rejects(db.query(ownerInsert, [target, uid, "Mallory"]), e => e.code === "42501", `${uid} plain insert`);
+      await assert.rejects(db.query(ownerUpsert, [target, uid, "Mallory"]), e => e.code === "42501", `${uid} merge-duplicates`);
+      assert.equal((await db.query("UPDATE list_shares SET role='owner',display_name='Mallory' WHERE list_id=$1 AND user_id=$2", [target, uid])).affectedRows, 0);
+    }
+    await admin();
+    assert.deepEqual((await db.query("SELECT list_id,user_id FROM list_shares WHERE list_id=ANY($1) AND role='owner' ORDER BY list_id", [[list, fresh]])).rows,
+      [{ list_id: list, user_id: owner }, { list_id: fresh, user_id: owner }]);
+    assert.equal((await db.query("SELECT role FROM list_shares WHERE list_id=$1 AND user_id=$2", [list, editor])).rows[0].role, "editor");
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM list_shares WHERE user_id=$1", [stranger])).rows[0].n, 0);
   } finally { await db.close(); }
 });
