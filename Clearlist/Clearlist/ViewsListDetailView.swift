@@ -1396,16 +1396,19 @@ struct ListDetailView: View {
 
 // MARK: - Category Section Header
 
-private struct CategorySectionHeader: View {
+/// An aisle's section header; also used by the read-only archived list.
+struct CategorySectionHeader: View {
     let category: AisleCategory
 
     var body: some View {
         HStack(spacing: 6) {
             Text(category.emoji)
                 .font(.system(size: 13))
+                .accessibilityHidden(true)
             Text(category.displayName.uppercased())
                 .font(.system(size: 11, weight: .semibold))
                 .tracking(0.6)
+                .accessibilityLabel(category.displayName)
         }
         .foregroundStyle(.secondary)
         .padding(.top, 10)

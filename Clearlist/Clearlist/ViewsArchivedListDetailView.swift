@@ -1,0 +1,165 @@
+//
+//  ArchivedListDetailView.swift
+//  Clearlist
+//
+//  A read-only look at an archived list, pushed from the Archive sheet:
+//  what was on it, grouped by aisle as in list detail, without restoring it.
+//
+
+import SwiftUI
+import SwiftData
+
+struct ArchivedListDetailView: View {
+    let list: ClearList
+    /// The archive's own restore and delete actions (delete asks for confirmation first).
+    let onRestore: () -> Void
+    let onDelete: () -> Void
+
+    @Environment(\.modelContext) private var modelContext
+    @State private var learnedLayout: LearnedStoreLayout?
+
+    var body: some View {
+        // The archive pops this screen once the list leaves it (restored or
+        // deleted, here or elsewhere); until then a saved deletion must not be read.
+        if ListViewSafety.isAvailable(list, in: modelContext) {
+            content
+        } else {
+            Color.clear
+        }
+    }
+
+    private var content: some View {
+        let accentColor = Color(hex: list.accentColorHex)
+        let sections = ListDetailView.sections(
+            of: list.items,
+            aisleOrder: ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: learnedLayout),
+            sortOrder: .category
+        )
+        return List {
+            header(accentColor: accentColor)
+
+            if sections.isEmpty {
+                ContentUnavailableView("No items", systemImage: "tray")
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+
+            ForEach(sections, id: \.category) { group in
+                Section {
+                    ForEach(group.items) { item in
+                        ArchivedItemRow(item: item, accentColor: accentColor)
+                    }
+                } header: {
+                    CategorySectionHeader(category: group.category)
+                }
+                .listSectionSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .scrollIndicators(.hidden)
+        .navigationTitle("\(list.emoji) \(list.name)")
+        #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button(role: .destructive, action: onDelete) {
+                    Label("Delete", systemImage: "trash")
+                }
+                Button("Restore", action: onRestore)
+            }
+        }
+        .task {
+            guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
+            learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
+        }
+    }
+
+    private func header(accentColor: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let summary = Self.summary(of: list) {
+                Text(summary)
+                    .font(.subheadline.weight(.semibold))
+            }
+            HStack(spacing: 6) {
+                if let reason = list.archiveReason {
+                    ArchiveReasonBadge(reason: reason, color: accentColor)
+                }
+                Text("Archived \(list.updatedAt.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+}
+
+// MARK: - Display Logic
+
+extension ArchivedListDetailView {
+    /// "5 items · 3 collected · £12.40 estimated"; nil when the list is empty
+    /// (the empty state says so).
+    static func summary(of list: ClearList) -> String? {
+        let total = list.totalCount
+        guard total > 0 else { return nil }
+        var parts = ["\(total) \(total == 1 ? "item" : "items")", "\(list.checkedCount) collected"]
+        if let estimate = list.estimatedTotal {
+            parts.append("\(estimate.asCurrency) estimated")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// An item's quantity and price, whichever are set: ["2 L", "£1.50"].
+    static func details(of item: ListItem) -> [String] {
+        [item.quantityText, item.estimatedPrice?.asCurrency ?? ""].filter { !$0.isEmpty }
+    }
+}
+
+// MARK: - Item Row
+
+/// An item as the list was left, styled like ItemRow; nothing on it responds to taps.
+private struct ArchivedItemRow: View {
+    let item: ListItem
+    let accentColor: Color
+
+    var body: some View {
+        let details = ArchivedListDetailView.details(of: item)
+        HStack(spacing: 12) {
+            Text(item.emoji)
+                .font(.title)
+                .frame(minWidth: 44)
+                .opacity(item.isChecked ? 0.45 : 1)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(item.isChecked ? .secondary : .primary)
+                    .strikethrough(item.isChecked, color: .secondary)
+                    .lineLimit(2)
+                if !details.isEmpty {
+                    Text(details.joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
+                .font(.title2)
+                .foregroundStyle(item.isChecked ? accentColor : Color.systemGray4)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(item.category.color.opacity(item.isChecked ? 0.02 : 0.05),
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(([item.name] + details).joined(separator: ", "))
+        .accessibilityValue(item.isChecked ? "Collected" : "Not collected")
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+    }
+}

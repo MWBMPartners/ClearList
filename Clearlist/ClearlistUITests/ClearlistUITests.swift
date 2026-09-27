@@ -194,6 +194,68 @@ final class ClearlistUITests: XCTestCase {
     }
 
     @MainActor
+    func testArchivedListOpensReadOnlyThenRestoresAndDeletes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let listName = "Archived \(UUID().uuidString.prefix(8))"
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("Milk\n")
+        XCTAssertTrue(checkbox(for: "Milk", in: app).waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let card = app.buttons["list-\(listName)"]
+        let row = app.buttons["archived-\(listName)"]
+        let milk = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Milk")).firstMatch
+        // Restore first, then archive again and delete; both return to the archive.
+        for action in ["Restore", "Delete"] {
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            card.press(forDuration: 1.2)
+            let archive = app.buttons["Archive"].firstMatch
+            XCTAssertTrue(archive.waitForExistence(timeout: 5))
+            archive.tap()
+            let reason = app.buttons["Seasonal"].firstMatch
+            XCTAssertTrue(reason.waitForExistence(timeout: 5))
+            reason.tap()
+            XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+
+            let archiveButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Archived lists")).firstMatch
+            XCTAssertTrue(archiveButton.waitForExistence(timeout: 5))
+            archiveButton.tap()
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.tap()
+
+            // Read-only: the item is listed with its state, with no way to edit it.
+            XCTAssertTrue(milk.waitForExistence(timeout: 5))
+            XCTAssertEqual(milk.value as? String, "Not collected")
+            XCTAssertFalse(app.textFields["add-item"].exists)
+            XCTAssertFalse(checkbox(for: "Milk", in: app).exists)
+            capture("Archived list read-only before \(action)", app: app)
+
+            app.navigationBars.buttons[action].tap()
+            if action == "Delete" {
+                let confirm = app.buttons["Delete Permanently"]
+                XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+                confirm.tap()
+            }
+            XCTAssertTrue(app.navigationBars["Archive"].waitForExistence(timeout: 5))
+            XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+            app.buttons["Done"].tap()
+        }
+        XCTAssertFalse(card.waitForExistence(timeout: 2))
+    }
+
+    @MainActor
     private func checkbox(for itemName: String, in app: XCUIApplication) -> XCUIElement {
         // SwiftUI also exposes the containing detail button with the child's
         // identifier. Match the checkbox's own label (the item name alone),

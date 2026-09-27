@@ -23,6 +23,8 @@ struct ArchivedListsView: View {
 
     @State private var pendingDelete: ClearList?
     @State private var deleteErrorMessage: String?
+    /// The list shown read-only.
+    @State private var openedList: ClearList?
 
     // MARK: Body
 
@@ -44,39 +46,51 @@ struct ArchivedListsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .confirmationDialog(
-                "Delete \"\(pendingDelete?.name ?? "")\"?",
-                isPresented: .init(
-                    get: { pendingDelete != nil },
-                    set: { if !$0 { pendingDelete = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Delete Permanently", role: .destructive) {
-                    if let list = pendingDelete {
-                        ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
-                    }
-                    pendingDelete = nil
+            .navigationDestination(item: $openedList) { list in
+                ArchivedListDetailView(
+                    list: list,
+                    onRestore: { withAnimation { restore(list) } },
+                    onDelete: { pendingDelete = list }
+                )
+            }
+        }
+        // On the stack rather than its root so they also present over a pushed list.
+        .confirmationDialog(
+            "Delete \"\(pendingDelete?.name ?? "")\"?",
+            isPresented: .init(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete Permanently", role: .destructive) {
+                if let list = pendingDelete {
+                    ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
                 }
-                Button("Cancel", role: .cancel) { pendingDelete = nil }
-            } message: {
-                Text(pendingDelete.map { "\($0.deletionSummary) This can't be undone." } ?? "")
+                pendingDelete = nil
             }
-            .alert("Couldn't Delete List", isPresented: .init(
-                get: { deleteErrorMessage != nil },
-                set: { if !$0 { deleteErrorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(deleteErrorMessage ?? "")
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text(pendingDelete.map { "\($0.deletionSummary) This can't be undone." } ?? "")
+        }
+        .alert("Couldn't Delete List", isPresented: .init(
+            get: { deleteErrorMessage != nil },
+            set: { if !$0 { deleteErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteErrorMessage ?? "")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            // A saved deletion (sync, CloudKit) detaches the retained list; the
+            // dialog must not read it afterwards.
+            if let list = pendingDelete, !ListViewSafety.isAvailable(list, in: modelContext) {
+                pendingDelete = nil
             }
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-                // A saved deletion (sync, CloudKit) detaches the retained list; the
-                // dialog must not read it afterwards.
-                if let list = pendingDelete, !ListViewSafety.isAvailable(list, in: modelContext) {
-                    pendingDelete = nil
-                }
-            }
+        }
+        // Restored or deleted, here or elsewhere: a list that leaves the archive pops back.
+        .onChange(of: archived.map(\.id)) {
+            if let list = openedList, !archived.contains(where: { $0 === list }) { openedList = nil }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -110,46 +124,52 @@ struct ArchivedListsView: View {
         let accentColor = Color(hex: list.accentColorHex)
 
         HStack(spacing: 12) {
-            // Emoji badge — muted to signal archived state
-            ZStack {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(accentColor.opacity(0.10))
-                    .frame(width: 48, height: 48)
-                Text(list.emoji)
-                    .font(.system(size: 26))
-                    .opacity(0.7)
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(list.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                HStack(spacing: 6) {
-                    let total = list.totalCount
-                    Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-
-                    if let reason = list.archiveReason {
-                        Text("·")
-                            .foregroundStyle(.tertiary)
-                        Text(reason)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(accentColor.opacity(0.8))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(accentColor.opacity(0.08), in: Capsule())
+            Button {
+                openedList = list
+            } label: {
+                HStack(spacing: 12) {
+                    // Emoji badge — muted to signal archived state
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(accentColor.opacity(0.10))
+                            .frame(width: 48, height: 48)
+                        Text(list.emoji)
+                            .font(.system(size: 26))
+                            .opacity(0.7)
                     }
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(list.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+
+                        HStack(spacing: 6) {
+                            let total = list.totalCount
+                            Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+
+                            if let reason = list.archiveReason {
+                                Text("·")
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                                ArchiveReasonBadge(reason: reason, color: accentColor)
+                            }
+                        }
+
+                        Text("Archived \(list.updatedAt.relativeFormatted)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    Spacer()
                 }
-
-                Text("Archived \(list.updatedAt.relativeFormatted)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                .contentShape(Rectangle())
             }
-
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the list's items")
+            .accessibilityIdentifier("archived-\(list.name)")
 
             // Restore button — inline, clearly labelled
             Button {
@@ -212,12 +232,31 @@ struct ArchivedListsView: View {
 
     // MARK: Actions
 
+    /// The one restore action: the row's button and swipe, and the read-only view.
     private func restore(_ list: ClearList) {
+        guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
         list.isArchived = false
         list.markAsUpdated()
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
         #endif
+    }
+}
+
+// MARK: - Archive Reason Badge
+
+/// An archived list's reason ("Seasonal"), tinted with the list's colour.
+struct ArchiveReasonBadge: View {
+    let reason: String
+    let color: Color
+
+    var body: some View {
+        Text(reason)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(color.opacity(0.8))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.08), in: Capsule())
     }
 }
 
