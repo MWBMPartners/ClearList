@@ -10,6 +10,7 @@ Clearlist is a local-first household shopping app that helps individuals and hou
 - map-commit: 4163fd5
 - branch: iterate/2026-09-27 (not merged, not pushed)
 - cycles-done: 3 — cycle 1 `c1a4a76` (correctness & stability), cycle 2 `bac6ff9` (efficiency & redundancy), cycle 3 `4163fd5` (UX polish & accessibility)
+- features shipped (owner-approved 2026-09-27): `3027110` (fix: first-time list sharing), `22ab2a2` (backend: drop unused tables/views), `55405e1` (spec-F1: archived lists read-only), `d7963c3` (spec-F2: currency picker)
 - status: run stopped — no High-impact backlog items remain; branch ready for owner review/merge
 - owner request: "review this code and find any issues … refine every feature … no crashes, lean efficient code with no redundancy"
 
@@ -67,17 +68,31 @@ A-18, A-19, B-16, B-17, B-20, D-13, E-18 (layout-visibility remainder).
 - Emoji/category exact-match uses a 4-character prefix threshold (C-07), not the originally proposed 3.
 - The Share sheet doesn't reopen automatically after sign-in — one extra tap (A-19 residual).
 - Personal backup no longer re-sends unchanged lists (A-10 fix) — a lost server row for an unchanged list only restores on the next local change to it.
-- **B-08**, **C-20**, **F-13** — see Proposed-Features ledger (B-08/C-20 awaiting owner approval, F-13 rejected).
+- **F-13** — see Proposed-Features ledger (rejected). B-08 and C-20 shipped 2026-09-27, see Feature Specs F1/F2.
+- PostgREST also returns 409 for FK violations during owner-bootstrap sharing (only if the list row vanished server-side first — the next push then fails visibly rather than silently).
+- Analytics sub-screens pick up a currency change on next render, not instantly.
+- "cents" wording in loyalty point value is approximate for zero-decimal currencies.
 
 ## Proposed-Features ledger
 
-- **B-08 — view archived lists read-only.** `PermanentListCycle` already archives dated history copies of permanent lists, but `ViewsArchivedListsView.swift` only offers Restore/Delete — nobody can open one to look. Purpose-fit: surfaces history the app already keeps; small and low-risk. Needs a UI decision (read-only `ListDetailView` vs. a lightweight summary sheet).
-- **C-20 — currency picker in Settings.** Currency is hard-coded GBP. Must write the chosen currency into the App Group defaults so the widget and Live Activity follow it too, not just the main app. SPEC-GATE: which currencies, where the setting lives, whether historical receipts re-format or keep their original currency.
+### Shipped (owner-approved 2026-09-27)
+
+- **B-08 — view archived lists read-only.** Shipped `55405e1`. See Feature Specs → spec-F1.
+- **C-20 — currency picker in Settings.** Shipped `d7963c3`. See Feature Specs → spec-F2.
+- **Drop unused backend tables.** Migration authored `22ab2a2`, NOT deployed. See Feature Specs → spec-F3.
+
+### Remaining (awaiting approval or still open)
+
 - **Item-level nutrition in the item sheet.** The old `ViewsNutritionDetailSheet.swift` was only reachable from the dead `ViewsItemEditSheet.swift`; both were deleted in cycle 2 (C-03) rather than wired up, since a real entry-point decision was owed, not a pointer fix. Nutrition data (Open Food Facts + `NutritionCache`) is still a first-class Analytics feature — this item is about giving it a per-item entry point again from the live `ViewsItemDetailSheet.swift`.
 - **`@Attribute(.externalStorage)` for receipt/item photos.** Inline `Data` blobs still fault the full image on every fetch. Urgency is lower than when first flagged: cycle 2 (D-08) already caps stored receipt photos at ≤1600px/≤500KB, cutting the worst-case cost per row substantially. Still proposed as a schema change requiring a CloudKit-safe migration test before landing.
-- **Drop unused backend tables.** `shared_lists`, `shared_list_*`, `shared_item_comments`, `household_members`, `budget_history`, `frequently_bought_together`, `item_variants`, `recipe_saves`, `purchase_items`, `receipt_scan_log` — catalogued with no writers in `supabase/BACKEND_REVIEW.md`. Destructive and irreversible; gated on an operator confirming a data export first.
-- **Permanent UI test for the template flows.** Cycle 3 unified the three different start/save-as-template paths (B-17) by hand; nothing locks the unified behavior in place, so a future edit could silently re-fork it.
+- **Permanent UI test for the template flows** (B-17) — still uncommitted. Same gap for the currency picker (spec-F2): the checker's manual UI probe for it was left in scratchpad, never committed to the repo, so neither unified flow has a locked-in UI test yet.
 - **F-13 intent consolidation — REJECTED.** Overlapping public Shortcuts intents look redundant, but merging them would break shortcuts users have already saved with the current intent names/parameters. Internal duplication was deduped instead (F-12) without touching the public intent surface.
+
+## Feature Specs
+
+- **spec-F1 — archived lists open read-only.** Shipped `55405e1`. `ViewsArchivedListsView.swift` rows now open a read-only list detail (Restore/Delete remain); new UI test `testArchivedListOpensReadOnlyThenRestoresAndDeletes` (UI suite now 5). Archive detail is popped automatically when the archive list's own query changes (a didSave + dismiss was closing the whole sheet instead — see decision log v).
+- **spec-F2 — currency picker.** Shipped `d7963c3`. Settings → Appearance → Currency; stored in the App Group so the widget, Live Activity and Siri all follow it; GBP default; no historical conversion — new receipts store the currency code they were created with; money screens refresh on change (Analytics sub-screens pick it up on next render, not instantly); loyalty point value reads pence for GBP and cents for other currencies (approximate for zero-decimal currencies — see Backlog → Remaining).
+- **spec-F3 — drop unused backend tables.** Authored `22ab2a2`, NOT deployed. Migration `20260927200000` explicitly drops 13 unused tables, 5 views and `sync_recipe_save_count()` (explicit drops, no CASCADE). `supabase/ROLLOUT.md` is now 8 pending files, with a mandatory export/count/stop-condition gate required before this migration is pushed.
 
 ## Trajectory ledger
 
@@ -99,7 +114,10 @@ Cycle 2 checkpoint — `bac6ff9`:
 Cycle 3 checkpoint — `4163fd5`:
 - Unit tests: 309 passing, 68 suites; UI tests 4/4; 0 warnings; app sources 32,609 lines
 
-Whole run vs. `dfeaf85`: 194 files changed, +10,494/−9,062 lines.
+Features checkpoint — `d7963c3`:
+- Unit tests: 323 passing, 70 suites, 0 warnings; UI tests 5/5 (new: `testArchivedListOpensReadOnlyThenRestoresAndDeletes`); backend 28/28; deno check 5/5
+
+Whole run vs. `dfeaf85`: 194 files changed, +10,494/−9,062 lines (excludes the post-run feature commits above).
 
 ## Checkpoint log
 
@@ -109,13 +127,16 @@ Whole run vs. `dfeaf85`: 194 files changed, +10,494/−9,062 lines.
 
 **Cycle 3 — UX polish & accessibility — 2026-09-27 (`4163fd5`).** On track. All cycle-3 backlog items shipped. The cycle-3 checker additionally fixed a double VoiceOver read in Bulk Add.
 
+**Features — owner-approved 2026-09-27 (`d7963c3`).** Shipped a critical fix plus three owner-approved items: first-time shared-list bootstrap fixed (plain INSERT instead of an upsert, which failed the member-read RLS check before the row existed; recipe-import records now send the required `user_id`) — app-side only, takes effect against the live backend once this build ships; a backend migration drops 13 unused tables/5 views/1 function (authored, not deployed); archived lists open read-only (spec-F1); a Settings currency picker followed by widget/Live Activity/Siri (spec-F2).
+
 ## Current status
 
-Run complete. Cycles 1–3 shipped every High- and Medium-impact backlog item; no High-impact items remain open (see Backlog → Remaining for what's left — all Low severity or accepted risk). Branch `iterate/2026-09-27` is not merged and not pushed — ready for owner review.
+Run complete. Cycles 1–3 shipped every High- and Medium-impact backlog item, plus a critical live-backend sharing fix and two owner-approved features; no High-impact items remain open (see Backlog → Remaining for what's left — all Low severity or accepted risk). Branch `iterate/2026-09-27` is not merged and not pushed — ready for owner review.
 
 Next steps for the owner:
 - Device checks that can't be verified from a simulator: shake-to-suggest + shake-to-undo, Live Activity start/tap/end ordering, realtime `join_ref`/DELETE behaviour with two real accounts, Open Food Facts search from a device, barcode-scanner camera-permission states, sign-in-from-Share-sheet return.
-- Backend staged deploy per `supabase/ROLLOUT.md`: 7 pending migrations including the text-bounds pre-check (G-12); deploy `parse-receipt` immediately after the db push, `delete-account` after that.
+- Backend staged deploy per `supabase/ROLLOUT.md`: 8 pending migrations including the text-bounds pre-check (G-12) and the unused-table drop (spec-F3, mandatory export/count gate first); deploy `parse-receipt` immediately after the db push, `delete-account` after that.
+- Ship an app build — the first-time list-sharing fix and both new features are app-side only and need a release to take effect.
 - The previous run's release gates remain open and are unaffected by this run: App Store distribution signing, CloudKit schema/management authorization, hosting configuration, GitHub workflow authorization/remote CI, administrator-owned release controls.
 
 ## Decision log
@@ -140,6 +161,9 @@ Next steps for the owner:
 - (q) Template start/save actions (B-17) are grouped into one control only when both actions actually apply to the current list; otherwise they stay separate.
 - (r) The app's own account-lifecycle refusals surface as a dedicated `SupabaseError.accountLifecycle` case shown verbatim; a plain server HTTP 409 still shows with its "Supabase error 409:" prefix so the two remain distinguishable.
 - (s) A usage-limit interruption mid-cycle-2 was resumed from the exact working tree with no lost work — builders picked back up where they left off rather than restarting the cycle.
+- (t) The owner-bootstrap sharing fix uses a plain INSERT with no server policy change, so it works against the live schema immediately once the app ships — no backend deploy required.
+- (u) Currency picker (spec-F2) placed in Settings → Appearance rather than a new top-level section; the picker screen's footer explains no-conversion behavior; the "All" grouping in the picker excludes the common-currency shortlist to avoid duplicate listings.
+- (v) Archived-list detail (spec-F1) is popped by the archive list's own query change rather than a manual dismiss — the previous approach (didSave + dismiss) was closing the whole sheet instead of just the pushed detail view.
 
 ---
 
