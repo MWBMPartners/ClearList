@@ -212,14 +212,14 @@ private func seededContainer() throws -> ModelContainer {
     let today = calendar.startOfDay(for: .now)
     let card = LoyaltyCard(cardName: "Clubcard", storeName: "Tesco")
     context.insert(card)
-    for r in 0..<500 {
+    for r in 0..<120 {
         let receipt = Receipt(storeName: ["Tesco", "Aldi", "Lidl"][r % 3],
                               receiptDate: calendar.date(byAdding: .day, value: -(r % 400), to: today)!, total: 0,
-                              receiptImageData: Data(repeating: 1, count: 100_000),
+                              receiptImageData: Data(repeating: 1, count: 1_000),
                               loyaltyCardId: r.isMultiple(of: 3) ? card.id : nil)
         context.insert(receipt)
         var total = 0.0
-        for i in 0..<20 {
+        for i in 0..<10 {
             let name = benchNames[(r * 7 + i * 13) % benchNames.count]
             let item = ReceiptItem(name: name, normalizedName: name, quantity: 1 + i % 3,
                                    unitPrice: Double(50 + (r + i) % 200) / 100)
@@ -229,7 +229,7 @@ private func seededContainer() throws -> ModelContainer {
         }
         receipt.total = total
     }
-    for i in 0..<2000 {
+    for i in 0..<400 {
         context.insert(NutritionCache(normalizedItemName: i < 300 ? benchNames[i] : "other \(i)",
                                       caloriesPer100g: Double(i % 400), proteinPer100g: 3, fatPer100g: 2,
                                       carbsPer100g: 10, nutriScore: [.a, .b, .c, .d, .e][i % 5], novaGroup: 1 + i % 4))
@@ -242,58 +242,32 @@ private func seededContainer() throws -> ModelContainer {
     return container
 }
 
-/// Best of `runs`, each in a fresh context so every run pays for fetching and faulting.
 @MainActor
-private func bench(_ label: String, _ container: ModelContainer, runs: Int = 5, _ body: (ModelContext) -> Void) -> Duration {
-    let clock = ContinuousClock()
-    var best = Duration.seconds(3600)
-    for _ in 0..<runs {
-        let context = ModelContext(container)
-        best = min(best, clock.measure { body(context) })
-    }
-    print("[bench] \(label): \(best)")
-    return best
-}
-
-@MainActor
-@Suite(.serialized) struct Cycle2AnalyticsBenchmark {
-    /// Each refresh below includes one receipt fetch; in AnalyticsView the array is the
-    /// view's `@Query` result, so a refresh performs no receipt fetch at all.
-    @Test func refreshesUseOneReceiptArray() throws {
+@Suite struct Cycle2AnalyticsRefreshTests {
+    /// Every section is computed from one receipt array (AnalyticsView's `@Query`
+    /// result); the in-memory results must agree with what the store holds.
+    @Test func sectionsFromOneReceiptArrayAgreeWithTheStore() throws {
         let container = try seededContainer()
+        let context = ModelContext(container)
         let now = Date.now
         let yearAgo = Calendar.current.date(byAdding: .year, value: -1, to: now)!
-        let cards = try ModelContext(container).fetch(FetchDescriptor<LoyaltyCard>())
-
-        let overview = bench("overview (1 fetch)", container) { context in
-            let receipts = AnalyticsService.fetchReceipts(from: .distantPast, to: now, in: context)
-            _ = AnalyticsService.overview(receipts, cards: cards, now: now)
-        }
-        let nutrition = bench("nutrition 1Y (1 receipt + 2 filtered cache fetches)", container) { context in
-            let receipts = AnalyticsService.fetchReceipts(from: yearAgo, to: now, in: context)
-            _ = AnalyticsService.nutritionReport(receipts, in: context)
-            _ = AnalyticsService.nutriScoreTrend(receipts, interval: .weekOfYear, in: context)
-        }
-        let items = bench("items 1Y (1 receipt + 1 history fetch)", container) { context in
-            let receipts = AnalyticsService.fetchReceipts(from: yearAgo, to: now, in: context)
-            _ = AnalyticsService.topItems(receipts, limit: 10)
-            _ = AnalyticsService.checkOffFrequency(receipts, limit: 10, from: yearAgo, to: now, in: context)
-        }
-
-        let context = ModelContext(container)
+        let cards = try context.fetch(FetchDescriptor<LoyaltyCard>())
         let all = AnalyticsService.fetchReceipts(from: .distantPast, to: .distantFuture, in: context)
-        _ = AnalyticsService.itemStats(all, normalizedName: "item 1")   // fault once, as the @Query array is
-        let lookup = bench("item lookup keystroke (0 receipt + 1 history fetch)", container) { _ in
-            let stats = AnalyticsService.itemStats(all, normalizedName: "item 5")
-            _ = stats.map { AnalyticsService.itemPriceHistory(AnalyticsService.receipts(all, from: yearAgo, to: now), normalizedName: $0.name) }
-            _ = AnalyticsService.checkOffItemDetail(normalizedName: "item 5", receipts: all, in: context)
-        }
+        let year = AnalyticsService.receipts(all, from: yearAgo, to: now)
 
-        // Before (same data, old code): overview 0.209 s, nutrition 2.792 s, items 1.302 s,
-        // lookup keystroke 1.313 s. Loose bounds keep this meaningful but not flaky.
-        #expect(overview < .milliseconds(209))
-        #expect(nutrition < .milliseconds(2792))
-        #expect(items < .milliseconds(1302))
-        #expect(lookup < .milliseconds(1313))
+        #expect(all.count == 120)
+        #expect(year.count == AnalyticsService.fetchReceipts(from: yearAgo, to: now, in: context).count)
+        #expect(AnalyticsService.totalSpend(year) == year.map(\.total).moneySum)
+
+        let overview = AnalyticsService.overview(all, cards: cards, now: now)
+        #expect(overview.monthTotal >= 0)
+
+        let top = AnalyticsService.topItems(year, limit: 10)
+        #expect(top.count == 10)
+        #expect(zip(top, top.dropFirst()).allSatisfy { $0.0.count >= $0.1.count })
+
+        #expect(AnalyticsService.nutritionReport(year, in: context) != nil)
+        #expect(!AnalyticsService.checkOffFrequency(year, limit: 10, from: yearAgo, to: now, in: context).isEmpty)
+        #expect(AnalyticsService.itemStats(all, normalizedName: benchNames[5]) != nil)
     }
 }

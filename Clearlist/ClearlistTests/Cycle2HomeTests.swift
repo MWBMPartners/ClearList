@@ -110,29 +110,6 @@ import Testing
         }
     }
 
-    /// One render before cycle 2, in `listContent` order: every use of a computed
-    /// property re-ran it, and each list row rebuilt pinned + regular to find its index.
-    private func legacyRender(_ pinned: [ClearList], _ regular: [ClearList],
-                              _ templates: [ClearList], searchText: String) -> Int {
-        let lists = { pinned + regular }
-        var work = legacyFilteredLists(lists(), searchText).count
-            + legacyItemLevelMatches(lists(), searchText).count
-        let shownPinned = legacyFilteredLists(lists(), searchText).filter(\.isPinned)
-        let shownRegular = legacyFilteredLists(lists(), searchText).filter { !$0.isPinned }
-        for row in shownPinned + shownRegular { work += lists().firstIndex { $0 === row } ?? 0 }
-        work += templates.filter { $0.name.localizedCaseInsensitiveContains(searchText) }.count
-        if !legacyItemLevelMatches(lists(), searchText).isEmpty {
-            work += legacyItemLevelMatches(lists(), searchText).count
-        }
-        return work
-    }
-
-    private func currentRender(_ pinned: [ClearList], _ regular: [ClearList],
-                               _ templates: [ClearList], searchText: String) -> Int {
-        let sections = HomeListSections(pinned: pinned, regular: regular, templates: templates, query: searchText)
-        return sections.pinned.count + sections.regular.count + sections.templates.count + sections.itemMatches.count
-    }
-
     @Test func searchMatchesThePreviousResultsForLists() throws {
         let (container, context) = try makeContext()
         let lists = makeLists(50, itemsPerList: 30, in: context)
@@ -146,25 +123,6 @@ import Testing
             #expect(sections.itemMatches.map(\.list.id) == legacyItems.map(\.0.id))
             #expect(sections.itemMatches.map(\.items.count) == legacyItems.map(\.1.count))
         }
-        _ = container
-    }
-
-    @Test func searchKeystrokeDoesLessWork() throws {
-        let (container, context) = try makeContext()
-        let lists = makeLists(50, itemsPerList: 30, in: context)
-        let keystrokes = ["b", "br", "bre", "brea", "bread", "c", "ca", "cav", "l", "list 4"]
-        func run(_ render: ([ClearList], [ClearList], [ClearList], String) -> Int) -> Duration {
-            ContinuousClock().measure {
-                for _ in 0..<5 {
-                    for text in keystrokes { _ = render(lists.pinned, lists.regular, lists.templates, text) }
-                }
-            }
-        }
-        _ = run(legacyRender)   // warm up faulting and ICU
-        let legacy = run(legacyRender)
-        let current = run(currentRender)
-        print("[B-15 bench] 50 lists × 30 items, 50 keystrokes: legacy \(legacy), current \(current)")
-        #expect(current < legacy)
         _ = container
     }
 

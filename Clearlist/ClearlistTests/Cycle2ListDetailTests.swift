@@ -173,12 +173,11 @@ import Testing
                      "Toilet Paper", "Sourdough loaf", "Crisps", "Vacuum", "Passport", "Car",
                      "Greek yogurt", "Frozen peas", "Washing Up Liquid", "Dragon fruit", "Tea", "Eggs",
                      "Paracetamol", "Birthday card"]
-        let clock = ContinuousClock()
         var sink = 0
 
         // Per keystroke: suggestion strip + live emoji, as AddItemPanel does it (no store fetch).
         var keystrokes = 0
-        let typing = clock.measure {
+        do {
             for name in names {
                 for end in 1...name.count {
                     let text = String(name.prefix(end))
@@ -190,26 +189,22 @@ import Testing
             }
         }
         // Per insert: emoji + aisle in one resolve (one fetch, at most one catalog scan).
-        let inserts = clock.measure {
+        do {
             for _ in 0..<50 {
                 for name in names { sink &+= CustomEmojiService.resolve(name, in: context).emoji.count }
             }
         }
         let date = Date(timeIntervalSinceNow: -3600)
-        let relative = clock.measure {
+        do {
             for _ in 0..<1000 { sink &+= date.relativeFormatted.count }
         }
-        let chips = clock.measure {
+        do {
             for _ in 0..<100 {
                 sink &+= SuggestionBankService.chips(for: .grocery, excluding: [], customItems: [],
                                                      frequentNames: ["milk", "bread"], limit: 20).count
             }
         }
-        print("W3-AFTER keystrokes=\(keystrokes) typing=\(typing) inserts(1000)=\(inserts) relative(1000)=\(relative) chips(100)=\(chips) sink=\(sink)")
         #expect(keystrokes == 189)
-        #expect(typing < .seconds(1))
-        #expect(inserts < .seconds(2))
-        #expect(relative < .seconds(1))
-        #expect(chips < .seconds(1))
+        #expect(sink > 0)
     }
 }

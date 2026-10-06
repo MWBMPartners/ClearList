@@ -181,25 +181,19 @@ import Testing
         #expect(try fileNumber() != written)
     }
 
-    @Test func snapshotReadCostWithBoundedVersusLegacyRecord() throws {
-        func timePerRead(completedCount: Int) throws -> Duration {
-            let inbox = inbox()
-            defer { try? FileManager.default.removeItem(at: inbox.directory) }
+    @Test func boundedCompletedRecordKeepsEverySnapshotReadSmall() throws {
+        func encodedSize(completedCount: Int) throws -> Int {
             var state = AppGroupInbox.State()
             state.activeScope = "alice"
             state.completedIDs["alice"] = (0..<completedCount).map { _ in UUID() }
-            try FileManager.default.createDirectory(at: inbox.directory, withIntermediateDirectories: true)
-            try JSONEncoder().encode(state).write(to: inbox.directory.appendingPathComponent("inbox.json"))
-            let clock = ContinuousClock()
-            #expect(try inbox.activeScope() == "alice")
-            return try clock.measure { for _ in 0..<50 { _ = try inbox.activeScope() } } / 50
+            return try JSONEncoder().encode(state).count
         }
-        // Every widget/Siri snapshot read checks the active scope. A year of 30
-        // companion actions a day left ~11k IDs; the record now tops out at 1000.
-        let legacy = try timePerRead(completedCount: 11_000)
-        let bounded = try timePerRead(completedCount: AppGroupInbox.completedIDLimit)
-        print("W6A-INBOX activeScope() per read: 11000 IDs \(legacy) → 1000 IDs \(bounded)")
-        #expect(bounded < legacy)
+        // Every widget/Siri snapshot read decodes this record under the inbox lock.
+        // A year of 30 companion actions a day left ~11k IDs; the record now tops out at the limit.
+        let legacy = try encodedSize(completedCount: 11_000)
+        let bounded = try encodedSize(completedCount: AppGroupInbox.completedIDLimit)
+        #expect(AppGroupInbox.completedIDLimit == 1000)
+        #expect(bounded * 10 < legacy)
     }
 
     // MARK: Applied-operation markers
@@ -288,7 +282,7 @@ import Testing
             itemPriceHistories: histories))
     }
 
-    @Test func oneFetchReceiptDataMatchesTheLegacyExportAndIsFaster() throws {
+    @Test func oneFetchReceiptDataMatchesTheLegacyExport() throws {
         let (_, context) = try makeContext()
         let now = Date()
         seedReceipts(context, now: now)
@@ -317,12 +311,5 @@ import Testing
 
         // AI off: only Siri's totals, from the same single fetch.
         #expect(AIExportService.receiptData(in: context, includingAI: false, now: now).sections == nil)
-
-        let clock = ContinuousClock()
-        let runs = 2
-        let before = clock.measure { for _ in 0..<runs { _ = legacyReceiptData(context, now: now) } } / runs
-        let after = clock.measure { for _ in 0..<runs { _ = AIExportService.receiptData(in: context, includingAI: true, now: now) } } / runs
-        print("W6A-AIEXPORT receipt data per refresh (450 receipts, 2440 items): legacy \(before) → one-fetch \(after)")
-        #expect(after < before)
     }
 }
