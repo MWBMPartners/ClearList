@@ -66,4 +66,21 @@ extension UserCustomItem {
         let lower = name.lowercased()
         return (try? context.fetch(descriptor))?.first { $0.name.lowercased() == lower }
     }
+
+    /// Remembers a typed item the suggestion bank doesn't know, so it can come
+    /// back as a Quick Add chip: bumps the existing entry or creates one.
+    static func learn(name: String, emoji: String, category: AisleCategory,
+                      listType: ListType, in context: ModelContext) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !SuggestionBankService.contains(name: trimmed, for: listType) else { return }
+        if let existing = named(trimmed, listType: listType, in: context) {
+            // Saturating: a synced count can't be allowed to trap on overflow.
+            if existing.useCount < Int.max { existing.useCount += 1 }
+            existing.lastUsedAt = .now
+        } else {
+            context.insert(UserCustomItem(name: trimmed, emoji: emoji, category: category,
+                                          listTypeRaw: listType.rawValue))
+        }
+    }
 }

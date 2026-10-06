@@ -68,21 +68,20 @@ struct ExportService {
         var csv = "\u{FEFF}"
         csv += "Month,Total Spend,Trip Count,Average Per Trip,Top Store,Top Category\n"
 
-        for month in monthly.keys.sorted() {
-            let group = monthly[month]!
+        for (month, group) in monthly.sorted(by: { $0.key < $1.key }) {
             let total = group.map(\.total).moneySum
             let count = group.count
             let avg = count > 0 ? total / Double(count) : 0
 
             // Top store
             var storeMap: [String: Double] = [:]
-            for r in group { storeMap[r.storeName, default: 0] += r.total }
+            for r in group { storeMap[r.storeName, default: 0] += ReceiptAmount.sanitized(r.total) ?? 0 }
             let topStore = storeMap.max(by: { $0.value < $1.value })?.key ?? ""
 
             // Top category
             var catMap: [AisleCategory: Double] = [:]
             for r in group {
-                for item in r.items { catMap[item.category, default: 0] += item.totalPrice }
+                for item in r.items where item.isPurchaseLine { catMap[item.category, default: 0] += item.totalPrice }
             }
             let topCat = catMap.max(by: { $0.value < $1.value })?.key.displayName ?? ""
 

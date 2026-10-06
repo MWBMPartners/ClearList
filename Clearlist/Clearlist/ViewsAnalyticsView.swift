@@ -211,19 +211,27 @@ struct AnalyticsView: View {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
 
-        let historyKey = key.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let receiptKey = ReceiptScannerService.publicNormalizeName(key.text)
+        // "milk" finds "semi skimmed milk": the query resolves to the best known name
+        // containing it, separately for receipt lines and for check-offs.
+        let historyQuery = key.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let receiptQuery = ReceiptScannerService.publicNormalizeName(key.text)
+        let receiptKey = AnalyticsService.bestNameMatch(
+            for: receiptQuery, in: AnalyticsService.receiptNameCounts(allReceipts)
+        )
+        let historyKey = AnalyticsService.bestNameMatch(
+            for: historyQuery, in: AnalyticsService.checkOffNameCounts(containing: historyQuery, in: modelContext)
+        )
         let range = key.period.dateRange
-        let receiptStats = AnalyticsService.itemStats(allReceipts, normalizedName: receiptKey)
+        let receiptStats = receiptKey.flatMap { AnalyticsService.itemStats(allReceipts, normalizedName: $0) }
         let priceHistory = receiptStats.map {
             AnalyticsService.itemPriceHistory(
                 AnalyticsService.receipts(allReceipts, from: range.start, to: range.end),
                 normalizedName: $0.name
             )
         } ?? []
-        let checkOffStats = AnalyticsService.checkOffItemDetail(
-            normalizedName: historyKey, receipts: allReceipts, in: modelContext
-        )
+        let checkOffStats = historyKey.flatMap {
+            AnalyticsService.checkOffItemDetail(normalizedName: $0, receipts: allReceipts, in: modelContext)
+        }
 
         itemLookup = ItemLookup(
             receiptStats: receiptStats,
@@ -699,7 +707,7 @@ struct AnalyticsView: View {
                                 AxisValueLabel {
                                     if let v = value.as(Int.self) {
                                         let labels = ["", "E", "D", "C", "B", "A"]
-                                        Text(labels[v])
+                                        Text(labels.indices.contains(v) ? labels[v] : "")
                                             .font(.caption2)
                                     }
                                 }
@@ -1688,8 +1696,9 @@ enum TimePeriod: String, CaseIterable, Identifiable {
         }
     }
 
-    var dateRange: (start: Date, end: Date) {
-        let now = Date.now
+    /// Half-open range ending now; "All" is every receipt, including any dated after now
+    /// (older builds could save a future date).
+    func range(endingAt now: Date) -> (start: Date, end: Date) {
         let calendar = Calendar.current
         let start: Date
         switch self {
@@ -1698,10 +1707,12 @@ enum TimePeriod: String, CaseIterable, Identifiable {
         case .threeMonths: start = calendar.date(byAdding: .month, value: -3, to: now) ?? now
         case .sixMonths:   start = calendar.date(byAdding: .month, value: -6, to: now) ?? now
         case .oneYear:     start = calendar.date(byAdding: .year, value: -1, to: now) ?? now
-        case .all:         start = .distantPast
+        case .all:         return (.distantPast, .distantFuture)
         }
         return (start, now)
     }
+
+    var dateRange: (start: Date, end: Date) { range(endingAt: .now) }
 }
 
 // Using TimeInterval_ to avoid conflict with Foundation.TimeInterval

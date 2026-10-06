@@ -20,7 +20,7 @@ struct CheckOffItemsIntent: AppIntent {
     @Parameter(title: "List Name")
     var listName: String
 
-    @Parameter(title: "Items", description: "Comma-separated item names to check off.")
+    @Parameter(title: "Items", description: "Item names to check off, separated by commas or \"and\".")
     var itemNames: String
 
     @MainActor
@@ -28,7 +28,7 @@ struct CheckOffItemsIntent: AppIntent {
         try AISettings.require(AISettings.canCheckOff, for: "Checking off items")
 
         let list: WidgetListSnapshot
-        do { list = try listSnapshot(named: listName) }
+        do { list = try listSnapshot(named: listName, writable: true) }
         catch { return .result(dialog: "\(error.localizedDescription)") }
 
         let names = splitItemNames(itemNames)

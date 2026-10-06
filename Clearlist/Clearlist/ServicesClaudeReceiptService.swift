@@ -71,24 +71,53 @@ extension ClaudeReceiptService {
     ///
     /// Routing priority (most secure → least secure):
     ///  1. Supabase Edge Function — user is authenticated; key lives in Supabase secrets.
-    ///  2. User's own Anthropic API key stored in Keychain — direct call.
+    ///  2. User's own Anthropic API key stored in Keychain — direct call, also used when
+    ///     the Edge Function is rate limited or failing (429 / 5xx).
     ///
     /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure.
     /// The caller should catch and fall back to `ReceiptScannerService` (on-device OCR).
     static func parse(image: UIImage) async throws -> ParsedReceipt {
+        let viaSupabase = SupabaseManager.shared.isAuthenticated
+        guard viaSupabase || apiKey != nil else { throw ClaudeReceiptError.noAPIKey }
+
+        // Encoded once: a fallback to the personal key reuses the same upload.
+        guard let imageData = await image.receiptUploadJPEG() else {
+            throw ClaudeReceiptError.imageEncodingFailed
+        }
+        let base64 = imageData.base64EncodedString()
+
         // ── Route 1: Supabase Edge Function (authenticated users) ───────────
-        if SupabaseManager.shared.isAuthenticated {
-            return try await parseViaSupabase(image: image)
+        if viaSupabase {
+            do {
+                return try await parseViaSupabase(base64: base64)
+            } catch {
+                guard !Task.isCancelled, let key = apiKey,
+                      shouldRetryWithPersonalKey(after: error) else { throw error }
+                return try await parseDirect(base64: base64, key: key)
+            }
         }
 
         // ── Route 2: Direct Anthropic API (user's own key) ──────────────────
         guard let key = apiKey else { throw ClaudeReceiptError.noAPIKey }
+        return try await parseDirect(base64: base64, key: key)
+    }
 
-        guard let imageData = await image.receiptUploadJPEG() else {
-            throw ClaudeReceiptError.imageEncodingFailed
+    /// The shared scan quota is used up (429) or the Edge Function is failing (5xx): a
+    /// personal key can still read the receipt. Auth, decoding and client errors can't be
+    /// helped by retrying elsewhere.
+    static func shouldRetryWithPersonalKey(after error: Error) -> Bool {
+        switch error {
+        case SupabaseError.rateLimited:
+            return true
+        case SupabaseError.httpError(let status, _):
+            return status == 429 || (500...599).contains(status)
+        default:
+            return false
         }
+    }
 
-        let base64 = imageData.base64EncodedString()
+    /// Calls the Anthropic Messages API with the user's own key.
+    private static func parseDirect(base64: String, key: String) async throws -> ParsedReceipt {
         let bodyData = try buildRequestBody(base64: base64)
 
         var request = URLRequest(url: endpoint)
@@ -116,50 +145,53 @@ extension ClaudeReceiptService {
     // MARK: - Supabase Route
 
     /// Calls the Supabase Edge Function and converts its response to a `ParsedReceipt`.
-    private static func parseViaSupabase(image: UIImage) async throws -> ParsedReceipt {
-        guard let imageData = await image.receiptUploadJPEG() else {
-            throw ClaudeReceiptError.imageEncodingFailed
-        }
-        let base64 = imageData.base64EncodedString()
-
+    private static func parseViaSupabase(base64: String) async throws -> ParsedReceipt {
         let response = try await SupabaseManager.shared.parseReceipt(imageBase64: base64)
         let sr = response.receipt
 
-        var receiptDate = Date()
-        if let dateStr = sr.date {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd"
-            fmt.locale = Locale(identifier: "en_GB")
-            receiptDate = fmt.date(from: dateStr) ?? .now
-        }
-
-        let items = sr.items.map { item in
+        let items = sr.items.compactMap { item -> ParsedReceiptItem? in
+            guard let totalPrice = ReceiptAmount.sanitized(item.totalPrice) else { return nil }
             let normalizedName = item.normalizedName.isEmpty
                 ? ReceiptScannerService.publicNormalizeName(item.name)
                 : item.normalizedName
             let match = CustomEmojiService.resolve(normalizedName, custom: nil)
+            let quantity = ReceiptQuantity.clamped(item.quantity)
+            let confidence = clampedConfidence(item.confidence)
             return ParsedReceiptItem(
                 name:           item.name,
                 normalizedName: normalizedName,
                 emoji:          match.emoji,
                 category:       match.category,
-                quantity:       item.quantity,
-                unitPrice:      item.unitPrice,
-                totalPrice:     item.totalPrice,
-                confidence:     item.confidence,
-                needsReview:    item.confidence < 0.85
+                quantity:       quantity,
+                unitPrice:      ReceiptAmount.sanitized(item.unitPrice) ?? totalPrice / Double(quantity),
+                totalPrice:     totalPrice,
+                confidence:     confidence,
+                needsReview:    confidence < 0.85
             )
         }
 
         return ParsedReceipt(
             storeName:     sr.storeName,
-            receiptDate:   receiptDate,
+            receiptDate:   receiptDate(from: sr.date),
             items:         items,
-            subtotal:      sr.subtotal,
-            tax:           sr.tax,
-            total:         sr.total ?? items.map(\.totalPrice).moneySum,
+            subtotal:      ReceiptAmount.sanitized(sr.subtotal),
+            tax:           ReceiptAmount.sanitized(sr.tax),
+            total:         ReceiptAmount.sanitized(sr.total) ?? items.map(\.totalPrice).moneySum,
             paymentMethod: sr.paymentMethod ?? "unknown"
         )
+    }
+
+    /// "YYYY-MM-DD" from the model, never later than today; today when missing or unreadable.
+    static func receiptDate(from string: String?, now: Date = .now) -> Date {
+        guard let string else { return now }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        fmt.locale = Locale(identifier: "en_GB")
+        return ReceiptDates.clamped(fmt.date(from: string) ?? now, now: now)
+    }
+
+    private static func clampedConfidence(_ value: Double) -> Double {
+        value.isFinite ? min(max(value, 0), 1) : 0
     }
 
     // MARK: - Request Builder
@@ -248,7 +280,7 @@ extension ClaudeReceiptService {
 
     // MARK: - JSON → ParsedReceipt
 
-    private static func parseReceiptJSON(_ json: String) throws -> ParsedReceipt {
+    static func parseReceiptJSON(_ json: String) throws -> ParsedReceipt {
         // Strip any markdown fences Claude may have included despite instructions
         let cleaned = json
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -264,17 +296,11 @@ extension ClaudeReceiptService {
         var receipt = ParsedReceipt()
 
         receipt.storeName     = dict["storeName"]     as? String ?? "Unknown Store"
-        receipt.subtotal      = dict["subtotal"]      as? Double
-        receipt.tax           = dict["tax"]           as? Double
-        receipt.total         = dict["total"]         as? Double
+        receipt.subtotal      = ReceiptAmount.sanitized(dict["subtotal"] as? Double)
+        receipt.tax           = ReceiptAmount.sanitized(dict["tax"] as? Double)
+        receipt.total         = ReceiptAmount.sanitized(dict["total"] as? Double)
         receipt.paymentMethod = dict["paymentMethod"] as? String
-
-        if let dateStr = dict["date"] as? String {
-            let fmt = DateFormatter()
-            fmt.dateFormat = "yyyy-MM-dd"
-            fmt.locale = Locale(identifier: "en_GB")
-            receipt.receiptDate = fmt.date(from: dateStr) ?? .now
-        }
+        receipt.receiptDate   = receiptDate(from: dict["date"] as? String)
 
         if let itemsArray = dict["items"] as? [[String: Any]] {
             receipt.items = itemsArray.compactMap { parseItem(from: $0) }
@@ -290,21 +316,20 @@ extension ClaudeReceiptService {
 
     private static func parseItem(from dict: [String: Any]) -> ParsedReceiptItem? {
         guard let name       = dict["name"]       as? String,
-              let totalPrice = dict["totalPrice"] as? Double else { return nil }
+              let totalPrice = ReceiptAmount.sanitized(dict["totalPrice"] as? Double) else { return nil }
 
         let rawNorm   = dict["normalizedName"] as? String ?? ""
         let normName  = rawNorm.trimmingCharacters(in: .whitespaces).isEmpty
             ? ReceiptScannerService.publicNormalizeName(name)
             : rawNorm.lowercased().trimmingCharacters(in: .whitespaces)
 
-        let quantity  = max((dict["quantity"] as? Int) ?? 1, 1)
-        let unitPrice = (dict["unitPrice"] as? Double) ?? (totalPrice / Double(quantity))
+        let quantity  = ReceiptQuantity.clamped((dict["quantity"] as? Int) ?? 1)
+        let unitPrice = ReceiptAmount.sanitized(dict["unitPrice"] as? Double) ?? (totalPrice / Double(quantity))
 
         // Real model-reported confidence (clamped); conservative fallback when
         // omitted. Items under 0.85 get the orange "check me" treatment in
         // ReceiptReviewView instead of silently passing.
-        let rawConfidence = dict["confidence"] as? Double ?? 0.9
-        let confidence    = min(max(rawConfidence, 0), 1)
+        let confidence    = clampedConfidence(dict["confidence"] as? Double ?? 0.9)
         let match         = CustomEmojiService.resolve(normName, custom: nil)
 
         return ParsedReceiptItem(

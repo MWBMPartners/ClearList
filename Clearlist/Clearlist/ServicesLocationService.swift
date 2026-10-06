@@ -28,8 +28,8 @@ final class LocationService: NSObject, ObservableObject {
     /// iOS offers the Always upgrade prompt once; after that only Settings can grant it.
     private static let requestedAlwaysKey = "clearlist.location.requestedAlways"
 
-    /// Set when a one-shot location request completes.
-    private var locationCompletion: ((CLLocation?) -> Void)?
+    /// Callers waiting for the one-shot fix in flight; each is called exactly once.
+    private var locationCompletions: [(CLLocation?) -> Void] = []
     private var modelContext: ModelContext?
 
     override private init() {
@@ -90,8 +90,13 @@ final class LocationService: NSObject, ObservableObject {
             locationManager.stopMonitoring(for: region)
         }
 
-        // Register up to 20 (CLLocationManager limit)
-        for store in stores.prefix(20) {
+        // Register up to 20 (CLLocationManager limit). A synced store with an impossible
+        // coordinate or radius is skipped rather than handed to Core Location.
+        let monitorable = stores.filter { store in
+            CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: store.latitude, longitude: store.longitude))
+                && store.radius.isFinite && store.radius > 0
+        }
+        for store in monitorable.prefix(20) {
             let region = CLCircularRegion(
                 center: CLLocationCoordinate2D(latitude: store.latitude, longitude: store.longitude),
                 radius: min(store.radius, locationManager.maximumRegionMonitoringDistance),
@@ -108,7 +113,9 @@ final class LocationService: NSObject, ObservableObject {
     /// Request a one-shot location fix, asking for access first if it was never
     /// requested. Completes with nil when access is refused or the fix fails.
     func requestCurrentLocation(completion: @escaping (CLLocation?) -> Void) {
-        locationCompletion = completion
+        // A caller asking while another fix is in flight shares it instead of
+        // replacing (and silently dropping) the earlier caller.
+        locationCompletions.append(completion)
         if authorizationStatus == .notDetermined {
             locationManager.requestWhenInUseAuthorization()
         } else {
@@ -123,9 +130,12 @@ final class LocationService: NSObject, ObservableObject {
         locationManager.requestLocation()
     }
 
+    /// Answers every waiting caller once. Cleared before they run, so a completion that
+    /// starts another request isn't lost.
     private func finishLocationRequest(_ location: CLLocation?) {
-        locationCompletion?(location)
-        locationCompletion = nil
+        let completions = locationCompletions
+        locationCompletions = []
+        completions.forEach { $0(location) }
     }
 
     // MARK: - Store Management
@@ -186,6 +196,9 @@ final class LocationService: NSObject, ObservableObject {
         // GPS jitter at the fence edge can re-trigger entry within minutes.
         let recentlyAlerted = store.lastVisitedAt.map { Date().timeIntervalSince($0) < 2 * 3600 } ?? false
         store.lastVisitedAt = .now
+        // Saved now: a region entry usually relaunches the app in the background, and an
+        // unsaved visit would be lost with the process — re-alerting on the next entry.
+        try? context.save()
         guard !recentlyAlerted else { return }
 
         // Find linked list name
@@ -208,17 +221,22 @@ final class LocationService: NSObject, ObservableObject {
 // MARK: - CLLocationManagerDelegate
 
 extension LocationService: CLLocationManagerDelegate {
+    // Delegate callbacks copy out plain values; the manager itself is only used on the
+    // main actor, through `locationManager`.
+
     nonisolated func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-        guard let circularRegion = region as? CLCircularRegion else { return }
+        guard region is CLCircularRegion else { return }
+        let regionID = region.identifier
         Task { @MainActor in
-            handleRegionEntry(regionID: circularRegion.identifier)
+            handleRegionEntry(regionID: regionID)
         }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
         Task { @MainActor in
             let previous = authorizationStatus
-            authorizationStatus = manager.authorizationStatus
+            authorizationStatus = status
             switch authorizationStatus {
             case .authorizedAlways:
                 registerGeofences()
@@ -229,9 +247,9 @@ extension LocationService: CLLocationManagerDelegate {
                 break
             }
             // A fix requested before access was decided.
-            guard locationCompletion != nil else { return }
+            guard !locationCompletions.isEmpty else { return }
             if isAuthorized {
-                manager.requestLocation()
+                locationManager.requestLocation()
             } else if authorizationStatus != .notDetermined {
                 finishLocationRequest(nil)
             }
@@ -239,8 +257,9 @@ extension LocationService: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let latest = locations.last
         Task { @MainActor in
-            finishLocationRequest(locations.last)
+            finishLocationRequest(latest)
         }
     }
 

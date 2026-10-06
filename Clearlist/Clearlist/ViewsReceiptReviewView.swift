@@ -72,7 +72,7 @@ struct ReceiptReviewView: View {
         self.aiFallbackMessage = aiFallbackMessage
 
         _storeName = State(initialValue: parsed.storeName)
-        _receiptDate = State(initialValue: parsed.receiptDate)
+        _receiptDate = State(initialValue: ReceiptDates.clamped(parsed.receiptDate))
         _paymentMethod = State(initialValue: parsed.paymentMethod ?? "")
         _items = State(initialValue: parsed.items.map { EditableReceiptItem(from: $0) })
         _subtotalText = State(initialValue: parsed.subtotal.map { String(format: "%.2f", $0) } ?? "")
@@ -111,8 +111,8 @@ struct ReceiptReviewView: View {
                     .disabled(isSaving)
             }
         }
-        // The photo is compressed off-main during a save; don't let the sheet close mid-save.
-        .interactiveDismissDisabled(isSaving)
+        // A swipe must not throw away a reviewed receipt (or close mid-save); Cancel still leaves.
+        .interactiveDismissDisabled(true)
         .task {
             await loadPriceDeltas()
         }
@@ -185,7 +185,7 @@ struct ReceiptReviewView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
                         .frame(width: 70, alignment: .leading)
-                    DatePicker("", selection: $receiptDate, displayedComponents: .date)
+                    DatePicker("", selection: $receiptDate, in: ...Date.now, displayedComponents: .date)
                         .labelsHidden()
                     Spacer()
                 }
@@ -258,12 +258,15 @@ struct ReceiptReviewView: View {
             sectionLabel("ITEMS (\(items.count))")
 
             VStack(spacing: 0) {
-                ForEach($items) { $item in
+                // Rows bind by id, not index: removing a row (or a focused field committing
+                // after its row is gone) can never write through a stale index.
+                ForEach(items) { item in
+                    let row = binding(for: item)
                     VStack(spacing: 0) {
-                        receiptItemRow(item: $item)
+                        receiptItemRow(item: row)
 
                         if editingItemID == item.id {
-                            itemEditView(item: $item)
+                            itemEditView(item: row)
                         }
 
                         Divider().padding(.leading, 52)
@@ -296,6 +299,15 @@ struct ReceiptReviewView: View {
             }
             .background(Color.systemBackground)
         }
+    }
+
+    /// A binding that reads and writes the row with `item.id`, wherever it now is.
+    private func binding(for item: EditableReceiptItem) -> Binding<EditableReceiptItem> {
+        let id = item.id
+        return Binding(
+            get: { items.first { $0.id == id } ?? item },
+            set: { ReceiptReviewEditing.update(&items, id: id, to: $0) }
+        )
     }
 
     private func receiptItemRow(item: Binding<EditableReceiptItem>) -> some View {
@@ -410,6 +422,7 @@ struct ReceiptReviewView: View {
                     .frame(width: 40)
 
                 Button {
+                    guard item.wrappedValue.quantity < ReceiptQuantity.range.upperBound else { return }
                     item.wrappedValue.quantity += 1
                     item.wrappedValue.recalcTotal()
                 } label: {
@@ -467,9 +480,11 @@ struct ReceiptReviewView: View {
             }
 
             Button(role: .destructive) {
+                let id = item.wrappedValue.id
+                // Close the editor (and its focused fields) before the row goes away.
+                editingItemID = nil
                 withAnimation {
-                    items.removeAll { $0.id == item.id }
-                    editingItemID = nil
+                    ReceiptReviewEditing.remove(&items, id: id)
                 }
             } label: {
                 Label("Remove Item", systemImage: "trash")
@@ -726,20 +741,40 @@ struct ReceiptReviewView: View {
         }
     }
 
-    /// Compares each item's price against its 6-month historical median.
-    /// Populates `priceDeltas` with % changes for items that moved ≥ 5%.
+    /// Compares each item's price against its 6-month historical median: one receipt
+    /// fetch for every name. Populates `priceDeltas` with moves of 5% or more.
     private func loadPriceDeltas() async {
+        let names = Set(items.map(\.normalizedName).filter { !$0.isEmpty })
+        let medians = AnalyticsService.recentMedianPrices(for: names, in: modelContext)
+        priceDeltas = ReceiptReviewEditing.priceDeltas(items, medians: medians)
+    }
+}
+
+// MARK: - Review Editing
+
+/// Pure helpers behind the review screen, so row edits and price alerts stay testable.
+enum ReceiptReviewEditing {
+    /// Writes `value` to the row with `id`. A late write for a removed row is dropped.
+    @discardableResult
+    static func update(_ items: inout [EditableReceiptItem], id: UUID, to value: EditableReceiptItem) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return false }
+        items[index] = value
+        return true
+    }
+
+    static func remove(_ items: inout [EditableReceiptItem], id: UUID) {
+        items.removeAll { $0.id == id }
+    }
+
+    /// % change of each priced row against its name's median, for moves of 5% or more.
+    static func priceDeltas(_ items: [EditableReceiptItem], medians: [String: Double]) -> [UUID: Double] {
         var deltas: [UUID: Double] = [:]
-        for item in items where !item.normalizedName.isEmpty {
-            if let median = AnalyticsService.recentMedianPrice(for: item.normalizedName, in: modelContext),
-               median > 0 {
-                let delta = ((item.unitPrice - median) / median) * 100
-                if abs(delta) >= 5 {
-                    deltas[item.id] = delta
-                }
-            }
+        for item in items where item.unitPrice.isFinite {
+            guard let median = medians[item.normalizedName], median.isFinite, median > 0 else { continue }
+            let delta = ((item.unitPrice - median) / median) * 100
+            if delta.isFinite, abs(delta) >= 5 { deltas[item.id] = delta }
         }
-        priceDeltas = deltas
+        return deltas
     }
 }
 

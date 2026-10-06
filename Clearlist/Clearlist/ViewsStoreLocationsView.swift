@@ -178,11 +178,16 @@ struct StoreLocationsView: View {
                 }
             }
 
-            // Linked list picker
+            // Linked list picker. Every selection needs a tag: a store can still be linked
+            // to a list that has since been archived, deleted or retyped.
+            let groceryLists = lists.filter { $0.listType == .grocery }
             Picker("Linked List", selection: linkedListBinding(for: store)) {
                 Text("None").tag(UUID?.none)
-                ForEach(lists.filter { $0.listType == .grocery }) { list in
+                ForEach(groceryLists) { list in
                     Text("\(list.emoji) \(list.name)").tag(Optional(list.id))
+                }
+                if let linked = store.linkedListID, !groceryLists.contains(where: { $0.id == linked }) {
+                    Text("Unavailable list").tag(Optional(linked))
                 }
             }
             .font(.caption)
@@ -190,19 +195,21 @@ struct StoreLocationsView: View {
         .padding(.vertical, 2)
     }
 
+    /// A store deleted meanwhile (another device, via sync) is neither read nor written.
     private func linkedListBinding(for store: StoreLocation) -> Binding<UUID?> {
         Binding(
-            get: { store.linkedListID },
-            set: { store.linkedListID = $0 }
+            get: { ListViewSafety.isAvailable(store, in: modelContext) ? store.linkedListID : nil },
+            set: { if ListViewSafety.isAvailable(store, in: modelContext) { store.linkedListID = $0 } }
         )
     }
 
     // MARK: - Actions
 
     private func deleteStores(at offsets: IndexSet) {
-        for index in offsets {
-            modelContext.delete(stores[index])
-        }
+        // Resolve every row first, and only ones still listed: a sync can change `stores` under the gesture.
+        let doomed = offsets.compactMap { stores.indices.contains($0) ? stores[$0] : nil }
+        for store in doomed { modelContext.delete(store) }
+        try? modelContext.save()
         LocationService.shared.registerGeofences()
     }
 

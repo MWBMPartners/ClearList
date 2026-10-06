@@ -113,6 +113,7 @@ struct ListDetailView: View {
     // ── Voice input (dictation runs in AddItemPanel) ──────────────────
     @State private var showVoiceConfirmation = false
     @State private var voiceAddedCount       = 0
+    @State private var voiceConfirmationTask: Task<Void, Never>?
     @State private var showMicPermissionAlert = false
 
     // ── Bulk add ──────────────────────────────────────────────────────
@@ -149,12 +150,15 @@ struct ListDetailView: View {
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
     @State private var templateToast: String?
+    @State private var templateToastTask: Task<Void, Never>?
     @State private var templateStart: TemplateStartRequest?
     /// HomeView opens the list named here (used to open a list started from this template).
     @AppStorage("clearlist.openListID") private var openListID = ""
 
     // ── Tip label ─────────────────────────────────────────────────────
     @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
+    /// Settings ▸ "Smart Quantity Suggestions": off means new items never take a remembered quantity.
+    @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
     private var accentColor: Color { Color(hex: list.accentColorHex) }
 
@@ -165,8 +169,7 @@ struct ListDetailView: View {
     }
 
     private var checkedItems: [ListItem] {
-        list.items
-            .filter(\.isChecked)
+        ListViewSafety.uniqueByID(list.collectedItems)
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
@@ -183,7 +186,7 @@ struct ListDetailView: View {
 
     private var myCheckedItems: [ListItem] {
         guard let name = currentUserName else { return [] }
-        return list.checkedItems(for: name)
+        return ListViewSafety.uniqueByID(list.checkedItems(for: name))
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
@@ -193,7 +196,7 @@ struct ListDetailView: View {
     }
 
     private var unassignedUncheckedItems: [ListItem] {
-        list.unassignedItems.filter { !$0.isChecked }
+        ListViewSafety.uniqueByID(list.unassignedItems.filter { !$0.isChecked })
     }
 
     /// Aisle sections in the list's store order (manual, then learned, then default).
@@ -212,7 +215,7 @@ struct ListDetailView: View {
         aisleOrder: [AisleCategory],
         sortOrder: ItemSortOrder
     ) -> [(category: AisleCategory, items: [ListItem])] {
-        let grouped = Dictionary(grouping: items, by: \.category)
+        let grouped = Dictionary(grouping: ListViewSafety.uniqueByID(items), by: \.category)
         return ShoppingItemOrdering.categories(preferred: aisleOrder, available: Set(grouped.keys)).map { category in
             let items = grouped[category] ?? []
             switch sortOrder {
@@ -347,6 +350,8 @@ struct ListDetailView: View {
         }
         .alert("End Split?", isPresented: $showEndSplitAlert) {
             Button("End Split", role: .destructive) {
+                // The list may have been deleted (or made view-only) while the alert was up.
+                guard !isReadOnlyShare else { return }
                 SplitListService.clearAssignments(for: list)
             }
             Button("Cancel", role: .cancel) {}
@@ -674,7 +679,8 @@ struct ListDetailView: View {
                 CollectedSectionHeader(
                     count: items.count,
                     isExpanded: $isCollectedExpanded,
-                    onClear: isReadOnlyShare ? nil : { showClearCollectedConfirm = true }
+                    // A template's ticked items are part of the template, not a finished shop.
+                    onClear: isReadOnlyShare || list.isTemplate ? nil : { showClearCollectedConfirm = true }
                 )
             }
             .listSectionSeparator(.hidden)
@@ -712,8 +718,8 @@ struct ListDetailView: View {
 
         // ── Other assignees (collapsible, greyed out) ──────────
         ForEach(otherAssignees, id: \.self) { assignee in
-            let assigneeUnchecked = list.uncheckedItems(for: assignee)
-            let assigneeChecked = list.checkedItems(for: assignee)
+            let assigneeUnchecked = ListViewSafety.uniqueByID(list.uncheckedItems(for: assignee))
+            let assigneeChecked = ListViewSafety.uniqueByID(list.checkedItems(for: assignee))
             let total = assigneeUnchecked.count + assigneeChecked.count
             let isExpanded = otherAssigneeExpanded.contains(assignee)
 
@@ -864,7 +870,7 @@ struct ListDetailView: View {
 
     private var moreMenu: some View {
         Menu {
-            if !list.collectedItems.isEmpty && !isReadOnlyShare {
+            if !list.collectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
                 Button(role: .destructive) {
                     showClearCollectedConfirm = true
                 } label: {
@@ -958,14 +964,17 @@ struct ListDetailView: View {
         HapticFeedback.notification(.success)
         #endif
         withAnimation { templateToast = message }
-        Task {
+        // A newer toast restarts the timer rather than being cut short by the old one.
+        templateToastTask?.cancel()
+        templateToastTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
             withAnimation { templateToast = nil }
         }
     }
 
     private func clearCollected() {
-        guard !isReadOnlyShare else { return }
+        guard !isReadOnlyShare, !list.isTemplate else { return }
         commitPendingDelete()
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
@@ -1027,7 +1036,8 @@ struct ListDetailView: View {
                     accentColor: accentColor,
                     isFocused: $addBarFocused,
                     hasText: $addBarHasText,
-                    onAdd: { addItem(name: $0, emoji: $1, category: $2, quantity: $3) },
+                    // Only typed adds teach "Your Items"; chips, voice, scans and suggestions don't.
+                    onAdd: { addItem(name: $0, emoji: $1, category: $2, quantity: $3, learnsCustomItem: true) },
                     onVoiceItems: addVoiceItems,
                     onBulkPaste: { names in
                         bulkItems = names.map { BulkItem(name: $0) }
@@ -1093,8 +1103,9 @@ struct ListDetailView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
 
-        // Undo toast
-        if showUndoToast, let item = pendingDelete {
+        // Undo toast (never reads a pending item a remote change has deleted
+        // before the didSave handler clears it)
+        if showUndoToast, let item = ListViewSafety.available(pendingDelete, in: modelContext) {
             UndoToast(itemEmoji: item.emoji, itemName: item.name, onUndo: undoDelete)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -1117,21 +1128,49 @@ struct ListDetailView: View {
 
     // MARK: Add Item Logic
 
+    /// Quantity and unit for a new item the caller gave none for: the remembered
+    /// amount from purchase history when Smart Quantity Suggestions is on, else 1 each.
+    static func defaultAmount(for name: String, smartSuggestions: Bool,
+                              in context: ModelContext) -> (quantity: Double, unit: String) {
+        guard smartSuggestions,
+              let remembered = PurchaseHistoryService.resolvedDefaults(for: name, in: context),
+              remembered.quantity.isFinite, remembered.quantity > 0 else { return (1, "each") }
+        return (ServerBounds.quantity(remembered.quantity), remembered.unit)
+    }
+
+    /// The item a chip or "More" tap bumps instead of adding a duplicate: one still
+    /// to get with the same name. A collected one is left alone (a new row is added).
+    static func incrementTarget(named name: String, in list: ClearList, context: ModelContext) -> ListItem? {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return list.items.first {
+            ListViewSafety.isAvailable($0, in: context) && !$0.isChecked
+                && $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
+    }
+
+    /// Whether ticking items on `list` records purchases: grocery lists only, and
+    /// never templates (ticking a template item is editing the template, not shopping).
+    static func recordsPurchases(on list: ClearList) -> Bool {
+        list.listType == .grocery && !list.isTemplate
+    }
+
     /// The one way this screen inserts an item, shared by every add path. Emoji
     /// precedence: the user's saved choice, then the caller's `emoji`, then the
-    /// catalog; quantity defaults come from purchase history unless given.
+    /// catalog; quantity defaults come from purchase history unless given (and
+    /// unless Smart Quantity Suggestions is off). Only typed adds pass
+    /// `learnsCustomItem`, so scans and dictation don't fill "Your Items".
     @discardableResult
     private func insertItem(
         name rawName: String,
         emoji suggestedEmoji: String? = nil,
         category: AisleCategory? = nil,
-        quantity: (quantity: Double, unit: String)? = nil
+        quantity: (quantity: Double, unit: String)? = nil,
+        learnsCustomItem: Bool = false
     ) -> ListItem? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !isReadOnlyShare else { return nil }
         let (emoji, category) = CustomEmojiService.resolve(name, suggested: suggestedEmoji, category: category, in: modelContext)
-        let amount: (quantity: Double, unit: String) =
-            quantity ?? PurchaseHistoryService.resolvedDefaults(for: name, in: modelContext) ?? (1, "each")
+        let amount = quantity ?? Self.defaultAmount(for: name, smartSuggestions: smartSuggestions, in: modelContext)
         let item = ListItem(
             name: name,
             emoji: emoji,
@@ -1147,7 +1186,9 @@ struct ListDetailView: View {
         }
         list.markAsUpdated()
         syncEngine.itemAdded(item, in: list)
-        autoLearnItem(name: name, emoji: emoji, category: category)
+        if learnsCustomItem {
+            UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: modelContext)
+        }
         return item
     }
 
@@ -1158,9 +1199,11 @@ struct ListDetailView: View {
         name: String,
         emoji: String? = nil,
         category: AisleCategory? = nil,
-        quantity: (quantity: Double, unit: String)? = nil
+        quantity: (quantity: Double, unit: String)? = nil,
+        learnsCustomItem: Bool = false
     ) -> Bool {
-        guard let item = insertItem(name: name, emoji: emoji, category: category, quantity: quantity) else { return false }
+        guard let item = insertItem(name: name, emoji: emoji, category: category, quantity: quantity,
+                                    learnsCustomItem: learnsCustomItem) else { return false }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
         #endif
@@ -1185,11 +1228,11 @@ struct ListDetailView: View {
     /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
     private func addOrIncrement(name: String, emoji: String, category: AisleCategory) {
         guard !isReadOnlyShare else { return }
-        guard let existing = list.items.first(where: { $0.name.lowercased() == name.lowercased() }) else {
+        guard let existing = Self.incrementTarget(named: name, in: list, context: modelContext) else {
             insertItem(name: name, emoji: emoji, category: category)
             return
         }
-        withAnimation { existing.quantity += 1 }
+        withAnimation { existing.quantity = ServerBounds.quantity(existing.quantity + 1) }
         list.markAsUpdated()
         if list.isSharedRemotely { syncEngine.pushItem(existing, listID: list.id) }
     }
@@ -1199,31 +1242,10 @@ struct ListDetailView: View {
         addOrIncrement(name: bankItem.name, emoji: bankItem.emoji, category: bankItem.category)
     }
 
-    // MARK: Auto-Learn
-
-    /// If the item name isn't in the suggestion bank, upsert a UserCustomItem.
-    private func autoLearnItem(name: String, emoji: String, category: AisleCategory) {
-        let normalized = name.lowercased()
-        guard !SuggestionBankService.contains(name: normalized, for: list.listType) else { return }
-
-        if let existing = UserCustomItem.named(normalized, listType: list.listType, in: modelContext) {
-            existing.useCount += 1
-            existing.lastUsedAt = .now
-        } else {
-            let custom = UserCustomItem(
-                name: name,
-                emoji: emoji,
-                category: category,
-                listTypeRaw: list.listType.rawValue
-            )
-            modelContext.insert(custom)
-        }
-    }
-
     // MARK: Toggle Check (with purchase recording)
 
-    /// Toggles an item's checked state; on grocery lists checking off records a
-    /// purchase and unchecking takes it back.
+    /// Toggles an item's checked state; on grocery lists (not templates)
+    /// checking off records a purchase and unchecking takes it back.
     private func toggleCheck(_ item: ListItem) {
         guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
         let wasChecked = item.isChecked
@@ -1235,7 +1257,7 @@ struct ListDetailView: View {
             list.markAsUpdated()
         }
         syncEngine.itemToggled(item, in: list)
-        if list.listType == .grocery {
+        if Self.recordsPurchases(on: list) {
             if wasChecked {
                 PurchaseHistoryService.unrecord(item, in: modelContext)
             } else {
@@ -1268,9 +1290,8 @@ struct ListDetailView: View {
 
     private func commitPendingDelete() {
         guard let item = pendingDelete else { return }
-        if ListViewSafety.isAvailable(list, in: modelContext), ListViewSafety.isAvailable(item, in: modelContext) {
+        ListViewSafety.commitPendingDelete(item, from: list, in: modelContext) { item, list in
             syncEngine.itemWillBeDeleted(item, from: list)   // item.list was nilled by removeItem
-            modelContext.delete(item)
         }
         clearPendingDeleteState()
     }
@@ -1292,7 +1313,9 @@ struct ListDetailView: View {
         PendingItemDelete.clear()
         undoTask?.cancel()
         undoTask = nil
-        withAnimation { list.items.append(item) }
+        if !list.items.contains(where: { $0 === item }) {
+            withAnimation { list.items.append(item) }
+        }
         pendingDelete = nil
         showUndoToast = false
     }
@@ -1316,8 +1339,11 @@ struct ListDetailView: View {
         #endif
         voiceAddedCount       = addedCount
         showVoiceConfirmation = true
-        Task {
+        // A second dictation restarts the timer rather than being cut short by the first.
+        voiceConfirmationTask?.cancel()
+        voiceConfirmationTask = Task {
             try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
             showVoiceConfirmation = false
         }
         return true
@@ -1577,6 +1603,8 @@ private struct AddItemPanel<Toasts: View>: View {
     @FocusState private var focused: Bool
     #if canImport(UIKit)
     @StateObject private var voice = VoiceInputService()
+    /// Permission prompts and start-up; cancelled if the panel goes away first.
+    @State private var dictationTask: Task<Void, Never>?
     #endif
 
     var body: some View {
@@ -1628,7 +1656,7 @@ private struct AddItemPanel<Toasts: View>: View {
         }
         .onChange(of: focused) { isFocused = focused }
         .onChange(of: text.isEmpty) { hasText = !text.isEmpty }
-        .onChange(of: text) { textChanged() }
+        .onChange(of: text) { previous, _ in textChanged(from: previous) }
         #if canImport(UIKit)
         .onChange(of: voice.transcript) {
             if voice.isRecording { text = voice.transcript }
@@ -1643,7 +1671,11 @@ private struct AddItemPanel<Toasts: View>: View {
             }
         }
         #endif
-        .onDisappear(perform: stopDictation)
+        .onDisappear {
+            lookupTask?.cancel()
+            lookupTask = nil
+            stopDictation()
+        }
         .onChange(of: scenePhase) {
             if scenePhase != .active { stopDictation() }
         }
@@ -1652,35 +1684,32 @@ private struct AddItemPanel<Toasts: View>: View {
     // MARK: Adding
 
     private func add(_ name: String, emoji: String? = nil, category: AisleCategory? = nil, quantity: Quantity? = nil) {
-        // Keep the keyboard up for rapid entry; just clear the text.
-        if onAdd(name, emoji, category, quantity) { text = "" }
+        guard onAdd(name, emoji, category, quantity) else { return }
+        // Clear the text and keep the keyboard up for rapid entry: submitting
+        // would otherwise end editing and drop the keyboard after every item.
+        text = ""
+        focused = true
     }
 
     // MARK: Typing
 
-    private func textChanged() {
+    private func textChanged(from previous: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         lookupTask?.cancel()
+        // The hint belongs to the text it was looked up for; a stale one would add
+        // the next item with the previous item's usual quantity.
+        quantitySuggestion = nil
         guard !trimmed.isEmpty else {
             suggestions        = []
             liveEmoji          = "📝"
-            quantitySuggestion = nil
             receiptVariants    = []
             return
         }
-        // Bulk paste detection: 2+ lines or 3+ comma segments (skip while dictating)
-        let lineCount = trimmed.components(separatedBy: .newlines)
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
-        let csvCount  = trimmed.components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.count
-        if !isRecording && (lineCount >= 2 || csvCount >= 3) {
-            let segments = (lineCount >= 2
-                ? trimmed.components(separatedBy: .newlines)
-                : trimmed.components(separatedBy: ","))
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
+        // Bulk paste (skipped while dictating): only text that arrives in one go,
+        // never a comma list being typed key by key.
+        if !isRecording, let pasted = AddBarPaste.items(from: previous, to: text) {
             text = ""
-            onBulkPaste(segments)
+            onBulkPaste(pasted)
             return
         }
         // Catalog lookups are in memory — update immediately
@@ -1691,10 +1720,15 @@ private struct AddItemPanel<Toasts: View>: View {
         let wantsVariants = listType == .grocery && trimmed.count >= 3
         if !wantsVariants { receiptVariants = [] }
         // Debounce the store queries
+        let wantsQuantity = smartSuggestions
         lookupTask = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            quantitySuggestion = PurchaseHistoryService.resolvedDefaults(for: trimmed, in: modelContext)
+            if wantsQuantity,
+               let remembered = PurchaseHistoryService.resolvedDefaults(for: trimmed, in: modelContext),
+               remembered.quantity.isFinite, remembered.quantity > 0 {
+                quantitySuggestion = remembered
+            }
             guard wantsVariants else { return }
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled else { return }
@@ -1746,11 +1780,14 @@ private struct AddItemPanel<Toasts: View>: View {
             voice.stopRecording()
             finishDictation(transcript)
         } else {
-            Task {
+            dictationTask?.cancel()
+            dictationTask = Task {
                 do {
                     try await voice.start()
                 } catch VoiceInputError.permissionDenied {
                     onMicPermissionDenied()
+                } catch is CancellationError {
+                    // The panel went away while permission was being asked for.
                 } catch {
                     HapticFeedback.notification(.error)
                 }
@@ -1770,8 +1807,47 @@ private struct AddItemPanel<Toasts: View>: View {
     /// anything already heard is still added by the `isRecording` observer.
     private func stopDictation() {
         #if canImport(UIKit)
+        // A start still waiting on a permission prompt must not open the mic afterwards.
+        dictationTask?.cancel()
+        dictationTask = nil
         if voice.isRecording { voice.stopRecording() }
         #endif
+    }
+}
+
+// MARK: - Add Bar Paste Detection
+
+/// Recognises a multi-item paste in the add bar. Typing grows the text one
+/// character at a time, so only a jump of 2+ characters that also brings new
+/// separators counts — "Bread, milk, c" typed key by key (or a predictive-text
+/// word) stays one entry, while pasting "Bread, milk, eggs" opens Bulk Add.
+enum AddBarPaste {
+    /// The pasted item names (2+ lines, else 3+ comma-separated parts), or nil
+    /// when the change from `old` to `new` looks like ordinary typing.
+    static func items(from old: String, to new: String) -> [String]? {
+        guard new.count - old.count > 1 else { return nil }
+        let trimmed = new.trimmingCharacters(in: .whitespaces)
+        let lines = parts(of: trimmed, separatedBy: .newlines)
+        if lines.count >= 2 {
+            return lineBreaks(in: new) > lineBreaks(in: old) ? lines : nil
+        }
+        let commaParts = parts(of: trimmed, separatedBy: CharacterSet(charactersIn: ","))
+        guard commaParts.count >= 3, commas(in: new) > commas(in: old) else { return nil }
+        return commaParts
+    }
+
+    private static func parts(of text: String, separatedBy separators: CharacterSet) -> [String] {
+        text.components(separatedBy: separators)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static func lineBreaks(in text: String) -> Int {
+        text.unicodeScalars.filter { CharacterSet.newlines.contains($0) }.count
+    }
+
+    private static func commas(in text: String) -> Int {
+        text.unicodeScalars.filter { $0 == "," }.count
     }
 }
 
@@ -2085,10 +2161,14 @@ private struct BulkAddSheet: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach($items) { $item in
+                    // Rows go by id (not index bindings), so replacing `items` can't
+                    // leave a row reading past the end of the array.
+                    ForEach(items) { item in
                         HStack(spacing: 12) {
                             Button {
-                                item.isSelected.toggle()
+                                if let index = items.firstIndex(where: { $0.id == item.id }) {
+                                    items[index].isSelected.toggle()
+                                }
                             } label: {
                                 Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 22))

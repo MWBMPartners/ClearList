@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 // MARK: - Split List Setup Sheet
 
@@ -14,6 +15,7 @@ struct SplitListSetupSheet: View {
     let list: ClearList
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
 
     @Query(sort: \HouseholdMember.createdAt)
     private var members: [HouseholdMember]
@@ -36,8 +38,11 @@ struct SplitListSetupSheet: View {
         selectedIDs.count >= 2
     }
 
+    /// Each id once: CloudKit can briefly mirror a shared row twice.
+    private var listItems: [ListItem] { ListViewSafety.uniqueByID(list.items) }
+
     private var uncheckedItems: [ListItem] {
-        list.items.filter { !$0.isChecked }
+        listItems.filter { !$0.isChecked }
     }
 
     // Current assignment based on strategy
@@ -48,13 +53,13 @@ struct SplitListSetupSheet: View {
         case .byCategory:
             let order = list.storeLayout?.aisleOrder ?? AisleCategory.defaultOrder
             return SplitListService.assignByCategory(
-                items: list.items,
+                items: listItems,
                 shoppers: shoppers,
                 order: order
             )
         case .evenSplit:
             return SplitListService.assignEvenSplit(
-                items: list.items,
+                items: listItems,
                 shoppers: shoppers
             )
         case .manual:
@@ -67,7 +72,7 @@ struct SplitListSetupSheet: View {
         guard canStart else { return [] }
         return SplitListService.categoryPreview(
             assignment: currentAssignment,
-            items: list.items,
+            items: listItems,
             shoppers: selectedShoppers
         )
     }
@@ -75,6 +80,20 @@ struct SplitListSetupSheet: View {
     // MARK: Body
 
     var body: some View {
+        Group {
+            // iCloud or a sharer can delete the list while this sheet is open.
+            if ListViewSafety.isAvailable(list, in: modelContext) {
+                setupContent
+            } else {
+                Color.clear.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(list, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var setupContent: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
@@ -415,6 +434,7 @@ struct SplitListSetupSheet: View {
 
     private var splitButton: some View {
         Button {
+            guard ListViewSafety.isAvailable(list, in: modelContext), !list.isSharedViewer else { dismiss(); return }
             let assignment = currentAssignment
             let shoppers = selectedShoppers
             SplitListService.applyAssignment(assignment, to: list, shoppers: shoppers)
@@ -440,7 +460,7 @@ struct SplitListSetupSheet: View {
         guard canStart else { return }
         // Start with all items assigned to the first selected shopper
         manualAssignment = SplitListService.assignAllToFirst(
-            items: list.items,
+            items: listItems,
             shoppers: selectedShoppers
         )
     }

@@ -16,7 +16,9 @@ struct HouseholdView: View {
     @Query(sort: \HouseholdMember.createdAt) private var members: [HouseholdMember]
 
     @State private var showAddSheet = false
-    @State private var memberToDelete: HouseholdMember?
+    /// Plain values, not the model: iCloud can delete the member on another
+    /// device while the dialog is open, and a deleted model must not be read.
+    @State private var memberToDelete: PendingMemberDeletion?
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -60,9 +62,9 @@ struct HouseholdView: View {
             ),
             titleVisibility: .visible,
             presenting: memberToDelete
-        ) { member in
+        ) { pending in
             Button("Delete", role: .destructive) {
-                modelContext.delete(member)
+                PendingMemberDeletion.delete(pending, in: modelContext)
                 memberToDelete = nil
             }
             Button("Cancel", role: .cancel) { memberToDelete = nil }
@@ -78,7 +80,9 @@ struct HouseholdView: View {
 
     private var membersList: some View {
         List {
-            ForEach(members) { member in
+            // By persistent id: an iCloud merge can briefly hold two rows that
+            // share a UUID, and duplicate ForEach ids are undefined in a List.
+            ForEach(members, id: \.persistentModelID) { member in
                 HStack(spacing: 14) {
                     Text(member.emoji)
                         .font(.system(size: 32))
@@ -116,7 +120,7 @@ struct HouseholdView: View {
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     if !member.isCurrentUser {
                         Button {
-                            memberToDelete = member
+                            memberToDelete = PendingMemberDeletion(id: member.id, name: member.name)
                         } label: {
                             Label("Delete", systemImage: "trash")
                         }
@@ -144,6 +148,27 @@ struct HouseholdView: View {
                 .multilineTextAlignment(.center)
             Spacer()
             Spacer()
+        }
+    }
+}
+
+// MARK: - Pending Deletion
+
+/// What the delete dialog needs, captured when it opens.
+struct PendingMemberDeletion: Equatable {
+    let id: UUID
+    let name: String
+
+    /// Deletes whatever members still carry the id (none if iCloud already
+    /// removed it); never the current user.
+    @MainActor
+    static func delete(_ pending: PendingMemberDeletion, in context: ModelContext) {
+        let id = pending.id
+        let matches = (try? context.fetch(FetchDescriptor<HouseholdMember>(
+            predicate: #Predicate { $0.id == id }
+        ))) ?? []
+        for member in matches where !member.isCurrentUser && !member.isDeleted {
+            context.delete(member)
         }
     }
 }

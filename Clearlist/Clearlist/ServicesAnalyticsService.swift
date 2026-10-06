@@ -151,7 +151,7 @@ struct AnalyticsService {
         for receipt in receipts {
             let periodStart = calendar.dateInterval(of: interval, for: receipt.receiptDate)?.start ?? receipt.receiptDate
             let existing = grouped[periodStart, default: (0, 0)]
-            grouped[periodStart] = (existing.amount + receipt.total, existing.count + 1)
+            grouped[periodStart] = (existing.amount + amount(receipt.total), existing.count + 1)
         }
 
         return grouped.map { SpendingPoint(date: $0.key, amount: $0.value.amount, tripCount: $0.value.count) }
@@ -163,7 +163,7 @@ struct AnalyticsService {
     static func itemPriceHistory(_ receipts: [Receipt], normalizedName: String) -> [(date: Date, price: Double)] {
         var history: [(date: Date, price: Double)] = []
         for receipt in receipts {
-            for item in receipt.items where item.normalizedName == normalizedName {
+            for item in purchaseLines(receipt) where item.normalizedName == normalizedName {
                 history.append((date: receipt.receiptDate, price: item.unitPrice))
             }
         }
@@ -180,16 +180,16 @@ struct AnalyticsService {
     static func itemStats(_ receipts: [Receipt], normalizedName: String) -> ItemStats? {
         var prices: [Double] = []
         var lineTotals: [Double] = []
-        var quantities: [Int] = []
+        var quantities: [Double] = []
         var dates: [Date] = []
         var storePrices: [String: (total: Double, count: Int)] = [:]
         var emoji = "📦"
 
         for receipt in receipts {
-            for item in receipt.items where item.normalizedName == normalizedName {
+            for item in purchaseLines(receipt) where item.normalizedName == normalizedName {
                 prices.append(item.unitPrice)
                 lineTotals.append(item.totalPrice)
-                quantities.append(item.quantity)
+                quantities.append(Double(item.safeQuantity))
                 dates.append(receipt.receiptDate)
                 emoji = item.emoji
                 let existing = storePrices[receipt.storeName, default: (0, 0)]
@@ -208,7 +208,7 @@ struct AnalyticsService {
             purchaseCount: prices.count,
             totalSpend: lineTotals.moneySum,
             averageDaysBetween: averageDaysBetween(dates.sorted()),
-            averageQuantity: Double(quantities.reduce(0, +)) / Double(quantities.count),
+            averageQuantity: quantities.reduce(0, +) / Double(quantities.count),
             cheapestStore: cheapestStore(storePrices)
         )
     }
@@ -216,12 +216,14 @@ struct AnalyticsService {
     // MARK: Category Breakdown
 
     static func categoryBreakdown(_ receipts: [Receipt]) -> [CategorySpend] {
-        var totals: [AisleCategory: Double] = [:]
+        var lines: [AisleCategory: [Double]] = [:]
         for receipt in receipts {
-            for item in receipt.items {
-                totals[item.category, default: 0] += item.totalPrice
+            for item in purchaseLines(receipt) {
+                lines[item.category, default: []].append(item.totalPrice)
             }
         }
+        // Summed in cents: every amount and percentage is finite (Siri reads them as Int).
+        let totals = lines.mapValues(\.moneySum)
 
         let grandTotal = totals.values.moneySum
         guard grandTotal > 0 else { return [] }
@@ -237,7 +239,7 @@ struct AnalyticsService {
         var storeData: [String: (total: Double, count: Int)] = [:]
         for receipt in receipts {
             let existing = storeData[receipt.storeName, default: (0, 0)]
-            storeData[receipt.storeName] = (existing.total + receipt.total, existing.count + 1)
+            storeData[receipt.storeName] = (existing.total + amount(receipt.total), existing.count + 1)
         }
 
         return storeData.map { store, data in
@@ -255,7 +257,7 @@ struct AnalyticsService {
     static func topItems(_ receipts: [Receipt], limit: Int = 10) -> [TopItem] {
         var itemData: [String: (emoji: String, count: Int, totalSpend: Double)] = [:]
         for receipt in receipts {
-            for item in receipt.items {
+            for item in purchaseLines(receipt) {
                 let existing = itemData[item.normalizedName, default: (item.emoji, 0, 0)]
                 itemData[item.normalizedName] = (
                     existing.emoji,
@@ -288,7 +290,7 @@ struct AnalyticsService {
 
         for receipt in receipts {
             let isOlder = receipt.receiptDate < midpoint
-            for item in receipt.items {
+            for item in purchaseLines(receipt) {
                 if isOlder {
                     var existing = oldPrices[item.normalizedName, default: (item.emoji, [])]
                     existing.prices.append(item.unitPrice)
@@ -340,7 +342,7 @@ struct AnalyticsService {
         var spendByCard: [UUID: Double] = [:]
         for receipt in receipts {
             guard let cardId = receipt.loyaltyCardId else { continue }
-            spendByCard[cardId, default: 0] += receipt.total
+            spendByCard[cardId, default: 0] += amount(receipt.total)
         }
 
         return cards.compactMap { card in
@@ -369,7 +371,7 @@ struct AnalyticsService {
             guard let cardId = receipt.loyaltyCardId,
                   let card = cardsById[cardId] else { continue }
             let periodStart = calendar.dateInterval(of: interval, for: receipt.receiptDate)?.start ?? receipt.receiptDate
-            grouped[periodStart, default: 0] += card.estimatedPoints(for: receipt.total)
+            grouped[periodStart, default: 0] += card.estimatedPoints(for: amount(receipt.total))
         }
 
         return grouped.map { SpendingPoint(date: $0.key, amount: $0.value, tripCount: 0) }
@@ -396,7 +398,7 @@ struct AnalyticsService {
         for receipt in receipts {
             guard let memberId = receipt.householdMemberId else { continue }
             var existing = data[memberId, default: (0, 0, [:])]
-            existing.total += receipt.total
+            existing.total += amount(receipt.total)
             existing.count += 1
             existing.stores[receipt.storeName, default: 0] += 1
             data[memberId] = existing
@@ -472,14 +474,16 @@ struct AnalyticsService {
         var scoredItems: [String: (emoji: String, score: NutriScore, count: Int)] = [:]
 
         for receipt in receipts {
-            for item in receipt.items {
+            for item in purchaseLines(receipt) {
                 guard let entry = cache[item.normalizedName], !entry.isEmptyResult else { continue }
-                let mult = 2.0 * Double(item.quantity)
-                let calories = (entry.caloriesPer100g ?? 0) * mult
+                // Per-100 g figures are bounded and quantities clamped, so every total stays
+                // finite and inside Int range (Siri reads them as Int).
+                let mult = 2.0 * Double(item.safeQuantity)
+                let calories = entry.plausibleCalories * mult
                 totalCal += calories
-                totalP += (entry.proteinPer100g ?? 0) * mult
-                totalC += (entry.carbsPer100g ?? 0) * mult
-                totalF += (entry.fatPer100g ?? 0) * mult
+                totalP += entry.plausibleProtein * mult
+                totalC += entry.plausibleCarbs * mult
+                totalF += entry.plausibleFat * mult
                 caloriesByCategory[item.category, default: 0] += calories
                 if let nova = entry.nova {
                     novaDist[nova, default: 0] += 1
@@ -487,15 +491,15 @@ struct AnalyticsService {
                 guard entry.nutriScore != .unknown else { continue }
                 scoreDist[entry.nutriScore, default: 0] += 1
                 let existing = scoredItems[item.normalizedName, default: (item.emoji, entry.nutriScore, 0)]
-                scoredItems[item.normalizedName] = (existing.emoji, existing.score, existing.count + item.quantity)
+                scoredItems[item.normalizedName] = (existing.emoji, existing.score, existing.count + item.safeQuantity)
             }
         }
 
         let summary = NutritionSummary(
-            avgCaloriesPerShop: totalCal / Double(receipts.count),
-            totalProtein: totalP,
-            totalCarbs: totalC,
-            totalFat: totalF,
+            avgCaloriesPerShop: boundedTotal(totalCal / Double(receipts.count)),
+            totalProtein: boundedTotal(totalP),
+            totalCarbs: boundedTotal(totalC),
+            totalFat: boundedTotal(totalF),
             nutriScoreDistribution: scoreDist,
             novaDistribution: novaDist,
             receiptCount: receipts.count
@@ -538,7 +542,7 @@ struct AnalyticsService {
 
         for receipt in receipts {
             let periodStart = calendar.dateInterval(of: interval, for: receipt.receiptDate)?.start ?? receipt.receiptDate
-            for item in receipt.items {
+            for item in purchaseLines(receipt) {
                 guard let entry = cache[item.normalizedName],
                       !entry.isEmptyResult,
                       entry.nutriScore != .unknown else { continue }
@@ -554,7 +558,7 @@ struct AnalyticsService {
 
     /// Cache rows for the items on `receipts`, fetched by name in one query.
     private static func nutritionCache(for receipts: [Receipt], in context: ModelContext) -> [String: NutritionCache] {
-        NutritionService.cachedEntries(for: Set(receipts.flatMap { $0.items.map(\.normalizedName) }), in: context)
+        NutritionService.cachedEntries(for: Set(receipts.flatMap { purchaseLines($0).map(\.normalizedName) }), in: context)
     }
 
     // MARK: - Check-Off Frequency Analytics
@@ -641,23 +645,96 @@ struct AnalyticsService {
     /// Returns the median unit price for an item from the last 6 months of receipt history.
     /// Needs ≥ 2 data points to be reliable; returns nil otherwise.
     static func recentMedianPrice(for normalizedName: String, in context: ModelContext) -> Double? {
-        let sixMonthsAgo = Calendar.current.date(byAdding: .month, value: -6, to: .now) ?? .distantPast
-        let receipts = fetchReceipts(from: sixMonthsAgo, to: .now, in: context)
-        var prices: [Double] = []
+        recentMedianPrices(for: [normalizedName], in: context)[normalizedName]
+    }
+
+    /// 6-month median unit price of each name with ≥ 2 data points, from one receipt fetch.
+    static func recentMedianPrices(for names: Set<String>, in context: ModelContext, now: Date = .now) -> [String: Double] {
+        guard !names.isEmpty else { return [:] }
+        let sixMonthsAgo = Calendar.current.date(byAdding: .month, value: -6, to: now) ?? .distantPast
+        return medianUnitPrices(fetchReceipts(from: sixMonthsAgo, to: now, in: context), names: names)
+    }
+
+    /// Median unit price per name in one pass over `receipts` (names with ≥ 2 prices).
+    static func medianUnitPrices(_ receipts: [Receipt], names: Set<String>) -> [String: Double] {
+        var prices: [String: [Double]] = [:]
         for receipt in receipts {
-            for item in receipt.items where item.normalizedName == normalizedName {
-                prices.append(item.unitPrice)
+            for item in purchaseLines(receipt) where names.contains(item.normalizedName) {
+                prices[item.normalizedName, default: []].append(item.unitPrice)
             }
         }
-        guard prices.count >= 2 else { return nil }
-        let sorted = prices.sorted()
+        return prices.compactMapValues { median($0) }
+    }
+
+    private static func median(_ values: [Double]) -> Double? {
+        guard values.count >= 2 else { return nil }
+        let sorted = values.sorted()
         let mid = sorted.count / 2
         return sorted.count.isMultiple(of: 2)
             ? (sorted[mid - 1] + sorted[mid]) / 2.0
             : sorted[mid]
     }
 
+    // MARK: Item Lookup
+
+    /// The known name a typed query means: an exact match, else the best name containing
+    /// the query — whole-word prefix first, then the most bought, then the shortest.
+    /// `names` maps each known name to how often it was bought.
+    static func bestNameMatch(for query: String, in names: [String: Int]) -> String? {
+        let query = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        if names[query] != nil { return query }
+        func rank(_ name: String) -> Int {
+            if name.hasPrefix(query) { return 0 }
+            if name.contains(" " + query) { return 1 }
+            return 2
+        }
+        return names.filter { $0.key.contains(query) }.min { a, b in
+            (rank(a.key), -a.value, a.key.count, a.key) < (rank(b.key), -b.value, b.key.count, b.key)
+        }?.key
+    }
+
+    /// Receipt item names in `receipts` with how many purchase lines each has.
+    static func receiptNameCounts(_ receipts: [Receipt]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for receipt in receipts {
+            for item in purchaseLines(receipt) where !item.normalizedName.isEmpty {
+                counts[item.normalizedName, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
+    /// Check-off (purchase history) names containing `query`, with check-off counts.
+    static func checkOffNameCounts(containing query: String, in context: ModelContext) -> [String: Int] {
+        let query = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [:] }
+        let descriptor = FetchDescriptor<PurchaseHistory>(
+            predicate: #Predicate<PurchaseHistory> { $0.listName != nil && $0.itemName.contains(query) }
+        )
+        var counts: [String: Int] = [:]
+        for record in (try? context.fetch(descriptor)) ?? [] {
+            counts[record.itemName, default: 0] += 1
+        }
+        return counts
+    }
+
     // MARK: - Private Helpers
+
+    /// Lines that are purchases of an item (see `ReceiptItem.isPurchaseLine`).
+    private static func purchaseLines(_ receipt: Receipt) -> [ReceiptItem] {
+        receipt.items.filter(\.isPurchaseLine)
+    }
+
+    /// A receipt total usable in a sum: malformed or absurd synced values count as 0.
+    private static func amount(_ value: Double) -> Double {
+        ReceiptAmount.sanitized(value) ?? 0
+    }
+
+    /// Keeps a derived total finite and well inside Int range.
+    private static func boundedTotal(_ value: Double) -> Double {
+        value.isFinite ? min(max(value, 0), 1e12) : 0
+    }
 
     private static func average(_ values: [Double]) -> Double? {
         values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
@@ -701,9 +778,9 @@ struct AnalyticsService {
             let receiptDay = calendar.ordinality(of: .day, in: .era, for: receipt.receiptDate) ?? 0
             guard matchDays.contains(receiptDay) else { continue }
 
-            for receiptItem in receipt.items where receiptItem.normalizedName == receiptKey {
+            for receiptItem in purchaseLines(receipt) where receiptItem.normalizedName == receiptKey {
                 prices.append(receiptItem.unitPrice)
-                quantities.append(Double(receiptItem.quantity))
+                quantities.append(Double(receiptItem.safeQuantity))
                 let existing = storePrices[receipt.storeName, default: (0, 0)]
                 storePrices[receipt.storeName] = (existing.total + receiptItem.unitPrice, existing.count + 1)
             }
@@ -748,14 +825,14 @@ struct AnalyticsService {
 
         // Find receipts that contain the target item
         let matchingReceipts = receipts.filter { receipt in
-            receipt.items.contains { $0.normalizedName == targetNormalizedName }
+            purchaseLines(receipt).contains { $0.normalizedName == targetNormalizedName }
         }
         guard !matchingReceipts.isEmpty else { return [] }
 
         // Count co-occurrences
         var coOccurrences: [String: (name: String, emoji: String, count: Int)] = [:]
         for receipt in matchingReceipts {
-            for item in receipt.items where item.normalizedName != targetNormalizedName {
+            for item in purchaseLines(receipt) where item.normalizedName != targetNormalizedName {
                 let existing = coOccurrences[item.normalizedName, default: (item.name, item.emoji, 0)]
                 coOccurrences[item.normalizedName] = (existing.name, existing.emoji, existing.count + 1)
             }
@@ -795,8 +872,11 @@ struct AnalyticsService {
         guard let recent = try? context.fetch(descriptor),
               recent.count >= 2 else { return nil }
 
-        let average = recent.map(\.total).reduce(0, +) / Double(recent.count)
-        guard average > 0 else { return nil }
+        // Malformed synced totals are skipped, so the suggestion is always a finite amount.
+        let totals = recent.compactMap { ReceiptAmount.sanitized($0.total) }
+        guard !totals.isEmpty else { return nil }
+        let average = totals.moneySum / Double(totals.count)
+        guard average.isFinite, average > 0 else { return nil }
 
         // Round to the nearest £5 so it looks like a human chose it
         let rounded = (average / 5.0).rounded() * 5.0

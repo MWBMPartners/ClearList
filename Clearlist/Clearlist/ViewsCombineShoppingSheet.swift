@@ -8,9 +8,11 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 struct CombineShoppingSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
 
     @Query(
         filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == false },
@@ -47,7 +49,10 @@ struct CombineShoppingSheet: View {
 
     private var selectedLists: [ClearList] {
         // Keep the current list first so its name, emoji and colour stay primary.
-        ([primaryList] + combinableLists).filter { selectedIDs.contains($0.id) && !$0.isSharedViewer && $0.isVisibleToCurrentAccount }
+        ([primaryList] + combinableLists).filter {
+            ListViewSafety.isAvailable($0, in: modelContext) && selectedIDs.contains($0.id)
+                && !$0.isSharedViewer && $0.isVisibleToCurrentAccount
+        }
     }
 
     private var totalUnchecked: Int {
@@ -55,6 +60,20 @@ struct CombineShoppingSheet: View {
     }
 
     var body: some View {
+        Group {
+            // iCloud or a sharer can delete the list while this sheet is open.
+            if ListViewSafety.isAvailable(primaryList, in: modelContext) {
+                sheetContent
+            } else {
+                Color.clear.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(primaryList, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var sheetContent: some View {
         NavigationStack {
             List {
                 // Primary list (always selected)

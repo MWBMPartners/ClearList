@@ -6,6 +6,11 @@ struct SyncedListMetadata: Codable, Equatable {
     var accentColorHex: String
     var budget: Double?
 
+    init(name: String, emoji: String, accentColorHex: String, budget: Double?) {
+        self.name = name; self.emoji = emoji
+        self.accentColorHex = accentColorHex; self.budget = ServerBounds.amount(budget)
+    }
+
     init(_ list: ClearList) {
         name = list.name; emoji = list.emoji
         accentColorHex = list.accentColorHex; budget = ServerBounds.amount(list.budget)
@@ -16,8 +21,13 @@ struct SyncedListMetadata: Codable, Equatable {
         accentColorHex = list.accentColorHex; budget = ServerBounds.amount(list.budget)
     }
 
+    /// The server's copy (`self`) with every field the user changed since
+    /// `baseline` kept. Without a baseline nothing proves a local value is an
+    /// edit rather than a stale copy (a list rejoined after revocation, or one
+    /// that reached this device through iCloud), so the server's copy wins:
+    /// keeping local values here would PATCH them over every member's list.
     func merging(local: Self, baseline: Self?) -> Self {
-        guard let baseline else { return local }
+        guard let baseline else { return self }
         var result = self
         if local.name != baseline.name { result.name = local.name }
         if local.emoji != baseline.emoji { result.emoji = local.emoji }
@@ -75,6 +85,26 @@ struct ListMetadataJournal: Codable {
         pending.removeValue(forKey: key)
         record(merged, listID: listID)
         return merged
+    }
+
+    /// Takes the server's copy as both the state and the baseline (a fresh
+    /// join or a rejoin): no unsent local edit survives, nothing is sent.
+    mutating func adopt(_ remote: SyncedListMetadata, listID: UUID) {
+        acknowledged[listID.uuidString] = remote
+        pending.removeValue(forKey: listID.uuidString)
+    }
+
+    /// A shared list with no baseline (journal lost, list arrived through
+    /// iCloud, upgrade) would send every field of its next edit. Assume the
+    /// local copy is what the server last held, so only later edits are sent;
+    /// the next pull, merged against it, then takes the server's values for
+    /// every field not edited since. A pending entry is never replaced.
+    @discardableResult
+    mutating func seedMissingBaseline(_ local: SyncedListMetadata, listID: UUID) -> Bool {
+        let key = listID.uuidString
+        guard acknowledged[key] == nil, pending[key] == nil else { return false }
+        acknowledged[key] = local
+        return true
     }
 
     mutating func acknowledge(_ entry: Entry, listID: UUID) {

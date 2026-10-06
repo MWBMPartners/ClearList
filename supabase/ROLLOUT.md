@@ -1,5 +1,23 @@
 # Backend release runbook
 
+> **URGENT: live exposure until step A below is deployed.** On the live
+> database today:
+>
+> - any signed-in user (anyone with Sign in with Apple) can read every
+>   `clearlist_profiles` row: all users' emails, display names and preferences.
+>   Closed by `20260926182918_account_deletion_lifecycle` (owner-only read).
+> - any member of a shared list, viewers included, can post activity under any
+>   name (e.g. "Owner … deleted Everything"). Closed by
+>   `20260927100200_bound_shared_text_and_activity_names` (the author name comes
+>   from the author's profile).
+> - an unused invite link that outlives Stop Sharing lets whoever holds it join
+>   the list and read/edit it. Closed by
+>   `20260927100300_accept_invite_requires_sharing_owner`.
+>
+> None of these fixes needs the legacy-table export. Push the non-destructive
+> set (step A) now; only the table drop (step B) waits for the export. Evidence:
+> `supabase/tests/full-schema.test.mjs` ("rollout order", "R2-J3-04").
+
 These are operator commands, not a record of actions already taken. The lead
 verified the target project and read-only migration plan. Do not print secret
 values, commit credential files, or use the bootstrap to repair production.
@@ -35,14 +53,38 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Verify CLI project identity is `awflqeelefizohkgcopn` and an appropriate backup
-exists. Review the pending SQL and use `--include-all` because two new patch
-filenames precede migrations already present in remote history.
+Pending migrations go out in two pushes. Step A (nine files, no table drops)
+closes the live exposures above and goes out now. Step B, the one destructive
+file, waits for the legacy-table export. The drop sorts and applies last, so
+the two pushes apply exactly version order; a test fails if a later migration
+ever sorts after it (then add that file to step B's dry-run list below and
+apply it with the drop; the drop touches only the 13 legacy tables, 5 views
+and `sync_recipe_save_count()`, so applying it after such a file is safe as
+long as that file does not reference them).
+
+Before either push: verify CLI project identity is `awflqeelefizohkgcopn` and
+an appropriate backup exists. Review the pending SQL. `--include-all` is
+required because pending filenames precede migrations already in remote
+history. Never rename or repair already-applied historical migrations. An
+unexpected plan is a stop condition. Test RLS/invite/deletion behavior in
+staging before each production step.
+
+### Step A: non-destructive set (push now)
+
+Run the "Text bounds" and "Client DDL privileges" pre-checks below first. The
+Supabase CLI has no per-file exclude, so push from a staged copy of the
+migrations folder without the drop file (the checkout is not modified):
 
 ```sh
-supabase migration list --linked
-supabase db push --linked --include-all --dry-run
-# Expected, exactly these eight files, in this order:
+CLEARLIST_STAGE="$(mktemp -d)"
+mkdir -p "$CLEARLIST_STAGE/supabase"
+cp supabase/config.toml "$CLEARLIST_STAGE/supabase/"
+cp -R supabase/migrations "$CLEARLIST_STAGE/supabase/"
+rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schema.sql"
+supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
+supabase --workdir "$CLEARLIST_STAGE" migration list --linked
+supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
+# Expected, exactly these nine files, in this order:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -50,25 +92,47 @@ supabase db push --linked --include-all --dry-run
 #   20260927100000_revoke_client_ddl_privileges
 #   20260927100100_index_cleanup_and_quota_index
 #   20260927100200_bound_shared_text_and_activity_names
-#   20260927200000_drop_unused_legacy_schema
+#   20260927100300_accept_invite_requires_sharing_owner
+#   20260927100400_server_invite_expiry
+supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
+rm -rf "$CLEARLIST_STAGE"
 ```
 
-**STOP. Do not push until "Export the legacy tables" below is complete**: the
-last file permanently drops 13 tables and 5 views. After that export and a
-reviewed plan:
+Then immediately deploy the Edge functions ("Configure Apple and deploy"
+below): step A drops `reserve_receipt_scan`, which the currently deployed
+parse-receipt may still call, and creates the RPCs the new parse-receipt and
+delete-account call. Run the post-push checks of "Client DDL privileges". Then
+confirm the exposures are closed, signed in as a disposable staging user who
+shares no list: `GET /rest/v1/clearlist_profiles?select=id` returns only that
+user's row.
+
+Compatibility: apps already in use keep working. They read only their own
+profile, the activity author name is overwritten server-side, invites are
+always created after the owner's membership row (so 20260927100300 never
+rejects a live share), and the expiry they send is replaced by the server's
+7 days (20260927100400). Builds from the next release also stop Stop Sharing
+when the invite DELETE fails, instead of leaving links behind.
+
+### Step B: legacy-table drop (export-gated)
+
+**STOP. Do not push step B until "Export the legacy tables" below is
+complete**: the file permanently drops 13 tables and 5 views. After that export,
+from the normal checkout:
 
 ```sh
+supabase migration list --linked
+supabase db push --linked --include-all --dry-run
+# Expected, exactly this one file:
+#   20260927200000_drop_unused_legacy_schema
 supabase db push --linked --include-all
 ```
 
-Never rename or repair already-applied historical migrations. An unexpected
-plan is a stop condition. The earlier read-only plan contained the first four
-(then named `..._guard_share_list_existing_ownership` for 081115; that file was
-never applied and now only drops the unused RPC). The four `20260927` files
-were added locally afterwards, so re-run the dry run. Test target-specific
-RLS/invite/deletion behavior in staging before the production application step.
+History: the earlier read-only plan contained the first four step A files (then
+named `..._guard_share_list_existing_ownership` for 081115; that file was never
+applied and now only drops the unused RPC). The `20260927` files were added
+locally afterwards, so re-run each dry run.
 
-### Export the legacy tables (mandatory; blocks the push)
+### Export the legacy tables (mandatory; blocks step B)
 
 `20260927200000_drop_unused_legacy_schema` drops `budget_history`,
 `frequently_bought_together`, `household_members`, `item_variants`,
@@ -132,7 +196,7 @@ testers or customers. Builds from the old `clearlist-dev` /
 `claude/review-codebase-QIT5u` lineage (build 7 or 8) call `shared_lists`,
 `shared_list_*`, `shared_item_comments` and `household_members`.
 
-Immediately before `supabase db push`, prove nothing changed since the export
+Immediately before step B's `supabase db push`, prove nothing changed since the export
 (any diff output means re-export):
 
 ```sh
@@ -141,9 +205,9 @@ psql "$CLEARLIST_DB_URL" --no-psqlrc --quiet -v ON_ERROR_STOP=1 --csv \
 ```
 
 The migration uses explicit per-object drops without `CASCADE`: an object
-created outside migrations that depends on these tables stops the push with a
+created outside migrations that depends on these tables stops step B with a
 "depends on" error instead of being removed; review it before continuing.
-After the push, this must return zero rows:
+After step B, this must return zero rows:
 
 ```sql
 SELECT t FROM unnest(ARRAY['budget_history','frequently_bought_together','household_members',
@@ -165,14 +229,14 @@ pg_restore --single-transaction --no-owner --dbname "$CLEARLIST_DB_URL" "$CLEARL
 Keep the export only as long as a restore may be needed, then delete it
 securely; an account deletion after the export also applies to its rows.
 
-### Client DDL privileges and stray triggers (run before and after the push)
+### Client DDL privileges and stray triggers (run before and after step A)
 
 Live grants let `anon`/`authenticated` call `create_updated_at_trigger(text)`
 and hold TRIGGER/TRUNCATE/REFERENCES on every public table, so a client could
 attach triggers. `20260927100000` drops the macro, revokes those privileges
 (including default privileges for future tables) and drops any `set_updated_at`
 trigger on a table without an `updated_at` column, logging a WARNING for each.
-Check the live catalog read-only before the push (to detect prior abuse) and
+Check the live catalog read-only before step A (to detect prior abuse) and
 after it:
 
 ```sql
@@ -183,20 +247,21 @@ WHERE n.nspname = 'public' AND NOT t.tgisinternal
   AND (t.tgname LIKE 'trg\_%\_updated\_at' OR p.proname = 'set_updated_at')
 ORDER BY 1, 2;
 -- Expected exactly one trg_<table>_updated_at -> set_updated_at row for each of:
--- clearlist_profiles, grocery_lists, list_items, recipes; before the push also
+-- clearlist_profiles, grocery_lists, list_items, recipes; until step B also
 -- frequently_bought_together, item_variants, purchase_history, purchase_items
 -- (20260927200000 drops those tables).
+-- (share_invites_server_expiry, added by step A, is not matched by this query.)
 
 SELECT table_name, grantee, privilege_type FROM information_schema.role_table_grants
 WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated')
   AND privilege_type IN ('TRIGGER', 'TRUNCATE', 'REFERENCES');
--- Expected after the push: zero rows.
+-- Expected after step A: zero rows.
 ```
 
-Any other row before the push is a stray, client-created trigger: record it,
-review auth/API logs for the creating request, and confirm the push removed it
+Any other row before step A is a stray, client-created trigger: record it,
+review auth/API logs for the creating request, and confirm step A removed it
 (a stray trigger on a table that 20260927200000 drops, e.g.
-`shared_list_spending`, goes with the table; on a kept table that has
+`shared_list_spending`, goes with the table in step B; on a kept table that has
 `updated_at`, drop it manually after review).
 
 ### Text bounds
@@ -204,7 +269,7 @@ review auth/API logs for the creating request, and confirm the push removed it
 `20260927100200` adds `NOT VALID` length checks (item/list names 1,000; notes
 10,000; activity/display names 200) and derives `list_activity.user_name` from
 the author's profile. Existing rows are not rescanned, but an update to an
-over-long existing row fails. Before the push, count violators read-only:
+over-long existing row fails. Before step A, count violators read-only:
 
 ```sql
 SELECT (SELECT count(*) FROM list_items WHERE char_length(name) > 1000 OR char_length(notes) > 10000) AS items,
@@ -218,7 +283,7 @@ Any non-zero count is a stop condition: a `NOT VALID` check still rejects every
 later UPDATE of an over-long row, including collaborator edits and the
 account-deletion handover (`clearlist_handover_shared_items`), which would then
 fail on every retry. Review and shorten those rows with the service role before
-the push. If all are zero, `ALTER TABLE ... VALIDATE CONSTRAINT ...` may follow
+step A. If all are zero, `ALTER TABLE ... VALIDATE CONSTRAINT ...` may follow
 later.
 
 ## Configure Apple and deploy
@@ -237,13 +302,14 @@ did not recover a usable native client-secret JWT.
 # CLEARLIST_APPLE_ENV_FILE points at that existing protected file; no values
 # appear in shell history. CLI parsing must preserve multiline key contents.
 supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_APPLE_ENV_FILE"
-# Deploy immediately after the db push. The push drops reserve_receipt_scan,
+# Deploy immediately after step A. Step A drops reserve_receipt_scan,
 # which the currently deployed parse-receipt may still call: until the new
 # version is live, receipt scans fail closed with 500 (no provider call).
 # The new delete-account calls clearlist_handover_shared_items, created by
-# the push. The pre-retirement collab-notify reads shared_lists and writes
-# shared_list_activity (dropped by the push; it has no caller); its retired
-# replacement touches no database, so it may also be deployed before the push.
+# step A. The pre-retirement collab-notify reads shared_lists and writes
+# shared_list_activity (dropped by step B; it has no caller); its retired
+# replacement touches no database, so it may also be deployed before step A,
+# and must be live before step B.
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
 supabase functions deploy join --project-ref awflqeelefizohkgcopn

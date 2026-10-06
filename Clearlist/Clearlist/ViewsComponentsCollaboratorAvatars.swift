@@ -35,10 +35,12 @@ struct CollaboratorAvatarsView: View {
     var maxVisible: Int = 3
 
     var body: some View {
-        let visible = Array(participants.prefix(maxVisible))
+        // prefix(_:) traps on a negative count.
+        let visible = Array(participants.prefix(max(0, maxVisible)))
         let overflow = participants.count - visible.count
         HStack(spacing: -(avatarSize * 0.3)) {
-            ForEach(Array(visible.enumerated()), id: \.element.id) { index, p in
+            // By position: a member listed twice by the server must not repeat a ForEach id.
+            ForEach(Array(visible.enumerated()), id: \.offset) { index, p in
                 AvatarCircle(name: p.name, colorHex: p.avatarColorHex, size: avatarSize)
                     .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
                     .zIndex(Double(maxVisible - index))

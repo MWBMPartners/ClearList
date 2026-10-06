@@ -117,7 +117,8 @@ final class CombinedShoppingSession: Identifiable {
     private static func mergeItems(from lists: [ClearList], participatingIDs: Set<UUID>) -> [CombinedItem] {
         var seen: [String: CombinedItem] = [:]
         for list in lists {
-            for item in list.items where !item.isDeleted && (!item.isChecked || participatingIDs.contains(item.id)) {
+            // Each id once: CloudKit can briefly mirror a shared row twice.
+            for item in ListViewSafety.uniqueByID(list.items) where !item.isChecked || participatingIDs.contains(item.id) {
                 let name = item.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
                 // Length-prefixing keeps names/units containing separators distinct.
                 let key = "\(name.utf8.count):\(name)\(item.unit)"

@@ -138,6 +138,100 @@ test("authoritative invites: secret hashing, single use, expiry/revocation and c
   } finally { await db.close(); }
 });
 
+test("an unused invite that outlived Stop Sharing cannot re-share the list (R2-J3-04)", async () => {
+  for (const patched of [false, true]) {
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260927100300"] });
+    try {
+      // Stop Sharing whose invite DELETE was lost: memberships gone, links left.
+      await asUser(owner);
+      await db.query("INSERT INTO share_invites(list_id,invited_by,role,token) VALUES($1,$2,'editor','unused-link'),($1,$2,'editor','owner-own-link')", [list, owner]);
+      assert.equal((await db.query("DELETE FROM list_shares WHERE list_id=$1 RETURNING 1", [list])).rows.length, 3);
+      await asUser(stranger);
+      const accepted = (await db.query("SELECT accept_invite('unused-link') AS r")).rows[0].r;
+      if (!patched) {
+        // The live exploit: the stranger joins, reads and edits; the owner row is re-created.
+        assert.equal(accepted.success, true);
+        assert.deepEqual((await db.query("SELECT name FROM list_items WHERE list_id=$1", [list])).rows, [{ name: "Milk" }]);
+        assert.equal((await db.query("UPDATE list_items SET name='pwned' WHERE list_id=$1 RETURNING 1", [list])).rows.length, 1);
+        await admin();
+        assert.deepEqual((await db.query("SELECT user_id FROM list_shares WHERE list_id=$1 ORDER BY role", [list])).rows.map(r => r.user_id), [stranger, owner]);
+        continue;
+      }
+      assert.deepEqual(accepted, { error: "This list is no longer shared" });
+      assert.equal((await db.query("SELECT * FROM list_items WHERE list_id=$1", [list])).rows.length, 0);
+      assert.equal((await db.query("UPDATE list_items SET name='pwned' WHERE list_id=$1 RETURNING 1", [list])).rows.length, 0);
+      // Even the owner's own leftover link cannot mark the list shared again.
+      await asUser(owner);
+      assert.deepEqual((await db.query("SELECT accept_invite('owner-own-link') AS r")).rows[0].r, { error: "This list is no longer shared" });
+      await asUser(null, "anon");
+      assert.deepEqual((await db.query("SELECT preview_invite('unused-link') AS r")).rows[0].r, { error: "This list is no longer shared" });
+      await admin();
+      assert.equal((await db.query("SELECT count(*)::int AS n FROM list_shares WHERE list_id=$1", [list])).rows[0].n, 0);
+      assert.deepEqual((await db.query("SELECT use_count FROM share_invites ORDER BY token_hash")).rows, [{ use_count: 0 }, { use_count: 0 }]);
+      assert.equal((await db.query("SELECT name FROM list_items WHERE id=$1", [item])).rows[0].name, "Milk");
+      // Re-sharing restores the owner row, and links minted for it work again.
+      await asUser(owner);
+      await db.query("INSERT INTO list_shares(list_id,user_id,role) VALUES($1,$2,'owner')", [list, owner]);
+      await db.query("INSERT INTO share_invites(list_id,invited_by,role,token) VALUES($1,$2,'viewer','fresh-link')", [list, owner]);
+      await asUser(stranger);
+      assert.equal((await db.query("SELECT accept_invite('fresh-link') AS r")).rows[0].r.role, "viewer");
+      assert.equal((await db.query("SELECT * FROM list_items WHERE list_id=$1", [list])).rows.length, 1);
+    } finally { await db.close(); }
+  }
+});
+
+test("invite expiry comes from the server clock for client inserts (R2-J3-13)", async () => {
+  for (const patched of [false, true]) {
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260927100400"] });
+    try {
+      await asUser(owner);
+      // A device clock two days slow, and one a year fast, as the app sends them.
+      await db.query("INSERT INTO share_invites(list_id,invited_by,role,token,expires_at) VALUES($1,$2,'editor','slow-clock',now()+interval '5 days'),($1,$2,'editor','fast-clock',now()+interval '372 days')", [list, owner]);
+      const returned = (await db.query("INSERT INTO share_invites(list_id,invited_by,role,token,expires_at) VALUES($1,$2,'viewer','returned',now()-interval '1 day') RETURNING expires_at > now() AS live", [list, owner])).rows[0];
+      await admin();
+      const days = (await db.query("SELECT round(extract(epoch FROM expires_at - now()) / 86400)::int AS d FROM share_invites ORDER BY token_hash")).rows.map(r => r.d).sort((a, b) => a - b);
+      if (!patched) { assert.deepEqual(days, [-1, 5, 372]); assert.equal(returned.live, false); continue; }
+      assert.deepEqual(days, [7, 7, 7]);
+      // return=representation hands the app the server's value.
+      assert.equal(returned.live, true);
+      // Omitted by a client: the default now matches the app's promise too.
+      await asUser(owner);
+      await db.query("INSERT INTO share_invites(list_id,invited_by,role,token) VALUES($1,$2,'editor','omitted')", [list, owner]);
+      // Administrative inserts keep an explicit value (expired-invite tests, support).
+      await admin();
+      await db.query("INSERT INTO share_invites(list_id,invited_by,token,expires_at) VALUES($1,$2,'admin-expired',now()-interval '1 hour')", [list, owner]);
+      const byToken = async t => (await db.query("SELECT round(extract(epoch FROM expires_at - now()) / 3600)::int AS h FROM share_invites WHERE token_hash=encode(extensions.digest($1,'sha256'),'hex')", [t])).rows[0].h;
+      assert.equal(await byToken("omitted"), 168);
+      assert.equal(await byToken("admin-expired"), -1);
+    } finally { await db.close(); }
+  }
+});
+
+test("rollout order: the destructive drop is the last pending patch and every pending patch is in ROLLOUT.md (R2-J3-01)", async () => {
+  // The non-destructive set is pushed first and the export-gated drop later,
+  // which is exactly version order while the drop sorts last. A new migration
+  // sorting after the drop must be added to ROLLOUT.md's deferred-drop steps.
+  assert.equal(patches.at(-1).version, DROP_UNUSED_SCHEMA);
+  const rollout = await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8");
+  const names = (await readdir(new URL("../migrations/", import.meta.url))).filter(n => n.endsWith(".sql") && !applied.has(n.split("_")[0]));
+  for (const name of names) assert.ok(rollout.includes(name.replace(/\.sql$/, "")), `${name} missing from ROLLOUT.md`);
+  // The drop-deferred state is a valid end state: everything the app uses works
+  // and the legacy tables are still present until the export is done.
+  const { db, asUser, admin } = await fixture({ skip: [DROP_UNUSED_SCHEMA] });
+  try {
+    for (const name of droppedTables) assert.notEqual((await db.query("SELECT to_regclass($1) AS r", [`public.${name}`])).rows[0].r, null, name);
+    await asUser(owner);
+    await db.query("INSERT INTO share_invites(list_id,invited_by,role,token) VALUES($1,$2,'editor','deferred-drop-link')", [list, owner]);
+    await asUser(stranger);
+    assert.equal((await db.query("SELECT accept_invite('deferred-drop-link') AS r")).rows[0].r.success, true);
+    // The two live exposures the non-destructive set closes (see ROLLOUT.md).
+    assert.equal((await db.query("SELECT id FROM clearlist_profiles WHERE id<>$1", [stranger])).rows.length, 0);
+    await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name) VALUES($1,$2,'Owner','deleted','Everything')", [list, stranger]);
+    await admin();
+    assert.equal((await db.query("SELECT user_name FROM list_activity WHERE user_id=$1", [stranger])).rows[0].user_name, "Test person");
+  } finally { await db.close(); }
+});
+
 test("activity author names come from the author's profile and shared text is bounded (G-12)", async () => {
   const { db, asUser, admin } = await fixture();
   try {
@@ -227,7 +321,8 @@ test("authoritative lifecycle: private ledger, storage ownership, JWT denial and
 
 test("pending/deleted accounts cannot bypass RLS through definer RPCs or probe other memberships", async () => {
   for (const patched of [false, true]) {
-    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260926190855"] });
+    // 20260927100300 re-creates accept_invite with this guard, so it is skipped too.
+    const { db, asUser, admin } = await fixture({ skip: patched ? [] : ["20260926190855", "20260927100300"] });
     try {
       await db.query("INSERT INTO share_invites(list_id,invited_by,token) VALUES($1,$2,'rpc-guard-invite')", [list, owner]);
       await db.query("INSERT INTO clearlist_account_deletions(request_hash,user_id,phase) VALUES($1,$2,'apple_revoked')", ["b".repeat(64), stranger]);

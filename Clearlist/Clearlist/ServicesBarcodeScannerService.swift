@@ -31,7 +31,12 @@ struct BarcodeScannerService {
     /// Fetches product info from Open Food Facts for the given EAN/UPC barcode.
     /// Throws `BarcodeScanError.productNotFound` if the barcode isn't in the database.
     static func lookup(barcode: String) async throws -> BarcodeProductResult {
-        guard var components = URLComponents(string: "\(baseURL)/\(barcode).json") else {
+        // Code 128 can carry any text: keep it to one path segment ("/", "?" or
+        // "#" in a scanned code must not reshape the request URL).
+        let code = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty, code.count <= 64,
+              let segment = code.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+              var components = URLComponents(string: "\(baseURL)/\(segment).json") else {
             throw BarcodeScanError.productNotFound
         }
         components.queryItems = [URLQueryItem(name: "fields", value: fields)]
@@ -52,20 +57,31 @@ struct BarcodeScannerService {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw BarcodeScanError.productNotFound
         }
+        return try product(fromResponse: data)
+    }
+
+    /// Reads an Open Food Facts product response. Fields are type-checked, never
+    /// force-cast: the response is external data.
+    static func product(fromResponse data: Data) throws -> BarcodeProductResult {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let status = json["status"] as? Int, status == 1,
+              (json["status"] as? NSNumber)?.intValue == 1,
               let product = json["product"] as? [String: Any] else {
             throw BarcodeScanError.productNotFound
         }
 
-        // Product name — prefer English, fall back to generic field
-        let rawName = (product["product_name_en"] as? String)?.trimmingCharacters(in: .whitespaces)
-            ?? (product["product_name"] as? String)?.trimmingCharacters(in: .whitespaces)
-            ?? ""
-        guard !rawName.isEmpty else { throw BarcodeScanError.productNotFound }
+        // Product name — prefer English, fall back to the generic field. OFF often
+        // sends an empty English name alongside a real generic one.
+        func name(_ key: String) -> String? {
+            guard let value = (product[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { return nil }
+            return value
+        }
+        guard let rawName = name("product_name_en") ?? name("product_name") else {
+            throw BarcodeScanError.productNotFound
+        }
 
         // OFF's own category wins; the item catalog fills in the emoji and any missing aisle.
-        let tags  = product["categories_tags"] as? [String] ?? []
+        let tags  = (product["categories_tags"] as? [Any])?.compactMap { $0 as? String } ?? []
         let match = CustomEmojiService.resolve(rawName, custom: nil, category: categoryFromOFFTags(tags))
 
         return BarcodeProductResult(name: rawName, emoji: match.emoji, category: match.category)

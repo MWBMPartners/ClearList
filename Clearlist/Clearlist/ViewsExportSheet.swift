@@ -23,6 +23,7 @@ struct ExportSheet: View {
     @State private var isExporting = false
     @State private var exportedURL: URL?
     @State private var showShareSheet = false
+    @State private var exportError: String?
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -79,6 +80,14 @@ struct ExportSheet: View {
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
+            }
+            .alert("Export Failed", isPresented: Binding(
+                get: { exportError != nil },
+                set: { if !$0 { exportError = nil } }
+            )) {
+                Button("OK", role: .cancel) { exportError = nil }
+            } message: {
+                Text(exportError ?? "")
             }
             #if canImport(UIKit)
             .sheet(isPresented: $showShareSheet) {
@@ -172,14 +181,19 @@ struct ExportSheet: View {
     }
 
     private func performExport(filename: String, generator: @escaping () -> Data) {
+        guard !isExporting else { return }
         isExporting = true
         Task {
             let data = generator()
             let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
-            try? data.write(to: tempURL)
-            exportedURL = tempURL
             isExporting = false
-            showShareSheet = true
+            do {
+                try data.write(to: tempURL, options: .atomic)
+                exportedURL = tempURL
+                showShareSheet = true
+            } catch {
+                exportError = "The export file couldn't be written. \(error.localizedDescription)"
+            }
         }
     }
 }

@@ -101,13 +101,9 @@ final class ClearList {
     /// auto-archive nudge after the list has been 100% complete for 30+ minutes.
     var completedAt: Date? = nil
 
-    /// For permanent (recurring) lists: the start of the current weekly budget window.
-    /// When the current week has advanced past this date, budgetCarryover is updated.
+    /// Unused (weekly budget carryover was never shown); kept because CloudKit
+    /// schemas can't drop fields.
     var weeklyBudgetResetDate: Date? = nil
-
-    /// Running carryover balance for permanent lists.
-    /// Positive = cumulative savings; negative = cumulative overspend.
-    /// Reset to nil when the user manually resets or changes the budget.
     var budgetCarryover: Double? = nil
 
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
@@ -226,6 +222,26 @@ extension ClearList {
         (items.map(\.sortOrder).max() ?? -1) + 1
     }
 
+    /// Items in the order the list shows them. Ties (merged from two devices)
+    /// break on id, so snapshots built from them are byte-stable.
+    var orderedItems: [ListItem] {
+        items.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+    }
+
+    /// The Lists screen's order: pinned first, then most recently updated.
+    static func inHomeOrder(_ lists: [ClearList]) -> [ClearList] {
+        lists.sorted {
+            ($0.isPinned ? 0 : 1, $1.updatedAt, $0.id.uuidString) < ($1.isPinned ? 0 : 1, $0.updatedAt, $1.id.uuidString)
+        }
+    }
+
+    /// Back from the archive, it is an open list again: no "done, archive it?" nudge.
+    func restoreFromArchive() {
+        isArchived = false
+        completedAt = nil
+        markAsUpdated()
+    }
+
     /// Add a new item to the list
     func addItem(_ item: ListItem) {
         items.append(item)
@@ -321,6 +337,59 @@ enum PermanentListCycle {
         }
         return CollectedItems.clear(from: list, in: context, beforeDelete: beforeDelete)
     }
+
+    /// No trip is still in progress once the last check-off is this old.
+    static let tripEndedAfter: TimeInterval = 12 * 60 * 60
+
+    /// The automatic tidy-up of a permanent list that was shopped without
+    /// pressing Finish: once the trip is over it is archived and cleared as
+    /// Finish would have done. Shared lists are left alone (clearing them clears
+    /// them for every member); Finish and Clear Collected stay the explicit paths.
+    @discardableResult
+    static func archiveEndedTrip(_ list: ClearList, now: Date = Date(), in context: ModelContext) -> Int {
+        guard list.isPermanent, !list.isArchived, !list.isTemplate, !list.isSharedRemotely else { return 0 }
+        let checkOffs = list.collectedItems.map { $0.checkedAt ?? .distantPast }
+        guard let lastCheckOff = checkOffs.max(), now.timeIntervalSince(lastCheckOff) > tripEndedAfter else { return 0 }
+        return archiveTripAndClear(list, in: context, on: lastCheckOff == .distantPast ? now : lastCheckOff)
+    }
+}
+
+/// The pinned "Groceries" list a first launch starts with.
+@MainActor
+enum StarterGroceryList {
+    /// Stands in for the starter's id when an install began with lists already
+    /// in the store, so none is seeded later (after every list is deleted, say).
+    static let notSeeded = "none"
+
+    /// Seeds it only into an empty store: on a reinstall or a new device the
+    /// user's lists may already be here, and must not gain a second Groceries.
+    static func seed(in context: ModelContext) -> ClearList? {
+        guard (try? context.fetchCount(FetchDescriptor<ClearList>())) == 0 else { return nil }
+        let list = ClearList(name: "Groceries", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        list.isPinned = true
+        AccountDataMigration.bindNewPersonalList(list)
+        context.insert(list)
+        return list
+    }
+
+    /// iCloud can deliver the user's lists after a starter was seeded (the store
+    /// was empty at first launch). An unused starter — no items, never edited —
+    /// is deleted once an older personal grocery list exists. The age check means
+    /// two devices seeded at once keep exactly one starter between them.
+    /// Returns false while undecided: the starter is unused and nothing older arrived.
+    @discardableResult
+    static func settle(_ id: UUID, in context: ModelContext) -> Bool {
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate {
+            !$0.isArchived && !$0.isTemplate && !$0.isSharedRemotely
+        })
+        let lists = (try? context.fetch(descriptor)) ?? []
+        guard let starter = lists.first(where: { $0.id == id }),
+              starter.items.isEmpty, starter.updatedAt.timeIntervalSince(starter.createdAt) < 1 else { return true }
+        let rank = { (list: ClearList) in (list.createdAt, list.id.uuidString) }
+        guard lists.contains(where: { $0.listType == .grocery && rank($0) < rank(starter) }) else { return false }
+        context.delete(starter)
+        return true
+    }
 }
 
 // MARK: - Templates
@@ -390,7 +459,7 @@ enum ListTemplates {
     }
 
     private static func copyItems(from source: ClearList, to destination: ClearList, in context: ModelContext) {
-        for item in source.items.sorted(by: { $0.sortOrder < $1.sortOrder }) {
+        for item in source.orderedItems {
             let copy = copy(of: item)
             copy.list = destination
             context.insert(copy)

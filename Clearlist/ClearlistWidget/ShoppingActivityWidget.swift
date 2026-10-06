@@ -17,7 +17,7 @@ import AppIntents
 private extension ActivityViewContext where Attributes == ShoppingActivityAttributes {
     /// The live total (a combined session can change size), else the count at start.
     var totalItems: Int { state.totalItems ?? attributes.totalItems }
-    var progress: CGFloat { totalItems > 0 ? CGFloat(state.checkedCount) / CGFloat(totalItems) : 0 }
+    var progress: CGFloat { totalItems > 0 ? min(max(CGFloat(state.checkedCount) / CGFloat(totalItems), 0), 1) : 0 }
     var accentColor: Color { Color(hex: attributes.accentColorHex) }
 }
 
@@ -289,7 +289,8 @@ struct ShoppingLiveActivity: Widget {
             VStack(spacing: 6) {
                 // Interactive item list — tap to check off
                 if let items = context.state.currentAisleItems, !items.isEmpty {
-                    ForEach(items.prefix(3), id: \.id) { item in
+                    // By position: rows merged from several lists could repeat an item ID.
+                    ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, item in
                         Button(intent: ToggleItemIntent(
                             listID: item.listID,
                             itemID: item.id,

@@ -36,7 +36,8 @@ struct SmallWidgetView: View {
         if let s = entry.snapshot {
             VStack(spacing: 10) {
                 // Budget ring when the list has a spend target, otherwise check-off progress.
-                let ratio = s.budgetUsageRatio
+                // budgetUsageRatio is finite; clamping keeps the ring and the Int below in range.
+                let ratio = s.budgetUsageRatio.map { min(max($0, 0), 9.99) }
                 let ringValue = ratio.map { min($0, 1) } ?? s.progress
                 ZStack {
                     Circle()
@@ -49,7 +50,7 @@ struct SmallWidgetView: View {
 
                     VStack(spacing: 0) {
                         if let ratio {
-                            Text("\(Int((min(ratio, 9.99) * 100).rounded()))%")
+                            Text("\(Int((ratio * 100).rounded()))%")
                                 .font(.system(size: 22, weight: .bold, design: .rounded))
                             Text("budget")
                                 .font(.system(size: 10, weight: .medium, design: .rounded))

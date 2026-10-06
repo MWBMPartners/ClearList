@@ -25,10 +25,11 @@ struct GetNutritionProfileIntent: AppIntent {
             return .result(dialog: "No nutrition data available. Scan receipts in Clearlist so it can analyse your purchases.")
         }
 
-        let cal = Int(profile.avgCaloriesPerShop)
-        let p = Int(profile.totalProtein)
-        let c = Int(profile.totalCarbs)
-        let f = Int(profile.totalFat)
+        // The export is external JSON to this intent: a huge or non-finite value must not trap.
+        let cal = spokenInt(profile.avgCaloriesPerShop)
+        let p = spokenInt(profile.totalProtein)
+        let c = spokenInt(profile.totalCarbs)
+        let f = spokenInt(profile.totalFat)
 
         return .result(dialog: "Avg \(cal) cal/shop. Total macros: \(p)g protein, \(c)g carbs, \(f)g fat across \(profile.receiptCount) receipts.")
     }

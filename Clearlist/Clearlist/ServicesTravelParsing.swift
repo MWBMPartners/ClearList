@@ -26,6 +26,20 @@ nonisolated enum TravelParsing {
         normalizedText.contains(normalizedWords(phrase))
     }
 
+    /// Of the `phrases` found in `normalizedText` (whole words), the one that appears
+    /// first; the longer one when two start together. Deterministic, unlike iterating a
+    /// dictionary or set.
+    static func earliestPhrase<Phrases: Sequence<String>>(_ phrases: Phrases, in normalizedText: String) -> String? {
+        phrases.compactMap { phrase -> (phrase: String, start: String.Index)? in
+            normalizedText.range(of: normalizedWords(phrase)).map { (phrase, $0.lowerBound) }
+        }
+        .min { a, b in
+            if a.start != b.start { return a.start < b.start }
+            if a.phrase.count != b.phrase.count { return a.phrase.count > b.phrase.count }
+            return a.phrase < b.phrase
+        }?.phrase
+    }
+
     // MARK: - Travel Detection
 
     private static let airlineKeywords: Set<String> = [
@@ -74,8 +88,12 @@ nonisolated enum TravelParsing {
 
     /// Airport codes in `text`, in order. Codes only count when written in
     /// capitals, so "man" or "sin" in prose don't trigger a trip.
+    private static func airportCodes(in text: String) -> [String] {
+        text.split { !$0.isLetter }.map(String.init).filter { airportCodeToCity[$0] != nil }
+    }
+
     private static func airportCities(in text: String) -> [String] {
-        text.split { !$0.isLetter }.compactMap { airportCodeToCity[String($0)] }
+        airportCodes(in: text).compactMap { airportCodeToCity[$0] }
     }
 
     /// `text` keeps its original case for the airport-code check.
@@ -86,30 +104,49 @@ nonisolated enum TravelParsing {
         return mentionsTravel || !airportCities(in: text).isEmpty
     }
 
+    /// Phrases naming where a trip goes ("trip to Rome"); `destination(in:)` reads the place after them.
+    static let tripPhrases = ["trip to ", "travel to ", "traveling to ", "travelling to ",
+                              "flying to ", "flight to ", "headed to "]
+
+    /// Stricter than `isTravelText`, for text someone shares (recipes and lists say
+    /// "holiday" or "cruise" too): a strong sign — a trip phrase, an airline or a hotel —
+    /// or at least two different weaker ones (travel words, airport codes), at least one
+    /// of them not an everyday phrase.
+    static func isLikelyBooking(_ text: String) -> Bool {
+        let words = normalizedWords(text)
+        let strong = tripPhrases.filter { !ambiguousKeywords.contains($0) }
+            + airlineKeywords.subtracting(ambiguousKeywords) + hotelKeywords.subtracting(ambiguousKeywords)
+        if strong.contains(where: { containsPhrase($0, in: words) }) { return true }
+        let weak = travelKeywords.filter { containsPhrase($0, in: words) }.count + Set(airportCodes(in: text)).count
+        let everyday = ambiguousKeywords.filter { containsPhrase($0, in: words) }.count
+        return weak >= 1 && weak + everyday >= 2
+    }
+
+    /// Travel words common in everyday shared text ("check out this recipe", "Southwest
+    /// chicken", "headed to the shops"): for `isLikelyBooking` they only back up another sign.
+    private static let ambiguousKeywords: Set<String> = ["check-in", "check-out", "southwest", "headed to "]
+
     // MARK: - Destination
 
-    /// The place after "trip to" / "flight to"…, else a known destination, else
-    /// the first airport code's city; nil when the text names none.
+    /// The place after the earliest "trip to" / "flight to"…, else the known destination
+    /// named first, else the first airport code's city; nil when the text names none.
     static func destination(in text: String) -> String? {
         // Search `text` itself: lowercasing can change its length ("İ"), so a
         // range found in a lowercased copy may not fit it.
-        let tripPatterns = ["trip to ", "travel to ", "traveling to ", "travelling to ",
-                            "flying to ", "flight to ", "headed to "]
-        for pattern in tripPatterns {
-            if let range = text.range(of: pattern, options: .caseInsensitive) {
-                let after = String(text[range.upperBound...])
-                let destination = after.components(separatedBy: CharacterSet.newlines).first ?? after
-                let cleaned = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-                    .components(separatedBy: .punctuationCharacters).first ?? destination
-                let trimmed = cleaned.trimmingCharacters(in: .whitespaces)
-                // Take first 3 words max
-                let words = trimmed.split(separator: " ").prefix(3).joined(separator: " ")
-                if !words.isEmpty { return words }
-            }
+        let matches = tripPhrases.compactMap { text.range(of: $0, options: .caseInsensitive) }
+            .sorted { $0.lowerBound < $1.lowerBound }
+        for range in matches {
+            let after = String(text[range.upperBound...])
+            let destination = after.components(separatedBy: CharacterSet.newlines).first ?? after
+            let cleaned = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+                .components(separatedBy: .punctuationCharacters).first ?? destination
+            let trimmed = cleaned.trimmingCharacters(in: .whitespaces)
+            // Take first 3 words max
+            let words = trimmed.split(separator: " ").prefix(3).joined(separator: " ")
+            if !words.isEmpty { return words }
         }
 
-        let words = normalizedWords(text)
-        if let destination = destinationWeather.keys.first(where: { containsPhrase($0, in: words) }) {
+        if let destination = earliestPhrase(destinationWeather.keys, in: normalizedWords(text)) {
             return destination
         }
         return airportCities(in: text).first
@@ -174,8 +211,8 @@ nonisolated enum TravelParsing {
     /// The `WeatherCategory` raw value for a known destination, else a
     /// northern-hemisphere guess from the month.
     static func weatherRaw(destination: String, month: Int) -> String {
-        let words = normalizedWords(destination)
-        if let weather = destinationWeather.first(where: { containsPhrase($0.key, in: words) })?.value {
+        if let place = earliestPhrase(destinationWeather.keys, in: normalizedWords(destination)),
+           let weather = destinationWeather[place] {
             return weather
         }
         switch month {

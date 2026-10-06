@@ -181,4 +181,44 @@ extension ReceiptItem {
     var formattedUnitPrice: String {
         "\((unitPrice).asCurrency)"
     }
+
+    /// A product bought: a finite, positive line. Savings, coupons and refunds (zero or
+    /// negative lines) still count toward the receipt total, but not as purchases of an item.
+    var isPurchaseLine: Bool {
+        guard let total = ReceiptAmount.sanitized(totalPrice), total > 0 else { return false }
+        return ReceiptAmount.sanitized(unitPrice) != nil
+    }
+
+    /// The quantity within `ReceiptQuantity.range`, whatever an old or synced row holds.
+    var safeQuantity: Int { ReceiptQuantity.clamped(quantity) }
+}
+
+// MARK: - Parsing Limits
+
+/// Quantities a receipt line can carry. Parsers and older rows can hold absurd counts
+/// ("999999999 x MILK"); clamping keeps every sum and `+ 1` far from overflow.
+enum ReceiptQuantity {
+    static let range = 1...999
+
+    static func clamped(_ quantity: Int) -> Int {
+        min(max(quantity, range.lowerBound), range.upperBound)
+    }
+}
+
+enum ReceiptDates {
+    /// A receipt can't be from the future: a misread year or a future date becomes `now`.
+    static func clamped(_ date: Date, now: Date = .now) -> Date {
+        min(date, now)
+    }
+}
+
+/// Money read from outside the app (OCR, AI, synced rows): finite or nothing.
+enum ReceiptAmount {
+    /// Largest amount kept; beyond this a value is a misread, and sums stay exact in cents.
+    static let limit = 10_000_000.0
+
+    static func sanitized(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, abs(value) <= limit else { return nil }
+        return value
+    }
 }

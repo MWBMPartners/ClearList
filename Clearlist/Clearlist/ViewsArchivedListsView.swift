@@ -101,7 +101,7 @@ struct ArchivedListsView: View {
     private var listContent: some View {
         List {
             Section {
-                ForEach(archived) { list in
+                ForEach(archived, id: \.persistentModelID) { list in
                     archivedRow(for: list)
                 }
             } header: {
@@ -235,8 +235,7 @@ struct ArchivedListsView: View {
     /// The one restore action: the row's button and swipe, and the read-only view.
     private func restore(_ list: ClearList) {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-        list.isArchived = false
-        list.markAsUpdated()
+        list.restoreFromArchive()
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
         #endif

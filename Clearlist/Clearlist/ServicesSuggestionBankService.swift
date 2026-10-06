@@ -125,7 +125,16 @@ struct SuggestionBankService {
     static func allItems(for listType: ListType, customItems: [UserCustomItem] = []) -> [Section] {
         var groups: [Section] = []
 
-        let custom = customItems.filter { $0.listType == listType }
+        // One row per name (two devices can each learn "Oat Biscuits"), and never a
+        // repeated id: CloudKit can mirror a duplicate record, and a repeated id
+        // inside a List section breaks its diffing.
+        var seenIDs: Set<UUID> = []
+        var seenNames: Set<String> = []
+        let custom = customItems.filter {
+            $0.listType == listType
+                && seenIDs.insert($0.id).inserted
+                && seenNames.insert($0.name.lowercased()).inserted
+        }
         if !custom.isEmpty {
             groups.append(("Your Items", custom.map {
                 SuggestionBankItem(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji,

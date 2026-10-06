@@ -280,7 +280,9 @@ final class RealtimeClient {
     }
 
     private func send(_ frame: [String: Any]) {
-        guard let socket = task,
+        // JSONSerialization raises (uncatchably) on an invalid object, e.g. a
+        // non-finite number in a presence payload; such a frame is dropped.
+        guard let socket = task, JSONSerialization.isValidJSONObject(frame),
               let data = try? JSONSerialization.data(withJSONObject: frame),
               let text = String(data: data, encoding: .utf8) else { return }
         socket.send(.string(text)) { [weak self] error in
@@ -294,7 +296,7 @@ final class RealtimeClient {
     }
 
     private func nextRef() -> String {
-        refCounter += 1
+        refCounter &+= 1
         return String(refCounter)
     }
 
@@ -447,7 +449,7 @@ final class RealtimeClient {
     private func scheduleReconnect() {
         guard reconnectTask == nil, !channels.isEmpty else { return }
         let delay = Self.backoffDelay(attempt: reconnectAttempt)
-        reconnectAttempt += 1
+        reconnectAttempt = min(reconnectAttempt + 1, 64)
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self else { return }
@@ -462,7 +464,7 @@ final class RealtimeClient {
     private func scheduleRejoin(_ channel: RealtimeChannel) {
         guard channel.rejoinTask == nil else { return }
         let delay = Self.backoffDelay(attempt: channel.rejoinAttempt)
-        channel.rejoinAttempt += 1
+        channel.rejoinAttempt = min(channel.rejoinAttempt + 1, 64)
         channel.rejoinTask = Task { [weak self, weak channel] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self, let channel else { return }

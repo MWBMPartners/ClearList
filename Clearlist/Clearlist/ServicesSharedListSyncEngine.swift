@@ -46,6 +46,8 @@ enum SharedListError: LocalizedError {
     case notAuthenticated
     case notConfigured
     case joinFailed(String)
+    /// Stop Sharing failed before anything changed locally.
+    case stopSharingFailed
 
     var errorDescription: String? {
         switch self {
@@ -55,6 +57,8 @@ enum SharedListError: LocalizedError {
             return "Sharing isn't ready yet — try again in a moment."
         case .joinFailed(let message):
             return message
+        case .stopSharingFailed:
+            return "Couldn't stop sharing, so the list is still shared. Check your connection and try again."
         }
     }
 }
@@ -243,8 +247,7 @@ final class SharedListSyncEngine: ObservableObject {
 
         loadQueues()
         registerSaveObserver()
-        rebuildSharedListCache()
-        seedMissingItemBaselines()
+        rebuildSharedListCache()   // also seeds every list's missing baselines
 
         guard supabase.isAuthenticated else { return }
         launch { [self] in
@@ -287,7 +290,7 @@ final class SharedListSyncEngine: ObservableObject {
         guard supabase.isAuthenticated, !supabase.hasPendingAccountDeletion, list.isSharedRemotely,
               list.isVisibleToCurrentAccount, list.shareRole != "revoked" else { return }
         let listID = list.id
-        sharedListIDs.insert(listID)
+        if sharedListIDs.insert(listID).inserted { seedMissingBaselines(of: list) }
         indexItems(of: list)
 
         guard !subscribedLists.contains(listID) else {
@@ -451,8 +454,12 @@ final class SharedListSyncEngine: ObservableObject {
                 )
                 context.insert(list)
             }
-            activateSharedCopy(list, role: result.role ?? "editor", ownerID: result.ownerId)
-            if let budget = ServerBounds.amount(result.budget) { list.budget = budget }
+            // The server's name/emoji/colour/budget replace a stale local copy
+            // (a revoked copy joined again) and become the merge baseline.
+            let metadata = SyncedListMetadata(
+                name: result.listName ?? list.name, emoji: result.listEmoji ?? list.emoji,
+                accentColorHex: result.accentColorHex ?? list.accentColorHex, budget: result.budget)
+            activateSharedCopy(list, role: result.role ?? "editor", ownerID: result.ownerId, metadata: metadata)
 
             // Full pull (no lastSync yet) happens inside openChannel → reconcile.
             openChannel(for: list)
@@ -488,7 +495,15 @@ final class SharedListSyncEngine: ObservableObject {
             try requireAvailableList(list)
             guard list.isVisibleToCurrentAccount else { throw CancellationError() }
             let listID = list.id
-            try await supabase.unshareList(listId: listID.uuidString)
+            do {
+                try await supabase.unshareList(listId: listID.uuidString)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Nothing local changed: the list stays shared and Stop
+                // Sharing can simply be retried.
+                throw SharedListError.stopSharingFailed
+            }
             try requireAvailableList(list, id: listID)
             forgetList(listID)
             list.isSharedRemotely = false
@@ -597,6 +612,15 @@ final class SharedListSyncEngine: ObservableObject {
     /// (e.g. undo-delete flows call `list.removeItem` first, nilling `item.list`).
     func itemWillBeDeleted(_ item: ListItem, from listOverride: ClearList? = nil) {
         guard let list = listOverride ?? item.list, list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        // A viewer can't delete for everyone: no tombstone, no feed entry. The
+        // next full pull restores the server's item to the read-only copy.
+        guard !list.isSharedViewer else {
+            identifierIndex.removeValue(forKey: item.persistentModelID)
+            lastAppliedRemoteHash.removeValue(forKey: item.id)
+            remotelyDeletedIDs.insert(item.id)   // didSave's delete pass must skip it
+            pullCursor.restart(list.id)
+            return
+        }
         let delete = QueuedDelete(itemID: item.id.uuidString, listID: list.id.uuidString)
         let name = item.name, emoji = item.emoji
         identifierIndex.removeValue(forKey: item.persistentModelID)
@@ -726,9 +750,14 @@ final class SharedListSyncEngine: ObservableObject {
             lastAppliedRemoteHash.removeValue(forKey: entry.itemID)
             if remotelyDeletedIDs.remove(entry.itemID) != nil { continue }   // remote-driven
             // Deleting a whole shared list here (or a copy that is no longer
-            // shared) must never tombstone its items for every other member.
+            // shared) must never tombstone its items for every other member,
+            // and a viewer's deletion can never be sent.
             guard sharedListIDs.contains(entry.listID) else { continue }
-            let isLive = liveLists[entry.listID] ?? (fetchList(entry.listID) != nil)
+            let isLive = liveLists[entry.listID] ?? {
+                guard let list = fetchList(entry.listID) else { return false }
+                if list.isSharedViewer { pullCursor.restart(entry.listID); return false }
+                return true
+            }()
             liveLists[entry.listID] = isLive
             guard isLive else { continue }
             let delete = QueuedDelete(itemID: entry.itemID.uuidString, listID: entry.listID.uuidString)
@@ -817,7 +846,8 @@ final class SharedListSyncEngine: ObservableObject {
     }
 
     private func decodeRecord<T: Decodable>(_ record: [String: Any]) -> T? {
-        guard !record.isEmpty,
+        // JSONSerialization raises (uncatchably) on an invalid object.
+        guard !record.isEmpty, JSONSerialization.isValidJSONObject(record),
               let data = try? JSONSerialization.data(withJSONObject: record) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
@@ -976,7 +1006,9 @@ final class SharedListSyncEngine: ObservableObject {
                 // joinList or another pass may have created the copy meanwhile.
                 guard isCurrentOperation, let context else { return }
                 if let existing = fetchList(remoteID) {
-                    if existing.shareRole == "revoked" { activateSharedCopy(existing, role: share.role, ownerID: remote.userId) }
+                    if existing.shareRole == "revoked" {
+                        activateSharedCopy(existing, role: share.role, ownerID: remote.userId, metadata: SyncedListMetadata(remote))
+                    }
                     continue
                 }
 
@@ -989,7 +1021,7 @@ final class SharedListSyncEngine: ObservableObject {
                 )
                 list.budget = ServerBounds.amount(remote.budget)
                 context.insert(list)
-                activateSharedCopy(list, role: share.role, ownerID: remote.userId)
+                activateSharedCopy(list, role: share.role, ownerID: remote.userId, metadata: SyncedListMetadata(remote))
             }
 
         }
@@ -997,23 +1029,35 @@ final class SharedListSyncEngine: ObservableObject {
 
     /// Marks a local copy as a live membership (fresh join, or a revoked copy
     /// joined again), un-archives it so it shows up, and forces a full pull.
-    private func activateSharedCopy(_ list: ClearList, role: String, ownerID: String?) {
+    /// The server's metadata replaces the local copy's and becomes the merge
+    /// baseline before the next save, so the autosave this mutation triggers
+    /// has nothing to send: a stale copy can't be PATCHed over the owner's
+    /// list. Items get baselines too, so an edit before the first pull sends
+    /// only the edited fields.
+    private func activateSharedCopy(_ list: ClearList, role: String, ownerID: String?, metadata: SyncedListMetadata) {
         list.isSharedRemotely = true
         list.sharedAccountScope = supabase.accountScope
         setShareRole(role, of: list)
         list.shareOwnerId = ownerID
         list.isArchived = false
         list.archiveReason = nil
+        metadata.apply(to: list)
+        list.fitServerBounds()
+        listMetadataJournal.adopt(SyncedListMetadata(list), listID: list.id)
         sharedListIDs.insert(list.id)
+        seedMissingBaselines(of: list)
         pullCursor.restart(list.id)
+        persistQueues()
     }
 
     /// Viewers can't write: a downgrade discards unsent edits and re-pulls
-    /// instead of retrying them forever.
+    /// instead of retrying them forever. A promotion seeds baselines (the
+    /// read-only copy mirrors the server), so the first edit sends only itself.
     private func setShareRole(_ role: String, of list: ClearList) {
         let couldEdit = list.shareRole != nil && !list.isSharedViewer
         list.shareRole = role
         if couldEdit && list.isSharedViewer { resetSyncState(of: list.id) }
+        if !couldEdit && !list.isSharedViewer && sharedListIDs.contains(list.id) { seedMissingBaselines(of: list) }
     }
 
     /// Delta-pull (or full pull on first run) + push of local-only rows.
@@ -1037,10 +1081,14 @@ final class SharedListSyncEngine: ObservableObject {
                     handleRevocation(listID: listID)
                     return
                 }
+                // A tombstoned list revokes this copy: its items must stay as
+                // they are in the archived read-only copy.
+                guard list.shareRole != "revoked", sharedListIDs.contains(listID) else { return }
 
                 let remoteItems = try await supabase.fetchRemoteListItems(listId: listID.uuidString, since: since)
                 try requireAvailableList(list, id: listID)
-                guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+                guard list.isSharedRemotely, list.isVisibleToCurrentAccount,
+                      list.shareRole != "revoked", sharedListIDs.contains(listID) else { return }
                 // The cursor only ever moves to a server timestamp this pull
                 // received; an empty first pull stays a full pull next time.
                 // A full pull inserts every live row missing locally.
@@ -1058,6 +1106,12 @@ final class SharedListSyncEngine: ObservableObject {
                 if lastSync == nil && !list.isSharedViewer {
                     let remoteIDs = Set(remoteItems.compactMap { UUID(uuidString: $0.id) })
                     for item in list.items where !remoteIDs.contains(item.id) {
+                        // A complete pull without the row: any baseline is a
+                        // seeded assumption, and the push must be an insert.
+                        if itemPushCoordinator.sentFields[item.id] == nil {
+                            serverFields.removeValue(forKey: item.id)
+                            itemJournal.forgetBaseline(itemID: item.id)
+                        }
                         pushItem(item, listID: listID)
                     }
                 }
@@ -1082,12 +1136,19 @@ final class SharedListSyncEngine: ObservableObject {
 
             guard supabase.isAuthenticated else { return }
             let members = try await supabase.fetchListMembers(listId: listID.uuidString)
+            guard isCurrentOperation else { return }
             membersByList[listID] = members
 
-            // If our own row vanished and we're not the owner, we've been removed.
-            if let mine = myUserID,
-               let list = fetchList(listID), list.shareRole != "owner",
-               !members.contains(where: { $0.userId.lowercased() == mine.lowercased() }) {
+            guard let mine = myUserID?.lowercased(), let list = fetchList(listID),
+                  list.isSharedRemotely, list.shareRole != "revoked" else { return }
+            if let own = members.first(where: { $0.userId.lowercased() == mine }) {
+                // The owner changed our role: apply it now, not at the next
+                // foreground (a demoted editor would keep queuing refused writes).
+                if own.role != list.shareRole, ["owner", "editor", "viewer"].contains(own.role) {
+                    setShareRole(own.role, of: list)
+                }
+            } else if list.shareRole != "owner" {
+                // Our own row vanished and we're not the owner: we've been removed.
                 handleRevocation(listID: listID)
             }
 
@@ -1155,11 +1216,29 @@ final class SharedListSyncEngine: ObservableObject {
             await itemPushCoordinator.waitUntilIdle(itemID: itemID)
             guard isCurrentOperation, queuedDeletes.contains(delete) else { return }
             do {
-                try await supabase.softDeleteListItem(id: delete.itemID)
-                acknowledgeDelete(delete)
+                if try await supabase.softDeleteListItem(id: delete.itemID) {
+                    acknowledgeDelete(delete)
+                } else {
+                    try await resolveUnappliedDelete(delete)
+                }
             } catch { /* Keep the durable tombstone for the next retry. */ }
 
         }
+    }
+
+    /// The PATCH changed no row. Nothing to delete when no live row is
+    /// readable (never uploaded, already deleted, access lost). A live row we
+    /// couldn't change means we may no longer edit: keep the tombstone and
+    /// refresh our role; a demotion's reset drops it and the full pull
+    /// restores the item.
+    private func resolveUnappliedDelete(_ delete: QueuedDelete) async throws {
+        let isLive = try await supabase.fetchRemoteItemIsLive(id: delete.itemID)
+        guard isCurrentOperation, queuedDeletes.contains(delete) else { return }
+        guard isLive == true else {
+            acknowledgeDelete(delete)
+            return
+        }
+        if let listID = UUID(uuidString: delete.listID) { try await refreshMembers(listID: listID) }
     }
 
     private func enqueueUpsert(_ itemID: UUID) {
@@ -1324,32 +1403,45 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
+    /// Lists that start being tracked here (first configure, or shared lists
+    /// that reached this device through iCloud meanwhile) get baselines.
     private func rebuildSharedListCache() {
         guard let context else { return }
         let descriptor = FetchDescriptor<ClearList>(
             predicate: #Predicate<ClearList> { $0.isSharedRemotely == true }
         )
         let lists = ((try? context.fetch(descriptor)) ?? []).filter { $0.isVisibleToCurrentAccount && $0.shareRole != "revoked" }
+        let previous = sharedListIDs
         sharedListIDs = Set(lists.map(\.id))
         for list in lists { indexItems(of: list) }
+        // Through fetchList: of CloudKit duplicates, the copy the engine syncs.
+        for listID in sharedListIDs.subtracting(previous) {
+            if let list = fetchList(listID) { seedMissingBaselines(of: list) }
+        }
     }
 
-    private func seedMissingItemBaselines() {
-        for listID in sharedListIDs {
-            guard let list = fetchList(listID) else { continue }
-            var requiresFullPull = false
-            for item in list.items {
-                let fields = SyncedItemFields(item)
-                let pending = queuedUpsertItemIDs.contains(item.id.uuidString)
-                    || queuedDeletes.contains { $0.itemID == item.id.uuidString }
-                if itemJournal.seedMissingBaseline(fields, itemID: item.id, listID: listID,
-                                                   hasLegacyPendingEdit: pending) {
-                    serverFields[item.id] = fields
-                    requiresFullPull = true
-                }
+    /// A shared list or item without a baseline would send all of its fields
+    /// with its next edit, reverting collaborators' changes with stale values.
+    /// Assume the local copy is what the server last held so only later edits
+    /// are sent, and force a full pull, which then takes the server's value
+    /// for every field not edited since. Rows with a known pending edit keep
+    /// their own state.
+    private func seedMissingBaselines(of list: ClearList) {
+        guard list.shareRole != "revoked" else { return }
+        let listID = list.id
+        listMetadataJournal.seedMissingBaseline(SyncedListMetadata(list), listID: listID)
+        var requiresFullPull = false
+        for item in list.items {
+            let fields = SyncedItemFields(item)
+            let pending = queuedUpsertItemIDs.contains(item.id.uuidString)
+                || queuedDeletes.contains { $0.itemID == item.id.uuidString }
+            if itemJournal.seedMissingBaseline(fields, itemID: item.id, listID: listID,
+                                               hasLegacyPendingEdit: pending) {
+                serverFields[item.id] = fields
+                requiresFullPull = true
             }
-            if requiresFullPull { pullCursor.restart(listID) }
         }
+        if requiresFullPull { pullCursor.restart(listID) }
         schedulePersist()
     }
 
@@ -1645,7 +1737,9 @@ enum SharedCopyDeduplicator {
     }
 
     private static func milliseconds(_ date: Date) -> Double {
-        (date.timeIntervalSinceReferenceDate * 1000).rounded(.down)
+        // NaN compares false both ways and would break the sort's ordering.
+        let ms = (date.timeIntervalSinceReferenceDate * 1000).rounded(.down)
+        return ms.isNaN ? -.infinity : ms
     }
 
     private static func adopt(_ current: ClearList, into survivor: ClearList) {

@@ -15,8 +15,8 @@ struct ListEntity: AppEntity {
     let name:  String
     let emoji: String
 
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "List"
-    static var defaultQuery = ListEntityQuery()
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "List"
+    static let defaultQuery = ListEntityQuery()
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(emoji) \(name)")
@@ -46,8 +46,8 @@ struct ListEntityQuery: EntityQuery {
 // MARK: - Configuration Intent
 
 struct SelectListIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource       = "Select List"
-    static var description = IntentDescription("Choose which list to display in the widget.")
+    static let title: LocalizedStringResource       = "Select List"
+    static let description = IntentDescription("Choose which list to display in the widget.")
 
     @Parameter(title: "List")
     var list: ListEntity?

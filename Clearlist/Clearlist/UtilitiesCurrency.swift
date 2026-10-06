@@ -62,19 +62,31 @@ enum CurrencyFormat {
     /// field prefixes.
     static var symbol: String { symbol(for: currencyCode, locale: .current) }
 
-    /// The last symbol looked up: building a NumberFormatter per render is costly,
-    /// and the answer only changes with the currency code or the locale.
-    private static var lastSymbol: (code: String, locale: String, symbol: String)?
+    /// Symbols and minor-unit digits already looked up: building a NumberFormatter per
+    /// render is costly, and the answers only change with the code (or the locale).
+    /// Locked, because the widget and intents call this off the main actor.
+    private static let symbols = CurrencyLookupCache<String>()
+    private static let digits = CurrencyLookupCache<Int>()
 
     static func symbol(for code: String, locale: Locale) -> String {
-        if let last = lastSymbol, last.code == code, last.locale == locale.identifier { return last.symbol }
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = locale
-        formatter.currencyCode = code
-        let symbol = formatter.currencySymbol ?? code
-        lastSymbol = (code, locale.identifier, symbol)
-        return symbol
+        symbols.value(for: "\(code)|\(locale.identifier)") {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            formatter.locale = locale
+            formatter.currencyCode = code
+            return formatter.currencySymbol ?? code
+        }
+    }
+
+    /// The currency's standard number of minor-unit digits (GBP 2, JPY 0, BHD 3).
+    static func fractionDigits(for code: String) -> Int {
+        digits.value(for: code) {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.currencyCode = code
+            return min(max(formatter.maximumFractionDigits, 0), 4)
+        }
     }
 
     /// SF Symbol for budget affordances that matches the active currency.
@@ -98,6 +110,29 @@ enum CurrencyFormat {
     }
 }
 
+/// A small lookup cache safe to use from any thread.
+nonisolated final class CurrencyLookupCache<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Value] = [:]
+
+    /// The cached value for `key`, computing and storing it on first use.
+    func value(for key: String, compute: () -> Value) -> Value {
+        lock.lock()
+        if let cached = values[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+        let computed = compute()
+        lock.lock()
+        // Locales and codes are few, but never let a long session grow it unbounded.
+        if values.count > 256 { values.removeAll() }
+        values[key] = computed
+        lock.unlock()
+        return computed
+    }
+}
+
 extension Sequence where Element == Double {
     /// Sums rounded minor units without overflowing an integer accumulator.
     /// Ignore malformed or unrepresentable legacy/synced prices so one bad
@@ -116,8 +151,11 @@ extension Double {
     /// Rounded to the nearest minor unit (penny/cent).
     var roundedToCents: Double { (self * 100).rounded() / 100 }
 
-    /// Localised currency string with 2 decimal places, e.g. "£1.50".
-    var asCurrency: String { CurrencyFormat.string(self, fractionDigits: 2) }
+    /// Localised currency string with the currency's usual decimals, e.g. "£1.50", "¥150".
+    var asCurrency: String {
+        let code = CurrencyFormat.currencyCode
+        return CurrencyFormat.string(self, fractionDigits: CurrencyFormat.fractionDigits(for: code), code: code)
+    }
 
     /// Localised currency string with no decimal places, e.g. "£42".
     var asCurrencyWhole: String { CurrencyFormat.string(self, fractionDigits: 0) }

@@ -14,6 +14,31 @@ enum ListViewSafety {
         model.modelContext === context && !model.isDeleted
     }
 
+    /// `model` while it is still usable in `context`, else nil — for state that
+    /// holds a model across renders (an undo toast's pending item, say).
+    static func available<Model: PersistentModel>(_ model: Model?, in context: ModelContext) -> Model? {
+        guard let model, isAvailable(model, in: context) else { return nil }
+        return model
+    }
+
+    /// The items to render, each id once and none already deleted. CloudKit can
+    /// briefly mirror two copies of a shared row with the same id before the
+    /// sync engine collapses them, and duplicate ids break `List` diffing.
+    static func uniqueByID(_ items: [ListItem]) -> [ListItem] {
+        var seen: Set<UUID> = []
+        return items.filter { !$0.isDeleted && seen.insert($0.id).inserted }
+    }
+
+    /// Ends an undo-delete window by deleting the orphaned item. `beforeDelete`
+    /// (the shared-list hook) runs only while the list still exists; an item whose
+    /// list went away meanwhile is still deleted rather than left orphaned.
+    static func commitPendingDelete(_ item: ListItem, from list: ClearList, in context: ModelContext,
+                                    beforeDelete: (ListItem, ClearList) -> Void) {
+        guard isAvailable(item, in: context) else { return }
+        if isAvailable(list, in: context) { beforeDelete(item, list) }
+        context.delete(item)
+    }
+
     /// Move the IDs the user actually saw, then reconcile with current membership.
     /// A collaborator may remove/check off an item while the drag is in progress.
     static func reorder(_ list: ClearList, category: AisleCategory, renderedIDs: [UUID],

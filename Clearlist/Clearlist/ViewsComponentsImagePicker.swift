@@ -16,7 +16,9 @@ struct ImagePickerView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
-        picker.sourceType    = sourceType
+        // An unavailable source (no camera: Simulator, some iPads, restrictions) raises an
+        // Objective-C exception that kills the app; fall back to the photo library.
+        picker.sourceType    = UIImagePickerController.isSourceTypeAvailable(sourceType) ? sourceType : .photoLibrary
         picker.allowsEditing = false
         picker.delegate      = context.coordinator
         return picker

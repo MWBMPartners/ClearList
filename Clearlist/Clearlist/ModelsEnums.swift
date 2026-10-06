@@ -9,7 +9,9 @@ import SwiftUI
 
 // MARK: - ListType
 
-enum ListType: String, Codable, CaseIterable, Identifiable {
+// ListType, TripType and WeatherCategory are pure values that models, App Intents and
+// free-text parsing read from any isolation, hence nonisolated.
+nonisolated enum ListType: String, Codable, CaseIterable, Identifiable {
     case grocery
     case todo
     case packing
@@ -115,7 +117,7 @@ enum AisleCategory: String, Codable, CaseIterable, Identifiable {
 
 // MARK: - TripType
 
-enum TripType: String, Codable, CaseIterable, Identifiable {
+nonisolated enum TripType: String, Codable, CaseIterable, Identifiable {
     case beach
     case city
     case business
@@ -162,7 +164,7 @@ enum TripType: String, Codable, CaseIterable, Identifiable {
 
 // MARK: - WeatherCategory
 
-enum WeatherCategory: String, Codable, CaseIterable {
+nonisolated enum WeatherCategory: String, Codable, CaseIterable {
     case tropical
     case warm
     case mild

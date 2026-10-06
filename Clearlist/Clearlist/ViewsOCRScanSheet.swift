@@ -34,6 +34,8 @@ struct OCRScanSheet: View {
     @State private var items: [OCRScannedItem] = []
     @State private var pickerSourceType: UIImagePickerController.SourceType = .photoLibrary
     @State private var showPicker = false
+    /// Text recognition in flight; replaced by a newer scan, cancelled on close.
+    @State private var ocrTask: Task<Void, Never>?
 
     enum ScanPhase { case pickSource, processing, preview, noText }
 
@@ -58,8 +60,8 @@ struct OCRScanSheet: View {
                 if case .preview = phase {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Rescan") {
-                            items = []
                             phase = .pickSource
+                            items = []
                         }
                     }
                 }
@@ -75,6 +77,10 @@ struct OCRScanSheet: View {
                     phase = .pickSource
                 }
             }
+        }
+        .onDisappear {
+            ocrTask?.cancel()
+            ocrTask = nil
         }
     }
 
@@ -112,10 +118,14 @@ struct OCRScanSheet: View {
         VStack(spacing: 0) {
             List {
                 Section {
-                    ForEach($items) { $item in
+                    // Rows go by id, not index bindings: "Rescan" empties `items`
+                    // while the list is still on screen.
+                    ForEach(items) { item in
                         Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
-                                item.isSelected.toggle()
+                                if let index = items.firstIndex(where: { $0.id == item.id }) {
+                                    items[index].isSelected.toggle()
+                                }
                             }
                         } label: {
                             HStack(spacing: 12) {
@@ -212,8 +222,11 @@ struct OCRScanSheet: View {
     // MARK: - Vision OCR
 
     private func performOCR(on image: UIImage) {
-        Task {
+        ocrTask?.cancel()
+        ocrTask = Task {
             let lines = await ReceiptScannerService.recogniseText(in: image).map(\.text)
+            // Closed, or a newer photo was picked, while the text was being read.
+            guard !Task.isCancelled else { return }
             let parsed = OCRScanSheet.parseItems(from: lines, in: modelContext)
             if parsed.isEmpty {
                 phase = .noText

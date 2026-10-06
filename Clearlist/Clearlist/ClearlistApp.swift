@@ -24,6 +24,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// Store-arrival alerts still show while Clearlist is open.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
     /// Tapping a store-arrival alert opens its linked list (HomeView observes the key).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
@@ -32,6 +38,19 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 }
 #endif
+
+/// Which store this launch opened; Settings and the app shell explain a fallback.
+enum StoreHealth {
+    /// iCloud couldn't open the store; lists stay on this device.
+    static let cloudKitFailureKey = "clearlist.cloudKitStoreFailure"
+    /// The saved store couldn't be opened; this session runs on a temporary store.
+    static let localFailureKey = "clearlist.localStoreFailure"
+
+    static var localStoreFailure: String? { UserDefaults.standard.string(forKey: localFailureKey) }
+    /// Nothing changed this session is kept, so the launch pipeline (inbox,
+    /// widgets, sync, backup) stays off rather than consume or overwrite real data.
+    static var isTemporary: Bool { localStoreFailure != nil }
+}
 
 @main
 struct ClearlistApp: App {
@@ -83,35 +102,41 @@ struct ClearlistApp: App {
             StoreLocation.self,
             Recipe.self,
         ])
-        let modelConfiguration = ModelConfiguration(
+        return openContainer(
             schema: schema,
-            isStoredInMemoryOnly: false,
-            cloudKitDatabase: .automatic
+            cloudKit: ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .automatic),
+            local: ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)
         )
-
-        do {
-            UserDefaults.standard.removeObject(forKey: "clearlist.cloudKitStoreFailure")
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            // CloudKit container not ready — fall back to local-only storage so the app doesn't crash.
-            // Settings reads this so iCloud sync failing is visible instead of silent.
-            UserDefaults.standard.set(
-                error.localizedDescription,
-                forKey: "clearlist.cloudKitStoreFailure"
-            )
-            print("[ClearlistApp] CloudKit ModelContainer failed: \(error.localizedDescription). Falling back to local storage.")
-            let localConfig = ModelConfiguration(
-                schema: schema,
-                isStoredInMemoryOnly: false,
-                cloudKitDatabase: .none
-            )
-            do {
-                return try ModelContainer(for: schema, configurations: [localConfig])
-            } catch {
-                fatalError("Could not create ModelContainer: \(error)")
-            }
-        }
     }()
+
+    /// The iCloud store, else the same store on this device only, else — when the
+    /// saved store can't be opened at all (a failed migration, a full disk) — a
+    /// temporary in-memory store, so the app runs instead of crashing on every
+    /// launch. The files on disk are never deleted or replaced. Each fallback is
+    /// recorded in `defaults` (see `StoreHealth`) so the app can say so.
+    static func openContainer(schema: Schema, cloudKit: ModelConfiguration, local: ModelConfiguration,
+                              defaults: UserDefaults = .standard) -> ModelContainer {
+        defaults.removeObject(forKey: StoreHealth.cloudKitFailureKey)
+        defaults.removeObject(forKey: StoreHealth.localFailureKey)
+        do {
+            return try ModelContainer(for: schema, configurations: [cloudKit])
+        } catch {
+            defaults.set(error.localizedDescription, forKey: StoreHealth.cloudKitFailureKey)
+        }
+        do {
+            return try ModelContainer(for: schema, configurations: [local])
+        } catch {
+            defaults.set(error.localizedDescription, forKey: StoreHealth.localFailureKey)
+        }
+        do {
+            return try ModelContainer(for: schema, configurations: [
+                ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+            ])
+        } catch {
+            // Reached only with an invalid schema, which no stored data can cause.
+            fatalError("Could not create an in-memory ModelContainer: \(error)")
+        }
+    }
 
     // Activate WatchConnectivity session early so the Watch can receive data.
     private let watchService = WatchConnectivityService.shared

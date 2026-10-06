@@ -35,8 +35,13 @@ enum SupabaseSyncService {
             // Relationship order isn't stable across launches; the fingerprint must be.
             items = list.items.sorted { $0.id.uuidString < $1.id.uuidString }
                 .map { SupabaseRows.item($0, listID: list.id, userID: userID) }
-            let canonical = (try? JSONSerialization.data(withJSONObject: [self.list, items] as [Any],
-                                                         options: .sortedKeys)) ?? Data()
+            // `try?` can't catch JSONSerialization's exception for an invalid
+            // object, so check first (rows are bounded; this is a backstop, and
+            // jsonBody refuses such rows at upload time).
+            let rows = [self.list, items] as [Any]
+            let canonical = JSONSerialization.isValidJSONObject(rows)
+                ? (try? JSONSerialization.data(withJSONObject: rows, options: .sortedKeys)) ?? Data()
+                : Data()
             fingerprint = Data(SHA256.hash(data: canonical)).base64EncodedString()
         }
     }

@@ -73,7 +73,7 @@ struct ShareView: View {
             Section("Trip Details") {
                 TextField("Destination", text: $travelDestination)
                 DatePicker("Start Date", selection: $travelStartDate, displayedComponents: .date)
-                DatePicker("End Date", selection: $travelEndDate, displayedComponents: .date)
+                DatePicker("End Date", selection: $travelEndDate, in: travelStartDate..., displayedComponents: .date)
 
                 Picker("Trip Type", selection: $travelTripType) {
                     Text("Beach").tag("beach")
@@ -192,32 +192,41 @@ struct ShareView: View {
         do { queueScope = try AppGroupService.activeAccountScope() }
         catch { queueError = error.localizedDescription }
         lists = AppGroupService.readLists()
-        selectedListID = lists.first?.id ?? ""
+        // The list Siri, the widget and the Watch call "my list", when it's there.
+        selectedListID = ListSummary.defaultDestinationID(in: lists, groceryID: AppGroupService.readGroceryListID())
 
         // Seed items from the page title — split on commas / newlines as a heuristic.
         // Seeded even for travel text so "Switch to Item Import" has something to edit.
         let seed = pageTitle.isEmpty ? (pageURL?.lastPathComponent.replacingOccurrences(of: "-", with: " ") ?? "") : pageTitle
         detectTravelBooking(from: seed)
 
-        let split = seed
+        // Capped: a long article must not become thousands of rows in a memory-limited extension.
+        let split = Array(seed
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
+            .lazy
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+            .prefix(Self.maxSeededItems))
+            .map { String($0.prefix(Self.maxSeededNameLength)) }
 
         if split.count > 1 {
             items = split.map { EditableItem(name: $0) }
         } else {
             // Single title — offer it as one item with the title as the recipe name.
-            items = [EditableItem(name: seed.isEmpty ? "" : seed)]
+            items = [EditableItem(name: String(seed.prefix(Self.maxSeededNameLength)))]
             recipeName = pageURL?.host ?? ""
         }
     }
 
+    private static let maxSeededItems = 100
+    private static let maxSeededNameLength = 200
+
     // MARK: - Travel Detection
 
-    /// Shows the travel form, pre-filled, when the shared text looks like a booking.
+    /// Shows the travel form, pre-filled, when the shared text looks like a booking: a
+    /// strong sign or two weaker ones, so a holiday recipe stays an item import.
     private func detectTravelBooking(from text: String) {
-        guard TravelParsing.isTravelText(text) else { return }
+        guard TravelParsing.isLikelyBooking(text) else { return }
         isTravelBooking = true
         travelDestination = TravelParsing.destination(in: text) ?? ""
         travelTripType = TravelParsing.tripTypeRaw(from: text)
@@ -233,10 +242,12 @@ struct ShareView: View {
         let travelItem = TravelImportItem(
             destination: travelDestination,
             startDate: travelStartDate,
-            endDate: travelEndDate,
+            // A trip can't end before it starts.
+            endDate: max(travelEndDate, travelStartDate),
             tripTypeRaw: travelTripType,
             weatherCategoryRaw: weather,
-            rawText: pageTitle
+            // Reference only; kept short so the shared inbox stays small.
+            rawText: String(pageTitle.prefix(2_000))
         )
         do {
             guard let queueScope else { throw AppGroupInboxError.unavailable }

@@ -59,7 +59,7 @@ struct LoyaltyCardsView: View {
             LoyaltyCardDetailView(card: card)
         }
         .confirmationDialog(
-            "Delete \"\(cardToDelete?.cardName ?? "card")\"?",
+            "Delete \"\(cardToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.cardName : nil } ?? "card")\"?",
             isPresented: Binding(
                 get: { cardToDelete != nil },
                 set: { if !$0 { cardToDelete = nil } }
@@ -68,7 +68,8 @@ struct LoyaltyCardsView: View {
             presenting: cardToDelete
         ) { card in
             Button("Delete", role: .destructive) {
-                modelContext.delete(card)
+                // Sync may already have removed it while the dialog was up.
+                if ListViewSafety.isAvailable(card, in: modelContext) { modelContext.delete(card) }
                 cardToDelete = nil
             }
             Button("Cancel", role: .cancel) { cardToDelete = nil }
@@ -282,6 +283,11 @@ private struct AddLoyaltyCardSheet: View {
         }
     }
 
+    /// A typed rate in the user's decimal format; 1.0 when blank or invalid ("nan", "inf").
+    static func rate(from text: String) -> Double {
+        LoyaltyCard.sanitizedRate(CurrencyFormat.parseInput(text) ?? Double(text)) ?? 1.0
+    }
+
     private func applyTemplate(_ template: LoyaltyCard.Template) {
         selectedTemplate = template
         cardName = template.cardName
@@ -303,8 +309,8 @@ private struct AddLoyaltyCardSheet: View {
             accentColorHex: accentHex,
             emoji: emoji,
             pointsName: pointsName,
-            pointsPerPound: Double(pointsPerPound) ?? 1.0,
-            pointValue: Double(pointValue) ?? 1.0
+            pointsPerPound: Self.rate(from: pointsPerPound),
+            pointValue: Self.rate(from: pointValue)
         )
         modelContext.insert(card)
         dismiss()

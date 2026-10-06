@@ -439,6 +439,8 @@ enum SupabaseError: LocalizedError {
     case decodingFailed(String)
     case rateLimited(String)
     case missingConfig
+    /// Input the server would refuse, explained for people (e.g. a name too long).
+    case invalidInput(String)
 
     /// The server's reply for an account whose deletion is pending or complete.
     static let accountUnavailable = "Account unavailable"
@@ -455,6 +457,7 @@ enum SupabaseError: LocalizedError {
         case .decodingFailed(let s):   return "Could not decode Supabase response: \(s)"
         case .rateLimited(let m):      return m
         case .missingConfig:           return "Supabase anon key is not configured."
+        case .invalidInput(let m):     return m
         }
     }
 }
@@ -575,10 +578,12 @@ final class SupabaseManager: ObservableObject {
         guard let current = session else { throw SupabaseError.notAuthenticated }
 
         let task = Task<SupabaseSession, Error> {
-            try await self.authRequest(
-                path: "/auth/v1/token?grant_type=refresh_token",
-                body: ["refresh_token": current.refreshToken]
-            ).session
+            try await Self.retryingOnceOnNetworkLoss {
+                try await self.authRequest(
+                    path: "/auth/v1/token?grant_type=refresh_token",
+                    body: ["refresh_token": current.refreshToken]
+                ).session
+            }
         }
         refreshTask = task
         defer { if accountLease == lease { refreshTask = nil } }
@@ -592,6 +597,20 @@ final class SupabaseManager: ObservableObject {
             // The refresh token was revoked or already rotated elsewhere.
             if accountLease == lease, session?.refreshToken == current.refreshToken { try signOut() }
             throw SupabaseError.httpError(statusCode: status, message: message)
+        }
+    }
+
+    /// Supabase rotates the refresh token as it answers. When the response is
+    /// lost (connection dropped, timeout) the server may already have rotated
+    /// it, and it honours the old token again only within a short reuse
+    /// window. Retry once at once: waiting for the next request would get
+    /// HTTP 400 and sign the user out mid-trip.
+    static func retryingOnceOnNetworkLoss<T>(_ operation: () async throws -> T) async throws -> T {
+        do {
+            return try await operation()
+        } catch let error as URLError where error.code != .cancelled {
+            try Task.checkCancellation()
+            return try await operation()
         }
     }
 
@@ -711,17 +730,11 @@ final class SupabaseManager: ObservableObject {
     /// Fetches a recipe by its 8-character share code.
     /// Works for public recipes even without authentication (anon key).
     func fetchRecipe(shareCode: String) async throws -> SharedRecipe {
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/recipes?share_code=eq.\(shareCode)&select=*") else {
+        guard let code = Self.queryValue(shareCode),
+              let url = URL(string: "\(Config.supabaseURL)/rest/v1/recipes?share_code=eq.\(code)&select=*") else {
             throw SupabaseError.invalidURL
         }
-        var request = URLRequest(url: url)
-        request.setValue(Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let token = session?.accessToken {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } else {
-            request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
-        }
+        let request = await recipeRequest(url)
 
         let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
@@ -737,23 +750,38 @@ final class SupabaseManager: ObservableObject {
 
     /// Fetches ingredients for a recipe by recipe ID.
     func fetchIngredients(for recipeId: String) async throws -> [SharedRecipeIngredient] {
-        guard let url = URL(string: "\(Config.supabaseURL)/rest/v1/recipe_ingredients?recipe_id=eq.\(recipeId)&order=sort_order.asc&select=*") else {
+        guard let id = Self.queryValue(recipeId),
+              let url = URL(string: "\(Config.supabaseURL)/rest/v1/recipe_ingredients?recipe_id=eq.\(id)&order=sort_order.asc&select=*") else {
             throw SupabaseError.invalidURL
         }
-        var request = URLRequest(url: url)
-        request.setValue(Config.anonKey, forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let token = session?.accessToken {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } else {
-            request.setValue("Bearer \(Config.anonKey)", forHTTPHeaderField: "Authorization")
-        }
+        let request = await recipeRequest(url)
 
         let (data, response) = try await checkedData(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw SupabaseError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0, message: "Ingredients fetch failed")
         }
         return try decoder.decode([SharedRecipeIngredient].self, from: data)
+    }
+
+    /// Public recipes read with the session when one is usable (refreshed
+    /// first: a stored token is often expired on a cold launch from a recipe
+    /// link, and an expired JWT is refused even for public rows), otherwise
+    /// with the anon key.
+    private func recipeRequest(_ url: URL) async -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue(Config.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let token = (try? await validToken()) ?? Config.anonKey
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// RFC 3986 unreserved characters only: a value from a link can't add
+    /// query parameters or PostgREST operators ("+" would read as a space).
+    nonisolated static func queryValue(_ value: String) -> String? {
+        let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard !value.isEmpty else { return nil }
+        return value.addingPercentEncoding(withAllowedCharacters: unreserved)
     }
 
     /// Records that the authenticated user imported a recipe into a list.
@@ -811,6 +839,9 @@ final class SupabaseManager: ObservableObject {
     /// Creates a single-use invite link for a list the caller owns.
     func createShareInvite(listId: String, role: String) async throws -> ShareInvite {
         guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
+        // Servers with 20260927100400 replace this with their own now() + 7
+        // days; it's still sent because older servers default to 48 hours.
+        // The sheet shows the expiry the server returns, not this value.
         let expires = SupabaseTimestamp.string(from: Date().addingTimeInterval(7 * 24 * 3600))
         let token = Self.newInviteToken()
         let body: [String: Any] = [
@@ -909,9 +940,12 @@ final class SupabaseManager: ObservableObject {
         )
     }
 
-    /// Owner tears the share down: revokes invites and removes every member.
+    /// Owner tears the share down: deletes its invites, then every membership.
+    /// Throws without touching memberships when the invite DELETE fails: an
+    /// unused link that outlived Stop Sharing would let its holder re-join
+    /// (servers before 20260927100300 re-create the owner row on accept).
     func unshareList(listId: String) async throws {
-        _ = try? await sharingRequest(path: "/rest/v1/share_invites?list_id=eq.\(listId)", method: "DELETE")
+        _ = try await sharingRequest(path: "/rest/v1/share_invites?list_id=eq.\(listId)", method: "DELETE")
         _ = try await sharingRequest(path: "/rest/v1/list_shares?list_id=eq.\(listId)", method: "DELETE")
     }
 
@@ -949,24 +983,90 @@ final class SupabaseManager: ObservableObject {
 
     /// Items for a list, INCLUDING tombstones (rows whose deleted_at is set),
     /// so a first pull drops local copies of deleted items instead of
-    /// re-uploading them. With `since`, returns only the delta.
+    /// re-uploading them. With `since`, returns only the delta. Every page is
+    /// fetched before anything is returned, so callers apply and push only
+    /// against the complete set.
     func fetchRemoteListItems(listId: String, since: Date?) async throws -> [RemoteListItem] {
-        var path = "/rest/v1/list_items?list_id=eq.\(listId)&select=*&order=updated_at.asc"
+        try await Self.collectPages(pageSize: Self.itemPageSize) { after in
+            try await self.fetchRemoteListItemPage(listId: listId, since: since, after: after)
+        }
+    }
+
+    /// PostgREST cuts every response at the project's max_rows (1000 by
+    /// default) without an error, so pages stay well below it: a page shorter
+    /// than this is the last one.
+    static let itemPageSize = 500
+
+    /// Where the next page starts: rows sort by (updated_at, id), and the next
+    /// page holds the rows after the last one received.
+    struct ItemPageCursor: Equatable {
+        let updatedAt: String
+        let id: String
+    }
+
+    /// Fetches pages until one is short. A page that doesn't move past the
+    /// previous cursor (a server ignoring it) fails instead of looping.
+    static func collectPages(pageSize: Int, maxPages: Int = 2_000,
+                             fetchPage: (ItemPageCursor?) async throws -> [RemoteListItem]) async throws -> [RemoteListItem] {
+        var rows: [RemoteListItem] = []
+        var cursor: ItemPageCursor?
+        for _ in 0..<max(1, maxPages) {
+            let page = try await fetchPage(cursor)
+            rows.append(contentsOf: page)
+            guard page.count >= max(1, pageSize), let last = page.last else { return rows }
+            let next = ItemPageCursor(updatedAt: last.updatedAt, id: last.id)
+            guard next != cursor else { throw SupabaseError.decodingFailed("list_items paging made no progress") }
+            cursor = next
+        }
+        throw SupabaseError.decodingFailed("list_items paging exceeded \(maxPages) pages")
+    }
+
+    private func fetchRemoteListItemPage(listId: String, since: Date?, after: ItemPageCursor?) async throws -> [RemoteListItem] {
+        var path = "/rest/v1/list_items?list_id=eq.\(listId)&select=*&order=updated_at.asc,id.asc&limit=\(Self.itemPageSize)"
         if let since {
             path += "&updated_at=gt.\(SupabaseTimestamp.string(from: since))"
+        }
+        if let after {
+            guard let filter = Self.keysetFilter(after: after) else { throw SupabaseError.invalidURL }
+            path += "&or=\(filter)"
         }
         let data = try await sharingRequest(path: path, method: "GET")
         return try decoder.decode([RemoteListItem].self, from: data)
     }
 
+    /// `(updated_at, id) > cursor` as a percent-encoded PostgREST `or` filter.
+    /// The timestamp is the server's own string: a Date keeps only
+    /// milliseconds, so re-formatting one would skip or repeat rows that differ
+    /// in microseconds. Quoted because it holds PostgREST's reserved "." and ":".
+    static func keysetFilter(after cursor: ItemPageCursor) -> String? {
+        let stamp = cursor.updatedAt.filter { $0 != "\"" && $0 != "\\" }
+        let id = String(cursor.id.lowercased().filter { $0.isHexDigit || $0 == "-" })
+        guard !stamp.isEmpty, !id.isEmpty else { return nil }
+        return queryValue("(updated_at.gt.\"\(stamp)\",and(updated_at.eq.\"\(stamp)\",id.gt.\(id)))")
+    }
+
     /// Soft-deletes an item (sets deleted_at) so other members receive a
-    /// tombstone instead of silently losing the row.
-    func softDeleteListItem(id: String) async throws {
-        _ = try await sharingRequest(
-            path:   "/rest/v1/list_items?id=eq.\(id)",
+    /// tombstone instead of silently losing the row. False when no row
+    /// changed: the item never reached the server, or this account can no
+    /// longer edit the list; the caller must not treat that as done.
+    func softDeleteListItem(id: String) async throws -> Bool {
+        let data = try await sharingRequest(
+            path:   "/rest/v1/list_items?id=eq.\(id)&select=id",
             method: "PATCH",
-            body:   ["deleted_at": SupabaseTimestamp.string(from: Date())]
+            body:   ["deleted_at": SupabaseTimestamp.string(from: Date())],
+            prefer: "return=representation"
         )
+        let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+        return !(rows?.isEmpty ?? true)
+    }
+
+    /// Whether this account can read a live (not deleted) row for the item:
+    /// nil when it can't read one at all (never uploaded, or access lost).
+    func fetchRemoteItemIsLive(id: String) async throws -> Bool? {
+        struct Row: Decodable { let deleted_at: String? }
+        let data = try await sharingRequest(path: "/rest/v1/list_items?id=eq.\(id)&select=deleted_at", method: "GET")
+        guard let row = try decoder.decode([Row].self, from: data).first else { return nil }
+        return row.deleted_at == nil
     }
 
     /// Updates only the given columns of a live item. Returns false when no
@@ -1022,14 +1122,31 @@ final class SupabaseManager: ObservableObject {
     /// their `list_shares` membership rows) via the atomic
     /// `set_display_name` RPC, then refreshes the local cache.
     func setDisplayName(_ name: String) async throws {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw SupabaseError.encodingFailed }
-        _ = try await sharingRequest(
-            path:   "/rest/v1/rpc/set_display_name",
-            method: "POST",
-            body:   ["p_name": trimmed]
-        )
+        let trimmed = try Self.validatedDisplayName(name)
+        do {
+            _ = try await sharingRequest(
+                path:   "/rest/v1/rpc/set_display_name",
+                method: "POST",
+                body:   ["p_name": trimmed]
+            )
+        } catch SupabaseError.httpError(_, let message) where message.contains("INVALID_NAME") {
+            throw SupabaseError.invalidInput(Self.displayNameRule)
+        }
         cachedDisplayName = trimmed
+    }
+
+    /// set_display_name's limit, in characters (Postgres `length`, i.e.
+    /// Unicode scalars).
+    static let maxDisplayNameLength = 60
+    static let displayNameRule = "Your name must be 1 to \(maxDisplayNameLength) characters long."
+
+    /// The trimmed name, or a plain-language refusal before any request.
+    static func validatedDisplayName(_ name: String) throws -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.unicodeScalars.count <= maxDisplayNameLength else {
+            throw SupabaseError.invalidInput(displayNameRule)
+        }
+        return trimmed
     }
 
     /// Loads (and caches) the signed-in user's profile display name.
@@ -1237,7 +1354,9 @@ final class SupabaseManager: ObservableObject {
     /// before expiry instead of waiting for the next REST call.
     private func scheduleProactiveRefresh(for session: SupabaseSession) {
         proactiveRefresh?.cancel()
-        let delay = max(session.expiresAt.timeIntervalSinceNow - 120, 30)
+        // Duration.seconds traps on NaN; a stored expiry is never trusted blindly.
+        let remaining = session.expiresAt.timeIntervalSinceNow - 120
+        let delay = remaining.isFinite ? min(max(remaining, 30), 86_400) : 30
         proactiveRefresh = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, let self,

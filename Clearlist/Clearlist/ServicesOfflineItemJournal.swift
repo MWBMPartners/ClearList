@@ -68,6 +68,12 @@ struct OfflineItemJournal: Codable {
         return true
     }
 
+    /// Drops a baseline that turned out not to describe a server row (a full
+    /// pull didn't return the item), so its next push is a full insert.
+    mutating func forgetBaseline(itemID: UUID) {
+        acknowledged.removeValue(forKey: itemID.uuidString)
+    }
+
     mutating func acknowledge(itemID: UUID, sent: Entry) {
         guard entries[itemID.uuidString] != nil else { return }
         remember(sent.fields, itemID: itemID, listID: sent.listID)

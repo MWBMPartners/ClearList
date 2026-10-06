@@ -16,7 +16,8 @@ import Glibc
 // MARK: - Quantity formatting
 
 /// The one quantity/unit display rule shared by the app, widget, Watch and exports.
-enum QuantityFormat {
+/// Pure, so models and exports call it from any isolation.
+nonisolated enum QuantityFormat {
     /// "" for the default single item, otherwise e.g. "2 kg" or "0.5 L" (up to 2 decimals).
     static func text(_ quantity: Double, unit: String) -> String {
         if quantity == 1 && unit == "each" { return "" }
@@ -54,6 +55,27 @@ struct ListSummary: Codable, Identifiable {
     let emoji: String
     let accentColorHex: String
     var accountScope: String? = nil
+
+    /// The share sheet's preselected list: the app's primary grocery list when it is
+    /// listed, else the first list; "" when there are none.
+    static func defaultDestinationID(in lists: [ListSummary], groceryID: String?) -> String {
+        lists.first { $0.id == groceryID }?.id ?? lists.first?.id ?? ""
+    }
+}
+
+// MARK: - Item names from free text
+
+/// The one rule for turning spoken or typed text into item names, shared by in-app
+/// voice input and the Siri / Shortcuts intents: commas, semicolons, new lines and the
+/// words "and" / "also" separate items; names are trimmed and blanks dropped.
+nonisolated enum ItemNameSplitting {
+    static func names(in text: String) -> [String] {
+        text.replacingOccurrences(of: #"\s+(?:and|also)\s+"#, with: ",",
+                                  options: [.regularExpression, .caseInsensitive])
+            .components(separatedBy: CharacterSet(charactersIn: ",;\n\r"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 }
 
 /// One pending import written by the Share Extension / AppIntent, consumed by the main app.
@@ -113,10 +135,12 @@ struct WidgetListSnapshot: Codable, Equatable {
         return Double(checkedCount) / Double(totalCount)
     }
 
-    /// Estimated spend divided by the list budget. Nil when either is missing.
+    /// Estimated spend divided by the list budget. Nil when either is missing or not a
+    /// finite amount, so widgets never turn NaN or infinity into an Int.
     var budgetUsageRatio: Double? {
-        guard let budget, budget > 0, let estimatedSpend else { return nil }
-        return estimatedSpend / budget
+        guard let budget, budget > 0, budget.isFinite, let estimatedSpend, estimatedSpend.isFinite else { return nil }
+        let ratio = estimatedSpend / budget
+        return ratio.isFinite ? ratio : nil
     }
 
     /// The list Siri, the widget and the Watch treat as "my list": the app's grocery list,
@@ -125,6 +149,33 @@ struct WidgetListSnapshot: Codable, Equatable {
     static func primary(in snapshots: [WidgetListSnapshot], groceryID: String?, writable: Bool = false) -> WidgetListSnapshot? {
         let candidates = writable ? snapshots.filter(\.allowsChanges) : snapshots
         return candidates.first { $0.id == groceryID } ?? candidates.first { $0.isPinned } ?? candidates.first
+    }
+
+    /// `snapshots` with one item checked or unchecked; nil when no listed item changes.
+    static func mirroring(checked: Bool, itemID: String, listID: String,
+                          in snapshots: [WidgetListSnapshot]) -> [WidgetListSnapshot]? {
+        guard let li = snapshots.firstIndex(where: { $0.id == listID }),
+              let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }),
+              snapshots[li].items[ii].isChecked != checked else { return nil }
+        var updated = snapshots
+        updated[li].items[ii].isChecked = checked
+        return updated
+    }
+
+    /// JSONEncoder throws on NaN or infinity, which would leave the widget, Siri and the
+    /// Watch on an old snapshot for good: a non-finite amount is written as absent.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(emoji, forKey: .emoji)
+        try container.encode(accentColorHex, forKey: .accentColorHex)
+        try container.encode(isPinned, forKey: .isPinned)
+        try container.encodeIfPresent(budget.flatMap { $0.isFinite ? $0 : nil }, forKey: .budget)
+        try container.encodeIfPresent(estimatedSpend.flatMap { $0.isFinite ? $0 : nil }, forKey: .estimatedSpend)
+        try container.encode(items, forKey: .items)
+        try container.encodeIfPresent(accountScope, forKey: .accountScope)
+        try container.encodeIfPresent(isReadOnly, forKey: .isReadOnly)
     }
 }
 
@@ -138,6 +189,18 @@ struct WidgetItemSnapshot: Codable, Equatable, Identifiable {
     var category: String?   // optional — backward-compatible addition for AI export
 
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
+
+    /// A non-finite quantity is written as 1 (see `WidgetListSnapshot.encode(to:)`).
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(emoji, forKey: .emoji)
+        try container.encode(quantity.isFinite ? quantity : 1, forKey: .quantity)
+        try container.encode(unit, forKey: .unit)
+        try container.encode(isChecked, forKey: .isChecked)
+        try container.encodeIfPresent(category, forKey: .category)
+    }
 }
 
 extension WidgetListSnapshot {
@@ -397,6 +460,19 @@ nonisolated struct AppGroupInbox {
         }
     }
 
+    /// Drops `kind` operations queued for any account but `scope` and returns how many.
+    /// For the Watch's outbox only: once the phone has moved to another account, toggles
+    /// for the old one can never be accepted. (The phone keeps other accounts' and
+    /// quarantined operations for recovery, so it never calls this.)
+    @discardableResult
+    func discardOperations(kind: String, exceptScope scope: String) throws -> Int {
+        try access(write: true) { state in
+            let before = state.operations.count
+            state.operations.removeAll { $0.kind == kind && $0.accountScope != scope }
+            return before - state.operations.count
+        }
+    }
+
     /// Returns false when a sender-chosen `id` is already queued or was applied,
     /// so a redelivery (for example over WatchConnectivity) is never repeated.
     @discardableResult
@@ -554,6 +630,13 @@ enum AppGroupService {
         try inbox.orderedToggles(kind: toggleQueueKey, scope: accountScope)
     }
 
+    /// Watch only: forgets queued toggles for every account but `scope` (see
+    /// `AppGroupInbox.discardOperations`). Returns how many were dropped.
+    @discardableResult
+    static func discardToggles(exceptScope scope: String) throws -> Int {
+        try inbox.discardOperations(kind: toggleQueueKey, exceptScope: scope)
+    }
+
     static func enqueueTravelImport(_ item: TravelImportItem, accountScope: String) throws {
         try inbox.enqueue(item, kind: travelQueueKey, scope: accountScope)
     }
@@ -623,12 +706,16 @@ enum AppGroupService {
     /// Only the main app activates a scope after its matching store is mounted.
     /// The owner of pre-upgrade operations must be captured BEFORE auth changes.
     static func activateAccountScope(_ scope: String, legacyOwnerScope: String? = nil) throws {
+        // Read before the inbox transaction: its migration closure runs outside the main actor's view.
+        let defaults = sharedDefaults
         try inbox.activate(scope: scope) {
             let owner = legacyOwnerScope ?? "legacy-unassigned"
             var operations: [AppGroupInbox.Operation] = []
             func migrate<T: Codable>(_ key: String, _ type: T.Type) throws {
-                guard let data = sharedDefaults?.data(forKey: key) else { return }
-                let values = try JSONDecoder().decode([T].self, from: data)
+                guard let data = defaults?.data(forKey: key) else { return }
+                // An unreadable pre-upgrade queue can never be applied; throwing here
+                // would fail account activation (and every companion) on each launch.
+                guard let values = try? JSONDecoder().decode([T].self, from: data) else { return }
                 for value in values {
                     operations.append(.init(id: UUID(), accountScope: owner, kind: key,
                                             payload: try JSONEncoder().encode(value)))

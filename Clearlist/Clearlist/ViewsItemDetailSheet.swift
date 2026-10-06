@@ -77,8 +77,6 @@ struct ItemDetailSheet: View {
                     }
                     notesSection
                         .disabled(isReadOnly)
-                    recurringSection
-                        .disabled(isReadOnly)
                     metadataSection
                     if !isReadOnly { deleteSection }
                 }
@@ -313,8 +311,8 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Picker("Unit", selection: editableBinding(\.unit)) {
-                        ForEach(ItemUnit.allCases) { unit in
-                            Text(unit.displayName).tag(unit.rawValue)
+                        ForEach(Self.unitOptions(current: item.unit), id: \.tag) { option in
+                            Text(option.label).tag(option.tag)
                         }
                     }
                     .labelsHidden()
@@ -387,9 +385,9 @@ struct ItemDetailSheet: View {
                     Divider()
                     statRow(label: "Cheapest At", value: store)
                 }
-                if let days = stats.averageDaysBetween, days > 0 {
+                if let interval = Self.purchaseIntervalText(stats.averageDaysBetween) {
                     Divider()
-                    statRow(label: "Buy Every", value: "\(Int(days.rounded())) days")
+                    statRow(label: "Buy Every", value: interval)
                 }
             }
             .padding(16)
@@ -420,42 +418,6 @@ struct ItemDetailSheet: View {
             ), axis: .vertical)
             .lineLimit(3...6)
             .font(.system(size: 15))
-            .padding(16)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-    }
-
-    // MARK: - Recurring
-
-    private var recurringSection: some View {
-        VStack(spacing: 0) {
-            sectionHeader("Recurring")
-
-            VStack(spacing: 12) {
-                Toggle("Repeat this item", isOn: editableBinding(\.isRecurring))
-                    .tint(accentColor)
-                    .onChange(of: item.isRecurring) {
-                        if !isReadOnly && item.isRecurring && item.recurringInterval == nil {
-                            item.recurringInterval = .weekly
-                        }
-                    }
-
-                if item.isRecurring {
-                    Divider()
-                    HStack {
-                        Text("Interval")
-                            .font(.system(size: 15))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Picker("Interval", selection: recurringIntervalBinding) {
-                            ForEach(RecurringInterval.allCases) { interval in
-                                Text(interval.displayName).tag(interval)
-                            }
-                        }
-                        .labelsHidden()
-                    }
-                }
-            }
             .padding(16)
             .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -544,11 +506,23 @@ struct ItemDetailSheet: View {
         originalEmoji = item.emoji
     }
 
-    private var recurringIntervalBinding: Binding<RecurringInterval> {
-        Binding(
-            get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.recurringInterval ?? .weekly : .weekly },
-            set: { if !isReadOnly { item.recurringInterval = $0 } }
-        )
+    /// Unit picker entries: every unit the app knows, plus the item's own unit
+    /// when it is one the app doesn't list (synced from the web, or remembered
+    /// from a receipt), so the picker always has a tag matching its selection.
+    static func unitOptions(current: String) -> [(tag: String, label: String)] {
+        var options = ItemUnit.allCases.map { (tag: $0.rawValue, label: $0.displayName) }
+        if !options.contains(where: { $0.tag == current }) {
+            options.insert((tag: current, label: current.isEmpty ? "None" : current), at: 0)
+        }
+        return options
+    }
+
+    /// "N days" for the average gap between purchases; nil unless the gap is a
+    /// usable number of days (a stored NaN or huge value must not reach `Int()`).
+    static func purchaseIntervalText(_ days: Double?) -> String? {
+        guard let days, days.isFinite, days > 0 else { return nil }
+        guard let whole = Int(exactly: days.rounded()), (1...36_500).contains(whole) else { return nil }
+        return "\(whole) day\(whole == 1 ? "" : "s")"
     }
 }
 
@@ -563,9 +537,7 @@ struct ItemDetailSheet: View {
         unit: "each",
         category: .dairy,
         notes: "Get the mature kind",
-        estimatedPrice: 4.50,
-        isRecurring: true,
-        recurringInterval: .weekly
+        estimatedPrice: 4.50
     )
     return ItemDetailSheet(item: item, accentColor: .green)
         .modelContainer(for: ListItem.self, inMemory: true)

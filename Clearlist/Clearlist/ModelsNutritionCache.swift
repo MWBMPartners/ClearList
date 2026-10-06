@@ -56,6 +56,24 @@ final class NutritionCache {
         Date.now.timeIntervalSince(fetchedAt) > 30 * 24 * 60 * 60
     }
 
+    // MARK: - Plausible Values
+
+    /// Food tops out near 900 kcal and 100 g of anything per 100 g. Values outside these
+    /// bounds (or not finite) are misreads; they are dropped at decode and read as 0 here,
+    /// so totals built from them stay finite whatever an older or synced row holds.
+    static let maxCaloriesPer100g = 1_000.0
+    static let maxGramsPer100g = 100.0
+
+    static func plausible(_ value: Double?, max limit: Double) -> Double? {
+        guard let value, value.isFinite, value >= 0, value <= limit else { return nil }
+        return value
+    }
+
+    var plausibleCalories: Double { Self.plausible(caloriesPer100g, max: Self.maxCaloriesPer100g) ?? 0 }
+    var plausibleProtein: Double { Self.plausible(proteinPer100g, max: Self.maxGramsPer100g) ?? 0 }
+    var plausibleCarbs: Double { Self.plausible(carbsPer100g, max: Self.maxGramsPer100g) ?? 0 }
+    var plausibleFat: Double { Self.plausible(fatPer100g, max: Self.maxGramsPer100g) ?? 0 }
+
     // MARK: - Init
 
     init(

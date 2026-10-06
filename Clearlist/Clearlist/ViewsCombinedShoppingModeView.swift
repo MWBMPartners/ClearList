@@ -23,6 +23,8 @@ struct CombinedShoppingModeView: View {
     @State private var activityEnded    = false
     @State private var subscribedListIDs: [UUID] = []
     @State private var checkOffSequence: [AisleCategory] = []
+    /// Finish ran (aisle path recorded, collected items archived): never run it twice.
+    @State private var tripFinished     = false
     @State private var learnedLayout: LearnedStoreLayout?
 
     private var accentColor: Color { Color(hex: session.accentColorHex) }
@@ -31,15 +33,18 @@ struct CombinedShoppingModeView: View {
 
     /// Sections follow the primary (first) list's store route, like solo mode.
     private var uncheckedSections: [(category: AisleCategory, items: [CombinedItem])] {
-        let visible = ShoppingItemOrdering.visibleItems(session.allItems, recentlyChecked: justCheckedIDs)
-        let grouped = Dictionary(grouping: visible) { $0.category }
-        let order = ShoppingItemOrdering.preferredOrder(
-            storeLayout: session.sourceLists.first?.storeLayout, learned: learnedLayout
+        sections(recentlyChecked: justCheckedIDs)
+    }
+
+    private func sections(recentlyChecked: Set<String>) -> [(category: AisleCategory, items: [CombinedItem])] {
+        ShoppingItemOrdering.sections(
+            session.allItems,
+            recentlyChecked: recentlyChecked,
+            preferred: ShoppingItemOrdering.preferredOrder(
+                storeLayout: session.sourceLists.first?.storeLayout,
+                learned: learnedLayout.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0 : nil }
+            )
         )
-        return ShoppingItemOrdering.categories(preferred: order, available: Set(grouped.keys)).compactMap { cat in
-            guard let items = grouped[cat], !items.isEmpty else { return nil }
-            return (cat, items)
-        }
     }
 
     private var clearsCollected: Bool {
@@ -97,14 +102,7 @@ struct CombinedShoppingModeView: View {
                     subscribedListIDs = sharedLists.map(\.id)
                     sharedLists.forEach { SharedListSyncEngine.shared.subscribe(to: $0) }
                 }
-                ShoppingActivityService.shared.startCombined(
-                    name:           session.displayName,
-                    emoji:          session.displayEmoji,
-                    totalItems:     session.totalCount,
-                    checkedCount:   session.checkedCount,
-                    accentColorHex: session.accentColorHex
-                )
-                updateLiveActivity()
+                startLiveActivity()
                 #if canImport(UIKit)
                 UIApplication.shared.isIdleTimerDisabled = keepScreenOn
                 #endif
@@ -168,18 +166,30 @@ struct CombinedShoppingModeView: View {
             }
 
             Button {
-                ShoppingTrip.finish(
-                    session.sourceLists,
-                    checkOffSequence: checkOffSequence,
-                    itemCount: session.totalCount,
-                    in: modelContext
-                )
+                if !tripFinished {
+                    tripFinished = true
+                    ShoppingTrip.finish(
+                        session.sourceLists,
+                        checkOffSequence: checkOffSequence,
+                        itemCount: session.totalCount,
+                        in: modelContext
+                    )
+                    checkOffSequence = []
+                }
                 dismiss()
             } label: {
                 Text("Finish")
                     .accentButton(color: accentColor)
             }
             .padding(.horizontal, 20)
+
+            Button("Keep Shopping") {
+                withAnimation { showSummary = false }
+                startLiveActivity()
+            }
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(minHeight: 44)
 
             Spacer()
         }
@@ -231,16 +241,35 @@ struct CombinedShoppingModeView: View {
         }
     }
 
+    /// (Re)starts the combined Live Activity and seeds it with the current aisle.
+    private func startLiveActivity() {
+        guard !session.sourceLists.isEmpty else { return }
+        ShoppingActivityService.shared.startCombined(
+            name:           session.displayName,
+            emoji:          session.displayEmoji,
+            totalItems:     session.totalCount,
+            checkedCount:   session.checkedCount,
+            accentColorHex: session.accentColorHex
+        )
+        activityEnded = false
+        updateLiveActivity()
+    }
+
+    /// Like solo mode, the island moves on as soon as an aisle's last row is ticked.
     private func updateLiveActivity() {
         guard !activityEnded else { return }
-        ShoppingLiveActivity.update(items: session.allItems, currentSection: uncheckedSections.first)
+        ShoppingLiveActivity.update(items: session.allItems, currentSection: sections(recentlyChecked: []).first)
     }
 }
 
 extension CombinedItem: ShoppingModeItem {
     var shoppingSubtitle: String? { sourceListNames.count > 1 ? sourceLabel : nil }
     var basketPrices: [Double] { sourceItems.compactMap(\.estimatedPrice) }
+    /// A Live Activity tap toggles one source item to the opposite of the row's state.
+    /// Target the first source still in the row's state, so on a merged row each tap
+    /// ticks (or unticks) the next source and the row completes after one tap per list.
     var liveActivityIDs: (item: String, list: String) {
-        (sourceItems.first?.id.uuidString ?? id, sourceItems.first?.list?.id.uuidString ?? "")
+        let target = sourceItems.first { !$0.isDeleted && $0.isChecked == isChecked } ?? sourceItems.first
+        return (target?.id.uuidString ?? id, target?.list?.id.uuidString ?? "")
     }
 }

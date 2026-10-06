@@ -39,6 +39,11 @@ struct ToggleItemIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         guard AppGroupService.readWidgetData().contains(where: { $0.id == listID && $0.accountScope == accountScope && $0.allowsChanges }) else { throw AppGroupInboxError.readOnly }
         try CompanionInbox.enqueueToggle(listID: listID, itemID: itemID, checked: !isChecked, accountScope: accountScope)
+        // Only the app target conforms (ServicesShoppingActivityService.swift); in the
+        // widget extension this cast fails and the tap needs nothing more.
+        if let reflecting = self as Any as? any LiveActivityTapReflecting {
+            await reflecting.reflectOnLiveActivity(listID: listID, itemID: itemID, checked: !isChecked)
+        }
         return .result()
     }
 }
@@ -46,6 +51,13 @@ struct ToggleItemIntent: AppIntent {
 #if os(iOS)
 extension ToggleItemIntent: LiveActivityIntent {}
 #endif
+
+/// A Live Activity tap runs this intent in the app process, which may have just been
+/// relaunched in the background with no shopping screen to refresh the island. The app
+/// target implements this so the tapped activity still shows the change.
+protocol LiveActivityTapReflecting {
+    @MainActor func reflectOnLiveActivity(listID: String, itemID: String, checked: Bool) async
+}
 
 // MARK: - Companion Inbox Follow-up
 
@@ -69,13 +81,18 @@ enum CompanionInbox {
             ToggleQueueItem(listID: listID, itemID: itemID, targetChecked: checked, requestedAt: .now),
             accountScope: accountScope
         )
-        var snapshots = AppGroupService.readWidgetData()
-        var snapshotChanged = false
-        if let li = snapshots.firstIndex(where: { $0.id == listID }),
-           let ii = snapshots[li].items.firstIndex(where: { $0.id == itemID }) {
-            snapshots[li].items[ii].isChecked = checked
-            snapshotChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
-        }
-        didEnqueue(snapshotChanged: snapshotChanged)
+        didEnqueue(snapshotChanged: mirrorToggle(listID: listID, itemID: itemID, checked: checked, accountScope: accountScope))
+    }
+
+    /// Shows an already-queued toggle in the App Group snapshot, so widgets, Siri and a
+    /// Watch resync reflect it before the app applies the queue — even when the app was
+    /// only launched in the background to receive it. Returns whether the snapshot changed
+    /// (callers then reload the widget, e.g. through `didEnqueue(snapshotChanged:)`).
+    @discardableResult
+    static func mirrorToggle(listID: String, itemID: String, checked: Bool, accountScope: String) -> Bool {
+        guard let updated = WidgetListSnapshot.mirroring(checked: checked, itemID: itemID, listID: listID,
+                                                         in: AppGroupService.readWidgetData())
+        else { return false }
+        return AppGroupService.writeWidgetData(updated, accountScope: accountScope)
     }
 }

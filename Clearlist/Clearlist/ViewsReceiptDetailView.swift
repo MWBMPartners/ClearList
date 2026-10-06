@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 import Charts
 
 // MARK: - Receipt Detail View
@@ -29,10 +30,18 @@ struct ReceiptDetailView: View {
 
     @Query private var loyaltyCards: [LoyaltyCard]
     @Query private var householdMembers: [HouseholdMember]
-    @Query(filter: #Predicate<ClearList> { $0.isArchived == false },
+    @Query(filter: #Predicate<ClearList> { $0.isArchived == false && $0.isTemplate == false },
            sort: \ClearList.updatedAt, order: .reverse)
     private var storedLists: [ClearList]
-    private var allLists: [ClearList] { storedLists.filter { $0.isVisibleToCurrentAccount && !$0.isSharedViewer } }
+
+    /// Where Buy Again adds items: the newest editable grocery list, else any editable list.
+    /// Templates and view-only shares never receive purchases.
+    static func buyAgainTarget(in lists: [ClearList]) -> ClearList? {
+        let candidates = lists.filter {
+            !$0.isArchived && !$0.isTemplate && $0.isVisibleToCurrentAccount && !$0.isSharedViewer
+        }
+        return candidates.first { $0.listType == .grocery } ?? candidates.first
+    }
 
     private let accentColor = Color(hex: "#2DD4BF")
 
@@ -55,6 +64,20 @@ struct ReceiptDetailView: View {
     }
 
     var body: some View {
+        Group {
+            // Deleted here (then dismissed) or by iCloud on another device: never read it.
+            if ListViewSafety.isAvailable(receipt, in: modelContext) {
+                detailContent
+            } else {
+                Color.systemGroupedBackground.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(receipt, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var detailContent: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 receiptImageSection
@@ -88,6 +111,7 @@ struct ReceiptDetailView: View {
         }
         .alert("Delete Receipt?", isPresented: $showDeleteAlert) {
             Button("Delete", role: .destructive) {
+                guard ListViewSafety.isAvailable(receipt, in: modelContext) else { dismiss(); return }
                 modelContext.delete(receipt)
                 dismiss()
             }
@@ -96,12 +120,14 @@ struct ReceiptDetailView: View {
             Text("This will permanently remove this receipt and all its items.")
         }
         .sheet(isPresented: $showBuyAgain) {
-            if let targetList = allLists.first(where: { $0.listType == .grocery }) ?? allLists.first {
+            if let targetList = Self.buyAgainTarget(in: storedLists) {
                 BuyAgainSheet(
                     targetList: targetList,
                     accentColor: Color(hex: targetList.accentColorHex),
                     preselectedReceipt: receipt
                 )
+            } else {
+                NoBuyAgainListView()
             }
         }
         .task { loadNutritionData() }
@@ -499,37 +525,33 @@ struct ReceiptDetailView: View {
         }
     }
 
+    /// Copies the figures out of the cache rows: a refetch replaces rows, and a row kept
+    /// in state would be read after it was deleted.
     private func loadNutritionData() {
-        var results: [ReceiptItemNutrition] = []
-        for item in receipt.items {
-            if let cache = NutritionService.lookupCache(for: item.normalizedName, in: modelContext),
-               !cache.isEmptyResult {
-                results.append(ReceiptItemNutrition(
-                    name: item.name,
-                    emoji: item.emoji,
-                    quantity: item.quantity,
-                    cache: cache
-                ))
-            }
+        guard ListViewSafety.isAvailable(receipt, in: modelContext) else { return }
+        let lines = receipt.items.filter(\.isPurchaseLine)
+        let cache = NutritionService.cachedEntries(for: Set(lines.map(\.normalizedName)), in: modelContext)
+        receiptNutritionData = lines.compactMap { item in
+            guard let entry = cache[item.normalizedName], !entry.isEmptyResult else { return nil }
+            return ReceiptItemNutrition(name: item.name, emoji: item.emoji, quantity: item.safeQuantity, cache: entry)
         }
-        receiptNutritionData = results
     }
 
     private func aggregateMacros() -> (protein: Double, carbs: Double, fat: Double) {
         var p: Double = 0, c: Double = 0, f: Double = 0
         for item in receiptNutritionData {
             let multiplier = 2.0 * Double(item.quantity) // 200g default
-            p += (item.cache.proteinPer100g ?? 0) * multiplier
-            c += (item.cache.carbsPer100g ?? 0) * multiplier
-            f += (item.cache.fatPer100g ?? 0) * multiplier
+            p += item.protein * multiplier
+            c += item.carbs * multiplier
+            f += item.fat * multiplier
         }
         return (p, c, f)
     }
 
     private func nutriScoreDistribution() -> [(score: NutriScore, count: Int)] {
         var counts: [NutriScore: Int] = [:]
-        for item in receiptNutritionData where item.cache.nutriScore != .unknown {
-            counts[item.cache.nutriScore, default: 0] += 1
+        for item in receiptNutritionData where item.nutriScore != .unknown {
+            counts[item.nutriScore, default: 0] += 1
         }
         return [NutriScore.a, .b, .c, .d, .e].compactMap { score in
             guard let count = counts[score] else { return nil }
@@ -540,7 +562,7 @@ struct ReceiptDetailView: View {
     private func novaDistribution() -> [(group: NOVAGroup, count: Int)] {
         var counts: [NOVAGroup: Int] = [:]
         for item in receiptNutritionData {
-            if let nova = item.cache.nova {
+            if let nova = item.nova {
                 counts[nova, default: 0] += 1
             }
         }
@@ -660,14 +682,53 @@ private struct ReceiptFullImageView: View {
 }
 #endif
 
+// MARK: - Buy Again Without a List
+
+/// Shown instead of Buy Again when there is no list it could add to.
+private struct NoBuyAgainListView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ContentUnavailableView(
+                "No List to Add To",
+                systemImage: "cart.badge.questionmark",
+                description: Text("Create a shopping list first, then use Buy Again to add this receipt's items to it.")
+            )
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
 // MARK: - Receipt Item Nutrition
 
+/// One receipt line's nutrition, copied out of its cache row (plain values only).
 struct ReceiptItemNutrition: Identifiable {
     let id = UUID()
     let name: String
     let emoji: String
     let quantity: Int
-    let cache: NutritionCache
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+    let nutriScore: NutriScore
+    let nova: NOVAGroup?
+
+    init(name: String, emoji: String, quantity: Int, cache: NutritionCache) {
+        self.name = name
+        self.emoji = emoji
+        self.quantity = quantity
+        self.protein = cache.plausibleProtein
+        self.carbs = cache.plausibleCarbs
+        self.fat = cache.plausibleFat
+        self.nutriScore = cache.nutriScore
+        self.nova = cache.nova
+    }
 }
 
 // MARK: - Preview

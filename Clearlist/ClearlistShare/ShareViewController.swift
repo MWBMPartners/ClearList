@@ -11,56 +11,24 @@ import UIKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+@MainActor
 final class ShareViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        // Extract the shared URL / text from the extension context.
-        extractSharedContent { [weak self] title, url in
+        // Read the shared URL / text with structured async loading on the main actor:
+        // each provider's callback hands back one plain value, and nothing is shared
+        // between callbacks or mutated off the main actor.
+        let item = extensionContext?.inputItems.first as? NSExtensionItem
+        let title = item?.attributedTitle?.string ?? item?.attributedContentText?.string
+        let providers = item?.attachments ?? []
+        Task { [weak self] in
+            let content = await SharedContent.load(from: providers, title: title)
+            // The host may have dismissed the sheet while the attachment loaded.
             guard let self else { return }
-            DispatchQueue.main.async {
-                self.presentShareView(pageTitle: title, pageURL: url)
-            }
+            presentShareView(pageTitle: content.title, pageURL: content.url)
         }
-    }
-
-    // MARK: - Content Extraction
-
-    private func extractSharedContent(completion: @escaping (_ title: String?, _ url: URL?) -> Void) {
-        guard let item = extensionContext?.inputItems.first as? NSExtensionItem else {
-            completion(nil, nil); return
-        }
-
-        let urlType  = UTType.url.identifier
-        let textType = UTType.plainText.identifier
-        var pageTitle: String? = item.attributedTitle?.string ?? item.attributedContentText?.string
-
-        // Try to get a URL provider first.
-        for provider in item.attachments ?? [] {
-            if provider.hasItemConformingToTypeIdentifier(urlType) {
-                provider.loadItem(forTypeIdentifier: urlType) { value, _ in
-                    let url = value as? URL
-                    completion(pageTitle, url)
-                }
-                return
-            }
-        }
-
-        // Fallback: plain text might contain a URL.
-        for provider in item.attachments ?? [] {
-            if provider.hasItemConformingToTypeIdentifier(textType) {
-                provider.loadItem(forTypeIdentifier: textType) { value, _ in
-                    let text = value as? String ?? ""
-                    let url  = URL(string: text)
-                    if pageTitle == nil { pageTitle = text }
-                    completion(pageTitle, url)
-                }
-                return
-            }
-        }
-
-        completion(nil, nil)
     }
 
     // MARK: - SwiftUI Presentation
@@ -89,6 +57,67 @@ final class ShareViewController: UIViewController {
             host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         host.didMove(toParent: self)
+    }
+}
+
+// MARK: - Shared content
+
+/// The page title and URL a share carries.
+struct SharedContent: Sendable {
+    var title: String?
+    var url: URL?
+
+    /// Shared text is capped: an enormous paste would otherwise become thousands of
+    /// editable rows and push the extension past its memory limit.
+    static let maxTextLength = 20_000
+
+    /// A URL attachment first; else plain text (also the title when the item has none),
+    /// which may itself be a URL.
+    static func load(from providers: [NSItemProvider], title: String?) async -> SharedContent {
+        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }) {
+            return SharedContent(title: title, url: await loadValue(provider, type: .url).url)
+        }
+        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }) {
+            let loaded = await loadValue(provider, type: .plainText)
+            return SharedContent(title: title ?? loaded.text ?? "", url: loaded.url)
+        }
+        return SharedContent(title: nil, url: nil)
+    }
+
+    /// One provider value as Sendable data. NSItemProvider calls its completion exactly
+    /// once, on a queue of its own; the continuation resumes there with a plain value.
+    private static func loadValue(_ provider: NSItemProvider, type: UTType) async -> LoadedValue {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { value, _ in
+                continuation.resume(returning: LoadedValue(value, isURL: type == .url))
+            }
+        }
+    }
+
+    private struct LoadedValue: Sendable {
+        var url: URL?
+        var text: String?
+
+        init(_ value: Any?, isURL: Bool) {
+            switch value {
+            case let url as URL:
+                self.url = url
+                text = url.absoluteString
+            case let string as String:
+                text = string
+            case let attributed as NSAttributedString:
+                text = attributed.string
+            case let data as Data where isURL:
+                url = URL(dataRepresentation: data, relativeTo: nil)
+                text = url?.absoluteString
+            case let data as Data:
+                text = String(data: data, encoding: .utf8)
+            default:
+                break
+            }
+            text = text.map { String($0.prefix(SharedContent.maxTextLength)) }
+            if url == nil, let text { url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
     }
 }
 

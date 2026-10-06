@@ -38,7 +38,7 @@ struct OpenFoodFactsProduct: Decodable {
         productName = try? c.decodeIfPresent(String.self, forKey: .productName)
         brands = try? c.decodeIfPresent(String.self, forKey: .brands)
         nutriscoreGrade = try? c.decodeIfPresent(String.self, forKey: .nutriscoreGrade)
-        novaGroup = c.lenientDouble(forKey: .novaGroup).flatMap { Int(exactly: $0) }
+        novaGroup = c.lenientDouble(forKey: .novaGroup, max: 4).flatMap { Int(exactly: $0) }
         nutriments = try? c.decodeIfPresent(OpenFoodFactsNutriments.self, forKey: .nutriments)
     }
 }
@@ -66,24 +66,26 @@ struct OpenFoodFactsNutriments: Decodable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        energyKcal100g = c.lenientDouble(forKey: .energyKcal100g)
-        proteins100g = c.lenientDouble(forKey: .proteins100g)
-        fat100g = c.lenientDouble(forKey: .fat100g)
-        saturatedFat100g = c.lenientDouble(forKey: .saturatedFat100g)
-        carbohydrates100g = c.lenientDouble(forKey: .carbohydrates100g)
-        sugars100g = c.lenientDouble(forKey: .sugars100g)
-        fiber100g = c.lenientDouble(forKey: .fiber100g)
-        salt100g = c.lenientDouble(forKey: .salt100g)
+        let kcal = NutritionCache.maxCaloriesPer100g, grams = NutritionCache.maxGramsPer100g
+        energyKcal100g = c.lenientDouble(forKey: .energyKcal100g, max: kcal)
+        proteins100g = c.lenientDouble(forKey: .proteins100g, max: grams)
+        fat100g = c.lenientDouble(forKey: .fat100g, max: grams)
+        saturatedFat100g = c.lenientDouble(forKey: .saturatedFat100g, max: grams)
+        carbohydrates100g = c.lenientDouble(forKey: .carbohydrates100g, max: grams)
+        sugars100g = c.lenientDouble(forKey: .sugars100g, max: grams)
+        fiber100g = c.lenientDouble(forKey: .fiber100g, max: grams)
+        salt100g = c.lenientDouble(forKey: .salt100g, max: grams)
     }
 }
 
 private extension KeyedDecodingContainer {
-    /// Open Food Facts returns some numeric fields as strings on older products;
-    /// one odd field must not fail the whole search response.
-    func lenientDouble(forKey key: Key) -> Double? {
+    /// Open Food Facts returns some numeric fields as strings on older products ("nan" and
+    /// "inf" included); one odd field must not fail the whole search response. Only finite
+    /// values in `0...max` survive, so nothing derived from them can overflow or trap.
+    func lenientDouble(forKey key: Key, max limit: Double) -> Double? {
         let value = (try? decodeIfPresent(Double.self, forKey: key))
             ?? (try? decodeIfPresent(String.self, forKey: key)).flatMap { Double($0) }
-        return value.flatMap { $0.isFinite ? $0 : nil }
+        return NutritionCache.plausible(value, max: limit)
     }
 }
 
@@ -99,17 +101,19 @@ private actor RateLimiter {
         self.window = windowSeconds
     }
 
-    func waitForSlot() async {
+    /// Waits for a request slot; false when the waiting task was cancelled.
+    @discardableResult
+    func waitForSlot() async -> Bool {
         while true {
             let now = Date.now
             timestamps = timestamps.filter { now.timeIntervalSince($0) < window }
-            if timestamps.count < maxRequests {
+            guard let oldest = timestamps.first, timestamps.count >= maxRequests else {
                 timestamps.append(now)
-                return
+                return true
             }
-            let oldest = timestamps.first!
-            let waitTime = window - now.timeIntervalSince(oldest) + 0.1
-            try? await Task.sleep(for: .seconds(waitTime))
+            let waitTime = max(0.1, window - now.timeIntervalSince(oldest) + 0.1)
+            // A cancelled sleep returns at once: without this check the loop would spin.
+            do { try await Task.sleep(for: .seconds(waitTime)) } catch { return false }
         }
     }
 }
@@ -141,41 +145,62 @@ struct NutritionService {
 
     /// Fetches nutrition data for an item name, checking cache first.
     static func fetchNutrition(for itemName: String, in context: ModelContext) async -> NutritionCache? {
+        await fetchNutrition(for: itemName, in: context) { try await session.data(from: $0) }
+    }
+
+    /// `load` performs the search request (injected by tests).
+    static func fetchNutrition(
+        for itemName: String,
+        in context: ModelContext,
+        load: (URL) async throws -> (Data, URLResponse)
+    ) async -> NutritionCache? {
         let normalized = itemName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return nil }
 
-        // Check cache
+        // Check cache. An expired row stays until a refetch succeeds: offline, the stale
+        // figures are better than none (and the analytics never lose a row to a timeout).
+        let expired: NutritionCache?
         if let cached = lookupCache(for: normalized, in: context) {
             if !cached.isExpired { return cached.isEmptyResult ? nil : cached }
-            context.delete(cached)
+            expired = cached
+        } else {
+            expired = nil
+        }
+        /// The expired row, if still stored after the awaits below, for a failed refetch.
+        func fallback() -> NutritionCache? {
+            guard let expired, ListViewSafety.isAvailable(expired, in: context), !expired.isEmptyResult else { return nil }
+            return expired
         }
 
         // Rate limit then fetch
-        await rateLimiter.waitForSlot()
-
-        guard let url = searchURL(for: normalized) else { return nil }
+        guard await rateLimiter.waitForSlot(), let url = searchURL(for: normalized) else { return fallback() }
 
         do {
-            let (data, httpResponse) = try await session.data(from: url)
+            let (data, httpResponse) = try await load(url)
             // Server errors must not be cached as "no nutrition data".
-            guard (httpResponse as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            guard (httpResponse as? HTTPURLResponse)?.statusCode == 200 else { return fallback() }
             let response = try JSONDecoder().decode(OpenFoodFactsSearchResponse.self, from: data)
 
             // Pick the most relevant product that has calorie data
-            guard let product = response.products.first(where: { $0.nutriments?.energyKcal100g != nil }) else {
-                // Cache empty result to avoid re-fetching
-                let empty = NutritionCache(normalizedItemName: normalized, isEmptyResult: true)
-                context.insert(empty)
-                return nil
-            }
-
-            let cache = mapProductToCache(product, normalizedItemName: normalized)
-            context.insert(cache)
-            return cache
+            let product = response.products.first { $0.nutriments?.energyKcal100g != nil }
+            let fresh = product.map { mapProductToCache($0, normalizedItemName: normalized) }
+                ?? NutritionCache(normalizedItemName: normalized, isEmptyResult: true)  // avoids re-fetching
+            replaceCache(named: normalized, with: fresh, in: context)
+            return fresh.isEmptyResult ? nil : fresh
         } catch {
-            // Network error — don't cache, allow retry
-            return nil
+            // Network or decoding error — keep what we had, allow retry
+            return fallback()
         }
+    }
+
+    /// Swaps every stored row for `name` (the expired one, and any a concurrent lookup
+    /// wrote meanwhile) for `fresh`, so one name never has two rows.
+    private static func replaceCache(named name: String, with fresh: NutritionCache, in context: ModelContext) {
+        let descriptor = FetchDescriptor<NutritionCache>(
+            predicate: #Predicate<NutritionCache> { $0.normalizedItemName == name }
+        )
+        for row in (try? context.fetch(descriptor)) ?? [] { context.delete(row) }
+        context.insert(fresh)
     }
 
     /// Fetches nutrition for all items on a receipt (background batch).
@@ -183,15 +208,15 @@ struct NutritionService {
     /// and the result is written only if it is still in the context.
     static func fetchNutritionForReceipt(_ receipt: Receipt, in context: ModelContext) async {
         guard ListViewSafety.isAvailable(receipt, in: context) else { return }
-        let lines = receipt.items.map { (name: $0.normalizedName, quantity: $0.quantity) }
+        let lines = receipt.items.filter(\.isPurchaseLine).map { (name: $0.normalizedName, quantity: $0.safeQuantity) }
         var totalCalories: Double = 0
         var hasAnyData = false
 
         for line in lines where !line.name.isEmpty {
             // Served from the cache when fresh; only misses reach the network.
-            if let calories = await fetchNutrition(for: line.name, in: context)?.caloriesPer100g {
-                // Estimate: 200g default serving × quantity
-                totalCalories += calories * 2.0 * Double(line.quantity)
+            if let entry = await fetchNutrition(for: line.name, in: context), entry.caloriesPer100g != nil {
+                // Estimate: 200g default serving × quantity (bounded figures keep it finite)
+                totalCalories += entry.plausibleCalories * 2.0 * Double(line.quantity)
                 hasAnyData = true
             }
         }

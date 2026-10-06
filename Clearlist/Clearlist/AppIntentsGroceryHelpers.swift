@@ -34,12 +34,17 @@ func listSnapshot(named query: String, writable: Bool = false,
 
 // MARK: - Parsing & Speech
 
-/// Item names from a comma-separated Siri / Shortcuts parameter, trimmed, blanks dropped.
+/// Item names from a Siri / Shortcuts parameter, split by the same rule as in-app voice
+/// input ("milk and eggs; bread, also jam" is four items), trimmed, blanks dropped.
 func splitItemNames(_ text: String?) -> [String] {
-    (text ?? "")
-        .components(separatedBy: ",")
-        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
+    ItemNameSplitting.names(in: text ?? "")
+}
+
+/// A whole number to speak, rounded toward zero; never traps on NaN, infinity or
+/// amounts beyond `Int` the way `Int(_:)` does (NaN reads as 0).
+func spokenInt(_ value: Double) -> Int {
+    guard value.isFinite else { return value.isNaN ? 0 : (value > 0 ? Int.max : Int.min) }
+    return Int(exactly: value.rounded(.towardZero)) ?? (value > 0 ? Int.max : Int.min)
 }
 
 /// Names for a spoken reply: all of them up to 10, otherwise the first 10 "and N more".

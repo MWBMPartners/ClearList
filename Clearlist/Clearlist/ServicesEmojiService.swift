@@ -35,7 +35,7 @@ struct EmojiMatchingService {
     /// Returns up to `limit` autocomplete suggestions for the query, best first.
     static func suggestions(for query: String, limit: Int = 5) -> [EmojiSuggestion] {
         rankedMatches(for: key(for: query), minimumPrefixLength: 1)
-            .prefix(limit)
+            .prefix(max(0, limit))   // prefix(_:) traps on a negative count
             .map { EmojiSuggestion(emoji: $0.emoji, name: $0.name, category: $0.category) }
     }
 

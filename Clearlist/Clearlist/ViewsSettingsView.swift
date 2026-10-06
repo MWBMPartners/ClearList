@@ -264,7 +264,12 @@ struct SettingsView: View {
                         #if canImport(UIKit)
                         .textInputAutocapitalization(.words)
                         #endif
-                        .onChange(of: displayNameDraft) { displayNameSaved = false }
+                        .onChange(of: displayNameDraft) {
+                            displayNameSaved = false
+                            // The server takes 1–60 characters; longer can't be saved.
+                            let capped = ServerBounds.text(displayNameDraft, limit: SupabaseManager.maxDisplayNameLength)
+                            if capped != displayNameDraft { displayNameDraft = capped }
+                        }
 
                     if isSavingName {
                         ProgressView()
@@ -275,10 +280,7 @@ struct SettingsView: View {
                     } else {
                         Button("Save") { saveDisplayName() }
                             .font(.system(size: 14, weight: .semibold))
-                            .disabled(
-                                displayNameDraft.trimmingCharacters(in: .whitespaces).isEmpty
-                                || displayNameDraft.trimmingCharacters(in: .whitespaces) == (supabase.cachedDisplayName ?? "")
-                            )
+                            .disabled(trimmedDisplayName.isEmpty || trimmedDisplayName == (supabase.cachedDisplayName ?? ""))
                     }
                 }
 
@@ -333,8 +335,12 @@ struct SettingsView: View {
         }
     }
 
+    private var trimmedDisplayName: String {
+        displayNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func saveDisplayName() {
-        let name = displayNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmedDisplayName
         guard !name.isEmpty else { return }
         isSavingName = true
         displayNameError = nil
@@ -489,11 +495,17 @@ struct SettingsView: View {
         }
     }
 
+    /// A synced confidence as a whole percentage; NaN or out-of-range values
+    /// would trap `Int(_:)`.
+    static func confidencePercent(_ confidence: Double) -> Int {
+        guard confidence.isFinite else { return 0 }
+        return Int((min(max(confidence, 0), 1) * 100).rounded())
+    }
+
     @ViewBuilder
     private func confidenceBadge(_ confidence: Double) -> some View {
-        let percentage = Int(confidence * 100)
         let color: Color = confidence >= 0.8 ? .green : confidence >= 0.6 ? .orange : .red
-        Text("\(percentage)%")
+        Text("\(Self.confidencePercent(confidence))%")
             .font(.system(size: 12, weight: .semibold, design: .rounded))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
@@ -772,6 +784,7 @@ struct SettingsView: View {
 
     private var iCloudStatusColor: Color {
         if iCloudStatus.hasPrefix("Connected") { return .green }
+        if iCloudStatus == "Not being saved" { return .red }
         if iCloudStatus == "On this iPhone only" { return .orange }
         if iCloudStatus == "No iCloud Account" { return .orange }
         if iCloudStatus == "Restricted"        { return .red }
@@ -871,6 +884,17 @@ struct SettingsView: View {
     }
 
     private func loadiCloudStatus() async {
+        if let failure = StoreHealth.localStoreFailure {
+            iCloudStatus = "Not being saved"
+            cloudKitNote = "Clearlist couldn't open your saved data, so changes made now last only until the app closes. Your saved data hasn't been changed; restart Clearlist, and if this keeps happening free up storage or update the app. (\(failure))"
+            return
+        }
+        if let failure = UserDefaults.standard.string(forKey: StoreHealth.cloudKitFailureKey), !failure.isEmpty {
+            iCloudStatus = "On this iPhone only"
+            cloudKitNote = "Lists stay on this iPhone. iCloud couldn't open the store: \(failure)"
+            return
+        }
+        cloudKitNote = ""
         guard let status = try? await CKContainer.default().accountStatus() else {
             iCloudStatus = "Unavailable"
             return
@@ -882,13 +906,6 @@ struct SettingsView: View {
         case .temporarilyUnavailable:  iCloudStatus = "Temporarily Unavailable"
         case .couldNotDetermine:       iCloudStatus = "Unavailable"
         @unknown default:              iCloudStatus = "Unavailable"
-        }
-        if let failure = UserDefaults.standard.string(forKey: "clearlist.cloudKitStoreFailure"),
-           !failure.isEmpty {
-            iCloudStatus = "On this iPhone only"
-            cloudKitNote = "Lists stay on this iPhone. iCloud couldn't open the store: \(failure)"
-        } else {
-            cloudKitNote = ""
         }
     }
 

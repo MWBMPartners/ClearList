@@ -25,7 +25,7 @@ struct PurchaseHistoryService {
     static func record(_ item: ListItem, listName: String, in context: ModelContext) {
         let entry = PurchaseHistory(
             itemName: item.name,
-            quantity: item.quantity,
+            quantity: usableQuantity(item.quantity) ?? 1,
             unit:     item.unit,
             listName: listName,
             emoji:    item.emoji,
@@ -87,8 +87,7 @@ struct PurchaseHistoryService {
 
         // Quantity suggestion (3+ records)
         var resolvedQty: Double = 1
-        if dominant.records.count >= 3 {
-            let avg = dominant.records.map(\.quantity).reduce(0, +) / Double(dominant.records.count)
+        if dominant.records.count >= 3, let avg = averageQuantity(dominant.records) {
             let rounded = (avg * 2).rounded() / 2  // snap to 0.5 increments
             resolvedQty = max(rounded, 0.5)
         }
@@ -112,8 +111,8 @@ struct PurchaseHistoryService {
 
     /// Derives quantity + unit from pre-fetched records (avoids re-fetching).
     private static func deriveQuantitySuggestion(from records: [PurchaseHistory]) -> (quantity: Double, unit: String)? {
-        guard let dominant = dominantUnitRecords(in: records), dominant.records.count >= 3 else { return nil }
-        let avg = dominant.records.map(\.quantity).reduce(0, +) / Double(dominant.records.count)
+        guard let dominant = dominantUnitRecords(in: records), dominant.records.count >= 3,
+              let avg = averageQuantity(dominant.records) else { return nil }
         let rounded = (avg * 2).rounded() / 2
         let resolvedQty = max(rounded, 0.5)
 
@@ -121,6 +120,23 @@ struct PurchaseHistoryService {
 
         guard !(resolvedQty == 1 && bestUnit == "each") else { return nil }
         return (resolvedQty, bestUnit)
+    }
+
+    /// Largest quantity a suggestion uses; beyond it a record is a typo or corrupt.
+    static let maxQuantity = 10_000.0
+
+    /// A finite, positive, plausible quantity, else nil.
+    static func usableQuantity(_ quantity: Double) -> Double? {
+        guard quantity.isFinite, quantity > 0, quantity <= maxQuantity else { return nil }
+        return quantity
+    }
+
+    /// Mean of the records' usable quantities: a NaN or huge synced quantity must never
+    /// become the default for a newly added item.
+    static func averageQuantity(_ records: [PurchaseHistory]) -> Double? {
+        let quantities = records.compactMap { usableQuantity($0.quantity) }
+        guard !quantities.isEmpty else { return nil }
+        return quantities.reduce(0, +) / Double(quantities.count)
     }
 
     /// Quantities only have meaning within their unit. Resolve ties by most

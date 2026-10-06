@@ -24,6 +24,14 @@ struct ShakeSuggestion: Identifiable {
         let match = EmojiMatchingService.exactMatch(for: name)
         return ShakeSuggestion(name: name, emoji: match?.emoji ?? "📦", category: match?.category ?? .other)
     }
+
+    /// Marks the suggestion with `id` as added; returns it, or nil when it's
+    /// gone (the sheet cleared its items) or was already added.
+    static func markAdded(_ id: UUID, in items: inout [ShakeSuggestion]) -> ShakeSuggestion? {
+        guard let index = items.firstIndex(where: { $0.id == id }), !items[index].isAdded else { return nil }
+        items[index].isAdded = true
+        return items[index]
+    }
 }
 
 // MARK: - Shake Suggest Sheet
@@ -60,14 +68,16 @@ struct ShakeSuggestSheet: View {
             .padding(.bottom, 20)
 
             // ── Chip grid ─────────────────────────────────────────────────
+            // Chips go by id, not index: the list empties as the sheet closes, and a
+            // lazily built cell holding an old index would read past its end.
             LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(items.indices, id: \.self) { idx in
-                    ShakeChip(item: items[idx], accentColor: accentColor) {
-                        guard !items[idx].isAdded else { return }
+                ForEach(items) { item in
+                    ShakeChip(item: item, accentColor: accentColor) {
+                        var added: ShakeSuggestion?
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            items[idx].isAdded = true
+                            added = ShakeSuggestion.markAdded(item.id, in: &items)
                         }
-                        onAdd(items[idx])
+                        if let added { onAdd(added) }
                     }
                 }
             }

@@ -29,7 +29,7 @@ struct GetSpendingDataIntent: AppIntent {
         var msg = "This month: \(summary.thisMonthTotal.asCurrency) across \(trips) trip\(trips == 1 ? "" : "s"). Last month: \(summary.lastMonthTotal.asCurrency)."
 
         if let cats = aiExportBlob()?.spending?.categoryBreakdown?.prefix(3), !cats.isEmpty {
-            let topCats = cats.map { "\($0.category) (\(Int($0.percentage))%)" }.joined(separator: ", ")
+            let topCats = cats.map { "\($0.category) (\(spokenInt($0.percentage))%)" }.joined(separator: ", ")
             msg += " Top categories: \(topCats)."
         }
 

@@ -29,7 +29,7 @@ struct BuyAgainSheet: View {
 
     private var recentReceipts: [Receipt] {
         if let receipt = preselectedReceipt {
-            return [receipt]
+            return ListViewSafety.isAvailable(receipt, in: modelContext) ? [receipt] : []
         }
         return Array(allReceipts.prefix(5))
     }
@@ -43,15 +43,17 @@ struct BuyAgainSheet: View {
 
     /// Deduplicated items from the active receipt, excluding items already on the target list.
     private var availableItems: [ReceiptItem] {
-        guard let receipt = activeReceipt else { return [] }
+        guard let receipt = activeReceipt, ListViewSafety.isAvailable(targetList, in: modelContext) else { return [] }
         return Self.newItems(from: receipt.items, excludingListNames: targetList.items.map(\.name))
     }
 
     /// One line per product, skipping anything already on the list. Both sides are
     /// compared by normalised name, so a re-added "Tesco Milk 2pt" still counts as on the list.
+    /// Savings, coupons and refunds (zero or negative lines) are not products to buy again.
     static func newItems(from receiptItems: [ReceiptItem], excludingListNames listNames: [String]) -> [ReceiptItem] {
         var taken = Set(listNames.map { ReceiptScannerService.publicNormalizeName($0) })
         return receiptItems.filter { item in
+            guard item.isPurchaseLine else { return false }
             let keys = ReceiptScannerService.matchKeys(name: item.name, normalizedName: item.normalizedName)
             guard taken.isDisjoint(with: keys) else { return false }
             taken.formUnion(keys)
@@ -62,7 +64,10 @@ struct BuyAgainSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if recentReceipts.isEmpty {
+                if !ListViewSafety.isAvailable(targetList, in: modelContext) {
+                    // The list was deleted while the sheet was open: never read it.
+                    Color.clear.onAppear { dismiss() }
+                } else if recentReceipts.isEmpty {
                     emptyState
                 } else {
                     // Receipt picker
@@ -268,20 +273,22 @@ struct BuyAgainSheet: View {
     // MARK: - Logic
 
     private func addSelectedItems() {
-        guard ListViewSafety.isAvailable(targetList, in: modelContext) else { return }
+        guard ListViewSafety.isAvailable(targetList, in: modelContext), !targetList.isSharedViewer else { return }
         var count = 0
 
         for receiptItem in availableItems where selectedItems.contains(receiptItem.normalizedName) {
             let listItem = ListItem(
                 name: receiptItem.name,
                 emoji: receiptItem.emoji,
-                quantity: Double(receiptItem.quantity),
+                quantity: Double(receiptItem.safeQuantity),
                 unit: "each",
                 category: receiptItem.category,
                 sortOrder: targetList.nextSortOrder
             )
             modelContext.insert(listItem)
             targetList.items.append(listItem)
+            // Collaborators on a shared list get the new items like any other add.
+            SharedListSyncEngine.shared.itemAdded(listItem, in: targetList)
             count += 1
         }
 

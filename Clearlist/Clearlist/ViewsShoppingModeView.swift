@@ -14,10 +14,32 @@ enum ShoppingItemOrdering {
     /// Manual store layout first, then a confident learned route, then the default aisle order.
     static func preferredOrder(storeLayout: StoreLayout?, learned: LearnedStoreLayout?) -> [AisleCategory] {
         if let storeLayout, !storeLayout.aisleOrder.isEmpty { return storeLayout.aisleOrder }
-        if let learned, learned.confidence >= AisleMemoryService.confidenceThreshold, !learned.aisleOrder.isEmpty {
-            return learned.aisleOrder
-        }
+        if let learned = confidentRoute(learned) { return learned.aisleOrder }
         return AisleCategory.defaultOrder
+    }
+
+    /// The learned route when it is confident enough to sort by and not deleted. Views keep
+    /// the layout in state and should also pass it through `ListViewSafety.isAvailable`.
+    static func confidentRoute(_ learned: LearnedStoreLayout?) -> LearnedStoreLayout? {
+        guard let learned, !learned.isDeleted,
+              learned.confidence >= AisleMemoryService.confidenceThreshold,
+              !learned.aisleOrder.isEmpty else { return nil }
+        return learned
+    }
+
+    /// Visible rows grouped by aisle in route order. Rows in `recentlyChecked` stay
+    /// (flashing) on screen; the Live Activity passes none so it moves on at once.
+    static func sections<Item: ShoppingModeItem>(
+        _ items: [Item],
+        recentlyChecked: Set<Item.ID>,
+        preferred: [AisleCategory],
+        by areInIncreasingOrder: ((Item, Item) -> Bool)? = nil
+    ) -> [(category: AisleCategory, items: [Item])] {
+        let grouped = Dictionary(grouping: visibleItems(items, recentlyChecked: recentlyChecked)) { $0.category }
+        return categories(preferred: preferred, available: Set(grouped.keys)).compactMap { category in
+            guard let rows = grouped[category], !rows.isEmpty else { return nil }
+            return (category, areInIncreasingOrder.map { rows.sorted(by: $0) } ?? rows)
+        }
     }
 
     static func categories(preferred: [AisleCategory], available: Set<AisleCategory>) -> [AisleCategory] {
@@ -83,6 +105,8 @@ struct ShoppingModeView: View {
     @State private var showReceiptScanner   = false
     @State private var activityEnded        = false
     @State private var subscribedListID: UUID?
+    /// Finish ran (aisle path recorded, collected items archived): never run it twice.
+    @State private var tripFinished         = false
 
     // ── Aisle memory ────────────────────────────────────────────────
     @State private var checkOffSequence: [AisleCategory] = []
@@ -99,19 +123,23 @@ struct ShoppingModeView: View {
     /// Active item sections: unchecked items not yet slid away, plus items
     /// still in their "green flash" window (checked but not yet dismissed).
     private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        let visible = ShoppingItemOrdering.visibleItems(list.items, recentlyChecked: justCheckedIDs)
-        let grouped = Dictionary(grouping: visible) { $0.category }
-        let order = ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: learnedLayout)
+        sections(recentlyChecked: justCheckedIDs)
+    }
 
-        return ShoppingItemOrdering.categories(preferred: order, available: Set(grouped.keys))
-            .compactMap { cat -> (AisleCategory, [ListItem])? in
-                guard let items = grouped[cat], !items.isEmpty else { return nil }
-                return (cat, items.sorted { $0.sortOrder < $1.sortOrder })
-            }
+    /// The list's rows, each id once (CloudKit can briefly mirror a shared row twice).
+    private var rows: [ListItem] { ListViewSafety.uniqueByID(list.items) }
+
+    private func sections(recentlyChecked: Set<UUID>) -> [(category: AisleCategory, items: [ListItem])] {
+        ShoppingItemOrdering.sections(
+            rows,
+            recentlyChecked: recentlyChecked,
+            preferred: ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: storedLearnedLayout),
+            by: { $0.sortOrder < $1.sortOrder }
+        )
     }
 
     private var checkedItems: [ListItem] {
-        list.items
+        rows
             .filter { $0.isChecked }
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
@@ -149,6 +177,7 @@ struct ShoppingModeView: View {
                 onUncheck: uncheckItem,
                 onClose: { dismiss() },
                 onDone: {
+                    guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
                     summaryCollected = list.checkedCount
                     summaryTotal     = list.totalCount
                     ShoppingActivityService.shared.end(
@@ -222,21 +251,24 @@ struct ShoppingModeView: View {
         .alert("Save Store Location?", isPresented: $showSaveStorePrompt) {
             TextField("Store name", text: $saveStoreName)
             Button("Save") {
+                // The trip is already finished: every path out of this alert leaves shopping mode.
                 #if canImport(UIKit)
-                let storeName = saveStoreName.trimmingCharacters(in: .whitespaces)
-                guard !storeName.isEmpty else { return }
-                let listID = ListViewSafety.isAvailable(list, in: modelContext) ? list.id : nil
-                LocationService.shared.requestCurrentLocation { location in
-                    guard let location else { return }
-                    LocationService.shared.saveStore(
-                        name: storeName,
-                        location: location,
-                        linkedListID: listID
-                    )
+                let storeName = saveStoreName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !storeName.isEmpty {
+                    let listID = ListViewSafety.isAvailable(list, in: modelContext) ? list.id : nil
+                    LocationService.shared.requestCurrentLocation { location in
+                        guard let location else { return }
+                        LocationService.shared.saveStore(
+                            name: storeName,
+                            location: location,
+                            linkedListID: listID
+                        )
+                    }
                 }
                 #endif
                 dismiss()
             }
+            .disabled(saveStoreName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Not Now", role: .cancel) {
                 dismiss()
             }
@@ -247,8 +279,12 @@ struct ShoppingModeView: View {
 
     /// A confident learned route orders the aisles (no manual layout set).
     private var showsLearnedRoute: Bool {
-        guard let learnedLayout, list.storeLayout == nil else { return false }
-        return learnedLayout.confidence >= AisleMemoryService.confidenceThreshold && !learnedLayout.aisleOrder.isEmpty
+        list.storeLayout == nil && ShoppingItemOrdering.confidentRoute(storedLearnedLayout) != nil
+    }
+
+    /// iCloud can delete the learned layout mid-trip: never read it once it's gone.
+    private var storedLearnedLayout: LearnedStoreLayout? {
+        learnedLayout.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0 : nil }
     }
 
     // MARK: Actions
@@ -303,16 +339,21 @@ struct ShoppingModeView: View {
         updateLiveActivity()
     }
 
+    /// The island shows the first aisle that still has unchecked items: a row still
+    /// flashing after its check-off must not hold it on a finished aisle.
     private func updateLiveActivity() {
         guard !activityEnded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
-        ShoppingLiveActivity.update(items: list.items, currentSection: uncheckedSections.first)
+        ShoppingLiveActivity.update(items: rows, currentSection: sections(recentlyChecked: []).first)
     }
 
     /// Called when the user taps "Finish" on the summary overlay.
     /// For permanent lists, deletes all collected items — they're already in purchase history.
     private func finishShopping() {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
+        guard !tripFinished else { dismiss(); return }
+        tripFinished = true
         ShoppingTrip.finish([list], checkOffSequence: checkOffSequence, itemCount: list.totalCount, in: modelContext)
+        checkOffSequence = []
 
         // Offer to save store location if authorized and no nearby store exists
         #if canImport(UIKit)
@@ -378,11 +419,16 @@ enum ShoppingLiveActivity {
             checkedCount:      checked.count,
             currentAisle:      currentSection.map { "\($0.category.emoji) \($0.category.displayName)" },
             estimatedTotal:    estimatedTotal > 0 ? estimatedTotal : nil,
-            aisleProgress:     Set(checked.map(\.category)).count,
+            aisleProgress:     completedAisles(items),
             totalAisles:       Set(items.map(\.category)).count,
             currentAisleItems: liveItems,
             totalItems:        items.count
         )
+    }
+
+    /// Aisles whose every row is checked; an aisle with one row ticked is not done yet.
+    static func completedAisles<Item: ShoppingModeItem>(_ items: [Item]) -> Int {
+        Dictionary(grouping: items, by: \.category).values.filter { $0.allSatisfy(\.isChecked) }.count
     }
 }
 

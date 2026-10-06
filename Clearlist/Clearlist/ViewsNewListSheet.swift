@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 
 // MARK: - New List Sheet
 
@@ -109,6 +110,10 @@ struct NewListSheet: View {
                 nameFieldFocused = true
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
             }
+            // A chosen template that sync deletes must not be read again.
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+                dropDeletedTemplate()
+            }
             .sheet(isPresented: $showEmojiPicker) {
                 EmojiPickerSheet(selectedEmoji: $selectedEmoji)
                     .onChange(of: selectedEmoji) {
@@ -172,8 +177,8 @@ struct NewListSheet: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(templates) { template in
-                        let isSelected = selectedTemplate?.id == template.id
+                    ForEach(templates, id: \.persistentModelID) { template in
+                        let isSelected = selectedTemplate === template
                         Button { choose(template) } label: {
                             HStack(spacing: 6) {
                                 Text(template.emoji)
@@ -202,11 +207,11 @@ struct NewListSheet: View {
                 .padding(.vertical, 4)
             }
         }
-        .animation(.easeInOut(duration: 0.15), value: selectedTemplate?.id)
+        .animation(.easeInOut(duration: 0.15), value: selectedTemplate.map(ObjectIdentifier.init))
     }
 
     private func choose(_ template: ClearList) {
-        if selectedTemplate?.id == template.id {
+        if selectedTemplate === template {
             selectedTemplate = nil
             return
         }
@@ -328,8 +333,8 @@ struct NewListSheet: View {
     private var createButton: some View {
         Button(action: createList) {
             HStack(spacing: 8) {
-                Image(systemName: selectedTemplate == nil ? "plus" : "plus.square.on.square")
-                Text(selectedTemplate.map { "Create with \($0.totalCount) Item\($0.totalCount == 1 ? "" : "s")" } ?? "Create List")
+                Image(systemName: chosenTemplate == nil ? "plus" : "plus.square.on.square")
+                Text(chosenTemplate.map { "Create with \($0.totalCount) Item\($0.totalCount == 1 ? "" : "s")" } ?? "Create List")
             }
             .accentButton(color: canCreate ? accentColor : Color.systemFill)
         }
@@ -378,9 +383,24 @@ struct NewListSheet: View {
 
     // MARK: Actions
 
+    /// The chosen template while it still exists: renders can run between a
+    /// sync deletion and `dropDeletedTemplate`.
+    private var chosenTemplate: ClearList? {
+        selectedTemplate.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0 : nil }
+    }
+
+    /// Forgets a chosen template that has since been deleted (true if it did);
+    /// the button then reads "Create List" again.
+    @discardableResult
+    private func dropDeletedTemplate() -> Bool {
+        guard let template = selectedTemplate, !ListViewSafety.isAvailable(template, in: modelContext) else { return false }
+        selectedTemplate = nil
+        return true
+    }
+
     private func createList() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !dropDeletedTemplate() else { return }
         let newList: ClearList
         if let selectedTemplate {
             newList = ListTemplates.startList(from: selectedTemplate, named: trimmed, in: modelContext)

@@ -92,7 +92,8 @@ final class DetectedTrip {
 extension CaseIterable where Self: RawRepresentable, RawValue == String {
     /// Matches a case ignoring case, spaces and punctuation, so values typed or
     /// spoken into Siri/Shortcuts parameters resolve: "Road trip" → `.roadTrip`.
-    init?(lenientRawValue text: String) {
+    /// Pure, so models read it from any isolation.
+    nonisolated init?(lenientRawValue text: String) {
         func key(_ value: String) -> String { value.lowercased().filter { $0.isLetter || $0.isNumber } }
         let wanted = key(text)
         guard let match = Self.allCases.first(where: { key($0.rawValue) == wanted }) else { return nil }

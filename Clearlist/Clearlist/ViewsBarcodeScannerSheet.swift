@@ -27,6 +27,9 @@ struct BarcodeScannerSheet: View {
     @State private var isLookingUp   = false
     @State private var errorMessage: String?
     @State private var lastScanned:  String?   // prevents re-triggering on same barcode
+    /// The product lookup in flight; cancelled when the scanner closes, so a
+    /// Cancel during "Looking up product…" never adds the item afterwards.
+    @State private var lookupTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -35,7 +38,8 @@ struct BarcodeScannerSheet: View {
                 BarcodeCameraView { code in
                     guard code != lastScanned, !isLookingUp else { return }
                     lastScanned = code
-                    Task { await lookup(code) }
+                    lookupTask?.cancel()
+                    lookupTask = Task { await lookup(code) }
                 }
                 .ignoresSafeArea()
 
@@ -51,7 +55,10 @@ struct BarcodeScannerSheet: View {
             VStack {
                 HStack {
                     Spacer()
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        lookupTask?.cancel()
+                        dismiss()
+                    }
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20)
@@ -70,6 +77,10 @@ struct BarcodeScannerSheet: View {
         }
         .preferredColorScheme(.dark)
         .task { camera = await CameraAccess.check() }
+        .onDisappear {
+            lookupTask?.cancel()
+            lookupTask = nil
+        }
     }
 
     private var statusPill: some View {
@@ -130,16 +141,29 @@ struct BarcodeScannerSheet: View {
         errorMessage = nil
         do {
             let result = try await BarcodeScannerService.lookup(barcode: barcode)
+            // Closed (Cancel, swipe, or a newer scan) while the lookup ran: add nothing.
+            guard !Task.isCancelled else { return }
             dismiss()
             onScanned(result)
         } catch {
+            guard !Task.isCancelled else { return }
             isLookingUp = false
             errorMessage = error.localizedDescription
             // Auto-clear error and allow retry after 2.5 s
             try? await Task.sleep(for: .milliseconds(2500))
+            guard !Task.isCancelled else { return }
             errorMessage = nil
             lastScanned  = nil
         }
+    }
+
+    /// The barcode kinds the scanner looks for.
+    static let wantedCodeTypes: [AVMetadataObject.ObjectType] = [.ean13, .ean8, .upce, .code128]
+
+    /// The wanted kinds this capture output supports. Assigning an unsupported
+    /// kind to `metadataObjectTypes` raises an Objective-C exception (a crash).
+    static func scanTypes(available: [AVMetadataObject.ObjectType]) -> [AVMetadataObject.ObjectType] {
+        wantedCodeTypes.filter(available.contains)
     }
 }
 
@@ -200,7 +224,7 @@ private struct BarcodeCameraView: UIViewRepresentable {
         guard session.canAddOutput(output) else { return view }
         session.addOutput(output)
         output.setMetadataObjectsDelegate(context.coordinator, queue: .main)
-        output.metadataObjectTypes = [.ean13, .ean8, .upce, .code128]
+        output.metadataObjectTypes = BarcodeScannerSheet.scanTypes(available: output.availableMetadataObjectTypes)
 
         let preview = view.previewLayer
         preview.session      = session
@@ -215,6 +239,9 @@ private struct BarcodeCameraView: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
 
     static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        // Detections already queued on main (the session stops asynchronously)
+        // must not start a lookup for a scanner that has closed.
+        coordinator.isActive = false
         guard let session = coordinator.session else { return }
         sessionQueue.async { session.stopRunning() }
     }
@@ -224,6 +251,7 @@ private struct BarcodeCameraView: UIViewRepresentable {
     final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
         let onCode: (String) -> Void
         var session: AVCaptureSession?
+        var isActive = true
 
         init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
 
@@ -232,7 +260,8 @@ private struct BarcodeCameraView: UIViewRepresentable {
             didOutput objects: [AVMetadataObject],
             from connection: AVCaptureConnection
         ) {
-            guard let obj   = objects.first as? AVMetadataMachineReadableCodeObject,
+            guard isActive,
+                  let obj   = objects.first as? AVMetadataMachineReadableCodeObject,
                   let value = obj.stringValue else { return }
             onCode(value)
         }

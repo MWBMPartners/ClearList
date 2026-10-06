@@ -128,7 +128,7 @@ struct ShareListSheet: View {
             if isOwner {
                 let refreshed = try await engine.refreshInvites(for: list)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                invites = refreshed
+                invites = ShareInviteList.unique(refreshed)
             }
         } catch {
             loadFailed = true
@@ -362,7 +362,8 @@ struct ShareListSheet: View {
             do {
                 let invite = try await engine.createInvite(for: list, role: role)
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
-                invites.insert(invite, at: 0)
+                // A load or Try Again running meanwhile may already have fetched it.
+                invites = ShareInviteList.inserting(invite, into: invites)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -563,6 +564,18 @@ struct ShareListSheet: View {
                 }
             }
         }
+    }
+}
+
+/// The sheet's invite rows: unique by id, so `ForEach` never sees one twice.
+enum ShareInviteList {
+    static func inserting(_ invite: ShareInvite, into invites: [ShareInvite]) -> [ShareInvite] {
+        invites.contains { $0.id == invite.id } ? invites : [invite] + invites
+    }
+
+    static func unique(_ invites: [ShareInvite]) -> [ShareInvite] {
+        var seen = Set<String>()
+        return invites.filter { seen.insert($0.id).inserted }
     }
 }
 

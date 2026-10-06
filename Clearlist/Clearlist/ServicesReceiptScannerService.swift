@@ -77,9 +77,9 @@ struct ReceiptScannerService {
         // 1. Store name — usually first 1-2 non-empty lines, often uppercase
         result.storeName = extractStoreName(from: rawTexts)
 
-        // 2. Date
+        // 2. Date (a misread can land in the future; a receipt never does)
         if let date = extractDate(from: rawTexts) {
-            result.receiptDate = date
+            result.receiptDate = ReceiptDates.clamped(date)
         }
 
         // 3. Payment method
@@ -222,9 +222,10 @@ struct ReceiptScannerService {
         let matches = regex.matches(in: text, range: nsRange)
 
         // Take the last match — rightmost price on the line is typically the total
+        // A long digit run parses as infinity: keep only real amounts.
         guard let last = matches.last,
               let range = Range(last.range(at: 3), in: text),
-              let value = Double(text[range]) else { return nil }
+              let value = ReceiptAmount.sanitized(Double(text[range])) else { return nil }
         let isNegative = last.range(at: 1).location != NSNotFound || last.range(at: 2).location != NSNotFound
         return isNegative ? -value : value
     }
@@ -308,14 +309,15 @@ struct ReceiptScannerService {
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern.regex, options: .caseInsensitive) else { continue }
             let nsRange = NSRange(name.startIndex..., in: name)
-            if let match = regex.firstMatch(in: name, range: nsRange) {
-                let qtyRange = Range(match.range(at: pattern.qtyGroup), in: name)!
-                let qty = Int(name[qtyRange]) ?? 1
+            if let match = regex.firstMatch(in: name, range: nsRange),
+               let qtyRange = Range(match.range(at: pattern.qtyGroup), in: name) {
+                // Digits beyond Int's range don't parse; absurd counts are clamped.
+                let qty = ReceiptQuantity.clamped(Int(name[qtyRange]) ?? 1)
 
                 // The name is the other capture group
                 let nameGroup = pattern.qtyGroup == 1 ? 2 : 1
                 if let nameRange = Range(match.range(at: nameGroup), in: name) {
-                    return (max(qty, 1), String(name[nameRange]).trimmingCharacters(in: .whitespaces))
+                    return (qty, String(name[nameRange]).trimmingCharacters(in: .whitespaces))
                 }
             }
         }

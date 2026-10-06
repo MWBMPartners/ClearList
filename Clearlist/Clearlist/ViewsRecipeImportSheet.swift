@@ -27,7 +27,10 @@ struct RecipeImportSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let recipe = parsedRecipe {
+                // iCloud or a sharer can delete the list while this sheet is open.
+                if !ListViewSafety.isAvailable(list, in: modelContext) {
+                    Color.clear.onAppear { dismiss() }
+                } else if let recipe = parsedRecipe {
                     recipePreview(recipe)
                 } else {
                     urlInputView
@@ -219,6 +222,7 @@ struct RecipeImportSheet: View {
     // MARK: Actions
 
     private func fetchRecipe() {
+        guard !isLoading else { return }
         let trimmed = urlText.trimmingCharacters(in: .whitespaces)
         let urlStr = trimmed.hasPrefix("http") ? trimmed : "https://\(trimmed)"
 
@@ -228,8 +232,8 @@ struct RecipeImportSheet: View {
         Task {
             do {
                 let recipe = try await RecipeImportService.importRecipe(from: urlStr)
+                includedIngredients = Set(recipe.ingredients.indices)
                 parsedRecipe = recipe
-                includedIngredients = Set(0..<recipe.ingredients.count)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -239,10 +243,11 @@ struct RecipeImportSheet: View {
 
     private func addIngredientsToList(_ recipe: ParsedRecipe) {
         // iCloud or a sharer can delete the list while the recipe is loading.
-        guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
+        guard ListViewSafety.isAvailable(list, in: modelContext), !list.isSharedViewer else { dismiss(); return }
         let nextOrder = list.nextSortOrder
 
-        for (offset, index) in includedIngredients.sorted().enumerated() {
+        let chosen = includedIngredients.sorted().filter { recipe.ingredients.indices.contains($0) }
+        for (offset, index) in chosen.enumerated() {
             let ingredient = recipe.ingredients[index]
             let match = CustomEmojiService.resolve(ingredient, in: modelContext)
 
@@ -254,6 +259,8 @@ struct RecipeImportSheet: View {
                 sortOrder: nextOrder + offset
             )
             list.addItem(item)
+            // Collaborators on a shared list get the ingredients like any other add.
+            SharedListSyncEngine.shared.itemAdded(item, in: list)
         }
 
         // Save Recipe model linked to this list (cascade-deleted when the list is deleted)

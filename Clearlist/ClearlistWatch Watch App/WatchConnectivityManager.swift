@@ -94,6 +94,42 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
     }
 }
 
+// MARK: - Received payloads
+
+/// The plain values the Watch reads from a phone application context, copied out on
+/// WatchConnectivity's queue so only Sendable values cross to the main actor.
+nonisolated struct PhoneListsContext: Sendable {
+    let accountScope: String
+    let lists: Data?
+    let groceryListID: String
+
+    init?(_ context: [String: Any]) {
+        guard let scope = context["accountScope"] as? String else { return nil }
+        accountScope = scope
+        lists = context["lists"] as? Data
+        groceryListID = context["groceryListID"] as? String ?? ""
+    }
+}
+
+/// The phone's answer to one queued toggle.
+nonisolated struct PhoneToggleReceipt: Sendable {
+    let accepted: Bool
+    let operationID: UUID?
+    let accountScope: String?
+    let message: String?
+
+    init?(_ message: [String: Any]) {
+        switch message["type"] as? String {
+        case "queueAccepted": accepted = true
+        case "queueRejected": accepted = false
+        default: return nil
+        }
+        operationID = (message["operationID"] as? String).flatMap(UUID.init(uuidString:))
+        accountScope = message["accountScope"] as? String
+        self.message = message["message"] as? String
+    }
+}
+
 // MARK: - WCSessionDelegate
 
 extension WatchConnectivityManager: WCSessionDelegate {
@@ -103,13 +139,15 @@ extension WatchConnectivityManager: WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
+        let activated = activationState == .activated
+        let received = activated ? PhoneListsContext(session.receivedApplicationContext) : nil
         Task { @MainActor in
-            isReadyForChanges = activationState == .activated
-            if activationState == .activated {
+            isReadyForChanges = activated
+            if activated {
                 inFlight = []
                 // A cached optimistic toggle may be newer than the phone's
                 // last context. Keep it until the phone sends a fresh update.
-                if lists.isEmpty { applyApplicationContext(session.receivedApplicationContext) }
+                if lists.isEmpty, let received { applyApplicationContext(received) }
                 requestSync()
                 flushPendingToggles()
             }
@@ -125,12 +163,11 @@ extension WatchConnectivityManager: WCSessionDelegate {
     #endif
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        guard session.isReachable else { return }
         Task { @MainActor in
-            if session.isReachable {
-                inFlight = []
-                requestSync()
-                flushPendingToggles()
-            }
+            inFlight = []
+            requestSync()
+            flushPendingToggles()
         }
     }
 
@@ -139,23 +176,27 @@ extension WatchConnectivityManager: WCSessionDelegate {
         _ session: WCSession,
         didReceiveApplicationContext applicationContext: [String: Any]
     ) {
+        guard let context = PhoneListsContext(applicationContext) else { return }
         Task { @MainActor in
-            applyApplicationContext(applicationContext)
+            applyApplicationContext(context)
         }
     }
 
-    private func applyApplicationContext(_ applicationContext: [String: Any]) {
-        guard let scope = applicationContext["accountScope"] as? String else { return }
+    private func applyApplicationContext(_ context: PhoneListsContext) {
+        let scope = context.accountScope
         do {
             if scope.isEmpty {
                 try AppGroupService.deactivateAccountScope()
                 lists = []; groceryListID = ""; isReadyForChanges = false
                 return
             }
-            guard let data = applicationContext["lists"] as? Data,
+            guard let data = context.lists,
                   let decoded = try? JSONDecoder().decode([WidgetListSnapshot].self, from: data),
                   decoded.allSatisfy({ $0.accountScope == scope }) else { return }
             try AppGroupService.activateAccountScope(scope)
+            // The phone moved to this account: toggles queued for any other one can
+            // never be accepted, and would otherwise sit in the outbox for good.
+            try AppGroupService.discardToggles(exceptScope: scope)
             lists = decoded
             // Retain optimistic offline edits until the phone accepts them.
             for entry in try AppGroupService.readToggleQueue(accountScope: scope) {
@@ -166,7 +207,7 @@ extension WatchConnectivityManager: WCSessionDelegate {
                 }
             }
             AppGroupService.writeWidgetData(lists, accountScope: scope)
-            groceryListID = applicationContext["groceryListID"] as? String ?? ""
+            groceryListID = context.groceryListID
             AppGroupService.writeGroceryListID(groceryListID, accountScope: scope)
             isReadyForChanges = session.activationState == .activated
             flushPendingToggles()
@@ -178,18 +219,32 @@ extension WatchConnectivityManager: WCSessionDelegate {
     }
 
     private nonisolated func handleReceipt(_ message: [String: Any]) {
+        guard let receipt = PhoneToggleReceipt(message) else { return }
         Task { @MainActor in
-            if message["type"] as? String == "queueRejected" {
-                syncError = message["message"] as? String
-                inFlight = []
-            } else if message["type"] as? String == "queueAccepted",
-                      let scope = message["accountScope"] as? String,
-                      let raw = message["operationID"] as? String, let id = UUID(uuidString: raw) {
-                inFlight.remove(id)
-                do { try AppGroupService.clearToggleQueue(processedIDs: [id], accountScope: scope) }
-                catch { syncError = error.localizedDescription }
-            }
+            apply(receipt)
         }
+    }
+
+    private func apply(_ receipt: PhoneToggleReceipt) {
+        if receipt.accepted {
+            guard let id = receipt.operationID, let scope = receipt.accountScope else { return }
+            inFlight.remove(id)
+            do { try AppGroupService.clearToggleQueue(processedIDs: [id], accountScope: scope) }
+            catch { syncError = error.localizedDescription }
+            return
+        }
+        syncError = receipt.message
+        // Older phones name no toggle: let every in-flight one be sent again.
+        guard let id = receipt.operationID else { inFlight = []; return }
+        inFlight.remove(id)
+        // A rejected toggle for an account the Watch no longer uses can never be accepted:
+        // drop it with every other one for an inactive account. (When the phone switches
+        // accounts first, its next context does the same in `applyApplicationContext`.)
+        guard let rejectedScope = receipt.accountScope,
+              let watchScope = try? AppGroupService.activeAccountScope(),
+              rejectedScope != watchScope else { return }
+        do { try AppGroupService.discardToggles(exceptScope: watchScope) }
+        catch { syncError = error.localizedDescription }
     }
 
     /// Acknowledgments sent while the Watch app is reachable.

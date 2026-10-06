@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import CoreData
 import WidgetKit
 import Combine
 
@@ -16,6 +17,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var supabase = SupabaseManager.shared
     @AppStorage("clearlist.nativeGroceryListID") private var nativeGroceryListID: String = ""
+    @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
     /// Set by the join deep link / AuthView when the user isn't signed in yet;
     /// redeemed automatically once authenticated.
@@ -30,9 +32,17 @@ struct ContentView: View {
     /// Written here, observed by HomeView to trigger list navigation from widgets.
     @AppStorage("clearlist.openListID") private var openListID: String = ""
 
-    /// Error surfaced when a clearlist://joinList deep link can't be redeemed.
-    @State private var joinErrorMessage: String?
+    /// A join or recipe link that failed, or a notice about queued imports.
+    @State private var notice: (title: String, message: String)?
     @State private var queueErrorMessage: String?
+    /// Account migration and the App Group inbox scope are ready; the inbox
+    /// steps wait for this, and a failed activation is retried on foreground.
+    @State private var accountDataReady = false
+    /// Imports already reported as having nowhere to go (alert once per batch).
+    @State private var reportedStuckImports: Set<UUID> = []
+    /// The starter Groceries list needs no further duplicate check this session.
+    @State private var starterListSettled = false
+    private let storeIsTemporary = StoreHealth.isTemporary
     @State private var companionRefreshTask: Task<Void, Never>?
     @State private var lastAIPermissions: [Bool] = []
     /// Receipts or AI permissions changed since the spending summary and the AI
@@ -54,27 +64,24 @@ struct ContentView: View {
                 .tabItem { Label("Analytics", systemImage: "chart.bar.fill") }
                 .tag(1)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if storeIsTemporary { TemporaryStoreBanner() }
+        }
         .task {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce() }
-            do {
-                try AccountDataMigration.prepare(in: modelContext, manager: supabase)
-                try AppGroupService.activateAccountScope(accountScope, legacyOwnerScope: supabase.legacyOwnerScope)
-            } catch {
-                queueErrorMessage = error.localizedDescription
-                return
-            }
+            guard !storeIsTemporary else { return }
+            activateAccountData(reportingFailure: true)
             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
             // Cooperative lists: register the didSave observer, reconcile shared
             // lists, and replay any offline mutation queues.
             SharedListSyncEngine.shared.configure(context: modelContext)
-            seedNativeGroceryListIfNeeded()
+            seedOrSettleStarterList()
             deleteOrphanedItems()
             applyExtensionQueues()
-            clearCollectedFromPermanentLists()
-            resetPermanentListBudgetsIfNeeded()
+            archiveEndedPermanentTrips()
             updateListCompletionDates()
-            pruneAppliedInboxMarkers()
+            if accountDataReady { pruneAppliedInboxMarkers() }
             refreshCompanionData()
             // Push all local lists to Supabase as initial backup (no-op if not
             // signed in) once per activation: a launch that isn't active yet is
@@ -92,19 +99,21 @@ struct ContentView: View {
             if isAuthed { redeemPendingInviteIfPossible() }
         }
         .onChange(of: supabase.hasPendingAccountDeletion) { _, pending in
-            guard !pending, isCurrentAccount else { return }
+            guard !pending, isCurrentAccount, !storeIsTemporary else { return }
             SharedListSyncEngine.shared.handleScenePhaseActive()
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
             guard isCurrentAccount else { return }
             if newPhase == .active {
                 endStaleLiveActivitiesOnce()
+                guard !storeIsTemporary else { return }
+                activateAccountData(reportingFailure: false)
                 // Widget, Siri, Watch and Share Extension changes must land in
                 // SwiftData before the snapshot below overwrites the App Group.
                 applyExtensionQueues()
                 SharedListSyncEngine.shared.handleScenePhaseActive()
-                clearCollectedFromPermanentLists()
-                resetPermanentListBudgetsIfNeeded()
+                seedOrSettleStarterList()
+                archiveEndedPermanentTrips()
                 updateListCompletionDates()
                 // A new day, week or month moves the spending totals.
                 receiptDataIsStale = true
@@ -127,6 +136,13 @@ struct ContentView: View {
             let changes = Self.companionChanges(in: notification)
             if changes.receipts { receiptDataIsStale = true }
             if changes.lists || changes.receipts { scheduleCompanionRefresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: DispatchQueue.main)) { _ in
+            // iCloud imports. In the foreground the next save or leaving the app
+            // republishes; in the background nothing else would until the next launch.
+            guard isCurrentAccount, !storeIsTemporary else { return }
+            seedOrSettleStarterList()
+            if scenePhase != .active { scheduleCompanionRefresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
             let permissions = aiPermissions
@@ -154,13 +170,13 @@ struct ContentView: View {
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             if let url = activity.webpageURL { handleDeepLink(url) }
         }
-        .alert("Couldn't Join List", isPresented: .init(
-            get: { joinErrorMessage != nil },
-            set: { if !$0 { joinErrorMessage = nil } }
+        .alert(notice?.title ?? "", isPresented: .init(
+            get: { notice != nil },
+            set: { if !$0 { notice = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(joinErrorMessage ?? "")
+            Text(notice?.message ?? "")
         }
         .alert("Couldn't Save Changes", isPresented: .init(
             get: { queueErrorMessage != nil },
@@ -185,18 +201,33 @@ struct ContentView: View {
         ShoppingActivityService.shared.endAll()
     }
 
-    private func seedNativeGroceryListIfNeeded() {
-        guard nativeGroceryListID.isEmpty else { return }
-        let list = ClearList(
-            name:           "Groceries",
-            emoji:          "🛒",
-            listType:       .grocery,
-            accentColorHex: "#34C759"
-        )
-        list.isPinned = true
-        AccountDataMigration.bindNewPersonalList(list)
-        modelContext.insert(list)
-        nativeGroceryListID = list.id.uuidString
+    /// Seeds the starter Groceries into an empty store (decided once per install),
+    /// then removes it if it turns out to duplicate lists arriving from iCloud.
+    private func seedOrSettleStarterList() {
+        guard !starterListSettled else { return }
+        if nativeGroceryListID.isEmpty {
+            nativeGroceryListID = StarterGroceryList.seed(in: modelContext)?.id.uuidString ?? StarterGroceryList.notSeeded
+        }
+        guard let id = UUID(uuidString: nativeGroceryListID) else {
+            starterListSettled = true
+            return
+        }
+        starterListSettled = StarterGroceryList.settle(id, in: modelContext)
+    }
+
+    /// Account migration, then the App Group inbox scope. A failure is reported
+    /// (at launch) and retried on the next foreground; everything that doesn't
+    /// read the inbox keeps running meanwhile.
+    private func activateAccountData(reportingFailure: Bool) {
+        guard !accountDataReady else { return }
+        do {
+            try AccountDataMigration.prepare(in: modelContext, manager: supabase)
+            try AppGroupService.activateAccountScope(accountScope, legacyOwnerScope: supabase.legacyOwnerScope)
+            accountDataReady = true
+        } catch {
+            guard reportingFailure else { return }
+            queueErrorMessage = "Changes from Siri, widgets, the Watch and the Share sheet will be added once Clearlist can open them; it will try again next time you open the app. (\(error.localizedDescription))"
+        }
     }
 
     /// Finishes an undo-delete the app was killed in the middle of. Only the
@@ -210,28 +241,16 @@ struct ContentView: View {
         modelContext.delete(item)
     }
 
-    // MARK: - Clear Collected Items
+    // MARK: - Permanent Lists
 
-    /// Deletes checked items from permanent (reuse) lists on every foreground.
-    /// 5-minute grace period protects against accidental taps.
-    private func clearCollectedFromPermanentLists() {
-        let descriptor = FetchDescriptor<ClearList>(
-            predicate: #Predicate<ClearList> {
-                $0.isPermanent == true && $0.isArchived == false && $0.isTemplate == false
-            }
-        )
-        guard let permanentLists = try? modelContext.fetch(descriptor) else { return }
-
-        let cutoff = Date().addingTimeInterval(-300) // 5 minutes ago
-
-        for list in permanentLists where list.isVisible(in: accountScope) && !list.isSharedViewer {
-            let staleChecked = list.items.filter {
-                $0.isChecked && ($0.checkedAt ?? .distantPast) < cutoff
-            }
-            for item in staleChecked {
-                SharedListSyncEngine.shared.itemWillBeDeleted(item, from: list)
-                modelContext.delete(item)
-            }
+    /// Archives and clears permanent lists shopped without pressing Finish, once
+    /// that trip is over (see `PermanentListCycle.archiveEndedTrip`).
+    private func archiveEndedPermanentTrips() {
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate {
+            $0.isPermanent && !$0.isArchived && !$0.isTemplate && !$0.isSharedRemotely
+        })
+        for list in (try? modelContext.fetch(descriptor)) ?? [] {
+            PermanentListCycle.archiveEndedTrip(list, in: modelContext)
         }
     }
 
@@ -268,11 +287,11 @@ struct ContentView: View {
     /// account's App Group scope is active every write would be dropped, so nothing is
     /// computed (or remembered as published).
     private func refreshCompanionData() {
-        guard isCurrentAccount, (try? AppGroupService.activeAccountScope()) == accountScope else { return }
+        guard isCurrentAccount, !storeIsTemporary,
+              (try? AppGroupService.activeAccountScope()) == accountScope else { return }
         companionRefreshTask?.cancel()
         companionRefreshTask = nil
-        let lists = ((try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [])
-            .filter { !$0.isArchived && !$0.isTemplate && $0.isVisible(in: accountScope) }
+        let lists = activeLists()
         syncListsToAppGroup(lists)
 
         let recomputed = receiptDataIsStale
@@ -288,6 +307,29 @@ struct ContentView: View {
         guard recomputed || aiLists != exportedAILists else { return }
         exportedAILists = aiLists
         AIExportService.write(lists: aiLists, sections: aiReceiptSections, accountScope: accountScope)
+    }
+
+    /// This account's open lists (not archived, not templates) in Home order, so
+    /// companions show them as Home does and unchanged data encodes identically.
+    private func activeLists() -> [ClearList] {
+        let descriptor = FetchDescriptor<ClearList>(predicate: #Predicate { !$0.isArchived && !$0.isTemplate })
+        return ClearList.inHomeOrder(((try? modelContext.fetch(descriptor)) ?? []).filter { $0.isVisible(in: accountScope) })
+    }
+
+    /// The list Siri, widgets and the Watch treat as groceries — this device's own
+    /// Groceries while it is writable, else the first writable grocery list — and
+    /// failing that, for imports with nowhere else to go, the first writable list.
+    static func primaryWritableList(in lists: [ClearList], preferredID: String) -> ClearList? {
+        let writable = lists.filter { !$0.isSharedViewer }
+        let groceries = writable.filter { $0.listType == .grocery }
+        return groceries.first { $0.id.uuidString == preferredID } ?? groceries.first ?? writable.first
+    }
+
+    /// Where a queued import lands: its own list while that is open and writable,
+    /// else `fallback`; nil keeps it queued.
+    static func importDestination(listID: String, in lists: [ClearList], fallback: ClearList?) -> ClearList? {
+        let id = UUID(uuidString: listID)
+        return lists.first { $0.id == id && !$0.isSharedViewer } ?? fallback
     }
 
     /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
@@ -306,14 +348,15 @@ struct ContentView: View {
                 emoji:          list.emoji,
                 accentColorHex: list.accentColorHex,
                 isPinned:       list.isPinned,
-                budget:         list.budget,
-                estimatedSpend: list.estimatedTotal,
-                items:          list.items.map { item in
+                // Finite values only: one NaN would fail the whole JSON payload.
+                budget:         ServerBounds.amount(list.budget),
+                estimatedSpend: ServerBounds.amount(list.estimatedTotal),
+                items:          list.orderedItems.map { item in
                     WidgetItemSnapshot(
                         id:        item.id.uuidString,
                         name:      item.name,
                         emoji:     item.emoji,
-                        quantity:  item.quantity,
+                        quantity:  ServerBounds.quantity(item.quantity),
                         unit:      item.unit,
                         isChecked: item.isChecked,
                         category:  item.category.rawValue
@@ -325,9 +368,8 @@ struct ContentView: View {
         }
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
-        let writableGroceries = allLists.filter { $0.listType == .grocery && !$0.isSharedViewer }
-        let primaryID = writableGroceries.first { $0.id.uuidString == nativeGroceryListID }?.id.uuidString
-            ?? writableGroceries.first?.id.uuidString ?? ""
+        let primary = Self.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
+        let primaryID = primary.flatMap { $0.listType == .grocery ? $0.id.uuidString : nil } ?? ""
 
         let widgetChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
         let groceryChanged = AppGroupService.writeGroceryListID(primaryID, accountScope: accountScope)
@@ -335,41 +377,6 @@ struct ContentView: View {
         // Compared with what the Watch last received, not with the App Group: an
         // intent's optimistic snapshot edit already reloaded widgets but not the Watch.
         WatchConnectivityService.shared.sendListsToWatch(snapshots, groceryListID: primaryID, accountScope: accountScope)
-    }
-
-    // MARK: - Budget Carryover
-
-    /// For permanent lists with a budget, checks whether the weekly window has rolled over.
-    /// If so, records the difference (savings or overage) into `budgetCarryover` and
-    /// advances `weeklyBudgetResetDate` to the start of the current week.
-    private func resetPermanentListBudgetsIfNeeded() {
-        let calendar = Calendar.current
-        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: .now)?.start else { return }
-
-        let descriptor = FetchDescriptor<ClearList>(
-            predicate: #Predicate<ClearList> { $0.isPermanent == true && $0.isArchived == false }
-        )
-        guard let permanentLists = try? modelContext.fetch(descriptor) else { return }
-
-        for list in permanentLists where list.isVisible(in: accountScope) && !list.isSharedViewer {
-            guard let budget = list.budget, budget > 0 else { continue }
-
-            // First time setting up the reset date
-            if list.weeklyBudgetResetDate == nil {
-                list.weeklyBudgetResetDate = weekStart
-                continue
-            }
-
-            guard let resetDate = list.weeklyBudgetResetDate,
-                  resetDate < weekStart else { continue }
-
-            // A new week has started — compute the carryover for the completed week
-            let spent = list.estimatedTotal ?? 0
-            let weekDelta = budget - spent  // positive = saved, negative = overspent
-            let previous = list.budgetCarryover ?? 0
-            list.budgetCarryover = previous + weekDelta
-            list.weeklyBudgetResetDate = weekStart
-        }
     }
 
     // MARK: - List Completion Tracking
@@ -401,6 +408,7 @@ struct ContentView: View {
     // MARK: - Extension Queues
 
     private func applyExtensionQueues() {
+        guard accountDataReady else { return }
         processImportQueue()
         processToggleQueue()
         processTravelImportQueue()
@@ -410,35 +418,40 @@ struct ContentView: View {
     // MARK: - Import Queue
 
     /// Processes items queued by the Share Extension or AppIntent into SwiftData.
+    /// Items whose list was deleted, archived or became read-only go to the
+    /// primary list (with a notice) rather than wait forever.
     private func processImportQueue() {
         guard isCurrentAccount, let queue = readInbox({ try AppGroupService.readQueue(accountScope: accountScope) }) else { return }
         guard !queue.isEmpty else { return }
         guard prepareQueueChanges() else { return }
 
-        guard let allLists = try? modelContext.fetch(FetchDescriptor<ClearList>()) else { return }
+        let lists = activeLists()
+        let fallback = Self.primaryWritableList(in: lists, preferredID: nativeGroceryListID)
         guard let applied = appliedInboxIDs(in: queue) else { return }
         var completed = applied
+        var stuck: Set<UUID> = []
+        var redirectedCount = 0
         for envelope in queue where !applied.contains(envelope.id) {
             let entry = envelope.payload
-            guard let list = allLists.first(where: { $0.id == UUID(uuidString: entry.listID) && $0.isVisible(in: accountScope) }),
-                  !list.isSharedViewer else {
-                queueErrorMessage = "An import is still queued because its destination is unavailable or read-only. Restore access or export pending changes in Settings to recover the items."
+            guard let list = Self.importDestination(listID: entry.listID, in: lists, fallback: fallback) else {
+                stuck.insert(envelope.id)
                 continue
             }
+            if list.id != UUID(uuidString: entry.listID) { redirectedCount += entry.items.count }
             modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
             completed.insert(envelope.id)
             var sortOrder = list.nextSortOrder
             for imp in entry.items {
-                // Apply remembered unit/quantity from purchase history if import uses defaults
-                let remembered = imp.quantity == 1 && imp.unit == "each"
-                    ? PurchaseHistoryService.resolvedDefaults(for: imp.name, in: modelContext)
-                    : nil
+                // An import without its own amount gets the remembered one, as typed adds do.
+                let amount = imp.quantity == 1 && imp.unit == "each"
+                    ? ListDetailView.defaultAmount(for: imp.name, smartSuggestions: smartSuggestions, in: modelContext)
+                    : (quantity: imp.quantity, unit: imp.unit)
                 let resolved = CustomEmojiService.resolve(imp.name, in: modelContext)
                 let item = ListItem(
                     name:         imp.name,
                     emoji:        resolved.emoji,
-                    quantity:     remembered?.quantity ?? imp.quantity,
-                    unit:         remembered?.unit ?? imp.unit,
+                    quantity:     amount.quantity,
+                    unit:         amount.unit,
                     category:     resolved.category,
                     recipeSource: entry.recipeSource,
                     sortOrder:    sortOrder
@@ -449,7 +462,17 @@ struct ContentView: View {
             }
             list.markAsUpdated()
         }
-        if commitQueueChanges() { acknowledgeInbox(completed) { try AppGroupService.clearQueue(processedIDs: $0, accountScope: accountScope) } }
+        if commitQueueChanges() {
+            acknowledgeInbox(completed) { try AppGroupService.clearQueue(processedIDs: $0, accountScope: accountScope) }
+            if redirectedCount > 0, let fallback {
+                notice = ("Added to \(fallback.name)",
+                          "\(redirectedCount) \(redirectedCount == 1 ? "item" : "items") from Siri or the Share sheet went to \(fallback.name): the list \(redirectedCount == 1 ? "it was" : "they were") sent to was deleted, archived or is read-only.")
+            }
+        }
+        if !stuck.isSubset(of: reportedStuckImports) {
+            reportedStuckImports.formUnion(stuck)
+            queueErrorMessage = "Items from Siri or the Share sheet are waiting for a list to go to. Create a list and they'll be added next time you open Clearlist."
+        }
     }
 
     // MARK: - Widget Toggle Queue
@@ -493,10 +516,11 @@ struct ContentView: View {
         for envelope in travelItems where !applied.contains(envelope.id) {
             modelContext.insert(AppliedInboxOperation(operationID: envelope.id, accountScope: accountScope))
             let item = envelope.payload
+            let startDate = item.startDate ?? .now
             let trip = DetectedTrip(
                 destination: item.destination,
-                startDate: item.startDate ?? .now,
-                endDate: item.endDate ?? Calendar.current.date(byAdding: .day, value: 7, to: .now)!,
+                startDate: startDate,
+                endDate: item.endDate ?? startDate.addingTimeInterval(7 * 24 * 60 * 60),
                 tripTypeRaw: item.tripTypeRaw,
                 weatherCategoryRaw: item.weatherCategoryRaw,
                 source: "shareSheet",
@@ -610,7 +634,7 @@ struct ContentView: View {
     // MARK: - Deep Link Handler
 
     private func handleDeepLink(_ url: URL) {
-        guard isCurrentAccount else { return }
+        guard isCurrentAccount, !storeIsTemporary else { return }
         if ClearlistApp.joinToken(from: url) != nil {
             if let token = OutgoingShare.incomingToken(from: url) { handleJoinToken(token) }
             return
@@ -639,7 +663,7 @@ struct ContentView: View {
         // is redeemed automatically once the user signs in (Settings → Account).
         guard supabase.isAuthenticated else {
             pendingInviteToken = token
-            joinErrorMessage = "Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically."
+            notice = ("Couldn't Join List", "Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically.")
             return
         }
         redeemInvite(token: token)
@@ -654,14 +678,14 @@ struct ContentView: View {
                 try supabase.validate(producingLease)
                 openListID = listID.uuidString   // HomeView observes and navigates
             } catch {
-                joinErrorMessage = error.localizedDescription
+                notice = ("Couldn't Join List", error.localizedDescription)
             }
         }
     }
 
     /// Redeems a token captured before authentication, once signed in.
     private func redeemPendingInviteIfPossible() {
-        guard supabase.isAuthenticated, !pendingInviteToken.isEmpty else { return }
+        guard supabase.isAuthenticated, !pendingInviteToken.isEmpty, !storeIsTemporary else { return }
         let token = pendingInviteToken
         pendingInviteToken = ""
         SharedListSyncEngine.shared.configure(context: modelContext)
@@ -711,9 +735,8 @@ struct ContentView: View {
         openListID = id   // HomeView observes and navigates
     }
 
-    /// `clearlist://recipe?code=XXXXXX` — imports a shared recipe's ingredients.
-    /// Fetches recipe + ingredients from Supabase and adds them to the user's
-    /// primary grocery list (or prompts for list selection — Phase 2).
+    /// `clearlist://recipe?code=XXXXXX` — imports a shared recipe's ingredients
+    /// into the primary grocery list (else the first writable list) and opens it.
     private func handleRecipeLink(_ comps: URLComponents) {
         var params: [String: String] = [:]
         comps.queryItems?.forEach { params[$0.name] = $0.value ?? "" }
@@ -727,11 +750,10 @@ struct ContentView: View {
                 let ingredients = try await SupabaseManager.shared.fetchIngredients(for: recipe.id)
                 try supabase.validate(producingLease)
 
-                // Find primary grocery list or first available list
-                let allLists  = ((try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? [])
-                    .filter { !$0.isArchived && !$0.isTemplate && $0.isVisible(in: accountScope) && !$0.isSharedViewer }
-                guard let list = allLists.first(where: { $0.listType == .grocery })
-                    ?? allLists.first else { return }
+                guard let list = Self.primaryWritableList(in: activeLists(), preferredID: nativeGroceryListID) else {
+                    notice = ("Couldn't Import Recipe", "Create a list first, then open the recipe link again.")
+                    return
+                }
                 let listID = list.id.uuidString
 
                 var sortOrder = list.nextSortOrder
@@ -751,19 +773,15 @@ struct ContentView: View {
                     modelContext.insert(item)
                 }
                 list.markAsUpdated()
+                openListID = listID
 
-                // Log the import and navigate to the list
-                await SupabaseManager.shared.recordRecipeImport(
-                    recipeId: recipe.id,
-                    listId:   listID
-                )
-
-                await MainActor.run {
-                    guard isCurrentAccount else { return }
-                    openListID = listID
-                }
+                // Logging the import is best-effort and needn't hold up the list.
+                await SupabaseManager.shared.recordRecipeImport(recipeId: recipe.id, listId: listID)
+            } catch is CancellationError {
+                // The account changed: the import belongs to the old one.
             } catch {
-                print("[DeepLink] Recipe import failed: \(error.localizedDescription)")
+                guard isCurrentAccount else { return }
+                notice = ("Couldn't Import Recipe", error.localizedDescription)
             }
         }
     }
@@ -778,6 +796,27 @@ struct ContentView: View {
             suggested: ingredient.emoji,
             category: AisleCategory(rawValue: ingredient.groceryCategory)
         )
+    }
+}
+
+/// Shown for a whole session that runs on a temporary store (see `StoreHealth`).
+private struct TemporaryStoreBanner: View {
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Your saved lists couldn't be opened")
+                    .font(.subheadline.weight(.semibold))
+                Text("Changes you make now won't be kept. Restart Clearlist; if this keeps happening, free up storage on this device or update the app.")
+                    .font(.footnote)
+            }
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.red)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -126,7 +126,9 @@ extension UIImage {
             var source = self
             if longest > maxDimension {
                 let scale = maxDimension / longest
-                let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+                // At least 1×1: a very thin panorama would otherwise round to a zero-sized canvas.
+                let target = CGSize(width: max(1, (size.width * scale).rounded()),
+                                    height: max(1, (size.height * scale).rounded()))
                 let format = UIGraphicsImageRendererFormat.default()
                 format.scale = 1
                 source = UIGraphicsImageRenderer(size: target, format: format).image { _ in

@@ -13,6 +13,22 @@ import Photos
 import Vision
 import UIKit
 
+// MARK: - One-Shot Flag
+
+/// True for exactly the first `claim()`, from any thread.
+nonisolated final class OneShotFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !claimed else { return false }
+        claimed = true
+        return true
+    }
+}
+
 // MARK: - Receipt Photo Detector
 
 @MainActor
@@ -160,14 +176,28 @@ final class ReceiptPhotoDetector: ObservableObject {
         return Self.looksLikeReceipt(lines.map(\.text))
     }
 
-    /// Heuristic: at least 3 receipt keywords AND a currency marker.
-    static func looksLikeReceipt(_ lines: [String]) -> Bool {
+    /// Heuristic: at least 3 receipt keywords AND a currency marker (pounds, or the
+    /// chosen currency's symbol or code).
+    static func looksLikeReceipt(_ lines: [String], currencyMarkers: Set<String>? = nil) -> Bool {
         let joined = lines.joined(separator: " ").lowercased()
         let receiptKeywords = ["total", "subtotal", "vat", "tax", "change", "cash", "card",
                                "receipt", "items", "qty", "price"]
-        let hasCurrency = joined.contains("£") || joined.contains("gbp")
+        let markers = currencyMarkers ?? activeCurrencyMarkers
+        let hasCurrency = markers.contains { !$0.isEmpty && joined.contains($0) }
         let keywordHits = receiptKeywords.filter { joined.contains($0) }.count
         return keywordHits >= 3 && hasCurrency
+    }
+
+    static var activeCurrencyMarkers: Set<String> {
+        let code = CurrencyFormat.currencyCode
+        return currencyMarkers(code: code, symbol: CurrencyFormat.symbol(for: code, locale: .current))
+    }
+
+    /// Lowercased markers for a currency: "£"/"gbp" always (the app's home currency), plus
+    /// the code, the symbol and its bare sign ("US$" is printed "$" on receipts).
+    static func currencyMarkers(code: String, symbol: String) -> Set<String> {
+        let bareSign = symbol.filter { !$0.isLetter && !$0.isWhitespace }
+        return Set(["£", "gbp", code.lowercased(), symbol.lowercased(), bareSign].filter { !$0.isEmpty })
     }
 
     // MARK: Image Loading
@@ -179,6 +209,9 @@ final class ReceiptPhotoDetector: ObservableObject {
             options.deliveryMode = .highQualityFormat
             options.resizeMode = .exact
 
+            // `.highQualityFormat` documents a single callback; resuming a continuation
+            // twice traps, so a second delivery is ignored rather than trusted.
+            let resumed = OneShotFlag()
             let size = CGSize(width: 1200, height: 1200)
             PHImageManager.default().requestImage(
                 for: asset,
@@ -186,6 +219,7 @@ final class ReceiptPhotoDetector: ObservableObject {
                 contentMode: .aspectFit,
                 options: options
             ) { image, _ in
+                guard resumed.claim() else { return }
                 continuation.resume(returning: image)
             }
         }

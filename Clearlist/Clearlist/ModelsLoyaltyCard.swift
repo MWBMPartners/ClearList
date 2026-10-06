@@ -54,14 +54,27 @@ final class LoyaltyCard {
 }
 
 extension LoyaltyCard {
-    /// Estimated points earned for a given spend amount.
+    /// Highest rate accepted for points per unit spent or a point's value in hundredths.
+    static let maxRate = 10_000.0
+
+    /// A rate typed by the user or synced from another device: finite, 0...maxRate, else nil.
+    static func sanitizedRate(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value >= 0, value <= maxRate else { return nil }
+        return value
+    }
+
+    /// Estimated points earned for a given spend amount (0 for malformed figures, so
+    /// totals built from it stay finite).
     func estimatedPoints(for amount: Double) -> Double {
-        amount * pointsPerPound
+        guard amount.isFinite, let rate = Self.sanitizedRate(pointsPerPound) else { return 0 }
+        let points = amount * rate
+        return points.isFinite ? points : 0
     }
 
     /// Monetary value of estimated points for a given spend amount, in whole currency units.
     func estimatedValue(for amount: Double) -> Double {
-        estimatedPoints(for: amount) * pointValue / 100.0
+        guard let value = Self.sanitizedRate(pointValue) else { return 0 }
+        return estimatedPoints(for: amount) * value / 100.0
     }
 }
 

@@ -143,7 +143,7 @@ struct HomeView: View {
                 }
 
                 // Auto-archive nudge: one card per completed list, up to 2
-                ForEach(completionNudgeLists.prefix(2)) { list in
+                ForEach(completionNudgeLists.prefix(2), id: \.persistentModelID) { list in
                     completionNudgeCard(for: list)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -301,7 +301,7 @@ struct HomeView: View {
             .alert("Rename List", isPresented: $showRenameAlert) {
                 TextField("List name", text: $renameText)
                 Button("Save") {
-                    if let list = listToRename,
+                    if let list = listToRename, isAvailable(list),
                        !renameText.trimmingCharacters(in: .whitespaces).isEmpty {
                         list.name = renameText.trimmingCharacters(in: .whitespaces)
                         list.markAsUpdated()
@@ -616,7 +616,7 @@ struct HomeView: View {
                     // ── Pinned lists matching by name ──────────────────────
                     if !sections.pinned.isEmpty {
                         Section {
-                            ForEach(Array(sections.pinned.enumerated()), id: \.element.id) { position, list in
+                            ForEach(Array(sections.pinned.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: position)
                             }
                         } header: {
@@ -628,7 +628,7 @@ struct HomeView: View {
                     // ── Regular lists matching by name ─────────────────────
                     if !sections.regular.isEmpty {
                         Section {
-                            ForEach(Array(sections.regular.enumerated()), id: \.element.id) { position, list in
+                            ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: sections.pinned.count + position)
                             }
                         } header: {
@@ -645,7 +645,7 @@ struct HomeView: View {
                     // ── Templates ──────────────────────────────────────────
                     if !sections.templates.isEmpty {
                         Section {
-                            ForEach(sections.templates) { template in
+                            ForEach(sections.templates, id: \.persistentModelID) { template in
                                 templateRow(for: template)
                             }
                         } header: {
@@ -658,7 +658,7 @@ struct HomeView: View {
                     // ── Item-level matches (list doesn't match by name) ────
                     if !sections.itemMatches.isEmpty {
                         Section {
-                            ForEach(sections.itemMatches, id: \.list.id) { match in
+                            ForEach(sections.itemMatches, id: \.list.persistentModelID) { match in
                                 itemMatchRow(list: match.list, matchingItems: match.items)
                             }
                         } header: {
@@ -708,7 +708,7 @@ struct HomeView: View {
 
                     // Show up to 3 matching item names
                     HStack(spacing: 6) {
-                        ForEach(Array(matchingItems.prefix(3)), id: \.id) { item in
+                        ForEach(Array(matchingItems.prefix(3)), id: \.persistentModelID) { item in
                             HStack(spacing: 3) {
                                 Text(item.emoji)
                                     .font(.system(size: 13))
@@ -802,15 +802,17 @@ struct HomeView: View {
                 )
             }
             .tint(list.isPinned ? .gray : .orange)
-            Button {
-                withAnimation { togglePermanent(list) }
-            } label: {
-                Label(
-                    list.isPermanent ? "Unlock" : "Lock",
-                    systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill"
-                )
+            if !list.isSharedViewer {
+                Button {
+                    withAnimation { togglePermanent(list) }
+                } label: {
+                    Label(
+                        list.isPermanent ? "Unlock" : "Lock",
+                        systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill"
+                    )
+                }
+                .tint(.teal)
             }
-            .tint(.teal)
         }
         // ── Swipe left → archive then delete ─────────────────────────
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -830,12 +832,14 @@ struct HomeView: View {
         }
         // ── Long press → context menu ─────────────────────────────────
         .contextMenu {
-            Button {
-                renameText = list.name
-                listToRename = list
-                showRenameAlert = true
-            } label: {
-                Label("Rename", systemImage: "pencil")
+            if !list.isSharedViewer {
+                Button {
+                    renameText = list.name
+                    listToRename = list
+                    showRenameAlert = true
+                } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
             }
             Button {
                 withAnimation { togglePin(list) }
@@ -843,11 +847,13 @@ struct HomeView: View {
                 Label(list.isPinned ? "Unpin" : "Pin",
                       systemImage: list.isPinned ? "pin.slash.fill" : "pin.fill")
             }
-            Button {
-                withAnimation { togglePermanent(list) }
-            } label: {
-                Label(list.isPermanent ? "Remove Permanent" : "Make Permanent",
-                      systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
+            if !list.isSharedViewer {
+                Button {
+                    withAnimation { togglePermanent(list) }
+                } label: {
+                    Label(list.isPermanent ? "Remove Permanent" : "Make Permanent",
+                          systemImage: list.isPermanent ? "lock.open.fill" : "lock.fill")
+                }
             }
             if !list.collectedItems.isEmpty && !list.isSharedViewer {
                 Button(role: .destructive) {
@@ -994,7 +1000,7 @@ struct HomeView: View {
     }
 
     private func clearCollected(_ list: ClearList) {
-        guard !list.isSharedViewer else { return }
+        guard isAvailable(list), !list.isSharedViewer else { return }
         let engine = SharedListSyncEngine.shared
         withAnimation {
             _ = CollectedItems.clear(from: list, in: modelContext) { item in
@@ -1007,7 +1013,7 @@ struct HomeView: View {
     }
 
     private func deleteList(_ list: ClearList) {
-        guard !list.isPermanent else { return }
+        guard isAvailable(list), !list.isPermanent else { return }
         ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
     }
 
@@ -1032,11 +1038,16 @@ struct HomeView: View {
         return (try? context.fetch(descriptor))?.first { $0.isVisibleToCurrentAccount }
     }
 
+    /// Dialogs act on a list chosen earlier, which sync may have deleted since.
+    private func isAvailable(_ list: ClearList) -> Bool {
+        ListViewSafety.isAvailable(list, in: modelContext)
+    }
+
     /// A saved deletion (here, by sync or CloudKit) detaches retained models;
     /// reading them afterwards can crash, so forget any that are gone.
     private func dropUnavailableListReferences() {
         func isGone(_ list: ClearList?) -> Bool {
-            list.map { !ListViewSafety.isAvailable($0, in: modelContext) } ?? false
+            list.map { !isAvailable($0) } ?? false
         }
         if isGone(selectedList) { selectedList = nil }
         if isGone(listToArchive) { listToArchive = nil }
@@ -1050,10 +1061,11 @@ struct HomeView: View {
     }
 
     private func performArchive(_ list: ClearList, reason: String?) {
+        listToArchive = nil
+        guard isAvailable(list) else { return }
         list.isArchived = true
         list.archiveReason = reason
         list.markAsUpdated()
-        listToArchive = nil
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.impact(.light)
         #endif
@@ -1122,6 +1134,7 @@ enum ListDeletion {
     /// (leave / stop sharing) so other members keep their items; if that fails
     /// (e.g. offline) the list stays and `failed` gets a message to show.
     static func delete(_ list: ClearList, in context: ModelContext, failed: @escaping (String) -> Void) {
+        guard ListViewSafety.isAvailable(list, in: context) else { return }
         guard list.isSharedRemotely else {
             withAnimation { context.delete(list) }
             return

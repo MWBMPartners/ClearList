@@ -63,6 +63,9 @@ final class VoiceInputService: ObservableObject {
         default:
             throw VoiceInputError.permissionDenied
         }
+        // The screen may have closed while a permission prompt was up: don't
+        // open the microphone for a view that is no longer there.
+        try Task.checkCancellation()
         try startRecording()
     }
 
@@ -134,17 +137,9 @@ final class VoiceInputService: ObservableObject {
 
     // MARK: - Parsing
 
-    /// Splits a spoken phrase into individual item names.
-    /// Separators: commas, semicolons, "and", "also".
+    /// Splits a spoken phrase into individual item names (the shared companion rules).
     static func parseItems(from transcript: String) -> [String] {
-        var text = transcript
-        text = text.replacingOccurrences(of: " and ", with: ",", options: .caseInsensitive)
-        text = text.replacingOccurrences(of: " also ", with: ",", options: .caseInsensitive)
-        text = text.replacingOccurrences(of: ";", with: ",")
-        return text
-            .components(separatedBy: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        ItemNameSplitting.names(in: transcript)
     }
 }
 #endif

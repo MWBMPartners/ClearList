@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import Combine
 import Charts
 
 // MARK: - Basket Tracker View
@@ -56,7 +57,7 @@ struct BasketTrackerView: View {
             CreateBasketSheet()
         }
         .confirmationDialog(
-            "Delete \"\(basketToDelete?.name ?? "basket")\"?",
+            "Delete \"\(basketToDelete.flatMap { ListViewSafety.isAvailable($0, in: modelContext) ? $0.name : nil } ?? "basket")\"?",
             isPresented: Binding(
                 get: { basketToDelete != nil },
                 set: { if !$0 { basketToDelete = nil } }
@@ -65,7 +66,8 @@ struct BasketTrackerView: View {
             presenting: basketToDelete
         ) { basket in
             Button("Delete", role: .destructive) {
-                modelContext.delete(basket)
+                // Sync may already have removed it while the dialog was up.
+                if ListViewSafety.isAvailable(basket, in: modelContext) { modelContext.delete(basket) }
                 basketToDelete = nil
             }
             Button("Cancel", role: .cancel) { basketToDelete = nil }
@@ -346,19 +348,35 @@ struct BasketDetailView: View {
 
     let basket: TrackedBasket
 
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \Receipt.receiptDate) private var receipts: [Receipt]
     @State private var selectedPeriod: TimePeriod = .threeMonths
 
     private let accentColor = Color(hex: "#2DD4BF")
 
     var body: some View {
+        Group {
+            // iCloud can delete the basket on another device while this screen is open.
+            if ListViewSafety.isAvailable(basket, in: modelContext) {
+                detailContent
+            } else {
+                Color.systemGroupedBackground.onAppear { dismiss() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            if !ListViewSafety.isAvailable(basket, in: modelContext) { dismiss() }
+        }
+    }
+
+    private var detailContent: some View {
         let range = selectedPeriod.dateRange
-        let periodReceipts = receipts.filter { $0.receiptDate >= range.start && $0.receiptDate <= range.end }
+        let periodReceipts = receipts.filter { $0.receiptDate >= range.start && $0.receiptDate < range.end }
         return ScrollView {
             LazyVStack(spacing: 16) {
                 costOverTimeCard(periodReceipts)
                 itemsCard
-                highlightsCard(periodReceipts, range: range)
+                highlightsCard(periodReceipts)
                 Color.clear.frame(height: 20)
             }
             .padding(.horizontal, 16)
@@ -527,8 +545,8 @@ struct BasketDetailView: View {
 
     // MARK: Highlights
 
-    private func highlightsCard(_ periodReceipts: [Receipt], range: (start: Date, end: Date)) -> some View {
-        let changes = computeItemPriceChanges(periodReceipts, range: range)
+    private func highlightsCard(_ periodReceipts: [Receipt]) -> some View {
+        let changes = computeItemPriceChanges(periodReceipts)
 
         return Group {
             if let biggest = changes.max(by: { $0.change < $1.change }),
@@ -586,7 +604,7 @@ struct BasketDetailView: View {
 
         let observations = receipts.map { receipt in
             (date: receipt.receiptDate,
-             prices: receipt.items.map { (name: $0.normalizedName, unitPrice: $0.unitPrice) })
+             prices: receipt.items.filter(\.isPurchaseLine).map { (name: $0.normalizedName, unitPrice: $0.unitPrice) })
         }
         return BasketCost.series(observations, trackedNames: itemNames)
             .map { BasketCostPoint(date: $0.date, cost: $0.cost) }
@@ -598,8 +616,11 @@ struct BasketDetailView: View {
         let change: Double
     }
 
-    private func computeItemPriceChanges(_ receipts: [Receipt], range: (start: Date, end: Date)) -> [ItemChange] {
-        let midpoint = Date(timeIntervalSince1970: (range.start.timeIntervalSince1970 + range.end.timeIntervalSince1970) / 2)
+    /// Older vs newer half of `receipts` (oldest first), split at the midpoint of their own
+    /// dates so an open-ended period ("All") still has two halves.
+    private func computeItemPriceChanges(_ receipts: [Receipt]) -> [ItemChange] {
+        guard let oldest = receipts.first?.receiptDate, let newest = receipts.last?.receiptDate else { return [] }
+        let midpoint = oldest.addingTimeInterval(newest.timeIntervalSince(oldest) / 2)
         let itemNames = Set(basket.trackedItems.map(\.normalizedItemName))
         let itemEmojis = Dictionary(basket.trackedItems.map { ($0.normalizedItemName, $0.emoji) },
                                     uniquingKeysWith: { first, _ in first })
@@ -608,7 +629,7 @@ struct BasketDetailView: View {
         var newPrices: [String: [Double]] = [:]
 
         for receipt in receipts {
-            for item in receipt.items where itemNames.contains(item.normalizedName) {
+            for item in receipt.items where item.isPurchaseLine && itemNames.contains(item.normalizedName) {
                 if receipt.receiptDate < midpoint {
                     oldPrices[item.normalizedName, default: []].append(item.unitPrice)
                 } else {

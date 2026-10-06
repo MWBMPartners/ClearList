@@ -65,6 +65,24 @@ struct AppGroupInboxTests {
         #expect(try inbox.read(String.self, kind: "import", scope: "alice").map(\.payload) == ["legacy"])
     }
 
+    /// R2-J4-17: the Watch drops toggles for an account the phone no longer uses.
+    @Test func discardingKeepsOnlyTheActiveAccountsOperationsOfThatKind() throws {
+        let inbox = try store()
+        defer { try? FileManager.default.removeItem(at: inbox.directory) }
+        try inbox.activate(scope: "alice")
+        try inbox.enqueue("alice toggle", kind: "toggle", scope: "alice")
+        try inbox.enqueue("alice import", kind: "import", scope: "alice")
+        try inbox.activate(scope: "bob")
+        try inbox.enqueue("bob toggle", kind: "toggle", scope: "bob")
+
+        #expect(try inbox.discardOperations(kind: "toggle", exceptScope: "bob") == 1)
+        #expect(try inbox.read(String.self, kind: "toggle", scope: "bob").map(\.payload) == ["bob toggle"])
+        #expect(try inbox.discardOperations(kind: "toggle", exceptScope: "bob") == 0)
+        try inbox.activate(scope: "alice")
+        #expect(try inbox.read(String.self, kind: "toggle", scope: "alice").isEmpty)
+        #expect(try inbox.read(String.self, kind: "import", scope: "alice").map(\.payload) == ["alice import"])
+    }
+
     @Test func redeliveryAfterAcknowledgementDoesNotRepeatAnOperation() throws {
         let inbox = try store()
         defer { try? FileManager.default.removeItem(at: inbox.directory) }

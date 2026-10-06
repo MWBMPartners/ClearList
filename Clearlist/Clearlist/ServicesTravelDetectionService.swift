@@ -85,7 +85,9 @@ final class TravelDetectionService {
         let location = event.location ?? ""
         let notes = event.notes ?? ""
         let startDate = event.startDate ?? Date()
-        let endDate = event.endDate ?? Calendar.current.date(byAdding: .day, value: 3, to: startDate)!
+        // Calendar arithmetic can fail (e.g. near the end of representable dates): never trap on it.
+        let endDate = max(event.endDate ?? Calendar.current.date(byAdding: .day, value: 3, to: startDate)
+                          ?? startDate.addingTimeInterval(3 * 86_400), startDate)
         guard !Self.isDayMarker(isAllDay: event.isAllDay, location: location, start: startDate, end: endDate) else {
             return nil
         }

@@ -29,6 +29,10 @@ struct ReceiptScannerView: View {
     @State private var showFilePicker = false
     @State private var usingClaudeVision = false
     @State private var claudeError: String? = nil
+    /// The running parse; cancelled when a new photo is picked or the scanner closes.
+    @State private var processingTask: Task<Void, Never>?
+    /// The receipt-scan Live Activity this scanner started and hasn't ended yet.
+    @State private var scanID: String?
 
     private let accentColor = Color(hex: "#2DD4BF") // teal
 
@@ -65,6 +69,12 @@ struct ReceiptScannerView: View {
         }
         .task {
             if let initialImage, capturedImage == nil { process(initialImage) }
+        }
+        .onDisappear {
+            // Cancel closes the sheet mid-parse: stop the parse and end only this scan's activity.
+            processingTask?.cancel()
+            processingTask = nil
+            endScanActivity()
         }
         .sheet(isPresented: $showPicker) {
             ImagePickerView(sourceType: pickerSourceType) { image in
@@ -204,39 +214,54 @@ struct ReceiptScannerView: View {
     // MARK: Process
 
     private func process(_ image: UIImage) {
+        processingTask?.cancel()
+        endScanActivity()
         capturedImage = image
         phase = .processing
-        ShoppingActivityService.shared.startReceiptScan()
+        let scanID = ShoppingActivityService.shared.startReceiptScan()
+        self.scanID = scanID
         usingClaudeVision = ClaudeReceiptService.isConfigured
         claudeError = nil
 
-        Task {
+        processingTask = Task {
             var aiParsed: ParsedReceipt?
             if ClaudeReceiptService.isConfigured {
                 do {
                     // Primary path: Claude Vision — far more accurate for complex receipts
                     aiParsed = try await ClaudeReceiptService.parse(image: image)
                 } catch {
+                    guard !Task.isCancelled else { return }
                     // Graceful fallback: surface the error, use on-device OCR instead
                     claudeError = (error as? ClaudeReceiptError)?.errorDescription ?? error.localizedDescription
                     usingClaudeVision = false
                 }
             }
+            guard !Task.isCancelled else { return }
             let parsed: ParsedReceipt
             if let aiParsed {
                 parsed = aiParsed
             } else {
                 parsed = ReceiptScannerService.parse(lines: await ReceiptScannerService.recogniseText(in: image))
             }
+            // Dismissed (or replaced by another photo) while parsing: touch nothing.
+            guard !Task.isCancelled else { return }
 
             ShoppingActivityService.shared.updateReceiptScan(
                 itemsFound: parsed.items.count,
-                storeName: parsed.storeName
+                storeName: parsed.storeName,
+                scanID: scanID
             )
-            ShoppingActivityService.shared.endAll()
+            endScanActivity()
             self.parsedReceipt = parsed
             withAnimation { phase = parsed.items.isEmpty ? .noItems : .review }
         }
+    }
+
+    /// Ends this scanner's receipt-scan activity, never a shopping trip's.
+    private func endScanActivity() {
+        guard let scanID else { return }
+        self.scanID = nil
+        ShoppingActivityService.shared.endReceiptScan(scanID: scanID)
     }
 }
 
@@ -304,8 +329,8 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
                   let page = doc.page(at: 1) else { return nil }
 
             let rect = page.getBoxRect(.mediaBox)
-            let scale: CGFloat = 2.0 // render at 2x for better OCR accuracy
-            let size = CGSize(width: rect.width * scale, height: rect.height * scale)
+            guard let scale = ReceiptPDF.renderScale(for: rect.size) else { return nil }
+            let size = CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
 
             let renderer = UIGraphicsImageRenderer(size: size)
             return renderer.image { ctx in
@@ -317,6 +342,19 @@ private struct ReceiptDocumentPicker: UIViewControllerRepresentable {
                 ctx.cgContext.drawPDFPage(page)
             }
         }
+    }
+}
+
+/// Sizing for rendering a PDF receipt page to an image.
+enum ReceiptPDF {
+    /// Longest rendered side; a poster-sized page at 2x would need gigabytes of bitmap.
+    static let maxPixelDimension: CGFloat = 4096
+
+    /// 2x for OCR accuracy, reduced so the longest side fits `maxPixelDimension`; nil for
+    /// an empty or malformed page box.
+    static func renderScale(for size: CGSize) -> CGFloat? {
+        guard size.width.isFinite, size.height.isFinite, size.width >= 1, size.height >= 1 else { return nil }
+        return min(2, maxPixelDimension / max(size.width, size.height))
     }
 }
 

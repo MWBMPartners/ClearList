@@ -91,7 +91,8 @@ enum BasketCost {
     where Receipts.Element == Receipt {
         var latest: [String: (price: Double, store: String)] = [:]
         for receipt in receipts {
-            for item in receipt.items where latest[item.normalizedName] == nil {
+            // Savings and refund lines are not the item's price.
+            for item in receipt.items where item.isPurchaseLine && latest[item.normalizedName] == nil {
                 latest[item.normalizedName] = (item.unitPrice, receipt.storeName)
             }
         }

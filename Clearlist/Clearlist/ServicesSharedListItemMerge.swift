@@ -28,6 +28,28 @@ enum ServerBounds {
         return min(max(value, 0), maxAmount)
     }
 
+    /// Latest instant stored as whole seconds: 9999-12-31T23:59:59Z, the last
+    /// date an ISO 8601 four-digit year (and so the server's timestamp parser)
+    /// accepts without ambiguity.
+    static let latestEpochSecond: Int = 253_402_300_799
+
+    /// Whole seconds since 1970 for a stored timestamp, or nil when the date is
+    /// not a real instant. `Int(Double)` traps on NaN, infinity and values
+    /// beyond Int's range, and a companion device or an older build can hand
+    /// over any Date (e.g. `.distantFuture` or one decoded from a huge number),
+    /// so clamp first: before 1970 becomes 0, after year 9999 the last second.
+    static func epochSeconds(_ date: Date) -> Int? {
+        let seconds = date.timeIntervalSince1970
+        guard seconds.isFinite else { return nil }
+        let clamped = min(max(seconds.rounded(.down), 0), Double(latestEpochSecond))
+        return Int(exactly: clamped)
+    }
+
+    /// The Date for stored whole seconds, brought into the same range.
+    static func date(epochSeconds: Int) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(min(max(epochSeconds, 0), latestEpochSecond)))
+    }
+
     /// Postgres `char_length` counts Unicode scalars; cut at a Character
     /// boundary so an emoji or accented letter is never split.
     static func text(_ value: String, limit: Int) -> String {
@@ -95,7 +117,7 @@ struct SyncedItemFields: Equatable, Codable {
         price = ServerBounds.amount(item.estimatedPrice)
         recipeSource = item.recipeSource
         checkedBy = item.checkedBy
-        checkedAt = item.checkedAt.map { Int($0.timeIntervalSince1970) }
+        checkedAt = item.checkedAt.flatMap(ServerBounds.epochSeconds)
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
@@ -113,7 +135,7 @@ struct SyncedItemFields: Equatable, Codable {
         price = ServerBounds.amount(remote.price)
         recipeSource = remote.recipeSource
         checkedBy = remote.checkedBy
-        checkedAt = SupabaseTimestamp.parse(remote.checkedAt).map { Int($0.timeIntervalSince1970) }
+        checkedAt = SupabaseTimestamp.parse(remote.checkedAt).flatMap(ServerBounds.epochSeconds)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -146,7 +168,7 @@ struct SyncedItemFields: Equatable, Codable {
          "price": price.map { $0 as Any } ?? NSNull(),
          "recipe_source": recipeSource.map { $0 as Any } ?? NSNull(),
          "checked_by": checkedBy.map { $0 as Any } ?? NSNull(),
-         "checked_at": checkedAt.map { SupabaseTimestamp.string(from: Date(timeIntervalSince1970: TimeInterval($0))) as Any } ?? NSNull()]
+         "checked_at": checkedAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull()]
     }
 
     func changes(since base: SyncedItemFields) -> [String: Any] {
@@ -167,7 +189,7 @@ struct SyncedItemFields: Equatable, Codable {
             patch["is_checked"] = isChecked
             patch["checked_by"] = checkedBy ?? NSNull()
             patch["checked_at"] = checkedAt.map {
-                SupabaseTimestamp.string(from: Date(timeIntervalSince1970: TimeInterval($0)))
+                SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0))
             } ?? NSNull()
         }
         return patch
@@ -185,9 +207,9 @@ struct SyncedItemFields: Equatable, Codable {
         if item.estimatedPrice != price { item.estimatedPrice = price }
         if item.recipeSource != recipeSource { item.recipeSource = recipeSource }
         if item.checkedBy != checkedBy { item.checkedBy = checkedBy }
-        let localSeconds = item.checkedAt.map { Int($0.timeIntervalSince1970) }
-        if localSeconds != checkedAt {
-            item.checkedAt = checkedAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        let localSeconds = item.checkedAt.flatMap(ServerBounds.epochSeconds)
+        if localSeconds != checkedAt || (item.checkedAt != nil && localSeconds == nil) {
+            item.checkedAt = checkedAt.map(ServerBounds.date(epochSeconds:))
         }
     }
 }
