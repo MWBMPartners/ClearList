@@ -66,7 +66,7 @@ import Testing
             ToggleQueueItem(listID: list.id.uuidString, itemID: item.id.uuidString, targetChecked: checked, requestedAt: .now)
         }
         #expect(ExtensionItemMutation.apply(toggle(true), to: item))
-        #expect(item.checkedBy == SharedListSyncEngine.shared.myName)
+        #expect(item.checkedBy == SharedListSyncEngine.shared.myDisplayNameIfLoaded)
         #expect(ExtensionItemMutation.apply(toggle(false), to: item))
         #expect(item.checkedBy == nil)
 

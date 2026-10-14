@@ -61,13 +61,15 @@ struct AisleMemoryService {
 
     /// Deletes all but the `keeping` most recent path records for a store.
     private static func pruneOldRecords(storeName: String, keeping: Int, in context: ModelContext) {
-        var descriptor = FetchDescriptor<ShoppingPathRecord>(
+        // No `fetchOffset`: SwiftData applies it to saved rows only and still returns
+        // pending inserts, which would delete the trip that was just recorded.
+        // Pruning on every trip keeps this at most `keeping + 1` records.
+        let descriptor = FetchDescriptor<ShoppingPathRecord>(
             predicate: #Predicate<ShoppingPathRecord> { $0.storeName == storeName },
             sortBy: [SortDescriptor(\.recordedAt, order: .reverse)]
         )
-        descriptor.fetchOffset = keeping
-        guard let stale = try? context.fetch(descriptor) else { return }
-        for record in stale { context.delete(record) }
+        guard let records = try? context.fetch(descriptor) else { return }
+        for record in records.dropFirst(keeping) { context.delete(record) }
     }
 
     // MARK: - Trip Count
