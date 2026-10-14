@@ -144,7 +144,11 @@ struct ItemDetailSheet: View {
                 originalName = item.name
                 originalEmoji = item.emoji
                 if let price = item.estimatedPrice, price > 0 {
-                    priceString = String(format: "%.2f", price)
+                    // Seed with the locale's decimal separator so the field matches
+                    // what the decimal pad produces (e.g. "4,50" in comma locales),
+                    // instead of a dot the user can't reproduce or cleanly edit.
+                    let separator = Locale.current.decimalSeparator ?? "."
+                    priceString = String(format: "%.2f", price).replacingOccurrences(of: ".", with: separator)
                 }
             }
             .task {

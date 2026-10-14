@@ -20,7 +20,7 @@ struct HouseholdView: View {
     /// device while the dialog is open, and a deleted model must not be read.
     @State private var memberToDelete: PendingMemberDeletion?
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         Group {

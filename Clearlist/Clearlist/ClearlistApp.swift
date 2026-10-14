@@ -186,6 +186,9 @@ struct ClearlistApp: App {
             }
             .id(supabase.accountGeneration)
             .preferredColorScheme(preferredColorScheme)
+            // One signature accent across all system controls (nav links, toggles,
+            // text cursors, bordered buttons) for a cohesive, premium feel.
+            .tint(AppTheme.brand)
         }
         .modelContainer(Self.sharedModelContainer)
     }

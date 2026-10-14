@@ -96,13 +96,10 @@ struct RecipeImportSheet: View {
                             .padding(.vertical, 14)
                     } else {
                         Text("Import Recipe")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(accentColor, in: RoundedRectangle(cornerRadius: 12))
+                            .accentButton(color: AppTheme.brand)
                     }
                 }
+                .buttonStyle(.tactile)
                 .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty || isLoading)
                 .padding(.horizontal, 24)
             }
@@ -201,15 +198,9 @@ struct RecipeImportSheet: View {
                     addIngredientsToList(recipe)
                 } label: {
                     Text("Add \(includedIngredients.count) Items to \(list.emoji) \(list.name)")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                        .background(
-                            includedIngredients.isEmpty ? Color.systemGray3 : accentColor,
-                            in: RoundedRectangle(cornerRadius: 12)
-                        )
+                        .accentButton(color: includedIngredients.isEmpty ? Color.systemGray3 : AppTheme.brand)
                 }
+                .buttonStyle(.tactile)
                 .disabled(includedIngredients.isEmpty)
                 .padding(.horizontal, 20)
                 .padding(.top, 14)

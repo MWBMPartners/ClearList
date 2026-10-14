@@ -299,13 +299,13 @@ struct SplitListSetupSheet: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(
-                isSelected ? accentColor.opacity(0.12) : Color.systemBackground,
+                isSelected ? AppTheme.brand.opacity(0.12) : Color.systemBackground,
                 in: Capsule()
             )
             .overlay(
-                Capsule().stroke(isSelected ? accentColor : Color.systemGray4, lineWidth: isSelected ? 1.5 : 1)
+                Capsule().stroke(isSelected ? AppTheme.brand : Color.systemGray4, lineWidth: isSelected ? 1.5 : 1)
             )
-            .foregroundStyle(isSelected ? accentColor : .primary)
+            .foregroundStyle(isSelected ? AppTheme.brand : .primary)
         }
         .buttonStyle(.plain)
     }
@@ -441,14 +441,7 @@ struct SplitListSetupSheet: View {
             dismiss()
         } label: {
             Label("Split List", systemImage: "person.2.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(
-                    canStart ? accentColor : Color.systemGray4,
-                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                )
+                .accentButton(color: canStart ? AppTheme.brand : Color.systemGray4)
         }
         .buttonStyle(.plain)
         .disabled(!canStart)

@@ -83,12 +83,13 @@ struct HomeView: View {
     /// Non-permanent, non-archived lists that have been at 100% for 30+ minutes.
     private var completionNudgeLists: [ClearList] {
         let threshold: TimeInterval = 30 * 60 // 30 minutes
+        let now = Date()
         return lists.filter { list in
             guard !list.isPermanent,
                   let completedAt = list.completedAt,
                   !list.items.isEmpty,
                   list.progress >= 1.0,
-                  Date().timeIntervalSince(completedAt) >= threshold,
+                  now.timeIntervalSince(completedAt) >= threshold,
                   !dismissedNudgeIDs.contains(list.id.uuidString)
             else { return false }
             return true
@@ -592,6 +593,54 @@ struct HomeView: View {
     }
     #endif
 
+    // MARK: Hero Summary
+
+    /// A time-of-day greeting for the hero header.
+    private var heroGreeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<12:  return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<22: return "Good evening"
+        default:      return "Good night"
+        }
+    }
+
+    /// Brand-gradient "balance card": total items still to get across active lists.
+    private var heroSummaryCard: some View {
+        let activeLists = lists
+        let remaining = activeLists.reduce(0) { $0 + max(0, $1.totalCount - $1.checkedCount) }
+        let listWord = activeLists.count == 1 ? "list" : "lists"
+
+        return HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(heroGreeting)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(remaining)")
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                        .animation(AppTheme.Motion.snappy, value: remaining)
+                    Text(remaining == 1 ? "item to get" : "items to get")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+                Text("across \(activeLists.count) \(listWord)")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            Spacer(minLength: 0)
+            Image(systemName: remaining == 0 ? "checkmark.circle.fill" : "cart.fill")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .heroGradient()
+    }
+
     // MARK: List Content
 
     private func listContent(_ sections: HomeListSections) -> some View {
@@ -613,6 +662,16 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             } else {
                 List {
+                    // ── Brand hero summary (hidden while searching) ────────
+                    if searchText.isEmpty {
+                        Section {
+                            heroSummaryCard
+                        }
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 10, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    }
+
                     // ── Pinned lists matching by name ──────────────────────
                     if !sections.pinned.isEmpty {
                         Section {
@@ -1311,9 +1370,12 @@ private struct FloatingAddButton: View {
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 58, height: 58)
-                .glassCircle(tint: .accentColor)
-                .shadow(color: Color.accentColor.opacity(0.40), radius: 14, x: 0, y: 5)
+                .background(AppTheme.brandGradient)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+                .shadow(color: AppTheme.brand.opacity(0.45), radius: 16, x: 0, y: 6)
         }
+        .buttonStyle(.tactile)
         .accessibilityLabel("New list")
         .accessibilityIdentifier("new-list")
     }

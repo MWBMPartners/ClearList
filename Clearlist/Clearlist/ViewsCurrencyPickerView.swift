@@ -99,7 +99,7 @@ struct CurrencyPickerView: View {
                         .foregroundStyle(.secondary)
                     Image(systemName: "checkmark")
                         .fontWeight(.semibold)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(AppTheme.brand)
                         .opacity(isSelected ? 1 : 0)
                 }
             }

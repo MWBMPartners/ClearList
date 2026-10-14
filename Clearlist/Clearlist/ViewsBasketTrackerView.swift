@@ -22,7 +22,7 @@ struct BasketTrackerView: View {
     @State private var selectedBasket: TrackedBasket?
     @State private var basketToDelete: TrackedBasket?
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         Group {
@@ -88,7 +88,7 @@ struct BasketTrackerView: View {
                 Button { selectedBasket = basket } label: {
                     basketCard(basket, latestPrices: latestPrices)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.tactile)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -134,7 +134,7 @@ struct BasketTrackerView: View {
                 .foregroundStyle(.quaternary)
         }
         .padding(14)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
     }
 
     // MARK: Empty State
@@ -153,13 +153,10 @@ struct BasketTrackerView: View {
                 .multilineTextAlignment(.center)
             Button { showCreateSheet = true } label: {
                 Label("Create Basket", systemImage: "plus")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(accentColor, in: Capsule())
+                    .accentButton(color: accentColor)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tactile)
+            .padding(.horizontal, 48)
             Spacer()
             Spacer()
         }
@@ -181,7 +178,7 @@ private struct CreateBasketSheet: View {
     /// Distinct receipt item names, read once when the sheet opens rather than per keystroke.
     @State private var receiptItemNames: [(name: String, emoji: String)] = []
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         NavigationStack {
@@ -353,7 +350,7 @@ struct BasketDetailView: View {
     @Query(sort: \Receipt.receiptDate) private var receipts: [Receipt]
     @State private var selectedPeriod: TimePeriod = .threeMonths
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         Group {
@@ -473,7 +470,7 @@ struct BasketDetailView: View {
             }
         }
         .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
     }
 
     private var periodPicker: some View {
@@ -540,7 +537,7 @@ struct BasketDetailView: View {
             }
         }
         .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
     }
 
     // MARK: Highlights
@@ -585,7 +582,7 @@ struct BasketDetailView: View {
                     }
                 }
                 .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardStyle()
             }
         }
     }

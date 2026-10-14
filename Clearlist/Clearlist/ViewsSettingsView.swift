@@ -555,7 +555,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(AppTheme.brand)
                         .font(.system(size: 14))
                     Text("Anthropic API Key")
                         .font(.system(size: 15))
@@ -601,7 +601,7 @@ struct SettingsView: View {
                     } label: {
                         Text(apiKeySaved ? "Saved ✓" : "Save Key")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(apiKeySaved ? .green : .teal)
+                            .foregroundStyle(apiKeySaved ? .green : AppTheme.brand)
                     }
                     .buttonStyle(.plain)
                     .disabled(anthropicAPIKey.trimmingCharacters(in: .whitespaces).isEmpty)

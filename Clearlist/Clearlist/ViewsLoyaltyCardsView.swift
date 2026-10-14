@@ -21,7 +21,7 @@ struct LoyaltyCardsView: View {
     @State private var selectedCard: LoyaltyCard?
     @State private var cardToDelete: LoyaltyCard?
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         Group {
@@ -180,7 +180,7 @@ private struct AddLoyaltyCardSheet: View {
     @State private var barcodeFormat = "code128"
     @State private var selectedTemplate: LoyaltyCard.Template?
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         NavigationStack {

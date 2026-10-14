@@ -12,6 +12,41 @@ import SwiftUI
 /// Central theme namespace. Color(hex:) lives in UtilitiesExtensions.swift.
 enum AppTheme {
 
+    // MARK: Brand
+
+    /// Signature brand accent — the one dominant colour for primary chrome,
+    /// CTAs and highlights (per-list colours stay as small secondary accents).
+    static let brand = Color(hex: "#5B54E8")        // electric indigo
+    static let brandBright = Color(hex: "#8A63F4")  // violet
+
+    /// Diagonal brand gradient for hero surfaces and primary buttons.
+    static let brandGradient = LinearGradient(
+        colors: [brand, brandBright],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+
+    /// A faint brand wash for tinted backgrounds.
+    static func brandWash(_ opacity: Double = 0.08) -> Color { brand.opacity(opacity) }
+
+    // MARK: Shape & motion tokens
+
+    /// Standard corner radii.
+    enum Radius {
+        static let card: CGFloat = 20
+        static let hero: CGFloat = 28
+        static let control: CGFloat = 14
+    }
+
+    /// Shared spring presets so motion feels consistent across the app.
+    enum Motion {
+        /// General content transitions (cards appearing, layout shifts).
+        static let spring = Animation.spring(response: 0.42, dampingFraction: 0.78)
+        /// Snappy feedback for taps/toggles.
+        static let snappy = Animation.spring(response: 0.3, dampingFraction: 0.72)
+        /// A little bounce for celebratory moments (check-off, completion).
+        static let bouncy = Animation.spring(response: 0.34, dampingFraction: 0.58)
+    }
+
     // MARK: Preset colour picker
 
     /// Ordered list for the colour picker in NewListSheet.
@@ -50,15 +85,19 @@ struct CardStyleModifier: ViewModifier {
     var accentColor: Color = .clear
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
         content
             .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.systemBackground)
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(accentColor.opacity(0.035))
+                shape.fill(Color.systemBackground)
+                shape.fill(accentColor.opacity(0.04))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: .black.opacity(0.07), radius: 8, x: 0, y: 2)
+            .clipShape(shape)
+            // Hairline border lifts the card off the grouped background and reads
+            // crisp in both light and dark.
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+            // Layered shadow: a soft ambient one plus a tight contact one for depth.
+            .shadow(color: .black.opacity(0.06), radius: 14, x: 0, y: 6)
+            .shadow(color: .black.opacity(0.04), radius: 2, x: 0, y: 1)
     }
 }
 
@@ -67,6 +106,35 @@ extension View {
     func cardStyle(accentColor: Color = .clear) -> some View {
         modifier(CardStyleModifier(accentColor: accentColor))
     }
+
+    /// A premium brand-gradient hero surface (balance-card style) with a soft
+    /// coloured glow. Use for the top-of-screen summary panels.
+    func heroGradient(cornerRadius: CGFloat = AppTheme.Radius.hero) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background(AppTheme.brandGradient)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+            .shadow(color: AppTheme.brand.opacity(0.35), radius: 20, x: 0, y: 10)
+    }
+}
+
+// MARK: - Tactile Press Style
+
+/// Subtle spring scale/opacity on press — makes any button feel responsive.
+struct TactilePressStyle: ButtonStyle {
+    var scale: CGFloat = 0.96
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(AppTheme.Motion.snappy, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == TactilePressStyle {
+    /// `.buttonStyle(.tactile)` — spring press feedback.
+    static var tactile: TactilePressStyle { TactilePressStyle() }
 }
 
 // MARK: - Chip Style
@@ -99,12 +167,21 @@ struct AccentButtonModifier: ViewModifier {
     let color: Color
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous)
         content
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .glassCTA(color, cornerRadius: 14)
+            // Soft vertical gradient + a colour-matched glow reads more premium
+            // than a flat fill, while still honouring the passed (or disabled) colour.
+            .background(
+                LinearGradient(colors: [color, color.mix(with: .black, by: 0.16)],
+                               startPoint: .top, endPoint: .bottom)
+            )
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+            .shadow(color: color.opacity(0.35), radius: 12, x: 0, y: 6)
     }
 }
 

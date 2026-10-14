@@ -21,7 +21,7 @@ struct ReceiptsHistoryView: View {
     @State private var selectedSort: ReceiptSort = .dateNewest
     @State private var showScanner = false
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     private var filteredReceipts: [Receipt] {
         var result = allReceipts
@@ -150,7 +150,7 @@ struct ReceiptsHistoryView: View {
             }
         }
         .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
     }
 
     // MARK: Empty State
@@ -254,7 +254,7 @@ private struct ReceiptCardView: View {
             }
         }
         .padding(14)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
         #if canImport(UIKit)
         .task(id: receipt.id) {
             thumbnail = await ReceiptImage.thumbnail(for: receipt, side: 54 * displayScale)

@@ -35,7 +35,7 @@ struct AnalyticsView: View {
     /// Observed so amounts redraw in a newly chosen currency; this tab stays alive while Settings changes it.
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     /// Changes when the analytics inputs may have: rows added or removed (including by
     /// iCloud, via the queries) or a local save touching analytics models. Constant-time,
@@ -383,7 +383,7 @@ struct AnalyticsView: View {
             }
             .analyticsCard(padding: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tactile)
     }
 
     private var basketTrackerCard: some View {
@@ -413,7 +413,7 @@ struct AnalyticsView: View {
             }
             .analyticsCard(padding: 14)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tactile)
     }
 
     private func thisMonthCard(_ overview: AnalyticsService.Overview) -> some View {
@@ -442,7 +442,9 @@ struct AnalyticsView: View {
                 if lastMonthTotal > 0 {
                     HStack(spacing: 4) {
                         Image(systemName: changePercent >= 0 ? "arrow.up.right" : "arrow.down.right")
-                        Text("\(String(format: "%.0f", abs(changePercent)))%")
+                        // Cap the label so a tiny last-month baseline can't render
+                        // an absurd value like "39900%".
+                        Text(abs(changePercent) >= 1000 ? "999%+" : "\(String(format: "%.0f", abs(changePercent)))%")
                     }
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(changePercent >= 0 ? .red : .green)
@@ -532,13 +534,10 @@ struct AnalyticsView: View {
 
             Button { showReceiptScanner = true } label: {
                 Label("Scan Receipt", systemImage: "camera.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .background(accentColor, in: Capsule())
+                    .accentButton(color: accentColor)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tactile)
+            .padding(.horizontal, 24)
         }
         .frame(maxWidth: .infinity)
         .analyticsCard(padding: 24)
@@ -1243,7 +1242,7 @@ struct AnalyticsView: View {
                                 x: .value("Store", store.store),
                                 y: .value("Average", store.averageSpend)
                             )
-                            .foregroundStyle(accentColor.gradient)
+                            .foregroundStyle(AppTheme.brandGradient)
                             .cornerRadius(6)
                             .annotation(position: .top) {
                                 Text("\((store.averageSpend).asCurrencyWhole)")
@@ -1393,8 +1392,8 @@ struct AnalyticsView: View {
                 statCell(title: "Price Range", value: "\((stats.minPrice).asCurrency)–\((stats.maxPrice).asCurrency)")
                 statCell(title: "Total Spent", value: "\((stats.totalSpend).asCurrency)")
 
-                if let days = stats.averageDaysBetween {
-                    statCell(title: "Buy Every", value: "\(Int(days)) days")
+                if let interval = ItemDetailSheet.purchaseIntervalText(stats.averageDaysBetween) {
+                    statCell(title: "Buy Every", value: interval)
                 }
                 statCell(title: "Avg Qty", value: "\(String(format: "%.1f", stats.averageQuantity))")
 
@@ -1472,7 +1471,7 @@ struct AnalyticsView: View {
                                     .font(.system(size: 13))
                                     .foregroundStyle(.secondary)
 
-                                if let days = item.averageDaysBetween, days > 0 {
+                                if let days = item.averageDaysBetween, days.isFinite, days > 0, days < 36_500 {
                                     Text("· Every \(Int(days))d")
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.tertiary)
@@ -1512,8 +1511,8 @@ struct AnalyticsView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 statCell(title: "Times Bought", value: "\(item.checkOffCount)")
 
-                if let days = item.averageDaysBetween {
-                    statCell(title: "Buy Every", value: "\(Int(days)) days")
+                if let interval = ItemDetailSheet.purchaseIntervalText(item.averageDaysBetween) {
+                    statCell(title: "Buy Every", value: interval)
                 }
 
                 if let price = item.averagePrice {
@@ -1741,10 +1740,10 @@ enum TimeInterval_: String, CaseIterable, Identifiable {
 // MARK: - Card Chrome
 
 private extension View {
-    /// The analytics card: padded content on a rounded system-background tile.
+    /// The analytics card: padded content on the standard Clearlist card surface.
     func analyticsCard(padding: CGFloat = 16) -> some View {
         self.padding(padding)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardStyle()
     }
 }
 

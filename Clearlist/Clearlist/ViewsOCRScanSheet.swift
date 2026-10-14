@@ -181,12 +181,12 @@ struct OCRScanSheet: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(
-                            selectedCount == 0 ? Color.systemGray3 : accentColor,
+                            selectedCount == 0 ? Color.systemGray3 : AppTheme.brand,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                 }
                 .disabled(selectedCount == 0)
-                .buttonStyle(.plain)
+                .buttonStyle(.tactile)
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
                 .padding(.bottom, 28)

@@ -91,10 +91,18 @@ struct AuthView: View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 32) {
-                    VStack(spacing: 12) {
-                        Text("🛒")
-                            .font(.system(size: 72))
-                            .accessibilityHidden(true)
+                    VStack(spacing: 14) {
+                        // Brand app-mark: cart glyph on the signature gradient.
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                                .fill(AppTheme.brandGradient)
+                                .frame(width: 100, height: 100)
+                                .shadow(color: AppTheme.brand.opacity(0.4), radius: 20, y: 10)
+                            Image(systemName: "cart.fill")
+                                .font(.system(size: 46, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .accessibilityHidden(true)
 
                         Text("Clearlist")
                             .font(.system(.largeTitle, design: .rounded, weight: .bold))
@@ -223,7 +231,7 @@ private struct FeatureRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .font(.body.weight(.medium))
-                .foregroundStyle(.blue)
+                .foregroundStyle(AppTheme.brand)
                 .frame(width: 28)
                 .accessibilityHidden(true)
 

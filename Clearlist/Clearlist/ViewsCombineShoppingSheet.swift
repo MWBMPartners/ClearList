@@ -136,7 +136,7 @@ struct CombineShoppingSheet: View {
                             onStartCombined(session)
                         } label: {
                             Text("Start Combined (\(totalUnchecked) items)")
-                                .accentButton(color: Color(hex: primaryList.accentColorHex))
+                                .accentButton(color: AppTheme.brand)
                         }
                         .disabled(totalUnchecked == 0)
                     }
@@ -152,7 +152,7 @@ struct CombineShoppingSheet: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             Text("Start Shopping (\(primaryList.uncheckedCount) items)")
-                                .accentButton(color: Color(hex: primaryList.accentColorHex))
+                                .accentButton(color: AppTheme.brand)
                         }
                     }
                     .disabled(primaryList.isSharedViewer || primaryList.uncheckedCount == 0)

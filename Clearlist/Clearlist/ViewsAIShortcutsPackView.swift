@@ -68,7 +68,7 @@ private struct ShortcutConceptCard: View {
                 .padding(.top, 4)
             }
             .font(.system(size: 14, weight: .medium))
-            .tint(Color(hex: "#2DD4BF"))
+            .tint(AppTheme.brand)
 
             // Open Shortcuts button
             #if canImport(UIKit) && !os(watchOS)

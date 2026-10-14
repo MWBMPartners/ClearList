@@ -221,16 +221,9 @@ struct BuyAgainSheet: View {
                 addSelectedItems()
             } label: {
                 Text("Add \(selectedItems.count) Item\(selectedItems.count == 1 ? "" : "s") to List")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(
-                        selectedItems.isEmpty ? Color.systemGray4 : accentColor,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    )
+                    .accentButton(color: selectedItems.isEmpty ? Color.systemGray4 : accentColor)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tactile)
             .disabled(selectedItems.isEmpty)
             .padding(.horizontal, 16)
             .padding(.bottom, 16)

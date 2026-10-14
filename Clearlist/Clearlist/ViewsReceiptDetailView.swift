@@ -43,7 +43,7 @@ struct ReceiptDetailView: View {
         return candidates.first { $0.listType == .grocery } ?? candidates.first
     }
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     private var loyaltyCard: LoyaltyCard? {
         guard let cardId = receipt.loyaltyCardId else { return nil }
@@ -240,7 +240,7 @@ struct ReceiptDetailView: View {
             }
         }
         .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
@@ -284,7 +284,7 @@ struct ReceiptDetailView: View {
                     }
                 }
             }
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardStyle()
             .padding(.horizontal, 16)
         }
     }
@@ -349,7 +349,7 @@ struct ReceiptDetailView: View {
                 }
             }
             .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardStyle()
             .padding(.horizontal, 16)
         }
     }
@@ -510,7 +510,7 @@ struct ReceiptDetailView: View {
                     }
                 }
                 .padding(16)
-                .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .cardStyle()
                 .padding(.horizontal, 16)
             }
         }
@@ -598,7 +598,7 @@ struct ReceiptDetailView: View {
                     .background(Color.secondarySystemBackground,
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tactile)
 
             Button(role: .destructive) {
                 showDeleteAlert = true
@@ -611,7 +611,7 @@ struct ReceiptDetailView: View {
                     .background(Color.red.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.tactile)
         }
         .padding(.horizontal, 16)
         .padding(.top, 20)

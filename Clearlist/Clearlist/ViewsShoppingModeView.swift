@@ -343,7 +343,16 @@ struct ShoppingModeView: View {
     /// flashing after its check-off must not hold it on a finished aisle.
     private func updateLiveActivity() {
         guard !activityEnded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
-        ShoppingLiveActivity.update(items: rows, currentSection: sections(recentlyChecked: []).first)
+        // Dedup/order once and reuse — fires on every check-off, so avoid the
+        // extra uniqueByID + re-group `sections(_:)` would otherwise do.
+        let rows = self.rows
+        let currentSection = ShoppingItemOrdering.sections(
+            rows,
+            recentlyChecked: [],
+            preferred: ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: storedLearnedLayout),
+            by: { $0.sortOrder < $1.sortOrder }
+        ).first
+        ShoppingLiveActivity.update(items: rows, currentSection: currentSection)
     }
 
     /// Called when the user taps "Finish" on the summary overlay.
@@ -505,12 +514,13 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     private var progressBar: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(accentColor.opacity(0.15))
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(accentColor)
+                Capsule()
+                    .fill(Color.primary.opacity(0.08))
+                Capsule()
+                    .fill(AppTheme.brandGradient)
                     .frame(width: geo.size.width * min(max(progress, 0), 1))
-                    .animation(.spring(response: 0.5, dampingFraction: 0.8), value: progress)
+                    .shadow(color: AppTheme.brand.opacity(0.35), radius: 4, y: 1)
+                    .animation(AppTheme.Motion.spring, value: progress)
             }
         }
         .frame(height: 8)

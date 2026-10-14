@@ -155,12 +155,9 @@ struct ShareListSheet: View {
                 showAuthSheet = true
             } label: {
                 Text("Sign In")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .foregroundStyle(.white)
+                    .accentButton(color: AppTheme.brand)
             }
+            .buttonStyle(.tactile)
             .padding(.horizontal, 32)
             Spacer()
             Spacer()

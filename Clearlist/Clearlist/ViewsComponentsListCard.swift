@@ -71,7 +71,7 @@ struct ListCard: View {
                         if list.isPinned {
                             Image(systemName: "pin.fill")
                                 .font(.system(size: 10))
-                                .foregroundStyle(accentColor)
+                                .foregroundStyle(AppTheme.brand)
                                 .accessibilityLabel("Pinned")
                         }
                     }
@@ -93,21 +93,29 @@ struct ListCard: View {
                         if list.isSharedRemotely || list.cloudShareRecordName != nil {
                             Image(systemName: "person.2.fill")
                                 .font(.system(size: 11))
-                                .foregroundStyle(accentColor.opacity(0.7))
+                                .foregroundStyle(AppTheme.brand.opacity(0.7))
                                 .accessibilityLabel("Shared")
+                        }
+
+                        if list.hasSchedule {
+                            Image(systemName: list.isRecurring ? "arrow.triangle.2.circlepath" : "bell.badge.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(AppTheme.brand.opacity(0.7))
+                                .accessibilityLabel(list.isRecurring ? "Recurring" : "Reminder set")
                         }
                     }
                     .foregroundStyle(.tertiary)
                 }
 
-                // Progress ring (the "x of y items" line already says it)
-                ProgressRing(progress: progress, color: accentColor)
+                // Progress ring — unified brand accent (the per-list colour lives
+                // in the emoji badge as a secondary accent).
+                ProgressRing(progress: progress, color: AppTheme.brand)
                     .frame(width: 40, height: 40)
                     .overlay {
                         if total > 0 {
                             Text("\(checked)")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(accentColor)
+                                .foregroundStyle(AppTheme.brand)
                         }
                     }
                     .accessibilityHidden(true)

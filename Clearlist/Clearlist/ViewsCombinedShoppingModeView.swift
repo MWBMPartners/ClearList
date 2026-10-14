@@ -179,7 +179,7 @@ struct CombinedShoppingModeView: View {
                 dismiss()
             } label: {
                 Text("Finish")
-                    .accentButton(color: accentColor)
+                    .accentButton(color: AppTheme.brand)
             }
             .padding(.horizontal, 20)
 

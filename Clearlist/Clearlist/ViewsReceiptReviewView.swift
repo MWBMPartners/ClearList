@@ -603,10 +603,10 @@ struct ReceiptReviewView: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(accentColor,
+                            .background(AppTheme.brand,
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.tactile)
                     .disabled(isSaving)
                 }
             }

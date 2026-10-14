@@ -25,7 +25,7 @@ struct ExportSheet: View {
     @State private var showShareSheet = false
     @State private var exportError: String?
 
-    private let accentColor = Color(hex: "#2DD4BF")
+    private let accentColor = AppTheme.brand
 
     var body: some View {
         NavigationStack {
@@ -116,7 +116,7 @@ struct ExportSheet: View {
             }
         }
         .padding(16)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardStyle()
     }
 
     // MARK: Export Option Card
@@ -150,9 +150,9 @@ struct ExportSheet: View {
                     .foregroundStyle(.secondary)
             }
             .padding(16)
-            .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .cardStyle(accentColor: accentColor)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.tactile)
     }
 
     // MARK: Export Actions
