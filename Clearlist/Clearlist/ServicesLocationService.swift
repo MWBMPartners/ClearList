@@ -118,8 +118,12 @@ final class LocationService: NSObject, ObservableObject {
         locationCompletions.append(completion)
         if authorizationStatus == .notDetermined {
             locationManager.requestWhenInUseAuthorization()
-        } else {
+        } else if isAuthorized {
             locationManager.requestLocation()
+        } else {
+            // Denied/restricted: answer now rather than relying on a failure
+            // callback, so a caller (e.g. "Save Store Location?") never hangs.
+            finishLocationRequest(nil)
         }
     }
 

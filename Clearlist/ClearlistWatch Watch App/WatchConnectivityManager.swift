@@ -79,7 +79,14 @@ final class WatchConnectivityManager: NSObject, ObservableObject {
                     "sourceID": source, "sourceSequence": sequence]
                 if session.isReachable {
                     inFlight.insert(entry.id)
-                    session.sendMessage(payload, replyHandler: nil) { [session] _ in session.transferUserInfo(payload) }
+                    let id = entry.id
+                    session.sendMessage(payload, replyHandler: nil) { [weak self, session] _ in
+                        // Live message failed: fall back to a durable transfer (which the
+                        // `transferring` set then dedupes) and release the in-flight hold so
+                        // this toggle isn't skipped on the next flush.
+                        session.transferUserInfo(payload)
+                        Task { @MainActor in self?.inFlight.remove(id) }
+                    }
                 } else {
                     session.transferUserInfo(payload)
                 }

@@ -26,7 +26,11 @@ enum ExtensionItemMutation {
         item.isChecked = toggle.targetChecked
         item.checkedAt = toggle.targetChecked ? toggle.requestedAt : nil
         // Same attribution as an in-app check: collaborators see who ticked it.
-        item.checkedBy = toggle.targetChecked && list.isSharedRemotely ? SharedListSyncEngine.shared.myName : nil
+        // Only stamp a real display name — never the "Someone" placeholder, which
+        // would sync to every collaborator if the profile name hasn't loaded yet.
+        item.checkedBy = toggle.targetChecked && list.isSharedRemotely
+            ? SharedListSyncEngine.shared.myDisplayNameIfLoaded
+            : nil
         list.markAsUpdated()
         return true
     }

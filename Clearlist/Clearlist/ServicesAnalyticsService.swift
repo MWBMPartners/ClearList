@@ -689,9 +689,13 @@ struct AnalyticsService {
             if name.contains(" " + query) { return 1 }
             return 2
         }
-        return names.filter { $0.key.contains(query) }.min { a, b in
-            (rank(a.key), -a.value, a.key.count, a.key) < (rank(b.key), -b.value, b.key.count, b.key)
-        }?.key
+        // Precompute each candidate's rank once instead of recomputing it on every
+        // comparison inside min (rank does up to two string scans per call).
+        return names.filter { $0.key.contains(query) }
+            .map { (key: $0.key, rank: rank($0.key), value: $0.value) }
+            .min { a, b in
+                (a.rank, -a.value, a.key.count, a.key) < (b.rank, -b.value, b.key.count, b.key)
+            }?.key
     }
 
     /// Receipt item names in `receipts` with how many purchase lines each has.
@@ -823,22 +827,24 @@ struct AnalyticsService {
         let start = Calendar.current.date(byAdding: .day, value: -lookbackDays, to: .now) ?? .distantPast
         let receipts = fetchReceipts(from: start, to: .now, in: context)
 
-        // Find receipts that contain the target item
-        let matchingReceipts = receipts.filter { receipt in
-            purchaseLines(receipt).contains { $0.normalizedName == targetNormalizedName }
+        // Find receipts that contain the target item, keeping their purchase lines
+        // so the co-occurrence loop doesn't re-filter each matched receipt.
+        let matchingLines = receipts.compactMap { receipt -> [ReceiptItem]? in
+            let lines = purchaseLines(receipt)
+            return lines.contains { $0.normalizedName == targetNormalizedName } ? lines : nil
         }
-        guard !matchingReceipts.isEmpty else { return [] }
+        guard !matchingLines.isEmpty else { return [] }
 
         // Count co-occurrences
         var coOccurrences: [String: (name: String, emoji: String, count: Int)] = [:]
-        for receipt in matchingReceipts {
-            for item in purchaseLines(receipt) where item.normalizedName != targetNormalizedName {
+        for lines in matchingLines {
+            for item in lines where item.normalizedName != targetNormalizedName {
                 let existing = coOccurrences[item.normalizedName, default: (item.name, item.emoji, 0)]
                 coOccurrences[item.normalizedName] = (existing.name, existing.emoji, existing.count + 1)
             }
         }
 
-        let totalBaskets = Double(matchingReceipts.count)
+        let totalBaskets = Double(matchingLines.count)
         return coOccurrences
             .filter { $0.value.count >= minCoOccurrences }
             .map { normName, data in

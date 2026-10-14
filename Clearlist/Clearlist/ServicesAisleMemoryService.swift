@@ -47,11 +47,27 @@ struct AisleMemoryService {
         )
         context.insert(record)
 
+        // Prune to the most recent 20 per store — rebuildLayout only ever reads
+        // 20, so older records are dead weight that would otherwise grow (and
+        // sync via CloudKit) unbounded over months of trips.
+        pruneOldRecords(storeName: normalized, keeping: 20, in: context)
+
         // Rebuild layout if we have enough trips
         let count = tripCount(for: normalized, in: context)
         if count >= minimumTripsRequired {
             rebuildLayout(storeName: normalized, in: context)
         }
+    }
+
+    /// Deletes all but the `keeping` most recent path records for a store.
+    private static func pruneOldRecords(storeName: String, keeping: Int, in context: ModelContext) {
+        var descriptor = FetchDescriptor<ShoppingPathRecord>(
+            predicate: #Predicate<ShoppingPathRecord> { $0.storeName == storeName },
+            sortBy: [SortDescriptor(\.recordedAt, order: .reverse)]
+        )
+        descriptor.fetchOffset = keeping
+        guard let stale = try? context.fetch(descriptor) else { return }
+        for record in stale { context.delete(record) }
     }
 
     // MARK: - Trip Count

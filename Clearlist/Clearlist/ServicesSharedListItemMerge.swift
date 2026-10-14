@@ -11,7 +11,9 @@ import Foundation
 /// What the server's columns accept: CHECK constraints on text and
 /// numeric(10,2) money. Values are brought into range at the sync boundary,
 /// so local == server and a push can never be rejected (and retried) forever.
-enum ServerBounds {
+// Pure value/string utilities with no actor state: callable from any context
+// (incl. the nonisolated Codable/value members below), not main-actor-bound.
+nonisolated enum ServerBounds {
     static let nameLength = 1000
     static let notesLength = 10_000
     static let displayNameLength = 200
@@ -151,8 +153,12 @@ struct SyncedItemFields: Equatable, Codable {
         keep(\.name); keep(\.emoji); keep(\.quantity); keep(\.unit)
         keep(\.category); keep(\.sortOrder); keep(\.notes); keep(\.price)
         keep(\.recipeSource)
-        // Checked state, who and when travel together.
-        if local.isChecked != base.isChecked {
+        // Checked state, who and when travel together. The condition mirrors
+        // `changes(since:)` so a local re-attribution (checkedBy/checkedAt changed
+        // without isChecked flipping) is carried forward, not silently dropped.
+        if local.isChecked != base.isChecked
+            || local.checkedBy != base.checkedBy
+            || local.checkedAt != base.checkedAt {
             result.isChecked = local.isChecked
             result.checkedBy = local.checkedBy
             result.checkedAt = local.checkedAt

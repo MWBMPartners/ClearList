@@ -37,7 +37,13 @@ struct ToggleItemIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard AppGroupService.readWidgetData().contains(where: { $0.id == listID && $0.accountScope == accountScope && $0.allowsChanges }) else { throw AppGroupInboxError.readOnly }
+        // A tap on a list that can't be changed — view-only, unknown, or fired
+        // before the app has ever activated an account scope — can't be queued.
+        // Don't throw: AppIntents surfaces nothing for a thrown error on a widget
+        // or Live Activity tap, so it reads as a dead tap that flicks back. Return
+        // quietly instead; the snapshot is untouched, so the control redraws to its
+        // true (unchanged) state — a clean no-op rather than an error-and-revert.
+        guard AppGroupService.readWidgetData().contains(where: { $0.id == listID && $0.accountScope == accountScope && $0.allowsChanges }) else { return .result() }
         try CompanionInbox.enqueueToggle(listID: listID, itemID: itemID, checked: !isChecked, accountScope: accountScope)
         // Only the app target conforms (ServicesShoppingActivityService.swift); in the
         // widget extension this cast fails and the tap needs nothing more.

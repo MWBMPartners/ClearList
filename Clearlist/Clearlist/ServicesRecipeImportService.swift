@@ -39,9 +39,54 @@ enum RecipeImportError: LocalizedError {
     }
 }
 
+// MARK: - SSRF Redirect Guard
+
+/// Cancels any redirect to a non-https or private/internal host, so a recipe URL
+/// can't be used to bounce the device into an SSRF request.
+private final class RecipeRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                willPerformHTTPRedirection response: HTTPURLResponse,
+                                newRequest request: URLRequest,
+                                completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let url = request.url, url.scheme?.lowercased() == "https",
+              let host = url.host, RecipeImportService.isPublicHost(host) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+}
+
 // MARK: - Recipe Import Service
 
 struct RecipeImportService {
+
+    /// Rejects loopback, link-local (incl. the cloud metadata address), and
+    /// private IPv4/IPv6 hosts; only public hosts are fetchable.
+    nonisolated static func isPublicHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        guard !h.isEmpty, h != "localhost",
+              !h.hasSuffix(".local"), !h.hasSuffix(".internal") else { return false }
+
+        if h.contains(":") { // IPv6 literal: block ::1, link-local fe80::/10, unique-local fc00::/7
+            if h == "::1" || h.hasPrefix("fe8") || h.hasPrefix("fe9") || h.hasPrefix("fea")
+                || h.hasPrefix("feb") || h.hasPrefix("fc") || h.hasPrefix("fd") { return false }
+            return true
+        }
+
+        let parts = h.split(separator: ".")
+        if parts.count == 4 {
+            let octets = parts.compactMap { Int($0) }
+            if octets.count == 4, octets.allSatisfy({ (0...255).contains($0) }) {
+                switch (octets[0], octets[1]) {
+                case (10, _), (127, _), (0, _), (169, 254), (192, 168): return false
+                case (172, 16...31): return false
+                default: break
+                }
+            }
+        }
+        return true
+    }
 
     /// Cached compiled regex for JSON-LD extraction — compiled once, reused across imports.
     private static let jsonLDRegex: NSRegularExpression? = {
@@ -49,9 +94,18 @@ struct RecipeImportService {
         return try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)
     }()
 
+    /// Largest page we'll buffer/parse — bounds memory and parse time on a
+    /// hostile or runaway page.
+    private static let maxResponseBytes = 5 * 1024 * 1024
+
     /// Fetch a URL and extract Schema.org Recipe JSON-LD data.
     static func importRecipe(from urlString: String) async throws -> ParsedRecipe {
-        guard let url = URL(string: urlString) else {
+        // SSRF guard: only fetch https public hosts. A user-supplied URL (or a
+        // redirect from one) must not be able to reach http://, localhost, the
+        // link-local metadata address, or an internal/private network.
+        guard let url = URL(string: urlString),
+              url.scheme?.lowercased() == "https",
+              let host = url.host, isPublicHost(host) else {
             throw RecipeImportError.invalidURL
         }
 
@@ -61,14 +115,30 @@ struct RecipeImportService {
             forHTTPHeaderField: "User-Agent"
         )
 
-        let (data, _): (Data, URLResponse)
+        // Ephemeral session (no page caching) with a delegate that re-validates
+        // every redirect target against the same SSRF rules.
+        let session = URLSession(configuration: .ephemeral, delegate: RecipeRedirectGuard(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+
+        let data: Data
         do {
-            (data, _) = try await URLSession.shared.data(for: request)
+            let (body, response) = try await session.data(for: request)
+            guard response.expectedContentLength <= Int64(maxResponseBytes),
+                  body.count <= maxResponseBytes else {
+                throw RecipeImportError.parsingFailed
+            }
+            data = body
+        } catch let error as RecipeImportError {
+            throw error
         } catch {
             throw RecipeImportError.fetchFailed(error)
         }
 
-        guard let html = String(data: data, encoding: .utf8) else {
+        // Fall back to Latin-1 for the still-common recipe sites served as
+        // ISO-8859-1/Windows-1252; it never fails to decode and preserves the
+        // ASCII <script> tags and JSON-LD we actually parse.
+        guard let html = String(data: data, encoding: .utf8)
+                ?? String(data: data, encoding: .isoLatin1) else {
             throw RecipeImportError.parsingFailed
         }
 

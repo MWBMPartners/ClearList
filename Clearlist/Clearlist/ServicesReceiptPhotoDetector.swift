@@ -141,9 +141,7 @@ final class ReceiptPhotoDetector: ObservableObject {
 
     func dismissDetected() {
         guard let id = detectedAssetIdentifier else { return }
-        var dismissed = dismissedIdentifiers
-        dismissed.insert(id)
-        saveDismissedIdentifiers(dismissed)
+        recordDismissed(id)
 
         let count = UserDefaults.standard.integer(forKey: Self.consecutiveDismissalsKey)
         UserDefaults.standard.set(count + 1, forKey: Self.consecutiveDismissalsKey)
@@ -159,9 +157,7 @@ final class ReceiptPhotoDetector: ObservableObject {
         UserDefaults.standard.set(0, forKey: Self.consecutiveDismissalsKey)
 
         if let id = detectedAssetIdentifier {
-            var dismissed = dismissedIdentifiers
-            dismissed.insert(id)
-            saveDismissedIdentifiers(dismissed)
+            recordDismissed(id)
         }
 
         withAnimation {
@@ -227,12 +223,24 @@ final class ReceiptPhotoDetector: ObservableObject {
 
     // MARK: Dismissed Photos Persistence
 
+    /// Upper bound on remembered dismissals. The scan window is only 7 days / 20
+    /// photos, so a few hundred is ample; capping stops unbounded growth.
+    private static let maxDismissedIdentifiers = 300
+
     private var dismissedIdentifiers: Set<String> {
         Set(UserDefaults.standard.stringArray(forKey: Self.dismissedPhotosKey) ?? [])
     }
 
-    private func saveDismissedIdentifiers(_ set: Set<String>) {
-        UserDefaults.standard.set(Array(set), forKey: Self.dismissedPhotosKey)
+    /// Appends an id as most-recent (newest last) and trims the oldest beyond the
+    /// cap, so pruning can never drop a recently dismissed/accepted photo.
+    private func recordDismissed(_ id: String) {
+        var ordered = UserDefaults.standard.stringArray(forKey: Self.dismissedPhotosKey) ?? []
+        ordered.removeAll { $0 == id }
+        ordered.append(id)
+        if ordered.count > Self.maxDismissedIdentifiers {
+            ordered.removeFirst(ordered.count - Self.maxDismissedIdentifiers)
+        }
+        UserDefaults.standard.set(ordered, forKey: Self.dismissedPhotosKey)
     }
 }
 #endif

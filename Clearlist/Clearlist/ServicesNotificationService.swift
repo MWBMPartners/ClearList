@@ -1,0 +1,147 @@
+//
+//  ServicesNotificationService.swift
+//  Clearlist
+//
+//  Schedules the two user-facing list alerts:
+//    • Recurring reset — a repeating calendar alert ("your list has reset"); the
+//      actual un-ticking happens in `reconcile(in:)` when the app next runs,
+//      since a local notification can't mutate data on delivery.
+//    • Completion reminder — a "check you have everything" alert that is only
+//      armed while the list still has unchecked items.
+//
+//  Notification taps route through AppDelegate's UNUserNotificationCenterDelegate
+//  (ClearlistApp.swift), which writes `clearlist.openListID` for ContentView to
+//  open the list — so every request just carries `userInfo["listID"]`.
+//
+
+import Foundation
+import SwiftData
+import UserNotifications
+
+@MainActor
+final class NotificationService {
+    static let shared = NotificationService()
+    private init() {}
+
+    private let center = UNUserNotificationCenter.current()
+
+    private func resetID(_ list: ClearList) -> String { "clearlist.reset.\(list.id.uuidString)" }
+    private func reminderID(_ list: ClearList) -> String { "clearlist.reminder.\(list.id.uuidString)" }
+
+    // MARK: Authorization
+
+    /// Requests alert permission the first time the user arms a schedule. Returns
+    /// whether notifications are usable; never prompts twice.
+    @discardableResult
+    func requestAuthorizationIfNeeded() async -> Bool {
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        case .denied: return false
+        case .notDetermined:
+            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        @unknown default: return false
+        }
+    }
+
+    // MARK: Scheduling
+
+    /// Cancels and re-schedules both this list's reset alert and completion reminder.
+    func refresh(_ list: ClearList) {
+        center.removePendingNotificationRequests(withIdentifiers: [resetID(list), reminderID(list)])
+        guard !list.isArchived else { return }
+
+        // A recurring list that was just armed gets its reset clock started now,
+        // so the first reset is the *next* occurrence, not a retroactive one.
+        if list.isRecurring && list.lastResetAt == nil { list.lastResetAt = Date() }
+
+        if let components = list.recurrenceComponents {
+            let content = UNMutableNotificationContent()
+            content.title = "\(list.emoji) \(list.name)"
+            content.body = "Your list has reset — time to get everything ready."
+            content.sound = .default
+            content.userInfo = ["listID": list.id.uuidString]
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+            center.add(UNNotificationRequest(identifier: resetID(list), content: content, trigger: trigger))
+        }
+
+        scheduleReminder(list)
+    }
+
+    /// (Re)arms the completion reminder, but only while the list still has
+    /// something to tick off — so a finished list never nags.
+    func scheduleReminder(_ list: ClearList) {
+        center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
+        guard list.reminderEnabled, !list.isArchived else { return }
+
+        let total = list.totalCount
+        let remaining = total - list.checkedCount
+        guard total > 0, remaining > 0 else { return }
+
+        let trigger: UNNotificationTrigger
+        if list.isRecurring {
+            var c = DateComponents()
+            c.hour = list.reminderHour
+            c.minute = list.reminderMinute
+            switch list.recurrence {
+            case .weekly:  c.weekday = list.reminderWeekday ?? list.recurrenceWeekday ?? 1
+            case .monthly: c.day = list.recurrenceDay ?? 1
+            case .daily, .off: break
+            }
+            trigger = UNCalendarNotificationTrigger(dateMatching: c, repeats: true)
+        } else if let date = list.reminderDate, date > Date() {
+            let c = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            trigger = UNCalendarNotificationTrigger(dateMatching: c, repeats: false)
+        } else {
+            return
+        }
+
+        let content = UNMutableNotificationContent()
+        content.title = "\(list.emoji) \(list.name)"
+        content.body = remaining == 1
+            ? "1 item still unticked — check you have everything."
+            : "\(remaining) items still unticked — check you have everything."
+        content.sound = .default
+        content.userInfo = ["listID": list.id.uuidString]
+
+        center.add(UNNotificationRequest(identifier: reminderID(list), content: content, trigger: trigger))
+    }
+
+    /// Call after a check-off: cancels the reminder once everything is ticked,
+    /// or re-arms it if the list dropped back below complete.
+    func cancelReminderIfComplete(_ list: ClearList) {
+        if list.totalCount > 0, list.checkedCount >= list.totalCount {
+            center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
+        } else {
+            scheduleReminder(list)
+        }
+    }
+
+    func cancel(_ list: ClearList) {
+        center.removePendingNotificationRequests(withIdentifiers: [resetID(list), reminderID(list)])
+    }
+
+    // MARK: Reconcile (app foreground)
+
+    /// Performs any recurring resets that came due while the app was closed and
+    /// re-arms every schedule. Idempotent: at most one reset per cycle. Shared
+    /// lists are skipped (a reset would clear them for every member).
+    func reconcile(in context: ModelContext) {
+        let now = Date()
+        let descriptor = FetchDescriptor<ClearList>(
+            predicate: #Predicate { $0.recurrenceFrequency != 0 && $0.isArchived == false }
+        )
+        guard let lists = try? context.fetch(descriptor) else { return }
+
+        var didReset = false
+        for list in lists where !list.isSharedRemotely {
+            let since = list.lastResetAt ?? list.createdAt
+            if let due = list.nextResetDate(after: since), due <= now {
+                list.resetForNewCycle(now: now)
+                didReset = true
+            }
+            refresh(list)
+        }
+        if didReset { try? context.save() }
+    }
+}

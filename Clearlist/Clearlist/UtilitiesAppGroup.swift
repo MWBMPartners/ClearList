@@ -380,6 +380,10 @@ nonisolated struct AppGroupInbox {
         var lastToggleSequence: Int64?
     }
     static let completedIDLimit = 1000
+    /// Bounds on what any app-group process can queue, so a buggy or hostile
+    /// sibling extension can't bloat the inbox the main app rewrites under lock.
+    static let maxPayloadBytes = 64 * 1024
+    static let maxQueuedOperations = 5_000
     let directory: URL
     private var inboxURL: URL { directory.appendingPathComponent("inbox.json") }
 
@@ -478,8 +482,10 @@ nonisolated struct AppGroupInbox {
     @discardableResult
     func enqueue<T: Codable>(_ payload: T, kind: String, scope: String, id: UUID? = nil) throws -> Bool {
         let data = try JSONEncoder().encode(payload)
+        guard data.count <= Self.maxPayloadBytes else { throw AppGroupInboxError.corrupt }
         return try access(write: true) { state in
             guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            guard state.operations.count < Self.maxQueuedOperations else { throw AppGroupInboxError.unavailable }
             if let id, state.completedIDs[scope]?.contains(id) == true || state.operations.contains(where: { $0.id == id }) {
                 return false
             }
@@ -495,6 +501,7 @@ nonisolated struct AppGroupInbox {
     func enqueueOrderedToggle(_ toggle: ToggleQueueItem, kind: String, scope: String) throws {
         try access(write: true) { state in
             guard state.activeScope == scope else { throw AppGroupInboxError.accountChanged }
+            guard state.operations.count < Self.maxQueuedOperations else { throw AppGroupInboxError.unavailable }
             try orderPendingToggles(&state, kind: kind, scope: scope)
             let ordered = try assignOrder(toggle, state: &state)
             state.operations.append(Operation(id: UUID(), accountScope: scope, kind: kind,

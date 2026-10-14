@@ -831,9 +831,11 @@ final class SupabaseManager: ObservableObject {
         }
     }
 
-    /// 32 hex characters. Sending one means the share sheet always has a token.
+    /// 32 hex characters of CSPRNG entropy (128-bit). `UInt8.random` draws from
+    /// the system cryptographic generator. Sending one means the share sheet
+    /// always has a token and the server never uses its weaker default.
     private static func newInviteToken() -> String {
-        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
     }
 
     /// Creates a single-use invite link for a list the caller owns.

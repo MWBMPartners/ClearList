@@ -106,6 +106,31 @@ final class ClearList {
     var weeklyBudgetResetDate: Date? = nil
     var budgetCarryover: Double? = nil
 
+    // MARK: Recurrence & reminders
+    //
+    // All optional/defaulted so the SwiftData change is a safe lightweight
+    // migration. `RecurrenceFrequency` maps the raw Int.
+
+    /// 0 = off, 1 = daily, 2 = weekly, 3 = monthly.
+    var recurrenceFrequency: Int = 0
+    /// 1–7 (Calendar weekday, Sun = 1) for a weekly reset.
+    var recurrenceWeekday: Int? = nil
+    /// Day-of-month (1–28) for a monthly reset.
+    var recurrenceDay: Int? = nil
+    var recurrenceHour: Int = 20
+    var recurrenceMinute: Int = 0
+    /// When the recurring reset last ran — the reconcile pass compares against this.
+    var lastResetAt: Date? = nil
+
+    /// A "check you have everything" reminder before the list is needed.
+    var reminderEnabled: Bool = false
+    var reminderHour: Int = 17
+    var reminderMinute: Int = 0
+    /// Weekday for a repeating reminder (nil = one-time, uses `reminderDate`).
+    var reminderWeekday: Int? = nil
+    /// Exact fire date for a one-time reminder on a non-recurring list.
+    var reminderDate: Date? = nil
+
     static let archiveReasons = ["Completed", "Seasonal", "On Hold", "Replaced"]
 
     init(
@@ -137,6 +162,91 @@ final class ClearList {
         self.storeLayout = storeLayout
     }
 }
+
+// MARK: - Recurrence & Reminders
+
+/// How often a recurring list resets. Raw value is persisted in `recurrenceFrequency`.
+enum RecurrenceFrequency: Int, CaseIterable, Identifiable {
+    case off = 0, daily = 1, weekly = 2, monthly = 3
+    var id: Int { rawValue }
+    var label: String {
+        switch self {
+        case .off: return "Off"
+        case .daily: return "Daily"
+        case .weekly: return "Weekly"
+        case .monthly: return "Monthly"
+        }
+    }
+}
+
+extension ClearList {
+    var recurrence: RecurrenceFrequency {
+        get { RecurrenceFrequency(rawValue: recurrenceFrequency) ?? .off }
+        set { recurrenceFrequency = newValue.rawValue }
+    }
+
+    /// True when this list auto-resets on a schedule.
+    var isRecurring: Bool { recurrence != .off }
+
+    /// True when the list has any schedule the user set (drives the card badge).
+    var hasSchedule: Bool { isRecurring || reminderEnabled }
+
+    /// The `DateComponents` that describe the recurrence's firing time, or nil when off.
+    var recurrenceComponents: DateComponents? {
+        guard isRecurring else { return nil }
+        var c = DateComponents()
+        c.hour = recurrenceHour
+        c.minute = recurrenceMinute
+        switch recurrence {
+        case .weekly:  c.weekday = recurrenceWeekday ?? 1          // default Sunday
+        case .monthly: c.day = recurrenceDay ?? 1
+        case .daily, .off: break
+        }
+        return c
+    }
+
+    /// Next reset instant strictly after `date`, or nil when not recurring.
+    func nextResetDate(after date: Date, calendar: Calendar = .current) -> Date? {
+        guard let components = recurrenceComponents else { return nil }
+        return calendar.nextDate(after: date, matching: components,
+                                 matchingPolicy: .nextTime)
+    }
+
+    /// Next reminder instant strictly after `date`.
+    /// A recurring list repeats the reminder at the chosen time each cycle;
+    /// a non-recurring list uses the one-time `reminderDate`.
+    func nextReminderDate(after date: Date, calendar: Calendar = .current) -> Date? {
+        guard reminderEnabled else { return nil }
+        if isRecurring {
+            var c = DateComponents()
+            c.hour = reminderHour
+            c.minute = reminderMinute
+            switch recurrence {
+            case .weekly:  c.weekday = reminderWeekday ?? recurrenceWeekday ?? 1
+            case .monthly: c.day = recurrenceDay ?? 1
+            case .daily, .off: break
+            }
+            return calendar.nextDate(after: date, matching: c, matchingPolicy: .nextTime)
+        }
+        // One-time reminder.
+        if let fixed = reminderDate, fixed > date { return fixed }
+        return nil
+    }
+
+    /// Resets the list for a new cycle: un-ticks every item (keeping them) and
+    /// clears the completion marker. Used by the recurring-reset reconcile pass.
+    func resetForNewCycle(now: Date = Date()) {
+        for item in items where item.isChecked {
+            item.isChecked = false
+            item.checkedAt = nil
+            item.checkedBy = nil
+        }
+        completedAt = nil
+        lastResetAt = now
+        markAsUpdated()
+    }
+}
+
 // MARK: - Computed Properties
 
 extension ClearList {

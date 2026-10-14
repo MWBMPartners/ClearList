@@ -116,7 +116,13 @@ struct SharedContent: Sendable {
                 break
             }
             text = text.map { String($0.prefix(SharedContent.maxTextLength)) }
-            if url == nil, let text { url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            // Only treat shared plain text as a URL when it's http(s); never let
+            // arbitrary text become a javascript:/file:/custom-scheme URL.
+            if url == nil, let text,
+               let candidate = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+               let scheme = candidate.scheme?.lowercased(), scheme == "https" || scheme == "http" {
+                url = candidate
+            }
         }
     }
 }

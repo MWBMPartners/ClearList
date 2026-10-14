@@ -214,6 +214,9 @@ final class SharedListSyncEngine: ObservableObject {
     private var listMetadataJournalKey: String { "clearlist.coopQueue.\(configuredLease?.scope ?? "guest").listMetadata" }
 
     var myName: String { supabase.cachedDisplayName ?? "Someone" }
+    /// The real display name only — nil when it hasn't loaded yet. Used where a
+    /// placeholder ("Someone") must not be persisted/synced as attribution.
+    var myDisplayNameIfLoaded: String? { supabase.cachedDisplayName }
     private var myUserID: String? { supabase.currentUserId }
 
     private init() {}
@@ -385,24 +388,44 @@ final class SharedListSyncEngine: ObservableObject {
                 listId: listID.uuidString,
                 displayName: supabase.cachedDisplayName
             )
-            try requireAvailableList(list, id: listID)
-            try await supabase.upsertListItemRows(items.map(\.fullBody))
-            try requireAvailableList(list, id: listID)
-            for item in items {
-                serverFields[item.itemID] = item.fields
-                itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
+            // Past this point the list is genuinely shared server-side (row +
+            // owner membership exist). If a later step fails, mark the local
+            // model shared anyway so it isn't left as a "personal" list that the
+            // backup path would double-write; the save-observer then reconciles
+            // the item rows. The flag is otherwise set last, on the happy path,
+            // so it doesn't race the manual initial push below.
+            do {
+                try requireAvailableList(list, id: listID)
+                try await supabase.upsertListItemRows(items.map(\.fullBody))
+                try requireAvailableList(list, id: listID)
+                for item in items {
+                    serverFields[item.itemID] = item.fields
+                    itemJournal.remember(item.fields, itemID: item.itemID, listID: listID)
+                }
+                persistQueues()
+
+                list.isSharedRemotely = true
+                list.sharedAccountScope = supabase.accountScope
+                list.shareRole = "owner"
+                list.shareOwnerId = uid
+                sharedListIDs.insert(listID)
+
+                openChannel(for: list)
+                return try await supabase.createShareInvite(listId: listID.uuidString, role: inviteRole)
+            } catch {
+                // Only repair when the model is still live for this account; a
+                // cancelled/transitioned list must not be touched.
+                if let context = try? requireAvailableList(list, id: listID) {
+                    list.isSharedRemotely = true
+                    list.sharedAccountScope = supabase.accountScope
+                    list.shareRole = "owner"
+                    list.shareOwnerId = uid
+                    sharedListIDs.insert(listID)
+                    try? context.save()
+                    openChannel(for: list)
+                }
+                throw error
             }
-            persistQueues()
-
-            list.isSharedRemotely = true
-            list.sharedAccountScope = supabase.accountScope
-            list.shareRole = "owner"
-            list.shareOwnerId = uid
-            sharedListIDs.insert(listID)
-
-            openChannel(for: list)
-            return try await supabase.createShareInvite(listId: listID.uuidString, role: inviteRole)
-
         }
     }
 
@@ -819,7 +842,11 @@ final class SharedListSyncEngine: ObservableObject {
 
         case "grocery_lists":
             guard let remote: RemoteList = decodeRecord(change.record) else { return }
-            if metadataPushesInFlight.contains(listID), remote.lastModifiedBy == myUserID { return }
+            // Suppress our own echo unconditionally, like the item path above.
+            // Keying on metadataPushesInFlight was racy: the PATCH's await clears
+            // that flag before the postgres_changes echo arrives, so a second
+            // local edit in that gap could be rebased onto a stale remote baseline.
+            if let mine = myUserID, remote.lastModifiedBy == mine { return }
             guard let list = fetchList(listID) else { return }
             applyRemoteList(remote, to: list)
 
@@ -845,11 +872,17 @@ final class SharedListSyncEngine: ObservableObject {
         }
     }
 
+    // Reused across the per-event decode path and queue persistence. Defaults
+    // only (no date/key strategies), all use is @MainActor, so sharing them is
+    // safe and avoids allocating a coder per realtime event / per write.
+    private static let jsonDecoder = JSONDecoder()
+    private static let jsonEncoder = JSONEncoder()
+
     private func decodeRecord<T: Decodable>(_ record: [String: Any]) -> T? {
         // JSONSerialization raises (uncatchably) on an invalid object.
         guard !record.isEmpty, JSONSerialization.isValidJSONObject(record),
               let data = try? JSONSerialization.data(withJSONObject: record) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
+        return try? Self.jsonDecoder.decode(T.self, from: data)
     }
 
     /// The caller resolves `list` once, not per row of a pull.
@@ -1313,7 +1346,7 @@ final class SharedListSyncEngine: ObservableObject {
 
     private func persist<Value: Encodable>(_ value: Value, forKey key: String) {
         do {
-            UserDefaults.standard.set(try JSONEncoder().encode(value), forKey: key)
+            UserDefaults.standard.set(try Self.jsonEncoder.encode(value), forKey: key)
         } catch {
             #if DEBUG
             print("SharedListSyncEngine: \(key) not persisted: \(error)")
@@ -1324,7 +1357,7 @@ final class SharedListSyncEngine: ObservableObject {
     private func loadQueues() {
         let defaults = UserDefaults.standard
         if let data = defaults.data(forKey: listMetadataJournalKey),
-           let journal = try? JSONDecoder().decode(ListMetadataJournal.self, from: data) {
+           let journal = try? Self.jsonDecoder.decode(ListMetadataJournal.self, from: data) {
             listMetadataJournal = journal
             for (key, entry) in journal.pending {
                 if let id = UUID(uuidString: key), let list = fetchList(id), list.isSharedRemotely && list.isVisibleToCurrentAccount {
@@ -1333,12 +1366,12 @@ final class SharedListSyncEngine: ObservableObject {
             }
         }
         if let data = defaults.data(forKey: deletesQueueKey),
-           let deletes = try? JSONDecoder().decode([QueuedDelete].self, from: data) {
+           let deletes = try? Self.jsonDecoder.decode([QueuedDelete].self, from: data) {
             queuedDeletes = deletes
         }
         queuedUpsertItemIDs = defaults.stringArray(forKey: upsertsQueueKey) ?? []
         if let data = defaults.data(forKey: itemJournalKey),
-           let journal = try? JSONDecoder().decode(OfflineItemJournal.self, from: data) {
+           let journal = try? Self.jsonDecoder.decode(OfflineItemJournal.self, from: data) {
             itemJournal = journal
             for (itemID, listID) in journal.deletions {
                 let delete = QueuedDelete(itemID: itemID, listID: listID.uuidString)
