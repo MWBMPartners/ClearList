@@ -53,14 +53,15 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (nine files, no table drops)
+Pending migrations go out in two pushes. Step A (eleven files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. The drop sorts and applies last, so
-the two pushes apply exactly version order; a test fails if a later migration
-ever sorts after it (then add that file to step B's dry-run list below and
-apply it with the drop; the drop touches only the 13 legacy tables, 5 views
-and `sync_recipe_save_count()`, so applying it after such a file is safe as
-long as that file does not reference them).
+file, waits for the legacy-table export. Two step A files sort after the drop
+(`20261011120000`, `20261014120000`), so production applies them before it
+while a version-order bootstrap applies them after it; that is safe because the
+drop touches only the 13 legacy tables, 5 views and `sync_recipe_save_count()`,
+which no step A file references. The "rollout order" test fails if a pending
+file is missing from the step A list below (in version order), or if a file
+sorting after the drop references anything it removes.
 
 Before either push: verify CLI project identity is `awflqeelefizohkgcopn` and
 an appropriate backup exists. Review the pending SQL. `--include-all` is
@@ -84,7 +85,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected, exactly these nine files, in this order:
+# Expected, exactly these eleven files, in this order:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -94,6 +95,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20260927100200_bound_shared_text_and_activity_names
 #   20260927100300_accept_invite_requires_sharing_owner
 #   20260927100400_server_invite_expiry
+#   20261011120000_strengthen_invite_token_entropy
+#   20261014120000_list_item_attribution
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -112,6 +115,13 @@ always created after the owner's membership row (so 20260927100300 never
 rejects a live share), and the expiry they send is replaced by the server's
 7 days (20260927100400). Builds from the next release also stop Stop Sharing
 when the invite DELETE fails, instead of leaving links behind.
+`20261014120000` takes each new shared item's `added_by` ("Added … by Sam")
+from the adder's own profile and freezes it for end users; older apps never
+send `added_by`, so they are unaffected. Its backfill names every live item
+after the profile of the user who inserted it and bumps `updated_at`, so the
+next delta pull on each device downloads those rows once (expect one realtime
+UPDATE per backfilled row). Items handed to a list owner by an account
+deletion (`clearlist_handover_shared_items`) are attributed to that owner.
 
 ### Step B: legacy-table drop (export-gated)
 

@@ -681,13 +681,18 @@ final class SharedListSyncEngine: ObservableObject {
             await itemPushCoordinator.flush(itemID: itemID, next: {
                 self.isCurrentOperation ? self.itemJournal.entries[itemID.uuidString] : nil
             }, send: { entry in
+                // No baseline: the server hasn't seen the item, so this is its insert.
+                let isInsert = entry.baseline == nil
+                if isInsert, self.myDisplayNameIfLoaded == nil { await self.supabase.loadMyDisplayName() }
                 guard let item = self.fetchItem(itemID), let list = item.list,
                       list.id == entry.listID, list.isSharedRemotely, list.isVisibleToCurrentAccount, !list.isSharedViewer else {
                     throw SharedListError.notConfigured
                 }
                 // Full-body insert and field PATCH must describe the same captured
                 // revision, even if the live model changes during the request.
-                var body = SupabaseRows.item(item, listID: list.id, userID: self.myUserID)
+                var body = isInsert
+                    ? ItemAttribution.firstPushRow(item, listID: list.id, userID: self.myUserID, adderName: self.myDisplayNameIfLoaded)
+                    : SupabaseRows.item(item, listID: list.id, userID: self.myUserID)
                 for (column, value) in entry.fields.fullBodyFields { body[column] = value }
                 try await self.send(OutboundItem(itemID: itemID, fields: entry.fields, fullBody: body), baseline: entry.baseline)
             }, acknowledge: { entry in
@@ -919,6 +924,7 @@ final class SharedListSyncEngine: ObservableObject {
             item.list = list
             context.insert(item)
         }
+        ItemAttribution.receive(remote, into: item, isNew: existing == nil)
 
         let incoming = SyncedItemFields(remote, fallback: item)
         let isQueued = queuedUpsertItemIDs.contains(itemID.uuidString)
@@ -1521,9 +1527,11 @@ final class SharedListSyncEngine: ObservableObject {
         let fullBody: [String: Any]
     }
 
-    /// Snapshot taken synchronously: the model may be deleted mid-request.
+    /// Snapshot of an item the server hasn't seen yet, taken synchronously:
+    /// the model may be deleted mid-request.
     private func outbound(_ item: ListItem, listID: UUID) -> OutboundItem {
-        OutboundItem(itemID: item.id, fields: SyncedItemFields(item), fullBody: SupabaseRows.item(item, listID: listID, userID: myUserID))
+        OutboundItem(itemID: item.id, fields: SyncedItemFields(item),
+                     fullBody: ItemAttribution.firstPushRow(item, listID: listID, userID: myUserID, adderName: myDisplayNameIfLoaded))
     }
 
     private func send(_ out: OutboundItem, baseline: SyncedItemFields?) async throws {

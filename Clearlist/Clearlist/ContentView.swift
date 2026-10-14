@@ -34,6 +34,7 @@ struct ContentView: View {
 
     /// A join or recipe link that failed, or a notice about queued imports.
     @State private var notice: (title: String, message: String)?
+    @State private var joinAfterNamePrompt: NameGatedAction?
     @State private var queueErrorMessage: String?
     /// Account migration and the App Group inbox scope are ready; the inbox
     /// steps wait for this, and a failed activation is retried on foreground.
@@ -67,6 +68,7 @@ struct ContentView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if storeIsTemporary { TemporaryStoreBanner() }
         }
+        .displayNamePrompt(before: $joinAfterNamePrompt)
         .task {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce() }
@@ -672,8 +674,13 @@ struct ContentView: View {
         redeemInvite(token: token)
     }
 
-    /// Joins via the engine and navigates to the list on success.
+    /// Joins via the engine (once the user has a name to join under, or chose
+    /// not to give one) and navigates to the list on success.
     private func redeemInvite(token: String) {
+        joinAfterNamePrompt = NameGatedAction { join(token: token) }
+    }
+
+    private func join(token: String) {
         Task {
             do {
                 try supabase.validate(producingLease)

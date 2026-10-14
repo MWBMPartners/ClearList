@@ -12,6 +12,8 @@ import SwiftUI
 struct ItemRow: View {
     let item: ListItem
     let accentColor: Color
+    /// A shared list names who added each item.
+    var isShared: Bool = false
     /// True when this item was just added by a collaborator — triggers a glow pulse on appear.
     var isNewFromCollaborator: Bool = false
     /// Hex color for the assignee dot when in split mode. Nil hides the assignee indicator.
@@ -134,19 +136,19 @@ struct ItemRow: View {
 
     // MARK: Timestamp
 
-    @ViewBuilder
     private var timestampText: some View {
-        if let addedBy = item.addedBy {
-            Text("Added by \(addedBy) · \(item.createdAt.relativeFormatted)")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-        } else {
-            Text("Added \(item.createdAt.relativeFormatted)")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
+        Text(Self.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
+            .font(.system(size: 12))
+            .foregroundStyle(.tertiary)
+            .lineLimit(1)
+    }
+
+    /// "Added 2 min ago", plus "by Sam" on a shared list that knows who added it.
+    static func addedText(relative: String, addedBy: String?, isShared: Bool) -> String {
+        guard isShared, let name = addedBy?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return "Added \(relative)"
         }
+        return "Added \(relative) by \(name)"
     }
 }
 

@@ -316,6 +316,9 @@ struct RemoteListItem: Decodable {
     let deletedAt:      String?
     let updatedAt:      String
     let lastModifiedBy: String?
+    /// Who added the item and when the server first stored it (see `ItemAttribution`).
+    var addedBy:        String? = nil
+    var createdAt:      String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price
@@ -328,6 +331,8 @@ struct RemoteListItem: Decodable {
         case deletedAt      = "deleted_at"
         case updatedAt      = "updated_at"
         case lastModifiedBy = "last_modified_by"
+        case addedBy        = "added_by"
+        case createdAt      = "created_at"
     }
 }
 
@@ -381,12 +386,14 @@ enum SupabaseRows {
 
     /// A `list_items` row with every synced column (explicit NULLs). deleted_at
     /// is left out so a stale upsert can't revive an item a collaborator
-    /// deleted; updated_at (the pull cursor) is server-stamped.
+    /// deleted; updated_at (the pull cursor) is server-stamped. added_by is
+    /// only ever stored on insert (the server freezes it afterwards).
     @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?) -> [String: Any] {
         var row = SyncedItemFields(item).fullBodyFields
         row["id"] = item.id.uuidString
         row["list_id"] = listID.uuidString
         row["source"] = "manual"
+        row["added_by"] = item.addedBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) as Any } ?? NSNull()
         if let userID { row["user_id"] = userID }
         return row
     }
@@ -522,6 +529,7 @@ final class SupabaseManager: ObservableObject {
         proactiveRefresh?.cancel()
         proactiveRefresh = nil
         cachedDisplayName = nil
+        appleProvidedName = nil
         identity.transition(to: scope)
         accountGeneration = identity.lease.generation
     }
@@ -535,6 +543,9 @@ final class SupabaseManager: ObservableObject {
     /// Cached `clearlist_profiles.display_name` for the signed-in user.
     /// Used for presence, activity attribution, and `checked_by` stamping.
     private(set) var cachedDisplayName: String?
+    /// The name Apple shared at this sign-in (first authorization only); the
+    /// display-name prompt offers it.
+    private(set) var appleProvidedName: String?
 
     private init() {
         loadSessionFromKeychain()
@@ -652,6 +663,7 @@ final class SupabaseManager: ObservableObject {
                 .trimmingCharacters(in: .whitespaces)
             return joined.isEmpty ? nil : joined
         }
+        appleProvidedName = displayName
         await createOrUpdateProfile(userId: session.userId, displayName: displayName, email: email)
         return session
     }
@@ -1154,14 +1166,21 @@ final class SupabaseManager: ObservableObject {
     /// Loads (and caches) the signed-in user's profile display name.
     @discardableResult
     func loadMyDisplayName() async -> String? {
+        try? await fetchMyDisplayName()
+    }
+
+    /// The profile's display name, nil when it has none; throws when it
+    /// couldn't be read, so "no name" is never guessed from a failed request.
+    func fetchMyDisplayName() async throws -> String? {
         if let cached = cachedDisplayName { return cached }
-        guard let userId = currentUserId else { return nil }
+        guard let userId = currentUserId else { throw SupabaseError.notAuthenticated }
         struct ProfileName: Decodable { let display_name: String? }
-        guard let data = try? await sharingRequest(
+        let data = try await sharingRequest(
             path:   "/rest/v1/clearlist_profiles?id=eq.\(userId)&select=display_name",
             method: "GET"
-        ), let name = (try? decoder.decode([ProfileName].self, from: data))?.first?.display_name,
-           !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        )
+        guard let name = try decoder.decode([ProfileName].self, from: data).first?.display_name,
+              !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         cachedDisplayName = name
         return name
     }

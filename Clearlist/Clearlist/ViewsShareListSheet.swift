@@ -44,6 +44,7 @@ struct ShareListSheet: View {
     @State private var showStopSharingConfirm = false
     @State private var showLeaveConfirm = false
     @State private var memberPendingRemoval: ListShareMember?
+    @State private var shareAfterNamePrompt: NameGatedAction?
 
     private var accentColor: Color { Color(hex: list.accentColorHex) }
     private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
@@ -90,6 +91,7 @@ struct ShareListSheet: View {
         .sheet(isPresented: $showAuthSheet) {
             AuthView(returnToListID: list.id)
         }
+        .displayNamePrompt(before: $shareAfterNamePrompt)
         .alert("Sharing Error", isPresented: .init(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
@@ -188,7 +190,7 @@ struct ShareListSheet: View {
                 .pickerStyle(.menu)
 
                 Button {
-                    shareNow()
+                    shareAfterNamePrompt = NameGatedAction(run: shareNow)
                 } label: {
                     HStack {
                         Spacer()

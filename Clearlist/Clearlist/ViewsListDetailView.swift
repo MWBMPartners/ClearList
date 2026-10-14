@@ -785,6 +785,7 @@ struct ListDetailView: View {
             ItemRow(
                 item: item,
                 accentColor: accentColor,
+                isShared: list.isSharedRemotely,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assigneeColorHex: list.isSplit ? item.assignedTo.flatMap { memberColor(for: $0) } : nil
             ) {

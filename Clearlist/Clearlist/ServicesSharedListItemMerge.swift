@@ -219,3 +219,44 @@ struct SyncedItemFields: Equatable, Codable {
         }
     }
 }
+
+/// Who added a shared item and when, as every member reads it ("Added 2 min
+/// ago by Sam"). Neither field is replicated by `SyncedItemFields`: each is
+/// written once, on insert, and the server freezes `added_by` afterwards.
+enum ItemAttribution {
+    /// The row for an item the server hasn't seen yet. Every shared-list
+    /// insert, including the existing items of a list being shared, is built
+    /// here, so this is where the item is attributed to the person adding it:
+    /// once, and only to a real display name, never a placeholder.
+    static func firstPushRow(_ item: ListItem, listID: UUID, userID: String?, adderName: String?) -> [String: Any] {
+        if item.addedBy == nil, let name = displayName(adderName) { item.addedBy = name }
+        return SupabaseRows.item(item, listID: listID, userID: userID)
+    }
+
+    /// A remote row applied locally: its name fills a missing local one, and
+    /// a copy inserted just now takes the server's creation time.
+    static func receive(_ remote: RemoteListItem, into item: ListItem, isNew: Bool, insertedAt: Date = Date()) {
+        if item.addedBy == nil, let name = displayName(remote.addedBy) { item.addedBy = name }
+        if isNew, let server = SupabaseTimestamp.parse(remote.createdAt) {
+            item.createdAt = createdAt(server: server, insertedAt: insertedAt)
+        }
+    }
+
+    /// The server's creation time to the second, so every member reads the
+    /// same "Added …", with this device's own sub-second instant. Each of a
+    /// user's devices inserts its own copy of a remote row and CloudKit mirrors
+    /// them all: identical timestamps would tie `SharedCopyDeduplicator`'s
+    /// earliest-created rule, and two devices could each delete the other's copy.
+    static func createdAt(server: Date, insertedAt: Date) -> Date {
+        let second = server.timeIntervalSinceReferenceDate.rounded(.down)
+        let local = insertedAt.timeIntervalSinceReferenceDate
+        let fraction = local - local.rounded(.down)
+        guard second.isFinite, fraction.isFinite else { return server }
+        return Date(timeIntervalSinceReferenceDate: second + fraction)
+    }
+
+    private static func displayName(_ raw: String?) -> String? {
+        guard let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return ServerBounds.text(name, limit: ServerBounds.displayNameLength)
+    }
+}

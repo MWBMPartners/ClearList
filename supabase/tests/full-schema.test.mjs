@@ -207,14 +207,21 @@ test("invite expiry comes from the server clock for client inserts (R2-J3-13)", 
   }
 });
 
-test("rollout order: the destructive drop is the last pending patch and every pending patch is in ROLLOUT.md (R2-J3-01)", async () => {
-  // The non-destructive set is pushed first and the export-gated drop later,
-  // which is exactly version order while the drop sorts last. A new migration
-  // sorting after the drop must be added to ROLLOUT.md's deferred-drop steps.
-  assert.equal(patches.at(-1).version, DROP_UNUSED_SCHEMA);
+test("rollout order: step A lists every pending non-destructive patch in version order and only the drop waits (R2-J3-01)", async () => {
+  // Step A pushes every pending file except the drop, in version order; step B
+  // pushes the export-gated drop alone. Files sorting after the drop therefore
+  // apply before it in production but after it in a version-order bootstrap,
+  // so they must not touch anything it removes.
   const rollout = await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8");
-  const names = (await readdir(new URL("../migrations/", import.meta.url))).filter(n => n.endsWith(".sql") && !applied.has(n.split("_")[0]));
-  for (const name of names) assert.ok(rollout.includes(name.replace(/\.sql$/, "")), `${name} missing from ROLLOUT.md`);
+  const listed = heading => [...rollout.slice(rollout.indexOf(heading)).split("\n### ")[0].matchAll(/^#   (\d{14}_\w+)$/gm)].map(m => m[1]);
+  const names = (await readdir(new URL("../migrations/", import.meta.url))).filter(n => n.endsWith(".sql") && !applied.has(n.split("_")[0]))
+    .sort().map(n => n.replace(/\.sql$/, ""));
+  assert.deepEqual(listed("### Step A"), names.filter(n => !n.startsWith(DROP_UNUSED_SCHEMA)));
+  assert.deepEqual(listed("### Step B"), names.filter(n => n.startsWith(DROP_UNUSED_SCHEMA)));
+  const removed = [...droppedTables, ...droppedViews, ...droppedFunctions.map(f => f.replace("()", ""))];
+  for (const { version, sql } of patches.filter(p => p.version > DROP_UNUSED_SCHEMA)) {
+    for (const name of removed) assert.doesNotMatch(sql, new RegExp(`\\b${name}\\b`), `${version} references ${name}`);
+  }
   // The drop-deferred state is a valid end state: everything the app uses works
   // and the legacy tables are still present until the export is done.
   const { db, asUser, admin } = await fixture({ skip: [DROP_UNUSED_SCHEMA] });
@@ -251,6 +258,58 @@ test("activity author names come from the author's profile and shared text is bo
     // Service-role writes (no JWT subject) keep their explicit name.
     await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action) VALUES($1,$2,'System','joined')", [list, owner]);
     assert.equal((await db.query("SELECT user_name FROM list_activity WHERE user_id=$1", [owner])).rows[0].user_name, "System");
+  } finally { await db.close(); }
+});
+
+test("item attribution: added_by is the adder's profile name, can't be spoofed or changed, and old rows are backfilled", async () => {
+  const ATTRIBUTION = "20261014120000";
+  const { db, asUser, admin } = await fixture({ skip: [ATTRIBUTION] });
+  const addedBy = async itemID => (await db.query("SELECT added_by FROM list_items WHERE id=$1", [itemID])).rows[0].added_by;
+  try {
+    // Rows from before the migration: the seeded Milk (owner, no name yet), a
+    // tombstone, one already attributed, and one whose author has no name.
+    const [gone, kept, nameless] = [id(30), id(31), id(32)];
+    await db.query("UPDATE clearlist_profiles SET display_name=NULL WHERE id=$1", [viewer]);
+    await db.query(`INSERT INTO list_items(id,list_id,user_id,name,added_by,deleted_at) VALUES
+      ($1,$4,$5,'Bread',NULL,now()),($2,$4,$5,'Eggs','Kept',NULL),($3,$4,$6,'Jam',NULL,NULL)`, [gone, kept, nameless, list, editor, viewer]);
+    const before = (await db.query("SELECT updated_at FROM list_items WHERE id=$1", [item])).rows[0].updated_at;
+    await db.exec(patch(ATTRIBUTION));
+    assert.equal(await addedBy(item), "Test person");
+    assert.ok((await db.query("SELECT updated_at FROM list_items WHERE id=$1", [item])).rows[0].updated_at > before);
+    assert.equal(await addedBy(gone), null);
+    assert.equal(await addedBy(kept), "Kept");
+    assert.equal(await addedBy(nameless), null);
+
+    // Inserts take the inserting user's own profile name, whatever was sent.
+    await db.query("UPDATE clearlist_profiles SET display_name='  Eddie Editor ' WHERE id=$1", [editor]);
+    const [spoofed, unsent, fallback, long] = [id(33), id(34), id(35), id(36)];
+    await asUser(editor);
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,added_by) VALUES($1,$2,$3,'Tea','Olive Owner')", [spoofed, list, editor]);
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name) VALUES($1,$2,$3,'Coffee')", [unsent, list, editor]);
+    assert.equal(await addedBy(spoofed), "Eddie Editor");
+    assert.equal(await addedBy(unsent), "Eddie Editor");
+    // Updates, including the app's upsert, can never change it.
+    await db.query("UPDATE list_items SET added_by='Eddie Editor',name='Oat milk' WHERE id=$1", [item]);
+    assert.deepEqual((await db.query("SELECT name,added_by FROM list_items WHERE id=$1", [item])).rows[0], { name: "Oat milk", added_by: "Test person" });
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,added_by) VALUES($1,$2,$3,'Green tea','Mallory') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,added_by=EXCLUDED.added_by", [spoofed, list, editor]);
+    assert.deepEqual((await db.query("SELECT name,added_by FROM list_items WHERE id=$1", [spoofed])).rows[0], { name: "Green tea", added_by: "Eddie Editor" });
+    await db.query("UPDATE list_items SET added_by=NULL WHERE id=$1", [kept]);
+    assert.equal(await addedBy(kept), "Kept");
+
+    // Without a profile name the sent value is kept, trimmed and bounded.
+    await admin(); await db.query("UPDATE clearlist_profiles SET display_name=NULL WHERE id=$1", [editor]);
+    await asUser(editor);
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,added_by) VALUES($1,$2,$3,'Rice',' Sam '),($4,$2,$3,'Oats',$5)", [fallback, list, editor, long, "s".repeat(300)]);
+    assert.equal(await addedBy(fallback), "Sam");
+    assert.equal((await addedBy(long)).length, 200);
+
+    // Service-role writes (no JWT subject) keep and change their explicit value.
+    await admin();
+    const imported = id(37);
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,added_by) VALUES($1,$2,$3,'Flour','Import')", [imported, list, owner]);
+    assert.equal(await addedBy(imported), "Import");
+    await db.query("UPDATE list_items SET added_by='Fixed' WHERE id=$1", [imported]);
+    assert.equal(await addedBy(imported), "Fixed");
   } finally { await db.close(); }
 });
 
