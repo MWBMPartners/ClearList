@@ -147,6 +147,9 @@ struct ListDetailView: View {
     @State private var showBudgetEdit = false
     @State private var budgetEditText = ""
 
+    // ── Schedule & reminders ──────────────────────────────────────────
+    @State private var showScheduleSheet = false
+
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
     @State private var templateToast: String?
@@ -361,6 +364,9 @@ struct ListDetailView: View {
         .sheet(isPresented: $showShareListSheet) {
             ShareListSheet(list: list, onLeave: { dismiss() })
         }
+        .sheet(isPresented: $showScheduleSheet) {
+            ListScheduleSheet(list: list)
+        }
         .task {
             guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
             hasLoaded = true
@@ -499,7 +505,12 @@ struct ListDetailView: View {
     // MARK: Budget Banner
 
     private var budgetBanner: some View {
-        Button {
+        // Derived budget values each re-scan all items; compute once per render
+        // (budgetUsageRatio and budgetStatusColor both recompute estimatedTotal).
+        let spent = list.estimatedTotal
+        let ratio = list.budgetUsageRatio
+        let statusColor = Color(hex: list.budgetStatusColor)
+        return Button {
             budgetEditText = list.budget.map { String(format: "%.2f", $0) } ?? ""
             showBudgetEdit = true
         } label: {
@@ -509,10 +520,10 @@ struct ListDetailView: View {
                     Image(systemName: list.budget != nil ? CurrencyFormat.symbolName + ".fill" : CurrencyFormat.symbolName)
                         .font(.system(size: 13))
                         .foregroundStyle(list.budget != nil
-                            ? Color(hex: list.budgetStatusColor)
+                            ? statusColor
                             : accentColor.opacity(0.7))
 
-                    if let spent = list.estimatedTotal {
+                    if let spent {
                         Text("\((spent).asCurrency)")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
@@ -533,8 +544,8 @@ struct ListDetailView: View {
                 Spacer()
 
                 // Right: progress fraction or "over budget" badge
-                if let ratio = list.budgetUsageRatio {
-                    let barColor = Color(hex: list.budgetStatusColor)
+                if let ratio {
+                    let barColor = statusColor
                     if ratio >= 1.0 {
                         Text("Over budget")
                             .font(.system(size: 11, weight: .semibold))
@@ -558,7 +569,7 @@ struct ListDetailView: View {
             .padding(.vertical, 9)
             .background(
                 list.budget != nil
-                    ? Color(hex: list.budgetStatusColor).opacity(0.05)
+                    ? statusColor.opacity(0.05)
                     : Color.secondarySystemBackground.opacity(0.6)
             )
         }
@@ -918,6 +929,15 @@ struct ListDetailView: View {
 
             if !list.isTemplate && !isReadOnlyShare {
                 Section {
+                    Button { showScheduleSheet = true } label: {
+                        Label(list.hasSchedule ? "Schedule & Reminders ✓" : "Schedule & Reminders",
+                              systemImage: "bell.badge")
+                    }
+                }
+            }
+
+            if !list.isTemplate && !isReadOnlyShare {
+                Section {
                     if list.isSplit {
                         Button { showSplitSetup = true } label: {
                             Label("Re-split List", systemImage: "arrow.triangle.2.circlepath")
@@ -1257,6 +1277,11 @@ struct ListDetailView: View {
             list.markAsUpdated()
         }
         syncEngine.itemToggled(item, in: list)
+        // Silence the "check you have everything" reminder once the list is fully
+        // ticked (and re-arm it if an item was just un-ticked).
+        if list.reminderEnabled {
+            NotificationService.shared.cancelReminderIfComplete(list)
+        }
         if Self.recordsPurchases(on: list) {
             if wasChecked {
                 PurchaseHistoryService.unrecord(item, in: modelContext)
@@ -1362,7 +1387,9 @@ struct ListDetailView: View {
     // MARK: Quick Add Logic
 
     private func quickAdd(chip: QuickAddChip) {
-        guard !isReadOnlyShare else { return }
+        // Ignore a repeat tap while the chip is still flashing/retiring (0.75s),
+        // so a double-tap can't add the item twice or race two retire timers.
+        guard !isReadOnlyShare, !tappedChips.contains(chip.id) else { return }
         addOrIncrement(name: chip.name, emoji: chip.emoji, category: chip.category)
 
         withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) {

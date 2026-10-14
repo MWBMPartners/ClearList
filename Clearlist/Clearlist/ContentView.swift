@@ -114,6 +114,9 @@ struct ContentView: View {
                 SharedListSyncEngine.shared.handleScenePhaseActive()
                 seedOrSettleStarterList()
                 archiveEndedPermanentTrips()
+                // Run any recurring list resets that came due while closed, and
+                // re-arm reset/reminder notifications.
+                NotificationService.shared.reconcile(in: modelContext)
                 updateListCompletionDates()
                 // A new day, week or month moves the spending totals.
                 receiptDataIsStale = true
