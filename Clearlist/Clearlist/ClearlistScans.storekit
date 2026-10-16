@@ -1,0 +1,53 @@
+{
+  "identifier" : "7C2E4A91",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6A3F1B20",
+      "localizations" : [
+        {
+          "description" : "10 extra AI receipt scans for your Clearlist account. Never expire.",
+          "displayName" : "10 AI Scans",
+          "locale" : "en_GB"
+        }
+      ],
+      "productID" : "com.mwbm.Clearlist.scans10",
+      "referenceName" : "10 AI Scans",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6A3F1B50",
+      "localizations" : [
+        {
+          "description" : "50 extra AI receipt scans for your Clearlist account. Never expire.",
+          "displayName" : "50 AI Scans",
+          "locale" : "en_GB"
+        }
+      ],
+      "productID" : "com.mwbm.Clearlist.scans50",
+      "referenceName" : "50 AI Scans",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_GB",
+    "_storefront" : "GBR",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

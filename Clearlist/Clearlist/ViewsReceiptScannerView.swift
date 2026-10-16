@@ -34,10 +34,18 @@ struct ReceiptScannerView: View {
     @State private var processingTask: Task<Void, Never>?
     /// The receipt-scan Live Activity this scanner started and hasn't ended yet.
     @State private var scanID: String?
+    @ObservedObject private var scanStore = ScanStore.shared
+    @State private var showScanPacks = false
+    /// The server refused the scan for want of AI scans; it resumes when the sheet closes.
+    @State private var pausedForScanLimit = false
+    /// What was chosen on the scan-packs sheet; nil when it was closed without a choice.
+    @State private var scanPacksChoice: ScanPacksChoice?
+    @State private var isClosed = false
 
     private let accentColor = Color(hex: "#2DD4BF") // teal
 
     enum ScanPhase { case pickSource, processing, noItems, review }
+    enum ScanPacksChoice { case ai, onDevice }
 
     var body: some View {
         NavigationStack {
@@ -70,8 +78,10 @@ struct ReceiptScannerView: View {
         .task {
             if let initialImage, phase == .pickSource { process(initialImage) }
         }
+        .task { await scanStore.refresh() }
         .onDisappear {
             // Cancel closes the sheet mid-parse: stop the parse and end only this scan's activity.
+            isClosed = true
             processingTask?.cancel()
             processingTask = nil
             endScanActivity()
@@ -86,6 +96,20 @@ struct ReceiptScannerView: View {
             ReceiptDocumentPicker { image in
                 showFilePicker = false
                 if let image { process(image) } else { phase = .pickSource }
+            }
+        }
+        .sheet(isPresented: $showScanPacks, onDismiss: resumeAfterScanPacks) {
+            NavigationStack {
+                ScanPacksView(
+                    outOfScans: pausedForScanLimit,
+                    onScanWithAI: pausedForScanLimit ? { closeScanPacks(choosing: .ai) } : nil,
+                    onScanOnDevice: pausedForScanLimit ? { closeScanPacks(choosing: .onDevice) } : nil
+                )
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { showScanPacks = false }
+                    }
+                }
             }
         }
     }
@@ -103,6 +127,47 @@ struct ReceiptScannerView: View {
         ) { source in
             pickerSourceType = source
             showPicker = true
+        }
+        .safeAreaInset(edge: .bottom) { scanAllowance }
+    }
+
+    /// The signed-in account's AI scans; opens the scan packs.
+    @ViewBuilder
+    private var scanAllowance: some View {
+        if let balance = scanStore.currentBalance {
+            Button {
+                pausedForScanLimit = false
+                showScanPacks = true
+            } label: {
+                Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows your AI scans and scan packs.")
+            .accessibilityIdentifier("scan-allowance")
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func closeScanPacks(choosing choice: ScanPacksChoice) {
+        scanPacksChoice = choice
+        showScanPacks = false
+    }
+
+    /// Continues the scan the server refused: with AI once scans were added and
+    /// that was chosen, otherwise on this device.
+    private func resumeAfterScanPacks() {
+        let choice = scanPacksChoice
+        scanPacksChoice = nil
+        guard pausedForScanLimit else { return }
+        pausedForScanLimit = false
+        guard !isClosed, phase == .processing, let image = capturedImage else { return }
+        switch choice {
+        case .ai:       process(image)
+        case .onDevice: process(image, useAI: false)
+        case nil:       process(image, useAI: false, notice: "You're out of AI scans this month.")
         }
     }
 
@@ -213,22 +278,34 @@ struct ReceiptScannerView: View {
 
     // MARK: Process
 
-    private func process(_ image: UIImage) {
+    /// Reads `image`, with AI when available (`useAI`), else on this device;
+    /// `notice` explains why AI wasn't used.
+    private func process(_ image: UIImage, useAI: Bool = true, notice: String? = nil) {
         processingTask?.cancel()
         endScanActivity()
         capturedImage = image
         phase = .processing
         let scanID = ShoppingActivityService.shared.startReceiptScan()
         self.scanID = scanID
-        usingClaudeVision = ClaudeReceiptService.isConfigured
-        claudeError = nil
+        let tryAI = useAI && ClaudeReceiptService.isConfigured
+        usingClaudeVision = tryAI
+        claudeError = notice
 
         processingTask = Task {
             var aiParsed: ParsedReceipt?
-            if ClaudeReceiptService.isConfigured {
+            if tryAI {
                 do {
                     // Primary path: Claude Vision — far more accurate for complex receipts
                     aiParsed = try await ClaudeReceiptService.parse(image: image)
+                } catch is ScanLimitError {
+                    // Out of AI scans: offer packs before falling back; the sheet resumes the scan.
+                    guard !Task.isCancelled else { return }
+                    endScanActivity()
+                    usingClaudeVision = false
+                    processingTask = nil
+                    pausedForScanLimit = true
+                    showScanPacks = true
+                    return
                 } catch {
                     guard !Task.isCancelled else { return }
                     // Graceful fallback: surface the error, use on-device OCR instead

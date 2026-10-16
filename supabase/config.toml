@@ -32,6 +32,10 @@ file_size_limit = "50MiB"
 [functions.parse-receipt]
 verify_jwt = true   # The function validates JWT internally, but also enforce at edge
 
+# Scan-pack purchases: same as parse-receipt (gateway plus internal getUser).
+[functions.redeem-scan-pack]
+verify_jwt = true
+
 # Legacy invite links: a pure redirect to the website's /join page. Browsers
 # open it with no Authorization header.
 [functions.join]

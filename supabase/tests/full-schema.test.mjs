@@ -607,13 +607,18 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     await asUser(owner);
     await db.query("INSERT INTO recipe_imports(recipe_id,user_id) VALUES($1,$2)", [recipe.id, owner]);
     assert.equal((await db.query("SELECT import_count FROM recipes WHERE id=$1", [recipe.id])).rows[0].import_count, 1);
-    // parse-receipt: service quota reservation and usage update; owner reads own usage.
+    // parse-receipt: service scan reservation and outcome; owner reads own usage and balance.
     await asUser(null, "service_role");
-    const quota = (await db.query("SELECT reserve_receipt_scan_attempt($1,30) AS r", [owner])).rows[0].r;
+    const quota = (await db.query("SELECT clearlist_reserve_receipt_scan($1) AS r", [owner])).rows[0].r;
     assert.equal(quota.allowed, true);
-    await db.query("UPDATE clearlist_api_usage SET success=true,latency_ms=10 WHERE id=$1", [quota.reservation_id]);
+    assert.equal((await db.query("SELECT clearlist_finish_receipt_scan($1,$2,true,NULL,'claude-sonnet-5-5',1,1,10) AS r", [quota.reservation_id, owner])).rows[0].r.finalized, true);
+    // Kept for parse-receipt versions deployed before scan billing.
+    assert.equal((await db.query("SELECT reserve_receipt_scan_attempt($1,30) AS r", [owner])).rows[0].r.allowed, true);
+    // redeem-scan-pack: service grant.
+    assert.equal((await db.query("SELECT clearlist_grant_scan_credits($1,'1000000000000001','com.mwbm.Clearlist.scans10','Sandbox') AS r", [owner])).rows[0].r.credits_added, 10);
     await asUser(owner);
-    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 1);
+    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 2);
+    assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.scanCredits, 10);
     await admin();
   } finally { await db.close(); }
 });

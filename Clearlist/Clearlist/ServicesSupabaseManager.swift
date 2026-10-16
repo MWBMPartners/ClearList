@@ -131,15 +131,20 @@ struct SharedRecipeIngredient: Decodable, Identifiable {
 
 // MARK: - Edge Function Receipt Response
 
+/// Allowance fields are optional: servers before scan packs send only the receipt.
 struct SupabaseReceiptResponse: Decodable {
-    let receipt:       SupabaseReceipt
-    let scansUsedToday: Int
-    let scansRemaining: Int
+    let receipt:            SupabaseReceipt
+    let freeScansRemaining: Int?
+    let freeScansPerMonth:  Int?
+    let scanCredits:        Int?
+    let resetsAt:           String?
 
-    enum CodingKeys: String, CodingKey {
-        case receipt
-        case scansUsedToday = "scansUsedToday"
-        case scansRemaining = "scansRemaining"
+    var balance: ScanBalance? {
+        guard let freeScansRemaining else { return nil }
+        return ScanBalance(freeScansRemaining: freeScansRemaining,
+                           freeScansPerMonth: freeScansPerMonth ?? ScanBalance.defaultFreeScansPerMonth,
+                           scanCredits: scanCredits ?? 0,
+                           resetsAt: SupabaseTimestamp.parse(resetsAt))
     }
 }
 
@@ -698,43 +703,62 @@ final class SupabaseManager: ObservableObject {
     // ── MARK: Receipt Parsing (Edge Function) ────────────────────────────────
 
     /// Sends a base64 receipt image to the Supabase Edge Function.
-    /// Returns the parsed receipt response including scan counts.
+    /// Returns the parsed receipt response including the scan allowance.
     ///
-    /// Throws `SupabaseError.rateLimited` if the daily limit is reached.
-    /// Throws `SupabaseError.notAuthenticated` if no valid session exists.
+    /// Throws `ScanLimitError` when the month's free scans and the account's
+    /// scan credits are used up, `SupabaseError.rateLimited` for too many failed
+    /// attempts, `SupabaseError.notAuthenticated` if no valid session exists.
     func parseReceipt(imageBase64: String, mimeType: String = "image/jpeg") async throws -> SupabaseReceiptResponse {
-        let token = try await validToken()
-        guard let url = URL(string: "\(Config.edgeFunctionURL)/parse-receipt") else {
-            throw SupabaseError.invalidURL
+        let reply = try await edgeFunction("parse-receipt", body: ["imageBase64": imageBase64, "mimeType": mimeType],
+                                           timeout: 90)
+        return try Self.receiptResponse(status: reply.status, data: reply.data)
+    }
+
+    static func receiptResponse(status: Int, data: Data) throws -> SupabaseReceiptResponse {
+        let decoder = JSONDecoder()
+        if let limit = ScanLimitError.from(status: status, data: data) { throw limit }
+        let message = { (fallback: String) in
+            (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? fallback
         }
-
-        let bodyDict: [String: String] = ["imageBase64": imageBase64, "mimeType": mimeType]
-        let bodyData = try Self.jsonBody(bodyDict)
-
-        var request = URLRequest(url: url, timeoutInterval: 90)
-        request.httpMethod = "POST"
-        request.httpBody   = bodyData
-        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (data, response) = try await checkedData(for: request)
-        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
-
-        if http.statusCode == 429 {
-            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? "Daily scan limit reached"
-            throw SupabaseError.rateLimited(msg)
-        }
-
-        guard http.statusCode == 200 else {
-            let msg = (try? decoder.decode(SupabaseErrorBody.self, from: data))?.displayMessage ?? "HTTP \(http.statusCode)"
-            throw SupabaseError.httpError(statusCode: http.statusCode, message: msg)
-        }
-
+        if status == 429 { throw SupabaseError.rateLimited(message("Too many scan attempts. Try again later.")) }
+        guard status == 200 else { throw SupabaseError.httpError(statusCode: status, message: message("HTTP \(status)")) }
         do {
             return try decoder.decode(SupabaseReceiptResponse.self, from: data)
         } catch {
             throw SupabaseError.decodingFailed(error.localizedDescription)
         }
+    }
+
+    // ── MARK: Scan Packs ─────────────────────────────────────────────────────
+
+    /// Asks the server to verify a StoreKit transaction with the App Store and
+    /// grant its scan credits. The caller interprets the status (see `ScanRedemption`).
+    func redeemScanPack(transactionID: String) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("redeem-scan-pack", body: ["transactionId": transactionID], timeout: 30)
+    }
+
+    /// The signed-in account's free allowance and scan credits.
+    func fetchScanBalance() async throws -> ScanBalance {
+        let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_scan_balance", method: "POST",
+                                            body: [String: String]())
+        return try ScanBalance.decodeRPC(data)
+    }
+
+    /// POSTs to an Edge Function as the signed-in account and hands back the raw reply.
+    private func edgeFunction(_ name: String, body: [String: String],
+                              timeout: TimeInterval) async throws -> (status: Int, data: Data) {
+        let lease = accountLease
+        let token = try await validToken()
+        try validate(lease)
+        guard let url = URL(string: "\(Config.edgeFunctionURL)/\(name)") else { throw SupabaseError.invalidURL }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.httpBody   = try Self.jsonBody(body)
+        request.setValue("Bearer \(token)",  forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await checkedData(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SupabaseError.invalidURL }
+        return (http.statusCode, data)
     }
 
     // ── MARK: Recipe Import ──────────────────────────────────────────────────

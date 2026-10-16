@@ -63,7 +63,7 @@ import UIKit
 extension ClaudeReceiptService {
 
     private static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
-    private static let model    = "claude-sonnet-4-6"
+    private static let model    = "claude-sonnet-5-5"
 
     // MARK: - Parse Receipt Image
 
@@ -74,8 +74,9 @@ extension ClaudeReceiptService {
     ///  2. User's own Anthropic API key stored in Keychain — direct call, also used when
     ///     the Edge Function is rate limited or failing (429 / 5xx).
     ///
-    /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure.
-    /// The caller should catch and fall back to `ReceiptScannerService` (on-device OCR).
+    /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure; the caller
+    /// falls back to `ReceiptScannerService` (on-device OCR). `ScanLimitError` means the
+    /// account is out of AI scans and has no personal key: offer scan packs first.
     static func parse(image: UIImage) async throws -> ParsedReceipt {
         let viaSupabase = SupabaseManager.shared.isAuthenticated
         guard viaSupabase || apiKey != nil else { throw ClaudeReceiptError.noAPIKey }
@@ -102,12 +103,13 @@ extension ClaudeReceiptService {
         return try await parseDirect(base64: base64, key: key)
     }
 
-    /// The shared scan quota is used up (429) or the Edge Function is failing (5xx): a
-    /// personal key can still read the receipt. Auth, decoding and client errors can't be
+    /// The account's AI scans are used up (402), too many attempts failed (429) or the
+    /// Edge Function is failing (5xx): a personal key, which the scan allowance doesn't
+    /// cover, can still read the receipt. Auth, decoding and client errors can't be
     /// helped by retrying elsewhere.
     static func shouldRetryWithPersonalKey(after error: Error) -> Bool {
         switch error {
-        case SupabaseError.rateLimited:
+        case is ScanLimitError, SupabaseError.rateLimited:
             return true
         case SupabaseError.httpError(let status, _):
             return status == 429 || (500...599).contains(status)
@@ -124,6 +126,7 @@ extension ClaudeReceiptService {
         request.httpMethod = "POST"
         request.setValue(key,                forHTTPHeaderField: "x-api-key")
         request.setValue("2023-06-01",       forHTTPHeaderField: "anthropic-version")
+        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = bodyData
         request.timeoutInterval = 90   // receipts can be large; give Claude time
@@ -144,9 +147,22 @@ extension ClaudeReceiptService {
 
     // MARK: - Supabase Route
 
-    /// Calls the Supabase Edge Function and converts its response to a `ParsedReceipt`.
+    /// Calls the Supabase Edge Function and converts its response to a `ParsedReceipt`;
+    /// the allowance it reports updates `ScanStore`.
     private static func parseViaSupabase(base64: String) async throws -> ParsedReceipt {
-        let response = try await SupabaseManager.shared.parseReceipt(imageBase64: base64)
+        let lease = SupabaseManager.shared.accountLease
+        let response: SupabaseReceiptResponse
+        do {
+            response = try await SupabaseManager.shared.parseReceipt(imageBase64: base64)
+        } catch let limit as ScanLimitError {
+            ScanStore.shared.record(limit.balance, lease: lease)
+            throw limit
+        }
+        if let balance = response.balance {
+            ScanStore.shared.record(balance, lease: lease)
+        } else {
+            Task { await ScanStore.shared.refreshBalance() }
+        }
         let sr = response.receipt
 
         let items = sr.items.compactMap { item -> ParsedReceiptItem? in
@@ -249,7 +265,10 @@ extension ClaudeReceiptService {
 
         let requestBody: [String: Any] = [
             "model": model,
-            "max_tokens": 4096,
+            // Sonnet 5.5 thinks adaptively; thinking counts toward max_tokens, so leave room.
+            "max_tokens": 8000,
+            "output_config": ["effort": "low"],
+            "fallbacks": "default",
             "messages": [
                 [
                     "role": "user",
@@ -280,10 +299,12 @@ extension ClaudeReceiptService {
     // MARK: - Response Extraction
 
     private static func extractTextFromResponse(data: Data) throws -> String {
+        // Branch on stop_reason first, then read the reply by block type: with adaptive
+        // thinking the first block can be an (empty) thinking block.
         guard let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              envelope["stop_reason"] as? String == "end_turn",
               let content  = envelope["content"] as? [[String: Any]],
-              let first    = content.first,
-              let text     = first["text"] as? String else {
+              let text     = content.first(where: { $0["type"] as? String == "text" })?["text"] as? String else {
             throw ClaudeReceiptError.responseParsingFailed
         }
         return text

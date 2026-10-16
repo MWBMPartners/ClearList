@@ -19,6 +19,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         // A store-arrival relaunch delivers its region event to the location
         // manager, which must exist (with a context) before any view appears.
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
+        // Scan-pack purchases finished elsewhere (approvals, other devices, an
+        // interrupted launch) are delivered from launch on.
+        ScanStore.shared.listenForTransactions()
         return true
     }
 }
