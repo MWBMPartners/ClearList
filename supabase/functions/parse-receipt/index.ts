@@ -2,7 +2,7 @@
  * parse-receipt — Supabase Edge Function
  * =======================================
  * Accepts a receipt image (base64) + a Supabase user JWT, validates the user,
- * reserves one of its 30 AI scans for the calendar month (UTC), then calls
+ * reserves one of its 4 AI scans for the calendar month (UTC), then calls
  * Claude Vision directly (image-based, not OCR text).
  * Falls back to OCR text if imageBase64 is not provided (backwards compat).
  * Every failure gives back what was reserved. Handler: ./handler.ts.
@@ -17,14 +17,14 @@
  *
  * RESPONSE 200
  *   { "receipt": { ... },
- *     "scansUsedToday": <AI scans this month>, "scansRemaining": 29,
- *     "freeScansRemaining": 29, "freeScansPerMonth": 30,
+ *     "scansUsedToday": <AI scans this month>, "scansRemaining": 3,
+ *     "freeScansRemaining": 3, "freeScansPerMonth": 4,
  *     "resetsAt": "2026-11-01T00:00:00Z" }
  *
  * ERRORS
  *   401 missing or invalid JWT
  *   402 the month's scans are used: { error, code: "scan_limit",
- *       freeScansRemaining: 0, freeScansPerMonth: 30, resetsAt }
+ *       freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt }
  *   403 account unavailable (deletion pending or deleted)
  *   413/422 invalid request (before any reservation)
  *   422 Claude declined to read the receipt (refunded)

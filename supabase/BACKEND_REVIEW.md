@@ -180,7 +180,7 @@ is deployed.
 
 ## 16 October: receipt-scan allowance (local only, not deployed)
 
-Owner decision: AI receipt scans use `claude-sonnet-5-5`, capped at 30 per
+Owner decision: AI receipt scans use `claude-sonnet-5-5`, capped at 4 per
 account per UTC calendar month; past it the app reads receipts on the device.
 No paid scans for now. This replaces the rolling 24-hour 30-scan/60-attempt
 quota described above.

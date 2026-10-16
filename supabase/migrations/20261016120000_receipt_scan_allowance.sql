@@ -1,6 +1,6 @@
 -- Receipt-scan allowance (owner decision, 16 October 2026).
 --
--- Every account gets 30 AI receipt scans per calendar month (UTC; the
+-- Every account gets 4 AI receipt scans per calendar month (UTC; the
 -- allowance resets at 00:00 UTC on the 1st). Only successful scans count: a
 -- failed, refused or invalid parse gives its slot back. At most 20 failed (or
 -- in-flight) attempts per account per rolling 24 hours, because each one still
@@ -21,7 +21,7 @@ RETURNS TABLE (free_per_month integer, free_remaining integer, scans_used intege
   recent_failures integer, resets_at text)
 LANGUAGE sql STABLE SET search_path = '' AS $$
   WITH b AS (
-    SELECT 30 AS free_per_month,
+    SELECT 4 AS free_per_month,
       date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS month_start,
       (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC' AS next_month
   ), u AS (

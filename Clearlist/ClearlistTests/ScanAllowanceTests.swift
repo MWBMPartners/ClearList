@@ -35,26 +35,26 @@ private let gb = Locale(identifier: "en_GB")
 
     @Test func newServersReportTheAllowance() throws {
         let data = json(#"""
-        {\#(receiptJSON), "scansUsedToday": 7, "scansRemaining": 23, "freeScansRemaining": 23,
-         "freeScansPerMonth": 30, "resetsAt": "2026-11-01T00:00:00.000Z"}
+        {\#(receiptJSON), "scansUsedToday": 1, "scansRemaining": 3, "freeScansRemaining": 3,
+         "freeScansPerMonth": 4, "resetsAt": "2026-11-01T00:00:00.000Z"}
         """#)
         let response = try SupabaseManager.receiptResponse(status: 200, data: data)
-        #expect(response.balance == ScanBalance(remaining: 23, perMonth: 30, resetsAt: utc("2026-11-01T00:00:00Z")))
+        #expect(response.balance == ScanBalance(remaining: 3, perMonth: 4, resetsAt: utc("2026-11-01T00:00:00Z")))
     }
 
     @Test func scanLimitRefusalIsTypedWithTheResetDate() {
         let data = json(#"""
-        {"error": "You've used your 30 free AI scans this month.", "code": "scan_limit", "freeScansRemaining": 0,
-         "freeScansPerMonth": 30, "resetsAt": "2026-11-01T00:00:00Z"}
+        {"error": "You've used your 4 free AI scans this month.", "code": "scan_limit", "freeScansRemaining": 0,
+         "freeScansPerMonth": 4, "resetsAt": "2026-11-01T00:00:00Z"}
         """#)
         do {
             _ = try SupabaseManager.receiptResponse(status: 402, data: data)
             Issue.record("A 402 scan_limit must throw")
         } catch let limit as ScanLimitError {
-            #expect(limit.message == "You've used your 30 free AI scans this month.")
+            #expect(limit.message == "You've used your 4 free AI scans this month.")
             #expect(limit.balance.remaining == 0)
             #expect(limit.balance.resetsAt == utc("2026-11-01T00:00:00Z"))
-            #expect(limit.errorDescription?.hasPrefix("You've used your 30 free AI scans this month. Resets ") == true)
+            #expect(limit.errorDescription?.hasPrefix("You've used your 4 free AI scans this month. Resets ") == true)
         } catch {
             Issue.record("Expected ScanLimitError, got \(error)")
         }
@@ -85,9 +85,9 @@ private let gb = Locale(identifier: "en_GB")
 @MainActor
 @Suite struct ScanBalanceTests {
     @Test func balanceRPCDecodesAnObjectOrARow() throws {
-        let object = json(#"{"freeScansRemaining": 23, "freeScansPerMonth": 30, "resetsAt": "2026-11-01T00:00:00Z"}"#)
+        let object = json(#"{"freeScansRemaining": 3, "freeScansPerMonth": 4, "resetsAt": "2026-11-01T00:00:00Z"}"#)
         let row = json(#"[{"freeScansRemaining": 5}]"#)
-        #expect(try ScanBalance.decodeRPC(object).remaining == 23)
+        #expect(try ScanBalance.decodeRPC(object).remaining == 3)
         let fromRow = try ScanBalance.decodeRPC(row)
         #expect(fromRow.perMonth == ScanBalance.defaultPerMonth)
         #expect(fromRow.resetsAt == nil)
@@ -95,15 +95,15 @@ private let gb = Locale(identifier: "en_GB")
     }
 
     @Test func negativeCountsReadAsZero() throws {
-        let balance = try ScanBalance.decodeRPC(json(#"{"freeScansRemaining": -2, "freeScansPerMonth": -30}"#))
+        let balance = try ScanBalance.decodeRPC(json(#"{"freeScansRemaining": -2, "freeScansPerMonth": -4}"#))
         #expect(balance.remaining == 0)
         #expect(balance.perMonth == 0)
     }
 
     @Test func allowanceText() {
-        let balance = ScanBalance(remaining: 23, perMonth: 30, resetsAt: utc("2026-11-01T00:00:00Z"))
-        #expect(ScanBalanceText.summary(balance) == "23 of 30 left this month")
-        #expect(ScanBalanceText.scannerLine(balance) == "AI scans: 23 of 30 left this month")
+        let balance = ScanBalance(remaining: 3, perMonth: 4, resetsAt: utc("2026-11-01T00:00:00Z"))
+        #expect(ScanBalanceText.summary(balance) == "3 of 4 left this month")
+        #expect(ScanBalanceText.scannerLine(balance) == "AI scans: 3 of 4 left this month")
         let empty = ScanBalance(remaining: 0, resetsAt: utc("2026-11-01T00:00:00Z"))
         #expect(ScanBalanceText.scannerLine(empty).hasPrefix("No AI scans left · Resets "))
     }

@@ -616,7 +616,7 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.equal((await db.query("SELECT reserve_receipt_scan_attempt($1,30) AS r", [owner])).rows[0].r.allowed, true);
     await asUser(owner);
     assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 2);
-    assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 28);
+    assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
     await admin();
   } finally { await db.close(); }
 });

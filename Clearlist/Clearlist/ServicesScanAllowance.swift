@@ -19,7 +19,7 @@ struct ScanBalance: Decodable, Equatable {
     /// The first instant of next month (UTC), when the allowance resets.
     var resetsAt: Date?
 
-    static let defaultPerMonth = 30
+    static let defaultPerMonth = 4
 
     init(remaining: Int, perMonth: Int = defaultPerMonth, resetsAt: Date?) {
         self.perMonth = max(0, perMonth)
@@ -90,12 +90,12 @@ struct ScanLimitError: LocalizedError {
 // MARK: - Display text
 
 enum ScanBalanceText {
-    /// "23 of 30 left this month".
+    /// "3 of 4 left this month".
     static func summary(_ balance: ScanBalance) -> String {
         "\(balance.remaining) of \(balance.perMonth) left this month"
     }
 
-    /// The scanner's line: "AI scans: 23 of 30 left this month", or when none
+    /// The scanner's line: "AI scans: 3 of 4 left this month", or when none
     /// are left, "No AI scans left · Resets 1 Nov".
     static func scannerLine(_ balance: ScanBalance, now: Date = .now) -> String {
         guard balance.remaining > 0 else { return "No AI scans left · \(resets(balance, now: now))" }

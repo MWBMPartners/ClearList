@@ -5,8 +5,8 @@ import { RECEIPT_SCHEMA } from "../functions/parse-receipt/anthropic.ts";
 
 // The actual Edge handler with a recording store and stubbed fetch: no real
 // credentials, database, or paid requests.
-const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 29,
-  free_per_month: 30, used: 1, resets_at: "2026-11-01T00:00:00Z" };
+const allowed = { allowed: true, reason: null, reservation_id: "reservation", free_remaining: 3,
+  free_per_month: 4, used: 1, resets_at: "2026-11-01T00:00:00Z" };
 const receiptText = JSON.stringify({ storeName: "Shop", date: null, paymentMethod: null, subtotal: null, tax: null, total: null,
   items: [{ name: "Milk", normalizedName: "milk", quantity: 1, unitPrice: 1.75, totalPrice: 1.75, confidence: 1 }] });
 
@@ -61,11 +61,11 @@ test("Edge wiring rejects invalid input before reservation and invalid provider 
   const unavailable = await h.handler(h.request({ ocrText: "Milk" }));
   assert.equal(unavailable.status, 403);
   assert.deepEqual(await unavailable.json(), { error: "Account unavailable" });
-  h.quota = { ...allowed, allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, used: 30 };
+  h.quota = { ...allowed, allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, used: 4 };
   const exhausted = await h.handler(h.request({ ocrText: "Milk" }));
   assert.equal(exhausted.status, 402);
-  assert.deepEqual(await exhausted.json(), { error: "You've used your 30 free AI scans this month.", code: "scan_limit",
-    freeScansRemaining: 0, freeScansPerMonth: 30, resetsAt: "2026-11-01T00:00:00Z" });
+  assert.deepEqual(await exhausted.json(), { error: "You've used your 4 free AI scans this month.", code: "scan_limit",
+    freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt: "2026-11-01T00:00:00Z" });
   h.failReserve = true;
   assert.equal((await h.handler(h.request({ ocrText: "Milk" }))).status, 500);
   h.failReserve = false;
@@ -107,8 +107,8 @@ test("Edge wiring rejects invalid input before reservation and invalid provider 
   assert.equal(good.status, 200);
   const body = await good.json();
   assert.equal(body.receipt.items[0].quantity, 1);
-  assert.deepEqual({ ...body, receipt: null }, { receipt: null, scansUsedToday: 1, scansRemaining: 29, freeScansRemaining: 29,
-    freeScansPerMonth: 30, resetsAt: "2026-11-01T00:00:00Z" });
+  assert.deepEqual({ ...body, receipt: null }, { receipt: null, scansUsedToday: 1, scansRemaining: 3, freeScansRemaining: 3,
+    freeScansPerMonth: 4, resetsAt: "2026-11-01T00:00:00Z" });
   assert.deepEqual({ ...h.outcomes.at(-1), latencyMs: 0 }, { success: true, errorCode: null, model: "claude-sonnet-5-5", inputTokens: 900, outputTokens: 120, latencyMs: 0 });
   // A store outage while recording success does not lose the parsed receipt.
   h.failFinish = true;

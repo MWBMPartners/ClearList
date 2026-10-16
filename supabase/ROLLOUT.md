@@ -123,7 +123,7 @@ after the profile of the user who inserted it and bumps `updated_at`, so the
 next delta pull on each device downloads those rows once (expect one realtime
 UPDATE per backfilled row). Items handed to a list owner by an account
 deletion (`clearlist_handover_shared_items`) are attributed to that owner.
-`20261016120000` adds the receipt-scan allowance (30 AI scans per account per
+`20261016120000` adds the receipt-scan allowance (4 AI scans per account per
 UTC calendar month; past it the app reads receipts on the device). It creates
 only RPCs and changes no rows; this month's earlier scans count toward the
 allowance. It keeps
@@ -355,7 +355,7 @@ per 24 hours), is billed to the server's `ANTHROPIC_API_KEY`. Receipt parsing
 now uses `claude-sonnet-5-5` at low effort, with server-side fallback that can
 re-run a declined request on another model. In the Anthropic Console, set a
 monthly spend limit on the organization or workspace that owns that key,
-sized to 30 scans per active account with headroom,
+sized to 4 scans per active account with headroom,
 and an email alert well below it; give the key its own workspace so the limit
 covers nothing else. When the limit is hit every AI scan fails (given back) and
 the app falls back to on-device OCR. Recheck the model's own rate-limit tier
@@ -368,7 +368,7 @@ before a launch spike.
 - A legacy `/functions/v1/join?token=…` link must 302 to
   `https://clearl1st.mwbm.io/join?token=…` (no/invalid token: `/join`), and
   private list rows must remain inaccessible before authentication/membership.
-- A staging account with 30 AI scans this month must get 402 `scan_limit`
+- A staging account with 4 AI scans this month must get 402 `scan_limit`
   before a paid provider call, and `clearlist_scan_balance` returns only the
   caller's numbers.
 - A receipt request from an account with a pending deletion must fail 403

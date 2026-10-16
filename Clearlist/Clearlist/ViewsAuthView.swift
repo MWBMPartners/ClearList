@@ -115,7 +115,7 @@ struct AuthView: View {
                     }
 
                     VStack(spacing: 18) {
-                        FeatureRow(icon: "wand.and.sparkles", text: "AI receipt scanning — 30 free scans a day")
+                        FeatureRow(icon: "wand.and.sparkles", text: "AI receipt scanning — \(ScanBalance.defaultPerMonth) free scans a month")
                         FeatureRow(icon: "arrow.triangle.2.circlepath", text: "Sync lists across all your devices")
                         FeatureRow(icon: "chart.bar.fill", text: "Spending analytics and price tracking")
                         FeatureRow(icon: "person.2.fill", text: "Share lists with household members")

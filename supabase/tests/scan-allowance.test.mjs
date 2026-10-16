@@ -18,25 +18,25 @@ function scans(f) {
   return { reserve, finish };
 }
 
-test("30 AI scans per month, then scan_limit", async () => {
+test("4 AI scans per month, then scan_limit", async () => {
   const f = await scanFixture();
   const { reserve, finish } = scans(f);
   try {
     const resetsAt = nextMonthUTC();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 4; i++) {
       const q = await reserve(alice);
       assert.deepEqual({ ...q, reservation_id: typeof q.reservation_id }, {
-        allowed: true, reason: null, reservation_id: "string", free_remaining: 29 - i, free_per_month: 30,
+        allowed: true, reason: null, reservation_id: "string", free_remaining: 3 - i, free_per_month: 4,
         used: i + 1, resets_at: resetsAt,
       });
       assert.equal(await finish(q, alice, true), true);
     }
     assert.deepEqual(await reserve(alice), {
-      allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, free_per_month: 30, used: 30, resets_at: resetsAt,
+      allowed: false, reason: "scan_limit", reservation_id: null, free_remaining: 0, free_per_month: 4, used: 4, resets_at: resetsAt,
     });
-    assert.deepEqual(await f.balance(alice), { freeScansRemaining: 0, freeScansPerMonth: 30, resetsAt });
+    assert.deepEqual(await f.balance(alice), { freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt });
     // Each account has its own allowance.
-    assert.deepEqual(await f.balance(bob), { freeScansRemaining: 30, freeScansPerMonth: 30, resetsAt });
+    assert.deepEqual(await f.balance(bob), { freeScansRemaining: 4, freeScansPerMonth: 4, resetsAt });
   } finally { await f.db.close(); }
 });
 
@@ -45,13 +45,13 @@ test("a failed scan gives its slot back exactly once", async () => {
   const { reserve, finish } = scans(f);
   try {
     const q = await reserve(alice);
-    assert.equal(q.free_remaining, 29);
+    assert.equal(q.free_remaining, 3);
     // Another account's outcome cannot touch the reservation.
     assert.equal(await finish(q, bob, false), false);
     assert.equal(await finish(q, alice, false, "REFUSAL"), true);
     assert.equal(await finish(q, alice, false), false);
     assert.equal(await finish(q, alice, true), false);
-    assert.equal((await f.balance(alice)).freeScansRemaining, 30);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 4);
     const row = (await f.db.query("SELECT success, error_code FROM clearlist_api_usage WHERE id=$1", [q.reservation_id])).rows[0];
     assert.deepEqual(row, { success: false, error_code: "REFUSAL" });
     await assert.rejects(f.call("clearlist_finish_receipt_scan", { p_reservation: q.reservation_id, p_user: alice, p_success: null }), /Invalid scan outcome/);
@@ -62,7 +62,7 @@ test("two simultaneous reservations cannot both take the last scan", async () =>
   const f = await scanFixture();
   const { reserve } = scans(f);
   try {
-    await f.seedScans(alice, 29);
+    await f.seedScans(alice, 3);
     const results = await Promise.all([reserve(alice), reserve(alice), reserve(alice)]);
     assert.equal(results.filter(q => q.allowed).length, 1);
     assert.deepEqual(results.filter(q => !q.allowed).map(q => q.reason), ["scan_limit", "scan_limit"]);
@@ -74,7 +74,7 @@ test("the allowance is per UTC calendar month, whatever the session time zone", 
   const { reserve } = scans(f);
   try {
     await f.db.exec("SET TimeZone = 'Pacific/Kiritimati'"); // UTC+14: local month starts 14 h earlier
-    await f.seedScans(alice, 30, { at: `${monthStart} + interval '1 second'` });
+    await f.seedScans(alice, 4, { at: `${monthStart} + interval '1 second'` });
     const limited = await reserve(alice);
     assert.equal(limited.reason, "scan_limit");
     assert.equal(limited.resets_at, nextMonthUTC());
@@ -82,7 +82,7 @@ test("the allowance is per UTC calendar month, whatever the session time zone", 
     await f.db.exec(`UPDATE clearlist_api_usage SET called_at = ${monthStart} - interval '1 second' WHERE user_id = '${alice}'`);
     const fresh = await reserve(alice);
     assert.equal(fresh.allowed, true);
-    assert.equal(fresh.free_remaining, 29);
+    assert.equal(fresh.free_remaining, 3);
     assert.equal(fresh.used, 1);
     assert.equal((await f.balance(alice)).resetsAt, nextMonthUTC());
   } finally { await f.db.close(); }
@@ -96,11 +96,12 @@ test("20 failed or in-flight attempts in 24 hours stop further paid calls; older
     const blocked = await reserve(alice);
     assert.equal(blocked.allowed, false);
     assert.equal(blocked.reason, "attempts");
-    assert.equal(blocked.free_remaining, 30); // every failure gave its slot back
+    assert.equal(blocked.free_remaining, 4); // every failure gave its slot back
     await f.db.query("UPDATE clearlist_api_usage SET called_at = now() - interval '25 hours' WHERE user_id=$1", [alice]);
     assert.equal((await reserve(alice)).allowed, true);
     // In-flight reservations count too, so parallel requests can't exceed it.
-    for (let i = 0; i < 20; i++) assert.equal((await reserve(bob)).allowed, true);
+    await f.seedScans(bob, 16, { success: false, code: "FAILED" });
+    for (let i = 0; i < 4; i++) assert.equal((await reserve(bob)).allowed, true);
     assert.equal((await reserve(bob)).reason, "attempts");
   } finally { await f.db.close(); }
 });
@@ -110,7 +111,7 @@ test("a reservation abandoned for 15 minutes no longer counts against the month"
   const { reserve } = scans(f);
   try {
     const abandoned = await reserve(alice);
-    await f.seedScans(alice, 29);
+    await f.seedScans(alice, 3);
     assert.equal((await f.balance(alice)).freeScansRemaining, 0);
     await f.db.query("UPDATE clearlist_api_usage SET called_at = now() - interval '16 minutes' WHERE id = $1", [abandoned.reservation_id]);
     assert.equal((await f.balance(alice)).freeScansRemaining, 1);
@@ -124,7 +125,7 @@ test("clients cannot call service RPCs; the balance RPC is the caller's own; del
   const f = await scanFixture();
   const { reserve } = scans(f);
   try {
-    await f.seedScans(alice, 5);
+    await f.seedScans(alice, 1);
     for (const [uid, role] of [[null, "anon"], [alice, "authenticated"]]) {
       await f.asUser(uid, role);
       await assert.rejects(f.db.query("SELECT clearlist_reserve_receipt_scan($1)", [alice]), /permission denied/);
@@ -141,8 +142,8 @@ test("clients cannot call service RPCs; the balance RPC is the caller's own; del
       for (const role of ["anon", "authenticated", "service_role"]) assert.equal(await may(role, fn), allowed.includes(role), `${role} ${fn}`);
     }
     // No argument names another user: each caller sees only their own balance.
-    assert.equal((await f.balance(alice)).freeScansRemaining, 25);
-    assert.equal((await f.balance(bob)).freeScansRemaining, 30);
+    assert.equal((await f.balance(alice)).freeScansRemaining, 3);
+    assert.equal((await f.balance(bob)).freeScansRemaining, 4);
     await f.asUser(null, "authenticated");
     await assert.rejects(f.db.query("SELECT clearlist_scan_balance()"), /NOT_AUTHENTICATED/);
     await f.admin();
@@ -174,7 +175,7 @@ test("parse-receipt: every failure gives the scan back, and the 402 contract onc
   const lastUsage = async uid => (await f.db.query("SELECT success, error_code, model, input_tokens, output_tokens FROM clearlist_api_usage WHERE user_id=$1 ORDER BY called_at DESC, id LIMIT 1", [uid])).rows[0];
   const resetsAt = nextMonthUTC();
   try {
-    await f.seedScans(alice, 28);
+    await f.seedScans(alice, 2);
     // Each failure is given back: the last two scans stay available.
     for (const [response, status, code] of [
       [() => Response.json(reply({ stop_reason: "refusal", stop_details: { category: "general_harms" }, content: [] })), 422, "REFUSAL"],
@@ -198,7 +199,7 @@ test("parse-receipt: every failure gives the scan back, and the 402 contract onc
     const body = await ok.json();
     assert.equal(body.receipt.items[0].name, "Milk");
     assert.deepEqual({ ...body, receipt: undefined }, {
-      receipt: undefined, scansUsedToday: 29, scansRemaining: 1, freeScansRemaining: 1, freeScansPerMonth: 30, resetsAt,
+      receipt: undefined, scansUsedToday: 3, scansRemaining: 1, freeScansRemaining: 1, freeScansPerMonth: 4, resetsAt,
     });
     assert.deepEqual(await lastUsage(alice), { success: true, error_code: null, model: "claude-sonnet-5-5", input_tokens: 1200, output_tokens: 300 });
 
@@ -214,7 +215,7 @@ test("parse-receipt: every failure gives the scan back, and the 402 contract onc
     assert.equal(limited.status, 402);
     assert.equal(limited.headers.get("Cache-Control"), "no-store");
     assert.deepEqual(await limited.json(), {
-      error: "You've used your 30 free AI scans this month.", code: "scan_limit", freeScansRemaining: 0, freeScansPerMonth: 30, resetsAt,
+      error: "You've used your 4 free AI scans this month.", code: "scan_limit", freeScansRemaining: 0, freeScansPerMonth: 4, resetsAt,
     });
     assert.equal(paidCalls, before);
 
