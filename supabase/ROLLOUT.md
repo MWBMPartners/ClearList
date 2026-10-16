@@ -28,7 +28,7 @@ values, commit credential files, or use the bootstrap to repair production.
 npm ci --prefix supabase/tests --ignore-scripts
 node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,redeem-scan-pack,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
 npm test --prefix web && npm run build --prefix web
 python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 # On a separately initialized empty local Supabase platform, set the localhost
@@ -97,15 +97,15 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20260927100400_server_invite_expiry
 #   20261011120000_strengthen_invite_token_entropy
 #   20261014120000_list_item_attribution
-#   20261016120000_receipt_scan_billing
+#   20261016120000_receipt_scan_allowance
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
 
 Then immediately deploy the Edge functions ("Configure Apple and deploy"
 below): step A drops `reserve_receipt_scan`, which the currently deployed
-parse-receipt may still call, and creates the RPCs the new parse-receipt,
-redeem-scan-pack and delete-account call. Run the post-push checks of "Client DDL privileges". Then
+parse-receipt may still call, and creates the RPCs the new parse-receipt and
+delete-account call. Run the post-push checks of "Client DDL privileges". Then
 confirm the exposures are closed, signed in as a disposable staging user who
 shares no list: `GET /rest/v1/clearlist_profiles?select=id` returns only that
 user's row.
@@ -123,17 +123,16 @@ after the profile of the user who inserted it and bumps `updated_at`, so the
 next delta pull on each device downloads those rows once (expect one realtime
 UPDATE per backfilled row). Items handed to a list owner by an account
 deletion (`clearlist_handover_shared_items`) are attributed to that owner.
-`20261016120000` adds receipt-scan billing (30 free AI scans per UTC calendar
-month, then purchased scan credits; see "In-App Purchase setup" below). It
-creates three service-only tables and RPCs and adds a nullable
-`clearlist_api_usage.scan_source` column; it changes no existing rows, and
-this month's earlier scans count toward the free allowance. It keeps
+`20261016120000` adds the receipt-scan allowance (30 AI scans per account per
+UTC calendar month; past it the app reads receipts on the device). It creates
+only RPCs and changes no rows; this month's earlier scans count toward the
+allowance. It keeps
 `reserve_receipt_scan_attempt` (same per-user lock) so a parse-receipt deployed
 from an earlier checkout cannot race the new one; nothing here calls it, and
 it can be dropped once the new parse-receipt is live. Older app builds keep
 working: the 200 body still has `scansUsedToday` (now this month's AI scans)
-and `scansRemaining` (free left plus credits), and the new 402 shows them its
-`error` text. They cannot buy scan packs; on-device OCR stays free.
+and `scansRemaining` (scans left this month), and the new 402 shows them its
+`error` text; on-device OCR stays free.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -333,79 +332,21 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # replacement touches no database, so it may also be deployed before step A,
 # and must be live before step B.
 # The new parse-receipt reserves and settles scans through
-# clearlist_reserve_receipt_scan / clearlist_finish_receipt_scan, and
-# redeem-scan-pack grants through clearlist_grant_scan_credits, all created by
-# step A (20261016120000); before step A both fail closed with 500.
-# redeem-scan-pack answers 503 store_unconfigured until the In-App Purchase
-# secrets below are set, so deploying it first is harmless.
+# clearlist_reserve_receipt_scan / clearlist_finish_receipt_scan, created by
+# step A (20261016120000); before step A it fails closed with 500.
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
-supabase functions deploy redeem-scan-pack --project-ref awflqeelefizohkgcopn
 supabase functions deploy join --project-ref awflqeelefizohkgcopn
 supabase functions deploy delete-account --project-ref awflqeelefizohkgcopn
 supabase functions deploy parse-natural-language --project-ref awflqeelefizohkgcopn
 supabase functions deploy collab-notify --project-ref awflqeelefizohkgcopn
 ```
 
-Use the checked-in gateway configuration: receipt, scan-pack and retired
-routes require JWTs; public join and deletion retries do not use gateway JWT verification.
+Use the checked-in gateway configuration: receipt and retired routes require
+JWTs; public join and deletion retries do not use gateway JWT verification.
 Deletion internally authorizes all new requests with server getUser and Apple
 proof. Confirm deployed configuration matches; do not enable gateway checking
 on deletion because expired original-bearer retries must reach the handler.
-
-## In-App Purchase setup (scan packs)
-
-Beyond 30 free AI scans a month, a receipt scan spends one scan credit. The
-app sells credits as StoreKit 2 consumables and sets each purchase's
-`appAccountToken` to the Supabase user id; `redeem-scan-pack` looks the
-transaction up with the App Store Server API (production, then sandbox on
-404), checks bundle, product, type, revocation and `appAccountToken`, and
-grants the product's credits once per transaction. Credits per product come
-from `public.clearlist_scan_products` (seeded by `20261016120000`), not the
-app. Owner checklist:
-
-1. **App Store Connect → the app → Monetization → In-App Purchases**: create
-   two **Consumable** products with exactly these product IDs, then add
-   pricing, a display name/description and a review screenshot for each and
-   submit them with the next app version:
-
-   | Product ID | Credits | Suggested price |
-   | --- | --- | --- |
-   | `com.mwbm.Clearlist.scans10` | 10 | £0.99 |
-   | `com.mwbm.Clearlist.scans50` | 50 | £2.99 |
-
-   Accept the Paid Apps agreement and complete banking/tax first, or
-   purchases stay unavailable. Changing what a pack is worth later is a row
-   update in `clearlist_scan_products`, not an app release.
-2. **App Store Connect → Users and Access → Integrations → In-App Purchase**:
-   generate an In-App Purchase key. Note its **Key ID** and the **Issuer ID**
-   shown on that page, and download the `.p8` once (it cannot be downloaded
-   again). Keep it outside the checkout and any synced folder.
-3. Set the four server secrets from a protected env file outside the checkout
-   (`APPSTORE_PRIVATE_KEY` is the full `.p8` contents; the CLI must preserve
-   its line breaks, or write them as literal `\n`):
-
-   ```sh
-   # CLEARLIST_APPSTORE_ENV_FILE holds APPSTORE_ISSUER_ID, APPSTORE_KEY_ID,
-   # APPSTORE_PRIVATE_KEY and APPSTORE_BUNDLE_ID=com.mwbm.Clearlist.
-   supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_APPSTORE_ENV_FILE"
-   ```
-
-   Until all four are set, redemption answers 503 `store_unconfigured`; the
-   app keeps the purchase unfinished and retries, so nothing is lost. Apple
-   rejecting the key (401) also answers 503.
-4. Test with a Sandbox Apple account on a TestFlight build: buy a pack,
-   confirm `POST /rest/v1/rpc/clearlist_scan_balance` shows the credits,
-   redeem the same transaction again (200, `alreadyRedeemed: true`), and
-   confirm a scan beyond the free allowance spends one credit and a failed
-   scan gives it back. Sandbox purchases are accepted on the production
-   server (App Review buys in sandbox), so TestFlight testers get credits
-   without paying; their rows record `environment = 'Sandbox'`.
-5. **Follow-up, not built:** App Store Server Notifications V2 (a `REFUND`
-   notification would remove the refunded credits). Today a pack refunded
-   after redemption keeps its credits; a refund before redemption is refused
-   (410). Review `clearlist_scan_redemptions` against App Store Connect refund
-   reports until notifications exist.
 
 ## Anthropic spend limit
 
@@ -414,9 +355,9 @@ per 24 hours), is billed to the server's `ANTHROPIC_API_KEY`. Receipt parsing
 now uses `claude-sonnet-5-5` at low effort, with server-side fallback that can
 re-run a declined request on another model. In the Anthropic Console, set a
 monthly spend limit on the organization or workspace that owns that key,
-sized to 30 scans per active account plus purchased credits with headroom,
+sized to 30 scans per active account with headroom,
 and an email alert well below it; give the key its own workspace so the limit
-covers nothing else. When the limit is hit every AI scan fails (refunded) and
+covers nothing else. When the limit is hit every AI scan fails (given back) and
 the app falls back to on-device OCR. Recheck the model's own rate-limit tier
 before a launch spike.
 
@@ -427,12 +368,9 @@ before a launch spike.
 - A legacy `/functions/v1/join?token=…` link must 302 to
   `https://clearl1st.mwbm.io/join?token=…` (no/invalid token: `/join`), and
   private list rows must remain inaccessible before authentication/membership.
-- A staging account with 30 AI scans this month and no credits must get 402
-  `scan_limit` before a paid provider call; `clearlist_scan_balance` returns
-  only the caller's numbers, and anon/authenticated cannot read the
-  `clearlist_scan_*` tables.
-- `redeem-scan-pack` without a JWT must fail 401; before the In-App Purchase
-  secrets are set it must answer 503 `store_unconfigured`.
+- A staging account with 30 AI scans this month must get 402 `scan_limit`
+  before a paid provider call, and `clearlist_scan_balance` returns only the
+  caller's numbers.
 - A receipt request from an account with a pending deletion must fail 403
   "Account unavailable" before a paid provider call.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and

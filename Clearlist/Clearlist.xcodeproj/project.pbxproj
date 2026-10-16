@@ -128,7 +128,6 @@
 		87480F692F4E339C00A4B6CF /* Exceptions for "Clearlist" folder in "Clearlist" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				ClearlistScans.storekit,
 				Info.plist,
 			);
 			target = 87480F452F4E339B00A4B6CF /* Clearlist */;

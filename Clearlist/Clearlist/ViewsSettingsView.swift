@@ -53,7 +53,7 @@ struct SettingsView: View {
     @State private var queueRecoveryExport = ""
 
     // ── Receipt AI (Anthropic) ─────────────────────────────────────────
-    @ObservedObject private var scanStore = ScanStore.shared
+    @ObservedObject private var scanAllowance = ScanAllowance.shared
     @State private var anthropicAPIKey: String = ""
     @State private var apiKeySaved = false
 
@@ -134,7 +134,7 @@ struct SettingsView: View {
                 }
             }
             .task { await loadiCloudStatus() }
-            .task { await scanStore.refresh() }
+            .task { await scanAllowance.refresh() }
             .task {
                 guard supabase.isAuthenticated else { return }
                 await supabase.loadMyDisplayName()
@@ -554,17 +554,15 @@ struct SettingsView: View {
 
     private var receiptAISection: some View {
         Section {
-            NavigationLink {
-                ScanPacksView()
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("Receipt scans", systemImage: "sparkles")
-                    Text(scanAllowanceSummary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            if let balance = scanAllowance.current {
+                LabeledContent {
+                    Text(ScanBalanceText.resets(balance))
+                } label: {
+                    Label("AI scans", systemImage: "sparkles")
+                    Text(ScanBalanceText.summary(balance))
                 }
+                .accessibilityIdentifier("receipt-scans")
             }
-            .accessibilityIdentifier("receipt-scans")
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
@@ -625,13 +623,8 @@ struct SettingsView: View {
         } header: {
             Label("Receipt AI", systemImage: "doc.text.viewfinder")
         } footer: {
-            Text("Signed-in accounts get \(ScanBalance.defaultFreeScansPerMonth) free AI receipt scans a month, and scan packs add more. A personal Anthropic key is optional: it's used once your AI scans run out and is stored in the iOS Keychain. Without a sign-in or a key, scanning uses on-device text recognition.")
+            Text("Signed-in accounts get \(ScanBalance.defaultPerMonth) free AI receipt scans a month; after that, receipts are read on your iPhone until the 1st. A personal Anthropic key is optional: it's used once your AI scans run out and is stored in the iOS Keychain. Without a sign-in or a key, scanning uses on-device text recognition.")
         }
-    }
-
-    private var scanAllowanceSummary: String {
-        guard supabase.isAuthenticated else { return "Sign in for free AI scans each month" }
-        return scanStore.currentBalance.map { ScanBalanceText.summary($0, thisMonth: true) } ?? "Free AI scans each month"
     }
 
     private func saveAPIKey() {

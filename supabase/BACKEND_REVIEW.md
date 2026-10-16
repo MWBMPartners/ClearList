@@ -178,42 +178,31 @@ distributed and stops on any write in the last 30 days.
 The `proxy/` Cloudflare Worker remains until the operator confirms no Worker
 is deployed.
 
-## 16 October: receipt-scan billing (local only, not deployed)
+## 16 October: receipt-scan allowance (local only, not deployed)
 
-Owner decision: AI receipt scans use `claude-sonnet-5-5`, 30 free per account
-per UTC calendar month, then purchased scan credits (StoreKit consumables).
-This replaces the rolling 24-hour 30-scan/60-attempt quota described above.
+Owner decision: AI receipt scans use `claude-sonnet-5-5`, capped at 30 per
+account per UTC calendar month; past it the app reads receipts on the device.
+No paid scans for now. This replaces the rolling 24-hour 30-scan/60-attempt
+quota described above.
 
-- `20261016120000_receipt_scan_billing` adds a product catalog
-  (`clearlist_scan_products`, credits per product), per-account balances and a
-  one-row-per-transaction redemption ledger, all RLS-enabled with no client
-  grants. Service-only `clearlist_reserve_receipt_scan` takes the free slot,
-  else one credit, under the existing per-user advisory lock and the
-  active-account guard; at most 20 failed or in-flight attempts per rolling
-  24 hours. `clearlist_finish_receipt_scan` settles each reservation once and
-  gives back the free slot or credit on failure; a reservation left PENDING
-  for 15 minutes is released on the next reservation. `clearlist_scan_balance`
-  (authenticated, caller only) reports the contract fields; service-only
-  `clearlist_grant_scan_credits` is idempotent per transaction and rejects
-  another account's transaction and unknown products.
+- `20261016120000_receipt_scan_allowance` adds service-only
+  `clearlist_reserve_receipt_scan`, which takes one of the month's scans under
+  the existing per-user advisory lock and the active-account guard, with at
+  most 20 failed or in-flight attempts per rolling 24 hours.
+  `clearlist_finish_receipt_scan` settles each reservation once; only
+  successful scans count, so a failure gives its scan back, and a reservation
+  left PENDING for 15 minutes stops counting. `clearlist_scan_balance`
+  (authenticated, caller only) reports the contract fields.
 - parse-receipt (now `handler.ts` + `anthropic.ts`) returns 402 `scan_limit`
-  when nothing is left, keeps the old 200 fields, and sends adaptive thinking
+  when the month is used, keeps the old 200 fields, and sends adaptive thinking
   at `output_config.effort: "low"`, a JSON-schema structured output, `max_tokens`
   8000 and `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`).
-  It branches on `stop_reason` (refusal → 422, max_tokens → 502) and refunds
-  every failure path, including a crash after the reservation. The serving
-  model id is logged in `clearlist_api_usage.model`.
-- New `redeem-scan-pack` verifies a StoreKit transaction with the App Store
-  Server API (ES256 token via WebCrypto from the In-App Purchase `.p8`;
-  production, then sandbox on 404) before granting. It answers 503
-  `store_unconfigured` until its four secrets are set. The signed transaction
-  payload is trusted from Apple's TLS response; its x5c chain is not verified.
-- Tests: `scan-billing.test.mjs` (allowance, month rollover under a non-UTC
-  session time zone, refunds, attempts, stale release, grants, privileges,
-  deletion, and parse-receipt end to end against the SQL),
-  `redeem-scan-pack.test.mjs` (stubbed Apple with real ES256 verification) and
-  `receipt-handler.test.mjs` (request body and failure paths). PGlite queues
-  "concurrent" calls on one connection: last-credit races are proven at the
-  persisted-state level (plus a non-negative CHECK), not under real lock
-  contention. Refund notifications (App Store Server Notifications V2) are a
-  follow-up; see ROLLOUT.md "In-App Purchase setup".
+  It branches on `stop_reason` (refusal → 422, max_tokens → 502) and gives the
+  scan back on every failure path, including a crash after the reservation.
+  The serving model id is logged in `clearlist_api_usage.model`.
+- Tests: `scan-allowance.test.mjs` (allowance, month rollover under a non-UTC
+  session time zone, failures, attempts, stale release, privileges, and
+  parse-receipt end to end against the SQL) and `receipt-handler.test.mjs`
+  (request body and failure paths). PGlite queues "concurrent" calls on one
+  connection: the last-scan race is proven at the persisted-state level, not
+  under real lock contention.

@@ -76,7 +76,7 @@ extension ClaudeReceiptService {
     ///
     /// Throws `ClaudeReceiptError` (or bridged `SupabaseError`) on failure; the caller
     /// falls back to `ReceiptScannerService` (on-device OCR). `ScanLimitError` means the
-    /// account is out of AI scans and has no personal key: offer scan packs first.
+    /// account has used this month's AI scans and has no personal key.
     static func parse(image: UIImage) async throws -> ParsedReceipt {
         let viaSupabase = SupabaseManager.shared.isAuthenticated
         guard viaSupabase || apiKey != nil else { throw ClaudeReceiptError.noAPIKey }
@@ -148,20 +148,20 @@ extension ClaudeReceiptService {
     // MARK: - Supabase Route
 
     /// Calls the Supabase Edge Function and converts its response to a `ParsedReceipt`;
-    /// the allowance it reports updates `ScanStore`.
+    /// the allowance it reports updates `ScanAllowance`.
     private static func parseViaSupabase(base64: String) async throws -> ParsedReceipt {
         let lease = SupabaseManager.shared.accountLease
         let response: SupabaseReceiptResponse
         do {
             response = try await SupabaseManager.shared.parseReceipt(imageBase64: base64)
         } catch let limit as ScanLimitError {
-            ScanStore.shared.record(limit.balance, lease: lease)
+            ScanAllowance.shared.record(limit.balance, lease: lease)
             throw limit
         }
         if let balance = response.balance {
-            ScanStore.shared.record(balance, lease: lease)
+            ScanAllowance.shared.record(balance, lease: lease)
         } else {
-            Task { await ScanStore.shared.refreshBalance() }
+            Task { await ScanAllowance.shared.refresh() }
         }
         let sr = response.receipt
 

@@ -131,19 +131,17 @@ struct SharedRecipeIngredient: Decodable, Identifiable {
 
 // MARK: - Edge Function Receipt Response
 
-/// Allowance fields are optional: servers before scan packs send only the receipt.
+/// Allowance fields are optional: servers before the monthly allowance send only the receipt.
 struct SupabaseReceiptResponse: Decodable {
     let receipt:            SupabaseReceipt
     let freeScansRemaining: Int?
     let freeScansPerMonth:  Int?
-    let scanCredits:        Int?
     let resetsAt:           String?
 
     var balance: ScanBalance? {
         guard let freeScansRemaining else { return nil }
-        return ScanBalance(freeScansRemaining: freeScansRemaining,
-                           freeScansPerMonth: freeScansPerMonth ?? ScanBalance.defaultFreeScansPerMonth,
-                           scanCredits: scanCredits ?? 0,
+        return ScanBalance(remaining: freeScansRemaining,
+                           perMonth: freeScansPerMonth ?? ScanBalance.defaultPerMonth,
                            resetsAt: SupabaseTimestamp.parse(resetsAt))
     }
 }
@@ -705,9 +703,9 @@ final class SupabaseManager: ObservableObject {
     /// Sends a base64 receipt image to the Supabase Edge Function.
     /// Returns the parsed receipt response including the scan allowance.
     ///
-    /// Throws `ScanLimitError` when the month's free scans and the account's
-    /// scan credits are used up, `SupabaseError.rateLimited` for too many failed
-    /// attempts, `SupabaseError.notAuthenticated` if no valid session exists.
+    /// Throws `ScanLimitError` when the month's AI scans are used up,
+    /// `SupabaseError.rateLimited` for too many failed attempts,
+    /// `SupabaseError.notAuthenticated` if no valid session exists.
     func parseReceipt(imageBase64: String, mimeType: String = "image/jpeg") async throws -> SupabaseReceiptResponse {
         let reply = try await edgeFunction("parse-receipt", body: ["imageBase64": imageBase64, "mimeType": mimeType],
                                            timeout: 90)
@@ -729,15 +727,7 @@ final class SupabaseManager: ObservableObject {
         }
     }
 
-    // ── MARK: Scan Packs ─────────────────────────────────────────────────────
-
-    /// Asks the server to verify a StoreKit transaction with the App Store and
-    /// grant its scan credits. The caller interprets the status (see `ScanRedemption`).
-    func redeemScanPack(transactionID: String) async throws -> (status: Int, data: Data) {
-        try await edgeFunction("redeem-scan-pack", body: ["transactionId": transactionID], timeout: 30)
-    }
-
-    /// The signed-in account's free allowance and scan credits.
+    /// The signed-in account's AI scan allowance this month.
     func fetchScanBalance() async throws -> ScanBalance {
         let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_scan_balance", method: "POST",
                                             body: [String: String]())

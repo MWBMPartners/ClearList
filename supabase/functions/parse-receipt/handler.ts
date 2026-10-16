@@ -2,15 +2,13 @@ import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedR
 import { ANTHROPIC_URL, MODEL, readReply, receiptRequest, type ProviderReply } from "./anthropic.ts";
 import { json, preflight } from "../_shared/http.ts";
 
-/** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_billing). */
+/** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
 export interface ScanQuota {
   allowed: boolean;
   reason: "scan_limit" | "attempts" | "account_unavailable" | null;
   reservation_id: string | null;
-  source: "free" | "credit" | null;
   free_remaining: number;
   free_per_month: number;
-  credits: number;
   /** AI scans this calendar month, including this one. */
   used: number;
   resets_at: string | null;
@@ -30,7 +28,7 @@ export interface ScanOutcome {
 export interface ReceiptStore {
   user(jwt: string): Promise<{ id: string } | null>;
   reserve(userID: string): Promise<ScanQuota>;
-  /** Records the outcome once; a failure gives back the free slot or credit. */
+  /** Records the outcome once; a failure gives the scan back. */
   finish(reservationID: string, userID: string, outcome: ScanOutcome): Promise<void>;
 }
 
@@ -44,9 +42,9 @@ const int = (value: unknown): value is number => typeof value === "number" && Nu
 function quota(value: unknown): ScanQuota {
   const q = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const reason = q.reason === "scan_limit" || q.reason === "attempts" || q.reason === "account_unavailable" ? q.reason : null;
-  const counted = int(q.free_remaining) && int(q.free_per_month) && int(q.credits) && int(q.used) && typeof q.resets_at === "string";
+  const counted = int(q.free_remaining) && int(q.free_per_month) && int(q.used) && typeof q.resets_at === "string";
   if (q.allowed === true) {
-    if (typeof q.reservation_id !== "string" || (q.source !== "free" && q.source !== "credit") || !counted) {
+    if (typeof q.reservation_id !== "string" || !counted) {
       throw new Error("Invalid scan reservation");
     }
   } else if (q.allowed !== false || !reason || (reason === "scan_limit" && !counted)) {
@@ -56,10 +54,8 @@ function quota(value: unknown): ScanQuota {
     allowed: q.allowed,
     reason,
     reservation_id: typeof q.reservation_id === "string" ? q.reservation_id : null,
-    source: q.source === "free" || q.source === "credit" ? q.source : null,
     free_remaining: int(q.free_remaining) ? q.free_remaining : 0,
     free_per_month: int(q.free_per_month) ? q.free_per_month : 0,
-    credits: int(q.credits) ? q.credits : 0,
     used: int(q.used) ? q.used : 0,
     resets_at: typeof q.resets_at === "string" ? q.resets_at : null,
   };
@@ -103,7 +99,6 @@ function denied(q: ScanQuota): Response {
     error: `You've used your ${q.free_per_month} free AI scans this month.`,
     code: "scan_limit",
     freeScansRemaining: q.free_remaining,
-    scanCredits: q.credits,
     freeScansPerMonth: q.free_per_month,
     resetsAt: q.resets_at,
   }, 402);
@@ -137,7 +132,7 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
         return jsonError(500, "ANTHROPIC_API_KEY is not configured on the server");
       }
 
-      // ── 3. Reserve: monthly free scan, else one credit (atomic) ────────
+      // ── 3. Reserve one of the month's scans (atomic) ───────────────────
       let q: ScanQuota;
       try {
         q = await store.reserve(user.id);
@@ -157,7 +152,7 @@ export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig,
 
 /** Calls Claude for a reserved scan. Every path out records the outcome, and
  *  every failure (network, HTTP, refusal, truncation, bad output, crash)
- *  gives back the reserved free slot or credit. */
+ *  gives the reserved scan back. */
 async function scan(store: ReceiptStore, userID: string, q: ScanQuota, body: RequestBody, apiKey: string,
   fetcher: typeof fetch): Promise<Response> {
   const reservation = q.reservation_id!;
@@ -226,10 +221,9 @@ async function scan(store: ReceiptStore, userID: string, q: ScanQuota, body: Req
       receipt,
       // Older app builds decode only these two.
       scansUsedToday: q.used,
-      scansRemaining: q.free_remaining + q.credits,
+      scansRemaining: q.free_remaining,
       freeScansRemaining: q.free_remaining,
       freeScansPerMonth: q.free_per_month,
-      scanCredits: q.credits,
       resetsAt: q.resets_at,
     });
   } finally {

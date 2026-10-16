@@ -17,7 +17,7 @@ export const alice = id(1), bob = id(2), pending = id(3);
 // Bearer token -> account, for the stubbed Auth getUser.
 export const tokens = { "alice-session": alice, "bob-session": bob, "pending-session": pending };
 
-export async function billingFixture() {
+export async function scanFixture() {
   const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
     CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA extensions;
@@ -74,12 +74,11 @@ export async function billingFixture() {
     await asUser(uid);
     try { return (await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b; } finally { await admin(); }
   };
-  const credits = async uid => (await db.query("SELECT balance FROM clearlist_scan_credits WHERE user_id=$1", [uid])).rows[0]?.balance ?? 0;
   /** Successful (or PENDING) usage rows, as earlier scans leave them. */
-  const seedScans = (uid, n, { source = "free", at = "now()", success = true, code = null } = {}) =>
-    db.query(`INSERT INTO clearlist_api_usage(user_id,endpoint,success,error_code,scan_source,called_at)
-      SELECT $1,'parse-receipt',$2,$3,$4,${at} FROM generate_series(1,$5)`, [uid, success, code, source, n]);
-  return { db, asUser, admin, rpc, client, call, balance, credits, seedScans };
+  const seedScans = (uid, n, { at = "now()", success = true, code = null } = {}) =>
+    db.query(`INSERT INTO clearlist_api_usage(user_id,endpoint,success,error_code,called_at)
+      SELECT $1,'parse-receipt',$2,$3,${at} FROM generate_series(1,$4)`, [uid, success, code, n]);
+  return { db, asUser, admin, rpc, client, call, balance, seedScans };
 }
 
 /** First instant of the next UTC calendar month, as the contract formats it. */
