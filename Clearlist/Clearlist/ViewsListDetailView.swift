@@ -1231,8 +1231,8 @@ struct ListDetailView: View {
 
         // Fetch FBT suggestions for grocery lists
         if list.listType == .grocery {
-            let normalizedName = ReceiptScannerService.publicNormalizeName(item.name)
-            let alreadyOnList  = Set(list.items.map { ReceiptScannerService.publicNormalizeName($0.name) })
+            let normalizedName = ProductName.canonical(item.name)
+            let alreadyOnList  = Set(list.items.map { ProductName.canonical($0.name) })
             let suggestions = AnalyticsService.frequentlyBoughtTogether(
                 with: normalizedName,
                 limit: 5,

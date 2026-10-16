@@ -19,14 +19,9 @@ struct ReceiptDetailView: View {
     @Environment(\.dismiss)      private var dismiss
     @Environment(\.modelContext) private var modelContext
 
-    @State private var showFullImage = false
     @State private var showDeleteAlert = false
     @State private var showBuyAgain = false
     @State private var receiptNutritionData: [ReceiptItemNutrition] = []
-    #if canImport(UIKit)
-    /// Decoded once; re-creating it from the stored data would re-decode the photo every render.
-    @State private var photo: UIImage?
-    #endif
 
     @Query private var loyaltyCards: [LoyaltyCard]
     @Query private var householdMembers: [HouseholdMember]
@@ -56,7 +51,7 @@ struct ReceiptDetailView: View {
     }
 
     private var groupedItems: [(category: AisleCategory, items: [ReceiptItem])] {
-        let grouped = Dictionary(grouping: receipt.items) { $0.category }
+        let grouped = Dictionary(grouping: receipt.uniqueItems) { $0.category }
         return AisleCategory.allCases.compactMap { cat in
             guard let items = grouped[cat], !items.isEmpty else { return nil }
             return (cat, items.sorted { $0.name < $1.name })
@@ -80,7 +75,6 @@ struct ReceiptDetailView: View {
     private var detailContent: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                receiptImageSection
                 headerCard
                 itemsSection
                 totalsCard
@@ -113,6 +107,7 @@ struct ReceiptDetailView: View {
             Button("Delete", role: .destructive) {
                 guard ListViewSafety.isAvailable(receipt, in: modelContext) else { dismiss(); return }
                 modelContext.delete(receipt)
+                try? modelContext.save()
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
@@ -131,40 +126,6 @@ struct ReceiptDetailView: View {
             }
         }
         .task { loadNutritionData() }
-        #if canImport(UIKit)
-        .task { photo = receipt.receiptImageData.flatMap(UIImage.init(data:)) }
-        .fullScreenCover(isPresented: $showFullImage) {
-            if let photo {
-                ReceiptFullImageView(image: photo)
-            }
-        }
-        #endif
-    }
-
-    // MARK: Receipt Image
-
-    private var receiptImageSection: some View {
-        Group {
-            #if canImport(UIKit)
-            if let photo {
-                Button { showFullImage = true } label: {
-                    Image(uiImage: photo)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 180)
-                        .clipped()
-                        .overlay(
-                            LinearGradient(
-                                colors: [.clear, Color.systemGroupedBackground],
-                                startPoint: .center,
-                                endPoint: .bottom
-                            )
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-            #endif
-        }
     }
 
     // MARK: Header Card
@@ -384,7 +345,7 @@ struct ReceiptDetailView: View {
 
                 VStack(spacing: 16) {
                     // Total estimated calories
-                    if let totalCal = receipt.estimatedTotalCalories {
+                    if let totalCal = receipt.estimatedTotalCalories, totalCal.isFinite {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Estimated Total")
@@ -529,7 +490,7 @@ struct ReceiptDetailView: View {
     /// in state would be read after it was deleted.
     private func loadNutritionData() {
         guard ListViewSafety.isAvailable(receipt, in: modelContext) else { return }
-        let lines = receipt.items.filter(\.isPurchaseLine)
+        let lines = receipt.uniqueItems.filter(\.isPurchaseLine)
         let cache = NutritionService.cachedEntries(for: Set(lines.map(\.normalizedName)), in: modelContext)
         receiptNutritionData = lines.compactMap { item in
             guard let entry = cache[item.normalizedName], !entry.isEmptyResult else { return nil }
@@ -630,57 +591,6 @@ struct ReceiptDetailView: View {
         return "creditcard"
     }
 }
-
-// MARK: - Full Image View
-
-#if canImport(UIKit)
-private struct ReceiptFullImageView: View {
-    let image: UIImage
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var scale: CGFloat = 1.0
-    @State private var lastScale: CGFloat = 1.0
-
-    var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .scaleEffect(scale)
-                .gesture(
-                    MagnifyGesture()
-                        .onChanged { value in
-                            scale = lastScale * value.magnification
-                        }
-                        .onEnded { _ in
-                            lastScale = scale
-                            if scale < 1 {
-                                withAnimation { scale = 1; lastScale = 1 }
-                            }
-                        }
-                )
-                .onTapGesture(count: 2) {
-                    withAnimation(.spring(response: 0.3)) {
-                        if scale > 1 {
-                            scale = 1; lastScale = 1
-                        } else {
-                            scale = 2.5; lastScale = 2.5
-                        }
-                    }
-                }
-
-            Button { dismiss() } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 30))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(20)
-            }
-        }
-    }
-}
-#endif
 
 // MARK: - Buy Again Without a List
 

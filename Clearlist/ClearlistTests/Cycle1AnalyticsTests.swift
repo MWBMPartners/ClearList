@@ -41,7 +41,7 @@ private func addReceipt(
     for line in items {
         let item = ReceiptItem(
             name: line.name,
-            normalizedName: ReceiptScannerService.publicNormalizeName(line.name),
+            normalizedName: ProductName.canonical(line.name),
             quantity: line.quantity,
             unitPrice: line.unitPrice
         )
@@ -75,7 +75,7 @@ private func addReceipt(
         addReceipt(context, store: "Aldi", on: date(2026, 1, 12), items: [("Semi Skimmed Milk", 1, 1.20)])
         try context.save()
 
-        let key = ReceiptScannerService.publicNormalizeName("semi skimmed milk 2pt")
+        let key = ProductName.canonical("semi skimmed milk 2pt")
         let stats = try #require(AnalyticsService.itemStats(normalizedName: key, in: context))
         #expect(abs(stats.totalSpend - 4.20) < 0.000_1)
         #expect(stats.purchaseCount == 2)

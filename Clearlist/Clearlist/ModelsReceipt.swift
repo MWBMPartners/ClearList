@@ -16,6 +16,8 @@ final class Receipt {
     var storeName: String = ""
     var storeAddress: String? = nil
     var receiptDate: Date = Date()
+    /// Never written: a receipt keeps only what was read from it. Older builds stored the
+    /// photo here; `ReceiptMaintenance` clears those.
     var receiptImageData: Data? = nil
     var subtotal: Double? = nil
     var tax: Double? = nil
@@ -49,7 +51,6 @@ final class Receipt {
         storeName: String,
         receiptDate: Date = .now,
         total: Double,
-        receiptImageData: Data? = nil,
         storeAddress: String? = nil,
         subtotal: Double? = nil,
         tax: Double? = nil,
@@ -65,7 +66,6 @@ final class Receipt {
         self.storeName = storeName
         self.receiptDate = receiptDate
         self.total = total
-        self.receiptImageData = receiptImageData
         self.storeAddress = storeAddress
         self.subtotal = subtotal
         self.tax = tax
@@ -82,15 +82,14 @@ final class Receipt {
 // MARK: - Computed Properties
 
 extension Receipt {
-    var itemCount: Int { items.count }
-
-    var itemsTotal: Double {
-        items.map(\.totalPrice).moneySum
+    /// The lines to show: each id once (iCloud can briefly mirror a line twice, and a
+    /// repeated id breaks `ForEach`) and none already deleted.
+    var uniqueItems: [ReceiptItem] {
+        var seen: Set<UUID> = []
+        return items.filter { !$0.isDeleted && seen.insert($0.id).inserted }
     }
 
-    var unverifiedCount: Int {
-        items.filter { $0.needsReview && !$0.isVerified }.count
-    }
+    var itemCount: Int { uniqueItems.count }
 
     var storeEmoji: String {
         let lower = storeName.lowercased()
@@ -112,7 +111,7 @@ extension Receipt {
         lines.append("\(storeEmoji) \(storeName)")
         lines.append(receiptDate.formatted(date: .abbreviated, time: .omitted))
         lines.append("")
-        for item in items.sorted(by: { $0.category.rawValue < $1.category.rawValue }) {
+        for item in uniqueItems.sorted(by: { $0.category.rawValue < $1.category.rawValue }) {
             let qty = item.quantity > 1 ? "\(item.quantity)x " : ""
             lines.append("\(item.emoji) \(qty)\(item.name)  \(item.formattedPrice)")
         }
@@ -160,8 +159,7 @@ final class ReceiptItem {
     ) {
         self.id = UUID()
         self.name = name
-        self.normalizedName = normalizedName
-            ?? name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.normalizedName = normalizedName ?? ProductName.canonical(name)
         self.emoji = emoji
         self.category = category
         self.quantity = quantity

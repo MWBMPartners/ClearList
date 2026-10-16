@@ -255,6 +255,111 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertFalse(card.waitForExistence(timeout: 2))
     }
 
+    /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an
+    /// emoji, multi-buys, a line iCloud mirrored twice, nutrition, an empty receipt and the
+    /// photo older builds stored. Every receipt must open on the first tap, every time.
+    @MainActor
+    func testBrowsingReceiptHistoryDetailAndBuyAgain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.uiTestSeedReceipts", "YES"]
+        app.launch()
+        let analytics = app.tabBars.buttons["Analytics"]
+        XCTAssertTrue(analytics.waitForExistence(timeout: 10))
+        analytics.tap()
+        for section in ["Overview", "Spending", "Categories", "Stores", "Items", "Nutrition", "Points", "Household"] {
+            let tab = app.buttons[section].firstMatch
+            if tab.waitForExistence(timeout: 3), tab.isHittable { tab.tap() }
+        }
+        app.buttons["Overview"].firstMatch.tap()
+
+        for pass in 1...2 {
+            openReceipts(in: app)
+            let superstore = receiptCard("UI Test Superstore", in: app)
+            XCTAssertTrue(superstore.waitForExistence(timeout: 10))
+            XCTAssertTrue(superstore.label.contains("16 items"), "A line iCloud mirrored twice counts once")
+            capture("Receipts history \(pass)", app: app)
+            openDetail(superstore, store: "UI Test Superstore", in: app)
+            XCTAssertTrue(app.staticTexts["Clubcard Price Saving"].exists)
+            capture("Receipt detail \(pass)", app: app)
+            for _ in 0..<4 { app.swipeUp() }
+            let buyAgain = app.buttons["Buy Again"]
+            XCTAssertTrue(buyAgain.waitForExistence(timeout: 5))
+            buyAgain.tap()
+            let sheetBar = app.navigationBars["Buy Again"]
+            let noList = app.staticTexts["No List to Add To"]
+            XCTAssertTrue(sheetBar.waitForExistence(timeout: 5) || noList.exists)
+            capture("Buy Again from receipt \(pass)", app: app)
+            if sheetBar.exists { sheetBar.buttons["Cancel"].tap() } else { app.buttons["Done"].tap() }
+            goBack(to: "Receipts", in: app)
+
+            for store in ["UI Test Empty Receipt", "UI Test Corner Shop"] {
+                let card = receiptCard(store, in: app)
+                XCTAssertTrue(card.waitForExistence(timeout: 5))
+                openDetail(card, store: store, in: app)
+                app.swipeUp()
+                goBack(to: "Receipts", in: app)
+            }
+
+            app.buttons["Sort Receipts"].firstMatch.tap()
+            app.buttons["Highest Total"].firstMatch.tap()
+
+            // Deleting from the detail returns to a history that no longer shows it.
+            let corner = receiptCard("UI Test Corner Shop", in: app)
+            XCTAssertTrue(corner.waitForExistence(timeout: 5))
+            openDetail(corner, store: "UI Test Corner Shop", in: app)
+            for _ in 0..<3 { app.swipeUp() }
+            app.buttons["Delete Receipt"].tap()
+            app.alerts.buttons["Delete"].tap()
+            XCTAssertTrue(app.navigationBars["Receipts"].waitForExistence(timeout: 5))
+            XCTAssertTrue(corner.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(superstore.exists)
+
+            let search = app.searchFields.firstMatch
+            if !search.exists { app.swipeDown() }
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            search.typeText("bananas")
+            XCTAssertTrue(superstore.waitForExistence(timeout: 5))
+            openDetail(superstore, store: "UI Test Superstore", in: app)
+            goBack(to: "Receipts", in: app)
+            XCTAssertEqual(app.state, .runningForeground)
+
+            // Relaunch the same store: the seed restores the deleted receipt.
+            XCUIDevice.shared.press(.home)
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(analytics.waitForExistence(timeout: 10))
+            analytics.tap()
+        }
+    }
+
+    /// One tap opens the detail, and back returns to the history it came from.
+    @MainActor
+    private func openDetail(_ card: XCUIElement, store: String, in app: XCUIApplication) {
+        card.tap()
+        let detail = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", store)).firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 5), "\(store) didn't open on the first tap")
+        XCTAssertTrue(app.staticTexts["ITEMS"].exists)
+    }
+
+    @MainActor
+    private func goBack(to title: String, in app: XCUIApplication) {
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func openReceipts(in app: XCUIApplication) {
+        let receipts = app.buttons["Receipts"].firstMatch
+        XCTAssertTrue(receipts.waitForExistence(timeout: 5))
+        receipts.tap()
+    }
+
+    @MainActor
+    private func receiptCard(_ store: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", store)).firstMatch
+    }
+
     @MainActor
     private func checkbox(for itemName: String, in app: XCUIApplication) -> XCUIElement {
         // SwiftUI also exposes the containing detail button with the child's

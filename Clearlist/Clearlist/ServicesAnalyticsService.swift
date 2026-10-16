@@ -172,7 +172,7 @@ struct AnalyticsService {
 
     // MARK: Item Stats
 
-    /// `normalizedName` must come from `ReceiptScannerService.publicNormalizeName`.
+    /// `normalizedName` must come from `ProductName.canonical`.
     static func itemStats(normalizedName: String, in context: ModelContext) -> ItemStats? {
         itemStats(fetchReceipts(from: .distantPast, to: .distantFuture, in: context), normalizedName: normalizedName)
     }
@@ -763,7 +763,7 @@ struct AnalyticsService {
         checkOffDates: [Date]
     ) -> (prices: [Double], quantities: [Double], storePrices: [String: (total: Double, count: Int)]) {
         let calendar = Calendar.current
-        let receiptKey = ReceiptScannerService.publicNormalizeName(itemName)
+        let receiptKey = ProductName.canonical(itemName)
 
         // Build a Set of day-ordinals (±1 day) from check-off dates for O(1) lookup
         var matchDays = Set<Int>()

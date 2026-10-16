@@ -96,8 +96,10 @@ export function parseReceiptJson(raw: string): ParsedReceipt {
     const unitPrice = money(item.unitPrice ?? totalPrice / quantity);
     const confidence = item.confidence ?? 0.5;
     if (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new Error("Invalid receipt confidence");
+    // A blank generic name falls back to the printed one; the app re-keys both on-device.
+    const generic = typeof item.normalizedName === "string" && !item.normalizedName.trim() ? name : item.normalizedName ?? name;
     return {
-      name, normalizedName: stringField(item.normalizedName ?? name, "normalized item name", 500).toLowerCase(),
+      name, normalizedName: stringField(generic, "normalized item name", 500).toLowerCase(),
       quantity, unitPrice, totalPrice, confidence,
     };
   });

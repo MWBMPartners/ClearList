@@ -54,8 +54,9 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
     }
 
     @Test func matchKeysCoverTheParsedAndPrintedNames() {
-        let keys = ReceiptScannerService.matchKeys(name: "Tesco Greek Yogurt 500g", normalizedName: "greek yogurt")
-        #expect(keys == ["greek yogurt", "tesco greek yogurt"])
+        let keys = ReceiptScannerService.matchKeys(name: "Hovis Soft White Bread 800G", normalizedName: "White Bread")
+        #expect(keys == ["white bread", "hovis soft white bread"])
+        #expect(ReceiptScannerService.matchKeys(name: "Tesco Greek Yogurt 500g", normalizedName: "greek yogurt") == ["greek yogurt"])
         #expect(ReceiptScannerService.matchKeys(name: "", normalizedName: "").isEmpty)
     }
 

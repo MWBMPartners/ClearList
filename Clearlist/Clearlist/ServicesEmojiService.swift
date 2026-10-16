@@ -72,6 +72,9 @@ struct EmojiMatchingService {
         return Array(tiers.joined())
     }
 
+    /// Every item name, in catalog order (`ProductName` respells receipt lines with them).
+    nonisolated static var itemNames: [String] { database.map(\.name) }
+
     /// Exact lookups by key: a name beats a keyword, and earlier entries win ties
     /// (the same winner `rankedMatches` puts first).
     private static let exactIndex: [String: ItemEntry] = {
@@ -88,7 +91,7 @@ struct EmojiMatchingService {
 
 private extension EmojiMatchingService {
 
-    struct ItemEntry {
+    nonisolated struct ItemEntry {
         let name: String
         let keywords: [String]
         let emoji: String
@@ -106,7 +109,7 @@ private extension EmojiMatchingService {
     }
 
     // swiftlint:disable line_length
-    static let database: [ItemEntry] = [
+    nonisolated static let database: [ItemEntry] = [
         // ── Produce ──────────────────────────────────────────────────
         .init(name: "Apples",          keywords: ["apple", "apples"],                         emoji: "🍎", category: .produce),
         .init(name: "Bananas",         keywords: ["banana", "bananas"],                       emoji: "🍌", category: .produce),
@@ -128,6 +131,7 @@ private extension EmojiMatchingService {
         .init(name: "Corn",            keywords: ["corn", "sweetcorn"],                       emoji: "🌽", category: .produce),
         .init(name: "Mushrooms",       keywords: ["mushroom", "mushrooms"],                   emoji: "🍄", category: .produce),
         .init(name: "Bell Peppers",    keywords: ["pepper", "bell pepper", "capsicum"],       emoji: "🫑", category: .produce),
+        .init(name: "Mango",           keywords: ["mango", "mangoes", "mangos"],              emoji: "🥭", category: .produce),
 
         // ── Meat & Seafood ────────────────────────────────────────────
         .init(name: "Chicken",         keywords: ["chicken", "chicken breast"],               emoji: "🍗", category: .meatSeafood),

@@ -80,7 +80,13 @@ CRITICAL RULES:
 1. Return ONLY a valid JSON object — no markdown, no code fences, no explanation.
 2. Include EVERY line item that has an associated price. Do not skip any products.
 3. For item names: use the FULL name as printed (e.g. "Tesco 2% Fat Greek Style Yogurt 500g").
-4. For normalizedName: strip weights, sizes, pack counts, and brand names to get the core item (e.g. "greek yogurt").
+4. For normalizedName: the generic product a shopper would recognise in any store, in lowercase, so the same item compares across shops. Remove the store name, own-brand ranges (Finest, Taste the Difference, Extra Special, Specially Selected, Essential), manufacturer brands when an everyday generic name exists, marketing words (perfectly ripe, ripe & ready, fresh, loose, large, premium, British), weights, sizes, pack counts and prices. Keep words that change what the product is: semi skimmed vs whole, breast vs thighs, red vs green, smoked vs unsmoked, organic, free range, flavours. Examples:
+   "Tesco Perfectly Ripe Mango" → "mango"
+   "Sainsbury's Taste the Difference Mango" → "mango"
+   "Mango Chutney 340g" → "mango chutney"
+   "Tesco British Semi Skimmed Milk 2.272L" → "semi skimmed milk"
+   "Hovis Soft White Bread 800g" → "white bread"
+   "Free Range Eggs 12pk" → "free range eggs"
 5. For quantity: look for multipliers like "3 x", "x2", "QTY 3". Default to 1 if none shown.
 6. unitPrice = totalPrice / quantity (calculate it).
 7. Ignore loyalty points, VAT codes (A/B/D), EAN barcodes, cashier names, and store headers.
@@ -98,7 +104,7 @@ Output this exact JSON structure:
   "items": [
     {
       "name": "Full name as printed on receipt",
-      "normalizedName": "core item, no weight/size/brand",
+      "normalizedName": "generic product, lowercase, no store/brand/size/marketing words",
       "quantity": integer,
       "unitPrice": decimal,
       "totalPrice": decimal,

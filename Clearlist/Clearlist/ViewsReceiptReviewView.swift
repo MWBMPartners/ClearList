@@ -15,7 +15,6 @@ import Combine
 struct ReceiptReviewView: View {
 
     let parsed: ParsedReceipt
-    let image: UIImage
     let accentColor: Color
     /// The list the scan was started from; check-off targets it instead of the default grocery list.
     let targetList: ClearList?
@@ -39,7 +38,6 @@ struct ReceiptReviewView: View {
     @State private var totalText: String
 
     // UI state
-    @State private var showImage = false
     @State private var editingItemID: UUID?
     @State private var showSaveAlert = false
     @State private var showGroceryCheckOff = false
@@ -58,15 +56,12 @@ struct ReceiptReviewView: View {
     @Query(sort: \LoyaltyCard.createdAt) private var loyaltyCards: [LoyaltyCard]
     @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]
 
-    private let paymentOptions = [
-        "", "Card", "Cash", "Contactless", "Apple Pay",
-        "Card (Visa)", "Card (Mastercard)", "Debit Card", "Credit Card"
-    ]
+    /// Every choice has a tag, so a method the parser read is never an untagged selection.
+    private let paymentOptions: [String]
 
-    init(parsed: ParsedReceipt, image: UIImage, accentColor: Color,
+    init(parsed: ParsedReceipt, accentColor: Color,
          targetList: ClearList? = nil, aiFallbackMessage: String? = nil) {
         self.parsed = parsed
-        self.image = image
         self.accentColor = accentColor
         self.targetList = targetList
         self.aiFallbackMessage = aiFallbackMessage
@@ -74,6 +69,7 @@ struct ReceiptReviewView: View {
         _storeName = State(initialValue: parsed.storeName)
         _receiptDate = State(initialValue: ReceiptDates.clamped(parsed.receiptDate))
         _paymentMethod = State(initialValue: parsed.paymentMethod ?? "")
+        paymentOptions = ReceiptReviewEditing.paymentOptions(including: parsed.paymentMethod)
         _items = State(initialValue: parsed.items.map { EditableReceiptItem(from: $0) })
         _subtotalText = State(initialValue: parsed.subtotal.map { String(format: "%.2f", $0) } ?? "")
         _taxText = State(initialValue: parsed.tax.map { String(format: "%.2f", $0) } ?? "")
@@ -90,7 +86,6 @@ struct ReceiptReviewView: View {
                             .padding(.horizontal, 20)
                             .padding(.vertical, 10)
                     }
-                    receiptImageSection
                     headerSection
                     itemsSection
                     totalsSection
@@ -125,40 +120,6 @@ struct ReceiptReviewView: View {
         } message: {
             Text("Found \(matchedGroceryCount) matching items in \(checkOffListName).")
         }
-    }
-
-    // MARK: - Receipt Image Section
-
-    private var receiptImageSection: some View {
-        VStack(spacing: 0) {
-            Button {
-                withAnimation(.spring(response: 0.3)) { showImage.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.text")
-                        .foregroundStyle(accentColor)
-                    Text(showImage ? "Hide Receipt Image" : "Show Receipt Image")
-                    Spacer()
-                    Image(systemName: showImage ? "chevron.up" : "chevron.down")
-                }
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
-            }
-            .buttonStyle(.plain)
-
-            if showImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 300)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
-            }
-        }
-        .background(Color.systemBackground)
     }
 
     // MARK: - Header Section
@@ -394,7 +355,7 @@ struct ReceiptReviewView: View {
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: item.wrappedValue.name) { _, newValue in
                         (item.wrappedValue.emoji, item.wrappedValue.category) = CustomEmojiService.resolve(newValue, custom: nil)
-                        item.wrappedValue.normalizedName = ReceiptScannerService.publicNormalizeName(newValue)
+                        item.wrappedValue.normalizedName = ProductName.canonical(newValue)
                     }
             }
 
@@ -596,7 +557,7 @@ struct ReceiptReviewView: View {
                     .buttonStyle(.plain)
 
                     Button {
-                        Task { await saveReceipt() }
+                        saveReceipt()
                     } label: {
                         Text("Save Receipt")
                             .font(.system(size: 15, weight: .semibold))
@@ -643,19 +604,16 @@ struct ReceiptReviewView: View {
 
     // MARK: - Save
 
-    private func saveReceipt() async {
+    /// Stores only what was read from the receipt: store, date, totals and lines.
+    private func saveReceipt() {
         guard !isSaving else { return }
         isSaving = true
         HapticFeedback.notification(.success)
-
-        let imageData = await image.receiptUploadJPEG(maxDimension: ReceiptImage.maxDimension,
-                                                      maxBytes: ReceiptImage.maxBytes)
 
         let receipt = Receipt(
             storeName: storeName,
             receiptDate: receiptDate,
             total: CurrencyFormat.parseInput(totalText) ?? items.map(\.totalPrice).moneySum,
-            receiptImageData: imageData,
             subtotal: CurrencyFormat.parseInput(subtotalText),
             tax: CurrencyFormat.parseInput(taxText),
             currency: CurrencyFormat.currencyCode,
@@ -671,9 +629,7 @@ struct ReceiptReviewView: View {
         for item in items where !item.name.isEmpty {
             let receiptItem = ReceiptItem(
                 name: item.name,
-                normalizedName: item.normalizedName.isEmpty
-                    ? ReceiptScannerService.publicNormalizeName(item.name)
-                    : item.normalizedName,
+                normalizedName: item.normalizedName.isEmpty ? ProductName.canonical(item.name) : item.normalizedName,
                 emoji: item.emoji,
                 category: item.category,
                 quantity: item.quantity,
@@ -766,6 +722,17 @@ enum ReceiptReviewEditing {
         items.removeAll { $0.id == id }
     }
 
+    static let standardPaymentOptions = [
+        "", "Card", "Cash", "Contactless", "Apple Pay",
+        "Card (Visa)", "Card (Mastercard)", "Debit Card", "Credit Card"
+    ]
+
+    /// The picker's choices, with a parsed method that isn't one of them added.
+    static func paymentOptions(including parsed: String?) -> [String] {
+        guard let parsed, !standardPaymentOptions.contains(parsed) else { return standardPaymentOptions }
+        return standardPaymentOptions + [parsed]
+    }
+
     /// % change of each priced row against its name's median, for moves of 5% or more.
     static func priceDeltas(_ items: [EditableReceiptItem], medians: [String: Double]) -> [UUID: Double] {
         var deltas: [UUID: Double] = [:]
@@ -796,7 +763,7 @@ enum ReceiptCheckOff {
     /// Unchecked items whose normalised name matches a receipt line's `matchKeys`.
     static func matches(in list: ClearList, receiptKeys: Set<String>) -> [ListItem] {
         list.items.filter {
-            !$0.isChecked && receiptKeys.contains(ReceiptScannerService.publicNormalizeName($0.name))
+            !$0.isChecked && receiptKeys.contains(ProductName.canonical($0.name))
         }
     }
 }
@@ -821,7 +788,7 @@ struct EditableReceiptItem: Identifiable {
     init(from parsed: ParsedReceiptItem) {
         self.id = parsed.id
         self.name = parsed.name
-        self.normalizedName = parsed.normalizedName
+        self.normalizedName = parsed.normalizedName.isEmpty ? ProductName.canonical(parsed.name) : parsed.normalizedName
         self.emoji = parsed.emoji
         self.category = parsed.category
         self.quantity = parsed.quantity
@@ -836,7 +803,7 @@ struct EditableReceiptItem: Identifiable {
     init(name: String, unitPrice: Double, confidence: Double, needsReview: Bool) {
         self.id = UUID()
         self.name = name
-        self.normalizedName = ReceiptScannerService.publicNormalizeName(name)
+        self.normalizedName = ProductName.canonical(name)
         (self.emoji, self.category) = CustomEmojiService.resolve(name, custom: nil)
         self.quantity = 1
         self.unitPrice = unitPrice

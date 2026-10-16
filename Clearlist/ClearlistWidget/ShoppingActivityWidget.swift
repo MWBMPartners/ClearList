@@ -4,8 +4,10 @@
 //
 //  Live Activity UI for Shopping Mode.
 //  Supports three modes: solo shopping, combined lists, and receipt scanning.
-//  Lock screen: progress ring + list name + checked/total + current aisle.
-//  Dynamic Island: compact (emoji / count), expanded (name + items/progress), minimal (emoji).
+//  While shopping, every presentation leads with the next item to pick up:
+//  Lock screen: progress ring around its emoji + "Next: name" + checked/total + current aisle.
+//  Dynamic Island: compact (emoji / name and count), expanded (name + aisle rows/progress),
+//  minimal (emoji).
 //
 
 #if canImport(ActivityKit)
@@ -15,9 +17,7 @@ import ActivityKit
 import AppIntents
 
 private extension ActivityViewContext where Attributes == ShoppingActivityAttributes {
-    /// The live total (a combined session can change size), else the count at start.
-    var totalItems: Int { state.totalItems ?? attributes.totalItems }
-    var progress: CGFloat { totalItems > 0 ? min(max(CGFloat(state.checkedCount) / CGFloat(totalItems), 0), 1) : 0 }
+    var shopping: ShoppingActivityPresentation { ShoppingActivityPresentation(attributes, state) }
     var accentColor: Color { Color(hex: attributes.accentColorHex) }
 }
 
@@ -38,35 +38,42 @@ private struct ShoppingLockScreenView: View {
     // MARK: Shopping Lock Screen
 
     private var shoppingLockScreen: some View {
-        HStack(spacing: 16) {
+        let shopping = context.shopping
+        return HStack(spacing: 16) {
             // Progress ring
             ZStack {
                 Circle()
                     .stroke(context.accentColor.opacity(0.2), lineWidth: 5)
                 Circle()
-                    .trim(from: 0, to: context.progress)
+                    .trim(from: 0, to: shopping.fraction)
                     .stroke(context.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text(context.attributes.listEmoji)
+                Text(shopping.emoji)
                     .font(.system(size: 22))
             }
             .frame(width: 54, height: 54)
+            .accessibilityHidden(true)
 
             // Text info
             VStack(alignment: .leading, spacing: 3) {
-                Text(context.attributes.mode == .combined ? "Combined Shopping" : "Shopping")
+                Text("\(context.attributes.mode == .combined ? "Combined Shopping" : "Shopping") · \(context.attributes.listName)")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
-                Text(context.attributes.listName)
-                    .font(.system(size: 17, weight: .bold))
                     .lineLimit(1)
+                Text(shopping.headline)
+                    .font(.system(size: 17, weight: .bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .accessibilityLabel(shopping.accessibilityLabel)
                 HStack(spacing: 4) {
-                    Text("\(context.state.checkedCount) of \(context.totalItems) items")
+                    Text("\(shopping.collected) of \(shopping.total) items")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     if let aisle = context.state.currentAisle {
                         Text("·")
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                         Text(aisle)
                             .font(.system(size: 14))
                             .foregroundStyle(.secondary)
@@ -158,6 +165,11 @@ struct ShoppingLiveActivity: Widget {
                     expandedTrailing(context: context)
                 }
 
+                // ── Expanded: center ─────────────────────────────────────
+                DynamicIslandExpandedRegion(.center) {
+                    expandedCenter(context: context)
+                }
+
                 // ── Expanded: bottom ─────────────────────────────────────
                 DynamicIslandExpandedRegion(.bottom) {
                     expandedBottom(context: context)
@@ -170,21 +182,21 @@ struct ShoppingLiveActivity: Widget {
                 compactTrailing(context: context)
 
             } minimal: {
-                Text(context.attributes.listEmoji)
-                    .font(.system(size: 14))
+                minimal(context: context)
             }
         }
     }
 
-    // MARK: - Compact Views
+    // MARK: - Compact & Minimal Views
 
     @ViewBuilder
     private func compactLeading(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
-            Text(context.attributes.listEmoji)
+            Text(context.shopping.emoji)
                 .font(.system(size: 16))
                 .padding(.leading, 2)
+                .accessibilityHidden(true)
         case .receiptScan:
             Text("🧾")
                 .font(.system(size: 16))
@@ -192,19 +204,64 @@ struct ShoppingLiveActivity: Widget {
         }
     }
 
+    /// The next item's name, with the count only when the island has room for both.
     @ViewBuilder
     private func compactTrailing(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
-            Text("\(context.state.checkedCount)/\(context.totalItems)")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .padding(.trailing, 2)
+            let shopping = context.shopping
+            Group {
+                if let next = shopping.nextItem {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            compactName(next.name)
+                            compactCount(shopping.countText)
+                        }
+                        compactName(next.name)
+                    }
+                } else if shopping.isComplete {
+                    Text("Done")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.green)
+                } else {
+                    compactCount(shopping.countText)
+                }
+            }
+            .padding(.trailing, 2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(shopping.accessibilityLabel)
         case .receiptScan:
-            Text("\(context.state.scanItemsFound ?? 0)")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .monospacedDigit()
+            compactCount("\(context.state.scanItemsFound ?? 0)")
                 .padding(.trailing, 2)
+        }
+    }
+
+    private func compactName(_ name: String) -> some View {
+        Text(name)
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.8)
+    }
+
+    private func compactCount(_ count: String) -> some View {
+        Text(count)
+            .font(.system(size: 12, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func minimal(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
+        switch context.attributes.mode {
+        case .solo, .combined:
+            Text(context.shopping.emoji)
+                .font(.system(size: 14))
+                .accessibilityLabel(context.shopping.accessibilityLabel)
+        case .receiptScan:
+            Text("🧾")
+                .font(.system(size: 14))
         }
     }
 
@@ -214,22 +271,10 @@ struct ShoppingLiveActivity: Widget {
     private func expandedLeading(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
-            HStack(spacing: 8) {
-                Text(context.attributes.listEmoji)
-                    .font(.system(size: 32))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(context.attributes.listName)
-                        .font(.system(size: 15, weight: .bold))
-                        .lineLimit(1)
-                    if let aisle = context.state.currentAisle {
-                        Text(aisle)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            .padding(.leading, 4)
+            Text(context.shopping.emoji)
+                .font(.system(size: 34))
+                .padding(.leading, 4)
+                .accessibilityHidden(true)
 
         case .receiptScan:
             HStack(spacing: 8) {
@@ -249,13 +294,37 @@ struct ShoppingLiveActivity: Widget {
     }
 
     @ViewBuilder
+    private func expandedCenter(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
+        switch context.attributes.mode {
+        case .solo, .combined:
+            VStack(spacing: 1) {
+                Text(context.shopping.title)
+                    .font(.system(size: 16, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .accessibilityLabel(context.shopping.accessibilityLabel)
+                if let aisle = context.state.currentAisle {
+                    Text(aisle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        case .receiptScan:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
     private func expandedTrailing(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(context.state.checkedCount)/\(context.totalItems)")
+                Text(context.shopping.countText)
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
+                    .accessibilityHidden(true)
                 if let total = context.state.estimatedTotal, total > 0 {
                     Text("~\(total.asCurrency)")
                         .font(.system(size: 11, weight: .medium))
@@ -265,6 +334,7 @@ struct ShoppingLiveActivity: Widget {
                     Text("collected")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.trailing, 4)
@@ -286,31 +356,37 @@ struct ShoppingLiveActivity: Widget {
     private func expandedBottom(context: ActivityViewContext<ShoppingActivityAttributes>) -> some View {
         switch context.attributes.mode {
         case .solo, .combined:
-            VStack(spacing: 6) {
-                // Interactive item list — tap to check off
-                if let items = context.state.currentAisleItems, !items.isEmpty {
-                    // By position: rows merged from several lists could repeat an item ID.
-                    ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, item in
-                        Button(intent: ToggleItemIntent(
-                            listID: item.listID,
-                            itemID: item.id,
-                            isChecked: item.isChecked,
-                            accountScope: context.attributes.accountScope ?? ""
-                        )) {
-                            HStack(spacing: 6) {
-                                Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(item.isChecked ? .green : .secondary)
-                                Text(item.emoji)
-                                    .font(.system(size: 12))
-                                Text(item.name)
-                                    .font(.system(size: 12))
-                                    .lineLimit(1)
-                                Spacer()
-                            }
+            let nextIndex = context.state.nextItemIndex
+            VStack(spacing: 3) {
+                // Interactive item list — tap to check off; the next item (named above) is highlighted.
+                // By position: rows merged from several lists could repeat an item ID.
+                ForEach(context.state.islandRows(limit: 3), id: \.index) { row in
+                    let item = row.item
+                    let isNext = row.index == nextIndex
+                    Button(intent: ToggleItemIntent(
+                        listID: item.listID,
+                        itemID: item.id,
+                        isChecked: item.isChecked,
+                        accountScope: context.attributes.accountScope ?? ""
+                    )) {
+                        HStack(spacing: 6) {
+                            Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 14))
+                                .foregroundStyle(item.isChecked ? Color.green : isNext ? context.accentColor : Color.secondary)
+                            Text(item.emoji)
+                                .font(.system(size: 12))
+                            Text(item.name)
+                                .font(.system(size: 12, weight: isNext ? .semibold : .regular))
+                                .lineLimit(1)
+                            Spacer()
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(isNext ? context.accentColor.opacity(0.2) : Color.clear, in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.name)
+                    .accessibilityValue(item.isChecked ? "Collected" : "Not collected")
                 }
 
                 // Progress bar
@@ -319,7 +395,7 @@ struct ShoppingLiveActivity: Widget {
                         Capsule().fill(.quaternary)
                         Capsule()
                             .fill(context.accentColor)
-                            .frame(width: max(0, geo.size.width * context.progress))
+                            .frame(width: max(0, geo.size.width * context.shopping.fraction))
                     }
                 }
                 .frame(height: 4)
@@ -338,5 +414,54 @@ struct ShoppingLiveActivity: Widget {
             .padding(.bottom, 6)
         }
     }
+}
+
+// MARK: - Previews
+
+private extension ShoppingActivityAttributes {
+    static let preview = ShoppingActivityAttributes(
+        listID: "preview", listName: "Groceries", listEmoji: "🛒",
+        totalItems: 12, accentColorHex: "#34C759", mode: .solo
+    )
+}
+
+private extension ShoppingActivityAttributes.ContentState {
+    static let nextUp = Self(
+        checkedCount: 3, currentAisle: "🍎 Produce", estimatedTotal: 8.4, aisleProgress: 1, totalAisles: 5,
+        currentAisleItems: [
+            LiveActivityItem(id: "1", listID: "preview", name: "Mango", emoji: "🥭", isChecked: false),
+            LiveActivityItem(id: "2", listID: "preview", name: "Bananas", emoji: "🍌", isChecked: false),
+            LiveActivityItem(id: "3", listID: "preview", name: "Free-range eggs", emoji: "🥚", isChecked: false)
+        ],
+        totalItems: 12
+    )
+    static let allCollected = Self(checkedCount: 12, currentAisle: nil, totalItems: 12)
+}
+
+#Preview("Lock Screen", as: .content, using: ShoppingActivityAttributes.preview) {
+    ShoppingLiveActivity()
+} contentStates: {
+    ShoppingActivityAttributes.ContentState.nextUp
+    ShoppingActivityAttributes.ContentState.allCollected
+}
+
+#Preview("Compact", as: .dynamicIsland(.compact), using: ShoppingActivityAttributes.preview) {
+    ShoppingLiveActivity()
+} contentStates: {
+    ShoppingActivityAttributes.ContentState.nextUp
+    ShoppingActivityAttributes.ContentState.allCollected
+}
+
+#Preview("Expanded", as: .dynamicIsland(.expanded), using: ShoppingActivityAttributes.preview) {
+    ShoppingLiveActivity()
+} contentStates: {
+    ShoppingActivityAttributes.ContentState.nextUp
+    ShoppingActivityAttributes.ContentState.allCollected
+}
+
+#Preview("Minimal", as: .dynamicIsland(.minimal), using: ShoppingActivityAttributes.preview) {
+    ShoppingLiveActivity()
+} contentStates: {
+    ShoppingActivityAttributes.ContentState.nextUp
 }
 #endif

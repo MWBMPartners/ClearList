@@ -226,7 +226,7 @@ import Testing
         }
         for name in 0..<40 {
             for purchase in 0..<(100 - 2 * name) {
-                let item = ReceiptItem(name: "Item \(name)", category: .produce, quantity: 1,
+                let item = ReceiptItem(name: "Item \(name)", normalizedName: "item \(name)", category: .produce, quantity: 1,
                                        unitPrice: 1 + Double((name + purchase) % 9) / 4)
                 context.insert(item)
                 receipts[(purchase * 7 + name * 13) % receipts.count].items.append(item)

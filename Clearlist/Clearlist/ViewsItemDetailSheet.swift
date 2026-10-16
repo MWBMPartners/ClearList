@@ -153,7 +153,7 @@ struct ItemDetailSheet: View {
             }
             .task {
                 guard ListViewSafety.isAvailable(item, in: modelContext) else { return }
-                let name = ReceiptScannerService.publicNormalizeName(item.name)
+                let name = ProductName.canonical(item.name)
                 itemStats = AnalyticsService.itemStats(normalizedName: name, in: modelContext)
             }
             .onDisappear(perform: restoreEmptiedName)

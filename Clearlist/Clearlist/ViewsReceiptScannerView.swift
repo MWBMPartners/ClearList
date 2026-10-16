@@ -22,6 +22,7 @@ struct ReceiptScannerView: View {
     @Environment(\.modelContext) private var modelContext
 
     @State private var phase: ScanPhase = .pickSource
+    /// Shown while parsing, then released: a receipt keeps only what was read from it.
     @State private var capturedImage: UIImage?
     @State private var parsedReceipt: ParsedReceipt?
     @State private var pickerSourceType: UIImagePickerController.SourceType = .photoLibrary
@@ -46,10 +47,9 @@ struct ReceiptScannerView: View {
                 case .processing:  processingView
                 case .noItems:     noItemsView
                 case .review:
-                    if let receipt = parsedReceipt, let image = capturedImage {
+                    if let receipt = parsedReceipt {
                         ReceiptReviewView(
                             parsed: receipt,
-                            image: image,
                             accentColor: accentColor,
                             targetList: targetList,
                             aiFallbackMessage: claudeError
@@ -68,7 +68,7 @@ struct ReceiptScannerView: View {
             }
         }
         .task {
-            if let initialImage, capturedImage == nil { process(initialImage) }
+            if let initialImage, phase == .pickSource { process(initialImage) }
         }
         .onDisappear {
             // Cancel closes the sheet mid-parse: stop the parse and end only this scan's activity.
@@ -253,6 +253,8 @@ struct ReceiptScannerView: View {
             )
             endScanActivity()
             self.parsedReceipt = parsed
+            capturedImage = nil
+            processingTask = nil
             withAnimation { phase = parsed.items.isEmpty ? .noItems : .review }
         }
     }

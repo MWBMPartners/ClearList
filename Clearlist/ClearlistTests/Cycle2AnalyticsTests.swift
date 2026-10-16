@@ -202,7 +202,7 @@ private final class SaveRecorder: @unchecked Sendable {
     }
 }
 
-// MARK: - Benchmark (500 receipts × 20 items, 100 KB image each)
+// MARK: - Benchmark (500 receipts × 20 items)
 
 private let benchNames = (0..<300).map { "item \($0)" }
 
@@ -215,7 +215,6 @@ private func seededContainer() throws -> ModelContainer {
     for r in 0..<120 {
         let receipt = Receipt(storeName: ["Tesco", "Aldi", "Lidl"][r % 3],
                               receiptDate: calendar.date(byAdding: .day, value: -(r % 400), to: today)!, total: 0,
-                              receiptImageData: Data(repeating: 1, count: 1_000),
                               loyaltyCardId: r.isMultiple(of: 3) ? card.id : nil)
         context.insert(receipt)
         var total = 0.0

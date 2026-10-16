@@ -84,7 +84,8 @@ struct BasketTrackerView: View {
     private var basketList: some View {
         let latestPrices = BasketCost.latestPrices(in: receipts)
         return List {
-            ForEach(baskets) { basket in
+            // persistentModelID: unique per row even while iCloud briefly mirrors one twice.
+            ForEach(baskets, id: \.persistentModelID) { basket in
                 Button { selectedBasket = basket } label: {
                     basketCard(basket, latestPrices: latestPrices)
                 }
@@ -282,7 +283,7 @@ private struct CreateBasketSheet: View {
     }
 
     private func addItem(name: String, emoji: String) {
-        let normalized = name.lowercased().trimmingCharacters(in: .whitespaces)
+        let normalized = ProductName.canonical(name)
         guard !selectedItems.contains(where: { $0.normalizedName == normalized }) else { return }
         withAnimation {
             selectedItems.append(SelectedBasketItem(
@@ -505,7 +506,7 @@ struct BasketDetailView: View {
             Text("Items")
                 .font(.system(size: 17, weight: .bold))
 
-            ForEach(basket.trackedItems) { item in
+            ForEach(basket.trackedItems, id: \.persistentModelID) { item in
                 HStack(spacing: 10) {
                     Text(item.emoji)
                         .font(.system(size: 24))
@@ -531,7 +532,7 @@ struct BasketDetailView: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                if item.id != basket.trackedItems.last?.id {
+                if item !== basket.trackedItems.last {
                     Divider()
                 }
             }

@@ -214,7 +214,7 @@ struct AnalyticsView: View {
         // "milk" finds "semi skimmed milk": the query resolves to the best known name
         // containing it, separately for receipt lines and for check-offs.
         let historyQuery = key.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let receiptQuery = ReceiptScannerService.publicNormalizeName(key.text)
+        let receiptQuery = ProductName.canonical(key.text)
         let receiptKey = AnalyticsService.bestNameMatch(
             for: receiptQuery, in: AnalyticsService.receiptNameCounts(allReceipts)
         )

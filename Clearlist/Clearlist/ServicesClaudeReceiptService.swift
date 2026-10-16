@@ -151,9 +151,7 @@ extension ClaudeReceiptService {
 
         let items = sr.items.compactMap { item -> ParsedReceiptItem? in
             guard let totalPrice = ReceiptAmount.sanitized(item.totalPrice) else { return nil }
-            let normalizedName = item.normalizedName.isEmpty
-                ? ReceiptScannerService.publicNormalizeName(item.name)
-                : item.normalizedName
+            let normalizedName = productKey(name: item.name, aiName: item.normalizedName)
             let match = CustomEmojiService.resolve(normalizedName, custom: nil)
             let quantity = ReceiptQuantity.clamped(item.quantity)
             let confidence = clampedConfidence(item.confidence)
@@ -190,6 +188,13 @@ extension ClaudeReceiptService {
         return ReceiptDates.clamped(fmt.date(from: string) ?? now, now: now)
     }
 
+    /// The AI's generic name is always re-keyed on-device by the rule the OCR path uses, so
+    /// lines compare across stores whichever prompt version (Edge Function or direct) read them.
+    private static func productKey(name: String, aiName: String?) -> String {
+        let aiName = aiName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ProductName.canonical(aiName.isEmpty ? name : aiName)
+    }
+
     private static func clampedConfidence(_ value: Double) -> Double {
         value.isFinite ? min(max(value, 0), 1) : 0
     }
@@ -208,7 +213,13 @@ extension ClaudeReceiptService {
         2. Distinguish item names from prices. On UK receipts prices appear in the RIGHT column. Item names are in the LEFT/MIDDLE columns.
         3. Include EVERY line item that has a price. Do not skip any products.
         4. For item names: keep the FULL name exactly as printed (e.g. "Tesco 2% Fat Greek Style Yogurt 500g").
-        5. For normalizedName: strip weights, sizes, pack counts, and brand names to get the core ingredient (e.g. "greek yogurt").
+        5. For normalizedName: the generic product a shopper would recognise in any store, in lowercase, so the same item compares across shops. Remove the store name, own-brand ranges (Finest, Taste the Difference, Extra Special, Specially Selected, Essential), manufacturer brands when an everyday generic name exists, marketing words (perfectly ripe, ripe & ready, fresh, loose, large, premium, British), weights, sizes, pack counts and prices. Keep words that change what the product is: semi skimmed vs whole, breast vs thighs, red vs green, smoked vs unsmoked, organic, free range, flavours. Examples:
+           "Tesco Perfectly Ripe Mango" → "mango"
+           "Sainsbury's Taste the Difference Mango" → "mango"
+           "Mango Chutney 340g" → "mango chutney"
+           "Tesco British Semi Skimmed Milk 2.272L" → "semi skimmed milk"
+           "Hovis Soft White Bread 800g" → "white bread"
+           "Free Range Eggs 12pk" → "free range eggs"
         6. If a quantity prefix exists like "3 x" or "QTY 3", capture it in the quantity field.
         7. unitPrice = totalPrice / quantity (calculate it).
         8. Ignore loyalty points lines, VAT-code letters (A/B/D), EAN barcodes, cashier names, and store headers.
@@ -226,7 +237,7 @@ extension ClaudeReceiptService {
           "items": [
             {
               "name": "Full name as printed on receipt",
-              "normalizedName": "core ingredient, no weight/size/brand",
+              "normalizedName": "generic product, lowercase, no store/brand/size/marketing words",
               "quantity": integer,
               "unitPrice": decimal,
               "totalPrice": decimal,
@@ -318,11 +329,7 @@ extension ClaudeReceiptService {
         guard let name       = dict["name"]       as? String,
               let totalPrice = ReceiptAmount.sanitized(dict["totalPrice"] as? Double) else { return nil }
 
-        let rawNorm   = dict["normalizedName"] as? String ?? ""
-        let normName  = rawNorm.trimmingCharacters(in: .whitespaces).isEmpty
-            ? ReceiptScannerService.publicNormalizeName(name)
-            : rawNorm.lowercased().trimmingCharacters(in: .whitespaces)
-
+        let normName  = productKey(name: name, aiName: dict["normalizedName"] as? String)
         let quantity  = ReceiptQuantity.clamped((dict["quantity"] as? Int) ?? 1)
         let unitPrice = ReceiptAmount.sanitized(dict["unitPrice"] as? Double) ?? (totalPrice / Double(quantity))
 

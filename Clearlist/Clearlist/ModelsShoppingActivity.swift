@@ -64,6 +64,60 @@ nonisolated struct ShoppingActivityAttributes: ActivityAttributes {
             state.checkedCount = checked ? (current < total ? current + 1 : total) : max(current - 1, 0)
             return state
         }
+
+        /// The shown row to pick up next: the first unchecked one, as the shopping screen
+        /// sends the current aisle in route order.
+        var nextItemIndex: Int? { currentAisleItems?.firstIndex { !$0.isChecked } }
+        var nextItem: LiveActivityItem? { nextItemIndex.flatMap { currentAisleItems?[$0] } }
+
+        /// Up to `limit` shown rows with their positions, moved along so the next item
+        /// stays tappable after taps ticked the rows above it.
+        func islandRows(limit: Int) -> [(index: Int, item: LiveActivityItem)] {
+            let items = currentAisleItems ?? []
+            let limit = max(limit, 0)
+            let end = max(min(items.count, limit), (nextItemIndex ?? -1) + 1)
+            return (max(end - limit, 0)..<end).map { ($0, items[$0]) }
+        }
+    }
+}
+
+/// What a shopping trip's Live Activity shows, from its start attributes and latest state.
+nonisolated struct ShoppingActivityPresentation {
+    let collected: Int
+    let total: Int
+    let nextItem: LiveActivityItem?
+    private let listName: String
+    private let listEmoji: String
+
+    init(_ attributes: ShoppingActivityAttributes, _ state: ShoppingActivityAttributes.ContentState) {
+        // A combined session can change size, so the live total wins over the count at start.
+        total = max(state.totalItems ?? attributes.totalItems, 0)
+        collected = min(max(state.checkedCount, 0), total)
+        nextItem = state.nextItem
+        listName = attributes.listName
+        listEmoji = attributes.listEmoji
+    }
+
+    var isComplete: Bool { total > 0 && collected == total }
+    var fraction: Double { total > 0 ? Double(collected) / Double(total) : 0 }
+    var countText: String { "\(collected)/\(total)" }
+
+    /// The next item's emoji, ✅ once everything is collected, else the list's.
+    var emoji: String {
+        if let emoji = nextItem?.emoji.trimmingCharacters(in: .whitespacesAndNewlines), !emoji.isEmpty { return emoji }
+        return isComplete ? "✅" : listEmoji
+    }
+
+    /// The next item's name, else whether the trip is done.
+    var title: String { nextItem?.name ?? (isComplete ? "All collected" : listName) }
+
+    /// The Lock Screen's main line, beside the next item's emoji.
+    var headline: String { nextItem == nil ? title : "Next: \(title)" }
+
+    var accessibilityLabel: String {
+        let progress = "\(collected) of \(total) collected"
+        if let nextItem { return "Next item: \(nextItem.name), \(progress)" }
+        return isComplete ? "All \(total) items collected" : "\(listName), \(progress)"
     }
 }
 

@@ -263,8 +263,8 @@ struct ReceiptScannerService {
             let (quantity, cleanName) = extractQuantity(from: nameRaw)
 
             let unitPrice = quantity > 1 ? price / Double(quantity) : price
-            let normalizedName = normalizeName(cleanName)
-            let match = CustomEmojiService.resolve(cleanName, custom: nil)
+            let normalizedName = ProductName.canonical(cleanName)
+            let match = CustomEmojiService.resolve(normalizedName, custom: nil)
 
             let item = ParsedReceiptItem(
                 name: cleanName,
@@ -325,54 +325,14 @@ struct ReceiptScannerService {
         return (1, name)
     }
 
-    /// Public wrapper so `ClaudeReceiptService` (and tests) can reuse the same normalisation logic.
-    static func publicNormalizeName(_ name: String) -> String { normalizeName(name) }
+    /// Old name of `ProductName.canonical`, kept until its last callers move over.
+    static func publicNormalizeName(_ name: String) -> String { ProductName.canonical(name) }
 
     /// Names a receipt line can match a list item by (compare with the list item's
-    /// `publicNormalizeName`): the parser's normalised name — an AI parse reduces it
-    /// to the core product — and the normalised printed name.
+    /// `ProductName.canonical`): the parser's normalised name, which an AI parse reduces
+    /// to the generic product, and the printed name, both as canonical keys.
     static func matchKeys(name: String, normalizedName: String) -> Set<String> {
-        Set([normalizedName, normalizeName(name)].filter { !$0.isEmpty })
-    }
-
-    /// Normalizes a receipt item name for cross-receipt matching.
-    private static func normalizeName(_ name: String) -> String {
-        var normalized = name.lowercased()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // Strip common receipt shorthand
-        let shorthandMap: [(pattern: String, replacement: String)] = [
-            (#"s/s milk"#, "semi skimmed milk"),
-            (#"w/s milk"#, "whole milk"),
-            (#"sk milk"#, "skimmed milk"),
-            (#"chkn"#, "chicken"),
-            (#"org\b"#, "organic"),
-            (#"f/r\b"#, "free range"),
-        ]
-
-        for entry in shorthandMap {
-            normalized = normalized.replacingOccurrences(
-                of: entry.pattern,
-                with: entry.replacement,
-                options: .regularExpression
-            )
-        }
-
-        // Strip weight/size indicators (e.g., "2pt", "500g", "1.5l")
-        normalized = normalized.replacingOccurrences(
-            of: #"\b\d+\.?\d*\s*(pt|pint|ml|l|litre|liter|g|kg|oz|lb)\b"#,
-            with: "",
-            options: .regularExpression
-        )
-
-        // Strip brand codes and extra whitespace
-        normalized = normalized.replacingOccurrences(
-            of: #"\s{2,}"#,
-            with: " ",
-            options: .regularExpression
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return normalized
+        Set([normalizedName, name].map(ProductName.canonical).filter { !$0.isEmpty })
     }
 }
 

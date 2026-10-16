@@ -31,7 +31,7 @@ struct BuyAgainSheet: View {
         if let receipt = preselectedReceipt {
             return ListViewSafety.isAvailable(receipt, in: modelContext) ? [receipt] : []
         }
-        return Array(allReceipts.prefix(5))
+        return Array(allReceipts.lazy.filter { !$0.isDeleted }.prefix(5))
     }
 
     private var activeReceipt: Receipt? {
@@ -44,14 +44,14 @@ struct BuyAgainSheet: View {
     /// Deduplicated items from the active receipt, excluding items already on the target list.
     private var availableItems: [ReceiptItem] {
         guard let receipt = activeReceipt, ListViewSafety.isAvailable(targetList, in: modelContext) else { return [] }
-        return Self.newItems(from: receipt.items, excludingListNames: targetList.items.map(\.name))
+        return Self.newItems(from: receipt.uniqueItems, excludingListNames: targetList.items.map(\.name))
     }
 
     /// One line per product, skipping anything already on the list. Both sides are
     /// compared by normalised name, so a re-added "Tesco Milk 2pt" still counts as on the list.
     /// Savings, coupons and refunds (zero or negative lines) are not products to buy again.
     static func newItems(from receiptItems: [ReceiptItem], excludingListNames listNames: [String]) -> [ReceiptItem] {
-        var taken = Set(listNames.map { ReceiptScannerService.publicNormalizeName($0) })
+        var taken = Set(listNames.map(ProductName.canonical))
         return receiptItems.filter { item in
             guard item.isPurchaseLine else { return false }
             let keys = ReceiptScannerService.matchKeys(name: item.name, normalizedName: item.normalizedName)
@@ -98,11 +98,8 @@ struct BuyAgainSheet: View {
                 }
             }
             .onAppear {
-                if let receipt = preselectedReceipt {
-                    selectedReceiptID = receipt.id
-                } else {
-                    selectedReceiptID = recentReceipts.first?.id
-                }
+                // `recentReceipts` holds the preselected receipt only while it still exists.
+                selectedReceiptID = recentReceipts.first?.id
                 // Pre-select all available items
                 selectedItems = Set(availableItems.map(\.normalizedName))
             }
@@ -120,7 +117,7 @@ struct BuyAgainSheet: View {
     private var receiptPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                ForEach(recentReceipts, id: \.id) { receipt in
+                ForEach(recentReceipts, id: \.persistentModelID) { receipt in
                     let isSelected = receipt.id == (selectedReceiptID ?? recentReceipts.first?.id)
                     Button {
                         selectedReceiptID = receipt.id

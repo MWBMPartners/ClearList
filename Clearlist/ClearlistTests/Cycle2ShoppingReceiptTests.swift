@@ -82,40 +82,15 @@ private func makeContext() throws -> ModelContext {
         }
     }
 
-    @Test func storedReceiptPhotoIsDownscaledAndCapped() async throws {
+    @Test func uploadedReceiptPhotoIsDownscaledAndCapped() async throws {
         let photo = twelveMegapixelPhoto()
         let before = try #require(photo.jpegData(compressionQuality: 0.7))
-        let after = try #require(await photo.receiptUploadJPEG(maxDimension: ReceiptImage.maxDimension,
-                                                             maxBytes: ReceiptImage.maxBytes))
-        let stored = try #require(UIImage(data: after))
-        print("Receipt photo bytes stored (12 MP): before \(before.count) → after \(after.count)")
+        let after = try #require(await photo.receiptUploadJPEG(maxDimension: 1600, maxBytes: 500_000))
+        let uploaded = try #require(UIImage(data: after))
 
-        #expect(after.count <= ReceiptImage.maxBytes)
+        #expect(after.count <= 500_000)
         #expect(after.count < before.count)
-        #expect(max(stored.size.width, stored.size.height) <= ReceiptImage.maxDimension)
-    }
-
-    @Test func receiptThumbnailIsDecodedOnceAndSmall() async throws {
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let photo = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1600), format: format).image { context in
-            UIColor.orange.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1600))
-        }
-        let receipt = Receipt(storeName: "Tesco", total: 10, receiptImageData: photo.jpegData(compressionQuality: 0.8))
-
-        #expect(ReceiptImage.cachedThumbnail(for: receipt.id) == nil)
-        let first = try #require(await ReceiptImage.thumbnail(for: receipt, side: 162))
-        let second = try #require(await ReceiptImage.thumbnail(for: receipt, side: 162))
-
-        #expect(first === second)
-        #expect(ReceiptImage.cachedThumbnail(for: receipt.id) === first)
-        #expect(min(first.size.width, first.size.height) * first.scale <= 162)
-    }
-
-    @Test func receiptWithoutPhotoHasNoThumbnail() async {
-        let receipt = Receipt(storeName: "Aldi", total: 5)
-        #expect(await ReceiptImage.thumbnail(for: receipt, side: 162) == nil)
+        #expect(max(uploaded.size.width, uploaded.size.height) <= 1600)
     }
 
     @Test func ocrOfAnImageWithoutPixelsFindsNothing() async {

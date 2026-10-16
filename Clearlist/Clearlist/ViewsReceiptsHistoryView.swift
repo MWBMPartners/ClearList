@@ -20,26 +20,32 @@ struct ReceiptsHistoryView: View {
     @State private var searchText = ""
     @State private var selectedSort: ReceiptSort = .dateNewest
     @State private var showScanner = false
+    @State private var openedReceipt: Receipt?
 
     private let accentColor = AppTheme.brand
 
     private var filteredReceipts: [Receipt] {
-        var result = allReceipts
+        var result = allReceipts.filter { !$0.isDeleted }
 
         if !searchText.isEmpty {
             let query = searchText.lowercased()
             result = result.filter { receipt in
                 receipt.storeName.lowercased().contains(query) ||
-                receipt.items.contains { $0.name.lowercased().contains(query) }
+                receipt.uniqueItems.contains { $0.name.lowercased().contains(query) }
             }
         }
 
         switch selectedSort {
         case .dateNewest:   return result.sorted { $0.receiptDate > $1.receiptDate }
         case .dateOldest:   return result.sorted { $0.receiptDate < $1.receiptDate }
-        case .totalHighest: return result.sorted { $0.total > $1.total }
-        case .totalLowest:  return result.sorted { $0.total < $1.total }
+        case .totalHighest: return result.sorted { Self.sortAmount($0) > Self.sortAmount($1) }
+        case .totalLowest:  return result.sorted { Self.sortAmount($0) < Self.sortAmount($1) }
         }
+    }
+
+    /// A NaN total (from an older or synced row) would break the sort's ordering.
+    static func sortAmount(_ receipt: Receipt) -> Double {
+        ReceiptAmount.sanitized(receipt.total) ?? 0
     }
 
     var body: some View {
@@ -51,6 +57,11 @@ struct ReceiptsHistoryView: View {
             }
         }
         .navigationTitle("Receipts")
+        // Item-based: this screen is pushed by a view-destination link, and a value pushed
+        // onto the path (`navigationDestination(for:)`) replaced it, so receipts wouldn't open.
+        .navigationDestination(item: $openedReceipt) { receipt in
+            ReceiptDetailView(receipt: receipt)
+        }
         .searchable(text: $searchText, prompt: "Search stores or items")
         .toolbar {
             #if canImport(UIKit)
@@ -64,6 +75,7 @@ struct ReceiptsHistoryView: View {
                 } label: {
                     Image(systemName: "arrow.up.arrow.down.circle")
                 }
+                .accessibilityLabel("Sort Receipts")
             }
 
             ToolbarItem(placement: .topBarTrailing) {
@@ -100,8 +112,8 @@ struct ReceiptsHistoryView: View {
                 // Monthly summary
                 monthlySummaryCard
 
-                ForEach(filteredReceipts) { receipt in
-                    NavigationLink(value: receipt.id) {
+                ForEach(filteredReceipts, id: \.persistentModelID) { receipt in
+                    Button { openedReceipt = receipt } label: {
                         ReceiptCardView(receipt: receipt)
                     }
                     .buttonStyle(.plain)
@@ -112,11 +124,6 @@ struct ReceiptsHistoryView: View {
             .padding(.bottom, 20)
         }
         .background(Color.systemGroupedBackground)
-        .navigationDestination(for: UUID.self) { id in
-            if let receipt = allReceipts.first(where: { $0.id == id }) {
-                ReceiptDetailView(receipt: receipt)
-            }
-        }
     }
 
     // MARK: Monthly Summary Card
@@ -124,7 +131,7 @@ struct ReceiptsHistoryView: View {
     private var monthlySummaryCard: some View {
         let calendar = Calendar.current
         let monthStart = calendar.dateInterval(of: .month, for: .now)?.start ?? .now
-        let monthReceipts = allReceipts.filter { $0.receiptDate >= monthStart }
+        let monthReceipts = allReceipts.filter { !$0.isDeleted && $0.receiptDate >= monthStart }
         let monthTotal = monthReceipts.map(\.total).moneySum
 
         return VStack(spacing: 8) {
@@ -190,35 +197,12 @@ struct ReceiptsHistoryView: View {
 private struct ReceiptCardView: View {
     let receipt: Receipt
 
-    #if canImport(UIKit)
-    @Environment(\.displayScale) private var displayScale
-    @State private var thumbnail: UIImage?
-    #endif
-
     var body: some View {
         HStack(spacing: 14) {
-            // Receipt thumbnail or store emoji
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.systemFill)
-                    .frame(width: 54, height: 54)
-
-                #if canImport(UIKit)
-                if let img = thumbnail ?? ReceiptImage.cachedThumbnail(for: receipt.id) {
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 54, height: 54)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                } else {
-                    Text(receipt.storeEmoji)
-                        .font(.system(size: 28))
-                }
-                #else
-                Text(receipt.storeEmoji)
-                    .font(.system(size: 28))
-                #endif
-            }
+            Text(receipt.storeEmoji)
+                .font(.system(size: 28))
+                .frame(width: 54, height: 54)
+                .background(Color.systemFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(receipt.storeName)
@@ -255,41 +239,8 @@ private struct ReceiptCardView: View {
         }
         .padding(14)
         .cardStyle()
-        #if canImport(UIKit)
-        .task(id: receipt.id) {
-            thumbnail = await ReceiptImage.thumbnail(for: receipt, side: 54 * displayScale)
-        }
-        #endif
     }
 }
-
-#if canImport(UIKit)
-/// Stored receipt photos are downscaled; list cards show a small thumbnail that is
-/// decoded off the main thread once per receipt and then served from memory.
-enum ReceiptImage {
-    static let maxDimension: CGFloat = 1600
-    static let maxBytes = 500_000
-
-    private static let thumbnails = NSCache<NSUUID, UIImage>()
-
-    static func cachedThumbnail(for receiptID: UUID) -> UIImage? {
-        thumbnails.object(forKey: receiptID as NSUUID)
-    }
-
-    /// Aspect-filled to `side` pixels on the shorter edge.
-    static func thumbnail(for receipt: Receipt, side: CGFloat) async -> UIImage? {
-        let id = receipt.id
-        if let cached = cachedThumbnail(for: id) { return cached }
-        guard let data = receipt.receiptImageData, let image = UIImage(data: data),
-              image.size.width > 0, image.size.height > 0 else { return nil }
-        let scale = min(1, side / min(image.size.width, image.size.height))
-        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
-        guard let thumbnail = await image.byPreparingThumbnail(ofSize: size) else { return nil }
-        thumbnails.setObject(thumbnail, forKey: id as NSUUID)
-        return thumbnail
-    }
-}
-#endif
 
 // MARK: - Sort Options
 

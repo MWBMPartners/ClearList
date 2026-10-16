@@ -17,6 +17,13 @@ test("normalizes valid receipts with decimal prices, refunds and conservative mi
   assert.equal(parsed.tax, null);
 });
 
+test("a blank generic name falls back to the printed name instead of failing the scan", () => {
+  const value = receipt();
+  value.items[0] = { ...value.items[0], name: "Tesco Perfectly Ripe Mango", normalizedName: "  " };
+  const parsed = parseReceiptJson(JSON.stringify(value));
+  assert.equal(parsed.items[0].normalizedName, "tesco perfectly ripe mango");
+});
+
 test("rejects malformed provider shapes and invalid numbers before the Swift Int decoder", () => {
   for (const value of [null, [], {}, { items: {} }, { items: [] }, { items: [null] }]) {
     assert.throws(() => parseReceiptJson(JSON.stringify(value)));

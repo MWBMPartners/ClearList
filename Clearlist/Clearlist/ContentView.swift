@@ -80,6 +80,7 @@ struct ContentView: View {
             SharedListSyncEngine.shared.configure(context: modelContext)
             seedOrSettleStarterList()
             deleteOrphanedItems()
+            ReceiptMaintenance.runAtLaunch(in: modelContext)
             applyExtensionQueues()
             archiveEndedPermanentTrips()
             updateListCompletionDates()
