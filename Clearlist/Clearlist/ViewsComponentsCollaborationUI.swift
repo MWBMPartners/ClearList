@@ -63,6 +63,9 @@ struct ActivityEntry: Identifiable {
         case checkedItem(emoji: String, name: String)
         case uncheckedItem(emoji: String, name: String)
         case deletedItem(emoji: String, name: String)
+        case claimedItem(emoji: String, name: String)
+        case assignedItem(emoji: String, name: String, to: String)
+        case unassignedItem(emoji: String, name: String)
         case joined
         case left
     }
@@ -78,6 +81,9 @@ struct ActivityEntry: Identifiable {
         case .checkedItem(let emoji, let name):   return "checked off \(emoji) \(name)"
         case .uncheckedItem(let emoji, let name): return "unchecked \(emoji) \(name)"
         case .deletedItem(let emoji, let name):   return "removed \(emoji) \(name)"
+        case .claimedItem(let emoji, let name):   return "is getting \(emoji) \(name)"
+        case .assignedItem(let emoji, let name, let person): return "gave \(emoji) \(name) to \(person)"
+        case .unassignedItem(let emoji, let name): return "unassigned \(emoji) \(name)"
         case .joined:                             return "joined the list"
         case .left:                               return "left the list"
         }

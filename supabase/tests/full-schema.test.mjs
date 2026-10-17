@@ -313,6 +313,61 @@ test("item attribution: added_by is the adder's profile name, can't be spoofed o
   } finally { await db.close(); }
 });
 
+test("item assignees: members are named from their profile, others by name only, and leaving hands items back", async () => {
+  const { db, asUser, admin } = await fixture();
+  const row = async itemID => (await db.query("SELECT assignee_id, assignee_name FROM list_items WHERE id=$1", [itemID])).rows[0];
+  try {
+    await db.query("UPDATE clearlist_profiles SET display_name='Eddie' WHERE id=$1", [editor]);
+    await db.query("UPDATE clearlist_profiles SET display_name='Vera' WHERE id=$1", [viewer]);
+    const [crisps, cake, chores] = [id(40), id(41), id(42)];
+    await asUser(editor);
+    // Claiming: the sent name is replaced by the claimer's profile name.
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,assignee_id,assignee_name) VALUES($1,$2,$3,'Crisps',$3,'Olive Owner')", [crisps, list, editor]);
+    assert.deepEqual(await row(crisps), { assignee_id: editor, assignee_name: "Eddie" });
+    // Any member can be given an item, viewers included.
+    await db.query("UPDATE list_items SET assignee_id=$1, assignee_name='x' WHERE id=$2", [viewer, item]);
+    assert.deepEqual(await row(item), { assignee_id: viewer, assignee_name: "Vera" });
+    // Someone without the app is a name only; a non-member's id is dropped.
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,assignee_name) VALUES($1,$2,$3,'Hoover',' Lily ')", [chores, list, editor]);
+    assert.deepEqual(await row(chores), { assignee_id: null, assignee_name: "Lily" });
+    await db.query("INSERT INTO list_items(id,list_id,user_id,name,assignee_id,assignee_name) VALUES($1,$2,$3,'Cake',$4,'Stan')", [cake, list, editor, stranger]);
+    assert.deepEqual(await row(cake), { assignee_id: null, assignee_name: "Stan" });
+    await db.query("UPDATE list_items SET assignee_name=$1 WHERE id=$2", ["n".repeat(300), cake]);
+    assert.equal((await row(cake)).assignee_name.length, 200);
+    // Other edits leave the assignment alone; unassigning clears both columns.
+    await db.query("UPDATE list_items SET name='Salted crisps' WHERE id=$1", [crisps]);
+    assert.deepEqual(await row(crisps), { assignee_id: editor, assignee_name: "Eddie" });
+    await db.query("UPDATE list_items SET assignee_id=NULL, assignee_name=NULL WHERE id=$1", [cake]);
+    assert.deepEqual(await row(cake), { assignee_id: null, assignee_name: null });
+    // Viewers can't change assignments (or anything else).
+    await asUser(viewer);
+    assert.equal((await db.query("UPDATE list_items SET assignee_id=$1 WHERE id=$2", [viewer, chores])).affectedRows, 0);
+
+    // Feed entries for claims and hand-offs, within bounds.
+    await asUser(editor);
+    await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name,target_name) VALUES($1,$2,'x','assigned','Hoover','Lily')", [list, editor]);
+    await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name) VALUES($1,$2,'x','claimed','Crisps')", [list, editor]);
+    await assert.rejects(db.query("INSERT INTO list_activity(list_id,user_id,user_name,action) VALUES($1,$2,'x','stole')", [list, editor]), /list_activity_action_check/);
+    await assert.rejects(db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,target_name) VALUES($1,$2,'x','assigned',$3)", [list, editor, "t".repeat(201)]), /list_activity_target_name_length/);
+
+    // Leaving hands the leaver's items back, visibly to the next delta pull.
+    await admin();
+    const before = (await db.query("SELECT updated_at FROM list_items WHERE id=$1", [crisps])).rows[0].updated_at;
+    await asUser(editor);
+    await db.query("DELETE FROM list_shares WHERE list_id=$1 AND user_id=$2", [list, editor]);
+    await admin();
+    assert.deepEqual(await row(crisps), { assignee_id: null, assignee_name: null });
+    assert.ok((await db.query("SELECT updated_at FROM list_items WHERE id=$1", [crisps])).rows[0].updated_at > before);
+    assert.deepEqual(await row(chores), { assignee_id: null, assignee_name: "Lily" });
+    assert.deepEqual(await row(item), { assignee_id: viewer, assignee_name: "Vera" });
+    // Deleting an assigned member's account, then the list itself, both go through.
+    await db.query("DELETE FROM auth.users WHERE id=$1", [viewer]);
+    assert.deepEqual(await row(item), { assignee_id: null, assignee_name: null });
+    await db.query("DELETE FROM grocery_lists WHERE id=$1", [list]);
+    assert.equal((await db.query("SELECT count(*)::int AS n FROM list_items WHERE list_id=$1", [list])).rows[0].n, 0);
+  } finally { await db.close(); }
+});
+
 test("authoritative lifecycle: private ledger, storage ownership, JWT denial and all user FK cleanup", async () => {
   const { db, asUser, admin } = await fixture();
   try {

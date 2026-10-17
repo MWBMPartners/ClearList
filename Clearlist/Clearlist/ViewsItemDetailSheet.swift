@@ -15,6 +15,9 @@ import Combine
 struct ItemDetailSheet: View {
     @Bindable var item: ListItem
     let accentColor: Color
+    /// Who it can go to; empty hides the row (personal lists nobody shares).
+    var people: [AssignablePerson] = []
+    var onAssign: (AssignablePerson?) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -256,11 +259,57 @@ struct ItemDetailSheet: View {
 
     // MARK: - Quick Details
 
+    private var assigneeRow: some View {
+        let current = item.assigneeKey.flatMap { key in people.first { $0.id == key } }
+        return HStack(spacing: 0) {
+            Text("Who's getting it")
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Menu {
+                ForEach(people) { person in
+                    Button { onAssign(person) } label: {
+                        if current?.id == person.id {
+                            Label(person.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(person.displayName)
+                        }
+                    }
+                }
+                if current != nil {
+                    Button(role: .destructive) { onAssign(nil) } label: {
+                        Label("Nobody", systemImage: "person.slash")
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    if let current {
+                        PersonAvatar(person: current, size: 22)
+                        Text(current.displayName)
+                            .foregroundStyle(.primary)
+                    } else {
+                        Text("Nobody yet")
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .font(.system(size: 15, weight: .medium))
+                .frame(minHeight: 44)
+            }
+            .disabled(isReadOnly)
+            .accessibilityIdentifier("item-assignee")
+        }
+    }
+
     private var quickDetailsSection: some View {
         VStack(spacing: 0) {
             sectionHeader("Details")
 
             VStack(spacing: 12) {
+                if !people.isEmpty { assigneeRow }
+
                 // Quantity stepper
                 HStack(spacing: 0) {
                     Text("Quantity")

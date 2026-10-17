@@ -285,10 +285,12 @@ struct ListActivityRow: Decodable, Identifiable {
     let id:        String
     let userId:    String
     let userName:  String
-    let action:    String          // added|checked|unchecked|deleted|joined|left
+    let action:    String          // added|checked|unchecked|deleted|joined|left|claimed|assigned|unassigned
     let itemName:  String?
     let itemEmoji: String?
     let createdAt: String
+    /// Who an "assigned" item went to.
+    var targetName: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, action
@@ -297,6 +299,7 @@ struct ListActivityRow: Decodable, Identifiable {
         case itemName  = "item_name"
         case itemEmoji = "item_emoji"
         case createdAt = "created_at"
+        case targetName = "target_name"
     }
 }
 
@@ -322,6 +325,9 @@ struct RemoteListItem: Decodable {
     /// Who added the item and when the server first stored it (see `ItemAttribution`).
     var addedBy:        String? = nil
     var createdAt:      String? = nil
+    /// Who's getting it (servers before 20261017120000 send neither).
+    var assigneeID:     String? = nil
+    var assigneeName:   String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price
@@ -336,6 +342,8 @@ struct RemoteListItem: Decodable {
         case lastModifiedBy = "last_modified_by"
         case addedBy        = "added_by"
         case createdAt      = "created_at"
+        case assigneeID     = "assignee_id"
+        case assigneeName   = "assignee_name"
     }
 }
 
@@ -978,7 +986,8 @@ final class SupabaseManager: ObservableObject {
     }
 
     /// Appends a feed entry. Non-fatal — the feed is best-effort.
-    func logActivity(listId: String, action: String, itemName: String?, itemEmoji: String?) async {
+    func logActivity(listId: String, action: String, itemName: String?, itemEmoji: String?,
+                     targetName: String? = nil) async {
         guard let userId = currentUserId else { return }
         var body: [String: Any] = [
             "list_id":   listId,
@@ -988,6 +997,7 @@ final class SupabaseManager: ObservableObject {
         ]
         if let itemName  { body["item_name"]  = ServerBounds.text(itemName, limit: ServerBounds.nameLength) }
         if let itemEmoji { body["item_emoji"] = itemEmoji }
+        if let targetName { body["target_name"] = ServerBounds.text(targetName, limit: ServerBounds.displayNameLength) }
         _ = try? await sharingRequest(path: "/rest/v1/list_activity", method: "POST", body: body, prefer: "return=minimal")
     }
 

@@ -78,6 +78,8 @@ extension ListItem {
         if quantity != self.quantity { self.quantity = quantity }
         let price = ServerBounds.amount(estimatedPrice)
         if price != estimatedPrice { estimatedPrice = price }
+        let assignee = assignedTo.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        if assignee != assignedTo { assignedTo = assignee }
     }
 }
 
@@ -106,6 +108,9 @@ struct SyncedItemFields: Equatable, Codable {
     /// Whole seconds: the server returns microseconds, so a round trip must
     /// not look like an edit.
     var checkedAt: Int?
+    /// Who's getting it: a member's account (lowercased) and/or a name.
+    var assigneeID: String?
+    var assigneeName: String?
 
     init(_ item: ListItem) {
         name = item.name
@@ -120,6 +125,8 @@ struct SyncedItemFields: Equatable, Codable {
         recipeSource = item.recipeSource
         checkedBy = item.checkedBy
         checkedAt = item.checkedAt.flatMap(ServerBounds.epochSeconds)
+        assigneeID = item.assignedToUserID?.lowercased()
+        assigneeName = item.assignedTo.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
@@ -138,6 +145,8 @@ struct SyncedItemFields: Equatable, Codable {
         recipeSource = remote.recipeSource
         checkedBy = remote.checkedBy
         checkedAt = SupabaseTimestamp.parse(remote.checkedAt).flatMap(ServerBounds.epochSeconds)
+        assigneeID = remote.assigneeID?.lowercased()
+        assigneeName = remote.assigneeName
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -163,11 +172,27 @@ struct SyncedItemFields: Equatable, Codable {
             result.checkedBy = local.checkedBy
             result.checkedAt = local.checkedAt
         }
+        // The assignee's account and name are one choice.
+        if local.assigneeID != base.assigneeID || local.assigneeName != base.assigneeName {
+            result.assigneeID = local.assigneeID
+            result.assigneeName = local.assigneeName
+        }
         return result
     }
 
     /// Every replicated column → value, with explicit NULLs, for full-row upserts.
+    /// The assignee columns only when set: a server without them (before
+    /// 20261017120000) still accepts every unassigned item.
     var fullBodyFields: [String: Any] {
+        var fields = baseBodyFields
+        if assigneeID != nil || assigneeName != nil {
+            fields["assignee_id"] = assigneeID.map { $0 as Any } ?? NSNull()
+            fields["assignee_name"] = assigneeName.map { $0 as Any } ?? NSNull()
+        }
+        return fields
+    }
+
+    private var baseBodyFields: [String: Any] {
         ["name": name, "emoji": emoji, "quantity": quantity, "unit": unit,
          "category": category, "is_checked": isChecked, "sort_order": sortOrder,
          "notes": notes.map { $0 as Any } ?? NSNull(),
@@ -198,6 +223,10 @@ struct SyncedItemFields: Equatable, Codable {
                 SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0))
             } ?? NSNull()
         }
+        if assigneeID != base.assigneeID || assigneeName != base.assigneeName {
+            patch["assignee_id"] = assigneeID ?? NSNull()
+            patch["assignee_name"] = assigneeName ?? NSNull()
+        }
         return patch
     }
 
@@ -217,6 +246,8 @@ struct SyncedItemFields: Equatable, Codable {
         if localSeconds != checkedAt || (item.checkedAt != nil && localSeconds == nil) {
             item.checkedAt = checkedAt.map(ServerBounds.date(epochSeconds:))
         }
+        if item.assignedToUserID?.lowercased() != assigneeID { item.assignedToUserID = assigneeID }
+        if item.assignedTo != assigneeName { item.assignedTo = assigneeName }
     }
 }
 
@@ -253,6 +284,14 @@ enum ItemAttribution {
         let fraction = local - local.rounded(.down)
         guard second.isFinite, fraction.isFinite else { return server }
         return Date(timeIntervalSinceReferenceDate: second + fraction)
+    }
+
+    /// "Added 2 min ago", plus "by Sam" on a shared list that knows who added it.
+    static func addedText(relative: String, addedBy: String?, isShared: Bool) -> String {
+        guard isShared, let name = addedBy?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return "Added \(relative)"
+        }
+        return "Added \(relative) by \(name)"
     }
 
     private static func displayName(_ raw: String?) -> String? {

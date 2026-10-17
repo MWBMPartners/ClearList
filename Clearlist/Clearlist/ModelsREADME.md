@@ -47,7 +47,7 @@ Individual items within a list (e.g., "Bananas", "Call dentist").
 - `recurringInterval`: How often it recurs (weekly, biweekly, monthly)
 - `recipeSource`: Reference to recipe if applicable
 - `addedBy`: Name of person who added it
-- `assignedTo`: Shopper the item is assigned to in split shopping
+- `assignedTo` / `assignedToUserID`: Who's getting it — a name, plus the account of a shared-list member (see `ListAssignments`)
 - `photoData`: Optional item photo (JPEG; newly picked photos are downscaled to 1600 px)
 - `sortOrder`: Custom sort order
 - `createdAt`: Creation timestamp

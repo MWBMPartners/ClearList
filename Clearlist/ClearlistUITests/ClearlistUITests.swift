@@ -288,6 +288,73 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertFalse(card.exists)
     }
 
+    /// Share Out gives a list's items to people (adding someone without the
+    /// app on the way), each row can then be claimed, and the people bar shows
+    /// just one person's items.
+    @MainActor
+    func testSharingOutAndClaimingItems() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Party \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        for item in ["Cake", "Crisps", "Lemonade"] { addItem.typeText("\(item)\n") }
+        XCTAssertTrue(checkbox(for: "Lemonade", in: app).waitForExistence(timeout: 5))
+
+        app.buttons["More options"].tap()
+        let shareOut = app.buttons["Share Out Items…"]
+        XCTAssertTrue(shareOut.waitForExistence(timeout: 5))
+        shareOut.tap()
+        let addSomeone = app.buttons["Add Someone"]
+        XCTAssertTrue(addSomeone.waitForExistence(timeout: 5))
+        addSomeone.tap()
+        let personName = app.alerts.textFields.firstMatch
+        XCTAssertTrue(personName.waitForExistence(timeout: 5))
+        personName.typeText("Lily")
+        app.alerts.buttons["Add"].tap()
+        XCTAssertTrue(app.buttons["Lily"].waitForExistence(timeout: 5))
+        capture("Share Out sheet", app: app)
+        let confirm = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Share Out ")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+
+        // The people bar appears; every item now belongs to someone.
+        let lilyChip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lily,")).firstMatch
+        XCTAssertTrue(lilyChip.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Up for Grabs")).firstMatch.exists)
+        capture("Shared out list", app: app)
+
+        // Give Lemonade to Lily from its row; her chip shows only her items.
+        let assign = app.buttons["assign-Lemonade"]
+        XCTAssertTrue(assign.waitForExistence(timeout: 5))
+        assign.tap()
+        let giveToLily = app.buttons["Lily"].firstMatch
+        XCTAssertTrue(giveToLily.waitForExistence(timeout: 3))
+        giveToLily.tap()
+        lilyChip.tap()
+        XCTAssertTrue(checkbox(for: "Lemonade", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Yours"].exists)
+        capture("Lily's items", app: app)
+        lilyChip.tap()
+
+        // Claiming it back makes it "Yours".
+        XCTAssertTrue(assign.waitForExistence(timeout: 5))
+        assign.tap()
+        let claim = app.buttons["I'll Get It"]
+        XCTAssertTrue(claim.waitForExistence(timeout: 3))
+        claim.tap()
+        XCTAssertTrue(app.staticTexts["Yours"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an
     /// emoji, multi-buys, a line iCloud mirrored twice, nutrition, an empty receipt and the
     /// photo older builds stored. Every receipt must open on the first tap, every time.

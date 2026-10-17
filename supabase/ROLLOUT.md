@@ -53,10 +53,10 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twelve files, no table drops)
+Pending migrations go out in two pushes. Step A (thirteen files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Three step A files sort after the drop
-(`20261011120000`, `20261014120000`, `20261016120000`), so production applies
+file, waits for the legacy-table export. Four step A files sort after the drop
+(`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -85,7 +85,7 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected, exactly these twelve files, in this order:
+# Expected, exactly these thirteen files, in this order:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -98,6 +98,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261011120000_strengthen_invite_token_entropy
 #   20261014120000_list_item_attribution
 #   20261016120000_receipt_scan_allowance
+#   20261017120000_list_item_assignees
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -133,6 +134,14 @@ it can be dropped once the new parse-receipt is live. Older app builds keep
 working: the 200 body still has `scansUsedToday` (now this month's AI scans)
 and `scansRemaining` (scans left this month), and the new 402 shows them its
 `error` text; on-device OCR stays free.
+`20261017120000` adds item assignees ("who's getting what"): nullable
+`list_items.assignee_id` / `assignee_name` and `list_activity.target_name`,
+a trigger that names member assignees from their profile (and drops an id
+that isn't on the list), a trigger that hands a leaver's items back, and three
+new feed actions. It changes no rows. **Push it before releasing the app
+build that assigns items**: that build sends the new columns whenever an item
+is assigned, and the server refuses unknown columns. Older builds never send
+them and skip the new feed actions.
 
 ### Step B: legacy-table drop (export-gated)
 

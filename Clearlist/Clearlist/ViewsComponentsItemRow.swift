@@ -9,16 +9,20 @@ import SwiftUI
 
 // MARK: - Item Row
 
-struct ItemRow: View {
+struct ItemRow<AssignControl: View>: View {
     let item: ListItem
     let accentColor: Color
     /// A shared list names who added each item.
     var isShared: Bool = false
     /// True when this item was just added by a collaborator — triggers a glow pulse on appear.
     var isNewFromCollaborator: Bool = false
-    /// Hex color for the assignee dot when in split mode. Nil hides the assignee indicator.
-    var assigneeColorHex: String? = nil
+    /// Who's getting it; the user's own items are highlighted.
+    var assignee: AssignablePerson? = nil
+    /// The "who's getting this" button, beside the checkbox.
+    @ViewBuilder var assignControl: AssignControl
     let onToggle: () -> Void
+
+    private var isMine: Bool { assignee?.isMe == true && !item.isChecked }
 
     @State private var glowOpacity: Double = 0
 
@@ -69,6 +73,8 @@ struct ItemRow: View {
                     .background(Color.secondarySystemBackground, in: Capsule())
             }
 
+            assignControl
+
             // ── Checkbox ───────────────────────────────────────────────
             CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: accentColor, onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
@@ -79,10 +85,18 @@ struct ItemRow: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.systemBackground)
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(item.category.color.opacity(item.isChecked ? 0.02 : 0.05))
+                .fill(isMine ? accentColor.opacity(0.12) : item.category.color.opacity(item.isChecked ? 0.02 : 0.05))
             // Collaborator pulse glow — fades out over 1 second
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(accentColor.opacity(glowOpacity))
+        }
+        .overlay(alignment: .leading) {
+            // The user's own items carry a bar in the list colour.
+            if isMine {
+                UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, style: .continuous)
+                    .fill(accentColor)
+                    .frame(width: 4)
+            }
         }
         .animation(.easeInOut(duration: 0.2), value: item.isChecked)
         .onAppear {
@@ -98,15 +112,14 @@ struct ItemRow: View {
 
     @ViewBuilder
     private var subtitleText: some View {
-        if let assignedTo = item.assignedTo, !item.isChecked {
+        if let assignee, !item.isChecked {
             HStack(spacing: 4) {
-                Circle()
-                    .fill(Color(hex: assigneeColorHex ?? "#8E8E93"))
-                    .frame(width: 8, height: 8)
-                Text(assignedTo)
+                PersonAvatar(person: assignee, size: 14)
+                Text(assignee.isMe ? "Yours" : assignee.name)
+                    .lineLimit(1)
             }
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .font(.system(size: 12, weight: assignee.isMe ? .semibold : .regular))
+            .foregroundStyle(assignee.isMe ? accentColor : .secondary)
         } else if !item.isChecked, let recipe = item.recipeSource {
             // Recipe-imported item
             HStack(spacing: 3) {
@@ -137,18 +150,18 @@ struct ItemRow: View {
     // MARK: Timestamp
 
     private var timestampText: some View {
-        Text(Self.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
+        Text(ItemAttribution.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
             .font(.system(size: 12))
             .foregroundStyle(.tertiary)
             .lineLimit(1)
     }
+}
 
-    /// "Added 2 min ago", plus "by Sam" on a shared list that knows who added it.
-    static func addedText(relative: String, addedBy: String?, isShared: Bool) -> String {
-        guard isShared, let name = addedBy?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
-            return "Added \(relative)"
-        }
-        return "Added \(relative) by \(name)"
+extension ItemRow where AssignControl == EmptyView {
+    init(item: ListItem, accentColor: Color, isShared: Bool = false, isNewFromCollaborator: Bool = false,
+         onToggle: @escaping () -> Void) {
+        self.init(item: item, accentColor: accentColor, isShared: isShared,
+                  isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() }, onToggle: onToggle)
     }
 }
 

@@ -211,17 +211,17 @@ private func remote(_ id: UUID = UUID(), addedBy: String? = nil, createdAt: Stri
 @MainActor
 @Suite struct ItemRowAddedTextTests {
     @Test func sharedListsNameWhoAddedTheItem() {
-        #expect(ItemRow.addedText(relative: "2 min ago", addedBy: "Xavier", isShared: true) == "Added 2 min ago by Xavier")
+        #expect(ItemAttribution.addedText(relative: "2 min ago", addedBy: "Xavier", isShared: true) == "Added 2 min ago by Xavier")
     }
 
     @Test func sharedItemsWithoutANameShowOnlyTheTime() {
-        #expect(ItemRow.addedText(relative: "2 min ago", addedBy: nil, isShared: true) == "Added 2 min ago")
-        #expect(ItemRow.addedText(relative: "2 min ago", addedBy: "  ", isShared: true) == "Added 2 min ago")
+        #expect(ItemAttribution.addedText(relative: "2 min ago", addedBy: nil, isShared: true) == "Added 2 min ago")
+        #expect(ItemAttribution.addedText(relative: "2 min ago", addedBy: "  ", isShared: true) == "Added 2 min ago")
     }
 
     @Test func personalListsNeverShowAName() {
-        #expect(ItemRow.addedText(relative: "2 min ago", addedBy: "Xavier", isShared: false) == "Added 2 min ago")
-        #expect(ItemRow.addedText(relative: "2 min ago", addedBy: nil, isShared: false) == "Added 2 min ago")
+        #expect(ItemAttribution.addedText(relative: "2 min ago", addedBy: "Xavier", isShared: false) == "Added 2 min ago")
+        #expect(ItemAttribution.addedText(relative: "2 min ago", addedBy: nil, isShared: false) == "Added 2 min ago")
     }
 }
 

@@ -267,8 +267,9 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
     @Test func duplicateItemIDsDoNotTrap() {
         let id = UUID()
         let items = [ListItem(id: id, name: "Milk"), ListItem(id: id, name: "Milk copy")]
-        let shopper = SplitShopper(from: HouseholdMember(name: "Alex"))
-        #expect(SplitListService.assignAllToFirst(items: items, shoppers: [shopper]).assignments == [id: shopper.id])
-        #expect(SplitListService.assignByCategory(items: items, shoppers: [shopper], order: []).assignments.count == 1)
+        let alex = AssignablePerson(name: "Alex", userID: nil, colorHex: "#FF6B6B", isMe: false)
+        for strategy in ShareOutStrategy.allCases {
+            #expect(ListAssignments.shareOut(items, among: [alex], strategy: strategy, aisleOrder: []) == [id: alex])
+        }
     }
 }

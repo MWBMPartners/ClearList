@@ -19,11 +19,13 @@ struct ListScheduleSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                recurringSection
+                if canRepeat { recurringSection }
                 reminderSection
 
                 Section {
-                    Text("Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time.")
+                    Text(canRepeat
+                         ? "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time."
+                         : "Reminders are delivered on this device. Only the list's owner can make a shared list repeat.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -41,6 +43,9 @@ struct ListScheduleSheet: View {
             }
         }
     }
+
+    /// A shared list repeats for everyone, so only its owner sets that.
+    private var canRepeat: Bool { !list.isSharedRemotely || list.shareRole == "owner" }
 
     private var doneButton: some View {
         Button("Done") { dismiss() }.fontWeight(.semibold)
@@ -76,7 +81,9 @@ struct ListScheduleSheet: View {
             Label("Recurring reset", systemImage: "arrow.triangle.2.circlepath")
         } footer: {
             if list.isRecurring {
-                Text("The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips.")
+                Text(list.isSharedRemotely
+                     ? "The list un-ticks everything for everyone on it, keeping the items and who's doing them — perfect for weekly chores."
+                     : "The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips.")
             }
         }
         .onChange(of: list.recurrenceFrequency) { _, newValue in

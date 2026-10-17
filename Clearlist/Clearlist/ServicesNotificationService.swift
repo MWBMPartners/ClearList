@@ -124,8 +124,9 @@ final class NotificationService {
     // MARK: Reconcile (app foreground)
 
     /// Performs any recurring resets that came due while the app was closed and
-    /// re-arms every schedule. Idempotent: at most one reset per cycle. Shared
-    /// lists are skipped (a reset would clear them for every member).
+    /// re-arms every schedule. Idempotent: at most one reset per cycle. A shared
+    /// list resets only on its owner's devices, for everyone (a weekly chores
+    /// list); members' schedules there only remind.
     func reconcile(in context: ModelContext) {
         let now = Date()
         let descriptor = FetchDescriptor<ClearList>(
@@ -134,10 +135,10 @@ final class NotificationService {
         guard let lists = try? context.fetch(descriptor) else { return }
 
         var didReset = false
-        for list in lists where !list.isSharedRemotely {
-            let since = list.lastResetAt ?? list.createdAt
-            if let due = list.nextResetDate(after: since), due <= now {
-                list.resetForNewCycle(now: now)
+        for list in lists {
+            let resets = !list.isSharedRemotely || list.shareRole == "owner"
+            if resets, let due = list.latestResetDate(after: list.lastResetAt ?? list.createdAt, now: now) {
+                list.resetForNewCycle(due: due, now: now)
                 didReset = true
             }
             refresh(list)

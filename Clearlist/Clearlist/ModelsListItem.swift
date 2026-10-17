@@ -25,7 +25,11 @@ final class ListItem {
     var recurringInterval: RecurringInterval?
     var recipeSource: String?
     var addedBy: String?
+    /// Who's getting this item: a display name (see `AssignablePerson`).
     var assignedTo: String?
+    /// The assignee's account when they're a member of a shared list; nil for
+    /// someone without the app or on a personal list.
+    var assignedToUserID: String? = nil
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?

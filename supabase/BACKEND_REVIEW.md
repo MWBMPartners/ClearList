@@ -206,3 +206,21 @@ quota described above.
   (request body and failure paths). PGlite queues "concurrent" calls on one
   connection: the last-scan race is proven at the persisted-state level, not
   under real lock contention.
+
+## 17 October: item assignees (local only, not deployed)
+
+Owner request: on a shared list anyone can claim an item or give it to
+someone, and everyone sees who's getting what. `20261017120000_list_item_assignees`
+adds nullable `list_items.assignee_id` / `assignee_name`. A SECURITY DEFINER
+trigger names a member assignee from their profile (a client can't label
+someone else) and keeps only the name when the id isn't on the list (owner
+row or `list_shares`), so a stale push is never refused forever. Any member
+who can edit may assign, as in shared task apps; viewers can't (existing
+RLS). Deleting a `list_shares` row (leaving, removal, account deletion)
+hands that person's items back and bumps `updated_at` for delta pulls; it
+does nothing while the list itself is being deleted. There is no foreign key
+on `assignee_id`, so cascade order can't matter. `list_activity` gains
+`target_name` and the actions `claimed` / `assigned` / `unassigned`.
+Tests in `full-schema.test.mjs`: claim, member and name-only assignees,
+spoofed and over-long names, viewers, feed entries, leaving, account and
+list deletion.

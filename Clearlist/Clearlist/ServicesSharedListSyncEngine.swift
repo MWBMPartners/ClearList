@@ -630,6 +630,27 @@ final class SharedListSyncEngine: ObservableObject {
         launch { [self] in await supabase.logActivity(listId: listID.uuidString, action: action, itemName: name, itemEmoji: emoji) }
     }
 
+    /// Call right after giving an item to someone, or to nobody.
+    func itemAssigned(_ item: ListItem, in list: ClearList) {
+        guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        let listID = list.id
+        let isMine = item.assignedToUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased()
+        let action = item.assigneeKey == nil ? "unassigned" : isMine ? "claimed" : "assigned"
+        let name = item.name, emoji = item.emoji, target = isMine ? nil : item.assignedTo
+        pushItem(item, listID: listID)
+        launch { [self] in
+            await supabase.logActivity(listId: listID.uuidString, action: action, itemName: name,
+                                       itemEmoji: emoji, targetName: target)
+        }
+    }
+
+    /// Call after giving several items out at once (Share Out, Take Turns):
+    /// one push each, no feed entries.
+    func itemsAssigned(_ items: [ListItem], in list: ClearList) {
+        guard list.isSharedRemotely, list.isVisibleToCurrentAccount else { return }
+        for item in items { pushItem(item, listID: list.id) }
+    }
+
     /// Call BEFORE `modelContext.delete(item)` — afterwards the row is gone.
     /// Pass `from:` when the item has already been orphaned from its list
     /// (e.g. undo-delete flows call `list.removeItem` first, nilling `item.list`).
@@ -1214,6 +1235,9 @@ final class SharedListSyncEngine: ObservableObject {
         case "checked":   kind = .checkedItem(emoji: emoji, name: name)
         case "unchecked": kind = .uncheckedItem(emoji: emoji, name: name)
         case "deleted":   kind = .deletedItem(emoji: emoji, name: name)
+        case "claimed":   kind = .claimedItem(emoji: emoji, name: name)
+        case "assigned":  kind = .assignedItem(emoji: emoji, name: name, to: row.targetName ?? "someone")
+        case "unassigned": kind = .unassignedItem(emoji: emoji, name: name)
         case "joined":    kind = .joined
         case "left":      kind = .left
         default:          return nil
@@ -1568,6 +1592,8 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(item.estimatedPrice)
         hasher.combine(item.sortOrder)
         hasher.combine(item.recipeSource)
+        hasher.combine(item.assignedTo)
+        hasher.combine(item.assignedToUserID)
         return hasher.finalize()
     }
 }

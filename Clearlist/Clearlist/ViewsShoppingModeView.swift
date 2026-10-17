@@ -92,6 +92,8 @@ enum ShoppingTrip {
 
 struct ShoppingModeView: View {
     let list: ClearList
+    /// Whose items to shop for (the list's person filter); everyone's by default.
+    var filter: PersonFilter = .everyone
 
     @Environment(\.dismiss)       private var dismiss
     @Environment(\.modelContext)  private var modelContext
@@ -127,7 +129,7 @@ struct ShoppingModeView: View {
     }
 
     /// The list's rows, each id once (CloudKit can briefly mirror a shared row twice).
-    private var rows: [ListItem] { ListViewSafety.uniqueByID(list.items) }
+    private var rows: [ListItem] { ListViewSafety.uniqueByID(list.items).filter(filter.includes) }
 
     private func sections(recentlyChecked: Set<UUID>) -> [(category: AisleCategory, items: [ListItem])] {
         ShoppingItemOrdering.sections(

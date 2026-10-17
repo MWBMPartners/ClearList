@@ -33,6 +33,10 @@ struct HomeView: View {
     private var storedRegularLists: [ClearList]
     private var regularLists: [ClearList] { storedRegularLists.filter(isShown) }
 
+    /// The household's "you", for counting personal-list items given to the user.
+    @Query(filter: #Predicate<HouseholdMember> { $0.isCurrentUser }, sort: \HouseholdMember.createdAt)
+    private var householdMe: [HouseholdMember]
+
     @Query(filter: HomeView.templateFilter, sort: \ClearList.name)
     private var storedTemplateLists: [ClearList]
     private var templateLists: [ClearList] { storedTemplateLists.filter(isShown) }
@@ -813,7 +817,8 @@ struct HomeView: View {
         Button {
             selectedList = list
         } label: {
-            ListCard(list: list)
+            ListCard(list: list, yoursCount: ListAssignments.openItemsForMe(
+                on: list, myUserID: SupabaseManager.shared.currentUserId, myHouseholdName: householdMe.first?.name))
                 .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())

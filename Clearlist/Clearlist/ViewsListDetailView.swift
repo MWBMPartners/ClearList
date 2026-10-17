@@ -60,11 +60,13 @@ struct ListDetailView: View {
     @State private var showCombineSheet = false
     @State private var combinedSession: CombinedShoppingSession?
 
-    // ── Split / Do Together ─────────────────────────────────────────
-    @State private var showSplitSetup = false
-    @State private var showMyItemsOnly = true
-    @State private var otherAssigneeExpanded: Set<String> = []
-    @State private var showEndSplitAlert = false
+    // ── Who's getting what ──────────────────────────────────────────
+    @State private var personFilter: PersonFilter = .everyone
+    @State private var showShareOut = false
+    @State private var showClearAssignments = false
+    /// The item "Someone Else…" was chosen for: it goes to the person added.
+    @State private var itemForNewPerson: ListItem?
+    @State private var newPersonName = ""
     @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]
 
     // ── Cooperative sharing (Supabase) ────────────────────────────────
@@ -92,7 +94,7 @@ struct ListDetailView: View {
     /// True while any sheet, cover, alert or dialog from this screen is up.
     private var isPresentingSomething: Bool {
         detailItem != nil || combinedSession != nil || templateStart != nil || [
-            showQuickAddMore, showShoppingMode, showCombineSheet, showSplitSetup, showEndSplitAlert,
+            showQuickAddMore, showShoppingMode, showCombineSheet, showShareOut, showClearAssignments, itemForNewPerson != nil,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit,
@@ -168,38 +170,30 @@ struct ListDetailView: View {
     // MARK: Derived data
 
     private var uncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        groupByCategory(list.items.filter { !$0.isChecked })
+        let filter = activeFilter
+        return groupByCategory(list.items.filter { !$0.isChecked && filter.includes($0) })
     }
 
     private var checkedItems: [ListItem] {
-        ListViewSafety.uniqueByID(list.collectedItems)
+        let filter = activeFilter
+        return ListViewSafety.uniqueByID(list.collectedItems).filter(filter.includes)
             .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
     }
 
-    // MARK: Split mode helpers
+    // MARK: Who's getting what
 
-    private var currentUserName: String? {
-        householdMembers.first(where: \.isCurrentUser)?.name
+    /// Everyone this list's items can go to, the user first.
+    private var people: [AssignablePerson] {
+        ListAssignments.people(for: list, members: syncEngine.membersByList[list.id] ?? [], household: householdMembers,
+                               myUserID: SupabaseManager.shared.currentUserId, myName: SupabaseManager.shared.cachedDisplayName)
     }
 
-    private var myUncheckedSections: [(category: AisleCategory, items: [ListItem])] {
-        guard let name = currentUserName else { return [] }
-        return groupByCategory(list.uncheckedItems(for: name))
-    }
-
-    private var myCheckedItems: [ListItem] {
-        guard let name = currentUserName else { return [] }
-        return ListViewSafety.uniqueByID(list.checkedItems(for: name))
-            .sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
-    }
-
-    private var otherAssignees: [String] {
-        guard let name = currentUserName else { return list.assigneeNames }
-        return list.assigneeNames.filter { $0 != name }
-    }
-
-    private var unassignedUncheckedItems: [ListItem] {
-        ListViewSafety.uniqueByID(list.unassignedItems.filter { !$0.isChecked })
+    /// `personFilter`, unless the person it names no longer has anything.
+    private var activeFilter: PersonFilter {
+        guard case .person(let key) = personFilter, !list.items.contains(where: { $0.assigneeKey == key }) else {
+            return personFilter
+        }
+        return .everyone
     }
 
     /// Aisle sections in the list's store order (manual, then learned, then default).
@@ -227,10 +221,6 @@ struct ListDetailView: View {
             case .added:    return (category, items.sorted { $0.createdAt < $1.createdAt })
             }
         }
-    }
-
-    private func memberColor(for name: String) -> String? {
-        householdMembers.first { $0.name == name }?.colorHex
     }
 
     /// Up to 8 chips from the frequency-sorted pool, excluding items already
@@ -284,6 +274,12 @@ struct ListDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            if list.items.contains(where: { $0.assigneeKey != nil }) {
+                PeopleFilterBar(people: people, items: ListViewSafety.uniqueByID(list.items),
+                                accentColor: accentColor, selection: $personFilter, active: activeFilter)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
             Group {
                 if list.items.isEmpty {
                     emptyState
@@ -323,7 +319,10 @@ struct ListDetailView: View {
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
         .sheet(item: $detailItem) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
-                ItemDetailSheet(item: item, accentColor: accentColor)
+                let everyone = people
+                let canAssign = !isReadOnlyShare && !list.isTemplate && ListAssignments.offersAssigning(on: list, people: everyone)
+                ItemDetailSheet(item: item, accentColor: accentColor, people: canAssign ? everyone : [],
+                                onAssign: { assign(item, to: $0) })
             }
         }
         .sheet(isPresented: $showQuickAddMore) {
@@ -334,7 +333,7 @@ struct ListDetailView: View {
             )
         }
         .fullScreenCover(isPresented: $showShoppingMode) {
-            ShoppingModeView(list: list)
+            ShoppingModeView(list: list, filter: activeFilter)
         }
         .sheet(isPresented: $showCombineSheet) {
             CombineShoppingSheet(
@@ -348,18 +347,36 @@ struct ListDetailView: View {
         .fullScreenCover(item: $combinedSession) { session in
             CombinedShoppingModeView(session: session)
         }
-        .sheet(isPresented: $showSplitSetup) {
-            SplitListSetupSheet(list: list)
+        .sheet(isPresented: $showShareOut) {
+            ShareOutSheet(list: list, people: people) { plan in applyAssignments(plan.mapValues { Optional($0) }) }
         }
-        .alert("End Split?", isPresented: $showEndSplitAlert) {
-            Button("End Split", role: .destructive) {
+        .alert("Clear Who's Getting What?", isPresented: $showClearAssignments) {
+            Button("Clear", role: .destructive) {
                 // The list may have been deleted (or made view-only) while the alert was up.
                 guard !isReadOnlyShare else { return }
-                SplitListService.clearAssignments(for: list)
+                let nobody: [UUID: AssignablePerson?] = Dictionary(
+                    list.items.map { ($0.id, nil) }, uniquingKeysWith: { first, _ in first })
+                applyAssignments(nobody)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will remove all assignments and return the list to normal.")
+            Text("Every item goes back to nobody. Items stay on the list.")
+        }
+        .alert("Someone Else", isPresented: .init(
+            get: { itemForNewPerson != nil },
+            set: { if !$0 { itemForNewPerson = nil } }
+        )) {
+            TextField("Name", text: $newPersonName)
+            Button("Add") {
+                if let item = itemForNewPerson,
+                   let person = ListAssignments.addPerson(named: newPersonName, to: people, in: modelContext) {
+                    assign(item, to: person)
+                }
+                newPersonName = ""
+            }
+            Button("Cancel", role: .cancel) { newPersonName = "" }
+        } message: {
+            Text("For someone without Clearlist, like a child. Everyone on the list sees the name.")
         }
         .sheet(isPresented: $showShareListSheet) {
             ShareListSheet(list: list, onLeave: { dismiss() })
@@ -633,12 +650,10 @@ struct ListDetailView: View {
     // MARK: List Content
 
     private var listContent: some View {
-        List {
-            if list.isSplit && showMyItemsOnly {
-                splitMyItemsContent
-            } else {
-                normalListContent
-            }
+        let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
+                                      isShared: list.isSharedRemotely)
+        return List {
+            normalListContent(roster)
 
             // Breathing room above the add bar
             Color.clear
@@ -656,13 +671,24 @@ struct ListDetailView: View {
     // MARK: Normal List Content
 
     @ViewBuilder
-    private var normalListContent: some View {
+    private func normalListContent(_ roster: AssignmentRoster) -> some View {
+        let sections = uncheckedSections
+        let collected = checkedItems
+        if sections.isEmpty && collected.isEmpty && activeFilter != .everyone {
+            Text(activeFilter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
         // ── Active sections, grouped by aisle ────────────────────
-        ForEach(uncheckedSections, id: \.category) { group in
+        ForEach(sections, id: \.category) { group in
             let renderedIDs = group.items.map(\.id)
             Section {
                 ForEach(group.items) { item in
-                    itemRow(item)
+                    itemRow(item, roster)
                 }
                 .onMove { source, destination in
                     moveItems(in: group.category, renderedIDs: renderedIDs, from: source, to: destination)
@@ -673,17 +699,17 @@ struct ListDetailView: View {
             .listSectionSeparator(.hidden)
         }
 
-        collectedSection(checkedItems)
+        collectedSection(collected, roster)
     }
 
     /// The collapsible "Collected" section (items computed once per body by the caller).
     @ViewBuilder
-    private func collectedSection(_ items: [ListItem]) -> some View {
+    private func collectedSection(_ items: [ListItem], _ roster: AssignmentRoster) -> some View {
         if !items.isEmpty {
             Section {
                 if isCollectedExpanded {
                     ForEach(items) { item in
-                        itemRow(item)
+                        itemRow(item, roster)
                     }
                 }
             } header: {
@@ -698,87 +724,11 @@ struct ListDetailView: View {
         }
     }
 
-    // MARK: Split "My Items" Content
-
-    @ViewBuilder
-    private var splitMyItemsContent: some View {
-        // ── My unchecked items, grouped by category ────────────
-        ForEach(myUncheckedSections, id: \.category) { group in
-            Section {
-                ForEach(group.items) { item in
-                    itemRow(item)
-                }
-            } header: {
-                CategorySectionHeader(category: group.category)
-            }
-            .listSectionSeparator(.hidden)
-        }
-
-        // ── Unassigned items ───────────────────────────────────
-        let unassigned = unassignedUncheckedItems
-        if !unassigned.isEmpty {
-            Section {
-                ForEach(unassigned) { item in
-                    itemRow(item)
-                }
-            } header: {
-                UnassignedSectionHeader(count: unassigned.count)
-            }
-            .listSectionSeparator(.hidden)
-        }
-
-        // ── Other assignees (collapsible, greyed out) ──────────
-        ForEach(otherAssignees, id: \.self) { assignee in
-            let assigneeUnchecked = ListViewSafety.uniqueByID(list.uncheckedItems(for: assignee))
-            let assigneeChecked = ListViewSafety.uniqueByID(list.checkedItems(for: assignee))
-            let total = assigneeUnchecked.count + assigneeChecked.count
-            let isExpanded = otherAssigneeExpanded.contains(assignee)
-
-            if total > 0 {
-                Section {
-                    if isExpanded {
-                        ForEach(assigneeUnchecked) { item in
-                            itemRow(item)
-                                .opacity(0.5)
-                                .allowsHitTesting(false)
-                        }
-                        ForEach(assigneeChecked) { item in
-                            itemRow(item)
-                                .opacity(0.35)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                } header: {
-                    AssigneeSectionHeader(
-                        name: assignee,
-                        emoji: householdMembers.first { $0.name == assignee }?.emoji ?? "👤",
-                        colorHex: memberColor(for: assignee) ?? "#8E8E93",
-                        checked: assigneeChecked.count,
-                        total: total,
-                        isExpanded: Binding(
-                            get: { otherAssigneeExpanded.contains(assignee) },
-                            set: { newValue in
-                                if newValue {
-                                    otherAssigneeExpanded.insert(assignee)
-                                } else {
-                                    _ = otherAssigneeExpanded.remove(assignee)
-                                }
-                            }
-                        )
-                    )
-                }
-                .listSectionSeparator(.hidden)
-            }
-        }
-
-        // ── My collected items ─────────────────────────────────
-        collectedSection(myCheckedItems)
-    }
-
     // MARK: Item Row Builder
 
     @ViewBuilder
-    private func itemRow(_ item: ListItem) -> some View {
+    private func itemRow(_ item: ListItem, _ roster: AssignmentRoster) -> some View {
+        let assignee = item.assigneeKey.flatMap { roster.byKey[$0] }
         Button {
             detailItem = item
         } label: {
@@ -787,7 +737,19 @@ struct ListDetailView: View {
                 accentColor: accentColor,
                 isShared: list.isSharedRemotely,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
-                assigneeColorHex: list.isSplit ? item.assignedTo.flatMap { memberColor(for: $0) } : nil
+                assignee: assignee,
+                assignControl: {
+                    if roster.showsControls && !item.isChecked {
+                        Menu {
+                            assignMenu(for: item, roster)
+                        } label: {
+                            AssignButtonLabel(assignee: assignee)
+                        }
+                        .accessibilityLabel(assignee.map { "\(item.name): \($0.displayName)" } ?? "Who's getting \(item.name)")
+                        .accessibilityHint("Choose who's getting it")
+                        .accessibilityIdentifier("assign-\(item.name)")
+                    }
+                }
             ) {
                 toggleCheck(item)
             }
@@ -828,6 +790,13 @@ struct ListDetailView: View {
                     Label(item.isChecked ? "Mark Uncollected" : "Mark Collected",
                           systemImage: item.isChecked ? "circle" : "checkmark.circle")
                 }
+                if roster.offersAssigning {
+                    Menu {
+                        assignMenu(for: item, roster)
+                    } label: {
+                        Label("Who's Getting It", systemImage: "person.crop.circle")
+                    }
+                }
                 Divider()
                 Button(role: .destructive) { deleteWithUndo(item) } label: {
                     Label("Delete", systemImage: "trash")
@@ -847,18 +816,6 @@ struct ListDetailView: View {
         #endif
         ToolbarItem(placement: placement) {
             HStack(spacing: 4) {
-                if list.isSplit {
-                    Button {
-                        withAnimation { showMyItemsOnly.toggle() }
-                    } label: {
-                        // Filled while filtered to my items.
-                        Image(systemName: showMyItemsOnly
-                              ? "line.3.horizontal.decrease.circle.fill"
-                              : "line.3.horizontal.decrease.circle")
-                    }
-                    .accessibilityLabel(showMyItemsOnly ? "Show everyone's items" : "Show only my items")
-                }
-
                 if editMode == .active {
                     Button("Done") {
                         withAnimation { editMode = .inactive }
@@ -939,16 +896,18 @@ struct ListDetailView: View {
 
             if !list.isTemplate && !isReadOnlyShare {
                 Section {
-                    if list.isSplit {
-                        Button { showSplitSetup = true } label: {
-                            Label("Re-split List", systemImage: "arrow.triangle.2.circlepath")
+                    Button { showShareOut = true } label: {
+                        Label("Share Out Items…", systemImage: "person.2.badge.gearshape")
+                    }
+                    .disabled(list.uncheckedCount == 0)
+                    if let plan = ListAssignments.takeTurns(list.items, people: people) {
+                        Button { takeTurns(plan) } label: {
+                            Label("Take Turns", systemImage: "arrow.triangle.2.circlepath")
                         }
-                        Button(role: .destructive) { showEndSplitAlert = true } label: {
-                            Label("End Split", systemImage: "xmark.circle")
-                        }
-                    } else if householdMembers.count >= 2 && list.uncheckedCount > 0 {
-                        Button { showSplitSetup = true } label: {
-                            Label("Split with Household", systemImage: "person.2.badge.gearshape")
+                    }
+                    if list.items.contains(where: { $0.assigneeKey != nil }) {
+                        Button(role: .destructive) { showClearAssignments = true } label: {
+                            Label("Clear Who's Getting What", systemImage: "person.crop.circle.badge.xmark")
                         }
                     }
                 }
@@ -1198,9 +1157,10 @@ struct ListDetailView: View {
             quantity: amount.quantity,
             unit: amount.unit,
             category: category,
-            assignedTo: list.isSplit ? currentUserName : nil,
             sortOrder: list.nextSortOrder
         )
+        // Added while looking at one person's items: it's theirs too.
+        if case .person(let key) = activeFilter { item.assign(to: people.first { $0.id == key }) }
         modelContext.insert(item)
         withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
             list.items.append(item)
@@ -1290,6 +1250,73 @@ struct ListDetailView: View {
                 PurchaseHistoryService.record(item, listName: list.name, in: modelContext)
             }
         }
+    }
+
+    // MARK: Who's Getting What
+
+    @ViewBuilder
+    private func assignMenu(for item: ListItem, _ roster: AssignmentRoster) -> some View {
+        let current = item.assigneeKey
+        if let me = roster.people.first(where: \.isMe), current != me.id {
+            Button { assign(item, to: me) } label: {
+                Label(list.listType == .todo ? "I'll Do It" : "I'll Get It", systemImage: "hand.raised.fill")
+            }
+        }
+        Section("Give To") {
+            ForEach(roster.people.filter { !$0.isMe }) { person in
+                Button { assign(item, to: person) } label: {
+                    if current == person.id {
+                        Label(person.name, systemImage: "checkmark")
+                    } else {
+                        Text(person.name)
+                    }
+                }
+            }
+            Button {
+                newPersonName = ""
+                itemForNewPerson = item
+            } label: {
+                Label("Someone Else…", systemImage: "person.badge.plus")
+            }
+        }
+        if current != nil {
+            Button(role: .destructive) { assign(item, to: nil) } label: {
+                Label("Nobody", systemImage: "person.slash")
+            }
+        }
+    }
+
+    private func assign(_ item: ListItem, to person: AssignablePerson?) {
+        guard !isReadOnlyShare, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        #if canImport(UIKit)
+        HapticFeedback.impact(.light)
+        #endif
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            item.assign(to: person)
+            list.markAsUpdated()
+        }
+        syncEngine.itemAssigned(item, in: list)
+    }
+
+    /// Gives several items out at once (Share Out, Take Turns, Clear); nil means nobody.
+    private func applyAssignments(_ plan: [UUID: AssignablePerson?]) {
+        guard !isReadOnlyShare, ListViewSafety.isAvailable(list, in: modelContext) else { return }
+        var changed: [ListItem] = []
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            for item in ListViewSafety.uniqueByID(list.items) {
+                guard let person = plan[item.id] else { continue }
+                let before = item.assigneeKey
+                item.assign(to: person)
+                if item.assigneeKey != before { changed.append(item) }
+            }
+            if !changed.isEmpty { list.markAsUpdated() }
+        }
+        syncEngine.itemsAssigned(changed, in: list)
+    }
+
+    private func takeTurns(_ plan: [UUID: AssignablePerson]) {
+        applyAssignments(plan.mapValues { Optional($0) })
+        showTemplateToast("Everyone's moved on to the next person's items")
     }
 
     // MARK: Delete with Undo
@@ -1524,68 +1551,104 @@ private struct CollectedSectionHeader: View {
     }
 }
 
-// MARK: - Assignee Section Header
+// MARK: - Who's Getting What
 
-private struct AssigneeSectionHeader: View {
-    let name: String
-    let emoji: String
-    let colorHex: String
-    let checked: Int
-    let total: Int
-    @Binding var isExpanded: Bool
+/// The people for one render of the list, looked up by key.
+private struct AssignmentRoster {
+    let people: [AssignablePerson]
+    let byKey: [String: AssignablePerson]
+    /// The user can give items out here (menus, Share Out).
+    let offersAssigning: Bool
+    /// Rows show the person button: a shared list, or someone besides the user.
+    let showsControls: Bool
 
-    var body: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                isExpanded.toggle()
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Color(hex: colorHex))
-                    .frame(width: 10, height: 10)
-
-                Text(emoji)
-                    .font(.system(size: 13))
-
-                Text(name.uppercased())
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(0.6)
-
-                Text("\(checked)/\(total)")
-                    .font(.system(size: 11, weight: .medium))
-
-                Spacer()
-
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundStyle(.secondary)
-            .padding(.top, 10)
-            .padding(.bottom, 2)
-        }
-        .buttonStyle(.plain)
+    init(people: [AssignablePerson], canEdit: Bool, isShared: Bool) {
+        self.people = people
+        byKey = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        offersAssigning = canEdit
+        showsControls = canEdit && (isShared || people.contains { !$0.isMe })
     }
 }
 
-// MARK: - Unassigned Section Header
-
-private struct UnassignedSectionHeader: View {
-    let count: Int
+/// The row's person button: their avatar, or an empty slot to claim.
+private struct AssignButtonLabel: View {
+    let assignee: AssignablePerson?
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "questionmark.circle")
-                .font(.system(size: 13))
-            Text("UNASSIGNED")
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.6)
-            Text("(\(count))")
-                .font(.system(size: 11, weight: .medium))
+        Group {
+            if let assignee {
+                PersonAvatar(person: assignee, size: 26)
+            } else {
+                Image(systemName: "person.badge.plus")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .overlay(Circle().strokeBorder(Color.systemGray3, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])))
+            }
         }
-        .foregroundStyle(.secondary)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
+        .frame(width: 34, height: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Everyone / each person (with done of total) / up for grabs: picks whose items
+/// the list shows.
+private struct PeopleFilterBar: View {
+    let people: [AssignablePerson]
+    let items: [ListItem]
+    let accentColor: Color
+    @Binding var selection: PersonFilter
+    let active: PersonFilter
+
+    var body: some View {
+        let withItems = people.filter { person in items.contains { $0.assigneeKey == person.id } }
+        let open = items.filter { !$0.isChecked }
+        let upForGrabs = open.filter { $0.assigneeKey == nil }.count
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip(.everyone, label: "Everyone", detail: "\(open.count)") { Image(systemName: "person.3.fill") }
+                ForEach(withItems) { person in
+                    let progress = ListAssignments.progress(of: person.id, in: items)
+                    chip(.person(person.id), label: person.displayName, detail: "\(progress.done)/\(progress.total)") {
+                        PersonAvatar(person: person, size: 20)
+                    }
+                }
+                if upForGrabs > 0 {
+                    chip(.nobody, label: "Up for Grabs", detail: "\(upForGrabs)") { Image(systemName: "hand.raised") }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+        .accessibilityIdentifier("people-filter")
+    }
+
+    private func chip(_ filter: PersonFilter, label: String, detail: String,
+                      @ViewBuilder icon: () -> some View) -> some View {
+        let isSelected = active == filter
+        return Button {
+            #if canImport(UIKit)
+            HapticFeedback.impact(.light)
+            #endif
+            withAnimation(.easeInOut(duration: 0.2)) { selection = isSelected ? .everyone : filter }
+        } label: {
+            HStack(spacing: 6) {
+                icon()
+                Text(label)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(detail)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : .secondary)
+            }
+            .foregroundStyle(isSelected ? .white : .primary)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
+            .frame(minHeight: 36)
+            .background(isSelected ? accentColor : Color.secondarySystemBackground, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(label), \(detail)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

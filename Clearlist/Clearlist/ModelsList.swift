@@ -18,6 +18,8 @@ final class ClearList {
     var isPinned: Bool = false
     var isArchived: Bool = false
     var isPermanent: Bool = false
+    /// Unused since assignments show whenever an item has someone (see
+    /// `ListAssignments`); kept because CloudKit schemas can't drop fields.
     var isSplit: Bool = false
     /// Reusable starting point (holiday packing, party shop). Hidden from the
     /// everyday lists; starting one copies its items into a fresh list.
@@ -235,8 +237,24 @@ extension ClearList {
 
     /// Resets the list for a new cycle: un-ticks every item (keeping them) and
     /// clears the completion marker. Used by the recurring-reset reconcile pass.
-    func resetForNewCycle(now: Date = Date()) {
-        for item in items where item.isChecked {
+    /// The most recent reset instant at or before `now` after `date`; nil when none is due.
+    func latestResetDate(after date: Date, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        var latest: Date?
+        var cursor = date
+        // Bounded: a daily list left for years still ends.
+        for _ in 0..<5_000 {
+            guard let next = nextResetDate(after: cursor, calendar: calendar), next <= now else { break }
+            latest = next
+            cursor = next
+        }
+        return latest
+    }
+
+    /// Un-ticks what was ticked before the reset at `due` (keeping the items and
+    /// who's doing them). Ticks made since belong to the new cycle and stay, so
+    /// running the same reset twice (two of the owner's devices) changes nothing.
+    func resetForNewCycle(due: Date = Date(), now: Date = Date()) {
+        for item in items where item.isChecked && (item.checkedAt ?? .distantPast) < due {
             item.isChecked = false
             item.checkedAt = nil
             item.checkedBy = nil
@@ -298,25 +316,6 @@ extension ClearList {
         isSharedRemotely && (shareRole == "viewer" || shareRole == "revoked")
     }
 
-    /// Unique sorted assignee names across all items
-    var assigneeNames: [String] {
-        Array(Set(items.compactMap(\.assignedTo))).sorted()
-    }
-
-    /// Unchecked items assigned to a specific person
-    func uncheckedItems(for assignee: String) -> [ListItem] {
-        items.filter { !$0.isChecked && $0.assignedTo == assignee }
-    }
-
-    /// Checked items assigned to a specific person
-    func checkedItems(for assignee: String) -> [ListItem] {
-        items.filter { $0.isChecked && $0.assignedTo == assignee }
-    }
-
-    /// Items with no assignee
-    var unassignedItems: [ListItem] {
-        items.filter { $0.assignedTo == nil }
-    }
 }
 
 // MARK: - Helper Methods
@@ -565,6 +564,9 @@ enum ListTemplates {
             copy.checkedAt = item.checkedAt
             copy.checkedBy = item.checkedBy
         }
+        // A chores template keeps who does what.
+        copy.assignedTo = item.assignedTo
+        copy.assignedToUserID = item.assignedToUserID
         return copy
     }
 

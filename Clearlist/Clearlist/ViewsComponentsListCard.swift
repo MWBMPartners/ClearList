@@ -31,6 +31,8 @@ struct ProgressRing: View {
 
 struct ListCard: View {
     let list: ClearList
+    /// Open items given to the user (see `ListAssignments.openItemsForMe`).
+    var yoursCount: Int = 0
     /// Observed so the budget line redraws in a newly chosen currency.
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
@@ -76,9 +78,16 @@ struct ListCard: View {
                         }
                     }
 
-                    Text(total > 0 ? "\(checked) of \(total) \(total == 1 ? "item" : "items")" : "No items yet")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Text(total > 0 ? "\(checked) of \(total) \(total == 1 ? "item" : "items")" : "No items yet")
+                            .foregroundStyle(.secondary)
+                        if yoursCount > 0 {
+                            Text("· \(yoursCount) yours")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(AppTheme.brand)
+                        }
+                    }
+                    .font(.system(size: 13))
 
                     HStack(spacing: 4) {
                         Image(systemName: "clock")
