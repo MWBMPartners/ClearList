@@ -742,8 +742,40 @@ final class SupabaseManager: ObservableObject {
         return try ScanBalance.decodeRPC(data)
     }
 
+    // ── MARK: Shared-list alerts (push) ──────────────────────────────────────
+
+    /// Links this device's APNs token to the signed-in account.
+    func registerPushDevice(token: String, environment: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_register_push_device", method: "POST",
+                                     body: ["p_token": token, "p_environment": environment])
+    }
+
+    func unregisterPushDevice(token: String) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_unregister_push_device", method: "POST",
+                                     body: ["p_token": token])
+    }
+
+    func fetchListAlertPrefs() async throws -> ListAlertPrefs {
+        let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_notification_prefs", method: "POST",
+                                            body: [String: String]())
+        return try decoder.decode(ListAlertPrefs.self, from: data)
+    }
+
+    func setListAlertPrefs(_ prefs: ListAlertPrefs) async throws -> ListAlertPrefs {
+        let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_set_notification_prefs", method: "POST",
+                                            body: ["p_items_given": prefs.itemsGiven, "p_items_collected": prefs.itemsCollected])
+        return try decoder.decode(ListAlertPrefs.self, from: data)
+    }
+
+    /// Asks list-notify to tell a shared list what the user just did (see `ListAlerts`).
+    func notifyList(listID: UUID, kind: String, itemIDs: [UUID]) async throws -> (status: Int, data: Data) {
+        var body: [String: Any] = ["listId": listID.uuidString.lowercased(), "kind": kind]
+        if !itemIDs.isEmpty { body["itemIds"] = itemIDs.map { $0.uuidString.lowercased() } }
+        return try await edgeFunction("list-notify", body: body, timeout: 20)
+    }
+
     /// POSTs to an Edge Function as the signed-in account and hands back the raw reply.
-    private func edgeFunction(_ name: String, body: [String: String],
+    private func edgeFunction(_ name: String, body: [String: Any],
                               timeout: TimeInterval) async throws -> (status: Int, data: Data) {
         let lease = accountLease
         let token = try await validToken()

@@ -32,6 +32,10 @@ file_size_limit = "50MiB"
 [functions.parse-receipt]
 verify_jwt = true   # The function validates JWT internally, but also enforce at edge
 
+# Shared-list push notifications: gateway JWT check plus internal getUser.
+[functions.list-notify]
+verify_jwt = true
+
 # Legacy invite links: a pure redirect to the website's /join page. Browsers
 # open it with no Authorization header.
 [functions.join]

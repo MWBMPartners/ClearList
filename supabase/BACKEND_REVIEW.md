@@ -223,4 +223,33 @@ on `assignee_id`, so cascade order can't matter. `list_activity` gains
 `target_name` and the actions `claimed` / `assigned` / `unassigned`.
 Tests in `full-schema.test.mjs`: claim, member and name-only assignees,
 spoofed and over-long names, viewers, feed entries, leaving, account and
-list deletion.
+list deletion. **Applied to production on 18 October 2026** (ahead of the
+rest of step A; recorded under version 20261017120000).
+
+## 18 October: shared-list push notifications (local only, not deployed)
+
+Owner request: tell people when they're given items, and when someone
+collects items — batched ("James collected 5 items", "…Everything's done"),
+never one per item. `20261018120000_shared_list_push` (step A: it uses the
+account guards) adds service-only `clearlist_push_devices` (APNs tokens; a
+token follows the account that registered it last; 20 per account),
+`clearlist_notification_prefs` (missing row = on) and
+`clearlist_list_notifications` (one row per list, actor and kind: the rate
+limit and where the next "collected" count starts), all RLS-enabled without
+client grants. Authenticated RPCs register/unregister the caller's device and
+read/write the caller's preferences. The service-only
+`clearlist_prepare_list_notification` is the authority: only active owners
+and editors may send; "collected" counts the items the actor ticked
+(`last_modified_by`, server-clock `updated_at`) since their last batch and
+sends to every other member who wants it; "given" takes the item ids the app
+reports but keeps only those the actor really gave to another member, one
+batch per recipient. It records the batch before returning, so a retried
+request can't send twice, and answers `wait` for 60 s (30 s for hand-offs).
+`list-notify` signs an ES256 provider token (cached 50 min) and posts one
+alert per device to APNs (sandbox or production by the token's registration),
+forgetting tokens APNs reports dead (410 / BadDeviceToken). Without the four
+`APNS_*` secrets it answers 503 before recording anything.
+The app batches: a tick waits 90 s for the next (5 s when the list is
+finished), a hand-off 20 s; leaving the app reports at once; unreported
+batches survive a relaunch. Tests: `list-notify.test.mjs` (SQL rules,
+privileges, the handler with a real ES256 key and stubbed APNs).

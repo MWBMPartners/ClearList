@@ -28,7 +28,7 @@ values, commit credential files, or use the bootstrap to repair production.
 npm ci --prefix supabase/tests --ignore-scripts
 node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,list-notify,join,delete-account,parse-natural-language,collab-notify}/index.ts
 npm test --prefix web && npm run build --prefix web
 python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 # On a separately initialized empty local Supabase platform, set the localhost
@@ -53,10 +53,11 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (thirteen files, no table drops)
+Pending migrations go out in two pushes. Step A (fourteen files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Four step A files sort after the drop
-(`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`), so production applies
+file, waits for the legacy-table export. Five step A files sort after the drop
+(`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
+`20261018120000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -85,7 +86,8 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected, exactly these thirteen files, in this order:
+# Expected: these files in this order, except 20261017120000, which has been
+# live since 18 October 2026, so the dry run lists the other thirteen:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -99,6 +101,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261014120000_list_item_attribution
 #   20261016120000_receipt_scan_allowance
 #   20261017120000_list_item_assignees
+#   20261018120000_shared_list_push
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -134,13 +137,14 @@ it can be dropped once the new parse-receipt is live. Older app builds keep
 working: the 200 body still has `scansUsedToday` (now this month's AI scans)
 and `scansRemaining` (scans left this month), and the new 402 shows them its
 `error` text; on-device OCR stays free.
-`20261017120000` adds item assignees ("who's getting what"): nullable
+`20261017120000` (**applied to production on 18 October 2026**, ahead of
+the rest of step A, which it doesn't depend on; recorded under its own version
+so `db push` skips it) adds item assignees ("who's getting what"): nullable
 `list_items.assignee_id` / `assignee_name` and `list_activity.target_name`,
 a trigger that names member assignees from their profile (and drops an id
 that isn't on the list), a trigger that hands a leaver's items back, and three
-new feed actions. It changes no rows. **Push it before releasing the app
-build that assigns items**: that build sends the new columns whenever an item
-is assigned, and the server refuses unknown columns. Older builds never send
+new feed actions. It changes no rows. App builds that assign items need it
+(they send the new columns once an item is assigned); older builds never send
 them and skip the new feed actions.
 
 ### Step B: legacy-table drop (export-gated)
@@ -345,6 +349,7 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # step A (20261016120000); before step A it fails closed with 500.
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
+supabase functions deploy list-notify --project-ref awflqeelefizohkgcopn
 supabase functions deploy join --project-ref awflqeelefizohkgcopn
 supabase functions deploy delete-account --project-ref awflqeelefizohkgcopn
 supabase functions deploy parse-natural-language --project-ref awflqeelefizohkgcopn
@@ -356,6 +361,40 @@ JWTs; public join and deletion retries do not use gateway JWT verification.
 Deletion internally authorizes all new requests with server getUser and Apple
 proof. Confirm deployed configuration matches; do not enable gateway checking
 on deletion because expired original-bearer retries must reach the handler.
+
+## Push notifications (shared lists)
+
+`20261018120000` (step A; it uses step A's account guards) and the
+`list-notify` function send "Mum gave you Hoover and Bins" and "James
+collected 5 items" / "…Everything's done 🎉". The acting phone batches (it
+reports after a pause in ticking, when the list is finished, or when the app
+goes to the background); the database counts what that person actually
+ticked or handed over and allows one batch per person, list and kind a
+minute. Members choose in Settings → Shared List Alerts.
+
+1. **Apple Developer → Certificates, Identifiers & Profiles → Keys**: create a
+   key with **Apple Push Notifications service (APNs)** enabled. Note its Key
+   ID and your Team ID; download the `.p8` once and keep it outside the
+   checkout. The app ID `com.mwbm.Clearlist` already has the push entitlement.
+2. Set the secrets from a protected env file outside the checkout
+   (`APNS_PRIVATE_KEY` is the whole `.p8`, line breaks kept or written `\n`):
+
+   ```sh
+   # CLEARLIST_APNS_ENV_FILE holds APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY
+   # and APNS_BUNDLE_ID=com.mwbm.Clearlist.
+   supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_APNS_ENV_FILE"
+   ```
+
+   Until all four are set the function answers 503 `push_unconfigured` and
+   records nothing. One key serves both environments: Xcode debug builds
+   register sandbox tokens, TestFlight and App Store builds production ones.
+3. Check on two devices signed into different accounts that share a list:
+   ticking a few items on one gives the other one alert about a minute and a
+   half after the last tick (straight away when the list is finished), and
+   giving an item to the other account alerts it within about half a minute.
+   Apple's push service only speaks HTTP/2; Supabase's Edge runtime fetch
+   does, but confirm the first real send in the function logs (`APNs 200` is
+   silent, failures log their status).
 
 ## Anthropic spend limit
 

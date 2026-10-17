@@ -384,6 +384,11 @@ struct ListDetailView: View {
         .sheet(isPresented: $showScheduleSheet) {
             ListScheduleSheet(list: list)
         }
+        .task(id: list.isSharedRemotely) {
+            // A shared list asks once for alert permission: who gave you what,
+            // and who collected what.
+            if list.isSharedRemotely { await ListAlerts.shared.enable(prompting: true) }
+        }
         .task {
             guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
             hasLoaded = true

@@ -685,13 +685,32 @@ final class SharedListSyncEngine: ObservableObject {
     func pushItem(_ item: ListItem, listID: UUID) {
         guard supabase.isAuthenticated else { return }
         let itemID = item.id
-        itemJournal.record(itemID: itemID, listID: listID, fields: outgoingFields(item),
-                           baseline: itemPushCoordinator.sentFields[itemID] ?? serverFields[itemID])
+        let fields = outgoingFields(item)
+        let baseline = itemPushCoordinator.sentFields[itemID] ?? serverFields[itemID]
+        noteAlerts(item, fields: fields, baseline: baseline, listID: listID)
+        itemJournal.record(itemID: itemID, listID: listID, fields: fields, baseline: baseline)
         // Journal before starting I/O: suspension or termination must not lose
         // edits merely because the request hasn't failed yet.
         enqueueUpsert(itemID)
         persistQueues()
         launch { [self] in await sendQueuedItem(itemID) }
+    }
+
+    /// What this edit tells the list's other members: a tick, or an item given
+    /// to someone else (see `ListAlerts`, which batches them).
+    private func noteAlerts(_ item: ListItem, fields: SyncedItemFields, baseline: SyncedItemFields?, listID: UUID) {
+        guard let list = item.list, !list.isSharedViewer else { return }
+        if let baseline, fields.isChecked, !baseline.isChecked {
+            ListAlerts.shared.itemCollected(in: listID, listIsDone: list.items.allSatisfy(\.isChecked))
+        }
+        if let to = fields.assigneeID, to != baseline?.assigneeID, to != myUserID?.lowercased() {
+            ListAlerts.shared.itemGiven(item.id, in: listID)
+        }
+    }
+
+    /// Whether edits to `listID`'s items are still on their way to the server.
+    func hasUnsentItems(in listID: UUID) -> Bool {
+        queuedUpsertItemIDs.contains { itemJournal.entries[$0]?.listID == listID }
     }
 
     private func sendQueuedItem(_ itemID: UUID) async {

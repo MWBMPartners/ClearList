@@ -96,6 +96,10 @@ struct ContentView: View {
             }
             // Redeem an invite captured before sign-in (cold launch via a link).
             redeemPendingInviteIfPossible()
+            // Shared-list alerts: refresh this device's token (no prompt) and
+            // send any report a closed app left behind.
+            await ListAlerts.shared.enable(prompting: false)
+            ListAlerts.shared.reportNow()
         }
         .onChange(of: supabase.isAuthenticated) { _, isAuthed in
             // Signed in from AuthView / Settings → redeem any waiting invite.
@@ -135,6 +139,8 @@ struct ContentView: View {
                 // another foreground leaves widgets and Watch stale.
                 try? modelContext.save()
                 refreshCompanionData()
+                // Leaving the app ends the pause: tell the list now.
+                ListAlerts.shared.reportNow()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { notification in

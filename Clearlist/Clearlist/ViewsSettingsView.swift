@@ -111,6 +111,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 accountSection
+                if supabase.isAuthenticated { ListAlertsSection() }
                 appearanceSection
                 shoppingSection
                 learnedLayoutsSection
@@ -171,8 +172,12 @@ struct SettingsView: View {
             }
             .confirmationDialog("Sign out of collaboration?", isPresented: $showSignOutConfirmation, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) {
-                    do { try supabase.signOut() }
-                    catch { displayNameError = error.localizedDescription }
+                    Task {
+                        // This phone stops getting the account's shared-list alerts.
+                        await ListAlerts.shared.forgetDevice()
+                        do { try supabase.signOut() }
+                        catch { displayNameError = error.localizedDescription }
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {

@@ -21,16 +21,24 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         LocationService.shared.configure(with: ClearlistApp.sharedModelContainer.mainContext)
         return true
     }
+
+    /// Shared-list alerts reach this device through this token.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        ListAlerts.shared.didRegister(deviceToken: deviceToken)
+    }
+
+    /// No token (simulator, no network): alerts simply don't arrive; nothing else changes.
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
 }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
-    /// Store-arrival alerts still show while Clearlist is open.
+    /// Store-arrival and shared-list alerts still show while Clearlist is open.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
     }
 
-    /// Tapping a store-arrival alert opens its linked list (HomeView observes the key).
+    /// Tapping a store-arrival or shared-list alert opens its list (HomeView observes the key).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         guard let listID = response.notification.request.content.userInfo["listID"] as? String else { return }

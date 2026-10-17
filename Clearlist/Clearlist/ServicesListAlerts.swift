@@ -1,0 +1,276 @@
+//
+//  ServicesListAlerts.swift
+//  Clearlist
+//
+//  Push alerts for shared lists. This device registers its APNs token with the
+//  signed-in account, and what the user does on a shared list is gathered into
+//  one alert per pause: ticks are reported once the user has stopped for a
+//  while (sooner when the list is finished, or when they leave the app), and
+//  hand-offs after a short wait. The server (list-notify) works out the
+//  counts and who hears them, so each report is just "tell them".
+//
+
+import Foundation
+#if canImport(UIKit)
+import UIKit
+import UserNotifications
+#endif
+
+/// The two kinds of shared-list alert a member can turn off.
+struct ListAlertPrefs: Codable, Equatable {
+    var itemsGiven: Bool
+    var itemsCollected: Bool
+
+    static let `default` = ListAlertPrefs(itemsGiven: true, itemsCollected: true)
+}
+
+@MainActor
+final class ListAlerts {
+
+    static let shared = ListAlerts()
+
+    enum Kind: String, Codable { case collected, given }
+
+    /// How long a pause in ticking means the user is done for now.
+    static let collectedPause: Duration = .seconds(90)
+    /// Sooner when the whole list is ticked: "…Everything's done".
+    static let finishedPause: Duration = .seconds(5)
+    static let givenPause: Duration = .seconds(20)
+    /// While the list's own edits are still uploading, the server can't count them.
+    static let uploadWait: Duration = .seconds(10)
+
+    /// What's still to be reported, for one account. Saved, so a report cut
+    /// short by the app closing goes out on the next launch.
+    struct Pending: Codable, Equatable {
+        var scope: String
+        var collected: Set<UUID> = []
+        var given: [UUID: Set<UUID>] = [:]
+
+        var isEmpty: Bool { collected.isEmpty && given.isEmpty }
+        var reports: [(listID: UUID, kind: Kind)] {
+            collected.map { ($0, .collected) } + given.keys.map { ($0, .given) }
+        }
+    }
+
+    /// What a report's reply means for the batch.
+    enum Outcome: Equatable {
+        /// Sent, or nothing new: forget the batch.
+        case done
+        /// Too soon after the last one: try again then.
+        case retry(after: Int)
+        /// Never going to work (not a member, push not set up, bad request): forget it.
+        case drop
+        /// Offline or a server fault: keep it for the next time the app opens.
+        case keep
+    }
+
+    static func outcome(status: Int, data: Data) -> Outcome {
+        struct Wait: Decodable { let retryAfter: Int? }
+        switch status {
+        case 200..<300: return .done
+        case 429:
+            let seconds = (try? JSONDecoder().decode(Wait.self, from: data))?.retryAfter ?? 60
+            return .retry(after: min(max(seconds, 1), 600) + 1)
+        case 400, 401, 403, 404, 503: return .drop
+        default: return .keep
+        }
+    }
+
+    private let defaults: UserDefaults
+    private let pendingKey = "clearlist.listAlerts.pending"
+    private let tokenKey = "clearlist.listAlerts.deviceToken"
+    private var pending: Pending
+    private var timers: [String: Task<Void, Never>] = [:]
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        pending = defaults.data(forKey: pendingKey).flatMap { try? JSONDecoder().decode(Pending.self, from: $0) }
+            ?? Pending(scope: "guest")
+    }
+
+    /// This device's APNs token, hex, once iOS has handed one over.
+    var deviceToken: String? { defaults.string(forKey: tokenKey) }
+
+    /// Waiting reports (tests and diagnostics).
+    var waiting: Pending { pending }
+
+    // MARK: Device
+
+    /// Registers this device for shared-list alerts. `prompting` asks for
+    /// permission the first time (from a shared list); otherwise only an
+    /// existing permission is used.
+    func enable(prompting: Bool) async {
+        #if canImport(UIKit)
+        let center = UNUserNotificationCenter.current()
+        var status = await center.notificationSettings().authorizationStatus
+        if status == .notDetermined, prompting {
+            _ = await NotificationService.shared.requestAuthorizationIfNeeded()
+            status = await center.notificationSettings().authorizationStatus
+        }
+        guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+        #endif
+    }
+
+    /// From the app delegate: the token iOS issued (it can change; every launch re-sends it).
+    func didRegister(deviceToken: Data) {
+        defaults.set(Self.hex(deviceToken), forKey: tokenKey)
+        Task { await uploadToken() }
+    }
+
+    static func hex(_ token: Data) -> String {
+        token.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Debug builds talk to APNs' sandbox; TestFlight and App Store builds to production.
+    static var environment: String {
+        #if DEBUG
+        "sandbox"
+        #else
+        "production"
+        #endif
+    }
+
+    func uploadToken() async {
+        guard let token = deviceToken, SupabaseManager.shared.isAuthenticated else { return }
+        try? await SupabaseManager.shared.registerPushDevice(token: token, environment: Self.environment)
+    }
+
+    /// Before signing out: report what's waiting, then stop this device getting
+    /// the account's alerts. Gives up after a few seconds (offline) so sign-out isn't held.
+    func forgetDevice() async {
+        guard SupabaseManager.shared.isAuthenticated else { return }
+        let token = deviceToken
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                await self.reportEverything()
+                if let token { try? await SupabaseManager.shared.unregisterPushDevice(token: token) }
+            }
+            group.addTask { try? await Task.sleep(for: .seconds(5)) }
+            await group.next()
+            group.cancelAll()
+        }
+        reset(scope: "guest")
+    }
+
+    // MARK: Batching
+
+    /// The user ticked an item on a shared list.
+    func itemCollected(in listID: UUID, listIsDone: Bool) {
+        guard adopt() else { return }
+        pending.collected.insert(listID)
+        save()
+        schedule(listID, .collected, after: listIsDone ? Self.finishedPause : Self.collectedPause)
+    }
+
+    /// The user gave an item to another member.
+    func itemGiven(_ itemID: UUID, in listID: UUID) {
+        guard adopt() else { return }
+        pending.given[listID, default: []].insert(itemID)
+        save()
+        schedule(listID, .given, after: Self.givenPause)
+    }
+
+    /// Leaving the app (or opening it with reports left over): report now.
+    func reportNow() {
+        guard !pending.isEmpty else { return }
+        #if canImport(UIKit)
+        let task = BackgroundTask(name: "Shared list alerts")
+        Task {
+            await reportEverything()
+            task.end()
+        }
+        #else
+        Task { await reportEverything() }
+        #endif
+    }
+
+    private func reportEverything() async {
+        for waiting in pending.reports { await report(waiting.listID, waiting.kind) }
+    }
+
+    /// Batches belong to the signed-in account; another account's are dropped.
+    private func adopt() -> Bool {
+        let manager = SupabaseManager.shared
+        guard manager.isAuthenticated else { return false }
+        if pending.scope != manager.accountScope { reset(scope: manager.accountScope) }
+        return true
+    }
+
+    private func reset(scope: String) {
+        timers.values.forEach { $0.cancel() }
+        timers = [:]
+        pending = Pending(scope: scope)
+        save()
+    }
+
+    private func schedule(_ listID: UUID, _ kind: Kind, after delay: Duration) {
+        let key = "\(kind.rawValue):\(listID.uuidString)"
+        timers[key]?.cancel()
+        timers[key] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.report(listID, kind)
+        }
+    }
+
+    private func report(_ listID: UUID, _ kind: Kind) async {
+        timers["\(kind.rawValue):\(listID.uuidString)"]?.cancel()
+        let manager = SupabaseManager.shared
+        guard manager.isAuthenticated, pending.scope == manager.accountScope else { return }
+        let itemIDs = kind == .given ? Array(pending.given[listID] ?? []) : []
+        guard kind == .collected ? pending.collected.contains(listID) : !itemIDs.isEmpty else { return }
+        if SharedListSyncEngine.shared.hasUnsentItems(in: listID) {
+            schedule(listID, kind, after: Self.uploadWait)
+            return
+        }
+        let outcome: Outcome
+        do {
+            let reply = try await manager.notifyList(listID: listID, kind: kind.rawValue, itemIDs: itemIDs)
+            outcome = Self.outcome(status: reply.status, data: reply.data)
+        } catch is CancellationError {
+            return
+        } catch {
+            outcome = .keep
+        }
+        guard pending.scope == manager.accountScope else { return }
+        switch outcome {
+        case .done, .drop:
+            if kind == .collected {
+                pending.collected.remove(listID)
+            } else {
+                let rest = (pending.given[listID] ?? []).subtracting(itemIDs)
+                pending.given[listID] = rest.isEmpty ? nil : rest
+            }
+            save()
+        case .retry(let seconds):
+            schedule(listID, kind, after: .seconds(seconds))
+        case .keep:
+            break
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(pending) { defaults.set(data, forKey: pendingKey) }
+    }
+}
+
+#if canImport(UIKit)
+/// Keeps the app running briefly after it leaves the screen, so a report can finish.
+@MainActor
+private final class BackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+#endif
