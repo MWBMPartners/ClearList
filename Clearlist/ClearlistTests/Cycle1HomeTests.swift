@@ -106,20 +106,73 @@ import Testing
         #expect(trip.tripType == .general)
     }
 
-    // MARK: Delete confirmation copy
+    // MARK: Delete with Undo
 
-    @Test func deletionSummaryExplainsSharedOutcomes() {
+    private func makeContext() throws -> (ModelContainer, ModelContext) {
+        let container = try ModelContainer(
+            for: ClearList.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        return (container, ModelContext(container))
+    }
+
+    private func names(in context: ModelContext) throws -> [String] {
+        try context.fetch(FetchDescriptor<ClearList>(sortBy: [SortDescriptor(\.name)])).map(\.name)
+    }
+
+    @Test func deletingHidesTheListUntilUndoOrTheWindowEnds() throws {
+        let (container, context) = try makeContext()
+        _ = container
+        let weekly = ClearList(name: "Weekly shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        let party = ClearList(name: "Party", emoji: "🎉", listType: .grocery, accentColorHex: "#34C759")
+        context.insert(weekly)
+        context.insert(party)
+        try context.save()
+        let deleter = ListDeleter()
+
+        deleter.delete(weekly, in: context)
+        #expect(deleter.isHidden(weekly))
+        #expect(deleter.pending?.message == "Deleted \u{201C}Weekly shop\u{201D}")
+        deleter.undo()
+        #expect(!deleter.isHidden(weekly))
+        #expect(deleter.pending == nil)
+        #expect(try names(in: context) == ["Party", "Weekly shop"])
+
+        // One Undo at a time: a second deletion lets the first go ahead.
+        deleter.delete(party, in: context)
+        deleter.delete(weekly, in: context)
+        try context.save()
+        #expect(try names(in: context) == ["Weekly shop"])
+        #expect(deleter.hiddenIDs == [weekly.id])
+
+        deleter.commit()
+        try context.save()
+        #expect(try names(in: context).isEmpty)
+        #expect(deleter.hiddenIDs.isEmpty)
+        #expect(deleter.pending == nil)
+    }
+
+    @Test func permanentListsAreNeverDeleted() throws {
+        let (container, context) = try makeContext()
+        _ = container
+        let list = ClearList(name: "Staples", emoji: "🥫", listType: .grocery, accentColorHex: "#34C759")
+        list.isPermanent = true
+        context.insert(list)
+        try context.save()
+        let deleter = ListDeleter()
+        deleter.delete(list, in: context)
+        #expect(deleter.pending == nil)
+        #expect(!deleter.isHidden(list))
+    }
+
+    @Test func undoMessageSaysWhatHappensToASharedList() {
         let list = ClearList(name: "Weekly shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
-        #expect(list.deletionSummary == "0 items will be removed from all your devices.")
-
+        #expect(ListDeleter.message(for: list) == "Deleted \u{201C}Weekly shop\u{201D}")
         list.isSharedRemotely = true
         list.shareRole = "owner"
-        #expect(list.deletionSummary.contains("Members keep a read-only copy"))
-
+        #expect(ListDeleter.message(for: list) == "Deleted \u{201C}Weekly shop\u{201D} and stopped sharing")
         list.shareRole = "editor"
-        #expect(list.deletionSummary.contains("leave this shared list"))
-
+        #expect(ListDeleter.message(for: list) == "Left \u{201C}Weekly shop\u{201D}")
         list.shareRole = "revoked"
-        #expect(list.deletionSummary.hasSuffix("removed from all your devices."))
+        #expect(ListDeleter.message(for: list) == "Deleted \u{201C}Weekly shop\u{201D}")
     }
 }

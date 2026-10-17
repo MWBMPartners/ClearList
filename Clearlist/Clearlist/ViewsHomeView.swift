@@ -27,15 +27,15 @@ struct HomeView: View {
 
     @Query(filter: HomeView.pinnedFilter, sort: \ClearList.updatedAt, order: .reverse)
     private var storedPinnedLists: [ClearList]
-    private var pinnedLists: [ClearList] { storedPinnedLists.filter { $0.isVisibleToCurrentAccount } }
+    private var pinnedLists: [ClearList] { storedPinnedLists.filter(isShown) }
 
     @Query(filter: HomeView.regularFilter, sort: \ClearList.updatedAt, order: .reverse)
     private var storedRegularLists: [ClearList]
-    private var regularLists: [ClearList] { storedRegularLists.filter { $0.isVisibleToCurrentAccount } }
+    private var regularLists: [ClearList] { storedRegularLists.filter(isShown) }
 
     @Query(filter: HomeView.templateFilter, sort: \ClearList.name)
     private var storedTemplateLists: [ClearList]
-    private var templateLists: [ClearList] { storedTemplateLists.filter { $0.isVisibleToCurrentAccount } }
+    private var templateLists: [ClearList] { storedTemplateLists.filter(isShown) }
 
     private var lists: [ClearList] { pinnedLists + regularLists }
 
@@ -57,8 +57,7 @@ struct HomeView: View {
     // Templates + collected items
     @State private var templateStart: TemplateStartRequest?
     @State private var listToClearCollected: ClearList?
-    @State private var listToDelete: ClearList?
-    @State private var deleteErrorMessage: String?
+    @State private var deleter = ListDeleter()
 
     /// Only the newest receipt can drive the Buy Again card.
     static let latestReceiptDescriptor: FetchDescriptor<Receipt> = {
@@ -72,7 +71,12 @@ struct HomeView: View {
     @Query(filter: #Predicate<ClearList> { $0.isArchived == true },
            sort: \ClearList.updatedAt, order: .reverse)
     private var storedArchivedLists: [ClearList]
-    private var archivedLists: [ClearList] { storedArchivedLists.filter { $0.isVisibleToCurrentAccount } }
+    private var archivedLists: [ClearList] { storedArchivedLists.filter(isShown) }
+
+    /// This account's lists, less any being deleted (see `ListDeleter`).
+    private func isShown(_ list: ClearList) -> Bool {
+        list.isVisibleToCurrentAccount && !deleter.isHidden(list)
+    }
 
     /// The receipt whose Buy Again card was dismissed; a newer receipt shows it again.
     @AppStorage("clearlist.buyAgainDismissedReceiptID") private var dismissedBuyAgainReceiptID = ""
@@ -160,11 +164,12 @@ struct HomeView: View {
             if sections.hasAnyLists {
                 FloatingAddButton(action: { showNewListSheet = true })
                     .padding(.trailing, 20)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, deleter.pending == nil ? 28 : 96)
                     .transition(.scale.combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.2), value: sections.hasAnyLists)
+        .listDeletionUndo(deleter, frontmost: !showArchive)
         .navigationTitle("Clearlist")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.large)
@@ -227,7 +232,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showArchive) {
-            ArchivedListsView(archived: archivedLists)
+            ArchivedListsView(archived: archivedLists, deleter: deleter)
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
         .navigationDestination(item: $selectedList) { list in
@@ -326,30 +331,6 @@ struct HomeView: View {
                 Button("Cancel", role: .cancel) { listToClearCollected = nil }
             } message: {
                 Text("Items you still need stay on the list.")
-            }
-            .confirmationDialog(
-                "Delete \"\(listToDelete?.name ?? "")\"?",
-                isPresented: .init(
-                    get: { listToDelete != nil },
-                    set: { if !$0 { listToDelete = nil } }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button(listToDelete?.isTemplate == true ? "Delete Template" : "Delete List", role: .destructive) {
-                    if let list = listToDelete { deleteList(list) }
-                    listToDelete = nil
-                }
-                Button("Cancel", role: .cancel) { listToDelete = nil }
-            } message: {
-                Text(listToDelete.map { "\($0.deletionSummary) Archive keeps a list without showing it here." } ?? "")
-            }
-            .alert("Couldn't Delete List", isPresented: .init(
-                get: { deleteErrorMessage != nil },
-                set: { if !$0 { deleteErrorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(deleteErrorMessage ?? "")
             }
     }
 
@@ -873,14 +854,16 @@ struct HomeView: View {
                 .tint(.teal)
             }
         }
-        // ── Swipe left → archive then delete ─────────────────────────
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        // ── Swipe left → delete (all the way, with Undo) or archive ─────
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !list.isPermanent {
-                Button(role: .destructive) {
-                    listToDelete = list
+                // Not role: .destructive — SwiftUI's own row removal leaves a row restored by Undo unswipeable.
+                Button {
+                    withAnimation { deleter.delete(list, in: modelContext) }
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
+                .tint(.red)
                 Button {
                     withAnimation { archiveList(list) }
                 } label: {
@@ -947,7 +930,7 @@ struct HomeView: View {
                     Label("Archive", systemImage: "archivebox")
                 }
                 Button(role: .destructive) {
-                    listToDelete = list
+                    withAnimation { deleter.delete(list, in: modelContext) }
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -1002,12 +985,13 @@ struct HomeView: View {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                listToDelete = template
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button {
+                withAnimation { deleter.delete(template, in: modelContext) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+            .tint(.red)
         }
         .contextMenu {
             Button {
@@ -1035,7 +1019,7 @@ struct HomeView: View {
             }
             Divider()
             Button(role: .destructive) {
-                listToDelete = template
+                withAnimation { deleter.delete(template, in: modelContext) }
             } label: {
                 Label("Delete Template", systemImage: "trash")
             }
@@ -1069,11 +1053,6 @@ struct HomeView: View {
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
         #endif
-    }
-
-    private func deleteList(_ list: ClearList) {
-        guard isAvailable(list), !list.isPermanent else { return }
-        ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
     }
 
     private func archiveList(_ list: ClearList) {
@@ -1110,7 +1089,6 @@ struct HomeView: View {
         }
         if isGone(selectedList) { selectedList = nil }
         if isGone(listToArchive) { listToArchive = nil }
-        if isGone(listToDelete) { listToDelete = nil }
         if isGone(listToClearCollected) { listToClearCollected = nil }
         if isGone(templateStart?.template) { templateStart = nil }
         if isGone(listToRename) {
@@ -1176,30 +1154,21 @@ struct HomeListSections {
 
 // MARK: - List Deletion
 
-extension ClearList {
-    /// What deleting this list does, for confirmation dialogs.
-    var deletionSummary: String {
-        guard isSharedRemotely, shareRole != "revoked" else {
-            return "\(totalCount) item\(totalCount == 1 ? "" : "s") will be removed from all your devices."
-        }
-        return shareRole == "owner"
-            ? "Sharing stops and the list is deleted from your devices. Members keep a read-only copy."
-            : "You'll leave this shared list and it will be removed from your devices."
-    }
-}
-
 enum ListDeletion {
     /// Personal lists are deleted at once. Shared lists go through the sync engine
     /// (leave / stop sharing) so other members keep their items; if that fails
     /// (e.g. offline) the list stays and `failed` gets a message to show.
-    static func delete(_ list: ClearList, in context: ModelContext, failed: @escaping (String) -> Void) {
-        guard ListViewSafety.isAvailable(list, in: context) else { return }
+    /// Returns the shared list's server task; nil when nothing is left to wait for.
+    @discardableResult
+    static func delete(_ list: ClearList, in context: ModelContext,
+                       failed: @escaping (String) -> Void) -> Task<Void, Never>? {
+        guard ListViewSafety.isAvailable(list, in: context) else { return nil }
         guard list.isSharedRemotely else {
             withAnimation { context.delete(list) }
-            return
+            return nil
         }
         let name = list.name
-        Task {
+        return Task {
             // Sync may have deleted it before this runs.
             guard ListViewSafety.isAvailable(list, in: context) else { return }
             do {

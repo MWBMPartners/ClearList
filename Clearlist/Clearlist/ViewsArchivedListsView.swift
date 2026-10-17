@@ -20,9 +20,9 @@ struct ArchivedListsView: View {
 
     /// Visible archived lists, newest first — HomeView's query, which also drives its badge.
     let archived: [ClearList]
+    /// Home's, so a list deleted here stays hidden there during its Undo window.
+    let deleter: ListDeleter
 
-    @State private var pendingDelete: ClearList?
-    @State private var deleteErrorMessage: String?
     /// The list shown read-only.
     @State private var openedList: ClearList?
 
@@ -50,44 +50,12 @@ struct ArchivedListsView: View {
                 ArchivedListDetailView(
                     list: list,
                     onRestore: { withAnimation { restore(list) } },
-                    onDelete: { pendingDelete = list }
+                    onDelete: { withAnimation { deleter.delete(list, in: modelContext) } }
                 )
             }
         }
-        // On the stack rather than its root so they also present over a pushed list.
-        .confirmationDialog(
-            "Delete \"\(pendingDelete?.name ?? "")\"?",
-            isPresented: .init(
-                get: { pendingDelete != nil },
-                set: { if !$0 { pendingDelete = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Delete Permanently", role: .destructive) {
-                if let list = pendingDelete {
-                    ListDeletion.delete(list, in: modelContext) { deleteErrorMessage = $0 }
-                }
-                pendingDelete = nil
-            }
-            Button("Cancel", role: .cancel) { pendingDelete = nil }
-        } message: {
-            Text(pendingDelete.map { "\($0.deletionSummary) This can't be undone." } ?? "")
-        }
-        .alert("Couldn't Delete List", isPresented: .init(
-            get: { deleteErrorMessage != nil },
-            set: { if !$0 { deleteErrorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(deleteErrorMessage ?? "")
-        }
-        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
-            // A saved deletion (sync, CloudKit) detaches the retained list; the
-            // dialog must not read it afterwards.
-            if let list = pendingDelete, !ListViewSafety.isAvailable(list, in: modelContext) {
-                pendingDelete = nil
-            }
-        }
+        // On the stack rather than its root so it also shows over a pushed list.
+        .listDeletionUndo(deleter)
         // Restored or deleted, here or elsewhere: a list that leaves the archive pops back.
         .onChange(of: archived.map(\.id)) {
             if let list = openedList, !archived.contains(where: { $0 === list }) { openedList = nil }
@@ -191,13 +159,15 @@ struct ArchivedListsView: View {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-        // Swipe to delete permanently
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                pendingDelete = list
+        // Swipe all the way to delete (with Undo)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            // Not role: .destructive — SwiftUI's own row removal leaves a row restored by Undo unswipeable.
+            Button {
+                withAnimation { deleter.delete(list, in: modelContext) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+            .tint(.red)
         }
         // Swipe to restore
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -265,6 +235,6 @@ struct ArchiveReasonBadge: View {
     ArchivedListsView(archived: [
         ClearList(name: "Christmas Shopping", emoji: "🎄", listType: .gift, accentColorHex: "#FF2D55"),
         ClearList(name: "Camping Trip", emoji: "🏕️", listType: .packing, accentColorHex: "#5856D6"),
-    ])
+    ], deleter: ListDeleter())
     .modelContainer(.preview)
 }

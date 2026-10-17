@@ -243,16 +243,49 @@ final class ClearlistUITests: XCTestCase {
             capture("Archived list read-only before \(action)", app: app)
 
             app.navigationBars.buttons[action].tap()
-            if action == "Delete" {
-                let confirm = app.buttons["Delete Permanently"]
-                XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-                confirm.tap()
-            }
             XCTAssertTrue(app.navigationBars["Archive"].waitForExistence(timeout: 5))
             XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+            // Deleting asks nothing: it goes at once and offers Undo.
+            if action == "Delete" { XCTAssertTrue(app.buttons["undo-delete"].waitForExistence(timeout: 5)) }
             app.buttons["Done"].tap()
         }
         XCTAssertFalse(card.waitForExistence(timeout: 2))
+    }
+
+    /// Swiping a list left deletes it with no question asked; Undo brings it
+    /// back, and once the Undo bar goes the list stays gone.
+    @MainActor
+    func testSwipeDeletesAListWithUndo() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let listName = "Swipe \(UUID().uuidString.prefix(8))"
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(listName)
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let card = app.buttons["list-\(listName)"]
+        let undo = app.buttons["undo-delete"]
+        for pass in ["undo", "delete"] {
+            XCTAssertTrue(card.waitForExistence(timeout: 5), pass)
+            card.swipeLeft(velocity: .fast)
+            // A short swipe only reveals the buttons, Delete first.
+            let delete = app.buttons["Delete"].firstMatch
+            if card.exists, delete.waitForExistence(timeout: 1) { delete.tap() }
+            XCTAssertTrue(undo.waitForExistence(timeout: 5), pass)
+            XCTAssertTrue(card.waitForNonExistence(timeout: 5), pass)
+            capture("Deleted list with Undo (\(pass))", app: app)
+            if pass == "undo" { undo.tap() }
+        }
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(card.exists)
     }
 
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an

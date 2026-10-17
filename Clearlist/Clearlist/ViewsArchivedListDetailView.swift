@@ -11,7 +11,7 @@ import SwiftData
 
 struct ArchivedListDetailView: View {
     let list: ClearList
-    /// The archive's own restore and delete actions (delete asks for confirmation first).
+    /// The archive's own restore and delete actions (delete offers Undo).
     let onRestore: () -> Void
     let onDelete: () -> Void
 
