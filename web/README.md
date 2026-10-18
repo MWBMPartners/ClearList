@@ -43,8 +43,9 @@ The obsolete PHP router is removed.
 
 ## Deployment
 
-`.github/workflows/deploy-website.yml` selects main→live, beta→beta, alpha→dev;
-a manual run defaults to dev. It tests and builds before upload. Set repository
+`.github/workflows/deploy-website.yml` runs only by hand (Actions → Deploy
+website → Run workflow) and asks for the docroot: dev (default), beta or live.
+It tests and builds before upload. Set repository
 variable `CLEARLIST_RELEASE_URL` to the real App Store or TestFlight URL. Live
 build and upload independently reject a missing or invalid URL.
 

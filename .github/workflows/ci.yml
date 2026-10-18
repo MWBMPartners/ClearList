@@ -1,9 +1,8 @@
 name: CI
 
+# Manual only (Actions → CI → Run workflow): Actions minutes on this private
+# repo are billed, so pushes and pull requests don't start runs.
 on:
-  pull_request:
-  push:
-    branches: [main, beta, alpha]
   workflow_dispatch:
 
 permissions:

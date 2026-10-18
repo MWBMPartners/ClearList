@@ -1,8 +1,7 @@
 name: Deploy website
+# Manual only (Actions → Deploy website → Run workflow): Actions minutes on
+# this private repo are billed, so pushes don't start deploys.
 on:
-  push:
-    branches: [main, beta, alpha]
-    paths: ["web/**", ".github/workflows/deploy-website.yml"]
   workflow_dispatch:
     inputs:
       channel:
