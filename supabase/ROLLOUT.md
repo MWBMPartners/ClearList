@@ -1,7 +1,15 @@
 # Backend release runbook
 
-> **URGENT: live exposure until step A below is deployed.** On the live
-> database today:
+> **Step A was applied to production on 18 October 2026** (all fifteen files,
+> each recorded in the migration history under its own version, checksums
+> matching the files), and the Edge functions were redeployed straight after:
+> parse-receipt v6, list-notify v1, delete-account v1, join v6, and the retired
+> parse-natural-language / collab-notify. The exposures below are closed.
+> Still open: step B (export-gated), the Apple revocation secrets that
+> delete-account needs (it answers "not configured" until they're set) and the
+> APNS_* secrets for push alerts (list-notify answers 503 until then).
+>
+> Before step A the live database had these exposures:
 >
 > - any signed-in user (anyone with Sign in with Apple) can read every
 >   `clearlist_profiles` row: all users' emails, display names and preferences.
