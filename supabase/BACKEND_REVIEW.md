@@ -251,5 +251,22 @@ forgetting tokens APNs reports dead (410 / BadDeviceToken). Without the four
 `APNS_*` secrets it answers 503 before recording anything.
 The app batches: a tick waits 90 s for the next (5 s when the list is
 finished), a hand-off 20 s; leaving the app reports at once; unreported
-batches survive a relaunch. Tests: `list-notify.test.mjs` (SQL rules,
-privileges, the handler with a real ES256 key and stubbed APNs).
+batches survive a relaunch. The same migration adds "at the shop" alerts
+(the shopper taps once; every other member, at most every 10 minutes), note
+alerts (a note on an item that's someone else's reaches that person) and
+`list_shares.alerts_muted` (`clearlist_set_list_muted`: a member silences one
+list). Tests: `list-notify.test.mjs` (SQL rules, privileges, the handler with
+a real ES256 key and stubbed APNs).
+
+## 18 October: collaboration extras (local only, not deployed)
+
+`20261019120000_collaboration_extras` (step A) adds `list_items.due_at` and
+`grocery_lists.event_at` / `event_place` (synced like the other columns; apps
+send them only once set, so older servers keep accepting every other row) and
+`list_rsvps` ("who's coming": members read the list's replies; each sets only
+their own through `clearlist_set_rsvp`; leaving removes the reply). Due-date
+reminders are local notifications on the devices of the item's person (or
+everyone on a personal list), and "shopping now" rides the existing realtime
+presence, so neither needs server work. Splitting costs was built and then
+removed at the owner's request before it shipped. Tests:
+`collab-extras.test.mjs`.

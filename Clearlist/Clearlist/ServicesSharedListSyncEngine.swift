@@ -73,6 +73,10 @@ final class SharedListSyncEngine: ObservableObject {
     // ── Published UI state ─────────────────────────────────────────────────
     @Published private(set) var membersByList:  [UUID: [ListShareMember]] = [:]
     @Published private(set) var onlineUserIDs:  [UUID: Set<String>] = [:]
+    /// Other members in shopping mode on each list, by name.
+    @Published private(set) var shoppersByList: [UUID: [String]] = [:]
+    /// Lists this device is shopping right now (tracked in presence).
+    private var shoppingListIDs: Set<UUID> = []
     @Published private(set) var activityByList: [UUID: [ActivityEntry]] = [:]
     /// Item IDs that just changed due to a collaborator — drives the row glow.
     @Published private(set) var recentlyChangedItemIDs: Set<UUID> = []
@@ -127,7 +131,7 @@ final class SharedListSyncEngine: ObservableObject {
         configuredLease = nil
         storedContext = nil
         subscribedLists = []; subscriberCounts = ListSubscriberCounts(); sharedListIDs = []
-        membersByList = [:]; onlineUserIDs = [:]; activityByList = [:]
+        membersByList = [:]; onlineUserIDs = [:]; activityByList = [:]; shoppersByList = [:]; shoppingListIDs = []
         recentlyChangedItemIDs = []
         lastAppliedRemoteHash = [:]; serverFields = [:]; remotelyDeletedIDs = []
         identifierIndex = [:]; pendingPushItemIDs = []; pendingPushListIDs = []
@@ -312,10 +316,13 @@ final class SharedListSyncEngine: ObservableObject {
         channel.onPresenceChange = { [weak self] members in
             guard let self, self.supabase.accountLease == channelLease, !self.supabase.hasPendingAccountDeletion else { return }
             self.onlineUserIDs[listID] = Set(members.compactMap { $0.payload["user_id"] as? String })
+            let me = self.myUserID?.lowercased()
+            self.shoppersByList[listID] = members.compactMap { member in
+                guard member.payload["shopping"] as? Bool == true,
+                      (member.payload["user_id"] as? String)?.lowercased() != me else { return nil }
+                return member.payload["name"] as? String ?? "Someone"
+            }
         }
-
-        var presencePayload: [String: Any] = ["name": myName]
-        if let uid = myUserID { presencePayload["user_id"] = uid }
 
         realtime.join(
             channel,
@@ -326,7 +333,7 @@ final class SharedListSyncEngine: ObservableObject {
                 RealtimePostgresBinding(event: "*",      table: "list_shares",   filter: "list_id=eq.\(idString)")
             ],
             presenceKey: myUserID,
-            presencePayload: presencePayload
+            presencePayload: presencePayload(for: listID)
         )
 
         launch { [self] in
@@ -341,6 +348,7 @@ final class SharedListSyncEngine: ObservableObject {
         guard subscribedLists.remove(listID) != nil else { return }
         realtime.leave(topic: "realtime:coop:\(listID.uuidString.lowercased())")
         onlineUserIDs.removeValue(forKey: listID)
+        shoppersByList.removeValue(forKey: listID)
     }
 
     /// Requests can outlive a local deletion or a transition back to a personal
@@ -696,15 +704,20 @@ final class SharedListSyncEngine: ObservableObject {
         launch { [self] in await sendQueuedItem(itemID) }
     }
 
-    /// What this edit tells the list's other members: a tick, or an item given
-    /// to someone else (see `ListAlerts`, which batches them).
+    /// What this edit tells the list's other members: a tick, an item given
+    /// to someone else, or a note on their item (see `ListAlerts`, which batches them).
     private func noteAlerts(_ item: ListItem, fields: SyncedItemFields, baseline: SyncedItemFields?, listID: UUID) {
         guard let list = item.list, !list.isSharedViewer else { return }
         if let baseline, fields.isChecked, !baseline.isChecked {
             ListAlerts.shared.itemCollected(in: listID, listIsDone: list.items.allSatisfy(\.isChecked))
         }
-        if let to = fields.assigneeID, to != baseline?.assigneeID, to != myUserID?.lowercased() {
+        let me = myUserID?.lowercased()
+        if let to = fields.assigneeID, to != baseline?.assigneeID, to != me {
             ListAlerts.shared.itemGiven(item.id, in: listID)
+        }
+        if let baseline, fields.notes != baseline.notes, let to = fields.assigneeID, to != me,
+           !(fields.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ListAlerts.shared.itemNoted(item.id, in: listID)
         }
     }
 
@@ -1205,6 +1218,23 @@ final class SharedListSyncEngine: ObservableObject {
         SharedPullCursor(defaults: .standard, scope: configuredLease?.scope ?? "guest")
     }
 
+    // MARK: - Shopping now
+
+    /// Shopping mode on a shared list shows "James is shopping now" to everyone else on it.
+    func setShopping(_ shopping: Bool, listID: UUID) {
+        guard shopping != shoppingListIDs.contains(listID) else { return }
+        if shopping { shoppingListIDs.insert(listID) } else { shoppingListIDs.remove(listID) }
+        guard subscribedLists.contains(listID) else { return }
+        realtime.updatePresence(realtime.channel(topic: "realtime:coop:\(listID.uuidString.lowercased())"),
+                                payload: presencePayload(for: listID))
+    }
+
+    private func presencePayload(for listID: UUID) -> [String: Any] {
+        var payload: [String: Any] = ["name": myName, "shopping": shoppingListIDs.contains(listID)]
+        if let uid = myUserID { payload["user_id"] = uid }
+        return payload
+    }
+
     // MARK: - Members & Activity
 
     /// Throws when the member list couldn't be fetched, so the share sheet can
@@ -1613,6 +1643,7 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(item.recipeSource)
         hasher.combine(item.assignedTo)
         hasher.combine(item.assignedToUserID)
+        hasher.combine(item.dueDate.flatMap(ServerBounds.epochSeconds))
         return hasher.finalize()
     }
 }

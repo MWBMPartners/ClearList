@@ -24,6 +24,9 @@ final class ClearList {
     /// Reusable starting point (holiday packing, party shop). Hidden from the
     /// everyday lists; starting one copies its items into a fresh list.
     var isTemplate: Bool = false
+    /// Event details shown on the list (a party's date and place).
+    var eventDate: Date? = nil
+    var eventPlace: String? = nil
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 

@@ -193,12 +193,15 @@ struct ListShareMember: Decodable, Identifiable, Equatable {
     let userId:      String
     let role:        String          // "owner" | "editor" | "viewer"
     let displayName: String?
+    /// This member muted the list's alerts (servers before 20261018120000 don't say).
+    var alertsMuted: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, role
         case listId      = "list_id"
         case userId      = "user_id"
         case displayName = "display_name"
+        case alertsMuted = "alerts_muted"
     }
 }
 
@@ -328,6 +331,8 @@ struct RemoteListItem: Decodable {
     /// Who's getting it (servers before 20261017120000 send neither).
     var assigneeID:     String? = nil
     var assigneeName:   String? = nil
+    /// When it's due (servers before 20261019120000 don't send it).
+    var dueAt:          String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price
@@ -344,6 +349,7 @@ struct RemoteListItem: Decodable {
         case createdAt      = "created_at"
         case assigneeID     = "assignee_id"
         case assigneeName   = "assignee_name"
+        case dueAt          = "due_at"
     }
 }
 
@@ -359,6 +365,9 @@ struct RemoteList: Decodable {
     let deletedAt:      String?
     let updatedAt:      String
     let lastModifiedBy: String?
+    /// Event details (servers before 20261019120000 send neither).
+    var eventAt:        String? = nil
+    var eventPlace:     String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget
@@ -368,6 +377,8 @@ struct RemoteList: Decodable {
         case deletedAt      = "deleted_at"
         case updatedAt      = "updated_at"
         case lastModifiedBy = "last_modified_by"
+        case eventAt        = "event_at"
+        case eventPlace     = "event_place"
     }
 }
 
@@ -391,6 +402,8 @@ enum SupabaseRows {
             row["is_pinned"] = list.isPinned
             row["is_archived"] = list.isArchived
         }
+        // Only once set: a server without these columns still takes every other list.
+        for (column, value) in SyncedListMetadata(list).eventFields { row[column] = value }
         if let userID { row["user_id"] = userID }
         return row
     }
@@ -765,6 +778,27 @@ final class SupabaseManager: ObservableObject {
         let data = try await sharingRequest(path: "/rest/v1/rpc/clearlist_set_notification_prefs", method: "POST",
                                             body: ["p_items_given": prefs.itemsGiven, "p_items_collected": prefs.itemsCollected])
         return try decoder.decode(ListAlertPrefs.self, from: data)
+    }
+
+    /// Replies to a shared list's event: user id → "going" | "maybe" | "not_going".
+    func fetchRSVPs(listID: UUID) async throws -> [String: String] {
+        struct Row: Decodable { let user_id: String; let status: String }
+        let data = try await sharingRequest(
+            path: "/rest/v1/list_rsvps?list_id=eq.\(listID.uuidString.lowercased())&select=user_id,status", method: "GET")
+        let rows = try decoder.decode([Row].self, from: data)
+        return Dictionary(rows.map { ($0.user_id.lowercased(), $0.status) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The signed-in member's reply; nil takes it back.
+    func setRSVP(listID: UUID, status: String?) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_set_rsvp", method: "POST",
+                                     body: ["p_list": listID.uuidString.lowercased(), "p_status": status.map { $0 as Any } ?? NSNull()])
+    }
+
+    /// Mutes (or unmutes) one shared list's alerts for the signed-in member.
+    func setListMuted(listID: UUID, muted: Bool) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/clearlist_set_list_muted", method: "POST",
+                                     body: ["p_list": listID.uuidString.lowercased(), "p_muted": muted])
     }
 
     /// Asks list-notify to tell a shared list what the user just did (see `ListAlerts`).

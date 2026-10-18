@@ -117,6 +117,45 @@ final class NotificationService {
         }
     }
 
+    // MARK: Due items
+
+    private static let duePrefix = "clearlist.due."
+
+    /// Which open items remind this device when they fall due: everything on a
+    /// personal list, and on a shared list the user's own items and nobody's.
+    static func remindsHere(_ item: ListItem, myUserID: String?) -> Bool {
+        guard !item.isChecked, item.dueDate != nil, let list = item.list, !list.isArchived, !list.isTemplate else { return false }
+        guard list.isSharedRemotely else { return true }
+        return item.assigneeKey == nil || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased())
+    }
+
+    /// Re-arms a reminder at each due item's time (the nearest 40: iOS keeps 64
+    /// pending, and lists' own reminders need room).
+    func refreshDueReminders(in context: ModelContext, now: Date = Date()) async {
+        let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.duePrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: stale)
+        let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.isChecked == false && $0.dueDate != nil })
+        guard let items = try? context.fetch(descriptor) else { return }
+        let me = SupabaseManager.shared.currentUserId
+        let upcoming = ListViewSafety.uniqueByID(items)
+            .filter { ($0.dueDate ?? .distantPast) > now && $0.list?.isVisibleToCurrentAccount == true && Self.remindsHere($0, myUserID: me) }
+            .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
+            .prefix(40)
+        for item in upcoming {
+            guard let due = item.dueDate, let list = item.list else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "⏰ \(item.emoji) \(item.name)"
+            let forWhom = list.isSharedRemotely ? "" : item.assignedTo.flatMap { $0 == "You" ? nil : " for \($0)" } ?? ""
+            content.body = "Due now\(forWhom) · \(list.emoji) \(list.name)"
+            content.sound = .default
+            content.userInfo = ["listID": list.id.uuidString]
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: Self.duePrefix + item.id.uuidString,
+                                                        content: content, trigger: trigger))
+        }
+    }
+
     func cancel(_ list: ClearList) {
         center.removePendingNotificationRequests(withIdentifiers: [resetID(list), reminderID(list)])
     }
@@ -144,5 +183,6 @@ final class NotificationService {
             refresh(list)
         }
         if didReset { try? context.save() }
+        Task { await refreshDueReminders(in: context) }
     }
 }

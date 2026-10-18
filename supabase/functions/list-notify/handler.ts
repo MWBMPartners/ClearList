@@ -1,13 +1,16 @@
 import { json, preflight } from "../_shared/http.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device } from "./apns.ts";
 
-export type Kind = "collected" | "given";
+export type Kind = "collected" | "given" | "shopping" | "noted";
+const KINDS: readonly string[] = ["collected", "given", "shopping", "noted"];
 
 export interface Batch {
   count: number;
   /** Up to three item names, oldest first. */
   names: string[];
   all_done: boolean;
+  /** "noted": the first note, trimmed. */
+  note: string | null;
   devices: Device[];
 }
 
@@ -53,6 +56,7 @@ function prepared(value: unknown): Prepared {
       count: b.count,
       names: b.names.filter((n): n is string => typeof n === "string"),
       all_done: b.all_done === true,
+      note: typeof b.note === "string" && b.note.trim() ? b.note.trim() : null,
       devices: b.devices.flatMap((raw): Device[] => {
         const d = raw as Record<string, unknown>;
         const environment = d.environment === "production" || d.environment === "sandbox" ? d.environment as ApnsEnvironment : null;
@@ -101,7 +105,13 @@ export function itemPhrase(count: number, names: string[]): string {
 export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>, batch: Batch): { title: string; body: string } {
   const title = `${send.list.emoji} ${send.list.name}`.trim();
   const items = itemPhrase(batch.count, batch.names);
+  if (kind === "shopping") return { title, body: `${send.actor} is at the shop. Add anything you need now.` };
   if (kind === "given") return { title, body: `${send.actor} gave you ${items}` };
+  if (kind === "noted") {
+    return { title, body: batch.count === 1 && batch.note && batch.names[0]
+      ? `${send.actor} on ${batch.names[0]}: \u201C${batch.note}\u201D`
+      : `${send.actor} left notes on ${items}` };
+  }
   const verb = send.list.type === "todo" ? "ticked off" : "collected";
   return { title, body: batch.all_done ? `${send.actor} ${verb} ${items}. Everything's done 🎉` : `${send.actor} ${verb} ${items}` };
 }
@@ -110,14 +120,15 @@ export function message(kind: Kind, send: Extract<Prepared, { status: "send" }>,
 
 function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[] } | null {
   const b = (raw !== null && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  if (typeof b.listId !== "string" || !UUID.test(b.listId) || (b.kind !== "collected" && b.kind !== "given")) return null;
+  if (typeof b.listId !== "string" || !UUID.test(b.listId) || typeof b.kind !== "string" || !KINDS.includes(b.kind)) return null;
+  const kind = b.kind as Kind;
   const itemIDs = b.itemIds ?? [];
   if (!Array.isArray(itemIDs) || itemIDs.length > 500 || !itemIDs.every(id => typeof id === "string" && UUID.test(id))) return null;
-  if (b.kind === "given" && itemIDs.length === 0) return null;
-  return { listID: b.listId.toLowerCase(), kind: b.kind, itemIDs: itemIDs.map(id => (id as string).toLowerCase()) };
+  if ((kind === "given" || kind === "noted") && itemIDs.length === 0) return null;
+  return { listID: b.listId.toLowerCase(), kind, itemIDs: itemIDs.map(id => (id as string).toLowerCase()) };
 }
 
-/** POST { listId, kind: "collected" | "given", itemIds? } as the acting member. */
+/** POST { listId, kind: "collected" | "shopping" | "given" | "noted", itemIds? } as the acting member. */
 export function createNotifyHandler(store: NotifyStore, config: ApnsConfig | null, fetcher: typeof fetch = fetch) {
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return preflight();

@@ -1,47 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alice, bob, pending, scanFixture } from "./scan-fixture.mjs";
+import { alice, bob, carol, id, list, pending, sharedList, token } from "./scan-fixture.mjs";
 import { createNotifyHandler, itemPhrase, message, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
 import { pemBytes, resetProviderToken } from "../functions/list-notify/apns.ts";
 
 // Shared-list push (20261018120000) against the recovered live schema and
 // every pending migration, then the real list-notify handler with a stubbed
 // APNs. No credentials, network or paid calls.
-
-const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const carol = id(4), list = id(10);
-const token = c => c.repeat(64);
-
-/** Alice owns a shared list; Bob edits; Carol views; Pending is mid-deletion. */
-async function sharedList() {
-  const f = await scanFixture();
-  await f.db.exec(`INSERT INTO auth.users(id,email) VALUES ('${carol}','carol@example.test');
-    INSERT INTO clearlist_profiles(id,display_name,email) VALUES ('${carol}','Carol','carol@example.test');
-    UPDATE clearlist_profiles SET display_name='Alice' WHERE id='${alice}';
-    UPDATE clearlist_profiles SET display_name='Bob' WHERE id='${bob}';
-    INSERT INTO grocery_lists(id,user_id,name,emoji,list_type) VALUES ('${list}','${alice}','Party','🎉','grocery');
-    INSERT INTO list_shares(list_id,user_id,role) VALUES ('${list}','${alice}','owner'),('${list}','${bob}','editor'),
-      ('${list}','${carol}','viewer'),('${list}','${pending}','editor');
-    INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES
-      ('${id(21)}','${list}','${alice}','Cake',1),('${id(22)}','${list}','${alice}','Crisps',2),
-      ('${id(23)}','${list}','${alice}','Dip',3),('${id(24)}','${list}','${alice}','Lemonade',4);`);
-  const as = async (uid, sql, params = []) => {
-    await f.asUser(uid);
-    try { return (await f.db.query(sql, params)).rows; } finally { await f.admin(); }
-  };
-  const register = (uid, t, env = "production") => as(uid, "SELECT clearlist_register_push_device($1,$2)", [t, env]);
-  const tick = (uid, ...ids) => as(uid, "UPDATE list_items SET is_checked=true WHERE id = ANY($1)", [ids]);
-  const prepare = (actor, kind, items = []) =>
-    f.call("clearlist_prepare_list_notification", { p_list: list, p_actor: actor, p_kind: kind, p_items: items });
-  /** Time passes: the last batch and everything ticked so far are 2 minutes old. */
-  const later = async () => {
-    await f.db.exec(`ALTER TABLE list_items DISABLE TRIGGER trg_list_items_updated_at;
-      UPDATE list_items SET updated_at = updated_at - interval '2 minutes';
-      ALTER TABLE list_items ENABLE TRIGGER trg_list_items_updated_at;
-      UPDATE clearlist_list_notifications SET sent_at = sent_at - interval '2 minutes';`);
-  };
-  return { ...f, as, register, tick, prepare, later };
-}
 
 test("devices and preferences belong to the caller; clients can't reach batches", async () => {
   const f = await sharedList();
@@ -152,6 +117,38 @@ test("given: items the actor gave to other members, one batch each, never their 
   } finally { await f.db.close(); }
 });
 
+test("shop trips reach every other member every 10 minutes; notes reach the item's person; muting a list silences it", async () => {
+  const f = await sharedList();
+  try {
+    await f.register(alice, token("a"));
+    await f.register(carol, token("c"));
+    const shop = await f.prepare(bob, "shopping");
+    assert.equal(shop.status, "send");
+    assert.deepEqual([shop.batches[0].count, shop.batches[0].names, shop.batches[0].all_done], [0, [], false]);
+    assert.deepEqual(shop.batches[0].devices.map(d => d.token).sort(), [token("a"), token("c")]);
+    const wait = await f.prepare(bob, "shopping");
+    assert.equal(wait.status, "wait");
+    assert.ok(wait.retry_after > 60);
+
+    // Carol mutes the list: the next trip skips her.
+    assert.deepEqual(await f.as(carol, "SELECT clearlist_set_list_muted($1, true) AS ok", [list]), [{ ok: true }]);
+    assert.deepEqual(await f.as(id(99), "SELECT clearlist_set_list_muted($1, true) AS ok", [list]).catch(e => e.message), "Account unavailable");
+    await f.db.query("UPDATE clearlist_list_notifications SET sent_at = now() - interval '11 minutes'");
+    assert.deepEqual((await f.prepare(bob, "shopping")).batches[0].devices.map(d => d.token), [token("a")]);
+
+    // Notes: only on items that are someone else's, written by the actor.
+    await f.as(bob, "UPDATE list_items SET assignee_id=$1, notes='  the gluten-free one!  ' WHERE id=$2", [alice, id(21)]);
+    await f.as(bob, "UPDATE list_items SET assignee_id=$1 WHERE id=$2", [alice, id(22)]);       // no note
+    await f.as(bob, "UPDATE list_items SET assignee_id=$1, notes='big bag' WHERE id=$2", [carol, id(23)]);
+    const noted = await f.prepare(bob, "noted", [id(21), id(22), id(23)]);
+    assert.deepEqual(noted.batches.map(b => [b.count, b.names, b.note, b.devices.map(d => d.token)]),
+      [[1, ["Cake"], "the gluten-free one!", [token("a")]]]);   // Carol muted the list
+    await f.as(carol, "SELECT clearlist_set_list_muted($1, false)", [list]);
+    await f.later();
+    assert.deepEqual((await f.prepare(bob, "noted", [id(23)])).batches.map(b => b.note), ["big bag"]);
+  } finally { await f.db.close(); }
+});
+
 test("only active owners and editors can send; bad requests are refused", async () => {
   const f = await sharedList();
   try {
@@ -186,6 +183,10 @@ test("wording: names, counts and the finished list", () => {
   assert.equal(message("collected", { ...send, list: { ...send.list, type: "todo" } }, { ...batch, count: 1, names: ["Hoover"] }).body,
     "James ticked off Hoover");
   assert.equal(message("given", send, { ...batch, count: 2, names: ["Hoover", "Bins"] }).body, "James gave you Hoover and Bins");
+  assert.equal(message("shopping", send, { ...batch, count: 0, names: [] }).body, "James is at the shop. Add anything you need now.");
+  assert.equal(message("noted", send, { ...batch, count: 1, names: ["Cake"], note: "the gluten-free one!" }).body,
+    "James on Cake: \u201Cthe gluten-free one!\u201D");
+  assert.equal(message("noted", send, { ...batch, count: 2, names: ["Cake", "Dip"], note: "x" }).body, "James left notes on Cake and Dip");
 });
 
 async function testKey() {
@@ -226,7 +227,7 @@ test("list-notify: refuses before any batch, then sends one alert per device and
   assert.equal((await h.post({ listId: list, kind: "collected" }, null)).status, 401);
   assert.equal((await h.post({ listId: list, kind: "collected" }, "Bearer stranger")).status, 401);
   for (const bad of [{}, { listId: "not-a-uuid", kind: "collected" }, { listId: list, kind: "shout" },
-                     { listId: list, kind: "given" }, { listId: list, kind: "given", itemIds: ["x"] }]) {
+                     { listId: list, kind: "given" }, { listId: list, kind: "noted" }, { listId: list, kind: "given", itemIds: ["x"] }]) {
     assert.equal((await h.post(bad)).status, 400, JSON.stringify(bad));
   }
   const unconfigured = harness(null, send);

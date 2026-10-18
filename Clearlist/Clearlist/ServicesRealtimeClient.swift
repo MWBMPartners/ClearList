@@ -203,6 +203,12 @@ final class RealtimeClient {
         }
     }
 
+    /// Replaces what this device tracks in a channel's presence (e.g. "shopping now").
+    func updatePresence(_ channel: RealtimeChannel, payload: [String: Any]) {
+        channel.presencePayload = payload
+        if channel.isJoined { sendPresenceTrack(channel) }
+    }
+
     func leave(topic: String) {
         guard let channel = channels.removeValue(forKey: topic) else { return }
         channel.rejoinTask?.cancel(); channel.rejoinTask = nil

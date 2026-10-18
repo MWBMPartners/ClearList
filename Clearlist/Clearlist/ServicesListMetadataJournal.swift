@@ -5,20 +5,37 @@ struct SyncedListMetadata: Codable, Equatable {
     var emoji: String
     var accentColorHex: String
     var budget: Double?
+    /// Event details: whole seconds, and a place within the server's bound.
+    var eventAt: Int?
+    var eventPlace: String?
 
-    init(name: String, emoji: String, accentColorHex: String, budget: Double?) {
+    init(name: String, emoji: String, accentColorHex: String, budget: Double?,
+         eventAt: Int? = nil, eventPlace: String? = nil) {
         self.name = name; self.emoji = emoji
         self.accentColorHex = accentColorHex; self.budget = ServerBounds.amount(budget)
+        self.eventAt = eventAt; self.eventPlace = eventPlace
     }
 
     init(_ list: ClearList) {
         name = list.name; emoji = list.emoji
         accentColorHex = list.accentColorHex; budget = ServerBounds.amount(list.budget)
+        eventAt = list.eventDate.flatMap(ServerBounds.epochSeconds)
+        eventPlace = list.eventPlace.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
     }
 
     init(_ list: RemoteList) {
         name = list.name; emoji = list.emoji
         accentColorHex = list.accentColorHex; budget = ServerBounds.amount(list.budget)
+        eventAt = SupabaseTimestamp.parse(list.eventAt).flatMap(ServerBounds.epochSeconds)
+        eventPlace = list.eventPlace
+    }
+
+    /// The event columns for a full row, only those that are set.
+    var eventFields: [String: Any] {
+        var fields: [String: Any] = [:]
+        if let eventAt { fields["event_at"] = SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: eventAt)) }
+        if let eventPlace { fields["event_place"] = eventPlace }
+        return fields
     }
 
     /// The server's copy (`self`) with every field the user changed since
@@ -33,6 +50,8 @@ struct SyncedListMetadata: Codable, Equatable {
         if local.emoji != baseline.emoji { result.emoji = local.emoji }
         if local.accentColorHex != baseline.accentColorHex { result.accentColorHex = local.accentColorHex }
         if local.budget != baseline.budget { result.budget = local.budget }
+        if local.eventAt != baseline.eventAt { result.eventAt = local.eventAt }
+        if local.eventPlace != baseline.eventPlace { result.eventPlace = local.eventPlace }
         return result
     }
 
@@ -42,6 +61,13 @@ struct SyncedListMetadata: Codable, Equatable {
         if baseline?.emoji != emoji { result["emoji"] = emoji }
         if baseline?.accentColorHex != accentColorHex { result["accent_color_hex"] = accentColorHex }
         if baseline == nil || baseline?.budget != budget { result["budget"] = budget.map { $0 as Any } ?? NSNull() }
+        // Unset event columns are left out of a first push (older servers lack them).
+        if baseline?.eventAt != eventAt, baseline != nil || eventAt != nil {
+            result["event_at"] = eventAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull()
+        }
+        if baseline?.eventPlace != eventPlace, baseline != nil || eventPlace != nil {
+            result["event_place"] = eventPlace.map { $0 as Any } ?? NSNull()
+        }
         return result
     }
 
@@ -50,6 +76,8 @@ struct SyncedListMetadata: Codable, Equatable {
         if list.emoji != emoji { list.emoji = emoji }
         if list.accentColorHex != accentColorHex { list.accentColorHex = accentColorHex }
         if list.budget != budget { list.budget = budget }
+        if list.eventDate.flatMap(ServerBounds.epochSeconds) != eventAt { list.eventDate = eventAt.map(ServerBounds.date(epochSeconds:)) }
+        if list.eventPlace != eventPlace { list.eventPlace = eventPlace }
     }
 }
 

@@ -53,11 +53,11 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (fourteen files, no table drops)
+Pending migrations go out in two pushes. Step A (fifteen files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Five step A files sort after the drop
+file, waits for the legacy-table export. Six step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
-`20261018120000`), so production applies
+`20261018120000`, `20261019120000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -87,7 +87,7 @@ supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order, except 20261017120000, which has been
-# live since 18 October 2026, so the dry run lists the other thirteen:
+# live since 18 October 2026, so the dry run lists the other fourteen:
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -102,6 +102,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261016120000_receipt_scan_allowance
 #   20261017120000_list_item_assignees
 #   20261018120000_shared_list_push
+#   20261019120000_collaboration_extras
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -395,6 +396,15 @@ minute. Members choose in Settings → Shared List Alerts.
    Apple's push service only speaks HTTP/2; Supabase's Edge runtime fetch
    does, but confirm the first real send in the function logs (`APNs 200` is
    silent, failures log their status).
+
+## Collaboration extras
+
+`20261019120000` (step A) adds `list_items.due_at`, `grocery_lists.event_at` /
+`event_place` (synced like the other columns; apps send them only once set),
+and `list_rsvps` ("who's coming", set through `clearlist_set_rsvp`, readable
+by the list's members only). Leaving a list removes that person's reply. `20261018120000` also adds
+`list_shares.alerts_muted` (`clearlist_set_list_muted`) and the "at the shop"
+and note alerts.
 
 ## Anthropic spend limit
 

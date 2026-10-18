@@ -1,9 +1,10 @@
 -- Push notifications for shared lists (owner request, 18 October 2026):
--- "Mum gave you Hoover and Bins" and "James collected 5 items" / "…everything's
--- done". Batching happens on the actor's device (it reports after a pause or
--- when the list is finished); the server decides what actually happened from
--- the list itself, so a client can't invent counts, and sends at most one
--- batch per person, list and kind a minute (half a minute for hand-offs).
+-- "Mum gave you Hoover and Bins", "James collected 5 items" / "…everything's
+-- done", "James is at the shop", and "James on Cake: the gluten-free one".
+-- Batching happens on the actor's device (it reports after a pause or when
+-- the list is finished); the server decides what actually happened from the
+-- list itself, so a client can't invent counts, and rate-limits each person,
+-- list and kind. A member can mute one list.
 --
 -- Needs the step A helpers clearlist_user_active / clearlist_account_active.
 -- Non-destructive: three new tables (no client access) and new functions.
@@ -33,7 +34,7 @@ CREATE TABLE public.clearlist_notification_prefs (
 CREATE TABLE public.clearlist_list_notifications (
   list_id uuid NOT NULL REFERENCES public.grocery_lists(id) ON DELETE CASCADE,
   actor_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('collected', 'given')),
+  kind text NOT NULL CHECK (kind IN ('collected', 'given', 'shopping', 'noted')),
   sent_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (list_id, actor_id, kind)
 );
@@ -46,6 +47,9 @@ DO $$ DECLARE tab text; BEGIN
     EXECUTE format('CREATE POLICY "clearlist: active account" ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT public.clearlist_account_active())) WITH CHECK ((SELECT public.clearlist_account_active()))', tab);
   END LOOP;
 END $$;
+
+-- Per member: no alerts from this list at all.
+ALTER TABLE public.list_shares ADD COLUMN alerts_muted boolean NOT NULL DEFAULT false;
 
 -- ── Devices and preferences (authenticated: the caller's own) ───────────────
 
@@ -117,22 +121,45 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.clearlist_set_list_muted(p_list uuid, p_muted boolean)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'NOT_AUTHENTICATED' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.clearlist_account_active() THEN
+    RAISE EXCEPTION 'Account unavailable' USING ERRCODE = '42501';
+  END IF;
+  IF p_list IS NULL OR p_muted IS NULL THEN
+    RAISE EXCEPTION 'Invalid mute' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.list_shares SET alerts_muted = p_muted WHERE list_id = p_list AND user_id = auth.uid();
+  RETURN FOUND;
+END;
+$$;
+
 REVOKE ALL ON FUNCTION public.clearlist_register_push_device(text, text) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_unregister_push_device(text) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_notification_prefs() FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.clearlist_set_notification_prefs(boolean, boolean) FROM PUBLIC, anon, service_role;
+REVOKE ALL ON FUNCTION public.clearlist_set_list_muted(uuid, boolean) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.clearlist_register_push_device(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_unregister_push_device(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_notification_prefs() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.clearlist_set_notification_prefs(boolean, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.clearlist_set_list_muted(uuid, boolean) TO authenticated;
 
 -- ── Batches (service role: list-notify) ─────────────────────────────────────
 
--- What `p_actor` has to tell `p_list` about, and who hears it:
+-- What `p_actor` has to tell `p_list` about, and who hears it (never anyone
+-- who muted the list, or a deleting account):
 --   collected: the items they ticked since their last batch (server clock, and
 --   last_modified_by proves who ticked them), to every other member who wants
---   it; all_done when nothing is left unticked.
---   given: the listed items they gave to other members, one batch per person.
+--   shopping updates; all_done when nothing is left unticked.
+--   shopping: "they're at the shop", to the same people, at most every 10 minutes.
+--   given / noted: the listed items they gave to another member, or wrote a
+--   note on that's someone else's, one batch per person who wants their items' news.
 -- Records the batch before returning it, so a retry can't send it twice.
 -- status: send | nothing | wait (retry_after seconds) | forbidden.
 CREATE FUNCTION public.clearlist_prepare_list_notification(p_list uuid, p_actor uuid, p_kind text,
@@ -141,13 +168,14 @@ RETURNS json
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_list record;
-  v_gap interval := CASE p_kind WHEN 'given' THEN interval '30 seconds' ELSE interval '60 seconds' END;
+  v_gap interval := CASE p_kind WHEN 'collected' THEN interval '60 seconds'
+                                WHEN 'shopping' THEN interval '10 minutes' ELSE interval '30 seconds' END;
   v_last timestamptz;
   v_actor text;
   v_batches json;
 BEGIN
-  IF p_list IS NULL OR p_actor IS NULL OR p_kind IS NULL OR p_kind NOT IN ('collected', 'given')
-     OR cardinality(p_items) > 500 THEN
+  IF p_list IS NULL OR p_actor IS NULL OR p_kind IS NULL OR p_kind NOT IN ('collected', 'given', 'shopping', 'noted')
+     OR p_items IS NULL OR cardinality(p_items) > 500 THEN
     RAISE EXCEPTION 'Invalid list notification' USING ERRCODE = '22023';
   END IF;
   SELECT l.id, l.name, l.emoji, l.list_type, l.user_id INTO v_list
@@ -165,41 +193,47 @@ BEGIN
       'retry_after', greatest(1, ceil(extract(epoch FROM v_last + v_gap - now())))::int);
   END IF;
 
-  IF p_kind = 'collected' THEN
+  IF p_kind IN ('collected', 'shopping') THEN
     WITH ticked AS (
       SELECT li.name, li.updated_at FROM public.list_items li
-      WHERE li.list_id = p_list AND li.deleted_at IS NULL AND li.is_checked
+      WHERE p_kind = 'collected' AND li.list_id = p_list AND li.deleted_at IS NULL AND li.is_checked
         AND li.last_modified_by = p_actor
         AND li.updated_at > COALESCE(v_last, now() - interval '12 hours')
     ), audience AS (
       SELECT d.token, d.environment FROM public.clearlist_push_devices d
       WHERE d.user_id <> p_actor
         AND (d.user_id = v_list.user_id OR d.user_id IN (SELECT s.user_id FROM public.list_shares s WHERE s.list_id = p_list))
+        AND NOT EXISTS (SELECT 1 FROM public.list_shares s WHERE s.list_id = p_list AND s.user_id = d.user_id AND s.alerts_muted)
         AND public.clearlist_user_active(d.user_id)
         AND COALESCE((SELECT p.items_collected FROM public.clearlist_notification_prefs p WHERE p.user_id = d.user_id), true)
     )
-    SELECT CASE WHEN count(*) = 0 THEN NULL ELSE json_build_array(json_build_object(
+    SELECT CASE WHEN p_kind = 'collected' AND count(*) = 0 THEN NULL ELSE json_build_array(json_build_object(
       'count', count(*),
-      'names', (array_agg(t.name ORDER BY t.updated_at))[1:3],
-      'all_done', NOT EXISTS (SELECT 1 FROM public.list_items li
+      'names', COALESCE((array_agg(t.name ORDER BY t.updated_at))[1:3], '{}'),
+      'note', NULL,
+      'all_done', p_kind = 'collected' AND NOT EXISTS (SELECT 1 FROM public.list_items li
                               WHERE li.list_id = p_list AND li.deleted_at IS NULL AND NOT li.is_checked),
       'devices', COALESCE((SELECT json_agg(json_build_object('token', a.token, 'environment', a.environment)) FROM audience a), '[]'::json)))
     END INTO v_batches FROM ticked t;
   ELSE
-    WITH given AS (
-      SELECT li.assignee_id, li.name, li.updated_at FROM public.list_items li
+    WITH theirs AS (
+      SELECT li.assignee_id, li.name, li.notes, li.updated_at FROM public.list_items li
       WHERE li.list_id = p_list AND li.id = ANY(p_items) AND li.deleted_at IS NULL AND NOT li.is_checked
         AND li.assignee_id IS NOT NULL AND li.assignee_id <> p_actor AND li.last_modified_by = p_actor
+        AND (p_kind = 'given' OR NULLIF(trim(li.notes), '') IS NOT NULL)
     ), per_person AS (
-      SELECT g.assignee_id, count(*) AS n, (array_agg(g.name ORDER BY g.updated_at))[1:3] AS names
-      FROM given g GROUP BY g.assignee_id
+      SELECT t.assignee_id, count(*) AS n, (array_agg(t.name ORDER BY t.updated_at))[1:3] AS names,
+        (array_agg(left(trim(t.notes), 120) ORDER BY t.updated_at))[1] AS note
+      FROM theirs t GROUP BY t.assignee_id
     )
     SELECT json_agg(json_build_object(
       'count', pp.n, 'names', pp.names, 'all_done', false,
+      'note', CASE WHEN p_kind = 'noted' THEN pp.note END,
       'devices', COALESCE((SELECT json_agg(json_build_object('token', d.token, 'environment', d.environment))
                            FROM public.clearlist_push_devices d WHERE d.user_id = pp.assignee_id), '[]'::json)))
     INTO v_batches FROM per_person pp
     WHERE public.clearlist_user_active(pp.assignee_id)
+      AND NOT EXISTS (SELECT 1 FROM public.list_shares s WHERE s.list_id = p_list AND s.user_id = pp.assignee_id AND s.alerts_muted)
       AND COALESCE((SELECT p.items_given FROM public.clearlist_notification_prefs p WHERE p.user_id = pp.assignee_id), true);
   END IF;
 

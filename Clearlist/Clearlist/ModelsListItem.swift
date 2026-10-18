@@ -30,6 +30,8 @@ final class ListItem {
     /// The assignee's account when they're a member of a shared list; nil for
     /// someone without the app or on a personal list.
     var assignedToUserID: String? = nil
+    /// When it should be done by (a chore, a party job); the person it's for is reminded.
+    var dueDate: Date? = nil
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?

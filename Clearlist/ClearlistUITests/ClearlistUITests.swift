@@ -355,6 +355,52 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Yours"].firstMatch.waitForExistence(timeout: 5))
     }
 
+    /// Event details show as a card on the list, and a due date on an item's row.
+    @MainActor
+    func testEventDetailsAndDueDates() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Picnic \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("Cake\n")
+        XCTAssertTrue(checkbox(for: "Cake", in: app).waitForExistence(timeout: 5))
+
+        app.buttons["More options"].tap()
+        let addEvent = app.buttons["Add Event Details"]
+        XCTAssertTrue(addEvent.waitForExistence(timeout: 5))
+        addEvent.tap()
+        let dateToggle = app.switches["Date & Time"]
+        XCTAssertTrue(dateToggle.waitForExistence(timeout: 5))
+        dateToggle.switches.firstMatch.tap()
+        let place = app.textFields["Place or address"]
+        place.tap()
+        place.typeText("Victoria Park")
+        capture("Event sheet", app: app)
+        app.navigationBars["Event"].buttons["Done"].tap()
+        let card = app.buttons["event-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.label.contains("Victoria Park"))
+
+        app.staticTexts["Cake"].firstMatch.tap()
+        let due = app.switches["item-due-toggle"]
+        XCTAssertTrue(due.waitForExistence(timeout: 5))
+        due.switches.firstMatch.tap()
+        capture("Item due date", app: app)
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Due ")).firstMatch.waitForExistence(timeout: 5))
+        capture("List with event and due date", app: app)
+    }
+
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an
     /// emoji, multi-buys, a line iCloud mirrored twice, nutrition, an empty receipt and the
     /// photo older builds stored. Every receipt must open on the first tap, every time.

@@ -90,6 +90,8 @@ extension ClearList {
         if name != self.name { self.name = name }
         let budget = ServerBounds.amount(self.budget)
         if budget != self.budget { self.budget = budget }
+        let place = eventPlace.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        if place != eventPlace { eventPlace = place }
     }
 }
 
@@ -111,6 +113,8 @@ struct SyncedItemFields: Equatable, Codable {
     /// Who's getting it: a member's account (lowercased) and/or a name.
     var assigneeID: String?
     var assigneeName: String?
+    /// Whole seconds, like `checkedAt`.
+    var dueAt: Int?
 
     init(_ item: ListItem) {
         name = item.name
@@ -127,6 +131,7 @@ struct SyncedItemFields: Equatable, Codable {
         checkedAt = item.checkedAt.flatMap(ServerBounds.epochSeconds)
         assigneeID = item.assignedToUserID?.lowercased()
         assigneeName = item.assignedTo.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        dueAt = item.dueDate.flatMap(ServerBounds.epochSeconds)
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
@@ -147,6 +152,7 @@ struct SyncedItemFields: Equatable, Codable {
         checkedAt = SupabaseTimestamp.parse(remote.checkedAt).flatMap(ServerBounds.epochSeconds)
         assigneeID = remote.assigneeID?.lowercased()
         assigneeName = remote.assigneeName
+        dueAt = SupabaseTimestamp.parse(remote.dueAt).flatMap(ServerBounds.epochSeconds)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -161,7 +167,7 @@ struct SyncedItemFields: Equatable, Codable {
         }
         keep(\.name); keep(\.emoji); keep(\.quantity); keep(\.unit)
         keep(\.category); keep(\.sortOrder); keep(\.notes); keep(\.price)
-        keep(\.recipeSource)
+        keep(\.recipeSource); keep(\.dueAt)
         // Checked state, who and when travel together. The condition mirrors
         // `changes(since:)` so a local re-attribution (checkedBy/checkedAt changed
         // without isChecked flipping) is carried forward, not silently dropped.
@@ -189,6 +195,7 @@ struct SyncedItemFields: Equatable, Codable {
             fields["assignee_id"] = assigneeID.map { $0 as Any } ?? NSNull()
             fields["assignee_name"] = assigneeName.map { $0 as Any } ?? NSNull()
         }
+        if let dueAt { fields["due_at"] = SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: dueAt)) }
         return fields
     }
 
@@ -227,6 +234,7 @@ struct SyncedItemFields: Equatable, Codable {
             patch["assignee_id"] = assigneeID ?? NSNull()
             patch["assignee_name"] = assigneeName ?? NSNull()
         }
+        add("due_at", \.dueAt) { $0.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull() }
         return patch
     }
 
@@ -248,6 +256,7 @@ struct SyncedItemFields: Equatable, Codable {
         }
         if item.assignedToUserID?.lowercased() != assigneeID { item.assignedToUserID = assigneeID }
         if item.assignedTo != assigneeName { item.assignedTo = assigneeName }
+        if item.dueDate.flatMap(ServerBounds.epochSeconds) != dueAt { item.dueDate = dueAt.map(ServerBounds.date(epochSeconds:)) }
     }
 }
 

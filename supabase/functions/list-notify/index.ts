@@ -5,6 +5,8 @@
  *   "Mum gave you Hoover, Bins and Dishes"
  *   "James collected 5 items: Cake, Crisps, Dip and 2 more"
  *   "James collected Lemonade. Everything's done 🎉"
+ *   "James is at the shop. Add anything you need now."
+ *   "James on Cake: “the gluten-free one”"
  * The database decides what happened and who hears it, at most once a minute
  * per person, list and kind (see 20261018120000_shared_list_push). Handler:
  * ./handler.ts, Apple: ./apns.ts.
@@ -12,7 +14,8 @@
  * REQUEST  (POST /functions/v1/list-notify)
  *   Authorization: Bearer <supabase_jwt>
  *   { "listId": "<uuid>", "kind": "collected" }
- *   { "listId": "<uuid>", "kind": "given", "itemIds": ["<uuid>", …] }
+ *   { "listId": "<uuid>", "kind": "shopping" }
+ *   { "listId": "<uuid>", "kind": "given" | "noted", "itemIds": ["<uuid>", …] }
  *
  * RESPONSES
  *   200 { "sent": <alerts delivered> }   (0 when there was nothing new)

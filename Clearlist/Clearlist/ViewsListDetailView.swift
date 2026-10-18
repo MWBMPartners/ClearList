@@ -69,6 +69,11 @@ struct ListDetailView: View {
     @State private var newPersonName = ""
     @Query(sort: \HouseholdMember.createdAt) private var householdMembers: [HouseholdMember]
 
+    // ── Event details ─────────────────────────────────────────────────
+    @State private var showEventSheet = false
+    /// Who's coming, by user id (shared lists with an event).
+    @State private var eventReplies: [String: String] = [:]
+
     // ── Cooperative sharing (Supabase) ────────────────────────────────
     @ObservedObject private var syncEngine = SharedListSyncEngine.shared
     @State private var showShareListSheet = false
@@ -95,6 +100,7 @@ struct ListDetailView: View {
     private var isPresentingSomething: Bool {
         detailItem != nil || combinedSession != nil || templateStart != nil || [
             showQuickAddMore, showShoppingMode, showCombineSheet, showShareOut, showClearAssignments, itemForNewPerson != nil,
+            showEventSheet,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit,
@@ -258,6 +264,60 @@ struct ListDetailView: View {
     }
 
     private var detailContent: some View {
+        collaborationModifiers(detailScreen)
+    }
+
+    /// Who's getting what, events and chores (split out of `detailScreen` to
+    /// keep each modifier chain small enough to type-check).
+    private func collaborationModifiers(_ content: some View) -> some View {
+        content
+        // A chores list cheers whoever just finished all their jobs.
+        .onChange(of: list.listType == .todo ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []) { old, new in
+            guard let person = people.first(where: { new.subtracting(old).contains($0.id) }) else { return }
+            showTemplateToast(person.isMe ? "🌟 You finished all your jobs!" : "🌟 \(person.name) finished every job!")
+        }
+        .sheet(isPresented: $showEventSheet) {
+            ListEventSheet(list: list, people: people, replies: $eventReplies)
+        }
+        .task(id: list.isSharedRemotely && list.eventDate != nil) {
+            guard list.isSharedRemotely, list.eventDate != nil || list.eventPlace != nil,
+                  let replies = try? await SupabaseManager.shared.fetchRSVPs(listID: list.id) else { return }
+            eventReplies = replies
+        }
+        .sheet(isPresented: $showShareOut) {
+            ShareOutSheet(list: list, people: people) { plan in applyAssignments(plan.mapValues { Optional($0) }) }
+        }
+        .alert("Clear Who's Getting What?", isPresented: $showClearAssignments) {
+            Button("Clear", role: .destructive) {
+                // The list may have been deleted (or made view-only) while the alert was up.
+                guard !isReadOnlyShare else { return }
+                let nobody: [UUID: AssignablePerson?] = Dictionary(
+                    list.items.map { ($0.id, nil) }, uniquingKeysWith: { first, _ in first })
+                applyAssignments(nobody)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every item goes back to nobody. Items stay on the list.")
+        }
+        .alert("Someone Else", isPresented: .init(
+            get: { itemForNewPerson != nil },
+            set: { if !$0 { itemForNewPerson = nil } }
+        )) {
+            TextField("Name", text: $newPersonName)
+            Button("Add") {
+                if let item = itemForNewPerson,
+                   let person = ListAssignments.addPerson(named: newPersonName, to: people, in: modelContext) {
+                    assign(item, to: person)
+                }
+                newPersonName = ""
+            }
+            Button("Cancel", role: .cancel) { newPersonName = "" }
+        } message: {
+            Text("For someone without Clearlist, like a child. Everyone on the list sees the name.")
+        }
+    }
+
+    private var detailScreen: some View {
         VStack(spacing: 0) {
             AIHintBanner(
                 message: "Add items with Siri — try \"Add milk to my grocery list in Clearlist\"",
@@ -274,9 +334,19 @@ struct ListDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            if let shoppers = syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
+                ShoppingNowBanner(names: shoppers)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if list.eventDate != nil || !(list.eventPlace ?? "").isEmpty {
+                ListEventCard(list: list, replies: eventReplies, accentColor: accentColor) { showEventSheet = true }
+            }
+
             if list.items.contains(where: { $0.assigneeKey != nil }) {
                 PeopleFilterBar(people: people, items: ListViewSafety.uniqueByID(list.items),
-                                accentColor: accentColor, selection: $personFilter, active: activeFilter)
+                                accentColor: accentColor, isChores: list.listType == .todo,
+                                selection: $personFilter, active: activeFilter)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
@@ -346,37 +416,6 @@ struct ListDetailView: View {
         }
         .fullScreenCover(item: $combinedSession) { session in
             CombinedShoppingModeView(session: session)
-        }
-        .sheet(isPresented: $showShareOut) {
-            ShareOutSheet(list: list, people: people) { plan in applyAssignments(plan.mapValues { Optional($0) }) }
-        }
-        .alert("Clear Who's Getting What?", isPresented: $showClearAssignments) {
-            Button("Clear", role: .destructive) {
-                // The list may have been deleted (or made view-only) while the alert was up.
-                guard !isReadOnlyShare else { return }
-                let nobody: [UUID: AssignablePerson?] = Dictionary(
-                    list.items.map { ($0.id, nil) }, uniquingKeysWith: { first, _ in first })
-                applyAssignments(nobody)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Every item goes back to nobody. Items stay on the list.")
-        }
-        .alert("Someone Else", isPresented: .init(
-            get: { itemForNewPerson != nil },
-            set: { if !$0 { itemForNewPerson = nil } }
-        )) {
-            TextField("Name", text: $newPersonName)
-            Button("Add") {
-                if let item = itemForNewPerson,
-                   let person = ListAssignments.addPerson(named: newPersonName, to: people, in: modelContext) {
-                    assign(item, to: person)
-                }
-                newPersonName = ""
-            }
-            Button("Cancel", role: .cancel) { newPersonName = "" }
-        } message: {
-            Text("For someone without Clearlist, like a child. Everyone on the list sees the name.")
         }
         .sheet(isPresented: $showShareListSheet) {
             ShareListSheet(list: list, onLeave: { dismiss() })
@@ -896,6 +935,10 @@ struct ListDetailView: View {
                         Label(list.hasSchedule ? "Schedule & Reminders ✓" : "Schedule & Reminders",
                               systemImage: "bell.badge")
                     }
+                    Button { showEventSheet = true } label: {
+                        Label(list.eventDate == nil && list.eventPlace == nil ? "Add Event Details" : "Event Details",
+                              systemImage: "calendar")
+                    }
                 }
             }
 
@@ -935,6 +978,10 @@ struct ListDetailView: View {
                 if list.isSharedRemotely {
                     Button { showActivityFeed = true } label: {
                         Label("Activity", systemImage: "clock.arrow.circlepath")
+                    }
+                    Button { setAlertsMuted(!alertsMuted) } label: {
+                        Label(alertsMuted ? "Unmute Alerts" : "Mute Alerts",
+                              systemImage: alertsMuted ? "bell" : "bell.slash")
                     }
                 }
             }
@@ -1257,6 +1304,27 @@ struct ListDetailView: View {
         }
     }
 
+    // MARK: Alerts
+
+    /// This member muted the shared list's alerts.
+    private var alertsMuted: Bool {
+        let me = SupabaseManager.shared.currentUserId?.lowercased()
+        return (syncEngine.membersByList[list.id] ?? []).first { $0.userId.lowercased() == me }?.alertsMuted == true
+    }
+
+    private func setAlertsMuted(_ muted: Bool) {
+        let listID = list.id
+        Task {
+            do {
+                try await SupabaseManager.shared.setListMuted(listID: listID, muted: muted)
+                try? await syncEngine.refreshMembers(listID: listID)
+                showTemplateToast(muted ? "Alerts muted for this list" : "Alerts back on for this list")
+            } catch {
+                showTemplateToast("Couldn't change alerts. Check your connection.")
+            }
+        }
+    }
+
     // MARK: Who's Getting What
 
     @ViewBuilder
@@ -1575,6 +1643,38 @@ private struct AssignmentRoster {
     }
 }
 
+/// "James is shopping now": someone else on the shared list is in shopping mode.
+private struct ShoppingNowBanner: View {
+    let names: [String]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "cart.fill")
+            Text(Self.text(names))
+                .fontWeight(.semibold)
+                .lineLimit(1)
+            Spacer()
+        }
+        .font(.subheadline)
+        .foregroundStyle(.green)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    static func text(_ names: [String]) -> String {
+        switch names.count {
+        case 0: return ""
+        case 1: return "\(names[0]) is shopping now"
+        case 2: return "\(names[0]) and \(names[1]) are shopping now"
+        default: return "\(names[0]) and \(names.count - 1) others are shopping now"
+        }
+    }
+}
+
 /// The row's person button: their avatar, or an empty slot to claim.
 private struct AssignButtonLabel: View {
     let assignee: AssignablePerson?
@@ -1597,11 +1697,13 @@ private struct AssignButtonLabel: View {
 }
 
 /// Everyone / each person (with done of total) / up for grabs: picks whose items
-/// the list shows.
+/// the list shows. On a chores list each done job is a star, and whoever has
+/// most wears the crown.
 private struct PeopleFilterBar: View {
     let people: [AssignablePerson]
     let items: [ListItem]
     let accentColor: Color
+    var isChores = false
     @Binding var selection: PersonFilter
     let active: PersonFilter
 
@@ -1609,12 +1711,15 @@ private struct PeopleFilterBar: View {
         let withItems = people.filter { person in items.contains { $0.assigneeKey == person.id } }
         let open = items.filter { !$0.isChecked }
         let upForGrabs = open.filter { $0.assigneeKey == nil }.count
+        let leader = isChores ? ListAssignments.leader(among: withItems, in: items) : nil
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 chip(.everyone, label: "Everyone", detail: "\(open.count)") { Image(systemName: "person.3.fill") }
                 ForEach(withItems) { person in
                     let progress = ListAssignments.progress(of: person.id, in: items)
-                    chip(.person(person.id), label: person.displayName, detail: "\(progress.done)/\(progress.total)") {
+                    let label = person.id == leader?.id ? "👑 \(person.displayName)" : person.displayName
+                    chip(.person(person.id), label: label,
+                         detail: isChores ? "⭐️\(progress.done)/\(progress.total)" : "\(progress.done)/\(progress.total)") {
                         PersonAvatar(person: person, size: 20)
                     }
                 }
@@ -1652,7 +1757,7 @@ private struct PeopleFilterBar: View {
             .background(isSelected ? accentColor : Color.secondarySystemBackground, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(label), \(detail)")
+        .accessibilityLabel("\(label.replacingOccurrences(of: "👑 ", with: "Leader, ")), \(detail.replacingOccurrences(of: "⭐️", with: "stars "))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

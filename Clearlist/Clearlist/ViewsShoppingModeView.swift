@@ -120,6 +120,32 @@ struct ShoppingModeView: View {
 
     private var accentColor: Color { Color(hex: list.accentColorHex) }
 
+    // ── "I'm at the shop" ─────────────────────────────────────────────
+    @State private var toldEveryone = false
+    @State private var tellingEveryone = false
+
+    /// One tap tells the rest of a shared list you're shopping, so they can add things.
+    private var tellEveryoneAction: ShoppingHeaderAction? {
+        guard list.isSharedRemotely, !list.isSharedViewer else { return nil }
+        return ShoppingHeaderAction(
+            title: toldEveryone ? "Everyone knows you're shopping" : "Tell everyone you're shopping",
+            systemImage: toldEveryone ? "checkmark.circle.fill" : "megaphone.fill",
+            isDone: toldEveryone || tellingEveryone
+        ) {
+            let listID = list.id
+            tellingEveryone = true
+            Task {
+                let outcome = await ListAlerts.shared.tellShopping(in: listID)
+                tellingEveryone = false
+                // Sent, or already sent in the last few minutes: either way they know.
+                switch outcome {
+                case .done, .retry: withAnimation { toldEveryone = true }
+                case .drop, .keep: break
+                }
+            }
+        }
+    }
+
     // MARK: Derived data
 
     /// Active item sections: unchecked items not yet slid away, plus items
@@ -188,7 +214,8 @@ struct ShoppingModeView: View {
                     )
                     activityEnded = true
                     withAnimation { showSummary = true }
-                }
+                },
+                headerAction: tellEveryoneAction
             )
             .onAppear {
                 guard ListViewSafety.isAvailable(list, in: modelContext) else { return }
@@ -196,6 +223,8 @@ struct ShoppingModeView: View {
                 if list.isSharedRemotely, subscribedListID == nil {
                     subscribedListID = list.id
                     SharedListSyncEngine.shared.subscribe(to: list)
+                    // Everyone else on the list sees "… is shopping now".
+                    SharedListSyncEngine.shared.setShopping(true, listID: list.id)
                 }
                 startLiveActivity()
                 LocationService.shared.refreshCurrentLocation()
@@ -205,6 +234,7 @@ struct ShoppingModeView: View {
             }
             .onDisappear {
                 if let subscribedListID {
+                    SharedListSyncEngine.shared.setShopping(false, listID: subscribedListID)
                     SharedListSyncEngine.shared.unsubscribe(from: subscribedListID)
                     self.subscribedListID = nil
                 }
@@ -443,6 +473,15 @@ enum ShoppingLiveActivity {
     }
 }
 
+/// A small action under shopping mode's title.
+struct ShoppingHeaderAction {
+    let title: String
+    let systemImage: String
+    /// Done (or in flight): shown, not tappable.
+    let isDone: Bool
+    let action: () -> Void
+}
+
 /// Header, progress bar, aisle sections, collected rows and the Done bar shared by
 /// solo and combined shopping. Each mode supplies its own rows and actions.
 struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
@@ -463,6 +502,8 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     let onUncheck: (Item) -> Void
     let onClose: () -> Void
     let onDone: () -> Void
+    /// A shared list's "Tell everyone you're shopping" button.
+    var headerAction: ShoppingHeaderAction? = nil
 
     @State private var showCollected = false
 
@@ -492,6 +533,20 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 Text("\(checkedCount) of \(totalCount) items")
                     .font(.body)
                     .foregroundStyle(.secondary)
+                if let headerAction {
+                    Button(action: headerAction.action) {
+                        Label(headerAction.title, systemImage: headerAction.systemImage)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 34)
+                            .background(accentColor.opacity(0.12), in: Capsule())
+                            .foregroundStyle(headerAction.isDone ? Color.secondary : accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(headerAction.isDone)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("tell-everyone")
+                }
             }
 
             Spacer()

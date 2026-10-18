@@ -57,7 +57,7 @@ struct ItemRow<AssignControl: View>: View {
                 subtitleText
 
                 if !item.isChecked {
-                    timestampText
+                    detailLine
                 }
             }
 
@@ -147,6 +147,30 @@ struct ItemRow<AssignControl: View>: View {
         }
     }
 
+    // MARK: Due, note, or when it was added
+
+    /// When it's due and its note (for everyone to see), else who added it when.
+    @ViewBuilder
+    private var detailLine: some View {
+        let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if item.dueDate == nil && (note ?? "").isEmpty {
+            timestampText
+        } else {
+            HStack(spacing: 4) {
+                if let due = item.dueDate {
+                    Label(DueText.text(due), systemImage: "clock")
+                        .foregroundStyle(due < .now ? Color.red : .secondary)
+                }
+                if let note, !note.isEmpty {
+                    Text((item.dueDate == nil ? "" : "· ") + "💬 " + note)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.system(size: 12))
+            .lineLimit(1)
+        }
+    }
+
     // MARK: Timestamp
 
     private var timestampText: some View {
@@ -162,6 +186,25 @@ extension ItemRow where AssignControl == EmptyView {
          onToggle: @escaping () -> Void) {
         self.init(item: item, accentColor: accentColor, isShared: isShared,
                   isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() }, onToggle: onToggle)
+    }
+}
+
+/// "Due today, 18:00", "Due tomorrow, 09:00", "Due Thu, 18:00", "Due 25 Oct",
+/// or "Overdue · Thu, 18:00".
+enum DueText {
+    static func text(_ due: Date, now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        let time = due.formatted(style.hour().minute())
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: due)).day ?? 0
+        let day: String
+        switch days {
+        case 0: day = "today, \(time)"
+        case 1: day = "tomorrow, \(time)"
+        case 2...6: day = "\(due.formatted(style.weekday(.abbreviated))), \(time)"
+        case -6 ... -1: day = "\(due.formatted(style.weekday(.abbreviated))), \(time)"
+        default: day = due.formatted(style.day().month(.abbreviated))
+        }
+        return due < now ? "Overdue · \(day)" : "Due \(day)"
     }
 }
 

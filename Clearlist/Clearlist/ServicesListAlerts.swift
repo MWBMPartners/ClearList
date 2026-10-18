@@ -5,9 +5,10 @@
 //  Push alerts for shared lists. This device registers its APNs token with the
 //  signed-in account, and what the user does on a shared list is gathered into
 //  one alert per pause: ticks are reported once the user has stopped for a
-//  while (sooner when the list is finished, or when they leave the app), and
-//  hand-offs after a short wait. The server (list-notify) works out the
-//  counts and who hears them, so each report is just "tell them".
+//  while (sooner when the list is finished, or when they leave the app);
+//  hand-offs and notes on someone's item after a short wait; "I'm at the
+//  shop" at once. The server (list-notify) works out the counts and who
+//  hears them, so each report is just "tell them".
 //
 
 import Foundation
@@ -29,7 +30,7 @@ final class ListAlerts {
 
     static let shared = ListAlerts()
 
-    enum Kind: String, Codable { case collected, given }
+    enum Kind: String, Codable { case collected, given, noted, shopping }
 
     /// How long a pause in ticking means the user is done for now.
     static let collectedPause: Duration = .seconds(90)
@@ -45,10 +46,28 @@ final class ListAlerts {
         var scope: String
         var collected: Set<UUID> = []
         var given: [UUID: Set<UUID>] = [:]
+        var noted: [UUID: Set<UUID>] = [:]
 
-        var isEmpty: Bool { collected.isEmpty && given.isEmpty }
+        var isEmpty: Bool { collected.isEmpty && given.isEmpty && noted.isEmpty }
         var reports: [(listID: UUID, kind: Kind)] {
-            collected.map { ($0, .collected) } + given.keys.map { ($0, .given) }
+            collected.map { ($0, .collected) } + given.keys.map { ($0, .given) } + noted.keys.map { ($0, .noted) }
+        }
+
+        func items(_ kind: Kind, in listID: UUID) -> Set<UUID> {
+            switch kind {
+            case .given: return given[listID] ?? []
+            case .noted: return noted[listID] ?? []
+            case .collected, .shopping: return []
+            }
+        }
+
+        mutating func remove(_ kind: Kind, items sent: Set<UUID>, in listID: UUID) {
+            switch kind {
+            case .collected: collected.remove(listID)
+            case .given: given[listID] = (given[listID] ?? []).subtracting(sent).nilIfEmpty
+            case .noted: noted[listID] = (noted[listID] ?? []).subtracting(sent).nilIfEmpty
+            case .shopping: break
+            }
         }
     }
 
@@ -171,6 +190,25 @@ final class ListAlerts {
         schedule(listID, .given, after: Self.givenPause)
     }
 
+    /// The user wrote a note on an item that's someone else's.
+    func itemNoted(_ itemID: UUID, in listID: UUID) {
+        guard adopt() else { return }
+        pending.noted[listID, default: []].insert(itemID)
+        save()
+        schedule(listID, .noted, after: Self.givenPause)
+    }
+
+    /// "I'm at the shop": tells the list's other members straight away.
+    func tellShopping(in listID: UUID) async -> Outcome {
+        guard SupabaseManager.shared.isAuthenticated else { return .drop }
+        do {
+            let reply = try await SupabaseManager.shared.notifyList(listID: listID, kind: Kind.shopping.rawValue, itemIDs: [])
+            return Self.outcome(status: reply.status, data: reply.data)
+        } catch {
+            return .keep
+        }
+    }
+
     /// Leaving the app (or opening it with reports left over): report now.
     func reportNow() {
         guard !pending.isEmpty else { return }
@@ -218,7 +256,7 @@ final class ListAlerts {
         timers["\(kind.rawValue):\(listID.uuidString)"]?.cancel()
         let manager = SupabaseManager.shared
         guard manager.isAuthenticated, pending.scope == manager.accountScope else { return }
-        let itemIDs = kind == .given ? Array(pending.given[listID] ?? []) : []
+        let itemIDs = Array(pending.items(kind, in: listID))
         guard kind == .collected ? pending.collected.contains(listID) : !itemIDs.isEmpty else { return }
         if SharedListSyncEngine.shared.hasUnsentItems(in: listID) {
             schedule(listID, kind, after: Self.uploadWait)
@@ -236,12 +274,7 @@ final class ListAlerts {
         guard pending.scope == manager.accountScope else { return }
         switch outcome {
         case .done, .drop:
-            if kind == .collected {
-                pending.collected.remove(listID)
-            } else {
-                let rest = (pending.given[listID] ?? []).subtracting(itemIDs)
-                pending.given[listID] = rest.isEmpty ? nil : rest
-            }
+            pending.remove(kind, items: Set(itemIDs), in: listID)
             save()
         case .retry(let seconds):
             schedule(listID, kind, after: .seconds(seconds))
@@ -253,6 +286,10 @@ final class ListAlerts {
     private func save() {
         if let data = try? JSONEncoder().encode(pending) { defaults.set(data, forKey: pendingKey) }
     }
+}
+
+private extension Set {
+    var nilIfEmpty: Self? { isEmpty ? nil : self }
 }
 
 #if canImport(UIKit)

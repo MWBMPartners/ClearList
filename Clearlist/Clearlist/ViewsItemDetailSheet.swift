@@ -159,7 +159,12 @@ struct ItemDetailSheet: View {
                 let name = ProductName.canonical(item.name)
                 itemStats = AnalyticsService.itemStats(normalizedName: name, in: modelContext)
             }
-            .onDisappear(perform: restoreEmptiedName)
+            .onDisappear {
+                restoreEmptiedName()
+                // A changed due date (or anything else) re-arms this device's reminders.
+                let context = modelContext
+                Task { await NotificationService.shared.refreshDueReminders(in: context) }
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -259,6 +264,43 @@ struct ItemDetailSheet: View {
 
     // MARK: - Quick Details
 
+    /// When it should be done by; the person it's for is reminded at that time.
+    private var dueRow: some View {
+        VStack(spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { item.dueDate != nil },
+                set: { on in
+                    guard !isReadOnly else { return }
+                    item.dueDate = on ? (item.dueDate ?? Self.defaultDue()) : nil
+                }
+            )) {
+                Text("Due")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+            }
+            .tint(accentColor)
+            .accessibilityIdentifier("item-due-toggle")
+            if item.dueDate != nil {
+                DatePicker("Due by", selection: Binding(
+                    get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.dueDate ?? Self.defaultDue() : Self.defaultDue() },
+                    set: { value in
+                        guard !isReadOnly else { return }
+                        item.dueDate = value
+                    }
+                ))
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .disabled(isReadOnly)
+    }
+
+    /// 6 pm today, or tomorrow once that's passed.
+    static func defaultDue(now: Date = .now, calendar: Calendar = .current) -> Date {
+        let today = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
+        return today > now ? today : calendar.date(byAdding: .day, value: 1, to: today) ?? today
+    }
+
     private var assigneeRow: some View {
         let current = item.assigneeKey.flatMap { key in people.first { $0.id == key } }
         return HStack(spacing: 0) {
@@ -309,6 +351,7 @@ struct ItemDetailSheet: View {
 
             VStack(spacing: 12) {
                 if !people.isEmpty { assigneeRow }
+                dueRow
 
                 // Quantity stepper
                 HStack(spacing: 0) {
