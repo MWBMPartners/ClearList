@@ -5,9 +5,10 @@
 > matching the files), and the Edge functions were redeployed straight after:
 > parse-receipt v6, list-notify v1, delete-account v1, join v6, and the retired
 > parse-natural-language / collab-notify. The exposures below are closed.
-> Still open: step B (export-gated), the Apple revocation secrets that
-> delete-account needs (it answers "not configured" until they're set) and the
-> APNS_* secrets for push alerts (list-notify answers 503 until then).
+> The APNS_* and Apple revocation secrets were set the same day and list-notify
+> and delete-account redeployed (v3 each). Still open: step B (export-gated),
+> and confirming the first real push (`APNs 200` in the function logs) and the
+> first Sign in with Apple deletion from a TestFlight build.
 >
 > Before step A the live database had these exposures:
 >
@@ -337,9 +338,7 @@ The private key is the Apple `.p8` contents. Native client ID must match the
 configured Supabase Apple provider. As a rotation-sensitive fallback,
 `APPLE_CLIENT_SECRET` may replace team/key/private key if it matches that client
 ID and remains unexpired. Do not retrieve or echo a provider secret in logs.
-The live Edge-function secret store currently lacks these Apple revocation
-credentials. Apple sign-in itself is enabled; reading its provider configuration
-did not recover a usable native client-secret JWT.
+These were set in the live Edge-function secret store on 18 October 2026.
 
 ```sh
 # CLEARLIST_APPLE_ENV_FILE points at that existing protected file; no values
