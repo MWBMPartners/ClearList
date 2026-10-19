@@ -70,6 +70,52 @@ enum EventText {
         default: return nil
         }
     }
+
+    /// A live countdown string: "2d 14h 05m" when a day or more out, "14:05:32"
+    /// within the final day, nil once the moment has passed.
+    static func liveCountdown(to date: Date, now: Date = .now) -> String? {
+        let remaining = Int(date.timeIntervalSince(now).rounded(.down))
+        guard remaining > 0 else { return nil }
+        let days = remaining / 86_400
+        let hours = (remaining % 86_400) / 3_600
+        let minutes = (remaining % 3_600) / 60
+        let seconds = remaining % 60
+        if days >= 1 { return "\(days)d \(hours)h \(String(format: "%02dm", minutes))" }
+        return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+}
+
+// MARK: - Countdown Pill
+
+/// A fun, live-ticking countdown to a list's event (the flight out, the party).
+/// `TimelineView` drives the tick, so there's no retained timer and it pauses
+/// automatically when off-screen. Ticks every second in the final day, every
+/// minute before that.
+struct CountdownPill: View {
+    let date: Date
+    let accentColor: Color
+
+    var body: some View {
+        let soon = date.timeIntervalSinceNow < 86_400
+        TimelineView(.periodic(from: .now, by: soon ? 1 : 60)) { context in
+            let text = EventText.liveCountdown(to: date, now: context.date)
+            HStack(spacing: 5) {
+                Image(systemName: text == nil ? "party.popper.fill" : "timer")
+                    .font(.app(size: 12, weight: .semibold))
+                Text(text ?? "It's time!")
+                    .font(.appNumber(size: 14, weight: .semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.2), value: text)
+            }
+            .foregroundStyle(accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(accentColor.opacity(0.14), in: Capsule())
+            .overlay(Capsule().strokeBorder(accentColor.opacity(0.18), lineWidth: 0.5))
+        }
+        .accessibilityLabel(EventText.liveCountdown(to: date).map { "Countdown: \($0)" } ?? "Event time reached")
+    }
 }
 
 // MARK: - Card
@@ -82,14 +128,15 @@ struct ListEventCard: View {
 
     var body: some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 if let date = list.eventDate {
+                    // Live countdown to the big moment — just for fun.
+                    if date > .now {
+                        CountdownPill(date: date, accentColor: accentColor)
+                    }
                     HStack(spacing: 6) {
                         Image(systemName: "calendar")
                         Text(EventText.when(date)).fontWeight(.semibold)
-                        if let countdown = EventText.countdown(to: date) {
-                            Text("· \(countdown)").foregroundStyle(.secondary)
-                        }
                     }
                 }
                 if let place = list.eventPlace, !place.isEmpty {
@@ -272,4 +319,18 @@ struct ListEventSheet: View {
         guard list.isSharedRemotely, let loaded = try? await SupabaseManager.shared.fetchRSVPs(listID: list.id) else { return }
         replies = loaded
     }
+}
+
+#Preview("Event Card + Countdown") {
+    let trip = ClearList(name: "Barcelona Work Trip", emoji: "🧳", listType: .packing, accentColorHex: "#5856D6")
+    trip.eventDate = Date().addingTimeInterval(3 * 86_400 + 2 * 3_600 + 30 * 60)
+    trip.eventPlace = "BCN Airport, Terminal 1"
+    let party = ClearList(name: "Birthday Party", emoji: "🎉", listType: .general, accentColorHex: "#FF2D55")
+    party.eventDate = Date().addingTimeInterval(5 * 3_600 + 12 * 60 + 8)
+    return VStack(spacing: 16) {
+        ListEventCard(list: trip, replies: [:], accentColor: Color(hex: trip.accentColorHex)) {}
+        ListEventCard(list: party, replies: [:], accentColor: Color(hex: party.accentColorHex)) {}
+    }
+    .padding(.vertical)
+    .background(Color.secondarySystemBackground)
 }
