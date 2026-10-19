@@ -162,6 +162,9 @@ struct Theme {
 
     /// Section titles in capitals with wide tracking (Native, Ledger, Compact).
     let capitalHeaders: Bool
+    /// Text on a list's colour: white, or Ledger's inverse of its ink.
+    var onListColor: Color { style == .ledger ? onCTA : .white }
+
     /// The system tab bar; the others draw their own bottom bar.
     var usesSystemTabBar: Bool { style == .native }
 
@@ -241,7 +244,9 @@ struct ListColors {
             ink   = Color(light: rgb.mixed(with: .black, 0.45).hex, dark: rgb.mixed(with: .white, 0.5).hex)
             title = Color(light: rgb.mixed(with: .black, 0.3).hex, dark: rgb.mixed(with: .white, 0.2).hex)
         case .ledger:
-            let text = Color(light: "#111111", dark: "#EDEDED")
+            // The theme's own accent, so a list-coloured button takes Ledger's
+            // button colours (see AccentButtonModifier).
+            let text = Theme.ledger.accent
             (base, tile, ink, title) = (text, text, text, text)
             wash = Color(light: "#F2F2F0", dark: "#1C1C1C")
         case .tint:
@@ -506,7 +511,8 @@ private struct StyledRowModifier: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme.current
         content
-            .listRowBackground(theme.surface)
+            // Tint's canvas is white: its grouped rows take the field grey to stand out.
+            .listRowBackground(theme.style == .tint ? theme.field : theme.surface)
             .listRowSeparatorTint(theme.separator)
     }
 }

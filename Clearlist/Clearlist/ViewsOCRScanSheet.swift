@@ -181,11 +181,11 @@ struct OCRScanSheet: View {
                          ? "Select Items to Add"
                          : "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")")
                         .font(.app(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(selectedCount == 0 ? .white : Theme.current.onAccentFill)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
                         .background(
-                            selectedCount == 0 ? Color.systemGray3 : AppTheme.brand,
+                            selectedCount == 0 ? Color.systemGray3 : Theme.current.accentFill,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                 }

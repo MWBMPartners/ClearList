@@ -4,7 +4,7 @@
 //
 //  Created by Xavi Manasse on 24/02/2026.
 //
-//  `Collaborator` — the UI model behind ParticipantBar / avatar views,
+//  `Collaborator` — the UI model behind the list header's avatars,
 //  populated from Supabase list_shares membership (SharedListSyncEngine).
 //
 

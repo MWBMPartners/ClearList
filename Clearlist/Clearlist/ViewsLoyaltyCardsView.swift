@@ -151,10 +151,10 @@ struct LoyaltyCardsView: View {
             Button { showAddSheet = true } label: {
                 Label("Add Card", systemImage: "plus")
                     .font(.app(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.current.onAccentFill)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
-                    .background(accentColor, in: Capsule())
+                    .background(Theme.current.accentFill, in: Capsule())
             }
             .buttonStyle(.plain)
             Spacer()

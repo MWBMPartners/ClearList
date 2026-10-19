@@ -870,6 +870,14 @@ struct SettingsView: View {
                     Text("Voice input powered by Apple Speech framework.")
                     Text("Live Activities powered by ActivityKit.")
                 }
+                Section("Typefaces") {
+                    Text("IBM Plex Sans and IBM Plex Mono by IBM (Ledger).")
+                    Text("Figtree by Erik Kennedy (Tint).")
+                    Text("DM Sans by Colophon Foundry (Soft).")
+                    Text("Manrope by Mikhail Sharanda and JetBrains Mono by JetBrains (Compact).")
+                    Text("All under the SIL Open Font License 1.1, included with the app.")
+                        .foregroundStyle(.secondary)
+                }
             }
             .styledRow()
         }

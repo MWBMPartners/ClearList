@@ -834,11 +834,15 @@ private struct HiddenTabBar: ViewModifier {
     let isOn: Bool
 
     func body(content: Content) -> some View {
+        #if canImport(UIKit)
         if isOn {
             content.toolbar(.hidden, for: .tabBar)
         } else {
             content
         }
+        #else
+        content
+        #endif
     }
 }
 

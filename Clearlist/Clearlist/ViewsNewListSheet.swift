@@ -55,7 +55,8 @@ struct NewListSheet: View {
 
     @FocusState private var nameFieldFocused: Bool
 
-    private var accentColor: Color { Color(hex: selectedColorHex) }
+    /// The chosen colour as this style draws it (Ledger: its ink).
+    private var accentColor: Color { Theme.current.listColors(selectedColorHex).base }
     private var canCreate: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -188,10 +189,10 @@ struct NewListSheet: View {
                                         .lineLimit(1)
                                     Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
                                         .font(.app(size: 11))
-                                        .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
+                                        .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
                                 }
                             }
-                            .foregroundStyle(isSelected ? .white : .primary)
+                            .foregroundStyle(isSelected ? Theme.current.onListColor : .primary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(
@@ -441,7 +442,7 @@ private struct ListTypeChip: View {
                 Text(type.displayName)
                     .font(.app(size: 11, weight: .medium))
                     .lineLimit(1)
-                    .foregroundStyle(isSelected ? .white : .secondary)
+                    .foregroundStyle(isSelected ? Theme.current.onListColor : .secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)

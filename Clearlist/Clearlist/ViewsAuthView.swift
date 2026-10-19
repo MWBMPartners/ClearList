@@ -95,12 +95,11 @@ struct AuthView: View {
                         // Brand app-mark: cart glyph on the signature gradient.
                         ZStack {
                             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                                .fill(AppTheme.brandGradient)
+                                .fill(Theme.current.accentFill)
                                 .frame(width: 100, height: 100)
-                                .shadow(color: AppTheme.brand.opacity(0.4), radius: 20, y: 10)
                             Image(systemName: "cart.fill")
                                 .font(.app(size: 46, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.current.onAccentFill)
                         }
                         .accessibilityHidden(true)
 

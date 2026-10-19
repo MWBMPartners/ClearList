@@ -11,6 +11,11 @@
 import Foundation
 import SwiftData
 
+/// A screen the gallery opens over Lists.
+struct GalleryPage: Identifiable {
+    let id: String
+}
+
 enum StyleGallery {
     /// home, list, item, grocery, shopping, settings, newlist, archive, analytics.
     static let screen: String? = {
@@ -79,8 +84,8 @@ enum StyleGallery {
     /// The list `screen` opens, by name.
     static var listName: String? {
         switch screen {
-        case "list", "item": return lovedName
-        case "grocery", "shopping": return groceriesName
+        case "list", "item", "schedule", "event", "shareout", "share": return lovedName
+        case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
         default: return nil
         }
     }

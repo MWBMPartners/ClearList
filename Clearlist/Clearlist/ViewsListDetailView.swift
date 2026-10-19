@@ -171,7 +171,8 @@ struct ListDetailView: View {
     /// Settings ▸ "Smart Quantity Suggestions": off means new items never take a remembered quantity.
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
-    private var accentColor: Color { Color(hex: list.accentColorHex) }
+    /// The list's colour as this style draws it (Ledger: its ink).
+    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
 
     // MARK: Derived data
 
@@ -286,6 +287,13 @@ struct ListDetailView: View {
             switch StyleGallery.screen {
             case "item": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
             case "shopping": showShoppingMode = true
+            case "share": showShareListSheet = true
+            case "schedule": showScheduleSheet = true
+            case "event": showEventSheet = true
+            case "shareout": showShareOut = true
+            case "more": showQuickAddMore = true
+            case "combine": showCombineSheet = true
+            case "recipe": showRecipeImport = true
             default: break
             }
         }
@@ -824,6 +832,8 @@ struct ListDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Distinct from the checkbox inside it, which reads the name alone.
+        .accessibilityLabel("\(item.name), details")
         .modifier(DetailRowChrome(position: position))
         // Swipe right → check / uncheck (green, medium haptic)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -2058,9 +2068,9 @@ private struct PeopleFilterBar: View {
                     .font(.app(size: 14, weight: .semibold))
                 Text(detail)
                     .font(.app(size: 12, weight: .medium))
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : .secondary)
+                    .foregroundStyle(isSelected ? Theme.current.onListColor.opacity(0.85) : .secondary)
             }
-            .foregroundStyle(isSelected ? .white : .primary)
+            .foregroundStyle(isSelected ? Theme.current.onListColor : .primary)
             .padding(.leading, 8)
             .padding(.trailing, 12)
             .frame(minHeight: 36)

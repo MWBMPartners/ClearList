@@ -561,10 +561,10 @@ struct ReceiptReviewView: View {
                     } label: {
                         Text("Save Receipt")
                             .font(.app(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.current.onAccentFill)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(AppTheme.brand,
+                            .background(Theme.current.accentFill,
                                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.tactile)

@@ -100,10 +100,10 @@ struct HouseholdView: View {
                                 if member.isCurrentUser {
                                     Text("You")
                                         .font(.app(size: 12, weight: .medium))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(Theme.current.onAccentFill)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 2)
-                                        .background(accentColor, in: Capsule())
+                                        .background(Theme.current.accentFill, in: Capsule())
                                 }
                             }
                             Text("Member since \(member.createdAt.formatted(date: .abbreviated, time: .omitted))")

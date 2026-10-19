@@ -24,15 +24,10 @@ enum AppTheme {
         LinearGradient(colors: [Theme.current.accentFill, Theme.current.accentFill], startPoint: .top, endPoint: .bottom)
     }
 
-    /// A faint brand wash for tinted backgrounds.
-    static func brandWash(_ opacity: Double = 0.08) -> Color { brand.opacity(opacity) }
-
     // MARK: Shape & motion tokens
 
     /// Standard corner radii, from the current style.
     enum Radius {
-        static var card: CGFloat { Theme.current.cardRadius }
-        static var hero: CGFloat { max(Theme.current.cardRadius, Theme.current.style == .ledger ? 0 : 16) }
         static var control: CGFloat { min(Theme.current.fieldRadius, 14) }
     }
 
@@ -109,15 +104,6 @@ extension View {
     /// Standard card background with an optional per-list accent tint.
     func cardStyle(accentColor: Color = .clear) -> some View {
         modifier(CardStyleModifier(accentColor: accentColor))
-    }
-
-    /// A top-of-screen summary panel in the style's accent fill. Text on it
-    /// should use `Theme.current.onAccentFill`.
-    func heroGradient(cornerRadius: CGFloat = AppTheme.Radius.hero) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return self
-            .background(Theme.current.accentFill)
-            .clipShape(shape)
     }
 }
 

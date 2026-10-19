@@ -268,10 +268,10 @@ struct AnalyticsView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(
-                            selectedSection == section ? accentColor : Theme.current.field,
+                            selectedSection == section ? Theme.current.accentFill : Theme.current.field,
                             in: Capsule()
                         )
-                        .foregroundStyle(selectedSection == section ? .white : .primary)
+                        .foregroundStyle(selectedSection == section ? Theme.current.onAccentFill : Theme.current.text)
                     }
                     .buttonStyle(.plain)
                 }

@@ -7,51 +7,6 @@
 
 import SwiftUI
 
-// MARK: - Participant Bar
-
-/// Thin bar shown below the navigation bar when a list is shared.
-/// Displays overlapping collaborator avatars and a "Shared with..." label.
-/// Tapping opens the share / manage participants sheet.
-struct ParticipantBar: View {
-    let participants: [Collaborator]
-    let accentColor: Color
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 8) {
-                CollaboratorAvatarsView(participants: participants, avatarSize: 22)
-
-                Text(shareLabel)
-                    .font(.app(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.app(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .glassPanel(0, tint: accentColor.opacity(0.12))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var shareLabel: String {
-        let others = participants.filter { !$0.isCurrentUser }
-        switch others.count {
-        case 0:  return "Shared"
-        case 1:  return "Shared with \(others[0].name)"
-        case 2:  return "Shared with \(others[0].name) and \(others[1].name)"
-        default: return "Shared with \(others[0].name) and \(others.count - 1) others"
-        }
-    }
-}
-
 // MARK: - Activity Entry
 
 /// A log entry for collaborator activity on a shared list.

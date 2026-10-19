@@ -131,7 +131,7 @@ private struct ShakeChip: View {
 
                 Text(item.name)
                     .font(.app(size: 15, weight: item.isAdded ? .semibold : .regular))
-                    .foregroundStyle(item.isAdded ? .white : .primary)
+                    .foregroundStyle(item.isAdded ? Theme.current.onListColor : .primary)
                     .lineLimit(1)
 
                 Spacer(minLength: 0)

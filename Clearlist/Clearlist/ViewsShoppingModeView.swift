@@ -118,7 +118,8 @@ struct ShoppingModeView: View {
     @State private var showSaveStorePrompt = false
     @State private var saveStoreName = ""
 
-    private var accentColor: Color { Color(hex: list.accentColorHex) }
+    /// The list's colour as this style draws it (Ledger: its ink).
+    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
 
     // ── "I'm at the shop" ─────────────────────────────────────────────
     @State private var toldEveryone = false
@@ -508,6 +509,14 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     @State private var showCollected = false
 
     private var checkedCount: Int { collected.count }
+    /// Ledger's black button, Compact's amber; the list's colour elsewhere.
+    private var doneColor: Color {
+        switch Theme.current.style {
+        case .ledger: return Theme.current.cta
+        case .compact: return Theme.current.accent
+        default: return accentColor
+        }
+    }
     private var progress: Double { totalCount > 0 ? Double(checkedCount) / Double(totalCount) : 0 }
     private var basketPrices: [Double] { showsBasket ? collected.flatMap(\.basketPrices) : [] }
 
@@ -554,7 +563,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             Button(action: onClose) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.app(size: 30))
-                    .foregroundStyle(Color.systemGray4)
+                    .foregroundStyle(Theme.current.textTertiary.opacity(0.5))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -572,11 +581,10 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.08))
+                    .fill(Theme.current.track)
                 Capsule()
-                    .fill(AppTheme.brandGradient)
+                    .fill(Theme.current.accentFill)
                     .frame(width: geo.size.width * min(max(progress, 0), 1))
-                    .shadow(color: AppTheme.brand.opacity(0.35), radius: 4, y: 1)
                     .animation(AppTheme.Motion.spring, value: progress)
             }
         }
@@ -623,7 +631,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                 removal:   .move(edge: .leading).combined(with: .opacity)
                             ))
 
-                            Divider()
+                            Rectangle().fill(Theme.current.separator).frame(height: 1)
                                 .padding(.leading, 84)
                         }
                     } header: {
@@ -665,7 +673,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                     ShoppingModeRow(item: item, isFlashing: false, subtitleFont: subtitleFont)
                                 }
 
-                                Divider()
+                                Rectangle().fill(Theme.current.separator).frame(height: 1)
                                     .padding(.leading, 84)
                             }
                         }
@@ -686,7 +694,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     private var bottomBar: some View {
         let prices = basketPrices
         return VStack(spacing: 0) {
-            Divider()
+            Rectangle().fill(Theme.current.separator).frame(height: 1)
 
             // Live basket subtotal — only shown when at least one collected row has a price
             if !prices.isEmpty {
@@ -715,7 +723,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
 
             Button(action: onDone) {
                 Label("Done Shopping", systemImage: "checkmark.circle.fill")
-                    .accentButton(color: accentColor)
+                    .accentButton(color: doneColor)
             }
             .padding(.horizontal, 20)
             .padding(.top, prices.isEmpty ? 14 : 8)
@@ -847,7 +855,7 @@ private struct ShoppingSummaryView: View {
                     Button(action: onDismiss) {
                         Text("Finish")
                             .font(.app(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.current.style == .ledger ? Theme.current.onCTA : .white)
                             .padding(.horizontal, 52)
                             .padding(.vertical, 14)
                             .background(accentColor, in: Capsule())

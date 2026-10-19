@@ -62,6 +62,10 @@ struct HomeView: View {
     @State private var templateStart: TemplateStartRequest?
     @State private var listToClearCollected: ClearList?
     @State private var deleter = ListDeleter()
+    #if DEBUG
+    /// A screen the style gallery opens over Lists (see `StyleGallery`).
+    @State private var galleryPage: GalleryPage?
+    #endif
     /// The list Compact's quick-add field adds to (nil: the primary grocery list).
     @State private var quickAddListID: UUID?
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
@@ -195,7 +199,20 @@ struct HomeView: View {
             case "settings": showSettings = true
             case "newlist": showNewListSheet = true
             case "archive": showArchive = true
+            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
             default: break
+            }
+        }
+        .sheet(item: $galleryPage) { page in
+            NavigationStack {
+                switch page.id {
+                case "loyalty": LoyaltyCardsView()
+                case "household": HouseholdView()
+                case "stores": StoreLocationsView()
+                case "aishortcuts": AIShortcutsPackView()
+                case "receipts": ReceiptsHistoryView()
+                default: BasketTrackerView()
+                }
             }
         }
         #endif
@@ -465,7 +482,7 @@ struct HomeView: View {
             .accessibilityLabel("Dismiss")
         }
         .padding(12)
-        .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .cardStyle()
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
     }
@@ -522,7 +539,7 @@ struct HomeView: View {
             .accessibilityLabel("Dismiss Buy Again")
         }
         .padding(12)
-        .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .cardStyle()
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }
@@ -570,10 +587,10 @@ struct HomeView: View {
                 } label: {
                     Text("Create Packing List")
                         .font(.app(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.current.onCTA)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
-                        .background(Color(hex: "#007AFF"), in: Capsule())
+                        .background(Theme.current.cta, in: Capsule())
                 }
                 .buttonStyle(.plain)
 
@@ -582,7 +599,7 @@ struct HomeView: View {
             .padding(.top, 10)
         }
         .padding(12)
-        .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .cardStyle()
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }
@@ -626,10 +643,10 @@ struct HomeView: View {
             } label: {
                 Text("Scan")
                     .font(.app(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.current.onCTA)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .background(Color(hex: "#2DD4BF"), in: Capsule())
+                    .background(Theme.current.cta, in: Capsule())
             }
             .buttonStyle(.plain)
 
@@ -646,8 +663,7 @@ struct HomeView: View {
             .accessibilityLabel("Dismiss detected receipt")
         }
         .padding(12)
-        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+        .cardStyle()
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
     }

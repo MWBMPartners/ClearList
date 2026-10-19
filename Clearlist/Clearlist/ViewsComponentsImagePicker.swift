@@ -88,7 +88,7 @@ struct ImageSourcePicker: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.app(size: 16, weight: .semibold))
-                .foregroundStyle(isPrimary ? Color.white : Color.primary)
+                .foregroundStyle(isPrimary ? Theme.current.onListColor : Color.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .background(isPrimary ? accentColor : Theme.current.field,
