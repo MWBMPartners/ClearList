@@ -109,7 +109,7 @@ struct ReceiptScannerView: View {
         .safeAreaInset(edge: .bottom) {
             if let balance = scanAllowance.current {
                 Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
-                    .font(.footnote)
+                    .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("scan-allowance")
@@ -139,23 +139,23 @@ struct ReceiptScannerView: View {
                         .fill(accentColor.opacity(0.12))
                         .frame(width: 56, height: 56)
                     Image(systemName: "sparkles")
-                        .font(.system(size: 24, weight: .medium))
+                        .font(.app(size: 24, weight: .medium))
                         .foregroundStyle(accentColor)
                 }
                 Text("Analysing with AI…")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.app(size: 17, weight: .medium))
                     .foregroundStyle(.primary)
                 Text("Claude Vision is reading your receipt")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()
                     .scaleEffect(1.4)
                 Text("Reading receipt…")
-                    .font(.system(size: 17))
+                    .font(.app(size: 17))
                     .foregroundStyle(.secondary)
                 Text("Extracting items, prices, and totals")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.tertiary)
             }
 
@@ -177,14 +177,14 @@ struct ReceiptScannerView: View {
             Spacer()
 
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 56))
+                .font(.app(size: 56))
                 .foregroundStyle(.secondary)
 
             VStack(spacing: 8) {
                 Text("No Items Found")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.app(size: 22, weight: .bold))
                 Text("We couldn't read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -200,7 +200,7 @@ struct ReceiptScannerView: View {
                     phase = .pickSource
                 } label: {
                     Text("Try Another Photo")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.app(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -212,7 +212,7 @@ struct ReceiptScannerView: View {
                 Button("Enter Items Manually") {
                     withAnimation { phase = .review }
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(.app(size: 15, weight: .medium))
                 .foregroundStyle(accentColor)
                 .frame(minHeight: 44)
             }
@@ -287,14 +287,14 @@ struct ReceiptAIFallbackBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 12))
+                .font(.app(size: 12))
                 .foregroundStyle(.orange)
             Text("AI unavailable — used on-device OCR. \(message)")
-                .font(.system(size: 12))
+                .font(.app(size: 12))
                 .foregroundStyle(.secondary)
         }
         .padding(10)
-        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
+        .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

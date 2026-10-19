@@ -41,7 +41,7 @@ struct ListAlertsSection: View {
             .disabled(!loaded)
             if loadFailed || saveFailed {
                 Text(loadFailed ? "Alert settings aren't available right now." : "Couldn't save that. Check your connection and try again.")
-                    .font(.caption)
+                    .font(.app(.caption))
                     .foregroundStyle(.red)
             }
         } header: {

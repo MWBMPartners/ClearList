@@ -103,6 +103,7 @@ struct BasketTrackerView: View {
             }
         }
         .listStyle(.plain)
+        .styledList()
     }
 
     private func basketCard(_ basket: TrackedBasket, latestPrices: [String: (price: Double, store: String)]) -> some View {
@@ -111,13 +112,13 @@ struct BasketTrackerView: View {
 
         return HStack(spacing: 14) {
             Text(basket.emoji)
-                .font(.system(size: 32))
+                .font(.app(size: 32))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(basket.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.app(size: 16, weight: .semibold))
                 Text("\(basket.trackedItems.count) items")
-                    .font(.system(size: 13))
+                    .font(.app(size: 13))
                     .foregroundStyle(.secondary)
             }
 
@@ -125,13 +126,13 @@ struct BasketTrackerView: View {
 
             if let cost = latestCost {
                 Text("\((cost).asCurrency)")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.app(size: 16, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(accentColor)
             }
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.app(size: 13, weight: .semibold))
                 .foregroundStyle(.quaternary)
         }
         .padding(14)
@@ -144,12 +145,12 @@ struct BasketTrackerView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "basket.fill")
-                .font(.system(size: 48))
+                .font(.app(size: 48))
                 .foregroundStyle(accentColor.opacity(0.6))
             Text("Track Basket Costs")
-                .font(.system(size: 20, weight: .bold))
+                .font(.app(size: 20, weight: .bold))
             Text("Create a basket of items you buy regularly\nand track how the total cost changes.")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button { showCreateSheet = true } label: {
@@ -184,87 +185,91 @@ private struct CreateBasketSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Basket Info") {
-                    TextField("Basket Name", text: $name)
-                    HStack {
-                        Text("Emoji")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        TextField("🛒", text: $emoji)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 44)
+                Group {
+                    Section("Basket Info") {
+                        TextField("Basket Name", text: $name)
+                        HStack {
+                            Text("Emoji")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            TextField("🛒", text: $emoji)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 44)
+                        }
                     }
-                }
-
-                Section("Items (\(selectedItems.count))") {
-                    TextField("Search receipt items...", text: $searchText)
-
-                    if !searchText.isEmpty {
-                        let matches = searchReceiptItems(query: searchText)
-                        ForEach(matches.prefix(8), id: \.name) { match in
+    
+                    Section("Items (\(selectedItems.count))") {
+                        TextField("Search receipt items...", text: $searchText)
+    
+                        if !searchText.isEmpty {
+                            let matches = searchReceiptItems(query: searchText)
+                            ForEach(matches.prefix(8), id: \.name) { match in
+                                Button {
+                                    addItem(name: match.name, emoji: match.emoji)
+                                    searchText = ""
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        Text(match.emoji)
+                                        Text(match.name.capitalized)
+                                            .foregroundStyle(Color.primary)
+                                        Spacer()
+                                        Image(systemName: "plus.circle.fill")
+                                            .foregroundStyle(accentColor)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+    
+                        // Selected chips
+                        if !selectedItems.isEmpty {
+                            FlowLayout(spacing: 8) {
+                                ForEach(selectedItems) { item in
+                                    HStack(spacing: 4) {
+                                        Text(item.emoji)
+                                        Text(item.displayName.capitalized)
+                                            .font(.app(size: 14, weight: .medium))
+                                        Button {
+                                            withAnimation { selectedItems.removeAll { $0.id == item.id } }
+                                        } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .font(.app(size: 14))
+                                                .foregroundStyle(.secondary)
+                                                .frame(width: 44, height: 44)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .padding(-15)
+                                        .accessibilityLabel("Remove \(item.displayName.capitalized)")
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Theme.current.field, in: Capsule())
+                                }
+                            }
+                        }
+                    }
+    
+                    if showTemplate && selectedItems.isEmpty {
+                        Section("Quick Start") {
                             Button {
-                                addItem(name: match.name, emoji: match.emoji)
-                                searchText = ""
+                                loadWeeklyEssentials()
                             } label: {
-                                HStack(spacing: 8) {
-                                    Text(match.emoji)
-                                    Text(match.name.capitalized)
-                                        .foregroundStyle(Color.primary)
-                                    Spacer()
-                                    Image(systemName: "plus.circle.fill")
+                                HStack {
+                                    Image(systemName: "sparkles")
                                         .foregroundStyle(accentColor)
+                                    Text("Use \"Weekly Essentials\" template")
+                                        .font(.app(size: 15, weight: .medium))
+                                        .foregroundStyle(Color.primary)
                                 }
                             }
                             .buttonStyle(.plain)
                         }
                     }
-
-                    // Selected chips
-                    if !selectedItems.isEmpty {
-                        FlowLayout(spacing: 8) {
-                            ForEach(selectedItems) { item in
-                                HStack(spacing: 4) {
-                                    Text(item.emoji)
-                                    Text(item.displayName.capitalized)
-                                        .font(.system(size: 14, weight: .medium))
-                                    Button {
-                                        withAnimation { selectedItems.removeAll { $0.id == item.id } }
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.system(size: 14))
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 44, height: 44)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .padding(-15)
-                                    .accessibilityLabel("Remove \(item.displayName.capitalized)")
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.secondarySystemBackground, in: Capsule())
-                            }
-                        }
-                    }
                 }
-
-                if showTemplate && selectedItems.isEmpty {
-                    Section("Quick Start") {
-                        Button {
-                            loadWeeklyEssentials()
-                        } label: {
-                            HStack {
-                                Image(systemName: "sparkles")
-                                    .foregroundStyle(accentColor)
-                                Text("Use \"Weekly Essentials\" template")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(Color.primary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+                .styledRow()
             }
+            .styledList()
             .task { receiptItemNames = loadReceiptItemNames() }
             .navigationTitle("Create Basket")
             #if canImport(UIKit)
@@ -359,7 +364,7 @@ struct BasketDetailView: View {
             if ListViewSafety.isAvailable(basket, in: modelContext) {
                 detailContent
             } else {
-                Color.systemGroupedBackground.onAppear { dismiss() }
+                Theme.current.canvas.onAppear { dismiss() }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -380,7 +385,7 @@ struct BasketDetailView: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
-        .background(Color.systemGroupedBackground)
+        .background(Theme.current.canvas)
         .navigationTitle(basket.name)
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
@@ -394,7 +399,7 @@ struct BasketDetailView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Basket Cost Over Time")
-                .font(.system(size: 17, weight: .bold))
+                .font(.app(size: 17, weight: .bold))
 
             periodPicker
 
@@ -404,14 +409,14 @@ struct BasketDetailView: View {
                     let change = ((last.cost - first.cost) / first.cost) * 100
                     HStack(spacing: 8) {
                         Text("\((last.cost).asCurrency)")
-                            .font(.system(size: 28, weight: .bold))
+                            .font(.app(size: 28, weight: .bold))
                             .monospacedDigit()
 
                         HStack(spacing: 3) {
                             Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
                             Text("\(String(format: "%.0f", abs(change)))%")
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.app(size: 13, weight: .semibold))
                         .foregroundStyle(change >= 0 ? .red : .green)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -457,14 +462,14 @@ struct BasketDetailView: View {
                         AxisValueLabel {
                             if let v = value.as(Double.self) {
                                 Text("\((v).asCurrencyWhole)")
-                                    .font(.system(size: 11))
+                                    .font(.app(size: 11))
                             }
                         }
                     }
                 }
             } else {
                 Text("Need more receipts to show trend")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
                     .frame(height: 100)
                     .frame(maxWidth: .infinity)
@@ -482,7 +487,7 @@ struct BasketDetailView: View {
                         withAnimation { selectedPeriod = period }
                     } label: {
                         Text(period.label)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.app(size: 13, weight: .semibold))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .background(
@@ -504,26 +509,26 @@ struct BasketDetailView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("Items")
-                .font(.system(size: 17, weight: .bold))
+                .font(.app(size: 17, weight: .bold))
 
             ForEach(basket.trackedItems, id: \.persistentModelID) { item in
                 HStack(spacing: 10) {
                     Text(item.emoji)
-                        .font(.system(size: 24))
+                        .font(.app(size: 24))
 
                     Text(item.displayName.capitalized)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.app(size: 15, weight: .medium))
 
                     Spacer()
 
                     if let info = itemPrices[item.normalizedItemName] {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("\((info.price).asCurrency)")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.app(size: 15, weight: .semibold))
                                 .monospacedDigit()
                             if !info.store.isEmpty {
                                 Text(info.store)
-                                    .font(.system(size: 11))
+                                    .font(.app(size: 11))
                                     .foregroundStyle(.tertiary)
                             }
                         }
@@ -552,7 +557,7 @@ struct BasketDetailView: View {
                biggest.change > 0 || best.change < 0 {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Highlights")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.app(size: 17, weight: .bold))
 
                     if biggest.change > 0 {
                         HStack(spacing: 8) {
@@ -560,10 +565,10 @@ struct BasketDetailView: View {
                             Text("Biggest increase:")
                                 .foregroundStyle(.secondary)
                             Text("\(biggest.emoji) \(biggest.name.capitalized)")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.app(size: 15, weight: .medium))
                             Spacer()
                             Text("+\(String(format: "%.0f", biggest.change))%")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.app(size: 14, weight: .semibold))
                                 .foregroundStyle(.red)
                         }
                     }
@@ -574,10 +579,10 @@ struct BasketDetailView: View {
                             Text("Best saving:")
                                 .foregroundStyle(.secondary)
                             Text("\(best.emoji) \(best.name.capitalized)")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.app(size: 15, weight: .medium))
                             Spacer()
                             Text("\(String(format: "%.0f", best.change))%")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.app(size: 14, weight: .semibold))
                                 .foregroundStyle(.green)
                         }
                     }

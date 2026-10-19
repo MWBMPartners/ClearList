@@ -137,11 +137,11 @@ private struct UndoDeleteBar: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(message)
-                .font(.subheadline.weight(.medium))
+                .font(.app(.subheadline, weight: .medium))
                 .lineLimit(2)
             Spacer(minLength: 8)
             Button("Undo", action: undo)
-                .font(.subheadline.weight(.bold))
+                .font(.app(.subheadline, weight: .bold))
                 .foregroundStyle(AppTheme.brand)
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityIdentifier("undo-delete")
@@ -149,7 +149,7 @@ private struct UndoDeleteBar: View {
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .padding(.vertical, 4)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
     }
 }

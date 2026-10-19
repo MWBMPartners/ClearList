@@ -59,7 +59,7 @@ struct BarcodeScannerSheet: View {
                         lookupTask?.cancel()
                         dismiss()
                     }
-                        .font(.system(size: 17, weight: .medium))
+                        .font(.app(size: 17, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 14)
@@ -107,7 +107,7 @@ struct BarcodeScannerSheet: View {
                 }
             }
         }
-        .font(.system(size: 15, weight: .medium))
+        .font(.app(size: 15, weight: .medium))
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(.black.opacity(0.55), in: Capsule())

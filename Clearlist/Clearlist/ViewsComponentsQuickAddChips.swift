@@ -21,37 +21,68 @@ struct QuickAddChipsRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(chips) { chip in
-                    chipButton(chip)
-                        .transition(.asymmetric(
-                            insertion: .move(edge: .trailing).combined(with: .opacity),
-                            removal:   .move(edge: .leading).combined(with: .opacity)
-                        ))
+            if Theme.current.style == .ledger {
+                ledgerLinks
+            } else {
+                HStack(spacing: Theme.current.style == .compact ? 6 : 8) {
+                    ForEach(chips) { chip in
+                        chipButton(chip)
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal:   .move(edge: .leading).combined(with: .opacity)
+                            ))
+                    }
+                    moreChip
                 }
-                moreChip
+                .padding(.horizontal, Theme.current.style == .soft ? 20 : 16)
+                .padding(.vertical, 8)
+                .animation(.spring(response: 0.35, dampingFraction: 0.75), value: chips.map(\.id))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .animation(.spring(response: 0.35, dampingFraction: 0.75), value: chips.map(\.id))
         }
+    }
+
+    /// Ledger's "Suggested: Vacuum, Mop floors, More" in plain, underlined words.
+    private var ledgerLinks: some View {
+        let theme = Theme.current
+        return HStack(spacing: 0) {
+            Text("Suggested: ")
+                .foregroundStyle(theme.textSecondary)
+            ForEach(Array(chips.enumerated()), id: \.element.id) { index, chip in
+                Button { onTap(chip) } label: {
+                    Text(chip.name)
+                        .underline(!tappedChips.contains(chip.id), color: theme.textTertiary)
+                        .strikethrough(tappedChips.contains(chip.id))
+                        .foregroundStyle(theme.text)
+                        .frame(minHeight: 36)
+                }
+                .buttonStyle(.plain)
+                Text(", ").foregroundStyle(theme.textSecondary)
+            }
+            Button("More…", action: onMoreTap)
+                .foregroundStyle(theme.textSecondary)
+                .buttonStyle(.plain)
+        }
+        .font(.app(size: 13))
+        .padding(.horizontal, 24)
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder
     private func chipButton(_ chip: QuickAddChip) -> some View {
         let checked = tappedChips.contains(chip.id)
+        let theme = Theme.current
         Button { onTap(chip) } label: {
             HStack(spacing: 5) {
                 Group {
                     if checked {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.app(size: 11, weight: .bold))
                             .foregroundStyle(accentColor)
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         ZStack(alignment: .topTrailing) {
                             Text(chip.emoji)
-                                .font(.system(size: 15))
+                                .font(.app(size: theme.style == .compact ? 13 : 15))
                                 .transition(.scale.combined(with: .opacity))
 
                             if chip.isSeasonal {
@@ -66,10 +97,20 @@ struct QuickAddChipsRow: View {
                 .frame(width: 18)
 
                 Text(chip.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(checked ? accentColor : .primary)
+                    .font(.app(size: theme.style == .compact ? 13 : 14,
+                               weight: theme.style == .compact ? .semibold : .medium))
+                    .foregroundStyle(checked ? accentColor : theme.text.opacity(0.85))
             }
-            .chipStyle(color: accentColor, isSelected: checked)
+            .padding(.horizontal, theme.style == .compact ? 10 : 12)
+            .frame(height: theme.style == .compact ? 30 : 34)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 8 : 17, style: .continuous)
+                switch theme.style {
+                case .tint: shape.fill(accentColor.opacity(checked ? 0.22 : 0.12))
+                case .soft: shape.fill(checked ? accentColor.opacity(0.18) : theme.surface)
+                default: shape.fill(checked ? accentColor.opacity(0.18) : theme.field)
+                }
+            }
             .scaleEffect(checked ? 1.06 : 1.0)
         }
         .buttonStyle(.plain)
@@ -77,17 +118,19 @@ struct QuickAddChipsRow: View {
     }
 
     private var moreChip: some View {
-        Button(action: onMoreTap) {
+        let theme = Theme.current
+        return Button(action: onMoreTap) {
             HStack(spacing: 5) {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(size: 12, weight: .semibold))
                 Text("More")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.app(size: 13, weight: .medium))
             }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .glassPill()
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, 12)
+            .frame(height: theme.style == .compact ? 30 : 34)
+            .background(theme.style == .soft ? theme.surface : theme.field,
+                        in: RoundedRectangle(cornerRadius: theme.style == .compact ? 8 : 17, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -116,16 +159,20 @@ struct QuickAddMoreSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(filteredSections, id: \.subcategory) { section in
-                    Section {
-                        ForEach(section.items) { item in
-                            itemRow(item)
+                Group {
+                    ForEach(filteredSections, id: \.subcategory) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                itemRow(item)
+                            }
+                        } header: {
+                            Text(section.subcategory)
                         }
-                    } header: {
-                        Text(section.subcategory)
                     }
                 }
+                .styledRow()
             }
+            .styledList()
             #if canImport(UIKit)
             .listStyle(.insetGrouped)
             #endif
@@ -162,20 +209,20 @@ struct QuickAddMoreSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Text(item.emoji)
-                    .font(.system(size: 24))
+                    .font(.app(size: 24))
                     .frame(width: 32)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.app(size: 16, weight: .medium))
                         .foregroundStyle(isAdded ? .secondary : .primary)
 
                     if item.isSeasonal {
                         HStack(spacing: 3) {
                             Image(systemName: "leaf.fill")
-                                .font(.system(size: 9))
+                                .font(.app(size: 9))
                             Text("Seasonal")
-                                .font(.system(size: 11))
+                                .font(.app(size: 11))
                         }
                         .foregroundStyle(.orange)
                     }
@@ -185,12 +232,12 @@ struct QuickAddMoreSheet: View {
 
                 if isAdded {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
+                        .font(.app(size: 20))
                         .foregroundStyle(accentColor)
                         .transition(.scale.combined(with: .opacity))
                 } else {
                     Image(systemName: "plus.circle")
-                        .font(.system(size: 20))
+                        .font(.app(size: 20))
                         .foregroundStyle(accentColor)
                 }
             }

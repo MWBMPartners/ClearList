@@ -106,7 +106,7 @@ struct OCRScanSheet: View {
             Spacer()
             ProgressView().scaleEffect(1.4)
             Text("Reading text…")
-                .font(.system(size: 17))
+                .font(.app(size: 17))
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -117,50 +117,54 @@ struct OCRScanSheet: View {
     private var previewView: some View {
         VStack(spacing: 0) {
             List {
-                Section {
-                    // Rows go by id, not index bindings: "Rescan" empties `items`
-                    // while the list is still on screen.
-                    ForEach(items) { item in
-                        Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
-                                if let index = items.firstIndex(where: { $0.id == item.id }) {
-                                    items[index].isSelected.toggle()
+                Group {
+                    Section {
+                        // Rows go by id, not index bindings: "Rescan" empties `items`
+                        // while the list is still on screen.
+                        ForEach(items) { item in
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+                                    if let index = items.firstIndex(where: { $0.id == item.id }) {
+                                        items[index].isSelected.toggle()
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: item.isSelected
+                                          ? "checkmark.circle.fill" : "circle")
+                                        .font(.app(size: 22))
+                                        .foregroundStyle(item.isSelected
+                                                         ? accentColor : Color.systemGray3)
+                                    Text(item.emoji).font(.app(size: 20))
+                                    Text(item.name).font(.app(size: 16))
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(item.name)
+                            .accessibilityAddTraits(item.isSelected ? .isSelected : [])
+                        }
+                    } header: {
+                        HStack {
+                            Text("\(items.count) item\(items.count == 1 ? "" : "s") found")
+                                .font(.app(size: 13, weight: .semibold))
+                                .textCase(nil)
+                            Spacer()
+                            let allSelected = items.allSatisfy(\.isSelected)
+                            Button(allSelected ? "Deselect All" : "Select All") {
+                                let next = !allSelected
+                                withAnimation {
+                                    for i in items.indices { items[i].isSelected = next }
                                 }
                             }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.isSelected
-                                      ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 22))
-                                    .foregroundStyle(item.isSelected
-                                                     ? accentColor : Color.systemGray3)
-                                Text(item.emoji).font(.system(size: 20))
-                                Text(item.name).font(.system(size: 16))
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
+                            .font(.app(size: 13))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.name)
-                        .accessibilityAddTraits(item.isSelected ? .isSelected : [])
-                    }
-                } header: {
-                    HStack {
-                        Text("\(items.count) item\(items.count == 1 ? "" : "s") found")
-                            .font(.system(size: 13, weight: .semibold))
-                            .textCase(nil)
-                        Spacer()
-                        let allSelected = items.allSatisfy(\.isSelected)
-                        Button(allSelected ? "Deselect All" : "Select All") {
-                            let next = !allSelected
-                            withAnimation {
-                                for i in items.indices { items[i].isSelected = next }
-                            }
-                        }
-                        .font(.system(size: 13))
                     }
                 }
+                .styledRow()
             }
+            .styledList()
             .listStyle(.insetGrouped)
 
             // ── Add Selected button ───────────────────────────────────────
@@ -176,7 +180,7 @@ struct OCRScanSheet: View {
                     Text(selectedCount == 0
                          ? "Select Items to Add"
                          : "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.app(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
@@ -191,7 +195,7 @@ struct OCRScanSheet: View {
                 .padding(.top, 12)
                 .padding(.bottom, 28)
             }
-            .background(.regularMaterial)
+            .background(Theme.current.surface)
         }
     }
 
@@ -201,13 +205,13 @@ struct OCRScanSheet: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "text.viewfinder")
-                .font(.system(size: 56))
+                .font(.app(size: 56))
                 .foregroundStyle(.secondary)
             VStack(spacing: 8) {
                 Text("No Text Found")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.app(size: 20, weight: .bold))
                 Text("Couldn't find any text in that photo.\nTry a clearer image with better lighting.")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }

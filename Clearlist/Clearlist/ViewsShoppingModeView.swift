@@ -180,7 +180,7 @@ struct ShoppingModeView: View {
             if ListViewSafety.isAvailable(list, in: modelContext) {
                 shoppingContent
             } else {
-                Color.systemGroupedBackground.ignoresSafeArea().onAppear { dismiss() }
+                Theme.current.canvas.ignoresSafeArea().onAppear { dismiss() }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -496,7 +496,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
     /// Shows the running total of collected rows' estimated prices.
     var showsBasket = false
     var budget: Double? = nil
-    var subtitleFont: Font = .subheadline
+    var subtitleFont: Font = .app(.subheadline)
     let canEdit: (Item) -> Bool
     let onCheck: (Item) -> Void
     let onUncheck: (Item) -> Void
@@ -519,7 +519,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             itemList
             bottomBar
         }
-        .background(Color.systemGroupedBackground.ignoresSafeArea())
+        .background(Theme.current.canvas.ignoresSafeArea())
     }
 
     // MARK: Header
@@ -528,15 +528,15 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.title2.bold())
+                    .font(.app(.title2, weight: .bold))
                     .lineLimit(2)
                 Text("\(checkedCount) of \(totalCount) items")
-                    .font(.body)
+                    .font(.app(.body))
                     .foregroundStyle(.secondary)
                 if let headerAction {
                     Button(action: headerAction.action) {
                         Label(headerAction.title, systemImage: headerAction.systemImage)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.app(.subheadline, weight: .semibold))
                             .padding(.horizontal, 12)
                             .frame(minHeight: 34)
                             .background(accentColor.opacity(0.12), in: Capsule())
@@ -553,7 +553,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
 
             Button(action: onClose) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 30))
+                    .font(.app(size: 30))
                     .foregroundStyle(Color.systemGray4)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -593,7 +593,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             Image(systemName: "mappin.circle.fill")
                 .foregroundStyle(accentColor)
             Text("Sorted by your usual path")
-                .font(.caption)
+                .font(.app(.caption))
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20)
@@ -648,7 +648,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                 Spacer()
                                 Image(systemName: showCollected ? "chevron.up" : "chevron.down")
                             }
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.app(size: 15, weight: .medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
                             .padding(.vertical, 14)
@@ -670,7 +670,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                             }
                         }
                     }
-                    .background(Color.systemGroupedBackground)
+                    .background(Theme.current.canvas)
                 }
 
                 Color.clear.frame(height: 100)   // breathing room above bottom bar
@@ -693,18 +693,18 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 let subtotal = prices.moneySum
                 HStack {
                     Label("Basket", systemImage: "cart.fill")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.app(size: 14, weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(subtotal.asCurrency)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.app(size: 22, weight: .bold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: subtotal)
 
                     if let budget, budget > 0 {
                         Text("of \(budget.asCurrencyWhole)")
-                            .font(.system(size: 14))
+                            .font(.app(size: 14))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -721,7 +721,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             .padding(.top, prices.isEmpty ? 14 : 8)
             .padding(.bottom, 28)
         }
-        .background(.regularMaterial)
+        .background(Theme.current.surface)
     }
 }
 
@@ -733,13 +733,13 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
     var body: some View {
         HStack(spacing: 16) {
             Text(item.emoji)
-                .font(.system(size: 48))
+                .font(.app(size: 48))
                 .frame(width: 60)
                 .opacity(item.isChecked ? 0.45 : 1)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
-                    .font(.title3.bold())
+                    .font(.app(.title3, weight: .bold))
                     .foregroundStyle(item.isChecked ? Color.secondary : Color.primary)
                     .strikethrough(item.isChecked, color: .secondary)
                     .lineLimit(2)
@@ -756,7 +756,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
 
             if !item.quantityText.isEmpty {
                 Text(item.quantityText)
-                    .font(.body.weight(.medium))
+                    .font(.app(.body, weight: .medium))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -764,7 +764,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .contentShape(Rectangle())
-        .background(isFlashing ? Color.green.opacity(0.15) : Color.systemBackground)
+        .background(isFlashing ? Color.green.opacity(0.15) : Theme.current.surface)
         .animation(.easeOut(duration: 0.3), value: isFlashing)
     }
 }
@@ -775,14 +775,14 @@ private struct ShoppingSectionHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(category.emoji)
-                .font(.system(size: 20))
+                .font(.app(size: 20))
             Text(category.displayName)
-                .font(.system(size: 20, weight: .bold))
+                .font(.app(size: 20, weight: .bold))
             Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(Color.systemGroupedBackground)
+        .background(Theme.current.canvas)
     }
 }
 
@@ -810,19 +810,19 @@ private struct ShoppingSummaryView: View {
 
             VStack(spacing: 24) {
                 Text("✅")
-                    .font(.system(size: 80))
+                    .font(.app(size: 80))
                     .scaleEffect(appeared ? 1 : 0.3)
                     .animation(.spring(response: 0.5, dampingFraction: 0.6), value: appeared)
 
                 VStack(spacing: 8) {
                     Text("\(collectedCount) of \(totalCount)")
-                        .font(.system(size: 32, weight: .bold))
+                        .font(.app(size: 32, weight: .bold))
                     Text("items collected")
-                        .font(.system(size: 18))
+                        .font(.app(size: 18))
                         .foregroundStyle(.secondary)
                     if clearsCollected {
                         Text("Finishing clears collected items from this list. The trip is saved in Archive.")
-                            .font(.footnote)
+                            .font(.app(.footnote))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .padding(.top, 4)
@@ -835,7 +835,7 @@ private struct ShoppingSummaryView: View {
                     if isGrocery {
                         Button(action: onScanReceipt) {
                             Label("Scan Receipt", systemImage: "doc.text.viewfinder")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.app(size: 16, weight: .semibold))
                                 .foregroundStyle(accentColor)
                                 .padding(.horizontal, 32)
                                 .padding(.vertical, 12)
@@ -846,7 +846,7 @@ private struct ShoppingSummaryView: View {
 
                     Button(action: onDismiss) {
                         Text("Finish")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.app(size: 17, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 52)
                             .padding(.vertical, 14)
@@ -855,7 +855,7 @@ private struct ShoppingSummaryView: View {
                     .buttonStyle(.plain)
 
                     Button("Keep Shopping", action: onKeepShopping)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.app(size: 15, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44)
                 }
@@ -864,7 +864,7 @@ private struct ShoppingSummaryView: View {
             }
             .padding(40)
             .background(
-                Color.systemBackground,
+                Theme.current.surface,
                 in: RoundedRectangle(cornerRadius: 24, style: .continuous)
             )
             .padding(.horizontal, 32)

@@ -177,7 +177,7 @@ struct ItemDetailSheet: View {
             // Emoji
             Button { showEmojiPicker = true } label: {
                 Text(item.emoji)
-                    .font(.system(size: 64))
+                    .font(.app(size: 64))
                     .frame(width: 88, height: 88)
                     .background(
                         accentColor.opacity(0.12),
@@ -185,9 +185,9 @@ struct ItemDetailSheet: View {
                     )
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "pencil.circle.fill")
-                            .font(.system(size: 20))
+                            .font(.app(size: 20))
                             .foregroundStyle(accentColor)
-                            .background(Color.systemBackground, in: Circle())
+                            .background(Theme.current.surface, in: Circle())
                             .offset(x: 4, y: 4)
                     }
             }
@@ -196,7 +196,7 @@ struct ItemDetailSheet: View {
 
             // Name
             TextField("Item name", text: editableBinding(\.name))
-                .font(.system(size: 24, weight: .bold))
+                .font(.app(size: 24, weight: .bold))
                 .multilineTextAlignment(.center)
                 .submitLabel(.done)
         }
@@ -216,7 +216,7 @@ struct ItemDetailSheet: View {
                                 .resizable()
                                 .scaledToFill()
                         } else {
-                            Color.secondarySystemBackground   // while decoding
+                            Theme.current.field   // while decoding
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -228,7 +228,7 @@ struct ItemDetailSheet: View {
                         item.photoData = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 24))
+                            .font(.app(size: 24))
                             .foregroundStyle(.white)
                             .shadow(radius: 4)
                             .frame(width: 44, height: 44)
@@ -244,9 +244,9 @@ struct ItemDetailSheet: View {
                 Button { showPhotoPicker = true } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "camera.fill")
-                            .font(.system(size: 15))
+                            .font(.app(size: 15))
                         Text("Add Photo")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.app(size: 15, weight: .medium))
                     }
                     .foregroundStyle(accentColor)
                     .frame(maxWidth: .infinity)
@@ -275,7 +275,7 @@ struct ItemDetailSheet: View {
                 }
             )) {
                 Text("Due")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundStyle(.secondary)
             }
             .tint(accentColor)
@@ -288,7 +288,7 @@ struct ItemDetailSheet: View {
                         item.dueDate = value
                     }
                 ))
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundStyle(.secondary)
             }
         }
@@ -305,7 +305,7 @@ struct ItemDetailSheet: View {
         let current = item.assigneeKey.flatMap { key in people.first { $0.id == key } }
         return HStack(spacing: 0) {
             Text("Who's getting it")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
             Spacer()
             Menu {
@@ -334,10 +334,10 @@ struct ItemDetailSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.app(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
                 }
-                .font(.system(size: 15, weight: .medium))
+                .font(.app(size: 15, weight: .medium))
                 .frame(minHeight: 44)
             }
             .disabled(isReadOnly)
@@ -356,7 +356,7 @@ struct ItemDetailSheet: View {
                 // Quantity stepper
                 HStack(spacing: 0) {
                     Text("Quantity")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
 
                     Spacer()
@@ -367,7 +367,7 @@ struct ItemDetailSheet: View {
                         item.quantity = (newVal * 100).rounded() / 100
                     } label: {
                         Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 28))
+                            .font(.app(size: 28))
                             .foregroundStyle(item.quantity <= 0 ? Color.systemGray4 : accentColor)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
@@ -377,7 +377,7 @@ struct ItemDetailSheet: View {
                     .accessibilityLabel("Decrease Quantity")
 
                     Text(QuantityFormat.number(item.quantity))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.app(size: 20, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.snappy, value: item.quantity)
@@ -389,7 +389,7 @@ struct ItemDetailSheet: View {
                         item.quantity = (newVal * 100).rounded() / 100
                     } label: {
                         Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 28))
+                            .font(.app(size: 28))
                             .foregroundStyle(accentColor)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
@@ -403,7 +403,7 @@ struct ItemDetailSheet: View {
                 // Unit picker
                 HStack {
                     Text("Unit")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Picker("Unit", selection: editableBinding(\.unit)) {
@@ -419,7 +419,7 @@ struct ItemDetailSheet: View {
                 // Category picker
                 HStack {
                     Text("Category")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Picker("Category", selection: editableBinding(\.category)) {
@@ -435,7 +435,7 @@ struct ItemDetailSheet: View {
                 // Price
                 HStack {
                     Text("Estimated Price")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
                     Spacer()
                     HStack(spacing: 4) {
@@ -459,7 +459,7 @@ struct ItemDetailSheet: View {
                 }
             }
             .padding(16)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -487,18 +487,18 @@ struct ItemDetailSheet: View {
                 }
             }
             .padding(16)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
     private func statRow(label: String, value: String) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.app(size: 14, weight: .semibold))
         }
     }
 
@@ -513,9 +513,9 @@ struct ItemDetailSheet: View {
                 set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
             ), axis: .vertical)
             .lineLimit(3...6)
-            .font(.system(size: 15))
+            .font(.app(size: 15))
             .padding(16)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
@@ -535,18 +535,18 @@ struct ItemDetailSheet: View {
                 }
             }
             .padding(16)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 
     private func metadataRow(label: String, value: String) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 13))
+                .font(.app(size: 13))
                 .foregroundStyle(.tertiary)
             Spacer()
             Text(value)
-                .font(.system(size: 13))
+                .font(.app(size: 13))
                 .foregroundStyle(.secondary)
         }
     }
@@ -558,18 +558,18 @@ struct ItemDetailSheet: View {
             showDeleteConfirm = true
         } label: {
             Label("Delete Item", systemImage: "trash")
-                .font(.system(size: 15, weight: .medium))
+                .font(.app(size: 15, weight: .medium))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
         }
-        .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: - Helpers
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.app(size: 13, weight: .semibold))
             .textCase(.uppercase)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)

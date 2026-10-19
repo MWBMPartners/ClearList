@@ -143,13 +143,13 @@ struct ShareListSheet: View {
         VStack(spacing: 18) {
             Spacer()
             Image(systemName: "person.2.circle")
-                .font(.system(size: 56))
+                .font(.app(size: 56))
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             Text("Sign in to share lists")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(.app(size: 20, weight: .bold, design: .rounded))
             Text("Shared lists sync live between everyone on them — adds, edits, and check-offs appear instantly.")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
@@ -170,44 +170,48 @@ struct ShareListSheet: View {
 
     private var notSharedYet: some View {
         List {
-            Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Everyone sees changes live", systemImage: "bolt.fill")
-                    Label("See who checked off each item", systemImage: "checkmark.circle")
-                    Label("Single-use invite links, 7-day expiry", systemImage: "link")
-                }
-                .font(.system(size: 15))
-                .padding(.vertical, 4)
-            } header: {
-                Text("Shopping together")
-            }
-
-            Section {
-                Picker("New members can", selection: $newInviteRole) {
-                    Text("Add & check items").tag("editor")
-                    Text("View only").tag("viewer")
-                }
-                .pickerStyle(.menu)
-
-                Button {
-                    shareAfterNamePrompt = NameGatedAction(run: shareNow)
-                } label: {
-                    HStack {
-                        Spacer()
-                        if isWorking {
-                            ProgressView()
-                        } else {
-                            Label("Share This List", systemImage: "person.badge.plus")
-                                .font(.system(size: 16, weight: .semibold))
-                        }
-                        Spacer()
+            Group {
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Everyone sees changes live", systemImage: "bolt.fill")
+                        Label("See who checked off each item", systemImage: "checkmark.circle")
+                        Label("Single-use invite links, 7-day expiry", systemImage: "link")
                     }
+                    .font(.app(size: 15))
+                    .padding(.vertical, 4)
+                } header: {
+                    Text("Shopping together")
                 }
-                .disabled(isWorking)
-            } footer: {
-                Text("\(list.emoji) \(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
+    
+                Section {
+                    Picker("New members can", selection: $newInviteRole) {
+                        Text("Add & check items").tag("editor")
+                        Text("View only").tag("viewer")
+                    }
+                    .pickerStyle(.menu)
+    
+                    Button {
+                        shareAfterNamePrompt = NameGatedAction(run: shareNow)
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if isWorking {
+                                ProgressView()
+                            } else {
+                                Label("Share This List", systemImage: "person.badge.plus")
+                                    .font(.app(size: 16, weight: .semibold))
+                            }
+                            Spacer()
+                        }
+                    }
+                    .disabled(isWorking)
+                } footer: {
+                    Text("\(list.emoji) \(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
+                }
             }
+            .styledRow()
         }
+        .styledList()
     }
 
     private func shareNow() {
@@ -232,24 +236,28 @@ struct ShareListSheet: View {
 
     private var sharedManagement: some View {
         List {
-            if loadFailed {
-                loadErrorSection
+            Group {
+                if loadFailed {
+                    loadErrorSection
+                }
+                if isOwner {
+                    inviteSection
+                }
+                membersSection
+                if !recentActivity.isEmpty {
+                    activitySection
+                }
+                dangerSection
             }
-            if isOwner {
-                inviteSection
-            }
-            membersSection
-            if !recentActivity.isEmpty {
-                activitySection
-            }
-            dangerSection
+            .styledRow()
         }
+        .styledList()
     }
 
     private var loadErrorSection: some View {
         Section {
             Label("Couldn't load sharing details. Check your connection.", systemImage: "exclamationmark.triangle")
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .foregroundStyle(.secondary)
             Button("Try Again") {
                 Task { await loadSharedState() }
@@ -274,7 +282,7 @@ struct ShareListSheet: View {
                 }
             } label: {
                 Label("New Invite Link", systemImage: "plus.circle.fill")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.app(size: 15, weight: .medium))
             }
             .disabled(isWorking)
         } header: {
@@ -291,14 +299,14 @@ struct ShareListSheet: View {
             : expiryLabel(for: invite)
         return HStack(spacing: 10) {
             Image(systemName: "link")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.app(size: 14, weight: .semibold))
                 .foregroundStyle(accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(kind) link")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.app(size: 15, weight: .medium))
                 Text(detail)
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
@@ -314,7 +322,7 @@ struct ShareListSheet: View {
                     )
                 } label: {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(size: 15, weight: .semibold))
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.borderless)
@@ -375,7 +383,7 @@ struct ShareListSheet: View {
         Section {
             if members.isEmpty && !loadFailed {
                 Text("Loading members…")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
             }
             ForEach(members) { member in
@@ -420,15 +428,15 @@ struct ShareListSheet: View {
                     Circle()
                         .fill(.green)
                         .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
+                        .overlay(Circle().stroke(Theme.current.surface, lineWidth: 1.5))
                 }
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(shownName)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.app(size: 15, weight: .medium))
                 Text(isOnline ? "Online now" : roleLabel(member.role))
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundStyle(isOnline ? .green : .secondary)
             }
             .accessibilityElement(children: .ignore)
@@ -451,7 +459,7 @@ struct ShareListSheet: View {
                     }
                 } label: {
                     Text(roleLabel(member.role))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.app(size: 12, weight: .semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.systemFill, in: Capsule())
@@ -460,7 +468,7 @@ struct ShareListSheet: View {
                 .accessibilityValue(roleLabel(member.role))
             } else {
                 Text(roleLabel(member.role))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
@@ -490,13 +498,13 @@ struct ShareListSheet: View {
             ForEach(recentActivity) { entry in
                 HStack(spacing: 8) {
                     Text(entry.collaboratorName)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(size: 14, weight: .semibold))
                     Text(entry.description)
-                        .font(.system(size: 14))
+                        .font(.app(size: 14))
                         .lineLimit(1)
                     Spacer()
                     Text(entry.timestamp.relativeFormatted)
-                        .font(.system(size: 12))
+                        .font(.app(size: 12))
                         .foregroundStyle(.tertiary)
                 }
                 .accessibilityElement(children: .combine)

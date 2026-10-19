@@ -96,7 +96,7 @@ struct ReceiptReviewView: View {
 
             bottomBar
         }
-        .background(Color.systemGroupedBackground.ignoresSafeArea())
+        .background(Theme.current.canvas.ignoresSafeArea())
         .navigationTitle("Review Receipt")
         .navigationBarTitleDisplayMode(.inline)
         .keyboardDoneButton()
@@ -131,11 +131,11 @@ struct ReceiptReviewView: View {
             VStack(spacing: 12) {
                 HStack {
                     Text("Store")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
                         .frame(width: 70, alignment: .leading)
                     TextField("Store name", text: $storeName)
-                        .font(.system(size: 16))
+                        .font(.app(size: 16))
                         .textFieldStyle(.plain)
                 }
 
@@ -143,7 +143,7 @@ struct ReceiptReviewView: View {
 
                 HStack {
                     Text("Date")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
                         .frame(width: 70, alignment: .leading)
                     DatePicker("", selection: $receiptDate, in: ...Date.now, displayedComponents: .date)
@@ -155,7 +155,7 @@ struct ReceiptReviewView: View {
 
                 HStack {
                     Text("Payment")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                         .foregroundStyle(.secondary)
                         .frame(width: 70, alignment: .leading)
                     Picker("", selection: $paymentMethod) {
@@ -172,7 +172,7 @@ struct ReceiptReviewView: View {
 
                     HStack {
                         Text("Card")
-                            .font(.system(size: 15))
+                            .font(.app(size: 15))
                             .foregroundStyle(.secondary)
                             .frame(width: 70, alignment: .leading)
                         Picker("", selection: $selectedLoyaltyCardId) {
@@ -191,7 +191,7 @@ struct ReceiptReviewView: View {
 
                     HStack {
                         Text("By")
-                            .font(.system(size: 15))
+                            .font(.app(size: 15))
                             .foregroundStyle(.secondary)
                             .frame(width: 70, alignment: .leading)
                         Picker("", selection: $selectedHouseholdMemberId) {
@@ -207,7 +207,7 @@ struct ReceiptReviewView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
-            .background(Color.systemBackground)
+            .background(Theme.current.surface)
             .onAppear { autoSuggestLoyaltyCard() }
         }
     }
@@ -250,7 +250,7 @@ struct ReceiptReviewView: View {
                         Image(systemName: "plus.circle.fill")
                             .foregroundStyle(accentColor)
                         Text("Add Missing Item")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.app(size: 15, weight: .medium))
                     }
                     .foregroundStyle(accentColor)
                     .padding(.horizontal, 20)
@@ -258,7 +258,7 @@ struct ReceiptReviewView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .background(Color.systemBackground)
+            .background(Theme.current.surface)
         }
     }
 
@@ -279,18 +279,18 @@ struct ReceiptReviewView: View {
         } label: {
             HStack(spacing: 12) {
                 Text(item.wrappedValue.emoji)
-                    .font(.system(size: 28))
+                    .font(.app(size: 28))
                     .frame(width: 36)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.wrappedValue.name.isEmpty ? "New Item" : item.wrappedValue.name)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.app(size: 16, weight: .medium))
                         .foregroundStyle(Color.primary)
                         .lineLimit(1)
 
                     if item.wrappedValue.quantity > 1 {
                         Text("\(item.wrappedValue.quantity)x @ \(item.wrappedValue.formattedUnitPrice)")
-                            .font(.system(size: 13))
+                            .font(.app(size: 13))
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -299,16 +299,16 @@ struct ReceiptReviewView: View {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(item.wrappedValue.formattedTotalPrice)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.app(size: 16, weight: .semibold))
                         .monospacedDigit()
 
                     // Price alert badge — shown when price moved ≥ 5% vs historical median
                     if let delta = priceDeltas[item.wrappedValue.id] {
                         HStack(spacing: 2) {
                             Image(systemName: delta > 0 ? "arrow.up" : "arrow.down")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.app(size: 9, weight: .bold))
                             Text("\(abs(delta), specifier: "%.0f")%")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.app(size: 10, weight: .semibold))
                         }
                         .foregroundStyle(delta > 0 ? .red : .green)
                         .padding(.horizontal, 5)
@@ -324,11 +324,11 @@ struct ReceiptReviewView: View {
                 if item.wrappedValue.isVerified {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                        .font(.system(size: 18))
+                        .font(.app(size: 18))
                 } else if item.wrappedValue.needsReview {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
-                        .font(.system(size: 18))
+                        .font(.app(size: 18))
                 }
             }
             .padding(.horizontal, 20)
@@ -347,11 +347,11 @@ struct ReceiptReviewView: View {
         VStack(spacing: 12) {
             HStack {
                 Text("Name")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
                     .frame(width: 60, alignment: .leading)
                 TextField("Item name", text: item.name)
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: item.wrappedValue.name) { _, newValue in
                         (item.wrappedValue.emoji, item.wrappedValue.category) = CustomEmojiService.resolve(newValue, custom: nil)
@@ -361,7 +361,7 @@ struct ReceiptReviewView: View {
 
             HStack {
                 Text("Qty")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
                     .frame(width: 60, alignment: .leading)
 
@@ -372,13 +372,13 @@ struct ReceiptReviewView: View {
                     }
                 } label: {
                     Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 24))
+                        .font(.app(size: 24))
                         .foregroundStyle(item.wrappedValue.quantity > 1 ? accentColor : Color.systemGray4)
                 }
                 .buttonStyle(.plain)
 
                 Text("\(item.wrappedValue.quantity)")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.app(size: 17, weight: .semibold))
                     .monospacedDigit()
                     .frame(width: 40)
 
@@ -388,7 +388,7 @@ struct ReceiptReviewView: View {
                     item.wrappedValue.recalcTotal()
                 } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 24))
+                        .font(.app(size: 24))
                         .foregroundStyle(accentColor)
                 }
                 .buttonStyle(.plain)
@@ -396,10 +396,10 @@ struct ReceiptReviewView: View {
                 Spacer()
 
                 Text("Unit Price")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
                 TextField("0.00", text: item.unitPriceText)
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
                     .frame(width: 80)
@@ -410,7 +410,7 @@ struct ReceiptReviewView: View {
 
             HStack {
                 Text("Category")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
                     .frame(width: 60, alignment: .leading)
 
@@ -431,7 +431,7 @@ struct ReceiptReviewView: View {
                     withAnimation(.spring(response: 0.25)) { editingItemID = nil }
                 } label: {
                     Label("Verified", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.app(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -449,14 +449,14 @@ struct ReceiptReviewView: View {
                 }
             } label: {
                 Label("Remove Item", systemImage: "trash")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.red)
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
-        .background(Color.systemGroupedBackground)
+        .background(Theme.current.canvas)
     }
 
     // MARK: - Totals Section
@@ -481,7 +481,7 @@ struct ReceiptReviewView: View {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.yellow)
                             Text("Items total (\((itemSum).asCurrency)) doesn't match receipt total (\((total).asCurrency))")
-                                .font(.system(size: 13))
+                                .font(.app(size: 13))
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("Add Difference") {
@@ -493,7 +493,7 @@ struct ReceiptReviewView: View {
                                 )
                                 withAnimation { items.append(miscItem) }
                             }
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.app(size: 13, weight: .medium))
                             .foregroundStyle(accentColor)
                         }
                         .padding(12)
@@ -503,21 +503,21 @@ struct ReceiptReviewView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
-            .background(Color.systemBackground)
+            .background(Theme.current.surface)
         }
     }
 
     private func totalRow(label: String, text: Binding<String>, bold: Bool = false) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 15, weight: bold ? .bold : .regular))
+                .font(.app(size: 15, weight: bold ? .bold : .regular))
                 .foregroundStyle(bold ? .primary : .secondary)
                 .frame(width: 70, alignment: .leading)
             Text(CurrencyFormat.symbol)
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
             TextField("0.00", text: text)
-                .font(.system(size: bold ? 18 : 16, weight: bold ? .bold : .regular))
+                .font(.app(size: bold ? 18 : 16, weight: bold ? .bold : .regular))
                 .keyboardType(.decimalPad)
                 .textFieldStyle(.plain)
                 .monospacedDigit()
@@ -537,7 +537,7 @@ struct ReceiptReviewView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                         Text("\(reviewCount) item\(reviewCount == 1 ? "" : "s") need\(reviewCount == 1 ? "s" : "") review")
-                            .font(.system(size: 14))
+                            .font(.app(size: 14))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -547,7 +547,7 @@ struct ReceiptReviewView: View {
                         markAllVerified()
                     } label: {
                         Text("Mark All Verified")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.app(size: 15, weight: .medium))
                             .foregroundStyle(accentColor)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -560,7 +560,7 @@ struct ReceiptReviewView: View {
                         saveReceipt()
                     } label: {
                         Text("Save Receipt")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.app(size: 15, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -575,7 +575,7 @@ struct ReceiptReviewView: View {
             .padding(.top, 14)
             .padding(.bottom, 28)
         }
-        .background(.regularMaterial)
+        .background(Theme.current.surface)
     }
 
     // MARK: - Helpers
@@ -583,7 +583,7 @@ struct ReceiptReviewView: View {
     private func sectionLabel(_ title: String) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.app(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
             Spacer()
         }

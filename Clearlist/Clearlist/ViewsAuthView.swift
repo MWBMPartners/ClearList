@@ -99,17 +99,17 @@ struct AuthView: View {
                                 .frame(width: 100, height: 100)
                                 .shadow(color: AppTheme.brand.opacity(0.4), radius: 20, y: 10)
                             Image(systemName: "cart.fill")
-                                .font(.system(size: 46, weight: .semibold))
+                                .font(.app(size: 46, weight: .semibold))
                                 .foregroundStyle(.white)
                         }
                         .accessibilityHidden(true)
 
                         Text("Clearlist")
-                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                            .font(.app(.largeTitle, weight: .bold, design: .rounded))
                             .accessibilityAddTraits(.isHeader)
 
                         Text("Your smart shopping companion")
-                            .font(.subheadline)
+                            .font(.app(.subheadline))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
@@ -142,7 +142,7 @@ struct AuthView: View {
 
                         if let error = errorMessage {
                             Text(error)
-                                .font(.callout)
+                                .font(.app(.callout))
                                 .foregroundStyle(.red)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -153,7 +153,7 @@ struct AuthView: View {
                                 hasSkippedAuth = true
                             } label: {
                                 Text("Continue without signing in")
-                                    .font(.subheadline.weight(.medium))
+                                    .font(.app(.subheadline, weight: .medium))
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity, minHeight: 44)
                                     .contentShape(Rectangle())
@@ -170,7 +170,7 @@ struct AuthView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Color.systemGroupedBackground.ignoresSafeArea())
+        .background(Theme.current.canvas.ignoresSafeArea())
     }
 
     // MARK: - Apple Sign-In handler
@@ -230,13 +230,13 @@ private struct FeatureRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.body.weight(.medium))
+                .font(.app(.body, weight: .medium))
                 .foregroundStyle(AppTheme.brand)
                 .frame(width: 28)
                 .accessibilityHidden(true)
 
             Text(text)
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

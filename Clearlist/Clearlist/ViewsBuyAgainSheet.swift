@@ -124,18 +124,18 @@ struct BuyAgainSheet: View {
                     } label: {
                         VStack(spacing: 4) {
                             Text(receipt.storeEmoji)
-                                .font(.system(size: 24))
+                                .font(.app(size: 24))
                             Text(receipt.storeName)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.app(size: 12, weight: .medium))
                                 .lineLimit(1)
                             Text(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))
-                                .font(.system(size: 10))
+                                .font(.app(size: 10))
                                 .foregroundStyle(.secondary)
                         }
                         .frame(width: 80)
                         .padding(.vertical, 8)
                         .background(
-                            isSelected ? accentColor.opacity(0.12) : Color.secondarySystemBackground,
+                            isSelected ? accentColor.opacity(0.12) : Theme.current.field,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                         )
                         .overlay(
@@ -170,16 +170,16 @@ struct BuyAgainSheet: View {
                     } label: {
                         HStack(spacing: 12) {
                             Text(item.emoji)
-                                .font(.system(size: 28))
+                                .font(.app(size: 28))
                                 .frame(width: 36)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
-                                    .font(.system(size: 16, weight: .medium))
+                                    .font(.app(size: 16, weight: .medium))
                                     .foregroundStyle(.primary)
                                 if item.quantity > 1 {
                                     Text("Qty: \(item.quantity)")
-                                        .font(.system(size: 12))
+                                        .font(.app(size: 12))
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -187,7 +187,7 @@ struct BuyAgainSheet: View {
                             Spacer()
 
                             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 22))
+                                .font(.app(size: 22))
                                 .foregroundStyle(isSelected ? accentColor : Color.systemGray4)
                         }
                         .padding(.horizontal, 16)
@@ -209,7 +209,7 @@ struct BuyAgainSheet: View {
         VStack(spacing: 8) {
             if addedCount > 0 {
                 Text("\(addedCount) item\(addedCount == 1 ? "" : "s") added")
-                    .font(.system(size: 13))
+                    .font(.app(size: 13))
                     .foregroundStyle(accentColor)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -225,7 +225,7 @@ struct BuyAgainSheet: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
-        .background(.regularMaterial)
+        .background(Theme.current.surface)
         .animation(.easeInOut(duration: 0.2), value: addedCount)
     }
 
@@ -235,11 +235,11 @@ struct BuyAgainSheet: View {
         VStack(spacing: 12) {
             Spacer()
             Text("🧾")
-                .font(.system(size: 48))
+                .font(.app(size: 48))
             Text("No Receipts Yet")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.app(size: 18, weight: .semibold))
             Text("Scan a receipt to start building\nyour Buy Again suggestions.")
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
@@ -251,9 +251,9 @@ struct BuyAgainSheet: View {
         VStack(spacing: 12) {
             Spacer()
             Text("✅")
-                .font(.system(size: 48))
+                .font(.app(size: 48))
             Text("All items already on list")
-                .font(.system(size: 16, weight: .medium))
+                .font(.app(size: 16, weight: .medium))
                 .foregroundStyle(.secondary)
             Spacer()
         }

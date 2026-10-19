@@ -123,7 +123,7 @@ struct ReceiptsHistoryView: View {
             .padding(.top, 8)
             .padding(.bottom, 20)
         }
-        .background(Color.systemGroupedBackground)
+        .background(Theme.current.canvas)
     }
 
     // MARK: Monthly Summary Card
@@ -138,19 +138,19 @@ struct ReceiptsHistoryView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("This Month")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.app(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Text("\((monthTotal).asCurrency)")
-                        .font(.system(size: 28, weight: .bold))
+                        .font(.app(size: 28, weight: .bold))
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("\(monthReceipts.count) trip\(monthReceipts.count == 1 ? "" : "s")")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.app(size: 14, weight: .medium))
                         .foregroundStyle(.secondary)
                     if monthReceipts.count > 0 {
                         Text("avg \((monthTotal / Double(monthReceipts.count)).asCurrency)/trip")
-                            .font(.system(size: 13))
+                            .font(.app(size: 13))
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -167,14 +167,14 @@ struct ReceiptsHistoryView: View {
             Spacer()
 
             Image(systemName: "doc.text.viewfinder")
-                .font(.system(size: 56))
+                .font(.app(size: 56))
                 .foregroundStyle(accentColor.opacity(0.6))
 
             VStack(spacing: 8) {
                 Text("No Receipts Yet")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.app(size: 22, weight: .bold))
                 Text("Scan your first receipt to start\ntracking your spending.")
-                    .font(.system(size: 16))
+                    .font(.app(size: 16))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -200,25 +200,25 @@ private struct ReceiptCardView: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(receipt.storeEmoji)
-                .font(.system(size: 28))
+                .font(.app(size: 28))
                 .frame(width: 54, height: 54)
                 .background(Color.systemFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(receipt.storeName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.app(size: 16, weight: .semibold))
                     .lineLimit(1)
 
                 HStack(spacing: 6) {
                     Text(receipt.receiptDate.formatted(date: .abbreviated, time: .omitted))
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.secondary)
 
                     Text("·")
                         .foregroundStyle(.tertiary)
 
                     Text("\(receipt.itemCount) items")
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -227,12 +227,12 @@ private struct ReceiptCardView: View {
 
             VStack(alignment: .trailing, spacing: 4) {
                 Text(receipt.total.asCurrency)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.app(size: 18, weight: .bold))
                     .monospacedDigit()
 
                 if receipt.isFullyVerified {
                     Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 14))
+                        .font(.app(size: 14))
                         .foregroundStyle(.green)
                 }
             }

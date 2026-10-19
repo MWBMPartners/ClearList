@@ -9,6 +9,10 @@ import SwiftUI
 
 // MARK: - Item Row
 
+/// One item on a list: the checkbox first, then its emoji and name, with a
+/// second line only when there's something to say (whose it is, a recipe, a
+/// due date or note, who collected it). Sizes and the checkbox's shape follow
+/// the style; Compact puts who added it and when at the trailing edge.
 struct ItemRow<AssignControl: View>: View {
     let item: ListItem
     let accentColor: Color
@@ -27,75 +31,77 @@ struct ItemRow<AssignControl: View>: View {
     @State private var glowOpacity: Double = 0
 
     var body: some View {
+        let theme = Theme.current
+        let colors = theme.listColors(item.list?.accentColorHex ?? "#8E8E93")
+        let compact = theme.style == .compact
         let quantityText = item.quantityText
-        HStack(spacing: 12) {
+        HStack(spacing: compact ? 10 : 12) {
+            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: colors.base, onToggle: onToggle)
+                .accessibilityIdentifier("item-toggle-\(item.name)")
 
-            // ── Emoji ──────────────────────────────────────────────────
             Text(item.emoji)
-                .font(.system(size: 32))
-                .frame(width: 44)
+                .font(.app(size: compact ? 17 : 20))
                 .opacity(item.isChecked ? 0.45 : 1)
+                .accessibilityHidden(true)
                 .overlay(alignment: .bottomTrailing) {
                     if item.photoData != nil {
                         Image(systemName: "camera.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .padding(3)
-                            .background(Color.systemBackground, in: Circle())
-                            .offset(x: 2, y: 2)
+                            .font(.app(size: 7, weight: .bold))
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(2)
+                            .background(theme.surface, in: Circle())
+                            .offset(x: 3, y: 3)
                     }
                 }
 
-            // ── Name + attribution / category ──────────────────────────
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(item.isChecked ? .secondary : .primary)
-                    .strikethrough(item.isChecked, color: .secondary)
-                    .lineLimit(1)
-
-                subtitleText
-
-                if !item.isChecked {
-                    detailLine
-                }
+                    .font(nameFont(theme))
+                    .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
+                    .strikethrough(item.isChecked, color: theme.textSecondary)
+                    .lineLimit(2)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                secondLine(theme, colors)
             }
 
-            Spacer()
+            Spacer(minLength: 6)
 
-            // ── Quantity badge ─────────────────────────────────────────
+            if compact, let meta = compactMeta {
+                Text(meta)
+                    .font(.appNumber(size: 12))
+                    .foregroundStyle(theme.textTertiary)
+                    .lineLimit(1)
+            }
+
+            // ── Quantity ───────────────────────────────────────────────
             if !quantityText.isEmpty {
                 Text(quantityText)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(compact ? .appNumber(size: 12, weight: .medium) : .app(size: 13, weight: .medium))
+                    .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.secondarySystemBackground, in: Capsule())
+                    .padding(.vertical, 3)
+                    .background(theme.field, in: Capsule())
             }
 
             assignControl
-
-            // ── Checkbox ───────────────────────────────────────────────
-            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: accentColor, onToggle: onToggle)
-                .accessibilityIdentifier("item-toggle-\(item.name)")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .frame(minHeight: rowHeight(theme))
+        .padding(.vertical, 2)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.systemBackground)
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isMine ? accentColor.opacity(0.12) : item.category.color.opacity(item.isChecked ? 0.02 : 0.05))
+            // The user's own items carry a wash and a bar in the list colour.
+            if isMine {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(colors.base.opacity(0.1))
+                    .padding(.horizontal, -8)
+            }
             // Collaborator pulse glow — fades out over 1 second
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(accentColor.opacity(glowOpacity))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(colors.base.opacity(glowOpacity))
+                .padding(.horizontal, -8)
         }
         .overlay(alignment: .leading) {
-            // The user's own items carry a bar in the list colour.
             if isMine {
-                UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, style: .continuous)
-                    .fill(accentColor)
-                    .frame(width: 4)
+                Capsule().fill(colors.base).frame(width: 3).padding(.vertical, 6).offset(x: -8)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: item.isChecked)
@@ -108,76 +114,90 @@ struct ItemRow<AssignControl: View>: View {
         }
     }
 
-    // MARK: Subtitle
+    private func nameFont(_ theme: Theme) -> Font {
+        switch theme.style {
+        case .compact: return .app(size: 15, weight: .medium)
+        case .soft: return .app(size: 16)
+        default: return .app(size: 17)
+        }
+    }
 
+    private func rowHeight(_ theme: Theme) -> CGFloat {
+        switch theme.style {
+        case .native: return 48
+        case .ledger: return 52
+        case .tint, .soft: return 50
+        case .compact: return 44
+        }
+    }
+
+    /// Compact's trailing meta on a shared list: who added it, and how long ago.
+    private var compactMeta: String? {
+        guard isShared, !item.isChecked else { return nil }
+        let who = item.addedBy?.trimmingCharacters(in: .whitespacesAndNewlines).first.map { "\($0) · " } ?? ""
+        return who + Self.shortAge(item.createdAt)
+    }
+
+    /// "51m", "3h", "2d", "5w".
+    static func shortAge(_ date: Date, now: Date = .now) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(date) / 60))
+        switch minutes {
+        case ..<60: return "\(max(1, minutes))m"
+        case ..<(60 * 24): return "\(minutes / 60)h"
+        case ..<(60 * 24 * 7): return "\(minutes / (60 * 24))d"
+        default: return "\(minutes / (60 * 24 * 7))w"
+        }
+    }
+
+    // MARK: Second line
+
+    /// Whose it is, a recipe, a due date or note, who collected it; on a
+    /// shared list (outside Compact) who added it. Nothing otherwise.
     @ViewBuilder
-    private var subtitleText: some View {
+    private func secondLine(_ theme: Theme, _ colors: ListColors) -> some View {
+        let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if let assignee, !item.isChecked {
             HStack(spacing: 4) {
                 PersonAvatar(person: assignee, size: 14)
                 Text(assignee.isMe ? "Yours" : assignee.name)
                     .lineLimit(1)
+                if let due = item.dueDate {
+                    Text("· \(DueText.text(due))")
+                        .foregroundStyle(due < .now ? Color.red : theme.textSecondary)
+                        .lineLimit(1)
+                }
             }
-            .font(.system(size: 12, weight: assignee.isMe ? .semibold : .regular))
-            .foregroundStyle(assignee.isMe ? accentColor : .secondary)
-        } else if !item.isChecked, let recipe = item.recipeSource {
-            // Recipe-imported item
-            HStack(spacing: 3) {
-                Image(systemName: "fork.knife")
-                    .font(.system(size: 10, weight: .medium))
-                Text(recipe)
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.secondary)
-        } else if item.isChecked, let checkedBy = item.checkedBy {
-            // Collaborator-checked item
-            HStack(spacing: 3) {
-                Text("✅")
-                    .font(.system(size: 10))
-                Text("by \(checkedBy)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-            }
-        } else {
-            // Default: category name
-            Text(item.category.displayName)
-                .font(.system(size: 13))
-                .foregroundStyle(.tertiary)
-        }
-    }
-
-    // MARK: Due, note, or when it was added
-
-    /// When it's due and its note (for everyone to see), else who added it when.
-    @ViewBuilder
-    private var detailLine: some View {
-        let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if item.dueDate == nil && (note ?? "").isEmpty {
-            timestampText
-        } else {
+            .font(.app(size: 12, weight: assignee.isMe ? .semibold : .regular))
+            .foregroundStyle(assignee.isMe ? colors.base : theme.textSecondary)
+        } else if !item.isChecked, item.dueDate != nil || !note.isEmpty {
             HStack(spacing: 4) {
                 if let due = item.dueDate {
                     Label(DueText.text(due), systemImage: "clock")
-                        .foregroundStyle(due < .now ? Color.red : .secondary)
+                        .foregroundStyle(due < .now ? Color.red : theme.textSecondary)
                 }
-                if let note, !note.isEmpty {
+                if !note.isEmpty {
                     Text((item.dueDate == nil ? "" : "· ") + "💬 " + note)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
             }
-            .font(.system(size: 12))
+            .font(.app(size: 12))
             .lineLimit(1)
+        } else if !item.isChecked, let recipe = item.recipeSource {
+            Label(recipe, systemImage: "fork.knife")
+                .font(.app(size: 12))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+        } else if item.isChecked, let checkedBy = item.checkedBy {
+            Text("Collected by \(checkedBy)")
+                .font(.app(size: 12))
+                .foregroundStyle(theme.textTertiary)
+                .lineLimit(1)
+        } else if isShared, !item.isChecked, theme.style != .compact {
+            Text(ItemAttribution.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
+                .font(.app(size: 12))
+                .foregroundStyle(theme.textTertiary)
+                .lineLimit(1)
         }
-    }
-
-    // MARK: Timestamp
-
-    private var timestampText: some View {
-        Text(ItemAttribution.addedText(relative: item.createdAt.relativeFormatted, addedBy: item.addedBy, isShared: isShared))
-            .font(.system(size: 12))
-            .foregroundStyle(.tertiary)
-            .lineLimit(1)
     }
 }
 
@@ -210,6 +230,8 @@ enum DueText {
 
 // MARK: - Checkbox Button
 
+/// The tick box in the style's shape: a circle (Native, Tint, Soft), a square
+/// (Ledger, in its ink), a rounded square (Compact).
 struct CheckboxButton: View {
     /// What VoiceOver announces the checkbox as: "Milk, Not collected, Button".
     let itemName: String
@@ -221,6 +243,14 @@ struct CheckboxButton: View {
     @State private var showConfetti  = false
 
     var body: some View {
+        let theme = Theme.current
+        let size: CGFloat = theme.style == .compact || theme.style == .ledger ? 20 : 22
+        let radius: CGFloat = switch theme.style {
+        case .ledger: 2
+        case .compact: 5
+        default: size / 2
+        }
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Button {
             bouncing = true
             #if canImport(UIKit)
@@ -235,22 +265,20 @@ struct CheckboxButton: View {
             }
         } label: {
             ZStack {
-                Circle()
-                    .stroke(
-                        isChecked ? color : Color.systemGray4,
-                        lineWidth: 2
-                    )
-                    .frame(width: 26, height: 26)
+                shape
+                    .strokeBorder(isChecked ? color : theme.textTertiary.opacity(theme.style == .ledger ? 1 : 0.55),
+                                  lineWidth: theme.style == .ledger ? 1.5 : 1.6)
+                    .frame(width: size, height: size)
 
                 if isChecked {
-                    Circle()
+                    shape
                         .fill(color)
-                        .frame(width: 26, height: 26)
+                        .frame(width: size, height: size)
                         .transition(.scale.combined(with: .opacity))
 
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.app(size: size * 0.5, weight: .bold))
+                        .foregroundStyle(theme.style == .ledger ? theme.onCTA : .white)
                         .transition(.scale.combined(with: .opacity))
                 }
 
@@ -258,7 +286,7 @@ struct CheckboxButton: View {
                     ConfettiView(color: color)
                 }
             }
-            .scaleEffect(bouncing ? 1.25 : 1.0)
+            .scaleEffect(bouncing ? 1.2 : 1.0)
             .animation(.spring(response: 0.28, dampingFraction: 0.45), value: bouncing)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isChecked)
             .onChange(of: bouncing) {
@@ -270,7 +298,7 @@ struct CheckboxButton: View {
             }
         }
         .buttonStyle(.plain)
-        .frame(width: 44, height: 44)
+        .frame(width: 32, height: 44)
         .contentShape(Rectangle())
         .accessibilityLabel(itemName)
         .accessibilityValue(isChecked ? "Collected" : "Not collected")
@@ -328,5 +356,5 @@ private struct ConfettiView: View {
         )
     }
     .padding()
-    .background(Color.secondarySystemBackground)
+    .background(Theme.current.field)
 }

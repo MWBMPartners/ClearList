@@ -76,6 +76,24 @@ extension Color {
     }
 }
 
+// MARK: - Color + Light/Dark
+
+extension Color {
+    /// A colour that follows light and dark mode, from two hex strings.
+    /// watchOS is always dark.
+    init(light: String, dark: String) {
+        #if canImport(UIKit) && !os(watchOS)
+        let light = UIColor(Color(hex: light)), dark = UIColor(Color(hex: dark))
+        self.init(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+        #elseif canImport(AppKit)
+        let light = NSColor(Color(hex: light)), dark = NSColor(Color(hex: dark))
+        self.init(NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light })
+        #else
+        self.init(hex: dark)
+        #endif
+    }
+}
+
 // MARK: - UIImage + JPEG Compression
 
 #if canImport(UIKit)

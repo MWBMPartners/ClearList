@@ -99,22 +99,23 @@ struct LoyaltyCardsView: View {
                 }
             }
         }
+        .styledList()
         .listStyle(.plain)
     }
 
     private func loyaltyCardRow(_ card: LoyaltyCard) -> some View {
         HStack(spacing: 14) {
             Text(card.emoji)
-                .font(.system(size: 32))
+                .font(.app(size: 32))
                 .frame(width: 44, height: 44)
                 .background(Color(hex: card.accentColorHex).opacity(0.15),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(card.cardName)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.app(size: 16, weight: .semibold))
                 Text(card.storeName)
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
             }
 
@@ -126,11 +127,11 @@ struct LoyaltyCardsView: View {
             }
 
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.app(size: 13, weight: .semibold))
                 .foregroundStyle(.quaternary)
         }
         .padding(14)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: Empty State
@@ -139,17 +140,17 @@ struct LoyaltyCardsView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "creditcard")
-                .font(.system(size: 48))
+                .font(.app(size: 48))
                 .foregroundStyle(accentColor.opacity(0.6))
             Text("No Loyalty Cards")
-                .font(.system(size: 20, weight: .bold))
+                .font(.app(size: 20, weight: .bold))
             Text("Add your loyalty cards to track\npoints earned from receipts.")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button { showAddSheet = true } label: {
                 Label("Add Card", systemImage: "plus")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.app(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
@@ -185,19 +186,45 @@ private struct AddLoyaltyCardSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Choose a Template") {
-                    ForEach(LoyaltyCard.ukTemplates, id: \.cardName) { template in
+                Group {
+                    Section("Choose a Template") {
+                        ForEach(LoyaltyCard.ukTemplates, id: \.cardName) { template in
+                            Button {
+                                applyTemplate(template)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(template.emoji)
+                                        .font(.app(size: 24))
+                                    Text(template.cardName)
+                                        .font(.app(size: 15, weight: .medium))
+                                        .foregroundStyle(Color.primary)
+                                    Spacer()
+                                    if selectedTemplate?.cardName == template.cardName {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(accentColor)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+    
                         Button {
-                            applyTemplate(template)
+                            selectedTemplate = nil
+                            cardName = ""
+                            storeName = ""
+                            emoji = "💳"
+                            pointsName = "Points"
+                            pointsPerPound = "1.0"
+                            pointValue = "1.0"
                         } label: {
                             HStack(spacing: 12) {
-                                Text(template.emoji)
-                                    .font(.system(size: 24))
-                                Text(template.cardName)
-                                    .font(.system(size: 15, weight: .medium))
+                                Text("📋")
+                                    .font(.app(size: 24))
+                                Text("Custom")
+                                    .font(.app(size: 15, weight: .medium))
                                     .foregroundStyle(Color.primary)
                                 Spacer()
-                                if selectedTemplate?.cardName == template.cardName {
+                                if selectedTemplate == nil && !cardName.isEmpty {
                                     Image(systemName: "checkmark.circle.fill")
                                         .foregroundStyle(accentColor)
                                 }
@@ -205,67 +232,45 @@ private struct AddLoyaltyCardSheet: View {
                         }
                         .buttonStyle(.plain)
                     }
-
-                    Button {
-                        selectedTemplate = nil
-                        cardName = ""
-                        storeName = ""
-                        emoji = "💳"
-                        pointsName = "Points"
-                        pointsPerPound = "1.0"
-                        pointValue = "1.0"
-                    } label: {
-                        HStack(spacing: 12) {
-                            Text("📋")
-                                .font(.system(size: 24))
-                            Text("Custom")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(Color.primary)
+    
+                    Section("Card Details") {
+                        TextField("Card Name", text: $cardName)
+                        TextField("Store Name", text: $storeName)
+                        TextField("Card Number (optional)", text: $cardNumber)
+                            #if canImport(UIKit)
+                            .keyboardType(.numberPad)
+                            #endif
+                    }
+    
+                    Section("Points System") {
+                        TextField("Points Name", text: $pointsName)
+                        HStack {
+                            Text("Points per \(1.0.asCurrencyWhole)")
+                                .foregroundStyle(.secondary)
                             Spacer()
-                            if selectedTemplate == nil && !cardName.isEmpty {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(accentColor)
-                            }
+                            TextField("1.0", text: $pointsPerPound)
+                                #if canImport(UIKit)
+                                .keyboardType(.decimalPad)
+                                #endif
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 80)
+                        }
+                        HStack {
+                            Text("Point value (\(PointValue.unit))")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            TextField("1.0", text: $pointValue)
+                                #if canImport(UIKit)
+                                .keyboardType(.decimalPad)
+                                #endif
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 80)
                         }
                     }
-                    .buttonStyle(.plain)
                 }
-
-                Section("Card Details") {
-                    TextField("Card Name", text: $cardName)
-                    TextField("Store Name", text: $storeName)
-                    TextField("Card Number (optional)", text: $cardNumber)
-                        #if canImport(UIKit)
-                        .keyboardType(.numberPad)
-                        #endif
-                }
-
-                Section("Points System") {
-                    TextField("Points Name", text: $pointsName)
-                    HStack {
-                        Text("Points per \(1.0.asCurrencyWhole)")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        TextField("1.0", text: $pointsPerPound)
-                            #if canImport(UIKit)
-                            .keyboardType(.decimalPad)
-                            #endif
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                    }
-                    HStack {
-                        Text("Point value (\(PointValue.unit))")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        TextField("1.0", text: $pointValue)
-                            #if canImport(UIKit)
-                            .keyboardType(.decimalPad)
-                            #endif
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                    }
-                }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Add Loyalty Card")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -348,14 +353,14 @@ private struct LoyaltyCardDetailView: View {
                 // Card visual
                 VStack(spacing: 16) {
                     Text(card.emoji)
-                        .font(.system(size: 64))
+                        .font(.app(size: 64))
 
                     Text(card.cardName)
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.app(size: 24, weight: .bold))
                         .foregroundStyle(.white)
 
                     Text(card.storeName)
-                        .font(.system(size: 16))
+                        .font(.app(size: 16))
                         .foregroundStyle(.white.opacity(0.8))
 
                     if let number = card.cardNumber {
@@ -378,7 +383,7 @@ private struct LoyaltyCardDetailView: View {
                             }
 
                             Text(number)
-                                .font(.system(size: 18, weight: .medium, design: .monospaced))
+                                .font(.app(size: 18, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white)
                         }
                         .padding(.top, 8)
@@ -396,27 +401,27 @@ private struct LoyaltyCardDetailView: View {
                 // Points info
                 VStack(spacing: 8) {
                     Text(card.pointsName)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(size: 15, weight: .semibold))
                     HStack(spacing: 20) {
                         VStack {
                             Text("\(String(format: "%.1f", card.pointsPerPound))")
-                                .font(.system(size: 20, weight: .bold))
+                                .font(.app(size: 20, weight: .bold))
                             Text("per \(1.0.asCurrencyWhole) spent")
-                                .font(.system(size: 12))
+                                .font(.app(size: 12))
                                 .foregroundStyle(.secondary)
                         }
                         VStack {
                             Text(PointValue.text(card.pointValue))
-                                .font(.system(size: 20, weight: .bold))
+                                .font(.app(size: 20, weight: .bold))
                             Text("per point")
-                                .font(.system(size: 12))
+                                .font(.app(size: 12))
                                 .foregroundStyle(.secondary)
                         }
                     }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.horizontal, 24)
 
                 Spacer()

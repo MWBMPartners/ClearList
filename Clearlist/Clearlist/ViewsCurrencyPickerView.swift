@@ -61,19 +61,23 @@ struct CurrencyPickerView: View {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let results = searching ? CurrencyCatalog.matching(query, in: catalog.common + catalog.others) : []
         List {
-            if searching {
-                rows(results)
-            } else {
-                Section {
-                    rows(catalog.common)
-                } footer: {
-                    Text("Changes how amounts are shown. Amounts aren't converted.")
-                }
-                Section("All Currencies") {
-                    rows(catalog.others)
+            Group {
+                if searching {
+                    rows(results)
+                } else {
+                    Section {
+                        rows(catalog.common)
+                    } footer: {
+                        Text("Changes how amounts are shown. Amounts aren't converted.")
+                    }
+                    Section("All Currencies") {
+                        rows(catalog.others)
+                    }
                 }
             }
+            .styledRow()
         }
+        .styledList()
         .overlay {
             if searching && results.isEmpty { ContentUnavailableView.search(text: query) }
         }

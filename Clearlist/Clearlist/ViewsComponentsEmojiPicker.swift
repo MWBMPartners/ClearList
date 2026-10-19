@@ -36,14 +36,14 @@ struct EmojiPickerSheet: View {
                             }
                         } header: {
                             Text(category.name)
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.app(size: 12, weight: .semibold))
                                 .foregroundStyle(.secondary)
                                 .textCase(.uppercase)
                                 .tracking(0.5)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.regularMaterial)
+                                .background(Theme.current.surface)
                         }
                     }
                 }
@@ -72,7 +72,7 @@ struct EmojiPickerSheet: View {
             dismiss()
         } label: {
             Text(emoji)
-                .font(.system(size: 30))
+                .font(.app(size: 30))
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .background(

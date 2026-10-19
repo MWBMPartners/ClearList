@@ -80,6 +80,11 @@ struct ClearlistApp: App {
     /// swapping between AuthView ↔ ContentView without any explicit navigation.
     @ObservedObject private var supabase = SupabaseManager.shared
 
+    init() {
+        AppFonts.register()
+        Theme.applyChrome()
+    }
+
     private var preferredColorScheme: ColorScheme? {
         switch colorSchemeRaw {
         case "light": return .light
@@ -194,9 +199,9 @@ struct ClearlistApp: App {
             }
             .id(supabase.accountGeneration)
             .preferredColorScheme(preferredColorScheme)
-            // One signature accent across all system controls (nav links, toggles,
-            // text cursors, bordered buttons) for a cohesive, premium feel.
-            .tint(AppTheme.brand)
+            // The chosen style's type, text colours and accent across every
+            // screen and system control (nav links, toggles, text cursors).
+            .appStyled()
         }
         .modelContainer(Self.sharedModelContainer)
     }

@@ -57,11 +57,11 @@ struct ShakeSuggestSheet: View {
             // ── Header ────────────────────────────────────────────────────
             VStack(spacing: 4) {
                 Text("Forgotten something? 🤔")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.app(size: 20, weight: .bold))
                 Text(isPersonalized
                      ? "Based on your past purchases"
                      : "Common items people forget")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
             }
             .padding(.top, 16)
@@ -89,12 +89,12 @@ struct ShakeSuggestSheet: View {
             let addedCount = items.filter(\.isAdded).count
             Button(action: onDismiss) {
                 Text(addedCount == 0 ? "Dismiss" : "Done · \(addedCount) added")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.app(size: 16, weight: .semibold))
                     .foregroundStyle(addedCount == 0 ? Color.secondary : .white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(
-                        addedCount == 0 ? Color.secondarySystemBackground : accentColor,
+                        addedCount == 0 ? Theme.current.field : accentColor,
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
             }
@@ -118,19 +118,19 @@ private struct ShakeChip: View {
                 Group {
                     if item.isAdded {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 18))
+                            .font(.app(size: 18))
                             .foregroundStyle(.white)
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Text(item.emoji)
-                            .font(.system(size: 18))
+                            .font(.app(size: 18))
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .frame(width: 22)
 
                 Text(item.name)
-                    .font(.system(size: 15, weight: item.isAdded ? .semibold : .regular))
+                    .font(.app(size: 15, weight: item.isAdded ? .semibold : .regular))
                     .foregroundStyle(item.isAdded ? .white : .primary)
                     .lineLimit(1)
 
@@ -139,7 +139,7 @@ private struct ShakeChip: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(
-                item.isAdded ? accentColor : Color.secondarySystemBackground,
+                item.isAdded ? accentColor : Theme.current.field,
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay(

@@ -75,11 +75,11 @@ struct SwipeableShoppingRow<Content: View>: View {
         if !isChecked && dragOffset > 0 {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.app(size: 28, weight: .bold))
                     .foregroundStyle(.white)
                 if dragOffset >= checkThreshold {
                     Text("Done")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.app(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                 }
                 Spacer()
@@ -92,11 +92,11 @@ struct SwipeableShoppingRow<Content: View>: View {
                 Spacer()
                 if dragOffset <= uncheckThreshold {
                     Text("Undo")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.app(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                 }
                 Image(systemName: "arrow.uturn.backward.circle.fill")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.app(size: 28, weight: .bold))
                     .foregroundStyle(.white)
             }
             .padding(.trailing, 24)

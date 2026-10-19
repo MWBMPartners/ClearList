@@ -279,6 +279,17 @@ struct ListDetailView: View {
         .sheet(isPresented: $showEventSheet) {
             ListEventSheet(list: list, people: people, replies: $eventReplies)
         }
+        #if DEBUG
+        .task {
+            guard StyleGallery.screen != nil else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            switch StyleGallery.screen {
+            case "item": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+            case "shopping": showShoppingMode = true
+            default: break
+            }
+        }
+        #endif
         .task(id: list.isSharedRemotely && list.eventDate != nil) {
             guard list.isSharedRemotely, list.eventDate != nil || list.eventPlace != nil,
                   let replies = try? await SupabaseManager.shared.fetchRSVPs(listID: list.id) else { return }
@@ -318,7 +329,10 @@ struct ListDetailView: View {
     }
 
     private var detailScreen: some View {
-        VStack(spacing: 0) {
+        let theme = Theme.current
+        return VStack(spacing: 0) {
+            ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
+
             AIHintBanner(
                 message: "Add items with Siri — try \"Add milk to my grocery list in Clearlist\"",
                 dismissKey: "clearlist.ai.hint.listdetail.dismissed"
@@ -357,10 +371,13 @@ struct ListDetailView: View {
                     listContent
                 }
             }
+            .modifier(TintSheet(isOn: theme.style == .tint))
         }
+        .background(Self.screenBackground(for: list).ignoresSafeArea())
         .navigationTitle("\(list.emoji) \(list.name)")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
@@ -468,13 +485,6 @@ struct ListDetailView: View {
                 subscribedListID = nil
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !shareParticipants.isEmpty {
-                ParticipantBar(participants: shareParticipants, accentColor: accentColor) {
-                    showShareListSheet = true
-                }
-            }
-        }
         .confirmationDialog(
             "Clear \(list.collectedItems.count) collected item\(list.collectedItems.count == 1 ? "" : "s")?",
             isPresented: $showClearCollectedConfirm,
@@ -579,25 +589,25 @@ struct ListDetailView: View {
                 // Left: icon + label
                 HStack(spacing: 5) {
                     Image(systemName: list.budget != nil ? CurrencyFormat.symbolName + ".fill" : CurrencyFormat.symbolName)
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(list.budget != nil
                             ? statusColor
                             : accentColor.opacity(0.7))
 
                     if let spent {
                         Text("\((spent).asCurrency)")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.app(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
                     }
 
                     if let budget = list.budget {
                         Text("of \((budget).asCurrency) budget")
-                            .font(.system(size: 13))
+                            .font(.app(size: 13))
                             .foregroundStyle(.secondary)
                     } else {
                         // Viewers can't set a budget: just label the total.
                         Text(isReadOnlyShare ? "estimated" : "Tap to set a budget")
-                            .font(.system(size: 13))
+                            .font(.app(size: 13))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -609,7 +619,7 @@ struct ListDetailView: View {
                     let barColor = statusColor
                     if ratio >= 1.0 {
                         Text("Over budget")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -622,7 +632,7 @@ struct ListDetailView: View {
                     }
                 } else if !isReadOnlyShare {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11))
+                        .font(.app(size: 11))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -631,7 +641,7 @@ struct ListDetailView: View {
             .background(
                 list.budget != nil
                     ? statusColor.opacity(0.05)
-                    : Color.secondarySystemBackground.opacity(0.6)
+                    : Theme.current.field.opacity(0.6)
             )
         }
         .buttonStyle(.plain)
@@ -643,18 +653,18 @@ struct ListDetailView: View {
     private var templateBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "square.on.square")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.app(size: 14, weight: .semibold))
                 .foregroundStyle(accentColor)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Template")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.app(size: 14, weight: .semibold))
                 Text("Edit it here. Starting a list copies these items.")
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Button("Start List") { templateStart = TemplateStartRequest(list) }
-            .font(.system(size: 13, weight: .semibold))
+            .font(.app(size: 13, weight: .semibold))
             .buttonStyle(.borderedProminent)
             .tint(accentColor)
             .disabled(list.items.isEmpty)
@@ -670,7 +680,7 @@ struct ListDetailView: View {
         VStack(spacing: 20) {
             Spacer()
             Text(list.emoji)
-                .font(.system(size: 72))
+                .font(.app(size: 72))
                 .offset(y: emojiBobbing ? -8 : 0)
                 .animation(
                     .easeInOut(duration: 1.1).repeatForever(autoreverses: true),
@@ -678,12 +688,12 @@ struct ListDetailView: View {
                 )
                 .onAppear { emojiBobbing = true }
             Text("Your list is empty")
-                .font(.system(size: 22, weight: .bold))
+                .font(.app(size: 22, weight: .bold))
             Text("Tap below to start adding items")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
             Image(systemName: "arrow.down")
-                .font(.system(size: 22, weight: .medium))
+                .font(.app(size: 22, weight: .medium))
                 .foregroundStyle(accentColor)
             Spacer()
             Spacer()
@@ -692,6 +702,17 @@ struct ListDetailView: View {
     }
 
     // MARK: List Content
+
+    /// The whole screen's backdrop: Tint washes it in the list's colour (the
+    /// items sit on a sheet over it), Native's is white, the rest their canvas.
+    static func screenBackground(for list: ClearList) -> Color {
+        let theme = Theme.current
+        switch theme.style {
+        case .tint: return theme.listColors(list.accentColorHex).wash
+        case .native: return Color(light: "#FFFFFF", dark: "#000000")
+        default: return theme.canvas
+        }
+    }
 
     private var listContent: some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
@@ -706,6 +727,7 @@ struct ListDetailView: View {
                 .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .environment(\.editMode, $editMode)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: list.items.count)
@@ -720,7 +742,7 @@ struct ListDetailView: View {
         let collected = checkedItems
         if sections.isEmpty && collected.isEmpty && activeFilter != .everyone {
             Text(activeFilter == .nobody ? "Everything is someone's." : "Nothing here yet. Items added now go to them.")
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
@@ -728,17 +750,19 @@ struct ListDetailView: View {
                 .listRowSeparator(.hidden)
         }
         // ── Active sections, grouped by aisle ────────────────────
+        // Each title is the section's first row, not a header: plain-list
+        // headers stick and blur over the rows.
         ForEach(sections, id: \.category) { group in
             let renderedIDs = group.items.map(\.id)
             Section {
-                ForEach(group.items) { item in
-                    itemRow(item, roster)
+                CategorySectionHeader(category: group.category, count: group.items.count)
+                    .modifier(DetailTitleChrome())
+                ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
+                    itemRow(item, roster, position: RowPosition(index: index, count: group.items.count))
                 }
                 .onMove { source, destination in
                     moveItems(in: group.category, renderedIDs: renderedIDs, from: source, to: destination)
                 }
-            } header: {
-                CategorySectionHeader(category: group.category)
             }
             .listSectionSeparator(.hidden)
         }
@@ -751,18 +775,18 @@ struct ListDetailView: View {
     private func collectedSection(_ items: [ListItem], _ roster: AssignmentRoster) -> some View {
         if !items.isEmpty {
             Section {
-                if isCollectedExpanded {
-                    ForEach(items) { item in
-                        itemRow(item, roster)
-                    }
-                }
-            } header: {
                 CollectedSectionHeader(
                     count: items.count,
                     isExpanded: $isCollectedExpanded,
                     // A template's ticked items are part of the template, not a finished shop.
                     onClear: isReadOnlyShare || list.isTemplate ? nil : { showClearCollectedConfirm = true }
                 )
+                .modifier(DetailTitleChrome())
+                if isCollectedExpanded {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        itemRow(item, roster, position: RowPosition(index: index, count: items.count))
+                    }
+                }
             }
             .listSectionSeparator(.hidden)
         }
@@ -771,7 +795,7 @@ struct ListDetailView: View {
     // MARK: Item Row Builder
 
     @ViewBuilder
-    private func itemRow(_ item: ListItem, _ roster: AssignmentRoster) -> some View {
+    private func itemRow(_ item: ListItem, _ roster: AssignmentRoster, position: RowPosition) -> some View {
         let assignee = item.assigneeKey.flatMap { roster.byKey[$0] }
         Button {
             detailItem = item
@@ -800,9 +824,7 @@ struct ListDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+        .modifier(DetailRowChrome(position: position))
         // Swipe right → check / uncheck (green, medium haptic)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isReadOnlyShare {
@@ -853,32 +875,57 @@ struct ListDetailView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        let theme = Theme.current
         #if canImport(UIKit)
-        let placement = ToolbarItemPlacement.topBarTrailing
-        #else
-        let placement = ToolbarItemPlacement.automatic
-        #endif
-        ToolbarItem(placement: placement) {
-            HStack(spacing: 4) {
-                if editMode == .active {
-                    Button("Done") {
-                        withAnimation { editMode = .inactive }
-                    }
-                    .fontWeight(.semibold)
-                } else {
-                    if !list.isTemplate {
-                        Button {
-                            showShareListSheet = true
-                        } label: {
-                            Image(systemName: list.isSharedRemotely ? "person.2.fill" : "square.and.arrow.up")
-                        }
-                        .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
-                    }
-
-                    moreMenu
-                }
+        // The header shows the title, except in Compact, whose bar carries it.
+        ToolbarItem(placement: .principal) {
+            if theme.style == .compact {
+                Text(list.name)
+                    .font(.app(size: 18, weight: .bold))
+                    .lineLimit(1)
+            } else {
+                Color.clear.frame(width: 1, height: 1)
             }
         }
+        if theme.style == .native {
+            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
+                .sharedBackgroundVisibility(.hidden)
+        }
+        #else
+        ToolbarItem(placement: .automatic) { toolbarButtons(theme) }
+        #endif
+    }
+
+    /// Share (or manage sharing) and More, in the style's ink.
+    private func toolbarButtons(_ theme: Theme) -> some View {
+        let tint: Color = switch theme.style {
+        case .native: theme.accent
+        case .tint: theme.listColors(list.accentColorHex).ink
+        default: theme.text
+        }
+        return HStack(spacing: theme.style == .soft ? 8 : 4) {
+            if editMode == .active {
+                Button("Done") {
+                    withAnimation { editMode = .inactive }
+                }
+                .font(.app(size: 17, weight: .semibold))
+            } else {
+                if !list.isTemplate {
+                    Button {
+                        showShareListSheet = true
+                    } label: {
+                        Image(systemName: list.isSharedRemotely ? "person.2" : "square.and.arrow.up")
+                            .modifier(SoftCircle(isOn: theme.style == .soft))
+                    }
+                    .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
+                }
+
+                moreMenu
+            }
+        }
+        .foregroundStyle(tint)
     }
 
     private var moreMenu: some View {
@@ -986,7 +1033,8 @@ struct ListDetailView: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Image(systemName: "ellipsis")
+                .modifier(SoftCircle(isOn: Theme.current.style == .soft))
         }
         .accessibilityLabel("More options")
     }
@@ -1023,13 +1071,15 @@ struct ListDetailView: View {
     // MARK: Bottom Bar (chips + add panel + toasts)
 
     private var bottomBar: some View {
-        VStack(spacing: 0) {
+        let theme = Theme.current
+        let colors = theme.listColors(list.accentColorHex)
+        return VStack(spacing: 0) {
             // Start Shopping button (grocery lists, when there are unchecked items)
             if list.listType == .grocery && !list.isTemplate && !isReadOnlyShare && list.uncheckedCount > 0 {
                 Button { showCombineSheet = true } label: {
-                    Label("Start Shopping", systemImage: "cart.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(accentColor)
+                    Label("Start Shopping", systemImage: "cart")
+                        .font(.app(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.style == .tint ? colors.ink : theme.style == .ledger ? theme.text : colors.base)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                 }
@@ -1055,9 +1105,9 @@ struct ListDetailView: View {
                 Divider()
                 HStack(spacing: 6) {
                     Image(systemName: "eye")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.app(size: 13, weight: .semibold))
                     Text("View only — ask the owner for edit access")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.app(size: 13, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -1066,6 +1116,7 @@ struct ListDetailView: View {
                 AddItemPanel(
                     listType: list.listType,
                     accentColor: accentColor,
+                    colorHex: list.accentColorHex,
                     isFocused: $addBarFocused,
                     hasText: $addBarHasText,
                     // Only typed adds teach "Your Items"; chips, voice, scans and suggestions don't.
@@ -1086,7 +1137,7 @@ struct ListDetailView: View {
             // Tip label — shown first 5 times the view is opened
             if tipShownCount <= 5 && !addBarFocused {
                 Text("Tip: Tap \(Image(systemName: "mic")) to add multiple items at once")
-                    .font(.system(size: 12))
+                    .font(.app(size: 12))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.horizontal, 16)
@@ -1094,7 +1145,15 @@ struct ListDetailView: View {
                     .transition(.opacity)
             }
         }
-        .background(.regularMaterial)
+        .padding(.horizontal, theme.style == .tint ? 12 : 0)
+        .background {
+            // Tint carries its sheet down under the add bar.
+            ZStack {
+                Self.screenBackground(for: list)
+                if theme.style == .tint { theme.surface.padding(.horizontal, 12) }
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: addBarFocused)
         .animation(.easeInOut(duration: 0.2), value: showUndoToast)
         .animation(.easeInOut(duration: 0.2), value: showVoiceConfirmation)
@@ -1125,9 +1184,9 @@ struct ListDetailView: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                 Text("Added \(voiceAddedCount) item\(voiceAddedCount == 1 ? "" : "s")")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.app(size: 14, weight: .medium))
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -1146,12 +1205,12 @@ struct ListDetailView: View {
 
         if let templateToast {
             Label(templateToast, systemImage: "checkmark.circle.fill")
-                .font(.system(size: 14, weight: .medium))
+                .font(.app(size: 14, weight: .medium))
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1184,6 +1243,25 @@ struct ListDetailView: View {
     /// never templates (ticking a template item is editing the template, not shopping).
     static func recordsPurchases(on list: ClearList) -> Bool {
         list.listType == .grocery && !list.isTemplate
+    }
+
+    /// Adds a typed item to `list` from outside its screen (Compact's quick add
+    /// on Lists), with the add bar's emoji, amount, sync and "Your Items".
+    @discardableResult
+    static func addItem(named rawName: String, to list: ClearList, smartSuggestions: Bool,
+                        in context: ModelContext) -> ListItem? {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
+        let (emoji, category) = CustomEmojiService.resolve(name, suggested: nil, category: nil, in: context)
+        let amount = defaultAmount(for: name, smartSuggestions: smartSuggestions, in: context)
+        let item = ListItem(name: name, emoji: emoji, quantity: amount.quantity, unit: amount.unit,
+                            category: category, sortOrder: list.nextSortOrder)
+        context.insert(item)
+        list.items.append(item)
+        list.markAsUpdated()
+        SharedListSyncEngine.shared.itemAdded(item, in: list)
+        UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: context)
+        return item
     }
 
     /// The one way this screen inserts an item, shared by every add path. Emoji
@@ -1550,23 +1628,18 @@ struct ListDetailView: View {
 
 // MARK: - Category Section Header
 
-/// An aisle's section header; also used by the read-only archived list.
+/// An aisle's section title in the style (emoji first, except in Ledger and
+/// Compact), with its item count; also used by the read-only archived list.
 struct CategorySectionHeader: View {
     let category: AisleCategory
+    var count: Int?
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(category.emoji)
-                .font(.system(size: 13))
-                .accessibilityHidden(true)
-            Text(category.displayName.uppercased())
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.6)
-                .accessibilityLabel(category.displayName)
-        }
-        .foregroundStyle(.secondary)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
+        let theme = Theme.current
+        let plain = theme.style == .ledger || theme.style == .compact
+        StyleSectionTitle(title: plain ? category.displayName : "\(category.emoji) \(category.displayName)",
+                          detail: count.map { "\($0)" })
+            .accessibilityLabel(category.displayName)
     }
 }
 
@@ -1578,6 +1651,7 @@ private struct CollectedSectionHeader: View {
     var onClear: (() -> Void)?
 
     var body: some View {
+        let theme = Theme.current
         HStack(spacing: 10) {
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) {
@@ -1585,21 +1659,10 @@ private struct CollectedSectionHeader: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.system(size: 13))
-
-                    Text("COLLECTED")
-                        .font(.system(size: 11, weight: .semibold))
-                        .tracking(0.6)
-
-                    Text("(\(count))")
-                        .font(.system(size: 11, weight: .medium))
-
-                    Spacer()
-
+                    StyleSectionTitle(title: "Collected", detail: "\(count)")
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.app(size: 11, weight: .semibold))
+                        .foregroundStyle(theme.textSecondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -1609,7 +1672,7 @@ private struct CollectedSectionHeader: View {
 
             if let onClear {
                 Button("Clear", action: onClear)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(size: 12, weight: .semibold))
                     .foregroundStyle(.red)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
@@ -1618,9 +1681,256 @@ private struct CollectedSectionHeader: View {
                     .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
             }
         }
-        .foregroundStyle(.secondary)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
+    }
+}
+
+// MARK: - Row chrome
+
+/// How far the list screen's rows sit from the edges, by style (Soft's rows
+/// sit inside a card; Tint's on a sheet already inset).
+private func detailSideInset(_ theme: Theme) -> CGFloat {
+    switch theme.style {
+    case .native: return 20
+    case .ledger: return 24
+    case .tint: return 16
+    case .soft: return 36
+    case .compact: return 20
+    }
+}
+
+/// A section title row: no background or separator.
+private struct DetailTitleChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        let theme = Theme.current
+        let side = theme.style == .soft ? 24 : detailSideInset(theme)
+        content
+            .padding(.top, 16)
+            .padding(.bottom, theme.style == .ledger ? 0 : 4)
+            .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+/// An item row's insets, background and separators: hairlines in Native,
+/// Ledger and Tint, a shared card in Soft, none in Compact.
+private struct DetailRowChrome: ViewModifier {
+    let position: RowPosition
+
+    func body(content: Content) -> some View {
+        let theme = Theme.current
+        let side = detailSideInset(theme)
+        switch theme.style {
+        case .native, .ledger, .tint:
+            content
+                .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(theme.separator)
+                .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
+        case .soft:
+            content
+                .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
+                .listRowBackground(position.shape(radius: theme.cardRadius).fill(theme.surface).padding(.horizontal, 20))
+                .listRowSeparator(.hidden)
+                .overlay(alignment: .bottom) {
+                    if position == .first || position == .middle {
+                        Rectangle().fill(theme.separator).frame(height: 1)
+                    }
+                }
+        case .compact:
+            content
+                .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// Tint sets the items on a sheet with rounded top corners over the list's wash.
+private struct TintSheet: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            let shape = UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+            content
+                .padding(.top, 8)
+                .clipShape(shape)
+                // The sheet runs on under the add bar; the rows stop above it.
+                .background { shape.fill(Theme.current.surface).ignoresSafeArea(edges: .bottom) }
+                .padding(.horizontal, 12)
+        } else {
+            content
+        }
+    }
+}
+
+/// Soft's round white backing for toolbar icons.
+private struct SoftCircle: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content
+                .frame(width: 44, height: 44)
+                .background(Theme.current.surface, in: Circle())
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Header
+
+/// The top of a list in each style: Native's title in the list's colour,
+/// Ledger's quiet title, Tint's emoji tile and title on the wash, Soft's
+/// progress line and title, Compact's people and progress bar (its title is in
+/// the bar). Who it's shared with opens sharing.
+private struct ListDetailHeader: View {
+    let list: ClearList
+    let participants: [Collaborator]
+    let onShare: () -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        let colors = theme.listColors(list.accentColorHex)
+        let total = list.totalCount
+        let checked = list.checkedCount
+        Group {
+            switch theme.style {
+            case .native:
+                VStack(alignment: .leading, spacing: 6) {
+                    title(size: 30, weight: .bold, tracking: -0.3, color: colors.title)
+                    Text(nativeLine(total: total, checked: checked))
+                        .font(.app(size: 15))
+                        .foregroundStyle(theme.textSecondary)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+            case .ledger:
+                VStack(alignment: .leading, spacing: 12) {
+                    title(size: 30, weight: .medium, tracking: -0.5, color: theme.text)
+                    if !participants.isEmpty {
+                        sharedButton { avatars(size: 24); Text("With \(others)") }
+                            .font(.app(size: 14))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            case .tint:
+                VStack(alignment: .leading, spacing: 0) {
+                    ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 48)
+                    title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
+                        .padding(.top, 14)
+                    Text(tintLine(total: total, checked: checked))
+                        .font(.app(size: 14))
+                        .foregroundStyle(colors.ink)
+                        .padding(.top, 6)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 20)
+            case .soft:
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+                        Text("\(checked) of \(total) done")
+                            .font(.app(size: 13))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
+                    if !participants.isEmpty {
+                        sharedButton { avatars(size: 28); Text("Shared with \(others)") }
+                            .font(.app(size: 14))
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(.leading, 4)
+                            .padding(.trailing, 12)
+                            .frame(height: 36)
+                            .background(theme.surface, in: Capsule())
+                            .padding(.top, 4)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+            case .compact:
+                VStack(spacing: 6) {
+                    HStack {
+                        if !participants.isEmpty {
+                            sharedButton { avatars(size: 22); Text("You & \(others)") }
+                                .font(.app(size: 13))
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                        Spacer()
+                        Text("\(checked)/\(total)")
+                            .font(.appNumber(size: 12))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    StyleProgressBar(progress: total > 0 ? Double(checked) / Double(total) : 0, color: colors.base, height: 3)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func title(size: CGFloat, weight: Font.Weight, tracking: CGFloat, color: Color) -> some View {
+        Text(list.name)
+            .font(.app(size: size, weight: weight))
+            .tracking(tracking)
+            .foregroundStyle(color)
+            .lineLimit(3)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func avatars(size: CGFloat) -> some View {
+        CollaboratorAvatarsView(participants: participants, avatarSize: size)
+    }
+
+    private func sharedButton(@ViewBuilder label: () -> some View) -> some View {
+        Button(action: onShare) {
+            HStack(spacing: 8, content: label)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Manage who it's shared with")
+    }
+
+    /// The other members: "Aleesha", "Aleesha and Sam", "Aleesha and 3 others".
+    private var others: String {
+        let names = participants.filter { !$0.isCurrentUser }.map(\.name)
+        switch names.count {
+        case 0: return "you"
+        case 1: return names[0]
+        case 2: return "\(names[0]) and \(names[1])"
+        default: return "\(names[0]) and \(names.count - 1) others"
+        }
+    }
+
+    private var verb: String {
+        switch list.listType {
+        case .todo: return "to do"
+        case .general: return "left"
+        default: return "to get"
+        }
+    }
+
+    /// "8 items · Shared with Aleesha"
+    private func nativeLine(total: Int, checked: Int) -> String {
+        let remaining = max(0, total - checked)
+        let items = "\(remaining) \(remaining == 1 ? "item" : "items")"
+        return participants.isEmpty ? items : "\(items) · Shared with \(others)"
+    }
+
+    /// "8 to do · You and Aleesha"
+    private func tintLine(total: Int, checked: Int) -> String {
+        let remaining = max(0, total - checked)
+        let count = total == 0 ? "Nothing yet" : remaining == 0 ? "All done" : "\(remaining) \(verb)"
+        return participants.isEmpty ? count : "\(count) · You and \(others)"
     }
 }
 
@@ -1655,7 +1965,7 @@ private struct ShoppingNowBanner: View {
                 .lineLimit(1)
             Spacer()
         }
-        .font(.subheadline)
+        .font(.app(.subheadline))
         .foregroundStyle(.green)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -1685,7 +1995,7 @@ private struct AssignButtonLabel: View {
                 PersonAvatar(person: assignee, size: 26)
             } else {
                 Image(systemName: "person.badge.plus")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(size: 13, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .frame(width: 26, height: 26)
                     .overlay(Circle().strokeBorder(Color.systemGray3, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])))
@@ -1745,16 +2055,16 @@ private struct PeopleFilterBar: View {
             HStack(spacing: 6) {
                 icon()
                 Text(label)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.app(size: 14, weight: .semibold))
                 Text(detail)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.app(size: 12, weight: .medium))
                     .foregroundStyle(isSelected ? Color.white.opacity(0.85) : .secondary)
             }
             .foregroundStyle(isSelected ? .white : .primary)
             .padding(.leading, 8)
             .padding(.trailing, 12)
             .frame(minHeight: 36)
-            .background(isSelected ? accentColor : Color.secondarySystemBackground, in: Capsule())
+            .background(isSelected ? accentColor : Theme.current.field, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(label.replacingOccurrences(of: "👑 ", with: "Leader, ")), \(detail.replacingOccurrences(of: "⭐️", with: "stars "))")
@@ -1773,6 +2083,8 @@ private struct AddItemPanel<Toasts: View>: View {
 
     let listType: ListType
     let accentColor: Color
+    /// The list's colour, for the add bar's mic button.
+    let colorHex: String
     /// Mirrors the add bar's focus, and whether it holds any text, for the list screen.
     @Binding var isFocused: Bool
     @Binding var hasText: Bool
@@ -1837,11 +2149,10 @@ private struct AddItemPanel<Toasts: View>: View {
 
             toasts
 
-            Divider()
-
             AddItemBar(
                 text:         $text,
                 liveEmoji:    liveEmoji,
+                colorHex:     colorHex,
                 focused:      _focused,
                 onSubmit:     { add(text) },
                 isRecording:  isRecording,
@@ -2057,6 +2368,7 @@ enum AddBarPaste {
 private struct AddItemBar: View {
     @Binding var text: String
     let liveEmoji: String
+    let colorHex: String
     @FocusState var focused: Bool
     let onSubmit: () -> Void
     var isRecording: Bool = false
@@ -2066,51 +2378,63 @@ private struct AddItemBar: View {
 
     @State private var micPulse: CGFloat = 1.0
 
+    /// The add field in the style: Native's grey capsule, Ledger's ruled line,
+    /// Tint's and Soft's capsules with a filled mic, Compact's bordered box.
     var body: some View {
-        // GlassEffectContainer lets the trailing glass icon buttons share one
-        // sampling region; spacing 6 keeps them as distinct pills (HStack
-        // spacing is wider) rather than merging.
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 10) {
-                // Live-matched emoji preview (decorative — hidden from VoiceOver)
-                Text(liveEmoji)
-                    .font(.system(size: 22))
-                    .frame(width: 36, height: 36)
-                    .background(Color.secondarySystemBackground, in: Circle())
-                    .animation(.easeInOut(duration: 0.15), value: liveEmoji)
-                    .accessibilityHidden(true)
-
-                TextField("Add an item...", text: $text)
-                    .accessibilityIdentifier("add-item")
-                    .font(.system(size: 16))
-                    .focused($focused)
-                    .submitLabel(.done)
-                    .onSubmit(onSubmit)
-
-                // Camera button (iOS only — macOS has no camera picker)
-                #if canImport(UIKit)
-                glassIconButton("camera", label: "Scan text with camera", action: onCameraTap)
-                glassIconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
-                #endif
-
-                // Mic button — tints red while recording
-                Button(action: onMicTap) {
-                    Image(systemName: isRecording ? "mic.fill" : "mic")
-                        .font(.system(size: 17))
-                        .foregroundStyle(isRecording ? Color.red : Color.secondary)
-                        .scaleEffect(micPulse)
-                        .frame(width: 40, height: 40)
+        let theme = Theme.current
+        let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 12 : 100, style: .continuous)
+        HStack(spacing: 2) {
+            // The typed item's emoji (decorative — hidden from VoiceOver); a plus until then.
+            Group {
+                if text.isEmpty {
+                    Image(systemName: "plus")
+                        .font(.app(size: 17, weight: .semibold))
+                        .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listColors(colorHex).base)
+                } else {
+                    Text(liveEmoji).font(.app(size: 20))
                 }
-                .glassCircle(tint: isRecording ? .red : nil)
-                .accessibilityLabel(isRecording ? "Stop voice input" : "Add items by voice")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .frame(width: 28)
+            .animation(.easeInOut(duration: 0.15), value: liveEmoji)
+            .accessibilityHidden(true)
+
+            TextField(theme.style == .tint ? "Add something…" : "Add an item…", text: $text)
+                .accessibilityIdentifier("add-item")
+                .font(.app(size: theme.style == .compact ? 15 : 16))
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(onSubmit)
+                .padding(.leading, 6)
+
+            #if canImport(UIKit)
+            iconButton("camera", label: "Scan text with camera", action: onCameraTap)
+            iconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
+            #endif
+            micButton(theme)
         }
+        .padding(.leading, theme.style == .ledger ? 0 : 12)
+        .padding(.trailing, theme.style == .ledger ? 0 : 6)
+        .frame(height: height(theme))
+        .background {
+            switch theme.style {
+            case .ledger: EmptyView()
+            case .compact: shape.fill(theme.addBar)
+            default: shape.fill(theme.style == .native ? theme.field : theme.addBar)
+            }
+        }
+        .overlay(alignment: .top) {
+            if theme.style == .ledger { Rectangle().fill(theme.rule).frame(height: 1) }
+        }
+        .overlay {
+            if theme.style == .compact { shape.strokeBorder(theme.separator, lineWidth: 1) }
+        }
+        .padding(.horizontal, theme.style == .ledger ? 24 : theme.style == .soft ? 20 : 16)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
         .onChange(of: isRecording) {
             if isRecording {
                 withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
-                    micPulse = 1.25
+                    micPulse = 1.2
                 }
             } else {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
@@ -2120,15 +2444,46 @@ private struct AddItemBar: View {
         }
     }
 
-    /// A trailing utility button rendered as an interactive Liquid Glass circle.
-    private func glassIconButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
+    private func height(_ theme: Theme) -> CGFloat {
+        switch theme.style {
+        case .native: return 48
+        case .ledger, .compact: return 52
+        case .tint: return 54
+        case .soft: return 56
+        }
+    }
+
+    /// Tint and Soft fill the mic (the list's colour, the accent), Compact in a
+    /// rounded square; Native and Ledger keep a plain icon. Red while recording.
+    @ViewBuilder
+    private func micButton(_ theme: Theme) -> some View {
+        let filled = theme.style == .tint || theme.style == .soft || theme.style == .compact
+        let fill: Color = isRecording ? .red : theme.style == .tint ? theme.listColors(colorHex).base : theme.accentFill
+        let glyph: Color = isRecording ? .white : theme.style == .tint ? ListColors.onTile(style: .tint, hex: colorHex) : theme.onAccentFill
+        Button(action: onMicTap) {
+            Image(systemName: isRecording ? "mic.fill" : "mic")
+                .font(.app(size: 17, weight: filled ? .semibold : .regular))
+                .foregroundStyle(filled ? glyph : isRecording ? .red : theme.textSecondary)
+                .scaleEffect(micPulse)
+                .frame(width: theme.style == .compact ? 40 : 44, height: theme.style == .compact ? 40 : 44)
+                .background {
+                    if filled {
+                        RoundedRectangle(cornerRadius: theme.style == .compact ? 9 : 22, style: .continuous).fill(fill)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isRecording ? "Stop voice input" : "Add items by voice")
+    }
+
+    private func iconButton(_ systemName: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 17))
-                .foregroundStyle(Color.secondary)
-                .frame(width: 40, height: 40)
+                .font(.app(size: 17))
+                .foregroundStyle(Theme.current.textSecondary)
+                .frame(width: 38, height: 44)
         }
-        .glassCircle()
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 }
@@ -2148,9 +2503,9 @@ private struct SuggestionStrip: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(suggestion.emoji)
-                                .font(.system(size: 16))
+                                .font(.app(size: 16))
                             Text(suggestion.name)
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.app(size: 14, weight: .medium))
                                 .foregroundStyle(.primary)
                         }
                         .padding(.horizontal, 14)
@@ -2187,9 +2542,9 @@ private struct ReceiptVariantStrip: View {
                     // Header label
                     HStack(spacing: 4) {
                         Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                         Text("From receipts:")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.app(size: 12, weight: .medium))
                     }
                     .foregroundStyle(.secondary)
                     .padding(.trailing, 2)
@@ -2197,7 +2552,7 @@ private struct ReceiptVariantStrip: View {
                     ForEach(variants, id: \.self) { variant in
                         Button { onSelect(variant) } label: {
                             Text(variant)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.app(size: 13, weight: .medium))
                                 .foregroundStyle(accentColor)
                                 .lineLimit(1)
                                 .padding(.horizontal, 12)
@@ -2236,9 +2591,9 @@ private struct FrequentlyBoughtStrip: View {
                     // Label
                     HStack(spacing: 4) {
                         Image(systemName: "cart.badge.plus")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                         Text("Often with \(sourceName):")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.app(size: 12, weight: .medium))
                             .lineLimit(1)
                     }
                     .foregroundStyle(.secondary)
@@ -2250,9 +2605,9 @@ private struct FrequentlyBoughtStrip: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(item.emoji)
-                                    .font(.system(size: 14))
+                                    .font(.app(size: 14))
                                 Text(item.name)
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.app(size: 13, weight: .medium))
                                     .foregroundStyle(accentColor)
                                     .lineLimit(1)
                             }
@@ -2266,7 +2621,7 @@ private struct FrequentlyBoughtStrip: View {
                     // Dismiss button
                     Button(action: onDismiss) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.app(size: 11, weight: .semibold))
                             .foregroundStyle(.tertiary)
                             .frame(width: 22, height: 22)
                             .background(Color.systemFill, in: Circle())
@@ -2291,19 +2646,19 @@ private struct UndoToast: View {
     var body: some View {
         HStack {
             Text("\(itemEmoji) \(itemName) deleted")
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
             Spacer()
 
             Button("Undo", action: onUndo)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.app(size: 14, weight: .semibold))
                 .foregroundStyle(.blue)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.bottom, 4)
     }
 }
@@ -2321,9 +2676,9 @@ private struct QuantitySuggestionBar: View {
         Button(action: onTap) {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(size: 11, weight: .medium))
                 Text("You usually buy \(quantityLabel) — tap to use")
-                    .font(.system(size: 13))
+                    .font(.app(size: 13))
             }
             .foregroundStyle(accentColor)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2361,39 +2716,43 @@ private struct BulkAddSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    // Rows go by id (not index bindings), so replacing `items` can't
-                    // leave a row reading past the end of the array.
-                    ForEach(items) { item in
-                        HStack(spacing: 12) {
-                            Button {
-                                if let index = items.firstIndex(where: { $0.id == item.id }) {
-                                    items[index].isSelected.toggle()
+                Group {
+                    Section {
+                        // Rows go by id (not index bindings), so replacing `items` can't
+                        // leave a row reading past the end of the array.
+                        ForEach(items) { item in
+                            HStack(spacing: 12) {
+                                Button {
+                                    if let index = items.firstIndex(where: { $0.id == item.id }) {
+                                        items[index].isSelected.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
+                                        .font(.app(size: 22))
+                                        .foregroundStyle(item.isSelected ? accentColor : Color.secondary)
                                 }
-                            } label: {
-                                Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 22))
-                                    .foregroundStyle(item.isSelected ? accentColor : Color.secondary)
+                                .buttonStyle(.plain)
+                                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: item.isSelected)
+                                .accessibilityLabel(item.name)
+                                .accessibilityAddTraits(item.isSelected ? .isSelected : [])
+    
+                                Text(item.name.prefix(1).uppercased() + item.name.dropFirst())
+                                    .font(.app(size: 16))
+                                    .strikethrough(!item.isSelected, color: .secondary)
+                                    .foregroundStyle(item.isSelected ? Color.primary : Color.secondary)
+                                    .animation(.easeInOut(duration: 0.15), value: item.isSelected)
+                                    .accessibilityHidden(true)   // the checkbox reads the name
                             }
-                            .buttonStyle(.plain)
-                            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: item.isSelected)
-                            .accessibilityLabel(item.name)
-                            .accessibilityAddTraits(item.isSelected ? .isSelected : [])
-
-                            Text(item.name.prefix(1).uppercased() + item.name.dropFirst())
-                                .font(.system(size: 16))
-                                .strikethrough(!item.isSelected, color: .secondary)
-                                .foregroundStyle(item.isSelected ? Color.primary : Color.secondary)
-                                .animation(.easeInOut(duration: 0.15), value: item.isSelected)
-                                .accessibilityHidden(true)   // the checkbox reads the name
                         }
+                    } header: {
+                        Text("DETECTED ITEMS")
+                            .font(.app(size: 11, weight: .semibold))
+                            .tracking(0.6)
                     }
-                } header: {
-                    Text("DETECTED ITEMS")
-                        .font(.system(size: 11, weight: .semibold))
-                        .tracking(0.6)
                 }
+                .styledRow()
             }
+            .styledList()
             .listStyle(.insetGrouped)
             .navigationTitle("Bulk Add")
             #if canImport(UIKit)

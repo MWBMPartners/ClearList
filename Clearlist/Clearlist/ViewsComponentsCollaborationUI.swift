@@ -23,14 +23,14 @@ struct ParticipantBar: View {
                 CollaboratorAvatarsView(participants: participants, avatarSize: 22)
 
                 Text(shareLabel)
-                    .font(.system(size: 13))
+                    .font(.app(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.app(size: 11, weight: .semibold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -138,12 +138,12 @@ struct ActivityFeedSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 0) {
                         Text(entry.collaboratorName)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.app(size: 14, weight: .semibold))
                         Text(" \(entry.description)")
-                            .font(.system(size: 14))
+                            .font(.app(size: 14))
                     }
                     Text(entry.timestamp.relativeFormatted)
-                        .font(.system(size: 12))
+                        .font(.app(size: 12))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -153,6 +153,7 @@ struct ActivityFeedSheet: View {
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         }
         .listStyle(.plain)
+        .styledList()
         .scrollIndicators(.hidden)
     }
 
@@ -161,13 +162,13 @@ struct ActivityFeedSheet: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 44))
+                .font(.app(size: 44))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
             Text("No activity yet")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.app(size: 17, weight: .semibold))
             Text("Collaborator activity will appear here")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }

@@ -1,0 +1,88 @@
+//
+//  UtilitiesStyleGallery.swift
+//  Clearlist
+//
+//  Debug builds only: `-ClearlistGallery <screen>` fills an empty store with
+//  the lists the style designs show and opens `screen`, so each style can be
+//  screenshotted in light and dark (`-ClearlistStyle`, `-clearlist.colorScheme`).
+//
+
+#if DEBUG
+import Foundation
+import SwiftData
+
+enum StyleGallery {
+    /// home, list, item, grocery, shopping, settings, newlist, archive, analytics.
+    static let screen: String? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-ClearlistGallery"), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }()
+
+    static let lovedName = "Things to do with the LOML"
+    static let groceriesName = "Groceries"
+
+    /// Adds the design's lists once (a store that already has them is left alone).
+    static func seedIfNeeded(in context: ModelContext) {
+        guard screen != nil else { return }
+        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        guard !existing.contains(where: { $0.name == lovedName }) else { return }
+
+        func list(_ name: String, _ emoji: String, _ type: ListType, _ hex: String, pinned: Bool,
+                  items: [(String, String, AisleCategory, Bool)], minutesAgo: Double) -> ClearList {
+            let list = ClearList(name: name, emoji: emoji, listType: type, accentColorHex: hex, isPinned: pinned)
+            AccountDataMigration.bindNewPersonalList(list)
+            context.insert(list)
+            for (index, item) in items.enumerated() {
+                let row = ListItem(name: item.0, emoji: item.1, category: item.2, sortOrder: index)
+                row.createdAt = Date(timeIntervalSinceNow: -(minutesAgo + Double(items.count - index)) * 60)
+                row.list = list
+                context.insert(row)
+                if item.3 { row.toggleChecked() }
+            }
+            list.updatedAt = Date(timeIntervalSinceNow: -minutesAgo * 60)
+            return list
+        }
+
+        let groceries = list(groceriesName, "🛒", .grocery, "#34C759", pinned: true, items: [
+            ("Milk", "🥛", .dairy, false),
+            ("Sourdough", "🍞", .bakery, true),
+            ("Bananas", "🍌", .produce, true),
+            ("Eggs", "🥚", .dairy, true),
+        ], minutesAgo: 51)
+        _ = list("Generic packing", "🧳", .packing, "#FF9500", pinned: true, items: [], minutesAgo: 60 * 24 * 7)
+        _ = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
+            ("The play that goes wrong", "🎭", .other, false),
+            ("South African restaurant", "🍽️", .other, false),
+            ("Thailand", "🏝️", .other, false),
+            ("Titanique", "🚢", .other, false),
+            ("Get engaged", "💍", .other, false),
+            ("Picnic in the park", "🧺", .other, false),
+            ("Wine tasting", "🍷", .other, false),
+            ("Cinema night", "🍿", .other, false),
+        ], minutesAgo: 47)
+        _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
+            ("Book the hall", "📅", .other, false),
+            ("Order the cake", "🎂", .bakery, false),
+            ("Send invites", "✉️", .other, false),
+            ("Balloons", "🎈", .other, false),
+        ], minutesAgo: 60 * 24 * 180)
+        let archived = list("Weekend away", "🏕️", .packing, "#5856D6", pinned: false, items: [
+            ("Tent", "⛺️", .other, true),
+        ], minutesAgo: 60 * 24 * 30)
+        archived.isArchived = true
+        // The starter Groceries is this one: don't seed another.
+        UserDefaults.standard.set(groceries.id.uuidString, forKey: "clearlist.nativeGroceryListID")
+        try? context.save()
+    }
+
+    /// The list `screen` opens, by name.
+    static var listName: String? {
+        switch screen {
+        case "list", "item": return lovedName
+        case "grocery", "shopping": return groceriesName
+        default: return nil
+        }
+    }
+}
+#endif

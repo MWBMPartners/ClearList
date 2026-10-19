@@ -55,13 +55,21 @@ struct ContentView: View {
     private static var hasEndedStaleLiveActivities = false
 
     var body: some View {
+        // Native keeps the system tab bar; the other styles draw their own on
+        // each tab's first screen (StyleTabBar), so it goes when a screen is pushed.
+        let hidesTabBar = !Theme.current.usesSystemTabBar
         TabView(selection: $selectedTab) {
-            HomeView()
+            HomeView(selectedTab: $selectedTab)
+                .modifier(HiddenTabBar(isOn: hidesTabBar))
                 .tabItem { Label("Lists",     systemImage: "list.bullet") }
                 .tag(0)
             NavigationStack {
                 AnalyticsView()
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
+                    }
             }
+                .modifier(HiddenTabBar(isOn: hidesTabBar))
                 .tabItem { Label("Analytics", systemImage: "chart.bar.fill") }
                 .tag(1)
         }
@@ -73,6 +81,10 @@ struct ContentView: View {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce() }
             guard !storeIsTemporary else { return }
+            #if DEBUG
+            StyleGallery.seedIfNeeded(in: modelContext)
+            if StyleGallery.screen == "analytics" { selectedTab = 1 }
+            #endif
             activateAccountData(reportingFailure: true)
             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
             // Cooperative lists: register the didSave observer, reconcile shared
@@ -816,15 +828,29 @@ struct ContentView: View {
     }
 }
 
+/// Hides the system tab bar for a whole tab (the styles that draw their own);
+/// left off entirely otherwise, so pushed screens can still hide it themselves.
+private struct HiddenTabBar: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.toolbar(.hidden, for: .tabBar)
+        } else {
+            content
+        }
+    }
+}
+
 /// Shown for a whole session that runs on a temporary store (see `StoreHealth`).
 private struct TemporaryStoreBanner: View {
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Your saved lists couldn't be opened")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.app(.subheadline, weight: .semibold))
                 Text("Changes you make now won't be kept. Restart Clearlist; if this keeps happening, free up storage on this device or update the app.")
-                    .font(.footnote)
+                    .font(.app(.footnote))
             }
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill")

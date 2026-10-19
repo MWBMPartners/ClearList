@@ -17,7 +17,7 @@ struct AvatarCircle: View {
 
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.4, weight: .bold))
+            .font(.app(size: size * 0.4, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(Color(hex: colorHex), in: Circle())
@@ -42,7 +42,7 @@ struct CollaboratorAvatarsView: View {
             // By position: a member listed twice by the server must not repeat a ForEach id.
             ForEach(Array(visible.enumerated()), id: \.offset) { index, p in
                 AvatarCircle(name: p.name, colorHex: p.avatarColorHex, size: avatarSize)
-                    .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
+                    .overlay(Circle().stroke(Theme.current.surface, lineWidth: 1.5))
                     .zIndex(Double(maxVisible - index))
             }
             if overflow > 0 {
@@ -54,13 +54,13 @@ struct CollaboratorAvatarsView: View {
     private func overflowView(count: Int) -> some View {
         ZStack {
             Circle()
-                .fill(Color.secondarySystemBackground)
+                .fill(Theme.current.field)
             Text("+\(count)")
-                .font(.system(size: avatarSize * 0.32, weight: .bold))
+                .font(.app(size: avatarSize * 0.32, weight: .bold))
                 .foregroundStyle(.secondary)
         }
         .frame(width: avatarSize, height: avatarSize)
-        .overlay(Circle().stroke(Color.systemBackground, lineWidth: 1.5))
+        .overlay(Circle().stroke(Theme.current.surface, lineWidth: 1.5))
         .accessibilityHidden(true)
     }
 }

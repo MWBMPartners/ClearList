@@ -106,10 +106,10 @@ private struct DisplayNamePromptSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
                 Text("What should others call you?")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .font(.app(size: 22, weight: .bold, design: .rounded))
                     .accessibilityAddTraits(.isHeader)
                 Text("People you share lists with see it under the items you add, like “Added 2 min ago by Sam”. You can change it in Settings.")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundStyle(.secondary)
                 TextField("Your name", text: $name)
                     #if canImport(UIKit)
@@ -126,11 +126,11 @@ private struct DisplayNamePromptSheet: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .background(Color.secondarySystemBackground,
+                    .background(Theme.current.field,
                                 in: RoundedRectangle(cornerRadius: AppTheme.Radius.control, style: .continuous))
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.red)
                 }
                 Spacer(minLength: 0)

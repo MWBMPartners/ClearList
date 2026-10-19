@@ -14,11 +14,11 @@ struct DeleteAccountView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 Image(systemName: "person.crop.circle.badge.minus")
-                    .font(.system(size: 48)).foregroundStyle(.red)
+                    .font(.app(size: 48)).foregroundStyle(.red)
                 Text("Confirm your Apple ID")
-                    .font(.title2.bold())
+                    .font(.app(.title2, weight: .bold))
                 Text("Continue with the Apple ID linked to this Clearlist account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device and in iCloud will remain.")
-                    .font(.body).foregroundStyle(.secondary)
+                    .font(.app(.body)).foregroundStyle(.secondary)
                 if isDeleting {
                     ProgressView("Deleting account…")
                 } else if manager.hasPendingAccountDeletion {
@@ -38,7 +38,7 @@ struct DeleteAccountView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     Text("Deletion has started. This retries the saved request without signing in again. You can keep using personal data while the request is pending.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.app(.callout)).foregroundStyle(.secondary)
                 } else {
                     SignInWithAppleButton(.continue) { request in
                         do {
@@ -54,7 +54,7 @@ struct DeleteAccountView: View {
                     .accessibilityIdentifier("confirm-account-deletion-apple")
                 }
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).font(.callout)
+                    Text(errorMessage).foregroundStyle(.red).font(.app(.callout))
                 }
             }
             .multilineTextAlignment(.center)

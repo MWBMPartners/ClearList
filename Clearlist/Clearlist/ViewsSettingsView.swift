@@ -110,21 +110,25 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                accountSection
-                if supabase.isAuthenticated { ListAlertsSection() }
-                appearanceSection
-                shoppingSection
-                learnedLayoutsSection
-                featuresSection
-                receiptAISection
-                aiAutomationSection
-                #if canImport(UIKit)
-                travelSection
-                #endif
-                listsSection
-                dataSection
-                aboutSection
+                Group {
+                    accountSection
+                    if supabase.isAuthenticated { ListAlertsSection() }
+                    appearanceSection
+                    shoppingSection
+                    learnedLayoutsSection
+                    featuresSection
+                    receiptAISection
+                    aiAutomationSection
+                    #if canImport(UIKit)
+                    travelSection
+                    #endif
+                    listsSection
+                    dataSection
+                    aboutSection
+                }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Settings")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -264,7 +268,7 @@ struct SettingsView: View {
                     Image(systemName: "checkmark.icloud.fill")
                         .foregroundStyle(.green)
                 }
-                .font(.system(size: 15))
+                .font(.app(size: 15))
 
                 HStack(spacing: 10) {
                     TextField("Display name", text: $displayNameDraft)
@@ -286,14 +290,14 @@ struct SettingsView: View {
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Button("Save") { saveDisplayName() }
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.app(size: 14, weight: .semibold))
                             .disabled(trimmedDisplayName.isEmpty || trimmedDisplayName == (supabase.cachedDisplayName ?? ""))
                     }
                 }
 
                 if let displayNameError {
                     Text(displayNameError)
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.red)
                 }
 
@@ -318,19 +322,19 @@ struct SettingsView: View {
                 if supabase.hasPendingAccountDeletion {
                     Button("Resume Account Deletion") { showDeleteAccountSheet = true }
                     Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.app(.callout)).foregroundStyle(.secondary)
                 }
                 Button("Delete Account", role: .destructive) { showDeleteAccountConfirmation = true }
                     .accessibilityIdentifier("delete-account")
             } else {
                 Text("Sign in to use AI receipt scanning, cloud backup, and shared lists.")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.secondary)
                 Button {
                     showAuthSheet = true
                 } label: {
                     Label("Sign In with Apple", systemImage: "apple.logo")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(size: 15, weight: .semibold))
                 }
             }
         } header: {
@@ -368,8 +372,19 @@ struct SettingsView: View {
 
     private var appearanceSection: some View {
         Section("Appearance") {
-            // Theme
-            Picker("Theme", selection: $colorSchemeRaw) {
+            // Style: the five looks
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Style")
+                StylePicker(selection: Binding(get: { StyleStore.shared.style },
+                                               set: { StyleStore.shared.style = $0 }))
+                Text(StyleStore.shared.style.summary)
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4)
+
+            // Light and dark
+            Picker("Light & Dark", selection: $colorSchemeRaw) {
                 Text("System").tag("system")
                 Text("Light").tag("light")
                 Text("Dark").tag("dark")
@@ -379,7 +394,7 @@ struct SettingsView: View {
             // Default accent color
             VStack(alignment: .leading, spacing: 10) {
                 Text("Default Accent Color")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         // "Auto" swatch — removes global override, uses type default
@@ -413,12 +428,12 @@ struct SettingsView: View {
                     .frame(width: 30, height: 30)
                 if hex.isEmpty && !isSelected {
                     Text("A")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.app(size: 12, weight: .bold))
                         .foregroundStyle(.secondary)
                 }
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.app(size: 12, weight: .bold))
                         .foregroundStyle(hex.isEmpty ? Color.primary : .white)
                 }
             }
@@ -454,7 +469,7 @@ struct SettingsView: View {
                     Image(systemName: "mappin.and.ellipse")
                         .foregroundStyle(.secondary)
                     Text("Shop a list 3+ times and Clearlist will learn your route through the store")
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -462,9 +477,9 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(layout.storeName.capitalized)
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.app(size: 15, weight: .medium))
                             Text("\(layout.tripCount) trip\(layout.tripCount == 1 ? "" : "s") learned")
-                                .font(.caption)
+                                .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -513,7 +528,7 @@ struct SettingsView: View {
     private func confidenceBadge(_ confidence: Double) -> some View {
         let color: Color = confidence >= 0.8 ? .green : confidence >= 0.6 ? .orange : .red
         Text("\(Self.confidencePercent(confidence))%")
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .font(.app(size: 12, weight: .semibold, design: .rounded))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -546,7 +561,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Find Receipts in Photos", systemImage: "photo.on.rectangle.angled")
                     Text("Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.")
-                        .font(.caption)
+                        .font(.app(.caption))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -573,13 +588,13 @@ struct SettingsView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(AppTheme.brand)
-                        .font(.system(size: 14))
+                        .font(.app(size: 14))
                     Text("Anthropic API Key")
-                        .font(.system(size: 15))
+                        .font(.app(size: 15))
                     Spacer()
                     if ClaudeReceiptService.isConfigured {
                         Text("Active")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.app(size: 12, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -590,7 +605,7 @@ struct SettingsView: View {
                 // Masked key field — shows last 4 chars when saved, editable on focus
                 HStack {
                     SecureField("sk-ant-api03-…", text: $anthropicAPIKey)
-                        .font(.system(size: 14, design: .monospaced))
+                        .font(.app(size: 14, design: .monospaced))
                         #if canImport(UIKit)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -608,7 +623,7 @@ struct SettingsView: View {
                     }
                 }
                 .padding(10)
-                .background(Color.secondarySystemBackground,
+                .background(Theme.current.field,
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 HStack {
@@ -617,7 +632,7 @@ struct SettingsView: View {
                         saveAPIKey()
                     } label: {
                         Text(apiKeySaved ? "Saved ✓" : "Save Key")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.app(size: 14, weight: .semibold))
                             .foregroundStyle(apiKeySaved ? .green : AppTheme.brand)
                     }
                     .buttonStyle(.plain)
@@ -756,7 +771,7 @@ struct SettingsView: View {
                     Text(historyCount == 0
                          ? (historyCleared ? "Cleared" : "Empty")
                          : "\(historyCount) records")
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -777,7 +792,7 @@ struct SettingsView: View {
                         .foregroundStyle(Color.primary)
                     Spacer()
                     Text("\(allLists.count) list\(allLists.count == 1 ? "" : "s")")
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -787,7 +802,7 @@ struct SettingsView: View {
                 Text("iCloud Sync")
                 Spacer()
                 Text(iCloudStatus)
-                    .font(.system(size: 13))
+                    .font(.app(size: 13))
                     .foregroundStyle(iCloudStatusColor)
             }
         } header: {
@@ -847,14 +862,18 @@ struct SettingsView: View {
 
     private var creditsView: some View {
         List {
-            Section {
-                Text("Clearlist is built with SwiftUI and SwiftData.")
-                Text("Icons from SF Symbols by Apple.")
-                Text("OCR powered by Apple Vision framework.")
-                Text("Voice input powered by Apple Speech framework.")
-                Text("Live Activities powered by ActivityKit.")
+            Group {
+                Section {
+                    Text("Clearlist is built with SwiftUI and SwiftData.")
+                    Text("Icons from SF Symbols by Apple.")
+                    Text("OCR powered by Apple Vision framework.")
+                    Text("Voice input powered by Apple Speech framework.")
+                    Text("Live Activities powered by ActivityKit.")
+                }
             }
+            .styledRow()
         }
+        .styledList()
         .navigationTitle("Credits")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)

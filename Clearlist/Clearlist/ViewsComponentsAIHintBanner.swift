@@ -26,17 +26,17 @@ struct AIHintBanner: View {
         if AISettings.isEnabled && !isDismissed {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 14))
+                    .font(.app(size: 14))
                     .foregroundStyle(.yellow)
                 Text(message)
-                    .font(.system(size: 13))
+                    .font(.app(size: 13))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     withAnimation { isDismissed = true }
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.app(size: 11, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -47,7 +47,7 @@ struct AIHintBanner: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color.secondarySystemBackground, in: RoundedRectangle(cornerRadius: 10))
+            .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal)
         }
     }

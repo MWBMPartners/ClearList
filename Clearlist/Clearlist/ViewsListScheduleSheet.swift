@@ -19,17 +19,21 @@ struct ListScheduleSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if canRepeat { recurringSection }
-                reminderSection
-
-                Section {
-                    Text(canRepeat
-                         ? "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time."
-                         : "Reminders are delivered on this device. Only the list's owner can make a shared list repeat.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                Group {
+                    if canRepeat { recurringSection }
+                    reminderSection
+    
+                    Section {
+                        Text(canRepeat
+                             ? "Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time."
+                             : "Reminders are delivered on this device. Only the list's owner can make a shared list repeat.")
+                            .font(.app(.footnote))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Schedule & Reminders")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)

@@ -68,7 +68,7 @@ struct ShareOutSheet: View {
                 }
                 .padding(20)
             }
-            .background(Color.systemGroupedBackground)
+            .background(Theme.current.canvas)
             .navigationTitle("Share Out")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -113,7 +113,7 @@ struct ShareOutSheet: View {
     private var peopleSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Who's helping?")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.app(size: 17, weight: .semibold))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], spacing: 12) {
                 ForEach(people) { person in
                     personCard(person)
@@ -121,21 +121,21 @@ struct ShareOutSheet: View {
                 Button { showAddPerson = true } label: {
                     VStack(spacing: 6) {
                         Image(systemName: "person.badge.plus")
-                            .font(.system(size: 22))
+                            .font(.app(size: 22))
                             .frame(width: 40, height: 40)
                         Text("Add Someone")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.app(size: 13, weight: .medium))
                     }
                     .foregroundStyle(AppTheme.brand)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
             if helpers.count < 2 {
                 Text("Choose at least two people.")
-                    .font(.caption)
+                    .font(.app(.caption))
                     .foregroundStyle(.orange)
             }
         }
@@ -150,12 +150,12 @@ struct ShareOutSheet: View {
             VStack(spacing: 6) {
                 PersonAvatar(person: person, size: 40)
                 Text(person.displayName)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.app(size: 13, weight: .medium))
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-            .background(isSelected ? color.opacity(0.12) : Color.systemBackground,
+            .background(isSelected ? color.opacity(0.12) : Theme.current.surface,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -171,7 +171,7 @@ struct ShareOutSheet: View {
     private var strategySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("How?")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.app(size: 17, weight: .semibold))
             Picker("How", selection: $strategy) {
                 ForEach(ShareOutStrategy.allCases) { option in
                     Text(option.displayName(for: list.listType)).tag(option)
@@ -179,7 +179,7 @@ struct ShareOutSheet: View {
             }
             .pickerStyle(.segmented)
             Text(strategy.description(for: list.listType))
-                .font(.caption)
+                .font(.app(.caption))
                 .foregroundStyle(.secondary)
         }
     }
@@ -188,15 +188,15 @@ struct ShareOutSheet: View {
         Toggle(isOn: $keepsClaims) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Keep what people already have")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.app(size: 15, weight: .medium))
                 Text("\(claimedItems.count) item\(claimedItems.count == 1 ? " is" : "s are") already someone's")
-                    .font(.caption)
+                    .font(.app(.caption))
                     .foregroundStyle(.secondary)
             }
         }
         .tint(AppTheme.brand)
         .padding(14)
-        .background(Color.systemBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.current.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: Preview
@@ -204,10 +204,10 @@ struct ShareOutSheet: View {
     private func previewSection(_ plan: [UUID: AssignablePerson]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Preview")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.app(size: 17, weight: .semibold))
             if plan.isEmpty {
                 Text("Nothing left to share out: every open item is already someone's.")
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
             }
             ForEach(helpers) { person in
@@ -217,16 +217,16 @@ struct ShareOutSheet: View {
                     PersonAvatar(person: person, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(person.displayName)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.app(size: 15, weight: .medium))
                         if !items.isEmpty {
                             Text(items.prefix(8).map(\.emoji).joined(separator: " "))
-                                .font(.system(size: 13))
+                                .font(.app(size: 13))
                                 .lineLimit(1)
                         }
                     }
                     Spacer()
                     Text(kept > 0 ? "+\(items.count) (has \(kept))" : "\(items.count) item\(items.count == 1 ? "" : "s")")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.app(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
                 .padding(12)
@@ -249,10 +249,10 @@ struct PersonAvatar: View {
             Circle().fill(Color(hex: person.colorHex))
             if person.isMe {
                 Image(systemName: "person.fill")
-                    .font(.system(size: size * 0.48, weight: .semibold))
+                    .font(.app(size: size * 0.48, weight: .semibold))
             } else {
                 Text(person.initial)
-                    .font(.system(size: size * 0.46, weight: .bold, design: .rounded))
+                    .font(.app(size: size * 0.46, weight: .bold, design: .rounded))
             }
         }
         .foregroundStyle(.white)

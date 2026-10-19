@@ -74,13 +74,14 @@ struct ArchivedListsView: View {
                 }
             } header: {
                 Text("\(archived.count) archived \(archived.count == 1 ? "list" : "lists")")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.app(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.5)
             }
             .listSectionSeparator(.hidden)
         }
+        .styledList()
         .listStyle(.plain)
         .scrollIndicators(.hidden)
     }
@@ -102,20 +103,20 @@ struct ArchivedListsView: View {
                             .fill(accentColor.opacity(0.10))
                             .frame(width: 48, height: 48)
                         Text(list.emoji)
-                            .font(.system(size: 26))
+                            .font(.app(size: 26))
                             .opacity(0.7)
                     }
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(list.name)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.app(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
 
                         HStack(spacing: 6) {
                             let total = list.totalCount
                             Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
-                                .font(.system(size: 13))
+                                .font(.app(size: 13))
                                 .foregroundStyle(.secondary)
 
                             if let reason = list.archiveReason {
@@ -127,7 +128,7 @@ struct ArchivedListsView: View {
                         }
 
                         Text("Archived \(list.updatedAt.relativeFormatted)")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                             .foregroundStyle(.tertiary)
                     }
 
@@ -146,7 +147,7 @@ struct ArchivedListsView: View {
                 }
             } label: {
                 Text("Restore")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(size: 13, weight: .semibold))
                     .foregroundStyle(accentColor)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -186,12 +187,12 @@ struct ArchivedListsView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "archivebox")
-                .font(.system(size: 52, weight: .thin))
+                .font(.app(size: 52, weight: .thin))
                 .foregroundStyle(.secondary)
             Text("Nothing archived")
-                .font(.system(size: 20, weight: .semibold))
+                .font(.app(size: 20, weight: .semibold))
             Text("Swipe left on a list and tap Archive to store it here.")
-                .font(.system(size: 14))
+                .font(.app(size: 14))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
@@ -221,7 +222,7 @@ struct ArchiveReasonBadge: View {
 
     var body: some View {
         Text(reason)
-            .font(.system(size: 12, weight: .medium))
+            .font(.app(size: 12, weight: .medium))
             .foregroundStyle(color.opacity(0.8))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

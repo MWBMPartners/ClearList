@@ -79,14 +79,14 @@ struct ArchivedListDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             if let summary = Self.summary(of: list) {
                 Text(summary)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.app(.subheadline, weight: .semibold))
             }
             HStack(spacing: 6) {
                 if let reason = list.archiveReason {
                     ArchiveReasonBadge(reason: reason, color: accentColor)
                 }
                 Text("Archived \(list.updatedAt.formatted(date: .abbreviated, time: .omitted))")
-                    .font(.footnote)
+                    .font(.app(.footnote))
                     .foregroundStyle(.secondary)
             }
         }
@@ -128,19 +128,19 @@ private struct ArchivedItemRow: View {
         let details = ArchivedListDetailView.details(of: item)
         HStack(spacing: 12) {
             Text(item.emoji)
-                .font(.title)
+                .font(.app(.title))
                 .frame(minWidth: 44)
                 .opacity(item.isChecked ? 0.45 : 1)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.body.weight(.semibold))
+                    .font(.app(.body, weight: .semibold))
                     .foregroundStyle(item.isChecked ? .secondary : .primary)
                     .strikethrough(item.isChecked, color: .secondary)
                     .lineLimit(2)
                 if !details.isEmpty {
                     Text(details.joined(separator: " · "))
-                        .font(.footnote)
+                        .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -148,7 +148,7 @@ private struct ArchivedItemRow: View {
             Spacer(minLength: 8)
 
             Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
-                .font(.title2)
+                .font(.app(.title2))
                 .foregroundStyle(item.isChecked ? accentColor : Color.systemGray4)
         }
         .padding(.horizontal, 14)

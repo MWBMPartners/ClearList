@@ -61,7 +61,7 @@ struct CombinedShoppingModeView: View {
         Group {
             // The session drops lists deleted, archived or unshared mid-shop; with none left, leave.
             if session.sourceLists.isEmpty {
-                Color.systemGroupedBackground.ignoresSafeArea().onAppear { dismiss() }
+                Theme.current.canvas.ignoresSafeArea().onAppear { dismiss() }
             } else {
                 shoppingContent
             }
@@ -80,7 +80,7 @@ struct CombinedShoppingModeView: View {
                 collected: checkedItems,
                 totalCount: session.totalCount,
                 flashingIDs: justCheckedIDs,
-                subtitleFont: .caption,
+                subtitleFont: .app(.caption),
                 canEdit: \.canEdit,
                 onCheck: checkItem,
                 onUncheck: uncheckItem,
@@ -143,21 +143,21 @@ struct CombinedShoppingModeView: View {
             Spacer()
 
             Text("🎉")
-                .font(.system(size: 64))
+                .font(.app(size: 64))
 
             Text("Shopping Complete!")
-                .font(.system(size: 24, weight: .bold))
+                .font(.app(size: 24, weight: .bold))
 
             VStack(spacing: 8) {
                 Text("\(session.checkedCount) of \(session.totalCount) items collected")
-                    .font(.system(size: 17))
+                    .font(.app(size: 17))
                     .foregroundStyle(.secondary)
                 Text("From \(session.sourceLists.count) lists")
-                    .font(.system(size: 15))
+                    .font(.app(size: 15))
                     .foregroundStyle(.tertiary)
                 if clearsCollected {
                     Text("Finishing clears collected items from permanent lists. The trip is saved in Archive.")
-                        .font(.footnote)
+                        .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 32)
@@ -187,7 +187,7 @@ struct CombinedShoppingModeView: View {
                 withAnimation { showSummary = false }
                 startLiveActivity()
             }
-            .font(.system(size: 15, weight: .medium))
+            .font(.app(size: 15, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(minHeight: 44)
 

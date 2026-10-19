@@ -16,6 +16,7 @@ struct AIShortcutsPackView: View {
             ShortcutConceptCard(concept: shortcut)
         }
         .listStyle(.plain)
+        .styledList()
         .navigationTitle("AI Shortcuts Pack")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
@@ -32,23 +33,23 @@ private struct ShortcutConceptCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(concept.emoji)
-                    .font(.title2)
+                    .font(.app(.title2))
                 Text(concept.name)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.app(size: 17, weight: .semibold))
             }
 
             Text(concept.description)
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
 
             // Intent tags
             FlowLayout(spacing: 6) {
                 ForEach(concept.intentNames, id: \.self) { name in
                     Text(name)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.app(size: 11, weight: .medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.secondarySystemBackground, in: Capsule())
+                        .background(Theme.current.field, in: Capsule())
                 }
             }
 
@@ -58,16 +59,16 @@ private struct ShortcutConceptCard: View {
                     ForEach(Array(concept.setupSteps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(i + 1).")
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .font(.app(size: 13, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(step)
-                                .font(.system(size: 13))
+                                .font(.app(size: 13))
                         }
                     }
                 }
                 .padding(.top, 4)
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(.app(size: 14, weight: .medium))
             .tint(AppTheme.brand)
 
             // Open Shortcuts button
@@ -78,7 +79,7 @@ private struct ShortcutConceptCard: View {
                 }
             } label: {
                 Label("Open Shortcuts App", systemImage: "arrow.up.right.square")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.app(size: 14, weight: .medium))
             }
             .buttonStyle(.borderless)
             #endif

@@ -27,190 +27,246 @@ struct ProgressRing: View {
     }
 }
 
-// MARK: - List Card
+// MARK: - Home List Row
 
-struct ListCard: View {
+/// One list on the Lists screen, drawn the current style's way: Native a
+/// grouped row with an emoji tile, Ledger a ruled entry with a large count,
+/// Tint a card washed in the list's colour, Soft a row with a progress bar (or
+/// a pinned card), Compact a dense row with a colour square.
+struct HomeListRow: View {
     let list: ClearList
     /// Open items given to the user (see `ListAssignments.openItemsForMe`).
     var yoursCount: Int = 0
-    /// Observed so the budget line redraws in a newly chosen currency.
-    @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
-
-    private var hasBudgetBar: Bool {
-        list.budget != nil && list.estimatedTotal != nil
-    }
+    /// Soft draws pinned lists as cards in a grid.
+    var asCard = false
+    /// Compact marks the list the quick-add field adds to.
+    var isHighlighted = false
+    /// Soft rows inside a grouped card draw their own divider.
+    var showsDivider = false
 
     var body: some View {
-        // Color(hex:) parses the string and checkedCount walks every item, so
-        // derive them (and the progress built from them) once per render.
-        let accentColor = Color(hex: list.accentColorHex)
-        let total = list.totalCount
-        let checked = list.checkedCount
-        let progress = total > 0 ? Double(checked) / Double(total) : 0
+        // Counts walk every item, so derive them once per render.
+        let theme = Theme.current
+        let colors = theme.listColors(list.accentColorHex)
+        let summary = Summary(list: list, total: list.totalCount, checked: list.checkedCount, yours: yoursCount)
 
-        VStack(spacing: 0) {
-            // ── Main row ──────────────────────────────────────────────
-            HStack(alignment: .center, spacing: 12) {
-
-                // Emoji badge
-                ZStack {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(accentColor.opacity(0.14))
-                        .frame(width: 54, height: 54)
-                    Text(list.emoji)
-                        .font(.system(size: 30))
-                }
-
-                // Name + counts
-                VStack(alignment: .leading, spacing: 4) {
-
-                    HStack(spacing: 5) {
-                        Text(list.name)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-
-                        if list.isPinned {
-                            Image(systemName: "pin.fill")
-                                .font(.system(size: 10))
-                                .foregroundStyle(AppTheme.brand)
-                                .accessibilityLabel("Pinned")
-                        }
-                    }
-
-                    HStack(spacing: 4) {
-                        Text(total > 0 ? "\(checked) of \(total) \(total == 1 ? "item" : "items")" : "No items yet")
-                            .foregroundStyle(.secondary)
-                        if yoursCount > 0 {
-                            Text("· \(yoursCount) yours")
-                                .fontWeight(.semibold)
-                                .foregroundStyle(AppTheme.brand)
-                        }
-                    }
-                    .font(.system(size: 13))
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 10))
-                            .accessibilityHidden(true)
-                        Text(list.updatedAt.relativeFormatted)
-                            .font(.system(size: 12))
-
-                        Spacer()
-
-                        // Shared indicator — cooperative (Supabase) or legacy CKShare
-                        if list.isSharedRemotely || list.cloudShareRecordName != nil {
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppTheme.brand.opacity(0.7))
-                                .accessibilityLabel("Shared")
-                        }
-
-                        if list.hasSchedule {
-                            Image(systemName: list.isRecurring ? "arrow.triangle.2.circlepath" : "bell.badge.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppTheme.brand.opacity(0.7))
-                                .accessibilityLabel(list.isRecurring ? "Recurring" : "Reminder set")
-                        }
-                    }
-                    .foregroundStyle(.tertiary)
-                }
-
-                // Progress ring — unified brand accent (the per-list colour lives
-                // in the emoji badge as a secondary accent).
-                ProgressRing(progress: progress, color: AppTheme.brand)
-                    .frame(width: 40, height: 40)
-                    .overlay {
-                        if total > 0 {
-                            Text("\(checked)")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(AppTheme.brand)
-                        }
-                    }
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 13)
-            .padding(.bottom, hasBudgetBar ? 10 : 13)
-
-            // ── Budget bar (only when budget + estimated total are set) ──
-            if let ratio = list.budgetUsageRatio,
-               let budget = list.budget,
-               let spent = list.estimatedTotal {
-                budgetBar(ratio: ratio, spent: spent, budget: budget)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 12)
-            }
+        switch theme.style {
+        case .native: native(theme, summary)
+        case .ledger: ledger(theme, summary)
+        case .tint: tint(theme, colors, summary)
+        case .soft:
+            if asCard { softCard(theme, summary) } else { soft(theme, colors, summary) }
+        case .compact: compact(theme, summary)
         }
-        .cardStyle(accentColor: accentColor)
     }
 
-    // MARK: Budget Bar
+    // MARK: Styles
 
-    @ViewBuilder
-    private func budgetBar(ratio: Double, spent: Double, budget: Double) -> some View {
-        let barColor = Color(hex: list.budgetStatusColor)
-        let clampedRatio = ListViewSafety.budgetDisplayRatio(ratio)
-
-        VStack(spacing: 5) {
-            HStack {
-                HStack(spacing: 3) {
-                    Image(systemName: ratio >= 1.0
-                          ? "exclamationmark.triangle.fill"
-                          : CurrencyFormat.symbolName + ".fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(barColor)
-                    Text("\((spent).asCurrency) of \((budget).asCurrency)")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(barColor)
-                }
-                .id(currencySetting)
-                Spacer()
-                Text(ratio >= 1.0 ? "Over budget" : "\(Int((1.0 - clampedRatio) * 100))% left")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+    private func native(_ theme: Theme, _ summary: Summary) -> some View {
+        HStack(spacing: 12) {
+            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 30)
+            Text(list.name)
+                .font(.app(size: 17))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if summary.yours > 0 {
+                Text("\(summary.yours) yours")
+                    .font(.app(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.accent)
             }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(barColor.opacity(0.15))
-                        .frame(height: 5)
-                    Capsule()
-                        .fill(barColor)
-                        .frame(width: geo.size.width * clampedRatio, height: 5)
-                        .animation(.easeInOut(duration: 0.35), value: clampedRatio)
+            HStack(spacing: 6) {
+                if summary.isShared {
+                    Image(systemName: "person.2").font(.app(size: 14)).accessibilityLabel("Shared")
                 }
+                Text("\(summary.remaining)").font(.app(size: 17)).monospacedDigit()
             }
-            .frame(height: 5)
+            .foregroundStyle(theme.textSecondary)
+            Image(systemName: "chevron.right")
+                .font(.app(size: 14, weight: .semibold))
+                .foregroundStyle(theme.textTertiary.opacity(0.7))
+                .accessibilityHidden(true)
         }
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+    }
+
+    private func ledger(_ theme: Theme, _ summary: Summary) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(list.name)
+                    .font(.app(size: 19, weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Text(summary.ledgerLine)
+                    .font(.app(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text("\(summary.remaining)")
+                .font(.appNumber(size: 19))
+                .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.text)
+        }
+        .padding(.vertical, 14)
+        .contentShape(Rectangle())
+    }
+
+    private func tint(_ theme: Theme, _ colors: ListColors, _ summary: Summary) -> some View {
+        HStack(spacing: 14) {
+            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(list.name)
+                    .font(.app(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Text(summary.tintLine)
+                    .font(.app(size: 13))
+                    .foregroundStyle(colors.ink)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if list.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.app(size: 14))
+                    .foregroundStyle(colors.tile)
+                    .accessibilityLabel("Pinned")
+            }
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
+        .background(colors.wash, in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private func soft(_ theme: Theme, _ colors: ListColors, _ summary: Summary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+                Text(list.name)
+                    .font(.app(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(summary.total == 0 ? "Empty" : "\(summary.checked)/\(summary.total)")
+                    .font(.app(size: 14))
+                    .foregroundStyle(theme.textSecondary)
+                    .monospacedDigit()
+            }
+            if summary.total > 0 {
+                StyleProgressBar(progress: summary.progress, color: colors.base, height: 4)
+                    .padding(.leading, 20)
+            }
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 18)
+        .overlay(alignment: .bottom) {
+            if showsDivider { Rectangle().fill(theme.separator).frame(height: 1).padding(.horizontal, 18) }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func softCard(_ theme: Theme, _ summary: Summary) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(list.name)
+                    .font(.app(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Text(summary.softLine)
+                    .font(.app(size: 13))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private func compact(_ theme: Theme, _ summary: Summary) -> some View {
+        HStack(spacing: 12) {
+            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+            Text(list.name)
+                .font(.app(size: 15, weight: .semibold))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if summary.yours > 0 {
+                Text("\(summary.yours) yours")
+                    .font(.appNumber(size: 12))
+                    .foregroundStyle(theme.accent)
+            }
+            if summary.isShared {
+                Image(systemName: "person.2")
+                    .font(.app(size: 13))
+                    .foregroundStyle(theme.textTertiary)
+                    .accessibilityLabel("Shared")
+            }
+            Text(summary.remaining == 0 ? "—" : "\(summary.remaining)")
+                .font(.appNumber(size: 13))
+                .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.textSecondary)
+                .frame(minWidth: 28, alignment: .trailing)
+                .accessibilityLabel("\(summary.remaining) to get")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 48)
+        .background(isHighlighted ? theme.field : .clear,
+                    in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 
-// MARK: - Preview
+// MARK: - Summary
 
-#Preview("List Card") {
-    VStack(spacing: 12) {
-        ListCard(list: ClearList(
-            name: "Weekly Groceries",
-            emoji: "🛒",
-            listType: .grocery,
-            accentColorHex: "#34C759"
-        ))
-        ListCard(list: ClearList(
-            name: "Holiday Packing",
-            emoji: "🧳",
-            listType: .packing,
-            accentColorHex: "#007AFF",
-            isPinned: true
-        ))
-        ListCard(list: ClearList(
-            name: "Home Supplies",
-            emoji: "🏠",
-            listType: .general,
-            accentColorHex: "#FF9500"
-        ))
+/// The counts and phrases a list row shows.
+private struct Summary {
+    let list: ClearList
+    let total: Int
+    let checked: Int
+    let yours: Int
+
+    var remaining: Int { max(0, total - checked) }
+    var progress: Double { total > 0 ? Double(checked) / Double(total) : 0 }
+    var isShared: Bool { list.isSharedRemotely || list.cloudShareRecordName != nil }
+
+    /// "to get", "to do" or "left", by what the list is for.
+    private var verb: String {
+        switch list.listType {
+        case .todo: return "to do"
+        case .general: return "left"
+        default: return "to get"
+        }
     }
-    .padding()
-    .background(Color.secondarySystemBackground)
+
+    /// The first other member's name on a shared list, if known.
+    private var otherMember: String? {
+        let me = (SupabaseManager.shared.currentUserId ?? "").lowercased()
+        return SharedListSyncEngine.shared.membersByList[list.id]?
+            .first { $0.userId.lowercased() != me }?.displayName
+    }
+
+    private var yoursSuffix: String { yours > 0 ? " · \(yours) yours" : "" }
+
+    /// "Shared · 51 min. ago"
+    var ledgerLine: String {
+        (isShared ? "Shared · " : "") + list.updatedAt.relativeFormatted + yoursSuffix
+    }
+
+    /// "1 to get · with Aleesha", "Nothing yet"
+    var tintLine: String {
+        guard total > 0 else { return "Nothing yet" }
+        guard remaining > 0 else { return "All done" }
+        let who = isShared ? (otherMember.map { " · with \($0)" } ?? " · shared") : ""
+        return "\(remaining) \(verb)\(who)\(yoursSuffix)"
+    }
+
+    /// "1 item · shared", "Empty"
+    var softLine: String {
+        guard total > 0 else { return "Empty" }
+        guard remaining > 0 else { return "All done" }
+        return "\(remaining) \(remaining == 1 ? "item" : "items")\(isShared ? " · shared" : "")\(yoursSuffix)"
+    }
 }

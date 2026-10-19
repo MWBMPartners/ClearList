@@ -55,7 +55,7 @@ struct ExportSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             }
-            .background(Color.systemGroupedBackground)
+            .background(Theme.current.canvas)
             .navigationTitle("Export Data")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -73,7 +73,7 @@ struct ExportSheet: View {
                             ProgressView()
                                 .scaleEffect(1.2)
                             Text("Preparing export...")
-                                .font(.system(size: 15))
+                                .font(.app(size: 15))
                                 .foregroundStyle(.white)
                         }
                         .padding(24)
@@ -104,7 +104,7 @@ struct ExportSheet: View {
     private var dateRangeSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Date Range")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.app(size: 15, weight: .semibold))
 
             HStack {
                 DatePicker("From", selection: $startDate, displayedComponents: .date)
@@ -130,16 +130,16 @@ struct ExportSheet: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 24))
+                    .font(.app(size: 24))
                     .foregroundStyle(accentColor)
                     .frame(width: 40)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.app(size: 16, weight: .semibold))
                         .foregroundStyle(Color.primary)
                     Text(description)
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

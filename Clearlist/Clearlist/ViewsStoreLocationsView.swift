@@ -44,76 +44,80 @@ struct StoreLocationsView: View {
 
     var body: some View {
         List {
-            // Authorization status
-            if !locationService.isAuthorized {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Location Access Required", systemImage: "location.slash")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Text("Enable location access to get notified when you arrive at a saved store.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Enable Location") {
-                            if locationService.isDenied {
-                                locationProblem = .denied
-                            } else {
-                                locationService.enableArrivalAlerts()
+            Group {
+                // Authorization status
+                if !locationService.isAuthorized {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Location Access Required", systemImage: "location.slash")
+                                .font(.app(.subheadline))
+                                .fontWeight(.medium)
+                            Text("Enable location access to get notified when you arrive at a saved store.")
+                                .font(.app(.caption))
+                                .foregroundStyle(.secondary)
+                            Button("Enable Location") {
+                                if locationService.isDenied {
+                                    locationProblem = .denied
+                                } else {
+                                    locationService.enableArrivalAlerts()
+                                }
                             }
+                            .font(.app(.subheadline))
                         }
-                        .font(.subheadline)
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                } else if !locationService.canSendArrivalAlerts {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Arrival Alerts Off", systemImage: "bell.slash")
+                                .font(.app(.subheadline))
+                                .fontWeight(.medium)
+                            Text("Arrival alerts need location set to \u{201C}Always\u{201D} so ClearList can notice when you reach a store.")
+                                .font(.app(.caption))
+                                .foregroundStyle(.secondary)
+                            Button("Turn On Arrival Alerts") {
+                                if locationService.arrivalAlertsNeedSettings {
+                                    locationProblem = .needsAlways
+                                } else {
+                                    locationService.enableArrivalAlerts()
+                                }
+                            }
+                            .font(.app(.subheadline))
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
-            } else if !locationService.canSendArrivalAlerts {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("Arrival Alerts Off", systemImage: "bell.slash")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        Text("Arrival alerts need location set to \u{201C}Always\u{201D} so ClearList can notice when you reach a store.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Turn On Arrival Alerts") {
-                            if locationService.arrivalAlertsNeedSettings {
-                                locationProblem = .needsAlways
-                            } else {
-                                locationService.enableArrivalAlerts()
-                            }
+    
+                // Saved stores
+                if stores.isEmpty {
+                    Section {
+                        VStack(spacing: 12) {
+                            Image(systemName: "mappin.circle")
+                                .font(.app(size: 36))
+                                .foregroundStyle(.secondary)
+                            Text("No saved stores")
+                                .font(.app(.subheadline))
+                                .foregroundStyle(.secondary)
+                            Text("Stores can be saved after completing a shopping session, or added manually below.")
+                                .font(.app(.caption))
+                                .foregroundStyle(.tertiary)
+                                .multilineTextAlignment(.center)
                         }
-                        .font(.subheadline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
                     }
-                    .padding(.vertical, 4)
+                } else {
+                    Section("Saved Stores") {
+                        ForEach(stores) { store in
+                            storeRow(store)
+                        }
+                        .onDelete(perform: deleteStores)
+                    }
                 }
             }
-
-            // Saved stores
-            if stores.isEmpty {
-                Section {
-                    VStack(spacing: 12) {
-                        Image(systemName: "mappin.circle")
-                            .font(.system(size: 36))
-                            .foregroundStyle(.secondary)
-                        Text("No saved stores")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Text("Stores can be saved after completing a shopping session, or added manually below.")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                }
-            } else {
-                Section("Saved Stores") {
-                    ForEach(stores) { store in
-                        storeRow(store)
-                    }
-                    .onDelete(perform: deleteStores)
-                }
-            }
+            .styledRow()
         }
+        .styledList()
         .navigationTitle("Store Locations")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
@@ -169,11 +173,11 @@ struct StoreLocationsView: View {
                 Image(systemName: "mappin.circle.fill")
                     .foregroundStyle(.red)
                 Text(store.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.app(size: 15, weight: .semibold))
                 Spacer()
                 if let visited = store.lastVisitedAt {
                     Text(visited, style: .relative)
-                        .font(.caption)
+                        .font(.app(.caption))
                         .foregroundStyle(.tertiary)
                 }
             }
@@ -190,7 +194,7 @@ struct StoreLocationsView: View {
                     Text("Unavailable list").tag(Optional(linked))
                 }
             }
-            .font(.caption)
+            .font(.app(.caption))
         }
         .padding(.vertical, 2)
     }

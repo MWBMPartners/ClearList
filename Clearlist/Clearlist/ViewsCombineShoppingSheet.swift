@@ -76,46 +76,50 @@ struct CombineShoppingSheet: View {
     private var sheetContent: some View {
         NavigationStack {
             List {
-                // Primary list (always selected)
-                Section {
-                    listRow(primaryList, locked: true)
-                } header: {
-                    Text("Current List")
-                }
-
-                // Other lists
-                if !combinableLists.isEmpty {
+                Group {
+                    // Primary list (always selected)
                     Section {
-                        ForEach(combinableLists) { list in
-                            listRow(list, locked: false)
-                        }
+                        listRow(primaryList, locked: true)
                     } header: {
-                        Text("Combine With")
-                    } footer: {
-                        Text("Items with the same name will be merged and quantities added together.")
+                        Text("Current List")
                     }
-                }
-
-                // Preview
-                if selectedLists.count > 1 {
-                    Section("Summary") {
-                        HStack {
-                            Text("Lists")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(selectedLists.count)")
-                                .fontWeight(.semibold)
-                        }
-                        HStack {
-                            Text("Total items")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(totalUnchecked)")
-                                .fontWeight(.semibold)
+    
+                    // Other lists
+                    if !combinableLists.isEmpty {
+                        Section {
+                            ForEach(combinableLists) { list in
+                                listRow(list, locked: false)
+                            }
+                        } header: {
+                            Text("Combine With")
+                        } footer: {
+                            Text("Items with the same name will be merged and quantities added together.")
                         }
                     }
+    
+                    // Preview
+                    if selectedLists.count > 1 {
+                        Section("Summary") {
+                            HStack {
+                                Text("Lists")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("\(selectedLists.count)")
+                                    .fontWeight(.semibold)
+                            }
+                            HStack {
+                                Text("Total items")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("\(totalUnchecked)")
+                                    .fontWeight(.semibold)
+                            }
+                        }
+                    }
                 }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Start Shopping")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -148,7 +152,7 @@ struct CombineShoppingSheet: View {
                     } label: {
                         if selectedLists.count > 1 {
                             Text("Just \(primaryList.name)")
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.app(size: 15, weight: .medium))
                                 .foregroundStyle(.secondary)
                         } else {
                             Text("Start Shopping (\(primaryList.uncheckedCount) items)")
@@ -160,7 +164,7 @@ struct CombineShoppingSheet: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(Color.systemGroupedBackground)
+                .background(Theme.current.canvas)
             }
         }
         .presentationDetents([.medium, .large])
@@ -178,21 +182,21 @@ struct CombineShoppingSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Text(list.emoji)
-                    .font(.system(size: 28))
+                    .font(.app(size: 28))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(list.name)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text("\(list.uncheckedCount) items")
-                        .font(.system(size: 13))
+                        .font(.app(size: 13))
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
                 Image(systemName: selectedIDs.contains(list.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
+                    .font(.app(size: 22))
                     .foregroundStyle(
                         selectedIDs.contains(list.id)
                             ? Color(hex: list.accentColorHex)

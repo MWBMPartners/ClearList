@@ -139,13 +139,13 @@ struct NewListSheet: View {
                         .fill(accentColor.opacity(0.14))
                         .frame(width: 60, height: 60)
                     Text(selectedEmoji)
-                        .font(.system(size: 34))
+                        .font(.app(size: 34))
                 }
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "pencil.circle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, accentColor)
-                        .font(.system(size: 16))
+                        .font(.app(size: 16))
                         .offset(x: 4, y: 4)
                 }
             }
@@ -157,13 +157,13 @@ struct NewListSheet: View {
             // Name field
             TextField("List name", text: $name)
                 .accessibilityIdentifier("new-list-name")
-                .font(.system(size: 18, weight: .medium))
+                .font(.app(size: 18, weight: .medium))
                 .focused($nameFieldFocused)
                 .padding(.leading, 14)
                 .padding(.trailing, 16)
                 .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, minHeight: 60)
-                .background(Color.secondarySystemBackground)
+                .background(Theme.current.field)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.leading, 10)
         }
@@ -184,10 +184,10 @@ struct NewListSheet: View {
                                 Text(template.emoji)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(template.name)
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.app(size: 13, weight: .semibold))
                                         .lineLimit(1)
                                     Text("\(template.totalCount) item\(template.totalCount == 1 ? "" : "s")")
-                                        .font(.system(size: 11))
+                                        .font(.app(size: 11))
                                         .foregroundStyle(isSelected ? .white.opacity(0.85) : .secondary)
                                 }
                             }
@@ -196,7 +196,7 @@ struct NewListSheet: View {
                             .padding(.vertical, 8)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(isSelected ? Color(hex: template.accentColorHex) : Color.secondarySystemBackground)
+                                    .fill(isSelected ? Color(hex: template.accentColorHex) : Theme.current.field)
                             )
                         }
                         .buttonStyle(.plain)
@@ -282,19 +282,19 @@ struct NewListSheet: View {
             HStack(spacing: 10) {
                 // £ prefix badge
                 Text(CurrencyFormat.symbol)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.app(size: 17, weight: .medium))
                     .foregroundStyle(.secondary)
                     .frame(width: 28, height: 28)
                     .background(accentColor.opacity(0.1), in: Circle())
 
                 TextField("e.g. 80.00", text: $budgetText)
-                    .font(.system(size: 16))
+                    .font(.app(size: 16))
                     #if canImport(UIKit)
                     .keyboardType(.decimalPad)
                     #endif
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .background(Color.secondarySystemBackground,
+                    .background(Theme.current.field,
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
 
@@ -306,9 +306,9 @@ struct NewListSheet: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                         Text("Suggested: \((suggested).asCurrencyWhole)")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.app(size: 12, weight: .medium))
                     }
                     .foregroundStyle(accentColor)
                     .padding(.horizontal, 10)
@@ -321,7 +321,7 @@ struct NewListSheet: View {
             }
 
             Text("When set, a spend-vs-budget bar appears on your list card.")
-                .font(.system(size: 12))
+                .font(.app(size: 12))
                 .foregroundStyle(.tertiary)
         }
         .animation(.spring(duration: 0.3), value: suggestedBudget == nil)
@@ -348,7 +348,7 @@ struct NewListSheet: View {
 
     private func sheetSectionLabel(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.app(size: 13, weight: .semibold))
             .foregroundStyle(.secondary)
             .textCase(.uppercase)
             .tracking(0.5)
@@ -370,7 +370,7 @@ struct NewListSheet: View {
                             .strokeBorder(Color.primary.opacity(0.7), lineWidth: 2.5)
                             .padding(3)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.app(size: 11, weight: .bold))
                             .foregroundStyle(.white)
                     }
                 }
@@ -437,9 +437,9 @@ private struct ListTypeChip: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Text(type.defaultEmoji)
-                    .font(.system(size: 24))
+                    .font(.app(size: 24))
                 Text(type.displayName)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.app(size: 11, weight: .medium))
                     .lineLimit(1)
                     .foregroundStyle(isSelected ? .white : .secondary)
             }
@@ -447,7 +447,7 @@ private struct ListTypeChip: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? accentColor : Color.secondarySystemBackground)
+                    .fill(isSelected ? accentColor : Theme.current.field)
             )
         }
         .buttonStyle(.plain)

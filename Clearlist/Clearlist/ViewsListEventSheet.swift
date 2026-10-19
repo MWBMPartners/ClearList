@@ -106,7 +106,7 @@ struct ListEventCard: View {
                     .foregroundStyle(.secondary)
                 }
             }
-            .font(.subheadline)
+            .font(.app(.subheadline))
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
@@ -144,40 +144,44 @@ struct ListEventSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("When") {
-                    Toggle("Date & Time", isOn: $hasDate)
-                    if hasDate {
-                        DatePicker("Starts", selection: $date)
+                Group {
+                    Section("When") {
+                        Toggle("Date & Time", isOn: $hasDate)
+                        if hasDate {
+                            DatePicker("Starts", selection: $date)
+                        }
                     }
-                }
-                .disabled(!canEdit)
-
-                Section("Where") {
-                    TextField("Place or address", text: $place)
-                        .disabled(!canEdit)
-                    if !place.trimmingCharacters(in: .whitespaces).isEmpty,
-                       let maps = URL(string: "https://maps.apple.com/?q=\(place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") {
-                        Button { openURL(maps) } label: {
-                            Label("Open in Maps", systemImage: "map")
+                    .disabled(!canEdit)
+    
+                    Section("Where") {
+                        TextField("Place or address", text: $place)
+                            .disabled(!canEdit)
+                        if !place.trimmingCharacters(in: .whitespaces).isEmpty,
+                           let maps = URL(string: "https://maps.apple.com/?q=\(place.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") {
+                            Button { openURL(maps) } label: {
+                                Label("Open in Maps", systemImage: "map")
+                            }
+                        }
+                    }
+    
+                    if list.isSharedRemotely {
+                        whosComing
+                    }
+    
+                    if canEdit && (list.eventDate != nil || list.eventPlace != nil) {
+                        Section {
+                            Button("Remove Event Details", role: .destructive) {
+                                hasDate = false
+                                place = ""
+                                save()
+                                dismiss()
+                            }
                         }
                     }
                 }
-
-                if list.isSharedRemotely {
-                    whosComing
-                }
-
-                if canEdit && (list.eventDate != nil || list.eventPlace != nil) {
-                    Section {
-                        Button("Remove Event Details", role: .destructive) {
-                            hasDate = false
-                            place = ""
-                            save()
-                            dismiss()
-                        }
-                    }
-                }
+                .styledRow()
             }
+            .styledList()
             .navigationTitle("Event")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
@@ -222,7 +226,7 @@ struct ListEventSheet: View {
                         Text("No reply").foregroundStyle(.tertiary)
                     }
                 }
-                .font(.subheadline)
+                .font(.app(.subheadline))
             }
         } header: {
             Text("Who's Coming")
