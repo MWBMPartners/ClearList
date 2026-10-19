@@ -289,12 +289,6 @@ import Testing
         }
     }
 
-    @Test func emojiPickerCategoriesHaveNoRepeatedEmoji() {
-        for category in EmojiPickerSheet.categories {
-            #expect(Set(category.emojis).count == category.emojis.count, "\(category.name)")
-        }
-    }
-
     @Test func negativeSuggestionLimitIsEmptyNotATrap() {
         #expect(EmojiMatchingService.suggestions(for: "mil", limit: -1).isEmpty)
         #expect(EmojiMatchingService.suggestions(for: "mil", limit: 2).count <= 2)

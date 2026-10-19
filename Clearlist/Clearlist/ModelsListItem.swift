@@ -12,7 +12,8 @@ import SwiftData
 final class ListItem {
     var id: UUID = UUID()
     var name: String = ""
-    var emoji: String = "📦"
+    /// One a person chose, else empty (see `ItemEmoji`).
+    var emoji: String = ""
     var quantity: Double = 1
     var unit: String = "each"
     var category: AisleCategory = AisleCategory.other
@@ -45,7 +46,7 @@ final class ListItem {
     init(
         id: UUID = UUID(),
         name: String,
-        emoji: String = "📦",
+        emoji: String = "",
         quantity: Double = 1,
         unit: String = "each",
         category: AisleCategory = .other,

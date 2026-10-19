@@ -28,7 +28,7 @@ struct PackingListGenerator {
         for (order, packItem) in packItems.enumerated() {
             let item = ListItem(
                 name: packItem.name,
-                emoji: CustomEmojiService.resolve(packItem.name, category: .other, in: modelContext).emoji,
+                emoji: CustomEmojiService.customEmoji(for: packItem.name, in: modelContext) ?? "",
                 quantity: packItem.quantity,
                 unit: "each",
                 category: .other,

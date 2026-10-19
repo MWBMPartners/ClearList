@@ -9,8 +9,8 @@ import SwiftUI
 
 // MARK: - Item Row
 
-/// One item on a list: the checkbox first, then its emoji and name, with a
-/// second line only when there's something to say (whose it is, a recipe, a
+/// One item on a list: the checkbox first, then its name (after an emoji only
+/// if someone chose one for it), with a second line only when there's something to say (whose it is, a recipe, a
 /// due date or note, who collected it). Sizes and the checkbox's shape follow
 /// the style; Compact puts who added it and when at the trailing edge.
 struct ItemRow<AssignControl: View>: View {
@@ -39,28 +39,28 @@ struct ItemRow<AssignControl: View>: View {
             CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: colors.base, onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
 
-            Text(item.emoji)
-                .font(.app(size: compact ? 17 : 20))
-                .opacity(item.isChecked ? 0.45 : 1)
-                .accessibilityHidden(true)
-                .overlay(alignment: .bottomTrailing) {
-                    if item.photoData != nil {
-                        Image(systemName: "camera.fill")
-                            .font(.app(size: 7, weight: .bold))
-                            .foregroundStyle(theme.textSecondary)
-                            .padding(2)
-                            .background(theme.surface, in: Circle())
-                            .offset(x: 3, y: 3)
-                    }
-                }
+            if let emoji = ItemEmoji.shown(for: item) {
+                Text(emoji)
+                    .font(.app(size: compact ? 17 : 20))
+                    .opacity(item.isChecked ? 0.45 : 1)
+                    .accessibilityHidden(true)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .font(nameFont(theme))
-                    .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
-                    .strikethrough(item.isChecked, color: theme.textSecondary)
-                    .lineLimit(2)
-                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                HStack(spacing: 5) {
+                    Text(item.name)
+                        .font(nameFont(theme))
+                        .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
+                        .strikethrough(item.isChecked, color: theme.textSecondary)
+                        .lineLimit(2)
+                    if item.photoData != nil {
+                        Image(systemName: "camera.fill")
+                            .font(.app(size: 11))
+                            .foregroundStyle(theme.textTertiary)
+                            .accessibilityLabel("Has a photo")
+                    }
+                }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 secondLine(theme, colors)
             }
 

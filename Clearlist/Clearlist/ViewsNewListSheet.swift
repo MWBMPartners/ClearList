@@ -19,10 +19,9 @@ struct NewListSheet: View {
     @State private var selectedEmoji: String
     @State private var selectedType: ListType
     @State private var selectedColorHex: String
-    @State private var showEmojiPicker = false
-    /// Tracks whether the user manually chose an emoji via the picker.
-    /// When false, the emoji auto-updates with the selected type.
-    @State private var emojiManuallySet = false
+    /// True once the user picks a kind (or a template). Until then the kind
+    /// follows the name: "Sam's wedding" picks Wedding.
+    @State private var kindManuallySet = false
     /// True once the colour comes from the user (Settings default accent, a swatch
     /// or a template). When false, the colour follows the selected type.
     @State private var colorManuallySet: Bool
@@ -45,10 +44,11 @@ struct NewListSheet: View {
         let type = ListType(rawValue: UserDefaults.standard.string(
             forKey: "clearlist.defaultListType") ?? "grocery") ?? .grocery
         let savedHex = UserDefaults.standard.string(forKey: "clearlist.defaultAccentHex") ?? ""
-        let colorHex = savedHex.isEmpty ? AppTheme.defaultAccentHex(for: type) : savedHex
+        let kind = ListKind.standard(for: type)
+        let colorHex = savedHex.isEmpty ? kind.colorHex : savedHex
         _name            = State(initialValue: "")
-        _selectedType    = State(initialValue: type)
-        _selectedEmoji   = State(initialValue: type.defaultEmoji)
+        _selectedType    = State(initialValue: kind.type)
+        _selectedEmoji   = State(initialValue: kind.emoji)
         _selectedColorHex = State(initialValue: colorHex)
         _colorManuallySet = State(initialValue: !savedHex.isEmpty)
     }
@@ -115,12 +115,6 @@ struct NewListSheet: View {
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
                 dropDeletedTemplate()
             }
-            .sheet(isPresented: $showEmojiPicker) {
-                EmojiPickerSheet(selectedEmoji: $selectedEmoji)
-                    .onChange(of: selectedEmoji) {
-                        emojiManuallySet = true
-                    }
-            }
         }
         .presentationDetents([.fraction(0.68), .large])
         .presentationDragIndicator(.visible)
@@ -130,36 +124,21 @@ struct NewListSheet: View {
 
     private var nameRow: some View {
         HStack(spacing: 0) {
-            // Tappable emoji badge
-            Button {
-                nameFieldFocused = false
-                showEmojiPicker = true
-            } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(accentColor.opacity(0.14))
-                        .frame(width: 60, height: 60)
-                    Text(selectedEmoji)
-                        .font(.app(size: 34))
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "pencil.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, accentColor)
-                        .font(.app(size: 16))
-                        .offset(x: 4, y: 4)
-                }
-            }
-            .buttonStyle(.plain)
-            .animation(.easeInOut(duration: 0.15), value: selectedColorHex)
-            .accessibilityLabel("Choose emoji")
-            .accessibilityValue(selectedEmoji)
+            // The list's icon, from its kind below
+            Image(systemName: ListIcon.symbol(for: selectedEmoji, type: selectedType))
+                .font(.app(size: 26, weight: .semibold))
+                .foregroundStyle(Theme.current.onListColor)
+                .frame(width: 60, height: 60)
+                .background(accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .animation(.easeInOut(duration: 0.15), value: selectedColorHex)
+                .accessibilityHidden(true)
 
             // Name field
             TextField("List name", text: $name)
                 .accessibilityIdentifier("new-list-name")
                 .font(.app(size: 18, weight: .medium))
                 .focused($nameFieldFocused)
+                .onChange(of: name) { suggestKind() }
                 .padding(.leading, 14)
                 .padding(.trailing, 16)
                 .padding(.vertical, 18)
@@ -222,7 +201,7 @@ struct NewListSheet: View {
         selectedEmoji = template.emoji
         selectedColorHex = template.accentColorHex
         colorManuallySet = true
-        emojiManuallySet = true
+        kindManuallySet = true
         budgetText = template.budget.map { String(format: "%.2f", $0) } ?? ""
     }
 
@@ -231,29 +210,23 @@ struct NewListSheet: View {
     private var typeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             sheetSectionLabel("Type")
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(ListType.allCases) { type in
-                        ListTypeChip(
-                            type: type,
-                            isSelected: selectedType == type,
-                            accentColor: accentColor
-                        ) {
-                            selectedType = type
-                            if !colorManuallySet {
-                                selectedColorHex = AppTheme.defaultAccentHex(for: type)
-                            }
-                            if !emojiManuallySet {
-                                selectedEmoji = type.defaultEmoji
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 4)
-            }
+            ListKindPicker(selectedEmoji: selectedEmoji, tint: accentColor) { apply($0, manually: true) }
         }
+    }
+
+    /// Takes a kind's icon, behaviour and (unless the user chose one) colour.
+    private func apply(_ kind: ListKind, manually: Bool) {
+        selectedEmoji = kind.emoji
+        selectedType = kind.type
+        if manually { kindManuallySet = true }
+        if !colorManuallySet { selectedColorHex = kind.colorHex }
+    }
+
+    /// Follows the name until a kind is picked: "Sam's wedding" picks Wedding.
+    private func suggestKind() {
+        guard !kindManuallySet, let kind = ListKind.suggested(forName: name),
+              kind != ListKind.matching(emoji: selectedEmoji) else { return }
+        apply(kind, manually: false)
     }
 
     // MARK: Color Section
@@ -423,38 +396,6 @@ struct NewListSheet: View {
         newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
         dismiss()
         onCreate(newList)
-    }
-}
-
-// MARK: - List Type Chip
-
-private struct ListTypeChip: View {
-    let type: ListType
-    let isSelected: Bool
-    let accentColor: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                Text(type.defaultEmoji)
-                    .font(.app(size: 24))
-                Text(type.displayName)
-                    .font(.app(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .foregroundStyle(isSelected ? Theme.current.onListColor : .secondary)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? accentColor : Theme.current.field)
-            )
-        }
-        .buttonStyle(.plain)
-        .animation(.easeInOut(duration: 0.15), value: isSelected)
-        .animation(.easeInOut(duration: 0.15), value: accentColor)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

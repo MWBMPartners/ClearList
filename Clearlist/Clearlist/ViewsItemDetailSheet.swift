@@ -27,10 +27,8 @@ struct ItemDetailSheet: View {
     @State private var showPhotoPicker    = false
     @State private var priceString        = ""
     @State private var itemStats: ItemStats?
-    /// Name and emoji as they were when the sheet opened: an emptied name is
-    /// restored on dismiss, and a changed emoji is remembered for the name.
+    /// The name as it was when the sheet opened: an emptied name is restored on dismiss.
     @State private var originalName: String?
-    @State private var originalEmoji = ""
     #if canImport(UIKit)
     /// `photoData` decoded off the main actor, refreshed only when the data changes.
     @State private var photo: UIImage?
@@ -38,6 +36,25 @@ struct ItemDetailSheet: View {
 
     private var isReadOnly: Bool {
         !ListViewSafety.isAvailable(item, in: modelContext) || item.list?.isSharedViewer == true
+    }
+
+    /// The item's emoji as it shows: one someone chose, else none (an emoji
+    /// the app once added by itself reads as none, and picking replaces it).
+    /// A pick is remembered for the item's name at once, so the same item gets
+    /// it when added again; removing it forgets it.
+    private var chosenEmojiBinding: Binding<String> {
+        Binding(get: {
+            ListViewSafety.isAvailable(item, in: modelContext) ? ItemEmoji.shown(for: item) ?? "" : ""
+        }, set: { value in
+            guard !isReadOnly, ListViewSafety.isAvailable(item, in: modelContext) else { return }
+            let name = trimmedName.isEmpty ? originalName ?? item.name : trimmedName
+            if value.isEmpty {
+                CustomEmojiService.removeMapping(itemName: name, in: modelContext)
+            } else {
+                CustomEmojiService.saveMapping(itemName: name, emoji: value, in: modelContext)
+            }
+            item.emoji = value
+        })
     }
 
     private func editableBinding<Value>(_ keyPath: ReferenceWritableKeyPath<ListItem, Value>) -> Binding<Value> {
@@ -99,9 +116,9 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(accentColor)
                 }
             }
-            .sheet(isPresented: $showEmojiPicker, onDismiss: rememberEmojiChoice) {
+            .sheet(isPresented: $showEmojiPicker) {
                 if ListViewSafety.isAvailable(item, in: modelContext) {
-                    EmojiPickerSheet(selectedEmoji: editableBinding(\.emoji))
+                    EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)
                 }
             }
             #if canImport(UIKit)
@@ -142,10 +159,16 @@ struct ItemDetailSheet: View {
                     dismiss()
                 }
             }
+            #if DEBUG
+            .task {
+                guard StyleGallery.screen == "emoji" else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                showEmojiPicker = true
+            }
+            #endif
             .onAppear {
                 guard originalName == nil, ListViewSafety.isAvailable(item, in: modelContext) else { return }
                 originalName = item.name
-                originalEmoji = item.emoji
                 if let price = item.estimatedPrice, price > 0 {
                     // Seed with the locale's decimal separator so the field matches
                     // what the decimal pad produces (e.g. "4,50" in comma locales),
@@ -176,23 +199,28 @@ struct ItemDetailSheet: View {
         VStack(spacing: 12) {
             // Emoji
             Button { showEmojiPicker = true } label: {
-                Text(item.emoji)
-                    .font(.app(size: 64))
-                    .frame(width: 88, height: 88)
-                    .background(
-                        accentColor.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    )
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "pencil.circle.fill")
-                            .font(.app(size: 20))
+                Group {
+                    if let emoji = ItemEmoji.shown(for: item) {
+                        Text(emoji).font(.app(size: 52))
+                    } else {
+                        Image(systemName: "face.smiling")
+                            .font(.app(size: 30, weight: .light))
                             .foregroundStyle(accentColor)
-                            .background(Theme.current.surface, in: Circle())
-                            .offset(x: 4, y: 4)
                     }
+                }
+                .frame(width: 76, height: 76)
+                .background(accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: ItemEmoji.shown(for: item) == nil ? "plus.circle.fill" : "pencil.circle.fill")
+                        .font(.app(size: 20))
+                        .foregroundStyle(accentColor)
+                        .background(Theme.current.surface, in: Circle())
+                        .offset(x: 4, y: 4)
+                }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Change Emoji")
+            .disabled(isReadOnly)
+            .accessibilityLabel(ItemEmoji.shown(for: item) == nil ? "Add Emoji" : "Change Emoji")
 
             // Name
             TextField("Item name", text: editableBinding(\.name))
@@ -591,15 +619,6 @@ struct ItemDetailSheet: View {
     private func restoreEmptiedName() {
         guard !isReadOnly, trimmedName.isEmpty, let originalName else { return }
         item.name = originalName
-    }
-
-    /// Saves a newly picked emoji as the user's choice for this item name, so
-    /// future adds of the same item use it instead of the catalog emoji.
-    private func rememberEmojiChoice() {
-        guard !isReadOnly, item.emoji != originalEmoji else { return }
-        let name = trimmedName.isEmpty ? originalName ?? "" : trimmedName
-        CustomEmojiService.saveMapping(itemName: name, emoji: item.emoji, in: modelContext)
-        originalEmoji = item.emoji
     }
 
     /// Unit picker entries: every unit the app knows, plus the item's own unit

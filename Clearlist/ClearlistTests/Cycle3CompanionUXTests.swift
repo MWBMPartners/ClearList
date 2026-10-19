@@ -58,7 +58,7 @@ import Testing
     // MARK: OCR preview emoji
 
     #if canImport(UIKit)
-    @Test func ocrPreviewShowsTheEmojiTheItemWillBeAddedWith() throws {
+    @Test func ocrPreviewShowsOnlyEmojiTheUserChose() throws {
         let config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: CustomEmojiMapping.self, configurations: config)
         let context = ModelContext(container)
@@ -67,13 +67,13 @@ import Testing
         let items = OCRScanSheet.parseItems(from: ["- milk", "Bread", "bread", "zzqx"], in: context)
 
         #expect(items.map(\.name) == ["Milk", "Bread", "Zzqx"])
-        #expect(items.map(\.emoji) == ["🐄", CustomEmojiService.resolve("Bread", custom: nil).emoji, "📦"])
+        #expect(items.map(\.emoji) == ["🐄", "", ""])
     }
     #endif
 
     // MARK: Packing list emoji
 
-    @Test func packingListUsesTheSavedEmojiAndKeepsItemsInOther() throws {
+    @Test func packingListUsesOnlyTheSavedEmojiAndKeepsItemsInOther() throws {
         let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, DetectedTrip.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = container.mainContext
@@ -85,7 +85,7 @@ import Testing
         let passport = try #require(list.items.first { $0.name == "Passport" })
         let wallet = try #require(list.items.first { $0.name == "Wallet" })
         #expect(passport.emoji == "🛂")
-        #expect(wallet.emoji == CustomEmojiService.resolve("Wallet", custom: nil).emoji)
+        #expect(wallet.emoji.isEmpty)
         #expect(list.items.allSatisfy { $0.category == .other })
     }
 }

@@ -264,7 +264,7 @@ struct OCRScanSheet: View {
 
             result.append(OCRScannedItem(
                 name:  cleaned,
-                emoji: CustomEmojiService.resolve(cleaned, in: context).emoji
+                emoji: CustomEmojiService.customEmoji(for: cleaned, in: context) ?? ""
             ))
         }
         return result

@@ -122,8 +122,9 @@ private struct ShakeChip: View {
                             .foregroundStyle(.white)
                             .transition(.scale.combined(with: .opacity))
                     } else {
-                        Text(item.emoji)
+                        Image(systemName: "plus.circle")
                             .font(.app(size: 18))
+                            .foregroundStyle(.secondary)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }

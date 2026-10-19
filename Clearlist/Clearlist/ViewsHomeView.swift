@@ -957,14 +957,10 @@ struct HomeView: View {
                     // Show up to 3 matching item names
                     HStack(spacing: 6) {
                         ForEach(Array(matchingItems.prefix(3)), id: \.persistentModelID) { item in
-                            HStack(spacing: 3) {
-                                Text(item.emoji)
-                                    .font(.app(size: 13))
-                                Text(item.name)
-                                    .font(.app(size: 13, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                            }
+                            Text(item.name)
+                                .font(.app(size: 13, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
                             .background(colors.wash, in: Capsule())

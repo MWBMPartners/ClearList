@@ -263,6 +263,7 @@ struct CombinedShoppingModeView: View {
 }
 
 extension CombinedItem: ShoppingModeItem {
+    var shownEmoji: String? { sourceItems.lazy.compactMap { ItemEmoji.shown(for: $0) }.first }
     var shoppingSubtitle: String? { sourceListNames.count > 1 ? sourceLabel : nil }
     var basketPrices: [Double] { sourceItems.compactMap(\.estimatedPrice) }
     /// A Live Activity tap toggles one source item to the opposite of the row's state.

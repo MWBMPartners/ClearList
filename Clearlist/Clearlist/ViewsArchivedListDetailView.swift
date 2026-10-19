@@ -127,10 +127,12 @@ private struct ArchivedItemRow: View {
     var body: some View {
         let details = ArchivedListDetailView.details(of: item)
         HStack(spacing: 12) {
-            Text(item.emoji)
-                .font(.app(.title))
-                .frame(minWidth: 44)
-                .opacity(item.isChecked ? 0.45 : 1)
+            if let emoji = ItemEmoji.shown(for: item) {
+                Text(emoji)
+                    .font(.app(.title2))
+                    .opacity(item.isChecked ? 0.45 : 1)
+                    .accessibilityHidden(true)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)

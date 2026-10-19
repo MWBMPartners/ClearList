@@ -39,7 +39,8 @@ enum StyleGallery {
             AccountDataMigration.bindNewPersonalList(list)
             context.insert(list)
             for (index, item) in items.enumerated() {
-                let row = ListItem(name: item.0, emoji: item.1, category: item.2, sortOrder: index)
+                // Items show no emoji unless one was chosen (here, just the ring).
+                let row = ListItem(name: item.0, emoji: item.0 == "Get engaged" ? item.1 : "", category: item.2, sortOrder: index)
                 row.createdAt = Date(timeIntervalSinceNow: -(minutesAgo + Double(items.count - index)) * 60)
                 row.list = list
                 context.insert(row)
@@ -76,6 +77,7 @@ enum StyleGallery {
             ("Tent", "⛺️", .other, true),
         ], minutesAgo: 60 * 24 * 30)
         archived.isArchived = true
+        CustomEmojiService.saveMapping(itemName: "Get engaged", emoji: "💍", in: context)
         // The starter Groceries is this one: don't seed another.
         UserDefaults.standard.set(groceries.id.uuidString, forKey: "clearlist.nativeGroceryListID")
         try? context.save()
@@ -84,7 +86,7 @@ enum StyleGallery {
     /// The list `screen` opens, by name.
     static var listName: String? {
         switch screen {
-        case "list", "item", "schedule", "event", "shareout", "share": return lovedName
+        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
         default: return nil
         }

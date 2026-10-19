@@ -81,6 +81,7 @@ struct ContentView: View {
             guard isCurrentAccount else { return }
             if scenePhase == .active { endStaleLiveActivitiesOnce() }
             guard !storeIsTemporary else { return }
+            RememberedEmoji.shared.reload(from: modelContext)
             #if DEBUG
             StyleGallery.seedIfNeeded(in: modelContext)
             if StyleGallery.screen == "analytics" { selectedTab = 1 }
@@ -166,6 +167,8 @@ struct ContentView: View {
             // republishes; in the background nothing else would until the next launch.
             guard isCurrentAccount, !storeIsTemporary else { return }
             seedOrSettleStarterList()
+            // Emoji chosen on another device.
+            RememberedEmoji.shared.reload(from: modelContext)
             if scenePhase != .active { scheduleCompanionRefresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
@@ -379,7 +382,7 @@ struct ContentView: View {
                     WidgetItemSnapshot(
                         id:        item.id.uuidString,
                         name:      item.name,
-                        emoji:     item.emoji,
+                        emoji:     ItemEmoji.shown(for: item) ?? "",
                         quantity:  ServerBounds.quantity(item.quantity),
                         unit:      item.unit,
                         isChecked: item.isChecked,
@@ -470,7 +473,7 @@ struct ContentView: View {
                 let amount = imp.quantity == 1 && imp.unit == "each"
                     ? ListDetailView.defaultAmount(for: imp.name, smartSuggestions: smartSuggestions, in: modelContext)
                     : (quantity: imp.quantity, unit: imp.unit)
-                let resolved = CustomEmojiService.resolve(imp.name, in: modelContext)
+                let resolved = CustomEmojiService.listItemStyle(imp.name, in: modelContext)
                 let item = ListItem(
                     name:         imp.name,
                     emoji:        resolved.emoji,
@@ -584,7 +587,7 @@ struct ContentView: View {
             modelContext.insert(list)
 
             for (index, itemName) in entry.itemNames.enumerated() {
-                let resolved = CustomEmojiService.resolve(itemName, in: modelContext)
+                let resolved = CustomEmojiService.listItemStyle(itemName, in: modelContext)
                 let item = ListItem(
                     name:      itemName,
                     emoji:     resolved.emoji,
@@ -741,7 +744,7 @@ struct ContentView: View {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .forEach { name in
-                let resolved = CustomEmojiService.resolve(name, in: modelContext)
+                let resolved = CustomEmojiService.listItemStyle(name, in: modelContext)
                 let item = ListItem(
                     name:         name,
                     emoji:        resolved.emoji,
@@ -816,15 +819,13 @@ struct ContentView: View {
     }
 
     /// Emoji and aisle for a shared-recipe ingredient: the user's saved emoji for
-    /// the item name, else the recipe's; the recipe's aisle when it names a known
-    /// one; the catalog (matched on the normalised name) for anything missing.
+    /// the item name (none otherwise, not even the recipe's); the recipe's aisle
+    /// when it names a known one, else the catalog's for the normalised name.
     static func itemStyle(for ingredient: SharedRecipeIngredient, in context: ModelContext) -> (emoji: String, category: AisleCategory) {
-        CustomEmojiService.resolve(
-            ingredient.normalizedName,
-            custom: CustomEmojiService.customEmoji(for: ingredient.name, in: context),
-            suggested: ingredient.emoji,
-            category: AisleCategory(rawValue: ingredient.groceryCategory)
-        )
+        let emoji = CustomEmojiService.customEmoji(for: ingredient.name, in: context) ?? ""
+        let category = AisleCategory(rawValue: ingredient.groceryCategory)
+            ?? EmojiMatchingService.bestMatch(for: ingredient.normalizedName)?.category ?? .other
+        return (emoji, category)
     }
 }
 

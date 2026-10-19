@@ -269,7 +269,7 @@ struct BuyAgainSheet: View {
         for receiptItem in availableItems where selectedItems.contains(receiptItem.normalizedName) {
             let listItem = ListItem(
                 name: receiptItem.name,
-                emoji: receiptItem.emoji,
+                emoji: CustomEmojiService.customEmoji(for: receiptItem.name, in: modelContext) ?? "",
                 quantity: Double(receiptItem.safeQuantity),
                 unit: "each",
                 category: receiptItem.category,

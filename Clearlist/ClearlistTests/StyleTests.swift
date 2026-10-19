@@ -8,6 +8,7 @@
 
 import Foundation
 import SwiftUI
+import SwiftData
 import Testing
 #if canImport(UIKit)
 import UIKit
@@ -112,15 +113,90 @@ import UIKit
         #expect(ListIcon.symbol(for: "🧳", type: .general) == "suitcase")
         #expect(ListIcon.symbol(for: "🦄", type: .packing) == "suitcase")
         #expect(ListIcon.symbol(for: "", type: .gift) == "gift")
-        #expect(ListIcon.symbol(for: "🦄", type: .general) == "list.bullet")
+        #expect(ListIcon.symbol(for: "🦄", type: .general) == "list.bullet.clipboard")
     }
 
     #if canImport(UIKit)
     @Test func everyIconExists() {
         let names = Set(ListIcon.byEmoji.values).union(ListType.allCases.map(ListIcon.fallback))
+            .union(ListKind.all.map(\.symbol))
         for name in names {
             #expect(UIImage(systemName: name) != nil, "No SF Symbol named \(name)")
         }
     }
     #endif
+}
+
+@MainActor
+@Suite struct ItemEmojiTests {
+    private func context() throws -> (ModelContainer, ModelContext) {
+        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        return (container, container.mainContext)
+    }
+
+    @Test func newItemsGetOnlyAnEmojiTheUserChose() throws {
+        let (container, context) = try context()
+        defer { RememberedEmoji.shared.reload(from: context); _ = container }
+        #expect(CustomEmojiService.listItemStyle("Milk", in: context) == ("", .dairy))
+        CustomEmojiService.saveMapping(itemName: "Milk", emoji: "🐄", in: context)
+        #expect(CustomEmojiService.listItemStyle(" milk ", in: context) == ("🐄", .dairy))
+        #expect(CustomEmojiService.listItemStyle("Milk", category: .frozen, in: context) == ("🐄", .frozen))
+        CustomEmojiService.removeMapping(itemName: "MILK", in: context)
+        #expect(CustomEmojiService.listItemStyle("Milk", in: context).emoji.isEmpty)
+        #expect(ListItem(name: "Bread").emoji.isEmpty)
+    }
+
+    @Test func emojiTheAppAddedByItselfAreHidden() {
+        let none: [String: String] = [:]
+        let catalogMilk = EmojiMatchingService.bestMatch(for: "milk")?.emoji ?? ""
+        #expect(ItemEmoji.shown("", name: "Milk", remembered: none) == nil)
+        #expect(ItemEmoji.shown("📦", name: "Zzqx", remembered: none) == nil)
+        #expect(ItemEmoji.shown(catalogMilk, name: "Milk", remembered: none) == nil)
+        // Someone's own pick shows, even when it's the catalog's emoji.
+        #expect(ItemEmoji.shown("🐄", name: "Milk", remembered: none) == "🐄")
+        #expect(ItemEmoji.shown(catalogMilk, name: "Milk", remembered: ["milk": catalogMilk]) == catalogMilk)
+    }
+
+    #if canImport(UIKit)
+    @Test func theEmojiKeyboardTakesEmojiNotLetters() {
+        #expect(Character("😀").isEmoji)
+        #expect(Character("❤️").isEmoji)
+        #expect(Character("👍🏽").isEmoji)
+        #expect(Character("👨‍👩‍👧").isEmoji)
+        #expect(!Character("a").isEmoji)
+        #expect(!Character("1").isEmoji)
+    }
+    #endif
+}
+
+@MainActor
+@Suite struct ListKindTests {
+    @Test func everyKindIsDistinct() {
+        let kinds = ListKind.all
+        #expect(Set(kinds.map(\.id)).count == kinds.count)
+        #expect(Set(kinds.map { ListIcon.normalized($0.emoji) }).count == kinds.count)
+        #expect(Set(kinds.map(\.symbol)).count == kinds.count)
+        for kind in kinds {
+            #expect(ListKind.matching(emoji: kind.emoji) == kind, "\(kind.name)")
+            #expect(ListIcon.symbol(for: kind.emoji, type: .general) == kind.symbol)
+            #expect(AppTheme.presetColors.contains { $0.hex == kind.colorHex }, "\(kind.name)")
+        }
+        for type in ListType.allCases { #expect(ListKind.standard(for: type).type == type) }
+    }
+
+    @Test func aListsNameSuggestsItsKind() {
+        #expect(ListKind.suggested(forName: "Sam & Alex's Wedding")?.id == "wedding")
+        #expect(ListKind.suggested(forName: "Grandad's funeral")?.id == "funeral")
+        #expect(ListKind.suggested(forName: "Things to do with the LOML")?.id == "activities")
+        #expect(ListKind.suggested(forName: "Friday dinner party")?.id == "dinner")
+        #expect(ListKind.suggested(forName: "Leo's 5th birthday party")?.id == "birthday")
+        #expect(ListKind.suggested(forName: "Weekly shop")?.id == "groceries")
+        #expect(ListKind.suggested(forName: "Christmas presents")?.id == "christmas")
+        #expect(ListKind.suggested(forName: "Errands")?.id == "todo")
+        // Whole words only: "cart" isn't "car", "pack" isn't in "backpack".
+        #expect(ListKind.suggested(forName: "Scarf") == nil)
+        #expect(ListKind.suggested(forName: "Backpacking gear") == nil)
+        #expect(ListKind.suggested(forName: "") == nil)
+    }
 }

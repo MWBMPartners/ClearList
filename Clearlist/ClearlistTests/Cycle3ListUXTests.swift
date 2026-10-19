@@ -99,7 +99,7 @@ import Testing
                                quantity: nil, unit: nil, groceryCategory: aisle, isOptional: false, sortOrder: 0)
     }
 
-    @Test func savedEmojiBeatsTheRecipeEmoji() throws {
+    @Test func onlyTheSavedEmojiIsUsedNeverTheRecipes() throws {
         let (container, context) = try makeContext()
         CustomEmojiService.saveMapping(itemName: "Red Onions", emoji: "🟣", in: context)
 
@@ -109,27 +109,27 @@ import Testing
 
         let unsaved = ContentView.itemStyle(
             for: ingredient("Shallots", normalized: "shallot", emoji: "🧄", aisle: "produce"), in: context)
-        #expect(unsaved.emoji == "🧄")
+        #expect(unsaved.emoji.isEmpty)
         _ = container
     }
 
-    @Test func missingOrUnknownRecipeDetailsComeFromTheCatalog() throws {
+    @Test func missingOrUnknownRecipeAislesComeFromTheCatalog() throws {
         let (container, context) = try makeContext()
 
-        // Unknown aisle and no emoji: both from the catalog, matched on the normalised name.
+        // Unknown aisle: the catalog's, matched on the normalised name. No emoji is picked.
         let catalog = ContentView.itemStyle(
             for: ingredient("2 large ripe bananas", normalized: "banana", emoji: nil, aisle: "fruit & veg"), in: context)
-        #expect(catalog.emoji == "🍌" && catalog.category == .produce)
+        #expect(catalog.emoji.isEmpty && catalog.category == .produce)
 
         // A known aisle from the recipe wins over the catalog's.
         let recipeAisle = ContentView.itemStyle(
             for: ingredient("Oat milk", normalized: "milk", emoji: nil, aisle: "beverages"), in: context)
-        #expect(recipeAisle.emoji == "🥛" && recipeAisle.category == .beverages)
+        #expect(recipeAisle.emoji.isEmpty && recipeAisle.category == .beverages)
 
         // Nothing known at all.
         let unknown = ContentView.itemStyle(
             for: ingredient("Zzz", normalized: "zzz", emoji: nil, aisle: ""), in: context)
-        #expect(unknown.emoji == "📦" && unknown.category == .other)
+        #expect(unknown.emoji.isEmpty && unknown.category == .other)
         _ = container
     }
 }

@@ -240,7 +240,7 @@ struct RecipeImportSheet: View {
         let chosen = includedIngredients.sorted().filter { recipe.ingredients.indices.contains($0) }
         for (offset, index) in chosen.enumerated() {
             let ingredient = recipe.ingredients[index]
-            let match = CustomEmojiService.resolve(ingredient, in: modelContext)
+            let match = CustomEmojiService.listItemStyle(ingredient, in: modelContext)
 
             let item = ListItem(
                 name: ingredient,

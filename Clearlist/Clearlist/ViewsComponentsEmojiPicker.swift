@@ -7,50 +7,59 @@
 
 import SwiftUI
 
-// MARK: - Data Model
-
-struct EmojiCategory: Identifiable {
-    let id = UUID()
-    let name: String
-    let emojis: [String]
-}
-
 // MARK: - Emoji Picker Sheet
 
+/// An item's emoji: any one from the system emoji keyboard (all of them, with
+/// its search), or none. The item sheet remembers the choice for the item's name.
 struct EmojiPickerSheet: View {
     @Binding var selectedEmoji: String
     @Environment(\.dismiss) private var dismiss
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
-
     var body: some View {
+        let theme = Theme.current
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20, pinnedViews: .sectionHeaders) {
-                    ForEach(EmojiPickerSheet.categories) { category in
-                        Section {
-                            LazyVGrid(columns: columns, spacing: 2) {
-                                ForEach(category.emojis, id: \.self) { emoji in
-                                    emojiButton(emoji)
-                                }
-                            }
-                        } header: {
-                            Text(category.name)
-                                .font(.app(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .textCase(.uppercase)
-                                .tracking(0.5)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 6)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Theme.current.surface)
-                        }
+            VStack(spacing: 14) {
+                Group {
+                    if selectedEmoji.isEmpty {
+                        Image(systemName: "face.smiling")
+                            .font(.app(size: 40, weight: .light))
+                            .foregroundStyle(theme.textTertiary)
+                    } else {
+                        Text(selectedEmoji).font(.app(size: 60))
                     }
                 }
-                .padding(.bottom, 16)
+                .frame(width: 96, height: 96)
+                .background(theme.field, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .accessibilityHidden(true)
+
+                Text("Pick any emoji from the keyboard. Clearlist uses it for this item from now on.")
+                    .font(.app(.subheadline))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+
+                if !selectedEmoji.isEmpty {
+                    Button("Remove Emoji", role: .destructive) {
+                        selectedEmoji = ""
+                        dismiss()
+                    }
+                    .font(.app(.subheadline, weight: .semibold))
+                }
+
+                #if canImport(UIKit)
+                EmojiKeyboardField { emoji in
+                    selectedEmoji = emoji
+                    dismiss()
+                }
+                .frame(width: 1, height: 1)
+                .opacity(0.02)
+                #endif
+
+                Spacer(minLength: 0)
             }
-            .scrollIndicators(.hidden)
-            .navigationTitle("Choose Emoji")
+            .padding(.top, 12)
+            .frame(maxWidth: .infinity)
+            .navigationTitle("Emoji")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -60,67 +69,9 @@ struct EmojiPickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
-
-    @ViewBuilder
-    private func emojiButton(_ emoji: String) -> some View {
-        let isSelected = selectedEmoji == emoji
-        Button {
-            selectedEmoji = emoji
-            dismiss()
-        } label: {
-            Text(emoji)
-                .font(.app(size: 30))
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
-                .background(
-                    isSelected
-                        ? Color.accentColor.opacity(0.15)
-                        : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Emoji Data
-
-extension EmojiPickerSheet {
-    static let categories: [EmojiCategory] = [
-        .init(name: "Lists & Tasks", emojis: [
-            "📋", "✅", "📝", "📌", "🎯", "💡", "🗒️", "📁",
-            "🗂️", "⭐", "🔖", "📎", "🏆", "💰", "🌟", "🔔",
-            "🗓️", "📅", "⏰", "🧭",
-        ]),
-        .init(name: "Grocery & Food", emojis: [
-            "🛒", "🥦", "🍎", "🥕", "🍞", "🥛", "🧃", "🍗",
-            "🧀", "🥚", "🍝", "🍕", "🧄", "🫐", "🍊", "🥑",
-            "🥩", "🫒", "🥗", "🍅", "🧅", "🌽", "🍇", "🍋",
-        ]),
-        .init(name: "Home & Supplies", emojis: [
-            "🏠", "🧹", "🧴", "🪣", "🔧", "🛠️", "🪴", "🧼",
-            "🪥", "🫙", "🪑", "🪞", "🛏️", "🚿", "💊", "🧺",
-            "🪟", "🚪", "🔑", "🧯",
-        ]),
-        .init(name: "Travel & Packing", emojis: [
-            "🧳", "✈️", "🗺️", "🏖️", "🏔️", "🎒", "📷", "🌍",
-            "🏨", "🚢", "🚗", "🏕️", "🌴", "🎫", "🛂", "🧭",
-            "🏄", "🚂", "🛵", "⛵",
-        ]),
-        .init(name: "Gifts & Events", emojis: [
-            "🎁", "🎉", "🎊", "🎄", "🎃", "🎓", "🎂", "🥂",
-            "💝", "🎀", "🎈", "🪄", "🎆", "✨", "🪅", "🎗️",
-            "🎟️", "🏅", "🥇", "💌",
-        ]),
-        .init(name: "Work & Lifestyle", emojis: [
-            "💼", "📚", "🎮", "🏋️", "🧘", "🎵", "🎬", "🖥️",
-            "📱", "🌿", "🏃", "🎨", "🧪", "🔬", "✏️", "📐",
-            "🎙️", "🎧", "📡", "🧬",
-        ]),
-    ]
 }
 
 // MARK: - Preview

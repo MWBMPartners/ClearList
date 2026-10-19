@@ -103,7 +103,7 @@ struct ListDetailView: View {
             showEventSheet,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
-            showMicPermissionAlert, showBudgetEdit,
+            showMicPermissionAlert, showBudgetEdit, showLookSheet,
         ].contains(true)
     }
 
@@ -157,6 +157,7 @@ struct ListDetailView: View {
 
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
+    @State private var showLookSheet = false
 
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
@@ -280,12 +281,15 @@ struct ListDetailView: View {
         .sheet(isPresented: $showEventSheet) {
             ListEventSheet(list: list, people: people, replies: $eventReplies)
         }
+        .sheet(isPresented: $showLookSheet) {
+            ListLookSheet(list: list)
+        }
         #if DEBUG
         .task {
             guard StyleGallery.screen != nil else { return }
             try? await Task.sleep(for: .milliseconds(500))
             switch StyleGallery.screen {
-            case "item": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+            case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
             case "shopping": showShoppingMode = true
             case "share": showShareListSheet = true
             case "schedule": showScheduleSheet = true
@@ -294,6 +298,7 @@ struct ListDetailView: View {
             case "more": showQuickAddMore = true
             case "combine": showCombineSheet = true
             case "recipe": showRecipeImport = true
+            case "look": showLookSheet = true
             default: break
             }
         }
@@ -531,7 +536,7 @@ struct ListDetailView: View {
         }
         .fullScreenCover(isPresented: $showBarcodeScanner) {
             BarcodeScannerSheet { result in
-                addItem(name: result.name, emoji: result.emoji, category: result.category)
+                addItem(name: result.name, category: result.category)
             }
         }
         .sheet(isPresented: $showReceiptScanner) {
@@ -554,7 +559,7 @@ struct ListDetailView: View {
                 items: $shakeSuggestions,
                 isPersonalized: shakeIsPersonalized,
                 onAdd: { suggestion in
-                    addItem(name: suggestion.name, emoji: suggestion.emoji, category: suggestion.category)
+                    addItem(name: suggestion.name, category: suggestion.category)
                 },
                 onDismiss: { showShakeSuggest = false }
             )
@@ -970,6 +975,9 @@ struct ListDetailView: View {
 
             if !isReadOnlyShare {
                 Section {
+                    Button { showLookSheet = true } label: {
+                        Label("Icon & Colour", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
+                    }
                     Button { showRecipeImport = true } label: {
                         Label("Import Recipe", systemImage: "fork.knife")
                     }
@@ -1131,7 +1139,7 @@ struct ListDetailView: View {
                     isFocused: $addBarFocused,
                     hasText: $addBarHasText,
                     // Only typed adds teach "Your Items"; chips, voice, scans and suggestions don't.
-                    onAdd: { addItem(name: $0, emoji: $1, category: $2, quantity: $3, learnsCustomItem: true) },
+                    onAdd: { addItem(name: $0, category: $1, quantity: $2, learnsCustomItem: true) },
                     onVoiceItems: addVoiceItems,
                     onBulkPaste: { names in
                         bulkItems = names.map { BulkItem(name: $0) }
@@ -1180,7 +1188,7 @@ struct ListDetailView: View {
                 suggestions: fbtSuggestions,
                 accentColor: accentColor,
                 onSelect: { fbt in
-                    addItem(name: fbt.name, emoji: fbt.emoji)
+                    addItem(name: fbt.name)
                     _ = fbtSuggestions.firstIndex(where: { $0.id == fbt.id }).map {
                         fbtSuggestions.remove(at: $0)
                     }
@@ -1208,7 +1216,7 @@ struct ListDetailView: View {
         // Undo toast (never reads a pending item a remote change has deleted
         // before the didSave handler clears it)
         if showUndoToast, let item = ListViewSafety.available(pendingDelete, in: modelContext) {
-            UndoToast(itemEmoji: item.emoji, itemName: item.name, onUndo: undoDelete)
+            UndoToast(itemName: item.name, onUndo: undoDelete)
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -1263,7 +1271,7 @@ struct ListDetailView: View {
                         in context: ModelContext) -> ListItem? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
-        let (emoji, category) = CustomEmojiService.resolve(name, suggested: nil, category: nil, in: context)
+        let (emoji, category) = CustomEmojiService.listItemStyle(name, in: context)
         let amount = defaultAmount(for: name, smartSuggestions: smartSuggestions, in: context)
         let item = ListItem(name: name, emoji: emoji, quantity: amount.quantity, unit: amount.unit,
                             category: category, sortOrder: list.nextSortOrder)
@@ -1275,22 +1283,21 @@ struct ListDetailView: View {
         return item
     }
 
-    /// The one way this screen inserts an item, shared by every add path. Emoji
-    /// precedence: the user's saved choice, then the caller's `emoji`, then the
-    /// catalog; quantity defaults come from purchase history unless given (and
-    /// unless Smart Quantity Suggestions is off). Only typed adds pass
-    /// `learnsCustomItem`, so scans and dictation don't fill "Your Items".
+    /// The one way this screen inserts an item, shared by every add path. Its
+    /// emoji is only the user's own remembered choice for the name; quantity
+    /// defaults come from purchase history unless given (and unless Smart Quantity
+    /// Suggestions is off). Only typed adds pass `learnsCustomItem`, so scans and
+    /// dictation don't fill "Your Items".
     @discardableResult
     private func insertItem(
         name rawName: String,
-        emoji suggestedEmoji: String? = nil,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         learnsCustomItem: Bool = false
     ) -> ListItem? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !isReadOnlyShare else { return nil }
-        let (emoji, category) = CustomEmojiService.resolve(name, suggested: suggestedEmoji, category: category, in: modelContext)
+        let (emoji, category) = CustomEmojiService.listItemStyle(name, category: category, in: modelContext)
         let amount = quantity ?? Self.defaultAmount(for: name, smartSuggestions: smartSuggestions, in: modelContext)
         let item = ListItem(
             name: name,
@@ -1324,7 +1331,7 @@ struct ListDetailView: View {
         quantity: (quantity: Double, unit: String)? = nil,
         learnsCustomItem: Bool = false
     ) -> Bool {
-        guard let item = insertItem(name: name, emoji: emoji, category: category, quantity: quantity,
+        guard let item = insertItem(name: name, category: category, quantity: quantity,
                                     learnsCustomItem: learnsCustomItem) else { return false }
         #if canImport(UIKit)
         HapticFeedback.notification(.success)
@@ -1351,7 +1358,7 @@ struct ListDetailView: View {
     private func addOrIncrement(name: String, emoji: String, category: AisleCategory) {
         guard !isReadOnlyShare else { return }
         guard let existing = Self.incrementTarget(named: name, in: list, context: modelContext) else {
-            insertItem(name: name, emoji: emoji, category: category)
+            insertItem(name: name, category: category)
             return
         }
         withAnimation { existing.quantity = ServerBounds.quantity(existing.quantity + 1) }
@@ -1619,7 +1626,7 @@ struct ListDetailView: View {
         if !suggested.isEmpty {
             shakeIsPersonalized = true
             shakeSuggestions = suggested.map { name in
-                let (emoji, category) = CustomEmojiService.resolve(name, in: modelContext)
+                let (emoji, category) = CustomEmojiService.listItemStyle(name, in: modelContext)
                 return ShakeSuggestion(name: name.prefix(1).uppercased() + name.dropFirst(), emoji: emoji, category: category)
             }
         } else {
@@ -2096,7 +2103,7 @@ private struct AddItemPanel<Toasts: View>: View {
     @Binding var isFocused: Bool
     @Binding var hasText: Bool
     /// Adds one item; false when nothing was added (the typed text is then kept).
-    let onAdd: (_ name: String, _ emoji: String?, _ category: AisleCategory?, _ quantity: Quantity?) -> Bool
+    let onAdd: (_ name: String, _ category: AisleCategory?, _ quantity: Quantity?) -> Bool
     /// Adds dictated items; false when none were added.
     let onVoiceItems: ([String]) -> Bool
     let onBulkPaste: ([String]) -> Void
@@ -2114,7 +2121,8 @@ private struct AddItemPanel<Toasts: View>: View {
     @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
 
     @State private var text = ""
-    @State private var liveEmoji = "📝"
+    /// The typed item's remembered emoji, if the user chose one for it before.
+    @State private var liveEmoji = ""
     @State private var suggestions: [EmojiSuggestion] = []
     @State private var quantitySuggestion: Quantity?
     /// Distinct receipt names containing the typed text (e.g. "lamb" → "Lamb Mince 500g").
@@ -2132,7 +2140,7 @@ private struct AddItemPanel<Toasts: View>: View {
             // Autocomplete suggestions
             if focused && !suggestions.isEmpty {
                 SuggestionStrip(suggestions: suggestions) { suggestion in
-                    add(suggestion.name, emoji: suggestion.emoji, category: suggestion.category)
+                    add(suggestion.name, category: suggestion.category)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -2202,8 +2210,8 @@ private struct AddItemPanel<Toasts: View>: View {
 
     // MARK: Adding
 
-    private func add(_ name: String, emoji: String? = nil, category: AisleCategory? = nil, quantity: Quantity? = nil) {
-        guard onAdd(name, emoji, category, quantity) else { return }
+    private func add(_ name: String, category: AisleCategory? = nil, quantity: Quantity? = nil) {
+        guard onAdd(name, category, quantity) else { return }
         // Clear the text and keep the keyboard up for rapid entry: submitting
         // would otherwise end editing and drop the keyboard after every item.
         text = ""
@@ -2220,7 +2228,7 @@ private struct AddItemPanel<Toasts: View>: View {
         quantitySuggestion = nil
         guard !trimmed.isEmpty else {
             suggestions        = []
-            liveEmoji          = "📝"
+            liveEmoji          = ""
             receiptVariants    = []
             return
         }
@@ -2234,7 +2242,7 @@ private struct AddItemPanel<Toasts: View>: View {
         // Catalog lookups are in memory — update immediately
         suggestions = EmojiMatchingService.suggestions(for: trimmed)
         let key = EmojiMatchingService.key(for: trimmed)
-        liveEmoji = CustomEmojiService.resolve(trimmed, custom: customEmojis.first { $0.itemName == key }?.emoji).emoji
+        liveEmoji = customEmojis.first { $0.itemName == key }?.emoji ?? ""
         // Receipt variants only for grocery lists with 3+ characters typed
         let wantsVariants = listType == .grocery && trimmed.count >= 3
         if !wantsVariants { receiptVariants = [] }
@@ -2391,9 +2399,9 @@ private struct AddItemBar: View {
         let theme = Theme.current
         let shape = RoundedRectangle(cornerRadius: theme.style == .compact ? 12 : 100, style: .continuous)
         HStack(spacing: 2) {
-            // The typed item's emoji (decorative — hidden from VoiceOver); a plus until then.
+            // The typed item's remembered emoji (decorative — hidden from VoiceOver), else a plus.
             Group {
-                if text.isEmpty {
+                if text.isEmpty || liveEmoji.isEmpty {
                     Image(systemName: "plus")
                         .font(.app(size: 17, weight: .semibold))
                         .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listColors(colorHex).base)
@@ -2508,13 +2516,9 @@ private struct SuggestionStrip: View {
                     Button {
                         onSelect(suggestion)
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(suggestion.emoji)
-                                .font(.app(size: 16))
-                            Text(suggestion.name)
-                                .font(.app(size: 14, weight: .medium))
-                                .foregroundStyle(.primary)
-                        }
+                        Text(suggestion.name)
+                            .font(.app(size: 14, weight: .medium))
+                            .foregroundStyle(.primary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .glassPill()
@@ -2610,14 +2614,10 @@ private struct FrequentlyBoughtStrip: View {
                         Button {
                             onSelect(item)
                         } label: {
-                            HStack(spacing: 4) {
-                                Text(item.emoji)
-                                    .font(.app(size: 14))
-                                Text(item.name)
-                                    .font(.app(size: 13, weight: .medium))
-                                    .foregroundStyle(accentColor)
-                                    .lineLimit(1)
-                            }
+                            Text(item.name)
+                                .font(.app(size: 13, weight: .medium))
+                                .foregroundStyle(accentColor)
+                                .lineLimit(1)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(accentColor.opacity(0.08), in: Capsule())
@@ -2646,13 +2646,12 @@ private struct FrequentlyBoughtStrip: View {
 // MARK: - Undo Toast
 
 private struct UndoToast: View {
-    let itemEmoji: String
     let itemName: String
     let onUndo: () -> Void
 
     var body: some View {
         HStack {
-            Text("\(itemEmoji) \(itemName) deleted")
+            Text("\(itemName) deleted")
                 .font(.app(size: 14))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

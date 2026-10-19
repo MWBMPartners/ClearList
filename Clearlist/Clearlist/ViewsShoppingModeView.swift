@@ -417,7 +417,8 @@ struct ShoppingModeView: View {
 /// A shopping-mode row: one list item (solo) or several merged ones (combined).
 protocol ShoppingModeItem: Identifiable {
     var name: String { get }
-    var emoji: String { get }
+    /// An emoji someone chose for it, if any (see `ItemEmoji`).
+    var shownEmoji: String? { get }
     var category: AisleCategory { get }
     var isChecked: Bool { get }
     var quantityText: String { get }
@@ -430,6 +431,7 @@ protocol ShoppingModeItem: Identifiable {
 }
 
 extension ListItem: ShoppingModeItem {
+    var shownEmoji: String? { ItemEmoji.shown(for: self) }
     var shoppingSubtitle: String? { notes }
     var basketPrices: [Double] { estimatedPrice.map { [$0] } ?? [] }
     var liveActivityIDs: (item: String, list: String) { (id.uuidString, list?.id.uuidString ?? "") }
@@ -448,7 +450,7 @@ enum ShoppingLiveActivity {
                     id: item.liveActivityIDs.item,
                     listID: item.liveActivityIDs.list,
                     name: item.name,
-                    emoji: item.emoji,
+                    emoji: item.shownEmoji ?? "",
                     isChecked: item.isChecked
                 )
             }
@@ -632,7 +634,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                             ))
 
                             Rectangle().fill(Theme.current.separator).frame(height: 1)
-                                .padding(.leading, 84)
+                                .padding(.leading, 20)
                         }
                     } header: {
                         ShoppingSectionHeader(category: group.category)
@@ -674,7 +676,7 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                                 }
 
                                 Rectangle().fill(Theme.current.separator).frame(height: 1)
-                                    .padding(.leading, 84)
+                                    .padding(.leading, 20)
                             }
                         }
                     }
@@ -740,10 +742,13 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Text(item.emoji)
-                .font(.app(size: 48))
-                .frame(width: 60)
-                .opacity(item.isChecked ? 0.45 : 1)
+            if let emoji = item.shownEmoji {
+                Text(emoji)
+                    .font(.app(size: 40))
+                    .frame(width: 52)
+                    .opacity(item.isChecked ? 0.45 : 1)
+                    .accessibilityHidden(true)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)

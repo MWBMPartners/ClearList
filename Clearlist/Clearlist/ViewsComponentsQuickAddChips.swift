@@ -81,8 +81,9 @@ struct QuickAddChipsRow: View {
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         ZStack(alignment: .topTrailing) {
-                            Text(chip.emoji)
-                                .font(.app(size: theme.style == .compact ? 13 : 15))
+                            Image(systemName: "plus")
+                                .font(.app(size: 11, weight: .bold))
+                                .foregroundStyle(theme.textSecondary)
                                 .transition(.scale.combined(with: .opacity))
 
                             if chip.isSeasonal {
@@ -94,7 +95,7 @@ struct QuickAddChipsRow: View {
                         }
                     }
                 }
-                .frame(width: 18)
+                .frame(width: 12)
 
                 Text(chip.name)
                     .font(.app(size: theme.style == .compact ? 13 : 14,
@@ -208,10 +209,6 @@ struct QuickAddMoreSheet: View {
             #endif
         } label: {
             HStack(spacing: 12) {
-                Text(item.emoji)
-                    .font(.app(size: 24))
-                    .frame(width: 32)
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
                         .font(.app(size: 16, weight: .medium))

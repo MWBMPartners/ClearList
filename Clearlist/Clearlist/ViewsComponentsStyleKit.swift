@@ -262,51 +262,6 @@ struct ListMarker: View {
     }
 }
 
-/// The icon a list shows on its tile: the SF Symbol for its emoji where
-/// there's a clear match (🛒 cart, ❤️ heart, 🧳 suitcase), else its type's.
-/// Lists keep their emoji; only the drawing changes.
-enum ListIcon {
-    static func symbol(for emoji: String, type: ListType) -> String {
-        let key = String(emoji.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0x200D }.map(Character.init))
-        return byEmoji[key] ?? byEmoji[emoji] ?? fallback(for: type)
-    }
-
-    static func fallback(for type: ListType) -> String {
-        switch type {
-        case .grocery: return "cart"
-        case .todo: return "checklist"
-        case .packing: return "suitcase"
-        case .gift: return "gift"
-        case .general: return "list.bullet"
-        }
-    }
-
-    /// Emoji (variation selectors removed) to symbol.
-    static let byEmoji: [String: String] = [
-        "🛒": "cart", "🛍": "bag", "🧺": "basket", "🥦": "carrot", "🥕": "carrot", "🍎": "carrot", "🥬": "carrot",
-        "🧳": "suitcase", "💼": "briefcase", "🎒": "backpack", "✈": "airplane", "🏕": "tent", "⛺": "tent",
-        "🏖": "beach.umbrella", "🌍": "globe.europe.africa", "🗺": "map", "🚗": "car", "🚲": "bicycle",
-        "❤": "heart", "💕": "heart", "💖": "heart", "💗": "heart", "💘": "heart", "😍": "heart", "🥰": "heart",
-        "💍": "heart", "🎁": "gift", "🎉": "party.popper", "🥳": "party.popper", "🎂": "birthday.cake",
-        "🎄": "tree", "🎃": "sparkles", "⭐": "star", "🌟": "star", "✨": "sparkles",
-        "✅": "checklist", "☑": "checklist", "📝": "list.bullet.clipboard", "📋": "list.bullet.clipboard",
-        "🗒": "note.text", "📅": "calendar", "🗓": "calendar", "⏰": "alarm",
-        "🏠": "house", "🏡": "house", "🛋": "sofa", "🛏": "bed.double", "🧹": "bubbles.and.sparkles",
-        "🧼": "bubbles.and.sparkles", "🔧": "wrench.and.screwdriver", "🛠": "wrench.and.screwdriver",
-        "🔨": "hammer", "💡": "lightbulb", "📦": "shippingbox",
-        "🍽": "fork.knife", "🍕": "fork.knife", "🍔": "fork.knife", "🍝": "fork.knife", "🥘": "fork.knife",
-        "🍷": "wineglass", "🍸": "wineglass", "🍺": "mug", "☕": "cup.and.saucer", "🍿": "popcorn",
-        "🐶": "pawprint", "🐱": "pawprint", "🐾": "pawprint", "👶": "stroller", "🍼": "stroller", "🧸": "teddybear",
-        "💊": "pills", "🏥": "cross.case", "🩺": "stethoscope", "💪": "dumbbell", "🏋": "dumbbell", "🏃": "figure.run",
-        "📚": "books.vertical", "📖": "book", "🎓": "graduationcap", "✏": "pencil", "🎨": "paintpalette",
-        "🎮": "gamecontroller", "🎵": "music.note", "🎶": "music.note", "🎬": "film", "🎭": "theatermasks",
-        "🎟": "ticket", "📷": "camera", "💻": "laptopcomputer", "📱": "iphone", "✉": "envelope",
-        "💰": "banknote", "💵": "banknote", "💳": "creditcard", "🏆": "trophy", "🚩": "flag",
-        "🌱": "leaf", "🌿": "leaf", "🌸": "camera.macro", "☀": "sun.max", "❄": "snowflake", "🔥": "flame",
-        "👕": "tshirt", "👗": "tshirt", "👟": "shoeprints.fill", "🧑‍🤝‍🧑": "person.2", "👨‍👩‍👧": "person.3",
-    ]
-}
-
 // MARK: - Header button
 
 /// An icon button in a screen's header: Soft's white circle, a bare icon elsewhere.
