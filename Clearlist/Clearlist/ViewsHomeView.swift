@@ -48,7 +48,9 @@ struct HomeView: View {
     @State private var showReceiptScanner = false
     @State private var showArchive = false
     @State private var selectedList: ClearList?
-    @State private var rowAppeared: [ObjectIdentifier: Bool] = [:]
+    // Keyed by the list's stable UUID (not ObjectIdentifier, which SwiftData can
+    // hand back as a different instance after a refault, re-triggering the animation).
+    @State private var rowAppeared: [UUID: Bool] = [:]
     @State private var showBuyAgain = false
     @State private var searchText = ""
     @State private var listToArchive: ClearList?
@@ -796,6 +798,11 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
+                // Only Compact highlights the quick-add target; resolve it once per
+                // render instead of re-scanning `lists` for every row.
+                let quickAddTargetID: UUID? = theme.style == .compact
+                    ? (quickAddListID.flatMap { id in lists.first { $0.id == id }?.id } ?? firstGroceryList?.id)
+                    : nil
                 List {
                     if searchText.isEmpty {
                         Section { homeHeader(theme) }
@@ -809,7 +816,8 @@ struct HomeView: View {
                                 softPinnedGrid(sections.pinned)
                             } else {
                                 ForEach(Array(sections.pinned.enumerated()), id: \.element.persistentModelID) { position, list in
-                                    listRow(for: list, position: position, of: sections.pinned.count, theme: theme)
+                                    listRow(for: list, position: position, of: sections.pinned.count, theme: theme,
+                                            quickAddTargetID: quickAddTargetID)
                                 }
                             }
                         }
@@ -820,7 +828,8 @@ struct HomeView: View {
                                     showsTitle: !sections.pinned.isEmpty || theme.style != .native) {
                             ForEach(Array(sections.regular.enumerated()), id: \.element.persistentModelID) { position, list in
                                 listRow(for: list, position: sections.pinned.count + position,
-                                        of: sections.regular.count, at: position, theme: theme)
+                                        of: sections.regular.count, at: position, theme: theme,
+                                        quickAddTargetID: quickAddTargetID)
                             }
                             if theme.style == .compact && searchText.isEmpty {
                                 compactNewListRow(theme)
@@ -1018,18 +1027,17 @@ struct HomeView: View {
     /// entrance); `index` of `count` its place in its own section.
     @ViewBuilder
     private func listRow(for list: ClearList, position: Int, of count: Int, at index: Int? = nil,
-                         theme: Theme) -> some View {
-        let id = ObjectIdentifier(list)
+                         theme: Theme, quickAddTargetID: UUID? = nil) -> some View {
+        let id = list.id
         let appeared = rowAppeared[id] ?? false
         let staggerDelay = Double(min(position, 6)) * 0.055
         let index = index ?? position
-        let quickAddTarget = quickAddListID.flatMap { id in lists.first { $0.id == id } } ?? firstGroceryList
 
         Button {
             selectedList = list
         } label: {
             HomeListRow(list: list, yoursCount: yoursCount(on: list),
-                        isHighlighted: theme.style == .compact && list.id == quickAddTarget?.id,
+                        isHighlighted: theme.style == .compact && list.id == quickAddTargetID,
                         showsDivider: theme.style == .soft && index < count - 1)
         }
         .buttonStyle(CardPressStyle())

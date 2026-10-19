@@ -200,17 +200,33 @@ enum ListAssignments {
         return (theirs.filter(\.isChecked).count, theirs.count)
     }
 
+    /// Done/total per assignee key in a single pass, so `leader`/`finished` don't
+    /// re-scan all items once per person (these run in chores-list view bodies).
+    private static func progressByKey(_ items: [ListItem]) -> [String: (done: Int, total: Int)] {
+        var byKey: [String: (done: Int, total: Int)] = [:]
+        for item in items {
+            guard let key = item.assigneeKey else { continue }
+            var entry = byKey[key, default: (0, 0)]
+            entry.total += 1
+            if item.isChecked { entry.done += 1 }
+            byKey[key] = entry
+        }
+        return byKey
+    }
+
     /// Who has done most (a chores list's crown); nobody on a tie or before anything's done.
     static func leader(among people: [AssignablePerson], in items: [ListItem]) -> AssignablePerson? {
-        let scores = people.map { ($0, progress(of: $0.id, in: items).done) }.sorted { $0.1 > $1.1 }
+        let byKey = progressByKey(items)
+        let scores = people.map { ($0, byKey[$0.id]?.done ?? 0) }.sorted { $0.1 > $1.1 }
         guard let top = scores.first, top.1 > 0, scores.dropFirst().first?.1 != top.1 else { return nil }
         return top.0
     }
 
     /// People who have finished every item given to them (at least one).
     static func finished(_ people: [AssignablePerson], in items: [ListItem]) -> Set<String> {
-        Set(people.filter { person in
-            let p = progress(of: person.id, in: items)
+        let byKey = progressByKey(items)
+        return Set(people.filter { person in
+            guard let p = byKey[person.id] else { return false }
             return p.total > 0 && p.done == p.total
         }.map(\.id))
     }

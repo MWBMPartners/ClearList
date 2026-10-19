@@ -20,8 +20,9 @@ final class TravelDetectionService {
 
     #if canImport(UIKit)
     /// One store per process: HomeView and Settings re-create this service with
-    /// every view init, and an EKEventStore is costly to set up.
-    private static let eventStore = EKEventStore()
+    /// every view init, and an EKEventStore is costly to set up. `nonisolated`
+    /// so the scan can run off the main actor (EventKit queries are thread-safe).
+    nonisolated(unsafe) private static let eventStore = EKEventStore()
     #endif
 
     // MARK: - Calendar Access
@@ -51,36 +52,53 @@ final class TravelDetectionService {
     func scanCalendar() async -> [DetectedTrip] {
         #if canImport(UIKit)
         guard hasCalendarAccess() else { return [] }
-
-        let now = Date()
-        guard let endDate = Calendar.current.date(byAdding: .day, value: 60, to: now) else {
-            return []
+        // `events(matching:)` is a synchronous Calendar-store query that can block
+        // for tens-to-hundreds of ms; run it (and the per-event parsing) off the
+        // main actor so the Lists screen never stutters at launch. The background
+        // task returns Sendable value types; the @Model objects are built here on
+        // the main actor (PersistentModels aren't Sendable and must stay on-actor).
+        let scanned = await Task.detached(priority: .utility) { Self.scanCalendarSync() }.value
+        return scanned.map {
+            DetectedTrip(destination: $0.destination, startDate: $0.startDate, endDate: $0.endDate,
+                         tripTypeRaw: $0.tripTypeRaw, weatherCategoryRaw: $0.weatherCategoryRaw,
+                         source: "calendar", calendarEventID: $0.calendarEventID, rawText: $0.rawText)
         }
-
-        // Birthdays and subscribed calendars (public holidays, fixtures) aren't the user's trips.
-        let calendars = Self.eventStore.calendars(for: .event).filter {
-            $0.type != .birthday && $0.type != .subscription
-        }
-        guard !calendars.isEmpty else { return [] }
-        let predicate = Self.eventStore.predicateForEvents(
-            withStart: now, end: endDate, calendars: calendars
-        )
-        let events = Self.eventStore.events(matching: predicate)
-
-        var trips: [DetectedTrip] = []
-        for event in events {
-            if let trip = parseCalendarEvent(event) {
-                trips.append(trip)
-            }
-        }
-        return trips
         #else
         return []
         #endif
     }
 
     #if canImport(UIKit)
-    private func parseCalendarEvent(_ event: EKEvent) -> DetectedTrip? {
+    /// A plain, Sendable snapshot of a parsed calendar trip, safe to return from
+    /// the off-main scan before it becomes a SwiftData `DetectedTrip`.
+    private struct ScannedTrip: Sendable {
+        let destination: String
+        let startDate: Date
+        let endDate: Date
+        let tripTypeRaw: String
+        let weatherCategoryRaw: String
+        let calendarEventID: String?
+        let rawText: String
+    }
+
+    private nonisolated static func scanCalendarSync() -> [ScannedTrip] {
+        let now = Date()
+        guard let endDate = Calendar.current.date(byAdding: .day, value: 60, to: now) else {
+            return []
+        }
+
+        // Birthdays and subscribed calendars (public holidays, fixtures) aren't the user's trips.
+        let calendars = eventStore.calendars(for: .event).filter {
+            $0.type != .birthday && $0.type != .subscription
+        }
+        guard !calendars.isEmpty else { return [] }
+        let predicate = eventStore.predicateForEvents(
+            withStart: now, end: endDate, calendars: calendars
+        )
+        return eventStore.events(matching: predicate).compactMap { parseCalendarEvent($0) }
+    }
+
+    private nonisolated static func parseCalendarEvent(_ event: EKEvent) -> ScannedTrip? {
         let title = event.title ?? ""
         let location = event.location ?? ""
         let notes = event.notes ?? ""
@@ -98,16 +116,12 @@ final class TravelDetectionService {
         let destination = Self.extractDestination(from: combined)
         let month = Calendar.current.component(.month, from: startDate)
 
-        let tripType = Self.inferTripType(from: combined)
-        let weather = Self.inferWeather(destination: destination, month: month)
-
-        return DetectedTrip(
+        return ScannedTrip(
             destination: destination,
             startDate: startDate,
             endDate: endDate,
-            tripTypeRaw: tripType.rawValue,
-            weatherCategoryRaw: weather.rawValue,
-            source: "calendar",
+            tripTypeRaw: Self.inferTripType(from: combined).rawValue,
+            weatherCategoryRaw: Self.inferWeather(destination: destination, month: month).rawValue,
             calendarEventID: event.eventIdentifier,
             rawText: combined
         )
@@ -117,21 +131,21 @@ final class TravelDetectionService {
     // MARK: - Text Parsing
 
     /// The rules are shared with the Share extension; these map them to the app's types.
-    static func extractDestination(from text: String) -> String {
+    nonisolated static func extractDestination(from text: String) -> String {
         TravelParsing.destination(in: text) ?? "Unknown Destination"
     }
 
-    static func inferTripType(from text: String) -> TripType {
+    nonisolated static func inferTripType(from text: String) -> TripType {
         TripType(rawValue: TravelParsing.tripTypeRaw(from: text)) ?? .city
     }
 
-    static func inferWeather(destination: String, month: Int) -> WeatherCategory {
+    nonisolated static func inferWeather(destination: String, month: Int) -> WeatherCategory {
         WeatherCategory(rawValue: TravelParsing.weatherRaw(destination: destination, month: month)) ?? .mild
     }
 
     /// All-day entries with no location that fit in one day ("Bank Holiday",
     /// "Book flights") are observances or reminders, not trips.
-    static func isDayMarker(isAllDay: Bool, location: String, start: Date, end: Date) -> Bool {
+    nonisolated static func isDayMarker(isAllDay: Bool, location: String, start: Date, end: Date) -> Bool {
         guard isAllDay, location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return (Calendar.current.dateComponents([.day], from: start, to: end).day ?? 0) < 1
     }

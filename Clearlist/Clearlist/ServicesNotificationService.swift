@@ -98,9 +98,14 @@ final class NotificationService {
 
         let content = UNMutableNotificationContent()
         content.title = "\(list.emoji) \(list.name)"
-        content.body = remaining == 1
-            ? "1 item still unticked — check you have everything."
-            : "\(remaining) items still unticked — check you have everything."
+        // A repeating reminder fires across future cycles, so its body can't quote
+        // a live count (it would freeze at today's number). Only the one-time
+        // reminder, armed fresh each time, names the exact remaining count.
+        content.body = list.isRecurring
+            ? "Check you have everything on your list."
+            : (remaining == 1
+                ? "1 item still unticked — check you have everything."
+                : "\(remaining) items still unticked — check you have everything.")
         content.sound = .default
         content.userInfo = ["listID": list.id.uuidString]
 
@@ -132,17 +137,26 @@ final class NotificationService {
     /// Re-arms a reminder at each due item's time (the nearest 40: iOS keeps 64
     /// pending, and lists' own reminders need room).
     func refreshDueReminders(in context: ModelContext, now: Date = Date()) async {
-        let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.duePrefix) }
-        center.removePendingNotificationRequests(withIdentifiers: stale)
+        // One scan of the pending set: drop our stale due reminders and measure how
+        // much of iOS's 64-request ceiling the list reset/reminder alerts already use.
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.hasPrefix(Self.duePrefix) })
+        let reservedByLists = pending.filter { !$0.hasPrefix(Self.duePrefix) }.count
+        let room = max(0, 60 - reservedByLists)   // small margin under the 64 cap
+        guard room > 0 else { return }
+
         let descriptor = FetchDescriptor<ListItem>(predicate: #Predicate { $0.isChecked == false && $0.dueDate != nil })
         guard let items = try? context.fetch(descriptor) else { return }
         let me = SupabaseManager.shared.currentUserId
         let upcoming = ListViewSafety.uniqueByID(items)
             .filter { ($0.dueDate ?? .distantPast) > now && $0.list?.isVisibleToCurrentAccount == true && Self.remindsHere($0, myUserID: me) }
             .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-            .prefix(40)
-        for item in upcoming {
-            guard let due = item.dueDate, let list = item.list else { continue }
+            .prefix(room)
+
+        // Build requests on the main actor (model access), then add them
+        // concurrently — each `add` is an async IPC round-trip to usernotificationd.
+        let requests: [UNNotificationRequest] = upcoming.compactMap { item in
+            guard let due = item.dueDate, let list = item.list else { return nil }
             let content = UNMutableNotificationContent()
             content.title = "⏰ \(item.emoji) \(item.name)"
             let forWhom = list.isSharedRemotely ? "" : item.assignedTo.flatMap { $0 == "You" ? nil : " for \($0)" } ?? ""
@@ -151,8 +165,12 @@ final class NotificationService {
             content.userInfo = ["listID": list.id.uuidString]
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-            try? await center.add(UNNotificationRequest(identifier: Self.duePrefix + item.id.uuidString,
-                                                        content: content, trigger: trigger))
+            return UNNotificationRequest(identifier: Self.duePrefix + item.id.uuidString, content: content, trigger: trigger)
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for request in requests {
+                group.addTask { try? await self.center.add(request) }
+            }
         }
     }
 

@@ -219,6 +219,12 @@ struct Theme {
     func listColors(_ hex: String) -> ListColors {
         ListColors(hex: hex, style: style)
     }
+
+    /// Just the list's base colour, without building the full palette — for
+    /// per-row views (ItemRow) that only need the checkbox/bar shade.
+    func listBaseColor(_ hex: String) -> Color {
+        ListColors.baseColor(RGB(hex: hex), style: style)
+    }
 }
 
 /// The shades a list's colour takes in each style, light and dark.
@@ -236,9 +242,9 @@ struct ListColors {
 
     init(hex: String, style: AppStyle) {
         let rgb = RGB(hex: hex)
+        base = Self.baseColor(rgb, style: style)
         switch style {
         case .native:
-            base  = Color(light: rgb.mixed(with: .black, 0.22).hex, dark: rgb.mixed(with: .white, 0.15).hex)
             tile  = Color(light: rgb.mixed(with: .black, 0.22).hex, dark: rgb.mixed(with: .black, 0.18).hex)
             wash  = Color(light: rgb.mixed(with: .white, 0.88).hex, dark: rgb.mixed(with: RGB(hex: "#1C1C1E"), 0.8).hex)
             ink   = Color(light: rgb.mixed(with: .black, 0.45).hex, dark: rgb.mixed(with: .white, 0.5).hex)
@@ -247,27 +253,36 @@ struct ListColors {
             // The theme's own accent, so a list-coloured button takes Ledger's
             // button colours (see AccentButtonModifier).
             let text = Theme.ledger.accent
-            (base, tile, ink, title) = (text, text, text, text)
+            (tile, ink, title) = (text, text, text)
             wash = Color(light: "#F2F2F0", dark: "#1C1C1C")
         case .tint:
             let inkBase = RGB(hex: "#2A2A2E")
-            base  = Color(light: rgb.mixed(with: .black, 0.28).hex, dark: rgb.mixed(with: .white, 0.18).hex)
             tile  = base
             wash  = Color(light: rgb.mixed(with: .white, 0.9).hex, dark: rgb.mixed(with: RGB(hex: "#121216"), 0.84).hex)
             self.ink = Color(light: rgb.mixed(with: inkBase, 0.6).hex, dark: rgb.mixed(with: .white, 0.6).hex)
             title = Color(light: "#17171C", dark: "#F2F2F5")
         case .soft:
-            base  = Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.3).hex)
             tile  = base
             wash  = Color(light: rgb.mixed(with: .white, 0.88).hex, dark: rgb.mixed(with: RGB(hex: "#232327"), 0.75).hex)
             ink   = Color(light: rgb.mixed(with: .black, 0.5).hex, dark: rgb.mixed(with: .white, 0.55).hex)
             title = Color(light: "#1E1E24", dark: "#EFEFF2")
         case .compact:
-            base  = Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.2).hex)
             tile  = base
             wash  = Color(light: rgb.mixed(with: .white, 0.88).hex, dark: rgb.mixed(with: RGB(hex: "#121214"), 0.8).hex)
             ink   = Color(light: rgb.mixed(with: .black, 0.5).hex, dark: rgb.mixed(with: .white, 0.5).hex)
             title = Color(light: "#16161A", dark: "#ECECEF")
+        }
+    }
+
+    /// The base shade alone (checkboxes/dots/bars). Shared with `Theme.listBaseColor`
+    /// so a per-row view can get just this without building the whole palette.
+    static func baseColor(_ rgb: RGB, style: AppStyle) -> Color {
+        switch style {
+        case .native:  return Color(light: rgb.mixed(with: .black, 0.22).hex, dark: rgb.mixed(with: .white, 0.15).hex)
+        case .ledger:  return Theme.ledger.accent
+        case .tint:    return Color(light: rgb.mixed(with: .black, 0.28).hex, dark: rgb.mixed(with: .white, 0.18).hex)
+        case .soft:    return Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.3).hex)
+        case .compact: return Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.2).hex)
         }
     }
 

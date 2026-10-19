@@ -32,11 +32,13 @@ struct ItemRow<AssignControl: View>: View {
 
     var body: some View {
         let theme = Theme.current
-        let colors = theme.listColors(item.list?.accentColorHex ?? "#8E8E93")
+        // Only the base shade is used in this row; build just that (not the full
+        // 5-colour palette) since this renders per item on every list render.
+        let base = theme.listBaseColor(item.list?.accentColorHex ?? "#8E8E93")
         let compact = theme.style == .compact
         let quantityText = item.quantityText
         HStack(spacing: compact ? 10 : 12) {
-            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: colors.base, onToggle: onToggle)
+            CheckboxButton(itemName: item.name, isChecked: item.isChecked, color: base, onToggle: onToggle)
                 .accessibilityIdentifier("item-toggle-\(item.name)")
 
             if let emoji = ItemEmoji.shown(for: item) {
@@ -61,7 +63,7 @@ struct ItemRow<AssignControl: View>: View {
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                secondLine(theme, colors)
+                secondLine(theme, base)
             }
 
             Spacer(minLength: 6)
@@ -91,17 +93,17 @@ struct ItemRow<AssignControl: View>: View {
             // The user's own items carry a wash and a bar in the list colour.
             if isMine {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(colors.base.opacity(0.1))
+                    .fill(base.opacity(0.1))
                     .padding(.horizontal, -8)
             }
             // Collaborator pulse glow — fades out over 1 second
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(colors.base.opacity(glowOpacity))
+                .fill(base.opacity(glowOpacity))
                 .padding(.horizontal, -8)
         }
         .overlay(alignment: .leading) {
             if isMine {
-                Capsule().fill(colors.base).frame(width: 3).padding(.vertical, 6).offset(x: -8)
+                Capsule().fill(base).frame(width: 3).padding(.vertical, 6).offset(x: -8)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: item.isChecked)
@@ -154,7 +156,7 @@ struct ItemRow<AssignControl: View>: View {
     /// Whose it is, a recipe, a due date or note, who collected it; on a
     /// shared list (outside Compact) who added it. Nothing otherwise.
     @ViewBuilder
-    private func secondLine(_ theme: Theme, _ colors: ListColors) -> some View {
+    private func secondLine(_ theme: Theme, _ base: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if let assignee, !item.isChecked {
             HStack(spacing: 4) {
@@ -168,7 +170,7 @@ struct ItemRow<AssignControl: View>: View {
                 }
             }
             .font(.app(size: 12, weight: assignee.isMe ? .semibold : .regular))
-            .foregroundStyle(assignee.isMe ? colors.base : theme.textSecondary)
+            .foregroundStyle(assignee.isMe ? base : theme.textSecondary)
         } else if !item.isChecked, item.dueDate != nil || !note.isEmpty {
             HStack(spacing: 4) {
                 if let due = item.dueDate {
