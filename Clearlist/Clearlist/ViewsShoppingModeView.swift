@@ -192,7 +192,7 @@ struct ShoppingModeView: View {
     private var shoppingContent: some View {
         ZStack {
             ShoppingModeScaffold(
-                title: "\(list.emoji) \(list.name)",
+                title: list.name,
                 accentColor: accentColor,
                 sections: uncheckedSections,
                 collected: checkedItems,

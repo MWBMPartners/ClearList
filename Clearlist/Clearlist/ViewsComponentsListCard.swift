@@ -64,7 +64,7 @@ struct HomeListRow: View {
 
     private func native(_ theme: Theme, _ summary: Summary) -> some View {
         HStack(spacing: 12) {
-            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 30)
+            ListMarker(list: list, size: 30)
             Text(list.name)
                 .font(.app(size: 17))
                 .foregroundStyle(theme.text)
@@ -114,7 +114,7 @@ struct HomeListRow: View {
 
     private func tint(_ theme: Theme, _ colors: ListColors, _ summary: Summary) -> some View {
         HStack(spacing: 14) {
-            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 40)
+            ListMarker(list: list, size: 40)
             VStack(alignment: .leading, spacing: 1) {
                 Text(list.name)
                     .font(.app(size: 17, weight: .semibold))
@@ -142,7 +142,7 @@ struct HomeListRow: View {
     private func soft(_ theme: Theme, _ colors: ListColors, _ summary: Summary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+                ListMarker(list: list)
                 Text(list.name)
                     .font(.app(size: 17, weight: .semibold))
                     .foregroundStyle(theme.text)
@@ -168,7 +168,7 @@ struct HomeListRow: View {
 
     private func softCard(_ theme: Theme, _ summary: Summary) -> some View {
         VStack(alignment: .leading, spacing: 22) {
-            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+            ListMarker(list: list)
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
                     .font(.app(size: 17, weight: .semibold))
@@ -188,7 +188,7 @@ struct HomeListRow: View {
 
     private func compact(_ theme: Theme, _ summary: Summary) -> some View {
         HStack(spacing: 12) {
-            ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+            ListMarker(list: list)
             Text(list.name)
                 .font(.app(size: 15, weight: .semibold))
                 .foregroundStyle(theme.text)

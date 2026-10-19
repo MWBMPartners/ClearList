@@ -57,7 +57,7 @@ struct ArchivedListDetailView: View {
         }
         .listStyle(.plain)
         .scrollIndicators(.hidden)
-        .navigationTitle("\(list.emoji) \(list.name)")
+        .navigationTitle(list.name)
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         #endif

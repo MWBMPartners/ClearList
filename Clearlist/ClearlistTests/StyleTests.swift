@@ -102,3 +102,25 @@ import UIKit
         #expect(UserDefaults.standard.string(forKey: StyleStore.defaultsKey) == "ledger")
     }
 }
+
+@MainActor
+@Suite struct ListIconTests {
+    @Test func emojiMapToTheirIconsElseTheListsType() {
+        #expect(ListIcon.symbol(for: "🛒", type: .general) == "cart")
+        #expect(ListIcon.symbol(for: "❤️", type: .todo) == "heart")   // with the variation selector
+        #expect(ListIcon.symbol(for: "❤", type: .todo) == "heart")
+        #expect(ListIcon.symbol(for: "🧳", type: .general) == "suitcase")
+        #expect(ListIcon.symbol(for: "🦄", type: .packing) == "suitcase")
+        #expect(ListIcon.symbol(for: "", type: .gift) == "gift")
+        #expect(ListIcon.symbol(for: "🦄", type: .general) == "list.bullet")
+    }
+
+    #if canImport(UIKit)
+    @Test func everyIconExists() {
+        let names = Set(ListIcon.byEmoji.values).union(ListType.allCases.map(ListIcon.fallback))
+        for name in names {
+            #expect(UIImage(systemName: name) != nil, "No SF Symbol named \(name)")
+        }
+    }
+    #endif
+}

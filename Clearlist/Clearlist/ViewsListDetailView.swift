@@ -382,7 +382,7 @@ struct ListDetailView: View {
             .modifier(TintSheet(isOn: theme.style == .tint))
         }
         .background(Self.screenBackground(for: list).ignoresSafeArea())
-        .navigationTitle("\(list.emoji) \(list.name)")
+        .navigationTitle(list.name)
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -687,8 +687,9 @@ struct ListDetailView: View {
     private var emptyState: some View {
         VStack(spacing: 20) {
             Spacer()
-            Text(list.emoji)
-                .font(.app(size: 72))
+            Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+                .font(.app(size: 56, weight: .light))
+                .foregroundStyle(accentColor)
                 .offset(y: emojiBobbing ? -8 : 0)
                 .animation(
                     .easeInOut(duration: 1.1).repeatForever(autoreverses: true),
@@ -1638,18 +1639,14 @@ struct ListDetailView: View {
 
 // MARK: - Category Section Header
 
-/// An aisle's section title in the style (emoji first, except in Ledger and
-/// Compact), with its item count; also used by the read-only archived list.
+/// An aisle's section title in the style, with its item count; also used by
+/// the read-only archived list.
 struct CategorySectionHeader: View {
     let category: AisleCategory
     var count: Int?
 
     var body: some View {
-        let theme = Theme.current
-        let plain = theme.style == .ledger || theme.style == .compact
-        StyleSectionTitle(title: plain ? category.displayName : "\(category.emoji) \(category.displayName)",
-                          detail: count.map { "\($0)" })
-            .accessibilityLabel(category.displayName)
+        StyleSectionTitle(title: category.displayName, detail: count.map { "\($0)" })
     }
 }
 
@@ -1832,7 +1829,7 @@ private struct ListDetailHeader: View {
                 .padding(.bottom, 4)
             case .tint:
                 VStack(alignment: .leading, spacing: 0) {
-                    ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 48)
+                    ListMarker(list: list, size: 48)
                     title(size: 28, weight: .bold, tracking: -0.5, color: theme.text)
                         .padding(.top, 14)
                     Text(tintLine(total: total, checked: checked))
@@ -1846,7 +1843,7 @@ private struct ListDetailHeader: View {
             case .soft:
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        ListMarker(emoji: list.emoji, colorHex: list.accentColorHex)
+                        ListMarker(list: list)
                         Text("\(checked) of \(total) done")
                             .font(.app(size: 13))
                             .foregroundStyle(theme.textSecondary)

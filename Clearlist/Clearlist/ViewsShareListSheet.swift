@@ -206,7 +206,7 @@ struct ShareListSheet: View {
                     }
                     .disabled(isWorking)
                 } footer: {
-                    Text("\(list.emoji) \(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
+                    Text("\(list.name) and its \(list.items.count) item\(list.items.count == 1 ? "" : "s") will be uploaded to your ClearList account so invited members can sync it.")
                 }
             }
             .styledRow()

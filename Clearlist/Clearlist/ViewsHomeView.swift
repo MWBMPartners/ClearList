@@ -440,7 +440,7 @@ struct HomeView: View {
                 .font(.app(size: 24))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(list.emoji) \(list.name) is done!")
+                Text("\(list.name) is done!")
                     .font(.app(size: 15, weight: .semibold))
                     .lineLimit(1)
                 Text("All \(list.totalCount) items checked off. Ready to archive?")
@@ -946,7 +946,7 @@ struct HomeView: View {
 
         Button { selectedList = list } label: {
             HStack(spacing: 12) {
-                ListMarker(emoji: list.emoji, colorHex: list.accentColorHex, size: 34)
+                ListMarker(list: list, size: 34)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(list.name)
@@ -1161,7 +1161,7 @@ struct HomeView: View {
             templateStart = TemplateStartRequest(template)
         } label: {
             HStack(spacing: 12) {
-                ListMarker(emoji: template.emoji, colorHex: template.accentColorHex, size: 34)
+                ListMarker(list: template, size: 34)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(template.name)

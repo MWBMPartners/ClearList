@@ -197,7 +197,7 @@ struct RecipeImportSheet: View {
                 Button {
                     addIngredientsToList(recipe)
                 } label: {
-                    Text("Add \(includedIngredients.count) Items to \(list.emoji) \(list.name)")
+                    Text("Add \(includedIngredients.count) Items to \(list.name)")
                         .accentButton(color: includedIngredients.isEmpty ? Color.systemGray3 : AppTheme.brand)
                 }
                 .buttonStyle(.tactile)

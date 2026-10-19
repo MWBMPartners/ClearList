@@ -188,7 +188,7 @@ struct StoreLocationsView: View {
             Picker("Linked List", selection: linkedListBinding(for: store)) {
                 Text("None").tag(UUID?.none)
                 ForEach(groceryLists) { list in
-                    Text("\(list.emoji) \(list.name)").tag(Optional(list.id))
+                    Text(list.name).tag(Optional(list.id))
                 }
                 if let linked = store.linkedListID, !groceryLists.contains(where: { $0.id == linked }) {
                     Text("Unavailable list").tag(Optional(linked))

@@ -181,8 +181,12 @@ struct CombineShoppingSheet: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Text(list.emoji)
-                    .font(.app(size: 28))
+                Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+                    .font(.app(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.current.listColors(list.accentColorHex).base)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.current.listColors(list.accentColorHex).wash,
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(list.name)

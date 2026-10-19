@@ -97,15 +97,12 @@ struct ArchivedListsView: View {
                 openedList = list
             } label: {
                 HStack(spacing: 12) {
-                    // Emoji badge — muted to signal archived state
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(accentColor.opacity(0.10))
-                            .frame(width: 48, height: 48)
-                        Text(list.emoji)
-                            .font(.app(size: 26))
-                            .opacity(0.7)
-                    }
+                    // Icon badge — muted to signal archived state
+                    Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+                        .font(.app(size: 20, weight: .semibold))
+                        .foregroundStyle(accentColor.opacity(0.8))
+                        .frame(width: 48, height: 48)
+                        .background(accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(list.name)

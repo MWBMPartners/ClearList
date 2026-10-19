@@ -232,24 +232,24 @@ struct StyleSectionTitle: View {
 
 // MARK: - List marker
 
-/// A list's colour mark: the emoji on a tile (Native, Tint), a dot (Soft), a
+/// A list's colour mark: an icon on a tile (Native, Tint), a dot (Soft), a
 /// small square (Compact). Ledger shows none.
 struct ListMarker: View {
-    let emoji: String
-    let colorHex: String
+    let list: ClearList
     /// The tile's side; dots and squares size themselves.
     var size: CGFloat = 30
 
     var body: some View {
         let theme = Theme.current
-        let colors = theme.listColors(colorHex)
+        let colors = theme.listColors(list.accentColorHex)
         switch theme.style {
         case .native, .tint:
-            Text(emoji)
-                .font(.app(size: size * 0.6))
+            Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
+                .font(.app(size: size * 0.5, weight: .semibold))
+                .foregroundStyle(ListColors.onTile(style: theme.style, hex: list.accentColorHex))
                 .frame(width: size, height: size)
-                .background(colors.tile.opacity(theme.style == .tint ? 1 : 0.9),
-                            in: RoundedRectangle(cornerRadius: size * (theme.style == .tint ? 0.3 : 0.27), style: .continuous))
+                .background(colors.tile, in: RoundedRectangle(cornerRadius: size * (theme.style == .tint ? 0.3 : 0.27),
+                                                               style: .continuous))
                 .accessibilityHidden(true)
         case .soft:
             Circle().fill(colors.base).frame(width: 10, height: 10).accessibilityHidden(true)
@@ -260,6 +260,51 @@ struct ListMarker: View {
             EmptyView()
         }
     }
+}
+
+/// The icon a list shows on its tile: the SF Symbol for its emoji where
+/// there's a clear match (🛒 cart, ❤️ heart, 🧳 suitcase), else its type's.
+/// Lists keep their emoji; only the drawing changes.
+enum ListIcon {
+    static func symbol(for emoji: String, type: ListType) -> String {
+        let key = String(emoji.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0x200D }.map(Character.init))
+        return byEmoji[key] ?? byEmoji[emoji] ?? fallback(for: type)
+    }
+
+    static func fallback(for type: ListType) -> String {
+        switch type {
+        case .grocery: return "cart"
+        case .todo: return "checklist"
+        case .packing: return "suitcase"
+        case .gift: return "gift"
+        case .general: return "list.bullet"
+        }
+    }
+
+    /// Emoji (variation selectors removed) to symbol.
+    static let byEmoji: [String: String] = [
+        "🛒": "cart", "🛍": "bag", "🧺": "basket", "🥦": "carrot", "🥕": "carrot", "🍎": "carrot", "🥬": "carrot",
+        "🧳": "suitcase", "💼": "briefcase", "🎒": "backpack", "✈": "airplane", "🏕": "tent", "⛺": "tent",
+        "🏖": "beach.umbrella", "🌍": "globe.europe.africa", "🗺": "map", "🚗": "car", "🚲": "bicycle",
+        "❤": "heart", "💕": "heart", "💖": "heart", "💗": "heart", "💘": "heart", "😍": "heart", "🥰": "heart",
+        "💍": "heart", "🎁": "gift", "🎉": "party.popper", "🥳": "party.popper", "🎂": "birthday.cake",
+        "🎄": "tree", "🎃": "sparkles", "⭐": "star", "🌟": "star", "✨": "sparkles",
+        "✅": "checklist", "☑": "checklist", "📝": "list.bullet.clipboard", "📋": "list.bullet.clipboard",
+        "🗒": "note.text", "📅": "calendar", "🗓": "calendar", "⏰": "alarm",
+        "🏠": "house", "🏡": "house", "🛋": "sofa", "🛏": "bed.double", "🧹": "bubbles.and.sparkles",
+        "🧼": "bubbles.and.sparkles", "🔧": "wrench.and.screwdriver", "🛠": "wrench.and.screwdriver",
+        "🔨": "hammer", "💡": "lightbulb", "📦": "shippingbox",
+        "🍽": "fork.knife", "🍕": "fork.knife", "🍔": "fork.knife", "🍝": "fork.knife", "🥘": "fork.knife",
+        "🍷": "wineglass", "🍸": "wineglass", "🍺": "mug", "☕": "cup.and.saucer", "🍿": "popcorn",
+        "🐶": "pawprint", "🐱": "pawprint", "🐾": "pawprint", "👶": "stroller", "🍼": "stroller", "🧸": "teddybear",
+        "💊": "pills", "🏥": "cross.case", "🩺": "stethoscope", "💪": "dumbbell", "🏋": "dumbbell", "🏃": "figure.run",
+        "📚": "books.vertical", "📖": "book", "🎓": "graduationcap", "✏": "pencil", "🎨": "paintpalette",
+        "🎮": "gamecontroller", "🎵": "music.note", "🎶": "music.note", "🎬": "film", "🎭": "theatermasks",
+        "🎟": "ticket", "📷": "camera", "💻": "laptopcomputer", "📱": "iphone", "✉": "envelope",
+        "💰": "banknote", "💵": "banknote", "💳": "creditcard", "🏆": "trophy", "🚩": "flag",
+        "🌱": "leaf", "🌿": "leaf", "🌸": "camera.macro", "☀": "sun.max", "❄": "snowflake", "🔥": "flame",
+        "👕": "tshirt", "👗": "tshirt", "👟": "shoeprints.fill", "🧑‍🤝‍🧑": "person.2", "👨‍👩‍👧": "person.3",
+    ]
 }
 
 // MARK: - Header button
