@@ -135,6 +135,8 @@ struct AuthView: View {
                                 handleCompletion(result)
                             }
                             .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                            // Built once by UIKit: rebuild it when light/dark changes after launch.
+                            .id(colorScheme)
                             .frame(height: 52)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }

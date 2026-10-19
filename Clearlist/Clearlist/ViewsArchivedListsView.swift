@@ -90,7 +90,7 @@ struct ArchivedListsView: View {
 
     @ViewBuilder
     private func archivedRow(for list: ClearList) -> some View {
-        let accentColor = Color(hex: list.accentColorHex)
+        let accentColor = Theme.current.listColors(list.accentColorHex).base
 
         HStack(spacing: 12) {
             Button {

@@ -27,7 +27,7 @@ struct CombinedShoppingModeView: View {
     @State private var tripFinished     = false
     @State private var learnedLayout: LearnedStoreLayout?
 
-    private var accentColor: Color { Color(hex: session.accentColorHex) }
+    private var accentColor: Color { Theme.current.listColors(session.accentColorHex).base }
 
     // MARK: Derived data
 

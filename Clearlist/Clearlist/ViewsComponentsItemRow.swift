@@ -296,10 +296,12 @@ struct CheckboxButton: View {
                     }
                 }
             }
+            // The whole box (and around it) ticks: an outlined shape alone only
+            // takes taps on its outline, so a tap in its middle opened the item.
+            .frame(width: 32, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: 32, height: 44)
-        .contentShape(Rectangle())
         .accessibilityLabel(itemName)
         .accessibilityValue(isChecked ? "Collected" : "Not collected")
         .accessibilityHint(isChecked ? "Double-tap to mark not collected" : "Double-tap to mark collected")

@@ -200,3 +200,28 @@ import UIKit
         #expect(ListKind.suggested(forName: "") == nil)
     }
 }
+
+@MainActor
+@Suite struct QuickAddTests {
+    @Test func compactQuickAddAddsLikeTheAddBar() throws {
+        let container = try ModelContainer(for: ClearList.self, CustomEmojiMapping.self, PurchaseHistory.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        defer { RememberedEmoji.shared.reload(from: context) }
+        let list = ClearList(name: "Shop", emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        context.insert(list)
+        CustomEmojiService.saveMapping(itemName: "Cake", emoji: "🎂", in: context)
+
+        let cake = try #require(ListDetailView.addItem(named: "  Cake ", to: list, smartSuggestions: false, in: context))
+        #expect(cake.name == "Cake" && cake.emoji == "🎂" && cake.list === list)
+        let milk = try #require(ListDetailView.addItem(named: "Milk", to: list, smartSuggestions: false, in: context))
+        #expect(milk.emoji.isEmpty && milk.category == .dairy)
+        #expect(milk.sortOrder > cake.sortOrder)
+        #expect(ListDetailView.addItem(named: "   ", to: list, smartSuggestions: false, in: context) == nil)
+
+        list.isSharedRemotely = true
+        list.shareRole = "viewer"
+        #expect(ListDetailView.addItem(named: "Eggs", to: list, smartSuggestions: false, in: context) == nil)
+        #expect(list.items.count == 2)
+    }
+}

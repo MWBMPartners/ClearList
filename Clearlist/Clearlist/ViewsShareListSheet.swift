@@ -46,7 +46,7 @@ struct ShareListSheet: View {
     @State private var memberPendingRemoval: ListShareMember?
     @State private var shareAfterNamePrompt: NameGatedAction?
 
-    private var accentColor: Color { Color(hex: list.accentColorHex) }
+    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
     private var isOwner: Bool { list.shareRole == "owner" || !list.isSharedRemotely }
     private var members: [ListShareMember] { engine.membersByList[list.id] ?? [] }
     private var onlineIDs: Set<String> { engine.onlineUserIDs[list.id] ?? [] }

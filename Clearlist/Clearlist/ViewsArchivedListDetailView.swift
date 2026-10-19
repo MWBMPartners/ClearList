@@ -29,7 +29,7 @@ struct ArchivedListDetailView: View {
     }
 
     private var content: some View {
-        let accentColor = Color(hex: list.accentColorHex)
+        let accentColor = Theme.current.listColors(list.accentColorHex).base
         let sections = ListDetailView.sections(
             of: list.items,
             aisleOrder: ShoppingItemOrdering.preferredOrder(storeLayout: list.storeLayout, learned: learnedLayout),

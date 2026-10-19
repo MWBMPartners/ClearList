@@ -190,6 +190,7 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
         #endif
         .toolbar { homeToolbar(theme) }
+        .styleTabBarVisibility()
         #if DEBUG
         .task {
             guard let screen = StyleGallery.screen else { return }
@@ -224,7 +225,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showBuyAgain) {
             if let groceryList = firstGroceryList {
-                BuyAgainSheet(targetList: groceryList, accentColor: Color(hex: groceryList.accentColorHex))
+                BuyAgainSheet(targetList: groceryList, accentColor: Theme.current.listColors(groceryList.accentColorHex).base)
             }
         }
         .sheet(isPresented: $showArchive) {
@@ -299,6 +300,14 @@ struct HomeView: View {
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
         } else {
+            if theme.style == .compact {
+                // Also at the foot of its lists, which can be a long scroll away.
+                ToolbarItem(placement: .topBarTrailing) {
+                    StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
+                        .accessibilityIdentifier("new-list")
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             if !archivedLists.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(theme) }
                     .sharedBackgroundVisibility(.hidden)
@@ -460,10 +469,10 @@ struct HomeView: View {
             } label: {
                 Text("Archive")
                     .font(.app(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.current.onListColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Color(hex: list.accentColorHex), in: Capsule())
+                    .background(Theme.current.listColors(list.accentColorHex).base, in: Capsule())
             }
             .buttonStyle(.plain)
 

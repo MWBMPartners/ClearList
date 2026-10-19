@@ -196,6 +196,7 @@ struct ListKindPicker: View {
 
     var body: some View {
         let selected = ListKind.matching(emoji: selectedEmoji)
+        ScrollViewReader { reader in
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHGrid(rows: [GridItem(.fixed(78), spacing: 8), GridItem(.fixed(78), spacing: 8)], spacing: 8) {
                 ForEach(ListKind.all) { kind in
@@ -221,12 +222,19 @@ struct ListKindPicker: View {
                     .accessibilityLabel(kind.name)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("kind-\(kind.id)")
+                    .id(kind.id)
                 }
             }
             .padding(.horizontal, 2)
             .padding(.vertical, 4)
         }
         .animation(.easeInOut(duration: 0.15), value: selectedEmoji)
+        // A kind chosen from the name (Wedding, far along) scrolls into view.
+        .onChange(of: selected?.id, initial: true) { _, id in
+            guard let id else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { reader.scrollTo(id, anchor: .center) }
+        }
+        }
     }
 }
 

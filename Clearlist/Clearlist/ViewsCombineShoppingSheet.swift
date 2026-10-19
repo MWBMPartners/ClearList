@@ -203,7 +203,7 @@ struct CombineShoppingSheet: View {
                     .font(.app(size: 22))
                     .foregroundStyle(
                         selectedIDs.contains(list.id)
-                            ? Color(hex: list.accentColorHex)
+                            ? Theme.current.listColors(list.accentColorHex).base
                             : Color.systemGray3
                     )
             }

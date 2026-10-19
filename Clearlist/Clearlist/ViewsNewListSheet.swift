@@ -176,7 +176,7 @@ struct NewListSheet: View {
                             .padding(.vertical, 8)
                             .background(
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(isSelected ? Color(hex: template.accentColorHex) : Theme.current.field)
+                                    .fill(isSelected ? Theme.current.listColors(template.accentColorHex).base : Theme.current.field)
                             )
                         }
                         .buttonStyle(.plain)
@@ -311,6 +311,7 @@ struct NewListSheet: View {
                 Text(chosenTemplate.map { "Create with \($0.totalCount) Item\($0.totalCount == 1 ? "" : "s")" } ?? "Create List")
             }
             .accentButton(color: canCreate ? accentColor : Color.systemFill)
+            .opacity(canCreate ? 1 : 0.5)
         }
         .disabled(!canCreate)
         .accessibilityIdentifier("create-list")

@@ -221,6 +221,8 @@ struct ItemDetailSheet: View {
             .buttonStyle(.plain)
             .disabled(isReadOnly)
             .accessibilityLabel(ItemEmoji.shown(for: item) == nil ? "Add Emoji" : "Change Emoji")
+            .accessibilityValue(ItemEmoji.shown(for: item) ?? "None")
+            .accessibilityIdentifier("item-emoji")
 
             // Name
             TextField("Item name", text: editableBinding(\.name))

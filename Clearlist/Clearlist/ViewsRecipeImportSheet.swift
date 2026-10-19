@@ -21,7 +21,7 @@ struct RecipeImportSheet: View {
     @State private var includedIngredients: Set<Int> = []
 
     private var accentColor: Color {
-        Color(hex: list.accentColorHex)
+        Theme.current.listColors(list.accentColorHex).base
     }
 
     var body: some View {

@@ -95,7 +95,7 @@ struct AnalyticsView: View {
                     }
                     .accessibilityLabel("Export Spending")
                     NavigationLink {
-                        ReceiptsHistoryView()
+                        ReceiptsHistoryView().styleTabBarVisibility()
                     } label: {
                         Image(systemName: "doc.text")
                     }
@@ -110,7 +110,7 @@ struct AnalyticsView: View {
                     }
                     .accessibilityLabel("Export Spending")
                     NavigationLink {
-                        ReceiptsHistoryView()
+                        ReceiptsHistoryView().styleTabBarVisibility()
                     } label: {
                         Image(systemName: "doc.text")
                     }
@@ -388,7 +388,7 @@ struct AnalyticsView: View {
 
     private var basketTrackerCard: some View {
         NavigationLink {
-            BasketTrackerView()
+            BasketTrackerView().styleTabBarVisibility()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "basket.fill")

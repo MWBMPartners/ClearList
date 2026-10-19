@@ -177,6 +177,19 @@ struct StyleTabBar: View {
     }
 }
 
+extension View {
+    /// The system tab bar where the style uses it (Native), hidden where it
+    /// draws its own: for each tab's first screen and the screens it pushes.
+    /// A modifier, not a branch, so changing style keeps each screen's state.
+    func styleTabBarVisibility() -> some View {
+        #if canImport(UIKit)
+        toolbar(Theme.current.usesSystemTabBar ? .automatic : .hidden, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+}
+
 // MARK: - Section title
 
 /// A section's title in the style: Native and Compact small capitals, Ledger

@@ -50,6 +50,8 @@ struct DeleteAccountView: View {
                         } catch { errorMessage = error.localizedDescription }
                     } onCompletion: { result in complete(result) }
                     .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+                    // Built once by UIKit: rebuild it when light/dark changes after launch.
+                    .id(colorScheme)
                     .frame(height: 50)
                     .accessibilityIdentifier("confirm-account-deletion-apple")
                 }

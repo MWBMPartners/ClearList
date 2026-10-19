@@ -27,7 +27,7 @@ struct ShareOutSheet: View {
     @State private var showAddPerson = false
     @State private var newPersonName = ""
 
-    private var accentColor: Color { Color(hex: list.accentColorHex) }
+    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
     private var helpers: [AssignablePerson] { people.filter { !deselectedIDs.contains($0.id) } }
     private var openItems: [ListItem] { ListViewSafety.uniqueByID(list.items).filter { !$0.isChecked } }
     private var claimedItems: [ListItem] { openItems.filter { $0.assigneeKey != nil } }

@@ -60,7 +60,7 @@ struct ReceiptsHistoryView: View {
         // Item-based: this screen is pushed by a view-destination link, and a value pushed
         // onto the path (`navigationDestination(for:)`) replaced it, so receipts wouldn't open.
         .navigationDestination(item: $openedReceipt) { receipt in
-            ReceiptDetailView(receipt: receipt)
+            ReceiptDetailView(receipt: receipt).styleTabBarVisibility()
         }
         .searchable(text: $searchText, prompt: "Search stores or items")
         .toolbar {

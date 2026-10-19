@@ -1,0 +1,293 @@
+import XCTest
+
+/// The five styles, list kinds and item emoji, driven as a person would.
+final class StylesAndKindsUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
+    }
+
+    // MARK: Styles
+
+    /// Settings ▸ Appearance ▸ Style restyles the app at once; every style keeps
+    /// its own Lists/Analytics bar working. Restores Native for the other tests.
+    @MainActor
+    func testStylePickerRestylesTheWholeApp() {
+        let app = launch(["-clearlist.appStyle", "native"])
+        addTeardownBlock { @MainActor in self.restoreNativeStyle() }
+
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 10), "Native uses the system tab bar")
+        for style in ["ledger", "tint", "soft", "compact"] {
+            openSettings(in: app)
+            let swatch = app.buttons["style-\(style)"]
+            XCTAssertTrue(swatch.waitForExistence(timeout: 5))
+            swatch.tap()
+            XCTAssertTrue(swatch.waitForExistence(timeout: 5), "Settings stays open while the style changes")
+            XCTAssertTrue(swatch.isSelected, "\(style) is chosen")
+            capture("Settings in \(style)", app: app)
+            app.buttons["Done"].firstMatch.tap()
+
+            // The style's own bar replaces the system one, and switches tabs.
+            XCTAssertTrue(waitUntil { !app.tabBars.firstMatch.isHittable }, "\(style) hides the system tab bar")
+            let analytics = app.buttons["Analytics"]
+            XCTAssertTrue(analytics.waitForExistence(timeout: 5), "\(style) has its own Analytics tab")
+            analytics.tap()
+            XCTAssertTrue(app.navigationBars["Analytics"].waitForExistence(timeout: 5))
+            capture("Analytics in \(style)", app: app)
+            app.buttons["Lists"].tap()
+            XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+            capture("Lists in \(style)", app: app)
+        }
+    }
+
+    /// Making a list, adding, ticking and Shopping mode work in each style.
+    @MainActor
+    func testEveryStyleRunsTheCoreListFlow() {
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            let app = launch(["-ClearlistStyle", style, "-clearlist.defaultListType", "grocery"])
+            let name = "\(style.capitalized) \(UUID().uuidString.prefix(5))"
+            createList(name, in: app)
+            addItem("Milk", in: app)
+            addItem("Bread", in: app)
+            closeKeyboard(in: app)
+            let milk = checkbox(for: "Milk", in: app)
+            XCTAssertTrue(milk.waitForExistence(timeout: 5), "\(style): Milk was added")
+            milk.tap()
+            // Ticked items fold away into Collected (below the keyboard in the
+            // roomier styles); Bread stays to get.
+            XCTAssertTrue(waitUntil { !milk.exists }, "\(style): Milk ticks off")
+            XCTAssertEqual(checkbox(for: "Bread", in: app).value as? String, "Not collected")
+            capture("List in \(style)", app: app)
+
+            app.buttons["Start Shopping"].tap()
+            let solo = app.buttons["start-shopping-solo"]
+            XCTAssertTrue(solo.waitForExistence(timeout: 5), "\(style): Start Shopping opens")
+            solo.tap()
+            XCTAssertTrue(app.buttons["Close Shopping Mode"].waitForExistence(timeout: 5))
+            capture("Shopping mode in \(style)", app: app)
+            app.buttons["Close Shopping Mode"].tap()
+
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.buttons["list-\(name)"].waitForExistence(timeout: 5), "\(style): the list is on Lists")
+            app.terminate()
+        }
+    }
+
+    /// Compact's quick-add field adds to whichever list is picked.
+    @MainActor
+    func testCompactQuickAddAddsToThePickedList() {
+        let app = launch(["-ClearlistStyle", "compact", "-clearlist.defaultListType", "grocery"])
+        let name = "Quick \(UUID().uuidString.prefix(5))"
+        createList(name, in: app)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add to ")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        let choice = app.buttons[name].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertEqual(picker.label, "Add to \(name)")
+
+        let field = app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Quick add")).firstMatch
+        field.tap()
+        field.typeText("Bananas\n")
+        capture("Compact quick add", app: app)
+        app.buttons["list-\(name)"].tap()
+        XCTAssertTrue(checkbox(for: "Bananas", in: app).waitForExistence(timeout: 5), "Quick add put Bananas on \(name)")
+    }
+
+    // MARK: List kinds
+
+    /// The name suggests a kind until one is picked; the pick then sticks.
+    @MainActor
+    func testNewListSuggestsAKindFromItsName() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        let newList = app.buttons["new-list"]
+        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        newList.tap()
+        let nameField = app.textFields["new-list-name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["kind-groceries"].isSelected, "A grocery default starts as Groceries")
+
+        nameField.tap()
+        nameField.typeText("Sam's wedding")
+        XCTAssertTrue(app.buttons["kind-wedding"].isSelected, "\"wedding\" picks Wedding")
+        capture("Wedding suggested", app: app)
+
+        app.buttons["kind-funeral"].tap()
+        XCTAssertTrue(app.buttons["kind-funeral"].isSelected)
+        nameField.tap()
+        nameField.typeText(" party")
+        XCTAssertTrue(app.buttons["kind-funeral"].isSelected, "A picked kind isn't replaced by the name")
+
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+    }
+
+    /// Icon & Colour changes an existing list's icon.
+    @MainActor
+    func testIconAndColourChangesAListsIcon() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        createList("Look \(UUID().uuidString.prefix(5))", in: app)
+        openIconAndColour(in: app)
+        let party = app.buttons["kind-party"]
+        XCTAssertTrue(party.waitForExistence(timeout: 5))
+        party.tap()
+        XCTAssertTrue(party.isSelected)
+        capture("Icon and colour", app: app)
+        app.buttons["Done"].firstMatch.tap()
+
+        openIconAndColour(in: app)
+        XCTAssertTrue(app.buttons["kind-party"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["kind-party"].isSelected, "The new icon was kept")
+        app.buttons["Done"].firstMatch.tap()
+    }
+
+    // MARK: Item emoji
+
+    /// Items start without an emoji; one picked from the emoji keyboard is
+    /// remembered for the name; removing it forgets it.
+    @MainActor
+    func testItemEmojiIsPickedRememberedAndForgotten() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        createList("Emoji \(UUID().uuidString.prefix(5))", in: app)
+        let item = "Cake \(UUID().uuidString.prefix(4))"
+        addItem(item, in: app)
+
+        openDetails(item, in: app)
+        let emoji = app.buttons["item-emoji"]
+        XCTAssertTrue(emoji.waitForExistence(timeout: 5))
+        XCTAssertEqual(emoji.label, "Add Emoji", "New items have no emoji")
+        XCTAssertEqual(emoji.value as? String, "None")
+        emoji.tap()
+        XCTAssertTrue(app.navigationBars["Emoji"].waitForExistence(timeout: 5))
+        capture("Emoji keyboard", app: app)
+        app.typeText("🎂")
+        XCTAssertTrue(emoji.waitForExistence(timeout: 5))
+        XCTAssertEqual(emoji.value as? String, "🎂", "The picked emoji is on the item")
+        closeDetails(in: app)
+
+        // The same item again (any case) gets it.
+        let again = item.lowercased()
+        addItem(again, in: app)
+        openDetails(again, in: app)
+        XCTAssertEqual(app.buttons["item-emoji"].value as? String, "🎂", "Remembered for the name")
+
+        app.buttons["item-emoji"].tap()
+        let remove = app.buttons["Remove Emoji"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        XCTAssertEqual(app.buttons["item-emoji"].value as? String, "None")
+        closeDetails(in: app)
+
+        let third = item.uppercased()
+        addItem(third, in: app)
+        openDetails(third, in: app)
+        XCTAssertEqual(app.buttons["item-emoji"].value as? String, "None", "Removing it forgot it")
+        closeDetails(in: app)
+    }
+
+    // MARK: Helpers
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: @escaping () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return condition()
+    }
+
+    @MainActor
+    private func launch(_ arguments: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.tipShownCount", "9"] + arguments
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func openSettings(in app: XCUIApplication) {
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+    }
+
+    @MainActor
+    private func restoreNativeStyle() {
+        let app = launch([])
+        openSettings(in: app)
+        let native = app.buttons["style-native"]
+        if native.waitForExistence(timeout: 5) { native.tap() }
+        app.terminate()
+    }
+
+    @MainActor
+    private func createList(_ name: String, in app: XCUIApplication) {
+        let newList = app.buttons["new-list"].firstMatch
+        XCTAssertTrue(newList.waitForExistence(timeout: 10))
+        newList.tap()
+        let field = app.textFields["new-list-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(name)
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
+    }
+
+    @MainActor
+    private func addItem(_ name: String, in app: XCUIApplication) {
+        let field = app.textFields["add-item"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("\(name)\n")
+        XCTAssertTrue(checkbox(for: name, in: app).waitForExistence(timeout: 5), "\(name) was added")
+    }
+
+    /// Return on the empty add field ends typing, as a person would.
+    @MainActor
+    private func closeKeyboard(in app: XCUIApplication) {
+        let field = app.textFields["add-item"]
+        if app.keyboards.firstMatch.exists { field.typeText("\n") }
+        XCTAssertTrue(waitUntil { !app.keyboards.firstMatch.exists }, "The keyboard closes")
+    }
+
+    @MainActor
+    private func openDetails(_ name: String, in app: XCUIApplication) {
+        let row = app.buttons["\(name), details"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Item Details"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func closeDetails(in app: XCUIApplication) {
+        app.navigationBars["Item Details"].buttons["Done"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func openIconAndColour(in app: XCUIApplication) {
+        app.buttons["More options"].tap()
+        let item = app.buttons["Icon & Colour"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        item.tap()
+        XCTAssertTrue(app.navigationBars["Icon & Colour"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func checkbox(for itemName: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                                         "item-toggle-\(itemName)", itemName)).element
+    }
+
+    @MainActor
+    private func capture(_ name: String, app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

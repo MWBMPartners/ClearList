@@ -56,20 +56,18 @@ struct ContentView: View {
 
     var body: some View {
         // Native keeps the system tab bar; the other styles draw their own on
-        // each tab's first screen (StyleTabBar), so it goes when a screen is pushed.
-        let hidesTabBar = !Theme.current.usesSystemTabBar
+        // each tab's first screen (StyleTabBar, see styleTabBarVisibility).
         TabView(selection: $selectedTab) {
             HomeView(selectedTab: $selectedTab)
-                .modifier(HiddenTabBar(isOn: hidesTabBar))
                 .tabItem { Label("Lists",     systemImage: "list.bullet") }
                 .tag(0)
             NavigationStack {
                 AnalyticsView()
+                    .styleTabBarVisibility()
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
                     }
             }
-                .modifier(HiddenTabBar(isOn: hidesTabBar))
                 .tabItem { Label("Analytics", systemImage: "chart.bar.fill") }
                 .tag(1)
         }
@@ -826,24 +824,6 @@ struct ContentView: View {
         let category = AisleCategory(rawValue: ingredient.groceryCategory)
             ?? EmojiMatchingService.bestMatch(for: ingredient.normalizedName)?.category ?? .other
         return (emoji, category)
-    }
-}
-
-/// Hides the system tab bar for a whole tab (the styles that draw their own);
-/// left off entirely otherwise, so pushed screens can still hide it themselves.
-private struct HiddenTabBar: ViewModifier {
-    let isOn: Bool
-
-    func body(content: Content) -> some View {
-        #if canImport(UIKit)
-        if isOn {
-            content.toolbar(.hidden, for: .tabBar)
-        } else {
-            content
-        }
-        #else
-        content
-        #endif
     }
 }
 

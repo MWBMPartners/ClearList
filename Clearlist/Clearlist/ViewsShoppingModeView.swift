@@ -787,8 +787,6 @@ private struct ShoppingSectionHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(category.emoji)
-                .font(.app(size: 20))
             Text(category.displayName)
                 .font(.app(size: 20, weight: .bold))
             Spacer()

@@ -36,6 +36,8 @@ struct ListDetailView: View {
     // ── Add bar (its typing state lives in AddItemPanel) ──────────────
     @State private var addBarFocused = false
     @State private var addBarHasText = false
+    /// The item just added: the list scrolls it into view above the add bar.
+    @State private var lastAddedID: UUID?
 
     // ── UI state ──────────────────────────────────────────────────────
     @State private var isCollectedExpanded = false
@@ -731,7 +733,8 @@ struct ListDetailView: View {
     private var listContent: some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
                                       isShared: list.isSharedRemotely)
-        return List {
+        return ScrollViewReader { reader in
+        List {
             normalListContent(roster)
 
             // Breathing room above the add bar
@@ -740,12 +743,17 @@ struct ListDetailView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
+        .onChange(of: lastAddedID) { _, id in
+            guard let id else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { reader.scrollTo(id, anchor: .bottom) }
+        }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .environment(\.editMode, $editMode)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: list.items.count)
         .animation(.easeInOut(duration: 0.25), value: isCollectedExpanded)
+        }
     }
 
     // MARK: Normal List Content
@@ -1315,6 +1323,7 @@ struct ListDetailView: View {
         }
         list.markAsUpdated()
         syncEngine.itemAdded(item, in: list)
+        lastAddedID = item.id
         if learnsCustomItem {
             UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: modelContext)
         }
