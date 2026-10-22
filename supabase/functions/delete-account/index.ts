@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { createDeletionHandler, type DeletionStore } from "./handler.ts";
 import { DeletionError } from "./apple.ts";
+import { isAgentToken } from "../_shared/jwt.ts";
 
 const client = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -21,6 +22,8 @@ const store: DeletionStore = {
     if (error) throw error;
   },
   async user(jwt) {
+    // A person's connected AI app can't delete their account.
+    if (isAgentToken(jwt)) return null;
     const { data, error } = await client.auth.getUser(jwt);
     if (error) {
       if (error.status === 401 || error.status === 403 || error.status === 404) return null;

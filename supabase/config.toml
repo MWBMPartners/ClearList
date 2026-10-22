@@ -25,6 +25,13 @@ additional_redirect_urls = [
 ]
 jwt_expiry = 3600
 
+# Bring-your-own AI agents: Supabase Auth as the OAuth 2.1 server for MCP
+# clients. Consent page: Site URL + /oauth/consent (web/src/pages/ConsentPage.tsx).
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = true
+
 [storage]
 enabled = true
 file_size_limit = "50MiB"
@@ -52,3 +59,9 @@ verify_jwt = true
 
 [functions.collab-notify]
 verify_jwt = true
+
+# MCP connector: an unauthenticated request must get the 401 that starts the
+# OAuth sign-in, so the gateway check is off; the function verifies every
+# token with Supabase Auth itself (and only accepts connected-app tokens).
+[functions.mcp]
+verify_jwt = false

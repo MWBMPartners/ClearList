@@ -1,6 +1,7 @@
 import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedReceipt, type RequestBody } from "./validation.ts";
 import { ANTHROPIC_URL, MODEL, readReply, receiptRequest, type ProviderReply } from "./anthropic.ts";
 import { json, preflight } from "../_shared/http.ts";
+import { isAgentToken } from "../_shared/jwt.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
 export interface ScanQuota {
@@ -64,6 +65,8 @@ function quota(value: unknown): ScanQuota {
 export function supabaseReceiptStore(client: ServiceClient): ReceiptStore {
   return {
     async user(jwt) {
+      // A person's connected AI app reaches Clearlist only through mcp.
+      if (isAgentToken(jwt)) return null;
       const { data, error } = await client.getUser(jwt);
       return error || !data?.user ? null : { id: data.user.id };
     },

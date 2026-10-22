@@ -1,5 +1,6 @@
 import { json, preflight } from "../_shared/http.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device } from "./apns.ts";
+import { isAgentToken } from "../_shared/jwt.ts";
 
 export type Kind = "collected" | "given" | "shopping" | "noted";
 const KINDS: readonly string[] = ["collected", "given", "shopping", "noted"];
@@ -73,6 +74,8 @@ function prepared(value: unknown): Prepared {
 export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
   return {
     async user(jwt) {
+      // A person's connected AI app reaches Clearlist only through mcp.
+      if (isAgentToken(jwt)) return null;
       const { data, error } = await client.getUser(jwt);
       return error || !data?.user ? null : { id: data.user.id };
     },

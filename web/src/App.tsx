@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useLegacySession } from "./auth";
+import { ConsentPage } from "./pages/ConsentPage";
 import { JoinPage } from "./pages/JoinPage";
 import { Landing } from "./pages/Landing";
 import { PrivacyPage, SupportPage } from "./pages/Legal";
@@ -23,6 +24,7 @@ export function App() {
       <Route path="/" element={<Landing />} /><Route path="/get" element={<Landing />} />
       <Route path="/join" element={<JoinPage />} /><Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/support" element={<SupportPage />} />
+      <Route path="/oauth/consent" element={<ConsentPage />} />
       <Route path="/auth/*" element={<Navigate to="/support" replace />} />
       <Route path="/lists/*" element={<Navigate to="/support" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />

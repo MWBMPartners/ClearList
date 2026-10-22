@@ -139,3 +139,12 @@ footer.site a { color: var(--muted); }
 .btn { min-height: 48px; border-radius: 14px; }
 .phone { padding: 28px; transform: rotate(2deg); }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* Connect an AI app (oauth/consent) */
+.consent { max-width: 640px; margin: 0 auto; }
+.consent h1 { font-size: 34px; }
+.permissions { border: 0; padding: 0; margin: 20px 0; display: flex; flex-direction: column; gap: 14px; }
+.permissions legend { font-weight: 700; margin-bottom: 10px; }
+.permission { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; }
+.permission input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+.linkish { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
