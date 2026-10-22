@@ -96,7 +96,8 @@ supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order, except 20261017120000, which has been
-# live since 18 October 2026, so the dry run lists the other fourteen:
+# live since 18 October 2026, so the dry run lists the other sixteen
+# (the AI agent pair last: see "AI agents" below before pushing them):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -112,6 +113,8 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261017120000_list_item_assignees
 #   20261018120000_shared_list_push
 #   20261019120000_collaboration_extras
+#   20261022120000_ai_agents
+#   20261022120100_ai_agent_schedules
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```

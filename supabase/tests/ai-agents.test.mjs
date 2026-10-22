@@ -1,0 +1,483 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { alice, bob, carol, id, list, sharedList } from "./scan-fixture.mjs";
+
+// Bring-your-own AI agents (20261022120000_ai_agents) against the recovered
+// live schema and every pending migration. Alice owns the shared "Party" list
+// (Cake, Crisps, Dip, Lemonade, in that order); Bob edits it, Carol views it,
+// Dave is on nobody's list. An "AI token" is a login as Supabase's OAuth
+// server issues it to a connected app: the usual claims plus client_id and
+// session_id.
+
+const dave = id(5);
+const otherList = id(11), secretItem = id(31);
+const [cake, crisps, dip, lemonade] = [id(21), id(22), id(23), id(24)];
+const CLAUDE = "11111111-aaaa-4aaa-8aaa-111111111111";
+const CHATGPT = "22222222-bbbb-4bbb-8bbb-222222222222";
+const sessions = { alice: id(901), aliceChatGPT: id(902), bob: id(903) };
+const HOOK = "https://hooks.slack.com/services/T0000/B0000/abcdEFGHwxyz";
+
+async function fixture() {
+  const f = await sharedList();
+  await f.db.exec(`INSERT INTO auth.users(id,email) VALUES ('${dave}','dave@example.test');
+    INSERT INTO clearlist_profiles(id,display_name,email) VALUES ('${dave}','Dave','dave@example.test');
+    INSERT INTO auth.sessions(id,user_id) VALUES ('${sessions.alice}','${alice}'),('${sessions.aliceChatGPT}','${alice}'),
+      ('${sessions.bob}','${bob}');
+    INSERT INTO grocery_lists(id,user_id,name) VALUES ('${otherList}','${alice}','Private');
+    INSERT INTO list_items(id,list_id,user_id,name) VALUES ('${secretItem}','${otherList}','${alice}','Secret');`);
+
+  /** One statement with these JWT claims, as PostgREST would run it. */
+  const run = async (claims, sql, params = []) => {
+    await f.db.exec("RESET ROLE");
+    await f.db.query(`SELECT set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false),
+      set_config('request.jwt.claims', $2, false)`, [claims.sub, JSON.stringify({ role: "authenticated", ...claims })]);
+    await f.db.exec("SET ROLE authenticated");
+    try {
+      return (await f.db.query(sql, params)).rows;
+    } finally {
+      await f.db.exec("RESET ROLE");
+      await f.db.query(`SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false),
+        set_config('request.jwt.claims', '', false)`);
+    }
+  };
+  const person = uid => (sql, params) => run({ sub: uid }, sql, params);
+  const agent = (uid, client, session) => (sql, params) => run({ sub: uid, client_id: client, session_id: session }, sql, params);
+  const value = async (who, sql, params) => Object.values((await who(sql, params))[0])[0];
+  const item = async itemID => (await f.db.query("SELECT * FROM list_items WHERE id=$1", [itemID])).rows[0];
+  const statuses = async () => Object.fromEntries((await f.db.query(
+    "SELECT name, ai_status FROM list_items WHERE list_id=$1 ORDER BY sort_order, name", [list])).rows.map(r => [r.name, r.ai_status]));
+
+  /** Alice consents, turns AI on for Party and lets Claude do `scopes`. */
+  const setUp = async ({ mode = "can_complete_and_note", onlyOwn = true, scopes = ["items:complete", "items:note"] } = {}) => {
+    await person(alice)("SELECT ai_record_consent('2026-10-22')");
+    await person(alice)("SELECT set_list_ai_settings($1, true, $2, 'Short answers with links', $3)", [list, mode, onlyOwn]);
+    await person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, scopes]);
+    await person(alice)("SELECT ai_set_client_permissions($1, 'ChatGPT', $2)", [CHATGPT, scopes]);
+  };
+  const claude = agent(alice, CLAUDE, sessions.alice);
+  const chatgpt = agent(alice, CHATGPT, sessions.aliceChatGPT);
+  const tool = (who, fn, ...args) => value(who, `SELECT ${fn}(${args.map((_, i) => `$${i + 1}`).join(", ")})`, args);
+  return { ...f, run, person, agent, value, item, statuses, setUp, claude, chatgpt, tool,
+           bobsAgent: agent(bob, CLAUDE, sessions.bob) };
+}
+
+test("today's sharing is unchanged: strangers see nothing, AI is off by default", async () => {
+  const f = await fixture();
+  try {
+    assert.deepEqual(await f.person(dave)("SELECT id FROM grocery_lists"), []);
+    assert.deepEqual(await f.person(dave)("SELECT id FROM list_items"), []);
+    assert.equal((await f.person(bob)("SELECT id FROM list_items")).length, 4);
+    const row = (await f.db.query("SELECT ai_enabled, ai_mode, ai_brief, ai_only_own_items FROM grocery_lists WHERE id=$1", [list])).rows[0];
+    assert.deepEqual(row, { ai_enabled: false, ai_mode: "read_only", ai_brief: null, ai_only_own_items: true });
+    assert.deepEqual(Object.values(await f.statuses()), ["idle", "idle", "idle", "idle"]);
+  } finally { await f.db.close(); }
+});
+
+test("AI tokens see only AI-enabled lists their own person owns, and stop the moment they're revoked", async () => {
+  const f = await fixture();
+  try {
+    assert.deepEqual(await f.claude("SELECT id FROM grocery_lists"), [], "nothing before AI is switched on");
+    assert.deepEqual(await f.claude("SELECT id FROM list_items"), []);
+    await f.setUp();
+    assert.deepEqual((await f.claude("SELECT id FROM grocery_lists")).map(r => r.id), [list]);
+    assert.deepEqual((await f.claude("SELECT name FROM list_items ORDER BY sort_order")).map(r => r.name),
+      ["Cake", "Crisps", "Dip", "Lemonade"]);
+    assert.deepEqual(await f.claude("SELECT id FROM list_items WHERE id=$1", [secretItem]), [], "Alice's other list stays hidden");
+    // Bob is a member of Party, but his own agent sees none of Alice's lists.
+    assert.deepEqual(await f.bobsAgent("SELECT id FROM grocery_lists"), []);
+    assert.deepEqual(await f.bobsAgent("SELECT id FROM list_items"), []);
+    // A token without a session, or whose session is gone, sees nothing.
+    assert.deepEqual(await f.run({ sub: alice, client_id: CLAUDE }, "SELECT id FROM grocery_lists"), []);
+    await f.db.query("DELETE FROM auth.sessions WHERE id=$1", [sessions.alice]);
+    assert.deepEqual(await f.claude("SELECT id FROM grocery_lists"), []);
+    assert.deepEqual(await f.claude("SELECT id FROM list_items"), []);
+    await assert.rejects(f.claude("SELECT ai_mcp_list_lists()"), /revoked/);
+    assert.equal((await f.chatgpt("SELECT id FROM grocery_lists")).length, 1, "other connections are unaffected");
+  } finally { await f.db.close(); }
+});
+
+test("ai_only_own_items hides other people's items from agents and keeps them out of the queue", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    const bobsItem = id(41), alicesNew = id(42);
+    await f.person(bob)("INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES($1,$2,$3,'Bob''s idea',0)", [bobsItem, list, bob]);
+    await f.person(alice)("INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES($1,$2,$3,'Balloons',5)", [alicesNew, list, alice]);
+    assert.equal((await f.item(bobsItem)).ai_status, "idle");
+    assert.equal((await f.item(alicesNew)).ai_status, "queued");
+    assert.deepEqual(await f.claude("SELECT id FROM list_items WHERE id=$1", [bobsItem]), []);
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).item.user_written_text.item, "Cake", "never Bob's, even at position 0");
+    assert.deepEqual(await f.claude("UPDATE list_items SET is_checked=true WHERE id=$1 RETURNING id", [bobsItem]), []);
+    // Allowing everyone's items queues Bob's; narrowing again takes it back out.
+    await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', NULL, false)", [list]);
+    assert.equal((await f.item(bobsItem)).ai_status, "queued");
+    assert.equal((await f.claude("SELECT id FROM list_items WHERE id=$1", [bobsItem])).length, 1);
+    await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', NULL, true)", [list]);
+    assert.equal((await f.item(bobsItem)).ai_status, "idle");
+  } finally { await f.db.close(); }
+});
+
+test("auto-queue: switching on queues unticked items, new ones join, read-only and off queue nothing", async () => {
+  const f = await fixture();
+  try {
+    await f.db.query("UPDATE list_items SET is_checked=true WHERE id=$1", [lemonade]);
+    await f.setUp({ mode: "read_only" });
+    assert.deepEqual(Object.values(await f.statuses()), ["idle", "idle", "idle", "idle"], "read-only lists have no queue");
+    await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete', NULL, true)", [list]);
+    assert.deepEqual(await f.statuses(), { Cake: "queued", Crisps: "queued", Dip: "queued", Lemonade: "idle" });
+    await f.person(alice)("INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES($1,$2,$3,'Plates',9)", [id(43), list, alice]);
+    assert.equal((await f.item(id(43))).ai_status, "queued");
+    // A person can't insert an item already "done" by AI.
+    await f.person(alice)("INSERT INTO list_items(id,list_id,user_id,name,ai_status,ai_result) VALUES($1,$2,$3,'Forks','done','fake')", [id(44), list, alice]);
+    assert.deepEqual([(await f.item(id(44))).ai_status, (await f.item(id(44))).ai_result], ["queued", null]);
+    // Ticking an item off by hand takes it out of the queue.
+    await f.person(alice)("UPDATE list_items SET is_checked=true WHERE id=$1", [cake]);
+    assert.equal((await f.item(cake)).ai_status, "idle");
+    await f.person(alice)("SELECT set_list_ai_settings($1, false, 'can_complete', NULL, true)", [list]);
+    assert.ok(Object.values(await f.statuses()).every(s => s === "idle"), "switching off empties the queue");
+  } finally { await f.db.close(); }
+});
+
+test("claim_next_item: strictly in order, one at a time, paused by a question, never shared between agents", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    const claim = who => f.tool(who, "ai_mcp_claim_next_item", list);
+    const first = await claim(f.claude);
+    assert.equal(first.item.id, cake);
+    assert.equal(first.item.user_written_text.item, "Cake");
+    assert.equal(first.list.brief, "Short answers with links");
+    assert.equal((await f.item(cake)).ai_claimed_by, CLAUDE);
+    assert.deepEqual([(await claim(f.chatgpt)).reason, (await claim(f.chatgpt)).claimed_by_you], ["busy", false]);
+    assert.deepEqual([(await claim(f.claude)).reason, (await claim(f.claude)).claimed_by_you], ["busy", true]);
+    // ChatGPT can't finish Claude's item.
+    await assert.rejects(f.tool(f.chatgpt, "ai_mcp_complete_item", cake, "Done"), /Claim this item/);
+
+    await f.tool(f.claude, "ai_mcp_complete_item", cake, "Ordered from the bakery: https://example.test");
+    const done = await f.item(cake);
+    assert.deepEqual([done.ai_status, done.is_checked, done.checked_by, done.ai_result],
+      ["done", true, "Claude", "Ordered from the bakery: https://example.test"]);
+
+    assert.equal((await claim(f.chatgpt)).item.id, crisps, "the next one, by either agent");
+    await f.tool(f.chatgpt, "ai_mcp_ask_user", crisps, "Salted or plain?");
+    const paused = await claim(f.claude);
+    assert.deepEqual([paused.reason, paused.item_id, paused.question], ["waiting_for_user", crisps, "Salted or plain?"]);
+    // The person answers in the app; the queue resumes with that item first.
+    await f.person(alice)("SELECT ai_requeue_item($1, 'Salted please')", [crisps]);
+    const resumed = await claim(f.claude);
+    assert.equal(resumed.item.id, crisps);
+    assert.equal(resumed.item.user_written_text.answer_to_your_question, "Salted please");
+    await f.tool(f.claude, "ai_mcp_complete_item", crisps, "Salted crisps added to the order");
+
+    // Handing an item back requeues it; after three attempts it fails.
+    for (const attempt of [1, 2]) {
+      assert.equal((await claim(f.claude)).item.attempts, attempt);
+      assert.equal((await f.tool(f.claude, "ai_mcp_release_item", dip, "Shop closed")).status, "queued");
+    }
+    assert.equal((await claim(f.claude)).item.attempts, 3);
+    const failed = await f.tool(f.claude, "ai_mcp_release_item", dip, "Shop closed");
+    assert.equal(failed.status, "failed");
+    assert.match(failed.result, /after 3 tries: Shop closed/);
+    assert.equal((await claim(f.claude)).item.id, lemonade, "a failed item doesn't block the queue");
+    await f.tool(f.claude, "ai_mcp_complete_item", lemonade, "Done");
+    assert.equal((await claim(f.claude)).reason, "queue_empty");
+    // Retrying a failed item starts its attempts again.
+    await f.person(alice)("SELECT ai_requeue_item($1)", [dip]);
+    assert.deepEqual([(await f.item(dip)).ai_status, (await f.item(dip)).ai_attempts], ["queued", 0]);
+    // The database itself refuses two items in progress on one list.
+    await assert.rejects(f.db.query("UPDATE list_items SET ai_status='working' WHERE id IN ($1,$2)", [dip, cake]), /list_items_one_ai_working/);
+  } finally { await f.db.close(); }
+});
+
+test("five items added quickly are handed out strictly in list order, never two at once", async () => {
+  const f = await fixture();
+  try {
+    await f.db.query("UPDATE list_items SET is_checked=true WHERE list_id=$1", [list]);
+    await f.setUp({ mode: "can_complete" });
+    const names = ["One", "Two", "Three", "Four", "Five"];
+    // Added out of order; position decides.
+    for (const [i, name] of [[3, "Four"], [0, "One"], [4, "Five"], [2, "Three"], [1, "Two"]]) {
+      await f.person(alice)("INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES($1,$2,$3,$4,$5)", [id(50 + i), list, alice, name, 10 + i]);
+    }
+    const order = [];
+    for (let n = 0; n < 5; n++) {
+      const who = n % 2 ? f.chatgpt : f.claude;
+      const { item } = await f.tool(who, "ai_mcp_claim_next_item", list);
+      assert.equal((await f.db.query("SELECT count(*)::int AS n FROM list_items WHERE ai_status='working'")).rows[0].n, 1);
+      order.push(item.user_written_text.item);
+      await f.tool(who, "ai_mcp_complete_item", item.id, `Did ${item.user_written_text.item}`);
+    }
+    assert.deepEqual(order, names);
+  } finally { await f.db.close(); }
+});
+
+test("agents do only what both the list's mode and the granted permissions allow", async () => {
+  const f = await fixture();
+  try {
+    // Read only: readable, but nothing can be claimed or ticked.
+    await f.setUp({ mode: "read_only" });
+    assert.equal((await f.claude("SELECT id FROM list_items")).length, 4);
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).reason, "read_only");
+    assert.deepEqual(await f.claude("UPDATE list_items SET is_checked=true WHERE id=$1 RETURNING id", [cake]), []);
+    await assert.rejects(f.tool(f.claude, "ai_mcp_complete_item", cake, "Done"), /lets AI tick items off/);
+    assert.equal((await f.item(cake)).is_checked, false);
+
+    // The list allows ticking, but this app was only allowed to read.
+    await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete', NULL, true)", [list]);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, []]);
+    assert.deepEqual(await f.person(alice)("SELECT scopes FROM ai_client_permissions WHERE client_id=$1", [CLAUDE]), [{ scopes: ["lists:read"] }]);
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).reason, "read_only");
+
+    // Ticking allowed, notes not (by the mode, then by the permission).
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete", "items:note"]]);
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).item.id, cake);
+    await assert.rejects(f.tool(f.claude, "ai_mcp_add_note", cake, "Found one"), /add a note|add notes/);
+    await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', NULL, true)", [list]);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete"]]);
+    await assert.rejects(f.tool(f.claude, "ai_mcp_add_note", cake, "Found one"), /add a note|add notes/);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete", "items:note"]]);
+    await f.db.query("UPDATE list_items SET notes='Chocolate' WHERE id=$1", [cake]);
+    assert.equal((await f.tool(f.claude, "ai_mcp_add_note", cake, "Bakery on High St has one")).user_written_text.notes,
+      "Chocolate\n\n[Claude] Bakery on High St has one");
+
+    // Never: item text, other columns, unticking, replacing notes, anyone else's item.
+    await assert.rejects(f.claude("UPDATE list_items SET name='Hacked' WHERE id=$1", [cake]), /can only tick off/);
+    await assert.rejects(f.claude("UPDATE list_items SET quantity=99 WHERE id=$1", [cake]), /can only tick off/);
+    await assert.rejects(f.claude("UPDATE list_items SET deleted_at=now() WHERE id=$1", [cake]), /can only tick off/);
+    await assert.rejects(f.claude("UPDATE list_items SET notes='Replaced' WHERE id=$1", [cake]), /only be added/);
+    await assert.rejects(f.claude("UPDATE list_items SET is_checked=true WHERE id=$1", [crisps]), /Claim this item/);
+    await f.tool(f.claude, "ai_mcp_complete_item", cake, "Done");
+    await assert.rejects(f.claude("UPDATE list_items SET is_checked=false WHERE id=$1", [cake]), /Claim this item|untick/);
+    assert.equal((await f.item(cake)).name, "Cake");
+  } finally { await f.db.close(); }
+});
+
+test("AI tokens can never delete or add anything, change settings, or reach any other table", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    assert.deepEqual(await f.claude("DELETE FROM list_items WHERE list_id=$1 RETURNING id", [list]), []);
+    assert.deepEqual(await f.claude("DELETE FROM grocery_lists WHERE id=$1 RETURNING id", [list]), []);
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM list_items WHERE list_id=$1", [list])).rows[0].n, 4);
+    await assert.rejects(f.claude("INSERT INTO list_items(list_id,user_id,name) VALUES($1,$2,'Injected')", [list, alice]), /row-level security/);
+    await assert.rejects(f.claude("INSERT INTO grocery_lists(user_id,name) VALUES($1,'Injected')", [alice]), /row-level security/);
+    assert.deepEqual(await f.claude("UPDATE grocery_lists SET ai_mode='can_complete_and_note', name='x' WHERE id=$1 RETURNING id", [list]), []);
+    await assert.rejects(f.claude("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', NULL, false)", [list]), /can't change AI settings/);
+    await assert.rejects(f.claude("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:note"]]), /can't change AI settings/);
+    await assert.rejects(f.claude("SELECT ai_requeue_item($1)", [cake]), /can't change AI settings/);
+    for (const table of ["list_shares", "clearlist_profiles", "list_activity", "ai_audit_log", "ai_client_permissions", "share_invites"]) {
+      assert.deepEqual(await f.claude(`SELECT * FROM ${table}`), [], table);
+    }
+    await assert.rejects(f.claude("INSERT INTO list_activity(list_id,user_id,user_name,action) VALUES($1,$2,'x','joined')", [list, alice]),
+      /row-level security|permission denied/);
+    assert.deepEqual(await f.claude("DELETE FROM list_shares WHERE list_id=$1 RETURNING id", [list]), []);
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM list_shares WHERE list_id=$1", [list])).rows[0].n, 4);
+  } finally { await f.db.close(); }
+});
+
+test("the Data API gate: AI tokens reach only the ai_mcp_* tools, and only while connected", async () => {
+  const f = await fixture();
+  try {
+    const gate = (who, method, path) => who(`SELECT public.clearlist_pre_request()
+      FROM (SELECT set_config('request.method', $1, false), set_config('request.path', $2, false)) s`, [method, path]);
+    await gate(f.claude, "POST", "/rpc/ai_mcp_list_lists");
+    await gate(f.claude, "POST", "/rpc/ai_mcp_complete_item");
+    for (const [method, path] of [["GET", "/list_items"], ["PATCH", "/list_items"], ["DELETE", "/grocery_lists"],
+      ["GET", "/rpc/ai_mcp_list_lists"], ["POST", "/rpc/claim_next_ai_item"], ["POST", "/rpc/set_list_ai_settings"],
+      ["POST", "/rpc/clearlist_ai_take_call"], ["POST", "/rpc/ai_mcp_list_lists/extra"], ["GET", "/clearlist_profiles"]]) {
+      await assert.rejects(gate(f.claude, method, path), /can only use Clearlist's AI tools/, `${method} ${path}`);
+    }
+    // The app's own sign-ins pass everywhere.
+    await gate(f.person(alice), "GET", "/list_items");
+    await gate(f.person(alice), "POST", "/rpc/set_list_ai_settings");
+    // A revoked connection stops at the gate too.
+    await f.db.query("DELETE FROM auth.sessions WHERE id=$1", [sessions.alice]);
+    await assert.rejects(gate(f.claude, "POST", "/rpc/ai_mcp_list_lists"), /only while connected/);
+    // Only connected apps claim.
+    await assert.rejects(f.person(alice)("SELECT claim_next_ai_item($1)", [list]), /Only a connected AI app/);
+    await assert.rejects(f.person(alice)("SELECT ai_mcp_list_lists()"), /Only a connected AI app/);
+  } finally { await f.db.close(); }
+});
+
+test("rate limits per grant: per minute and per day, the env can lower but never raise them", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    await f.db.query("UPDATE ai_limits SET calls_per_minute=3, calls_per_day=10");
+    for (let n = 0; n < 3; n++) await f.claude("SELECT ai_mcp_list_lists()");
+    await assert.rejects(f.claude("SELECT ai_mcp_list_lists()"), err => err.code === "CL429" && /3 Clearlist calls a minute/.test(err.message));
+    // Asking for a higher limit changes nothing.
+    await assert.rejects(f.claude("SELECT ai_mcp_list_lists(1000, 1000)"), /3 Clearlist calls a minute/);
+    await f.chatgpt("SELECT ai_mcp_list_lists()");   // a separate grant, a separate count
+    await f.db.query("DELETE FROM ai_rate_minutes");
+    await f.chatgpt("SELECT ai_mcp_list_lists(1)");
+    await assert.rejects(f.chatgpt("SELECT ai_mcp_list_lists(1)"), /at most 1 Clearlist calls a minute/);
+    // A refused call isn't counted.
+    assert.equal((await f.db.query("SELECT calls FROM ai_rate_minutes WHERE client_id=$1", [CHATGPT])).rows[0].calls, 1);
+    await f.db.query("DELETE FROM ai_rate_minutes");
+    await f.db.query("UPDATE ai_usage SET calls=10 WHERE client_id=$1", [CLAUDE]);
+    await assert.rejects(f.claude("SELECT ai_mcp_list_lists()"), /Daily limit: at most 10/);
+    const used = (await f.person(alice)("SELECT client_id, last_used_at FROM ai_client_permissions ORDER BY client_id"));
+    assert.ok(used.every(r => r.last_used_at), "Connected AI apps shows when each was last used");
+  } finally { await f.db.close(); }
+});
+
+test("every agent action lands in the audit log under the app's identity; people see only their own", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_add_note", cake, "Found a bakery");
+    await f.tool(f.claude, "ai_mcp_complete_item", cake, "Ordered");
+    const log = await f.person(alice)("SELECT actor, action, detail FROM ai_audit_log WHERE actor=$1 ORDER BY id", [CLAUDE]);
+    assert.deepEqual(log.map(r => r.action), ["claimed", "note_added", "completed"]);
+    assert.ok(log.every(r => r.detail.client_name === "Claude" && r.detail.item === "Cake"));
+    const own = await f.person(alice)("SELECT actor, action FROM ai_audit_log WHERE actor='user' ORDER BY id");
+    assert.deepEqual(own.map(r => r.action), ["consented", "settings_changed", "app_connected", "app_connected"]);
+    assert.deepEqual(await f.person(bob)("SELECT id FROM ai_audit_log"), []);
+    await assert.rejects(f.person(alice)("INSERT INTO ai_audit_log(user_id,actor,action) VALUES($1,'user','forged')", [alice]), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("people can't fake AI state; only the owner changes AI access, and only after consenting", async () => {
+  const f = await fixture();
+  try {
+    await assert.rejects(f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete', NULL, true)", [list]), /AI_CONSENT_REQUIRED/);
+    await f.setUp();
+    await assert.rejects(f.person(bob)("SELECT set_list_ai_settings($1, false, 'read_only', NULL, true)", [list]), /Only the list's owner/);
+    await f.person(bob)("UPDATE grocery_lists SET ai_enabled=false, ai_mode='read_only', ai_brief='x' WHERE id=$1", [list]);
+    const settings = (await f.db.query("SELECT ai_enabled, ai_mode, ai_brief FROM grocery_lists WHERE id=$1", [list])).rows[0];
+    assert.deepEqual(settings, { ai_enabled: true, ai_mode: "can_complete_and_note", ai_brief: "Short answers with links" });
+    await f.person(bob)("UPDATE list_items SET ai_status='done', ai_result='Fake result', name='Cake!' WHERE id=$1", [cake]);
+    const kept = await f.item(cake);
+    assert.deepEqual([kept.ai_status, kept.ai_result, kept.name], ["queued", null, "Cake!"], "edits apply, AI state doesn't");
+    // Answering: owner and editors, not viewers or strangers.
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_ask_user", cake, "Which flavour?");
+    await assert.rejects(f.person(carol)("SELECT ai_requeue_item($1, 'Lemon')", [cake]), /Item not found/);
+    await assert.rejects(f.person(dave)("SELECT ai_requeue_item($1, 'Lemon')", [cake]), /Item not found/);
+    await f.person(bob)("SELECT ai_requeue_item($1, 'Lemon')", [cake]);
+    assert.deepEqual([(await f.item(cake)).ai_status, (await f.item(cake)).ai_answer], ["queued", "Lemon"]);
+  } finally { await f.db.close(); }
+});
+
+test("agent writes reach the owner's phone: they're stamped with no one, people's with themselves", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_complete_item", cake, "Done");
+    assert.equal((await f.item(cake)).last_modified_by, null);
+    await f.person(alice)("UPDATE list_items SET notes='mine' WHERE id=$1", [cake]);
+    assert.equal((await f.item(cake)).last_modified_by, alice);
+    await f.person(alice)("SELECT ai_requeue_item($1)", [crisps]);   // already queued: no change
+    await f.person(alice)("SELECT set_list_ai_settings($1, false, 'can_complete', NULL, true)", [list]);
+    assert.equal((await f.item(crisps)).last_modified_by, null, "queue changes come through too");
+  } finally { await f.db.close(); }
+});
+
+test("the sweeper hands back abandoned claims, fails them after 3 attempts, and stops when AI is off", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    const age = (itemID, minutes) => f.db.query(`UPDATE list_items SET ai_claimed_at = now() - make_interval(mins => $2) WHERE id=$1`, [itemID, minutes]);
+    await age(cake, 10);
+    assert.deepEqual(await f.call("ai_sweep_stale_items", {}), { requeued: 0, failed: 0, stopped: 0 });
+    await age(cake, 31);
+    assert.deepEqual(await f.call("ai_sweep_stale_items", {}), { requeued: 1, failed: 0, stopped: 0 });
+    assert.deepEqual([(await f.item(cake)).ai_status, (await f.item(cake)).ai_claimed_by], ["queued", null]);
+    assert.equal((await f.db.query("SELECT action FROM ai_audit_log WHERE item_id=$1 ORDER BY id DESC LIMIT 1", [cake])).rows[0].action, "claim_expired");
+
+    await f.db.query("UPDATE list_items SET ai_attempts=2 WHERE id=$1", [cake]);
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await age(cake, 45);
+    assert.deepEqual(await f.call("ai_sweep_stale_items", {}), { requeued: 0, failed: 1, stopped: 0 });
+    assert.match((await f.item(cake)).ai_result, /3 times without finishing/);
+
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.person(alice)("SELECT set_list_ai_settings($1, false, 'can_complete_and_note', NULL, true)", [list]);
+    await age(crisps, 45);
+    assert.deepEqual(await f.call("ai_sweep_stale_items", {}), { requeued: 0, failed: 0, stopped: 1 });
+    assert.equal((await f.item(crisps)).ai_status, "idle");
+    await assert.rejects(f.person(alice)("SELECT ai_sweep_stale_items()"), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("Slack bridge: the URL is encrypted in Vault and never returned; posts are batched, at most one a minute per list", async () => {
+  const f = await fixture();
+  try {
+    // Stand-ins for Supabase Vault and pg_net.
+    await f.db.exec(`CREATE SCHEMA vault;
+      CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text UNIQUE, secret text, description text);
+      CREATE VIEW vault.decrypted_secrets AS SELECT id, name, secret AS decrypted_secret FROM vault.secrets;
+      CREATE FUNCTION vault.create_secret(new_secret text, new_name text DEFAULT NULL, new_description text DEFAULT '') RETURNS uuid
+        LANGUAGE sql AS $$ INSERT INTO vault.secrets(name, secret, description) VALUES (new_name, new_secret, new_description) RETURNING id $$;
+      CREATE FUNCTION vault.update_secret(secret_id uuid, new_secret text DEFAULT NULL) RETURNS void
+        LANGUAGE sql AS $$ UPDATE vault.secrets SET secret = coalesce(new_secret, secret) WHERE id = secret_id $$;
+      CREATE SCHEMA net; CREATE TABLE net.calls(id serial PRIMARY KEY, url text, body jsonb, headers jsonb);
+      CREATE FUNCTION net.http_post(url text, body jsonb DEFAULT '{}', params jsonb DEFAULT '{}', headers jsonb DEFAULT '{}',
+        timeout_milliseconds integer DEFAULT 5000) RETURNS bigint
+        LANGUAGE sql AS $$ INSERT INTO net.calls(url, body, headers) VALUES (url, body, headers) RETURNING id $$;
+      SELECT vault.create_secret('https://example.test/functions/v1/notify-slack', 'notify_slack_url');
+      SELECT vault.create_secret('shared-secret', 'notify_slack_secret');`);
+    await f.setUp({ mode: "can_complete" });
+    assert.equal((await f.value(f.person(alice), "SELECT ai_capabilities()")).slack_bridge, true);
+    await assert.rejects(f.person(alice)("SELECT ai_set_slack_webhook($1, 'https://evil.test/hook', NULL)", [list]), /Slack incoming-webhook/);
+    await assert.rejects(f.person(bob)("SELECT ai_set_slack_webhook($1, $2, NULL)", [list, HOOK]), /Only the list's owner/);
+    assert.deepEqual(await f.value(f.person(alice), "SELECT ai_set_slack_webhook($1, $2, '@Claude')", [list, HOOK]), { last4: "wxyz", mention: "@Claude" });
+    // Stored encrypted (Vault), not in any table the app can read.
+    const hook = (await f.db.query("SELECT * FROM ai_slack_hooks")).rows[0];
+    assert.ok(!JSON.stringify(hook).includes("hooks.slack.com"));
+    assert.equal((await f.db.query("SELECT secret FROM vault.secrets WHERE id=$1", [hook.secret_id])).rows[0].secret, HOOK);
+    await assert.rejects(f.person(alice)("SELECT * FROM ai_slack_hooks"), /permission denied/);
+    assert.ok(!JSON.stringify(await f.person(alice)("SELECT * FROM ai_audit_log")).includes("hooks.slack.com"));
+
+    // Two new items in one write: two outbox rows, one nudge, with the secret.
+    await f.person(alice)("INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES ($1,$3,$4,'Napkins',7),($2,$3,$4,'Cups',8)",
+      [id(61), id(62), list, alice]);
+    const calls = (await f.db.query("SELECT url, body, headers FROM net.calls")).rows;
+    assert.equal(calls.length, 1);
+    assert.deepEqual([calls[0].body.list_id, calls[0].headers["x-webhook-secret"]], [list, "shared-secret"]);
+    await assert.rejects(f.person(alice)("SELECT ai_slack_take_batch($1)", [list]), /permission denied/);
+    const batch = await f.call("ai_slack_take_batch", { p_list_id: list });
+    assert.deepEqual([batch.webhook_url, batch.list_name, batch.mention, batch.items, batch.total],
+      [HOOK, "Party", "@Claude", ["Napkins", "Cups"], 2]);
+    // Within the minute: nothing is posted; it waits for the flush.
+    await f.person(alice)("INSERT INTO list_items(id,list_id,user_id,name,sort_order) VALUES ($1,$2,$3,'Ice',9)", [id(63), list, alice]);
+    assert.ok((await f.call("ai_slack_take_batch", { p_list_id: list })).wait_seconds > 0);
+    await f.db.query("SELECT ai_slack_flush()");
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM net.calls")).rows[0].n, 2, "the insert nudged; the flush waits");
+    await f.db.query("UPDATE ai_slack_hooks SET last_posted_at = now() - interval '2 minutes'");
+    assert.equal((await f.db.query("SELECT ai_slack_flush() AS n")).rows[0].n, 1);
+    assert.deepEqual((await f.call("ai_slack_take_batch", { p_list_id: list })).items, ["Ice"]);
+    // Handing an item back doesn't post it again.
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_release_item", cake, "Later");
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM ai_slack_outbox WHERE item_id=$1", [cake])).rows[0].n, 0);
+    // Removing the hook removes the encrypted URL.
+    await f.person(alice)("SELECT ai_clear_slack_webhook($1)", [list]);
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM vault.secrets WHERE id=$1", [hook.secret_id])).rows[0].n, 0);
+  } finally { await f.db.close(); }
+});
+
+test("every table has RLS and a rule for AI tokens", async () => {
+  const f = await fixture();
+  try {
+    const rows = (await f.db.query(`SELECT c.relname, c.relrowsecurity,
+        coalesce(array_agg(p.policyname::text) FILTER (WHERE p.policyname IS NOT NULL), '{}') AS policies
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      LEFT JOIN pg_policies p ON p.schemaname = 'public' AND p.tablename = c.relname
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') GROUP BY c.relname, c.relrowsecurity`)).rows;
+    assert.ok(rows.length > 10);
+    for (const row of rows) {
+      assert.ok(row.relrowsecurity, `${row.relname} has RLS`);
+      const aiRule = ["grocery_lists", "list_items"].includes(row.relname)
+        ? row.policies.some(p => p.startsWith("clearlist: AI tokens"))
+        : row.policies.includes("clearlist: no AI tokens");
+      assert.ok(aiRule, `${row.relname} has a rule for AI tokens`);
+    }
+    const storage = (await f.db.query("SELECT policyname FROM pg_policies WHERE schemaname='storage'")).rows.map(r => r.policyname);
+    assert.ok(storage.includes("clearlist: no AI tokens"));
+  } finally { await f.db.close(); }
+});
