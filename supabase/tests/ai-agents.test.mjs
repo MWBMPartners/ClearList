@@ -17,6 +17,21 @@ const CHATGPT = "22222222-bbbb-4bbb-8bbb-222222222222";
 const sessions = { alice: id(901), aliceChatGPT: id(902), bob: id(903) };
 const HOOK = "https://hooks.slack.com/services/T0000/B0000/abcdEFGHwxyz";
 
+// Stand-ins for Supabase Vault and pg_net (net.calls records each request).
+const PLATFORM_STUBS = `CREATE SCHEMA vault;
+  CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text UNIQUE, secret text, description text);
+  CREATE VIEW vault.decrypted_secrets AS SELECT id, name, secret AS decrypted_secret FROM vault.secrets;
+  CREATE FUNCTION vault.create_secret(new_secret text, new_name text DEFAULT NULL, new_description text DEFAULT '') RETURNS uuid
+    LANGUAGE sql AS $$ INSERT INTO vault.secrets(name, secret, description) VALUES (new_name, new_secret, new_description) RETURNING id $$;
+  CREATE FUNCTION vault.update_secret(secret_id uuid, new_secret text DEFAULT NULL) RETURNS void
+    LANGUAGE sql AS $$ UPDATE vault.secrets SET secret = coalesce(new_secret, secret) WHERE id = secret_id $$;
+  CREATE SCHEMA net; CREATE TABLE net.calls(id serial PRIMARY KEY, url text, body jsonb, headers jsonb);
+  CREATE FUNCTION net.http_post(url text, body jsonb DEFAULT '{}', params jsonb DEFAULT '{}', headers jsonb DEFAULT '{}',
+    timeout_milliseconds integer DEFAULT 5000) RETURNS bigint
+    LANGUAGE sql AS $$ INSERT INTO net.calls(url, body, headers) VALUES (url, body, headers) RETURNING id $$;
+  SELECT vault.create_secret('https://example.test/functions/v1/', 'ai_functions_url');
+  SELECT vault.create_secret('shared-secret', 'ai_webhook_secret');`;
+
 async function fixture() {
   const f = await sharedList();
   await f.db.exec(`INSERT INTO auth.users(id,email) VALUES ('${dave}','dave@example.test');
@@ -166,7 +181,7 @@ test("claim_next_item: strictly in order, one at a time, paused by a question, n
     await f.person(alice)("SELECT ai_requeue_item($1, 'Salted please')", [crisps]);
     const resumed = await claim(f.claude);
     assert.equal(resumed.item.id, crisps);
-    assert.equal(resumed.item.user_written_text.answer_to_your_question, "Salted please");
+    assert.equal(resumed.item.user_written_text.reply_from_person, "Salted please");
     await f.tool(f.claude, "ai_mcp_complete_item", crisps, "Salted crisps added to the order");
 
     // Handing an item back requeues it; after three attempts it fails.
@@ -407,20 +422,7 @@ test("the sweeper hands back abandoned claims, fails them after 3 attempts, and 
 test("Slack bridge: the URL is encrypted in Vault and never returned; posts are batched, at most one a minute per list", async () => {
   const f = await fixture();
   try {
-    // Stand-ins for Supabase Vault and pg_net.
-    await f.db.exec(`CREATE SCHEMA vault;
-      CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text UNIQUE, secret text, description text);
-      CREATE VIEW vault.decrypted_secrets AS SELECT id, name, secret AS decrypted_secret FROM vault.secrets;
-      CREATE FUNCTION vault.create_secret(new_secret text, new_name text DEFAULT NULL, new_description text DEFAULT '') RETURNS uuid
-        LANGUAGE sql AS $$ INSERT INTO vault.secrets(name, secret, description) VALUES (new_name, new_secret, new_description) RETURNING id $$;
-      CREATE FUNCTION vault.update_secret(secret_id uuid, new_secret text DEFAULT NULL) RETURNS void
-        LANGUAGE sql AS $$ UPDATE vault.secrets SET secret = coalesce(new_secret, secret) WHERE id = secret_id $$;
-      CREATE SCHEMA net; CREATE TABLE net.calls(id serial PRIMARY KEY, url text, body jsonb, headers jsonb);
-      CREATE FUNCTION net.http_post(url text, body jsonb DEFAULT '{}', params jsonb DEFAULT '{}', headers jsonb DEFAULT '{}',
-        timeout_milliseconds integer DEFAULT 5000) RETURNS bigint
-        LANGUAGE sql AS $$ INSERT INTO net.calls(url, body, headers) VALUES (url, body, headers) RETURNING id $$;
-      SELECT vault.create_secret('https://example.test/functions/v1/notify-slack', 'notify_slack_url');
-      SELECT vault.create_secret('shared-secret', 'notify_slack_secret');`);
+    await f.db.exec(PLATFORM_STUBS);
     await f.setUp({ mode: "can_complete" });
     assert.equal((await f.value(f.person(alice), "SELECT ai_capabilities()")).slack_bridge, true);
     await assert.rejects(f.person(alice)("SELECT ai_set_slack_webhook($1, 'https://evil.test/hook', NULL)", [list]), /Slack incoming-webhook/);
@@ -441,7 +443,8 @@ test("Slack bridge: the URL is encrypted in Vault and never returned; posts are 
       [id(61), id(62), list, alice]);
     const calls = (await f.db.query("SELECT url, body, headers FROM net.calls")).rows;
     assert.equal(calls.length, 1);
-    assert.deepEqual([calls[0].body.list_id, calls[0].headers["x-webhook-secret"]], [list, "shared-secret"]);
+    assert.deepEqual([calls[0].url, calls[0].body.list_id, calls[0].headers["x-webhook-secret"]],
+      ["https://example.test/functions/v1/notify-slack", list, "shared-secret"]);
     await assert.rejects(f.person(alice)("SELECT ai_slack_take_batch($1)", [list]), /permission denied/);
     const batch = await f.call("ai_slack_take_batch", { p_list_id: list });
     assert.deepEqual([batch.webhook_url, batch.list_name, batch.mention, batch.items, batch.total],
@@ -482,5 +485,114 @@ test("every table has RLS and a rule for AI tokens", async () => {
     }
     const storage = (await f.db.query("SELECT policyname FROM pg_policies WHERE schemaname='storage'")).rows.map(r => r.policyname);
     assert.ok(storage.includes("clearlist: no AI tokens"));
+  } finally { await f.db.close(); }
+});
+
+test("pause: the owner pauses the queue without hiding the list; Slack waits too", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    await assert.rejects(f.person(bob)("SELECT set_list_ai_paused($1, true)", [list]), /Only the list's owner/);
+    await assert.rejects(f.claude("SELECT set_list_ai_paused($1, true)", [list]), /can't change AI settings/);
+    const paused = await f.value(f.person(alice), "SELECT set_list_ai_paused($1, true)", [list]);
+    assert.equal(paused.paused, true);
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).reason, "paused");
+    const [listed] = await f.value(f.claude, "SELECT ai_mcp_list_lists()");
+    assert.deepEqual([listed.paused, listed.queued_items], [true, 4], "still visible, still queued");
+    assert.equal((await f.claude("SELECT id FROM list_items")).length, 4);
+    // A person's edits keep the pause; only the owner's switch changes it.
+    await f.person(alice)("UPDATE grocery_lists SET ai_paused=false WHERE id=$1", [list]);
+    assert.equal((await f.db.query("SELECT ai_paused FROM grocery_lists WHERE id=$1", [list])).rows[0].ai_paused, true);
+    await f.person(alice)("SELECT set_list_ai_paused($1, false)", [list]);
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).item.id, cake);
+    const log = await f.person(alice)("SELECT action FROM ai_audit_log WHERE action IN ('paused','resumed') ORDER BY id");
+    assert.deepEqual(log.map(r => r.action), ["paused", "resumed"]);
+  } finally { await f.db.close(); }
+});
+
+test("cannot_complete: the agent explains, nobody has to reply, and the queue moves on", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp({ mode: "can_complete" });
+    await assert.rejects(f.tool(f.claude, "ai_mcp_cannot_complete", cake, "No bakery open"), /Claim this item/);
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await assert.rejects(f.tool(f.claude, "ai_mcp_cannot_complete", cake, " "), /explanation needs/);
+    const out = await f.tool(f.claude, "ai_mcp_cannot_complete", cake, "Every bakery near you is fully booked this week.");
+    assert.deepEqual([out.status, out.result, out.is_checked], ["failed", "Every bakery near you is fully booked this week.", false]);
+    assert.equal((await f.item(cake)).ai_claimed_by, CLAUDE, "which agent said so stays visible");
+    assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).item.id, crisps, "no reply needed: the next item is next");
+    assert.equal((await f.db.query("SELECT action FROM ai_audit_log WHERE item_id=$1 ORDER BY id DESC LIMIT 1", [cake])).rows[0].action, "could_not_do");
+    // The person can still retry it.
+    await f.person(alice)("SELECT ai_requeue_item($1)", [cake]);
+    assert.equal((await f.item(cake)).ai_status, "queued");
+  } finally { await f.db.close(); }
+});
+
+test("redo with feedback: a done item goes back, unticked, with the person's note for the agent", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_complete_item", cake, "Ordered a £90 cake");
+    await assert.rejects(f.person(carol)("SELECT ai_requeue_item($1, 'Cheaper')", [cake]), /Item not found/);
+    await f.person(alice)("SELECT ai_requeue_item($1, 'Cheaper please, under £50')", [cake]);
+    const redo = await f.item(cake);
+    assert.deepEqual([redo.ai_status, redo.is_checked, redo.checked_by, redo.ai_answer, redo.ai_result, redo.ai_attempts],
+      ["queued", false, null, "Cheaper please, under £50", "Ordered a £90 cake", 0]);
+    const again = (await f.tool(f.claude, "ai_mcp_claim_next_item", list)).item;
+    assert.equal(again.id, cake, "first in line again");
+    assert.deepEqual([again.result, again.user_written_text.reply_from_person], ["Ordered a £90 cake", "Cheaper please, under £50"]);
+    assert.equal((await f.db.query("SELECT action FROM ai_audit_log WHERE item_id=$1 AND actor='user'", [cake])).rows[0].action, "redo");
+    // Ticked off by a person (not the agent): not something to redo.
+    await f.person(alice)("UPDATE list_items SET is_checked=true WHERE id=$1", [lemonade]);
+    await assert.rejects(f.person(alice)("SELECT ai_requeue_item($1, 'x')", [lemonade]), /already ticked off/);
+  } finally { await f.db.close(); }
+});
+
+test("notifications: the owner hears about questions at once, finished items at most once a minute", async () => {
+  const f = await fixture();
+  try {
+    await f.db.exec(PLATFORM_STUBS);
+    await f.setUp();
+    await f.db.query(`INSERT INTO clearlist_push_devices(token,user_id,environment) VALUES ($1,$2,'production'),($3,$4,'sandbox')`,
+      ["a".repeat(64), alice, "b".repeat(64), bob]);
+    const take = () => f.call("ai_notify_take_batch", { p_list_id: list });
+    const nudges = async () => (await f.db.query("SELECT url FROM net.calls WHERE url LIKE '%ai-notify'")).rows.length;
+
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    assert.equal(await nudges(), 0, "claiming isn't news");
+    await f.tool(f.claude, "ai_mcp_complete_item", cake, "Ordered from the bakery\nDetails: …");
+    assert.equal(await nudges(), 1);
+    const first = await take();
+    assert.deepEqual(first.events, [{ kind: "done", item: "Cake", detail: "Ordered from the bakery", agent: "Claude" }]);
+    assert.deepEqual(first.devices, [{ token: "a".repeat(64), environment: "production" }], "the owner's devices only");
+    assert.equal(first.list_name, "Party");
+
+    // Finished again within the minute: it waits for the batch.
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_complete_item", crisps, "Salted");
+    assert.ok((await take()).wait_seconds > 0);
+    assert.equal((await f.db.query("SELECT ai_notify_flush() AS n")).rows[0].n, 0);
+    // A question doesn't wait, and brings the waiting news with it.
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_ask_user", dip, "Which dip?");
+    const batch = await take();
+    assert.deepEqual(batch.events.map(e => [e.kind, e.item]), [["done", "Crisps"], ["needs_input", "Dip"]]);
+    assert.equal(batch.events[1].detail, "Which dip?");
+    assert.equal(await take(), null, "nothing left");
+
+    // Couldn't do it, after the minute: sent; muted: not sent.
+    await f.person(alice)("SELECT ai_requeue_item($1, 'Salsa')", [dip]);
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_cannot_complete", dip, "No salsa anywhere");
+    await f.db.query("UPDATE ai_notify_state SET last_sent_at = now() - interval '2 minutes'");
+    assert.equal((await f.db.query("SELECT ai_notify_flush() AS n")).rows[0].n, 1);
+    assert.deepEqual((await take()).events.map(e => [e.kind, e.detail]), [["failed", "No salsa anywhere"]]);
+    await f.db.query("UPDATE list_shares SET alerts_muted=true WHERE list_id=$1 AND user_id=$2", [list, alice]);
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    await f.tool(f.claude, "ai_mcp_complete_item", lemonade, "Done");
+    await f.db.query("UPDATE ai_notify_state SET last_sent_at = now() - interval '2 minutes'");
+    assert.equal(await take(), null, "a muted list stays quiet");
+    await assert.rejects(f.person(alice)("SELECT ai_notify_take_batch($1)", [list]), /permission denied/);
   } finally { await f.db.close(); }
 });

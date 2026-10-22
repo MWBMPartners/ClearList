@@ -69,3 +69,7 @@ verify_jwt = false
 # Slack bridge: called by pg_net with a shared secret header, not a user JWT.
 [functions.notify-slack]
 verify_jwt = false
+
+# AI push notifications: called by pg_net with the shared secret header.
+[functions.ai-notify]
+verify_jwt = false

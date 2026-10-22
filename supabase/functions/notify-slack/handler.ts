@@ -1,5 +1,8 @@
 /** notify-slack handler: shared-secret check, batch from the database, one Slack post. */
 import { json } from "../_shared/http.ts";
+import { listIDFrom, sameSecret } from "../_shared/secret.ts";
+
+export { sameSecret };
 
 export interface SlackBatch {
   webhook_url: string;
@@ -10,7 +13,7 @@ export interface SlackBatch {
 }
 
 export interface SlackDeps {
-  /** NOTIFY_SLACK_SECRET; the same value as Vault's notify_slack_secret. */
+  /** AI_WEBHOOK_SECRET; the same value as Vault's ai_webhook_secret. */
   secret: string;
   /** ai_slack_take_batch: the waiting batch, or null / { wait_seconds } when there's nothing to post yet. */
   takeBatch(listID: string): Promise<SlackBatch | { wait_seconds: number } | null>;
@@ -18,17 +21,7 @@ export interface SlackDeps {
   post(url: string, body: unknown): Promise<{ ok: boolean; status: number }>;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLACK_HOOK = /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_/-]{10,200}$/;
-
-/** Compares secrets in time that doesn't depend on where they differ. */
-export function sameSecret(given: string, expected: string): boolean {
-  const a = new TextEncoder().encode(given);
-  const b = new TextEncoder().encode(expected);
-  let difference = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) difference |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return expected.length > 0 && difference === 0;
-}
 
 /** Slack treats & < > as markup (links, @channel); a person's text must show as typed. */
 export function slackText(text: string): string {
@@ -57,13 +50,8 @@ export function createSlackHandler(deps: SlackDeps): (req: Request) => Promise<R
   return async req => {
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
     if (!sameSecret(req.headers.get("x-webhook-secret") ?? "", deps.secret)) return json({ error: "Unauthorized" }, 401);
-    let listID: unknown;
-    try {
-      listID = (await req.json())?.list_id;
-    } catch {
-      return json({ error: "Invalid body" }, 400);
-    }
-    if (typeof listID !== "string" || !UUID.test(listID)) return json({ error: "Invalid body" }, 400);
+    const listID = await listIDFrom(req);
+    if (!listID) return json({ error: "Invalid body" }, 400);
 
     const batch = await deps.takeBatch(listID);
     if (!batch || "wait_seconds" in batch) return json({ posted: false, waitSeconds: batch?.wait_seconds ?? null });

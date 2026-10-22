@@ -8,7 +8,7 @@
  *
  *   URL      https://<project-ref>.supabase.co/functions/v1/mcp
  *   Tools    list_ai_lists, get_items, claim_next_item, add_note,
- *            complete_item, ask_user, release_item   (./tools.ts)
+ *            complete_item, ask_user, cannot_complete, release_item   (./tools.ts)
  *
  * Every tool call uses the person's own token (never the service role), so
  * the database's AI rules decide what the agent sees and does. Clearlist

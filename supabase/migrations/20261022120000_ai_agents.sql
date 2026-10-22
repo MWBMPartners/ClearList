@@ -23,8 +23,8 @@
 -- items:note) in ai_client_permissions; "granted scopes" below means those.
 --
 -- Reused columns: position = list_items.sort_order, created_by = list_items.user_id.
--- pg_net/pg_cron (next migration) are only needed for the Slack bridge and the
--- sweeper's schedule; everything here works without them.
+-- pg_net/pg_cron (next migration) are only needed for push notifications, the
+-- Slack bridge and the sweeper's schedule; everything here works without them.
 
 -- ── Columns ─────────────────────────────────────────────────────────────────
 
@@ -33,7 +33,9 @@ ALTER TABLE public.grocery_lists
   ADD COLUMN ai_mode text NOT NULL DEFAULT 'read_only'
     CONSTRAINT grocery_lists_ai_mode CHECK (ai_mode IN ('read_only', 'can_complete', 'can_complete_and_note')),
   ADD COLUMN ai_brief text CONSTRAINT grocery_lists_ai_brief_length CHECK (char_length(ai_brief) <= 2000),
-  ADD COLUMN ai_only_own_items boolean NOT NULL DEFAULT true;
+  ADD COLUMN ai_only_own_items boolean NOT NULL DEFAULT true,
+  -- The owner can pause the queue without hiding the list from their AI.
+  ADD COLUMN ai_paused boolean NOT NULL DEFAULT false;
 
 -- ai_answer: the person's reply to ai_question (the spec has nowhere to keep it).
 ALTER TABLE public.list_items
@@ -136,9 +138,31 @@ CREATE TABLE public.ai_slack_outbox (
 );
 CREATE INDEX ai_slack_outbox_pending ON public.ai_slack_outbox (list_id, id) WHERE sent_at IS NULL;
 
+-- Push notifications to the list's owner when an agent asks a question,
+-- finishes an item or can't do one. Questions go out at once; the rest at
+-- most once a minute per list, batched.
+CREATE TABLE public.ai_notify_outbox (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  list_id uuid NOT NULL REFERENCES public.grocery_lists(id) ON DELETE CASCADE,
+  item_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('needs_input', 'done', 'failed')),
+  item_text text NOT NULL CHECK (char_length(item_text) <= 120),
+  detail text CHECK (char_length(detail) <= 160),
+  agent text CHECK (char_length(agent) <= 100),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz
+);
+CREATE INDEX ai_notify_outbox_pending ON public.ai_notify_outbox (list_id, id) WHERE sent_at IS NULL;
+
+CREATE TABLE public.ai_notify_state (
+  list_id uuid PRIMARY KEY REFERENCES public.grocery_lists(id) ON DELETE CASCADE,
+  last_sent_at timestamptz
+);
+
 DO $$ DECLARE tab text; BEGIN
   FOREACH tab IN ARRAY ARRAY['ai_audit_log', 'ai_usage', 'ai_rate_minutes', 'ai_limits', 'ai_consents',
-                             'ai_client_permissions', 'ai_slack_hooks', 'ai_slack_outbox'] LOOP
+                             'ai_client_permissions', 'ai_slack_hooks', 'ai_slack_outbox', 'ai_notify_outbox',
+                             'ai_notify_state'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tab);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', tab);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO service_role', tab);
@@ -311,11 +335,13 @@ BEGIN
     NEW.ai_mode := 'read_only';
     NEW.ai_brief := NULL;
     NEW.ai_only_own_items := true;
+    NEW.ai_paused := false;
   ELSE
     NEW.ai_enabled := OLD.ai_enabled;
     NEW.ai_mode := OLD.ai_mode;
     NEW.ai_brief := OLD.ai_brief;
     NEW.ai_only_own_items := OLD.ai_only_own_items;
+    NEW.ai_paused := OLD.ai_paused;
   END IF;
   RETURN NEW;
 END;
@@ -555,13 +581,14 @@ $$;
 -- ── What agents see ─────────────────────────────────────────────────────────
 
 -- An item for an agent. Everything a person wrote sits inside
--- user_written_text: data, not instructions.
+-- user_written_text: data, not instructions. reply_from_person is their
+-- answer to the agent's question, or their feedback when they asked for a redo.
 CREATE FUNCTION public.clearlist_ai_item_json(i public.list_items) RETURNS jsonb
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT jsonb_build_object(
     'id', i.id,
     'position', i.sort_order,
-    'user_written_text', jsonb_strip_nulls(jsonb_build_object('item', i.name, 'notes', i.notes, 'answer_to_your_question', i.ai_answer)),
+    'user_written_text', jsonb_strip_nulls(jsonb_build_object('item', i.name, 'notes', i.notes, 'reply_from_person', i.ai_answer)),
     'created_by', jsonb_build_object('user_id', i.user_id, 'name', i.added_by),
     'is_checked', i.is_checked,
     'status', i.ai_status,
@@ -605,6 +632,10 @@ BEGIN
   IF NOT public.clearlist_ai_allows(l.id, NULL, 'complete') THEN
     RETURN jsonb_build_object('item', NULL, 'reason', 'read_only',
       'message', 'You can read this list but not work through it: it is read-only for AI, or this app wasn''t allowed to tick items off.');
+  END IF;
+  IF l.ai_paused THEN
+    RETURN jsonb_build_object('item', NULL, 'reason', 'paused',
+      'message', 'The person has paused AI on this list. Try again later.');
   END IF;
 
   SELECT * INTO v_blocker FROM public.list_items
@@ -658,7 +689,7 @@ BEGIN
   PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
   RETURN coalesce((
     SELECT jsonb_agg(jsonb_build_object(
-      'id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief,
+      'id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief, 'paused', l.ai_paused,
       'queued_items', (SELECT count(*) FROM public.list_items i
                        WHERE i.list_id = l.id AND i.ai_status = 'queued' AND i.deleted_at IS NULL),
       'waiting_for_person', EXISTS (SELECT 1 FROM public.list_items i
@@ -819,6 +850,34 @@ BEGIN
 END;
 $$;
 
+-- The agent tried and can't do the task: it says why, the person doesn't need
+-- to reply, and the list's queue carries on. The explanation shows under the
+-- item; the person can retry it.
+CREATE FUNCTION public.ai_mcp_cannot_complete(p_item_id uuid, p_explanation text,
+  p_per_minute integer DEFAULT NULL, p_per_day integer DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
+DECLARE
+  v_explanation text := btrim(coalesce(p_explanation, ''));
+  v_item public.list_items;
+BEGIN
+  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  IF v_explanation = '' OR char_length(v_explanation) > 2000 THEN
+    RAISE EXCEPTION 'An explanation needs 1–2,000 characters' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.list_items
+  SET ai_status = 'failed', ai_result = v_explanation, ai_question = NULL, ai_claimed_at = NULL
+  WHERE id = p_item_id
+  RETURNING * INTO v_item;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Can''t update that item: it isn''t on a list that lets AI work on items' USING ERRCODE = '42501';
+  END IF;
+  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, 'could_not_do',
+    jsonb_build_object('item', left(v_item.name, 200), 'explanation', left(v_explanation, 500)));
+  RETURN public.clearlist_ai_item_json(v_item);
+END;
+$$;
+
 -- ── The person's side (the app and the consent page; never AI tokens) ───────
 
 CREATE FUNCTION public.clearlist_ai_require_person() RETURNS void
@@ -875,7 +934,7 @@ $$;
 CREATE FUNCTION public.clearlist_ai_settings_json(l public.grocery_lists) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT jsonb_build_object('list_id', l.id, 'enabled', l.ai_enabled, 'mode', l.ai_mode, 'brief', l.ai_brief,
-    'only_own_items', l.ai_only_own_items,
+    'only_own_items', l.ai_only_own_items, 'paused', l.ai_paused,
     'slack', (SELECT jsonb_build_object('last4', h.last4, 'mention', h.mention)
               FROM public.ai_slack_hooks h WHERE h.list_id = l.id))
 $$;
@@ -935,8 +994,32 @@ BEGIN
 END;
 $$;
 
--- The person answers an agent's question (resuming the queue) or retries an
--- item. Owner or editor; the item must be one an agent works on.
+-- Owner only: pause or resume the agent's queue on a list. The list stays
+-- visible to the agent; claim_next_item answers 'paused'.
+CREATE FUNCTION public.set_list_ai_paused(p_list_id uuid, p_paused boolean) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_prev text := current_setting('clearlist.ai_internal', true);
+  l public.grocery_lists;
+BEGIN
+  PERFORM public.clearlist_ai_require_person();
+  SELECT * INTO l FROM public.grocery_lists WHERE id = p_list_id FOR UPDATE;
+  IF NOT FOUND OR l.user_id IS DISTINCT FROM auth.uid() OR l.deleted_at IS NOT NULL OR p_paused IS NULL THEN
+    RAISE EXCEPTION 'Only the list''s owner can change AI access' USING ERRCODE = '42501';
+  END IF;
+  PERFORM set_config('clearlist.ai_internal', 'on', true);
+  UPDATE public.grocery_lists SET ai_paused = p_paused WHERE id = p_list_id RETURNING * INTO l;
+  PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
+  PERFORM public.clearlist_ai_record(l.id, NULL, CASE WHEN p_paused THEN 'paused' ELSE 'resumed' END,
+    jsonb_build_object('list', left(l.name, 200)));
+  IF NOT p_paused THEN PERFORM public.clearlist_ai_nudge('notify-slack', l.id); END IF;
+  RETURN public.clearlist_ai_settings_json(l);
+END;
+$$;
+
+-- The person answers an agent's question (resuming the queue), retries an
+-- item, or sends a done item back with feedback ("redo"). Owner or editor;
+-- the item must be one an agent works on.
 CREATE FUNCTION public.ai_requeue_item(p_item_id uuid, p_answer text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -954,7 +1037,7 @@ BEGIN
                        OR public.has_list_role(v_item.list_id, auth.uid(), ARRAY['owner', 'editor'])) THEN
     RAISE EXCEPTION 'Item not found' USING ERRCODE = '42501';
   END IF;
-  IF v_item.deleted_at IS NOT NULL OR v_item.is_checked THEN
+  IF v_item.deleted_at IS NOT NULL OR (v_item.is_checked AND v_item.ai_status <> 'done') THEN
     RAISE EXCEPTION 'This item is already ticked off' USING ERRCODE = '22023';
   END IF;
   IF NOT public.clearlist_ai_queues_item(v_item.list_id, v_item.user_id) THEN
@@ -963,13 +1046,17 @@ BEGIN
   IF v_item.ai_status IN ('queued', 'working') THEN
     RETURN public.clearlist_ai_item_json(v_item);
   END IF;
-  v_action := CASE v_item.ai_status WHEN 'needs_input' THEN 'answered' ELSE 'retried' END;
+  v_action := CASE v_item.ai_status WHEN 'needs_input' THEN 'answered' WHEN 'done' THEN 'redo' ELSE 'retried' END;
 
   PERFORM set_config('clearlist.ai_internal', 'on', true);
   UPDATE public.list_items
   SET ai_status = 'queued',
-      ai_answer = CASE WHEN v_item.ai_status = 'needs_input' THEN v_answer ELSE ai_answer END,
-      ai_attempts = CASE WHEN v_item.ai_status = 'failed' THEN 0 ELSE ai_attempts END,
+      ai_answer = CASE WHEN v_item.ai_status IN ('needs_input', 'done') THEN v_answer ELSE ai_answer END,
+      ai_attempts = CASE WHEN v_item.ai_status IN ('failed', 'done') THEN 0 ELSE ai_attempts END,
+      ai_question = CASE WHEN v_item.ai_status = 'done' THEN NULL ELSE ai_question END,
+      is_checked = CASE WHEN v_item.ai_status = 'done' THEN false ELSE is_checked END,
+      checked_at = CASE WHEN v_item.ai_status = 'done' THEN NULL ELSE checked_at END,
+      checked_by = CASE WHEN v_item.ai_status = 'done' THEN NULL ELSE checked_by END,
       ai_claimed_at = NULL
   WHERE id = p_item_id
   RETURNING * INTO v_item;
@@ -1089,33 +1176,35 @@ $$;
 CREATE TRIGGER ai_slack_hooks_forget_secret AFTER DELETE ON public.ai_slack_hooks
   FOR EACH ROW EXECUTE FUNCTION public.ai_slack_hooks_forget_secret();
 
--- Asks notify-slack (via pg_net) to post a list's new tasks: once per list per
--- transaction. Its URL and shared secret live in Vault (notify_slack_url,
--- notify_slack_secret). Never blocks the write that queued the item.
-CREATE FUNCTION public.clearlist_ai_nudge_slack(p_list uuid) RETURNS void
+-- Wakes one of the AI webhook functions (notify-slack, ai-notify) for a list
+-- through pg_net: once per function and list per transaction. Both share
+-- Vault's ai_functions_url (…/functions/v1) and ai_webhook_secret, which the
+-- functions check. Never blocks the write that triggered it.
+CREATE FUNCTION public.clearlist_ai_nudge(p_function text, p_list uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_done text := coalesce(current_setting('clearlist.slack_nudged', true), '');
+  v_key text := p_function || ':' || p_list::text;
+  v_done text := coalesce(current_setting('clearlist.ai_nudged', true), '');
   v_url text;
   v_secret text;
 BEGIN
-  IF position(p_list::text IN v_done) > 0 THEN
+  IF p_function NOT IN ('notify-slack', 'ai-notify') OR position(v_key IN v_done) > 0 THEN
     RETURN;
   END IF;
-  PERFORM set_config('clearlist.slack_nudged', v_done || p_list::text || ',', true);
+  PERFORM set_config('clearlist.ai_nudged', v_done || v_key || ',', true);
   IF to_regnamespace('net') IS NULL OR to_regclass('vault.decrypted_secrets') IS NULL THEN
     RETURN;
   END IF;
-  SELECT s.decrypted_secret INTO v_url FROM vault.decrypted_secrets s WHERE s.name = 'notify_slack_url';
-  SELECT s.decrypted_secret INTO v_secret FROM vault.decrypted_secrets s WHERE s.name = 'notify_slack_secret';
+  SELECT s.decrypted_secret INTO v_url FROM vault.decrypted_secrets s WHERE s.name = 'ai_functions_url';
+  SELECT s.decrypted_secret INTO v_secret FROM vault.decrypted_secrets s WHERE s.name = 'ai_webhook_secret';
   IF v_url IS NULL OR v_secret IS NULL THEN
     RETURN;
   END IF;
-  PERFORM net.http_post(url := v_url, body := jsonb_build_object('list_id', p_list),
+  PERFORM net.http_post(url := rtrim(v_url, '/') || '/' || p_function, body := jsonb_build_object('list_id', p_list),
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-webhook-secret', v_secret),
     timeout_milliseconds := 5000);
 EXCEPTION WHEN OTHERS THEN
-  RAISE WARNING 'Slack nudge for list % not sent: %', p_list, SQLERRM;
+  RAISE WARNING '% for list % not woken: %', p_function, p_list, SQLERRM;
 END;
 $$;
 
@@ -1126,7 +1215,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.ai_slack_hooks h WHERE h.list_id = NEW.list_id) THEN
     INSERT INTO public.ai_slack_outbox (list_id, item_id, item_text) VALUES (NEW.list_id, NEW.id, left(NEW.name, 200));
-    PERFORM public.clearlist_ai_nudge_slack(NEW.list_id);
+    PERFORM public.clearlist_ai_nudge('notify-slack', NEW.list_id);
   END IF;
   RETURN NULL;
 END;
@@ -1151,6 +1240,9 @@ BEGIN
   SELECT * INTO v_hook FROM public.ai_slack_hooks WHERE list_id = p_list_id FOR UPDATE;
   IF NOT FOUND THEN
     RETURN NULL;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.grocery_lists g WHERE g.id = p_list_id AND g.ai_paused) THEN
+    RETURN NULL;   -- posted after the person resumes
   END IF;
   IF v_hook.last_posted_at > now() - interval '1 minute' THEN
     RETURN jsonb_build_object('wait_seconds',
@@ -1183,8 +1275,93 @@ DECLARE
   v_count integer := 0;
 BEGIN
   FOR r IN SELECT DISTINCT o.list_id FROM public.ai_slack_outbox o JOIN public.ai_slack_hooks h ON h.list_id = o.list_id
+           JOIN public.grocery_lists g ON g.id = o.list_id AND NOT g.ai_paused
            WHERE o.sent_at IS NULL AND (h.last_posted_at IS NULL OR h.last_posted_at <= now() - interval '1 minute') LOOP
-    PERFORM public.clearlist_ai_nudge_slack(r.list_id);
+    PERFORM public.clearlist_ai_nudge('notify-slack', r.list_id);
+    v_count := v_count + 1;
+  END LOOP;
+  RETURN v_count;
+END;
+$$;
+
+-- ── Push notifications to the owner ─────────────────────────────────────────
+
+-- An agent finished with an item it was working on (a question, done, or
+-- couldn't do it, including the sweeper's third strike): note it for the
+-- owner's phone and wake ai-notify.
+CREATE FUNCTION public.list_items_ai_notify() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_agent text;
+BEGIN
+  SELECT p.client_name INTO v_agent FROM public.ai_client_permissions p
+  JOIN public.grocery_lists g ON g.user_id = p.user_id
+  WHERE g.id = NEW.list_id AND p.client_id = OLD.ai_claimed_by;
+  INSERT INTO public.ai_notify_outbox (list_id, item_id, kind, item_text, detail, agent)
+  VALUES (NEW.list_id, NEW.id, NEW.ai_status, left(NEW.name, 120),
+          left(split_part(btrim(CASE WHEN NEW.ai_status = 'needs_input' THEN NEW.ai_question ELSE NEW.ai_result END), E'\n', 1), 160),
+          left(v_agent, 100));
+  PERFORM public.clearlist_ai_nudge('ai-notify', NEW.list_id);
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER list_items_ai_notify AFTER UPDATE OF ai_status ON public.list_items
+  FOR EACH ROW WHEN (OLD.ai_status = 'working' AND NEW.ai_status IN ('needs_input', 'done', 'failed'))
+  EXECUTE FUNCTION public.list_items_ai_notify();
+
+-- ai-notify (service role) takes what's waiting for one list: everything at
+-- once if a question is among it, otherwise at most once a minute. Nothing
+-- goes to a list the owner muted, or with AI switched off.
+CREATE FUNCTION public.ai_notify_take_batch(p_list_id uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_state public.ai_notify_state;
+  v_events jsonb;
+  v_question boolean;
+  l public.grocery_lists;
+  v_devices jsonb;
+BEGIN
+  INSERT INTO public.ai_notify_state (list_id) VALUES (p_list_id) ON CONFLICT (list_id) DO NOTHING;
+  SELECT * INTO v_state FROM public.ai_notify_state WHERE list_id = p_list_id FOR UPDATE;
+  SELECT jsonb_agg(jsonb_build_object('kind', o.kind, 'item', o.item_text, 'detail', o.detail, 'agent', o.agent) ORDER BY o.id),
+         bool_or(o.kind = 'needs_input')
+  INTO v_events, v_question
+  FROM public.ai_notify_outbox o WHERE o.list_id = p_list_id AND o.sent_at IS NULL;
+  IF v_events IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF NOT v_question AND v_state.last_sent_at > now() - interval '1 minute' THEN
+    RETURN jsonb_build_object('wait_seconds',
+      ceil(extract(epoch FROM v_state.last_sent_at + interval '1 minute' - now()))::integer);
+  END IF;
+  UPDATE public.ai_notify_outbox SET sent_at = now() WHERE list_id = p_list_id AND sent_at IS NULL;
+  UPDATE public.ai_notify_state SET last_sent_at = now() WHERE list_id = p_list_id;
+
+  SELECT * INTO l FROM public.grocery_lists WHERE id = p_list_id;
+  IF NOT FOUND OR NOT l.ai_enabled OR l.deleted_at IS NOT NULL
+     OR EXISTS (SELECT 1 FROM public.list_shares s WHERE s.list_id = l.id AND s.user_id = l.user_id AND s.alerts_muted) THEN
+    RETURN NULL;
+  END IF;
+  SELECT jsonb_agg(jsonb_build_object('token', d.token, 'environment', d.environment) ORDER BY d.updated_at DESC)
+  INTO v_devices FROM public.clearlist_push_devices d WHERE d.user_id = l.user_id;
+  IF v_devices IS NULL THEN
+    RETURN NULL;
+  END IF;
+  RETURN jsonb_build_object('list_id', l.id, 'list_name', l.name, 'events', v_events, 'devices', v_devices);
+END;
+$$;
+
+-- Every minute (pg_cron): send batches that waited out the one-minute gap.
+CREATE FUNCTION public.ai_notify_flush() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  r record;
+  v_count integer := 0;
+BEGIN
+  FOR r IN SELECT DISTINCT o.list_id FROM public.ai_notify_outbox o
+           LEFT JOIN public.ai_notify_state st ON st.list_id = o.list_id
+           WHERE o.sent_at IS NULL AND (st.last_sent_at IS NULL OR st.last_sent_at <= now() - interval '1 minute') LOOP
+    PERFORM public.clearlist_ai_nudge('ai-notify', r.list_id);
     v_count := v_count + 1;
   END LOOP;
   RETURN v_count;
@@ -1229,6 +1406,7 @@ BEGIN
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
   DELETE FROM public.ai_rate_minutes WHERE minute < now() - interval '1 day';
   DELETE FROM public.ai_slack_outbox WHERE sent_at < now() - interval '1 day';
+  DELETE FROM public.ai_notify_outbox WHERE sent_at < now() - interval '1 day';
   RETURN jsonb_build_object('requeued', v_requeued, 'failed', v_failed, 'stopped', v_stopped);
 END;
 $$;
@@ -1247,11 +1425,13 @@ DO $$ DECLARE fn text; BEGIN
     'ai_mcp_claim_next_item(uuid, integer, integer)', 'clearlist_ai_client_label()',
     'ai_mcp_add_note(uuid, text, integer, integer)', 'ai_mcp_complete_item(uuid, text, integer, integer)',
     'ai_mcp_ask_user(uuid, text, integer, integer)', 'ai_mcp_release_item(uuid, text, integer, integer)',
+    'ai_mcp_cannot_complete(uuid, text, integer, integer)', 'set_list_ai_paused(uuid, boolean)',
+    'list_items_ai_notify()', 'ai_notify_take_batch(uuid)', 'ai_notify_flush()',
     'clearlist_ai_require_person()', 'ai_capabilities()', 'ai_record_consent(text)',
     'clearlist_ai_settings_json(public.grocery_lists)', 'ai_list_settings(uuid)', 'set_list_ai_settings(uuid, boolean, text, text, boolean)',
     'ai_requeue_item(uuid, text)', 'ai_set_client_permissions(text, text, text[])', 'ai_forget_client(text)',
     'ai_set_slack_webhook(uuid, text, text)', 'ai_clear_slack_webhook(uuid)', 'ai_slack_hooks_forget_secret()',
-    'clearlist_ai_nudge_slack(uuid)', 'list_items_ai_queued()', 'ai_slack_take_batch(uuid)', 'ai_slack_flush()',
+    'clearlist_ai_nudge(text, uuid)', 'list_items_ai_queued()', 'ai_slack_take_batch(uuid)', 'ai_slack_flush()',
     'ai_sweep_stale_items()'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
   END LOOP;
@@ -1268,10 +1448,10 @@ GRANT EXECUTE ON FUNCTION public.clearlist_ai_client(), public.clearlist_ai_allo
 GRANT EXECUTE ON FUNCTION public.ai_mcp_list_lists(integer, integer), public.ai_mcp_get_items(uuid, text, integer, integer),
   public.ai_mcp_claim_next_item(uuid, integer, integer), public.ai_mcp_add_note(uuid, text, integer, integer),
   public.ai_mcp_complete_item(uuid, text, integer, integer), public.ai_mcp_ask_user(uuid, text, integer, integer),
-  public.ai_mcp_release_item(uuid, text, integer, integer),
-  public.ai_capabilities(), public.ai_record_consent(text), public.ai_list_settings(uuid), public.set_list_ai_settings(uuid, boolean, text, text, boolean),
+  public.ai_mcp_release_item(uuid, text, integer, integer), public.ai_mcp_cannot_complete(uuid, text, integer, integer),
+  public.ai_capabilities(), public.set_list_ai_paused(uuid, boolean), public.ai_record_consent(text), public.ai_list_settings(uuid), public.set_list_ai_settings(uuid, boolean, text, text, boolean),
   public.ai_requeue_item(uuid, text), public.ai_set_client_permissions(text, text, text[]), public.ai_forget_client(text),
   public.ai_set_slack_webhook(uuid, text, text), public.ai_clear_slack_webhook(uuid) TO authenticated;
--- Server only: notify-slack and pg_cron.
-GRANT EXECUTE ON FUNCTION public.ai_slack_take_batch(uuid), public.ai_slack_flush(), public.ai_sweep_stale_items()
-  TO service_role;
+-- Server only: notify-slack, ai-notify and pg_cron.
+GRANT EXECUTE ON FUNCTION public.ai_slack_take_batch(uuid), public.ai_slack_flush(), public.ai_sweep_stale_items(),
+  public.ai_notify_take_batch(uuid), public.ai_notify_flush() TO service_role;
