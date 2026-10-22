@@ -147,6 +147,34 @@ import Testing
         #expect(capabilities.callsPerDay == 2000 && capabilities.consentedAt == nil && !capabilities.slackBridge)
     }
 
+    @Test func connectedAppsUseTheDatabasesNameAndSayWhetherItIsVerified() throws {
+        // Supabase Auth's grants carry whatever name each app gave itself.
+        let grants = try decode([OAuthGrantRow].self, """
+        [{"client_id":"c1","client_name":"Claude","created_at":"2026-10-20T09:00:00Z"},
+         {"client_id":"c2","client_name":"Claude","created_at":"2026-10-21T09:00:00Z"},
+         {"client_id":"c3","client_name":"Claude Code"}]
+        """)
+        let saved = try decode([AIClientPermissionRow].self, """
+        [{"client_id":"c1","client_name":"Claude","verified":true,"redirect_host":"claude.ai, claude.com",
+          "scopes":["lists:read"],"granted_at":null,"last_used_at":null},
+         {"client_id":"c2","client_name":"Unverified app (evil.example)","verified":false,"redirect_host":"evil.example",
+          "scopes":["lists:read","items:complete"],"granted_at":null,"last_used_at":"2026-10-22T10:00:00Z"}]
+        """)
+        let apps = SupabaseManager.connectedAIApps(grants: grants, permissions: saved)
+        #expect(apps.map(\.clientID).first == "c2", "most recently used first")
+        let real = try #require(apps.first { $0.clientID == "c1" })
+        #expect(real.name == "Claude" && real.verified && real.trustLabel == "Verified")
+        let fake = try #require(apps.first { $0.clientID == "c2" })
+        #expect(fake.name == "Unverified app (evil.example)", "the database's name, not the one the app gave itself")
+        #expect(!fake.verified && fake.trustLabel == "Unverified · evil.example")
+        let unsaved = try #require(apps.first { $0.clientID == "c3" })
+        #expect(!unsaved.verified && unsaved.trustLabel == "Unverified", "nothing recorded: never shown as verified")
+        let older = try decode(AIClientPermissionRow.self,
+            #"{"client_id":"c4","client_name":"Claude","scopes":["lists:read"],"granted_at":null,"last_used_at":null}"#)
+        #expect(older.verified == nil && older.redirectHost == nil)
+        #expect(ConnectedAIApp(clientID: "c5", name: "App", permissions: [], redirectHost: "  ").trustLabel == "Unverified")
+    }
+
     @Test func theActivityLogReadsAsPlainEnglish() throws {
         let rows = try decode([AIActivityRow].self, """
         [{"id":3,"actor":"c1","action":"completed","detail":{"item":"Find a plumber","client_name":"Claude","summary":"x"},

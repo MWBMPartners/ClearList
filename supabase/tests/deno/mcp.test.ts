@@ -165,7 +165,7 @@ Deno.test("prompt injection in items stays data: one claimed item at a time, not
     assert.deepEqual((await h.call("list_ai_lists")).data, [], "nothing until the person turns AI on");
     await h.person("SELECT ai_record_consent('2026-10-22')");
     await h.person("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', 'Two lines, with links', true)", [list]);
-    await h.person("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete", "items:note"]]);
+    await h.person("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:complete", "items:note"]]);
 
     const lists = (await h.call("list_ai_lists")).data;
     assert.deepEqual(lists.map((l: { name: string }) => l.name), ["Errands"], "the Diary list is invisible");
@@ -201,7 +201,7 @@ Deno.test("a full run: claim, note, complete, in order; bad input is refused bef
     await h.db.query("UPDATE list_items SET is_checked=true WHERE id IN ($1,$2)", [id(21), id(22)]);
     await h.person("SELECT ai_record_consent('2026-10-22')");
     await h.person("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', NULL, true)", [list]);
-    await h.person("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete", "items:note"]]);
+    await h.person("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:complete", "items:note"]]);
     const { item } = (await h.call("claim_next_item", { list_id: list })).data;
     assert.equal(item.user_written_text.item, "Find a plumber in Leeds");
     await h.call("add_note", { item_id: item.id, text: "Shortlisted 3" });

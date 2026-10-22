@@ -199,15 +199,27 @@ struct AIListSettingsReply: Decodable {
 }
 
 /// One connected AI app: Supabase Auth's OAuth grant, plus what the consent
-/// page recorded and when it was last used.
+/// page recorded and when it was last used. Any website can register an app
+/// calling itself "Claude", so `name` is the one the database worked out
+/// (verified, "App on your computer (…)" or "Unverified app (host)"), and
+/// `redirectHost` is where it sends people back.
 struct ConnectedAIApp: Identifiable, Equatable {
     let clientID: String
     var name: String
     var permissions: [String]
     var connectedAt: Date?
     var lastUsedAt: Date?
+    var verified = false
+    var redirectHost: String?
 
     var id: String { clientID }
+
+    /// "Verified", or "Unverified · evil.example" so the person sees where it really goes.
+    var trustLabel: String {
+        if verified { return "Verified" }
+        let host = redirectHost?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return host.isEmpty ? "Unverified" : "Unverified · \(host)"
+    }
 
     var permissionSummary: String {
         let canTick = permissions.contains("items:complete"), canNote = permissions.contains("items:note")
@@ -255,13 +267,17 @@ struct AIClientPermissionRow: Decodable {
     let scopes: [String]
     let grantedAt: String?
     let lastUsedAt: String?
+    /// Set by the database from Supabase Auth's record of the app, never by the page.
+    let verified: Bool?
+    let redirectHost: String?
 
     enum CodingKeys: String, CodingKey {
-        case scopes
+        case scopes, verified
         case clientID = "client_id"
         case clientName = "client_name"
         case grantedAt = "granted_at"
         case lastUsedAt = "last_used_at"
+        case redirectHost = "redirect_host"
     }
 }
 
@@ -478,16 +494,25 @@ extension SupabaseManager {
         let grants = try decoder.decode([OAuthGrantRow].self,
                                         from: try await sharingRequest(path: "/auth/v1/user/oauth/grants", method: "GET"))
         let permissions = try decoder.decode([AIClientPermissionRow].self, from: try await sharingRequest(
-            path: "/rest/v1/ai_client_permissions?select=client_id,client_name,scopes,granted_at,last_used_at", method: "GET"))
+            path: "/rest/v1/ai_client_permissions?select=client_id,client_name,verified,redirect_host,scopes,granted_at,last_used_at",
+            method: "GET"))
+        return Self.connectedAIApps(grants: grants, permissions: permissions)
+    }
+
+    /// The grant's own name is whatever the app called itself, so the
+    /// database's name (and whether it's verified) wins.
+    static func connectedAIApps(grants: [OAuthGrantRow], permissions: [AIClientPermissionRow]) -> [ConnectedAIApp] {
         let byClient = Dictionary(permissions.map { ($0.clientID, $0) }, uniquingKeysWith: { first, _ in first })
         return grants.map { grant in
             let saved = byClient[grant.clientID]
             return ConnectedAIApp(
                 clientID: grant.clientID,
-                name: grant.clientName ?? saved?.clientName ?? "AI app",
+                name: saved?.clientName ?? grant.clientName ?? "AI app",
                 permissions: saved?.scopes ?? ["lists:read"],
                 connectedAt: SupabaseTimestamp.parse(grant.createdAt ?? saved?.grantedAt),
-                lastUsedAt: SupabaseTimestamp.parse(saved?.lastUsedAt))
+                lastUsedAt: SupabaseTimestamp.parse(saved?.lastUsedAt),
+                verified: saved?.verified ?? false,
+                redirectHost: saved?.redirectHost)
         }.sorted { ($0.lastUsedAt ?? .distantPast, $0.name) > ($1.lastUsedAt ?? .distantPast, $1.name) }
     }
 
@@ -669,7 +694,8 @@ final class AIAgents {
     func connectedApps() async throws -> [ConnectedAIApp] {
         guard !isPreview else {
             return [ConnectedAIApp(clientID: "preview-claude", name: "Claude", permissions: ["lists:read", "items:complete", "items:note"],
-                                   connectedAt: Date().addingTimeInterval(-86_400 * 3), lastUsedAt: Date().addingTimeInterval(-600))]
+                                   connectedAt: Date().addingTimeInterval(-86_400 * 3), lastUsedAt: Date().addingTimeInterval(-600),
+                                   verified: true, redirectHost: "claude.ai")]
         }
         let apps = try await supabase.fetchConnectedAIApps()
         for app in apps { clientNames[app.clientID] = app.name }

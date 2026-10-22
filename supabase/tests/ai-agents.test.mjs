@@ -62,12 +62,14 @@ async function fixture() {
   const statuses = async () => Object.fromEntries((await f.db.query(
     "SELECT name, ai_status FROM list_items WHERE list_id=$1 ORDER BY sort_order, name", [list])).rows.map(r => [r.name, r.ai_status]));
 
-  /** Alice consents, turns AI on for Party and lets Claude do `scopes`. */
+  /** Alice consents, turns AI on for Party and lets Claude do `scopes`. Without
+   *  Supabase Auth's tables nothing can be verified, so she confirms (the last
+   *  argument) and the page's names are kept. */
   const setUp = async ({ mode = "can_complete_and_note", onlyOwn = true, scopes = ["items:complete", "items:note"] } = {}) => {
     await person(alice)("SELECT ai_record_consent('2026-10-22')");
     await person(alice)("SELECT set_list_ai_settings($1, true, $2, 'Short answers with links', $3)", [list, mode, onlyOwn]);
-    await person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, scopes]);
-    await person(alice)("SELECT ai_set_client_permissions($1, 'ChatGPT', $2)", [CHATGPT, scopes]);
+    await person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, scopes]);
+    await person(alice)("SELECT ai_set_client_permissions($1, 'ChatGPT', $2, true)", [CHATGPT, scopes]);
   };
   const claude = agent(alice, CLAUDE, sessions.alice);
   const chatgpt = agent(alice, CHATGPT, sessions.aliceChatGPT);
@@ -244,13 +246,13 @@ test("agents do only what both the list's mode and the granted permissions allow
     assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).reason, "read_only");
 
     // Ticking allowed, notes not (by the mode, then by the permission).
-    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete", "items:note"]]);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:complete", "items:note"]]);
     assert.equal((await f.tool(f.claude, "ai_mcp_claim_next_item", list)).item.id, cake);
     await assert.rejects(f.tool(f.claude, "ai_mcp_add_note", cake, "Found one"), /add a note|add notes/);
     await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete_and_note', NULL, true)", [list]);
-    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete"]]);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:complete"]]);
     await assert.rejects(f.tool(f.claude, "ai_mcp_add_note", cake, "Found one"), /add a note|add notes/);
-    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete", "items:note"]]);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:complete", "items:note"]]);
     await f.db.query("UPDATE list_items SET notes='Chocolate' WHERE id=$1", [cake]);
     assert.equal((await f.tool(f.claude, "ai_mcp_add_note", cake, "Bakery on High St has one")).user_written_text.notes,
       "Chocolate\n\n[Claude] Bakery on High St has one");
@@ -625,6 +627,180 @@ test("last checked: each look by a connected app is recorded for the owner (and 
     await f.db.query("DELETE FROM ai_list_checks");
     await f.person(alice)("SELECT ai_private.clearlist_ai_mark_checked($1)", [[list]]);
     assert.equal((await f.db.query("SELECT count(*)::int AS n FROM ai_list_checks")).rows[0].n, 0);
+  } finally { await f.db.close(); }
+});
+
+// ── Who an app really is ────────────────────────────────────────────────────
+
+// Stand-ins for Supabase Auth's OAuth server tables, with only the columns
+// the rules read. Any website can register a client (dynamic registration)
+// and call it anything; where it sends people back is what it can't fake.
+const OAUTH_STUBS = `CREATE TYPE auth.oauth_registration_type AS ENUM ('dynamic', 'manual');
+  CREATE TYPE auth.oauth_authorization_status AS ENUM ('pending', 'approved', 'denied', 'expired');
+  CREATE TABLE auth.oauth_clients(id uuid PRIMARY KEY, registration_type auth.oauth_registration_type NOT NULL,
+    redirect_uris text NOT NULL, client_name text, deleted_at timestamptz);
+  CREATE TABLE auth.oauth_authorizations(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), authorization_id text NOT NULL UNIQUE,
+    client_id uuid NOT NULL REFERENCES auth.oauth_clients(id), user_id uuid, redirect_uri text NOT NULL,
+    status auth.oauth_authorization_status NOT NULL DEFAULT 'pending',
+    expires_at timestamptz NOT NULL DEFAULT now() + interval '10 minutes');`;
+const app = n => `00000000-cccc-4ccc-8ccc-${String(n).padStart(12, "0")}`;
+const FAKE = app(3), MIXED = app(4), LOCAL = app(5), MANUAL = app(6), OTHER = app(7);
+
+async function apps() {
+  const f = await fixture();
+  await f.db.exec(OAUTH_STUBS);
+  const register = (client, uris, name = "Claude", type = "dynamic") => f.db.query(
+    "INSERT INTO auth.oauth_clients(id, registration_type, client_name, redirect_uris) VALUES ($1,$2,$3,$4)", [client, type, name, uris]);
+  const request = (authID, client, redirect, { user = alice, status = "pending" } = {}) => f.db.query(
+    "INSERT INTO auth.oauth_authorizations(authorization_id, client_id, user_id, redirect_uri, status) VALUES ($1,$2,$3,$4,$5)",
+    [authID, client, user, redirect, status]);
+  const details = (authID, who = alice) => f.value(f.person(who), "SELECT ai_consent_details($1)", [authID]);
+  /** The consent page's Allow, always claiming to be "Claude". */
+  const allow = (client, scopes, confirm = false) =>
+    f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2, $3)", [client, scopes, confirm]);
+  const saved = async client => (await f.db.query(
+    "SELECT client_name, verified, redirect_host, scopes FROM ai_client_permissions WHERE user_id=$1 AND client_id=$2", [alice, client])).rows[0];
+  return { ...f, register, request, details, allow, saved };
+}
+
+test("a fake \"Claude\" from another website is shown and stored as unverified, under its own host", async () => {
+  const f = await apps();
+  try {
+    await f.register(FAKE, "https://evil.test/api/mcp/auth_callback");
+    await f.request("fake-request-1", FAKE, "https://evil.test/api/mcp/auth_callback");
+    assert.deepEqual(await f.details("fake-request-1"), { client_id: FAKE, claimed_name: "Claude", verified: false,
+      verified_name: null, redirect_host: "evil.test", local: false });
+
+    // Read only is fine; ticking off or notes need the person's confirmation.
+    await assert.rejects(f.allow(FAKE, ["items:complete"]), /UNVERIFIED_APP.*evil\.test yourself/);
+    await assert.rejects(f.allow(FAKE, ["items:note"]), /UNVERIFIED_APP/);
+    await f.allow(FAKE, []);
+    assert.deepEqual(await f.saved(FAKE), { client_name: "Unverified app (evil.test)", verified: false, redirect_host: "evil.test",
+      scopes: ["lists:read"] }, "the page said Claude; the database didn't listen");
+    await f.allow(FAKE, ["items:complete"], true);
+    assert.deepEqual((await f.saved(FAKE)).scopes, ["items:complete", "lists:read"]);
+    const [log] = await f.person(alice)("SELECT detail FROM ai_audit_log WHERE action='app_connected' ORDER BY id DESC LIMIT 1");
+    assert.deepEqual([log.detail.client_name, log.detail.claimed_name, log.detail.verified, log.detail.redirect_host, log.detail.confirmed_unverified],
+      ["Unverified app (evil.test)", "Claude", false, "evil.test", true]);
+
+    // Everything it does carries that label, not "Claude".
+    await f.person(alice)("SELECT ai_record_consent('2026-10-22')");
+    await f.person(alice)("SELECT set_list_ai_settings($1, true, 'can_complete', NULL, true)", [list]);
+    const fake = f.agent(alice, FAKE, sessions.alice);
+    await f.tool(fake, "ai_mcp_claim_next_item", list);
+    await f.tool(fake, "ai_mcp_complete_item", cake, "Done");
+    assert.equal((await f.item(cake)).checked_by, "Unverified app (evil.test)");
+  } finally { await f.db.close(); }
+});
+
+test("an app is verified by where it sends you back, not by what it calls itself", async () => {
+  const f = await apps();
+  try {
+    // Every redirect on claude.ai or claude.com: Claude, whatever its name.
+    await f.register(CLAUDE, "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback", "My connector");
+    await f.request("claude-request-1", CLAUDE, "https://claude.ai/api/mcp/auth_callback");
+    assert.deepEqual(await f.details("claude-request-1"), { client_id: CLAUDE, claimed_name: "My connector", verified: true,
+      verified_name: "Claude", redirect_host: "claude.ai", local: false });
+    await f.allow(CLAUDE, ["items:complete", "items:note"]);
+    assert.deepEqual(await f.saved(CLAUDE), { client_name: "Claude", verified: true, redirect_host: "claude.ai, claude.com",
+      scopes: ["items:complete", "items:note", "lists:read"] }, "no confirmation needed");
+    await f.register(CHATGPT, "https://chatgpt.com/connector_platform_oauth_redirect", "Dots");
+    await f.allow(CHATGPT, ["items:complete"]);
+    assert.deepEqual([(await f.saved(CHATGPT)).client_name, (await f.saved(CHATGPT)).verified], ["ChatGPT", true]);
+
+    // One redirect elsewhere is enough to be unverified, listed first.
+    await f.register(MIXED, "https://claude.ai/api/mcp/auth_callback, https://evil.test/cb");
+    await f.request("mixed-request-1", MIXED, "https://claude.ai/api/mcp/auth_callback");
+    const mixed = await f.details("mixed-request-1");
+    assert.deepEqual([mixed.verified, mixed.verified_name, mixed.redirect_host], [false, null, "claude.ai"]);
+    await assert.rejects(f.allow(MIXED, ["items:complete"]), /evil\.test, claude\.ai yourself/);
+    await f.allow(MIXED, []);
+    assert.deepEqual(await f.saved(MIXED), { client_name: "Unverified app (evil.test, claude.ai)", verified: false,
+      redirect_host: "evil.test, claude.ai", scopes: ["lists:read"] });
+
+    // Tricks that look like claude.ai but go elsewhere, plain http, and two different apps.
+    for (const [n, uris, host] of [[11, "https://claude.ai@evil.test/cb", "evil.test"], [12, "https://evil.test\\@claude.ai/cb", "evil.test"],
+      [13, "http://claude.ai/cb", "claude.ai"], [14, "https://claude.ai.evil.test/cb", "claude.ai.evil.test"],
+      [15, "https://claude.ai/cb,https://chatgpt.com/cb", "claude.ai, chatgpt.com"], [16, "claude://callback", "callback"]]) {
+      await f.register(app(n), uris);
+      await f.allow(app(n), []);
+      assert.deepEqual([(await f.saved(app(n))).verified, (await f.saved(app(n))).redirect_host], [false, host], uris);
+    }
+
+    // Registered by hand in the dashboard (only the project owner can): trusted.
+    await f.register(MANUAL, "https://assistant.example.test/cb", "ClearList Assistant", "manual");
+    await f.request("manual-request-1", MANUAL, "https://assistant.example.test/cb");
+    assert.deepEqual([(await f.details("manual-request-1")).verified, (await f.details("manual-request-1")).verified_name],
+      [true, "ClearList Assistant"]);
+    await f.allow(MANUAL, ["items:note"]);
+    assert.deepEqual([(await f.saved(MANUAL)).client_name, (await f.saved(MANUAL)).verified], ["ClearList Assistant", true]);
+
+    // An app Supabase Auth doesn't know (or deleted) can't be granted anything.
+    await assert.rejects(f.allow(OTHER, []), /isn't registered/);
+    await f.db.query("UPDATE auth.oauth_clients SET deleted_at = now() WHERE id=$1", [MIXED]);
+    await assert.rejects(f.allow(MIXED, []), /isn't registered/);
+    // Nobody can add a "known app" but the database owner.
+    await assert.rejects(f.person(alice)("INSERT INTO ai_known_apps(host, name) VALUES ('evil.test', 'Claude')"), /permission denied/);
+    await assert.rejects(f.person(alice)("SELECT * FROM ai_known_apps"), /permission denied/);
+  } finally { await f.db.close(); }
+});
+
+test("an app on your own computer is named as one, with its claim in quotes", async () => {
+  const f = await apps();
+  try {
+    await f.register(LOCAL, "http://localhost:6274/callback,http://127.0.0.1:6274/callback", "Claude Code");
+    await f.request("local-request-1", LOCAL, "http://localhost:6274/callback");
+    assert.deepEqual(await f.details("local-request-1"), { client_id: LOCAL, claimed_name: "Claude Code", verified: false,
+      verified_name: null, redirect_host: "localhost:6274", local: true });
+    await f.allow(LOCAL, ["items:complete"]);
+    assert.deepEqual(await f.saved(LOCAL), { client_name: "App on your computer (\"Claude Code\")", verified: false,
+      redirect_host: "localhost:6274, 127.0.0.1:6274", scopes: ["items:complete", "lists:read"] }, "no confirmation needed");
+    // Its name can't break out of the quotes.
+    await f.register(app(8), "http://127.0.0.1/cb", "Claude\") (Verified\u202E");
+    await f.allow(app(8), []);
+    assert.equal((await f.saved(app(8))).client_name, "App on your computer (\"Claude Verified\")");
+    // Local plus anywhere else isn't local.
+    await f.register(app(9), "http://localhost:6274/callback,https://evil.test/cb", "Claude Code");
+    await assert.rejects(f.allow(app(9), ["items:complete"]), /UNVERIFIED_APP/);
+  } finally { await f.db.close(); }
+});
+
+test("consent details: only your own open request; AI tokens can use neither consent function", async () => {
+  const f = await apps();
+  try {
+    await f.register(CLAUDE, "https://claude.ai/api/mcp/auth_callback");
+    await f.request("alices-request", CLAUDE, "https://claude.ai/api/mcp/auth_callback");
+    await f.request("not-yet-signed-in", CLAUDE, "https://claude.ai/api/mcp/auth_callback", { user: null });
+    await f.request("already-approved", CLAUDE, "https://claude.ai/api/mcp/auth_callback", { status: "approved" });
+    await f.request("timed-out-request", CLAUDE, "https://claude.ai/api/mcp/auth_callback");
+    await f.db.query("UPDATE auth.oauth_authorizations SET expires_at = now() - interval '1 minute' WHERE authorization_id='timed-out-request'");
+    assert.equal((await f.details("alices-request")).verified, true);
+    await assert.rejects(f.details("alices-request", bob), /expired or isn't yours/);
+    for (const authID of ["not-yet-signed-in", "already-approved", "timed-out-request", "no-such-request"]) {
+      await assert.rejects(f.details(authID), /expired or isn't yours/, authID);
+    }
+    await assert.rejects(f.details("<script>"), /Invalid request/);
+    await assert.rejects(f.claude("SELECT ai_consent_details('alices-request')"), /can't change AI settings/);
+    await assert.rejects(f.claude("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:note"]]), /can't change AI settings/);
+    await assert.rejects(f.run({ sub: "" }, "SELECT ai_consent_details('alices-request')"), /NOT_AUTHENTICATED/);
+    for (const fn of ["public.ai_consent_details(text)", "public.ai_set_client_permissions(text, text, text[], boolean)",
+      "ai_private.clearlist_ai_app_identity(text)", "ai_private.clearlist_ai_uri_host(text)"]) {
+      const may = (await f.db.query("SELECT has_function_privilege('anon', $1, 'execute') AS anon, has_function_privilege('authenticated', $1, 'execute') AS auth",
+        [fn])).rows[0];
+      assert.deepEqual(may, { anon: false, auth: fn.startsWith("public.") }, fn);
+    }
+  } finally { await f.db.close(); }
+});
+
+test("without Supabase Auth's tables nothing is verified: the page's name is kept, changes need confirming", async () => {
+  const f = await fixture();
+  try {
+    assert.deepEqual(await f.value(f.person(alice), "SELECT ai_consent_details('some-request')"), { client_id: null,
+      claimed_name: null, verified: false, verified_name: null, redirect_host: null, local: false });
+    await assert.rejects(f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2)", [CLAUDE, ["items:complete"]]), /UNVERIFIED_APP/);
+    await f.person(alice)("SELECT ai_set_client_permissions($1, 'Claude', $2, true)", [CLAUDE, ["items:complete"]]);
+    assert.deepEqual((await f.db.query("SELECT client_name, verified, redirect_host FROM ai_client_permissions WHERE client_id=$1", [CLAUDE])).rows[0],
+      { client_name: "Claude", verified: false, redirect_host: null });
   } finally { await f.db.close(); }
 });
 

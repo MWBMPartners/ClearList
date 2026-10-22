@@ -8,10 +8,11 @@ production project yet; the last section lists what only a live check can show.
 
 | Check | Status | Evidence |
 |---|---|---|
-| RLS tests (1.2): A can't read B; AI token can't see `ai_enabled = false`; can't tick on `read_only`; can't see others' items with `ai_only_own_items`; can't delete or edit outside the allowed fields | ✅ Tested | `supabase/tests/ai-agents.test.mjs` (16 tests) |
+| RLS tests (1.2): A can't read B; AI token can't see `ai_enabled = false`; can't tick on `read_only`; can't see others' items with `ai_only_own_items`; can't delete or edit outside the allowed fields | ✅ Tested | `supabase/tests/ai-agents.test.mjs` (27 tests) |
 | Every table has RLS and a rule for AI tokens | ✅ Tested | same file, last test (fails if a future table forgets) |
 | MCP rejects missing, forged/expired and revoked tokens; only connected-app tokens accepted | ✅ Tested | `supabase/tests/deno/mcp.test.ts` |
 | Revocation is immediate | ✅ Tested (database side) · ⏳ live check | Every rule requires the token's Auth session to exist; `mcp` also asks Supabase Auth on every request. Confirm that revoking a grant really ends its sessions (ROLLOUT step 9) |
+| Consent page can't be faked: any website can register an app called "Claude", so a name is shown (and used as the app's label everywhere) only when the database verified it | ✅ Tested | `ai-agents.test.mjs` (the four "who an app really is" tests), `web/src/lib/consent.test.ts` |
 | Granted permissions ∩ list mode enforced | ✅ Tested | "agents do only what both the list's mode and the granted permissions allow" |
 | Non-AI lists invisible, even via the Data API directly | ✅ Tested | RLS + the pre-request gate (AI tokens may only call `ai_mcp_*`) |
 | AI notifications go only to the list owner's devices, respect a muted list, and `ai-notify` rejects a missing/wrong secret | ✅ Tested | `ai-agents.test.mjs` ("notifications…"), `ai-notify.test.mjs` |
@@ -51,9 +52,20 @@ production project yet; the last section lists what only a live check can show.
   their hardening was applied anyway:
   - On "Only items I add" lists only the owner may answer or redo for their AI
     (`ai_requeue_item`), so another member can't steer the owner's agent.
-  - The consent page shows where Allow sends you (the redirect host), marks
-    the app's own website as unverified, and starts with only "see your AI
-    lists" ticked.
+  - The consent page starts with only "see your AI lists" ticked, and no
+    longer trusts the app's own name (consent phishing). The database
+    (`ai_consent_details`, `ai_set_client_permissions`) works it out from
+    Supabase Auth's own record of the app: **verified** only if it was
+    registered by hand in the dashboard, or every redirect URI is https on a
+    host in `ai_known_apps` (claude.ai, claude.com → Claude; chatgpt.com,
+    chat.openai.com → ChatGPT) for one app; **on this computer** if every
+    redirect is localhost / 127.0.0.1; otherwise **unrecognised**. An
+    unrecognised app gets an orange warning with the host Allow sends you
+    to; Allow, ticking off and notes need "I started connecting from
+    <host> myself" ticked, and the database refuses its write permissions
+    without that. The stored name ("Claude", `App on your computer ("…")`
+    or "Unverified app (host)") is what ticked items, notes, notifications
+    and Settings → Connected AI apps show, with Verified / Unverified · host.
 - **Postgres best practices:** the rules' internal helpers moved to a
   non-exposed `ai_private` schema (no longer callable as `/rpc` endpoints);
   every foreign key on the AI tables has a full index (deletes never scan);
@@ -77,6 +89,11 @@ production project yet; the last section lists what only a live check can show.
 - **OAuth server is in beta** (free during beta). Re-read Supabase's notes
   when it reaches general availability (scopes may then replace
   `ai_client_permissions`).
+- **App verification** relies on the known hosts never passing an OAuth
+  code on to someone else (an open redirect on claude.ai, for example), and
+  needs the database owner to be able to read `auth.oauth_clients` and
+  `auth.oauth_authorizations`. Where it can't, every app shows as
+  unrecognised (safe, but check after rollout that Claude shows as Verified).
 - **Website sign-in** for the consent page needs Sign in with Apple on the
   web. Someone signing in there with a different Apple ID gets a new, empty
   account.

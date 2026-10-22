@@ -104,16 +104,32 @@ CREATE TABLE public.ai_consents (
 
 -- What each connected app may do, as ticked on the consent page. No row =
 -- read only. last_used_at feeds Settings → Connected AI apps.
+-- client_name, verified and redirect_host come from Supabase Auth's own
+-- record of the app (ai_private.clearlist_ai_app_identity), never from what
+-- the page sends: client_name is the label on everything the app does.
 CREATE TABLE public.ai_client_permissions (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   client_id text NOT NULL CHECK (char_length(client_id) BETWEEN 1 AND 200),
   client_name text CHECK (char_length(client_name) <= 200),
+  verified boolean NOT NULL DEFAULT false,
+  redirect_host text CHECK (char_length(redirect_host) <= 255),
   scopes text[] NOT NULL DEFAULT ARRAY['lists:read']
     CHECK (scopes <@ ARRAY['lists:read', 'items:complete', 'items:note']),
   granted_at timestamptz NOT NULL DEFAULT now(),
   last_used_at timestamptz,
   PRIMARY KEY (user_id, client_id)
 );
+
+-- AI apps ClearList recognises by where they send people back after
+-- connecting. Any website can register an app calling itself "Claude", but
+-- only Anthropic receives a redirect to claude.ai: an app whose every
+-- redirect goes to one of these hosts is that app.
+CREATE TABLE public.ai_known_apps (
+  host text PRIMARY KEY CHECK (host ~ '^[a-z0-9.-]{1,253}$'),
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100)
+);
+INSERT INTO public.ai_known_apps (host, name) VALUES
+  ('claude.ai', 'Claude'), ('claude.com', 'Claude'), ('chatgpt.com', 'ChatGPT'), ('chat.openai.com', 'ChatGPT');
 
 -- Optional Slack bridge, per list. The webhook URL itself lives encrypted in
 -- Vault (secret_id); only its last four characters are ever shown again.
@@ -173,8 +189,8 @@ CREATE INDEX ai_list_checks_user ON public.ai_list_checks (user_id);
 
 DO $$ DECLARE tab text; BEGIN
   FOREACH tab IN ARRAY ARRAY['ai_audit_log', 'ai_usage', 'ai_rate_minutes', 'ai_limits', 'ai_consents',
-                             'ai_client_permissions', 'ai_slack_hooks', 'ai_slack_outbox', 'ai_notify_outbox',
-                             'ai_notify_state', 'ai_list_checks'] LOOP
+                             'ai_client_permissions', 'ai_known_apps', 'ai_slack_hooks', 'ai_slack_outbox',
+                             'ai_notify_outbox', 'ai_notify_state', 'ai_list_checks'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tab);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', tab);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO service_role', tab);
@@ -1123,26 +1139,235 @@ BEGIN
 END;
 $$;
 
--- From the consent page (the person's own browser session), before approving:
--- what this app may do. Seeing AI lists is always included.
-CREATE FUNCTION public.ai_set_client_permissions(p_client_id text, p_client_name text, p_scopes text[]) RETURNS text[]
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+-- ── Who an app really is (the consent page) ─────────────────────────────────
+
+-- The host a browser goes to for a redirect URI ("claude.ai",
+-- "localhost:6274"), lower-cased, and its scheme. The host ends at the first
+-- / \ ? or #; anything before an @ is user info, not the host
+-- ("https://claude.ai@evil.test" goes to evil.test), so it's dropped and flagged.
+CREATE FUNCTION ai_private.clearlist_ai_uri_host(p_uri text, OUT scheme text, OUT host text, OUT hostname text,
+  OUT has_userinfo boolean)
+LANGUAGE plpgsql IMMUTABLE SET search_path = '' AS $$
 DECLARE
-  v_scopes text[];
+  v_authority text := substring(btrim(p_uri) FROM '^[A-Za-z][A-Za-z0-9+.-]*://([^/\\?#]*)');
+BEGIN
+  IF v_authority IS NULL THEN
+    RETURN;
+  END IF;
+  scheme := lower(substring(btrim(p_uri) FROM '^([A-Za-z][A-Za-z0-9+.-]*):'));
+  has_userinfo := strpos(v_authority, '@') > 0;
+  host := nullif(lower(regexp_replace(v_authority, '^.*@', '')), '');
+  hostname := regexp_replace(host, ':[0-9]*$', '');
+END;
+$$;
+
+-- Who an OAuth client really is, from Supabase Auth's own record of it
+-- (auth.oauth_clients), never from what a page sends. AI apps register
+-- themselves (dynamic registration), so the name a client gives is only its claim:
+--   * registered by hand in the dashboard (only the project owner can): its
+--     name is trusted;
+--   * registered by itself: verified only if every redirect URI is https on
+--     a host in ai_known_apps, all for the same app;
+--   * local: every redirect goes to localhost or 127.0.0.1, so whatever it
+--     calls itself, it runs on the person's own computer.
+-- redirect_host lists the hosts ClearList doesn't recognise first.
+-- available is false where the auth tables aren't there (PGlite tests) or
+-- can't be read; nothing is verified then.
+CREATE FUNCTION ai_private.clearlist_ai_app_identity(p_client_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  c record;
+  u record;
+  v_found boolean := false;
+  v_uri text;
+  v_known text;
+  v_hosts text[] := '{}';
+  v_unknown text[] := '{}';
+  v_names text[] := '{}';
+  v_any boolean := false;
+  v_all_known boolean := true;
+  v_all_local boolean := true;
+  v_claimed text;
+  v_verified boolean;
+BEGIN
+  IF to_regclass('auth.oauth_clients') IS NULL THEN
+    RETURN jsonb_build_object('available', false, 'found', false, 'verified', false, 'local', false);
+  END IF;
+  IF p_client_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    BEGIN
+      SELECT o.registration_type::text AS registration_type, o.redirect_uris::text AS redirect_uris, o.client_name::text AS client_name
+      INTO c FROM auth.oauth_clients o WHERE o.id = p_client_id::uuid AND o.deleted_at IS NULL;
+      v_found := FOUND;
+    EXCEPTION WHEN insufficient_privilege OR undefined_column OR undefined_table THEN
+      RETURN jsonb_build_object('available', false, 'found', false, 'verified', false, 'local', false);
+    END;
+  END IF;
+  IF NOT v_found THEN
+    RETURN jsonb_build_object('available', true, 'found', false, 'verified', false, 'local', false);
+  END IF;
+
+  FOR v_uri IN SELECT btrim(x) FROM regexp_split_to_table(coalesce(c.redirect_uris, ''), ',') x WHERE btrim(x) <> '' LOOP
+    v_any := true;
+    SELECT * INTO u FROM ai_private.clearlist_ai_uri_host(v_uri);
+    IF u.host IS NULL THEN
+      v_all_known := false;
+      v_all_local := false;
+      CONTINUE;
+    END IF;
+    IF NOT u.host = ANY (v_hosts) THEN
+      v_hosts := v_hosts || u.host;
+    END IF;
+    IF u.has_userinfo OR u.scheme NOT IN ('http', 'https') OR u.hostname NOT IN ('localhost', '127.0.0.1') THEN
+      v_all_local := false;
+    END IF;
+    v_known := CASE WHEN u.scheme = 'https' AND NOT u.has_userinfo
+                    THEN (SELECT k.name FROM public.ai_known_apps k WHERE k.host = u.hostname) END;
+    IF v_known IS NULL THEN
+      v_all_known := false;
+      IF NOT u.host = ANY (v_unknown) THEN
+        v_unknown := v_unknown || u.host;
+      END IF;
+    ELSIF NOT v_known = ANY (v_names) THEN
+      v_names := v_names || v_known;
+    END IF;
+  END LOOP;
+
+  -- Shown in quotes as the app's own claim: no control or direction
+  -- characters, quotes or brackets that could fake the label around it.
+  v_claimed := nullif(left(btrim(regexp_replace(regexp_replace(coalesce(c.client_name, ''),
+    '[[:cntrl:]\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF"“”()\[\]]+', ' ', 'g'), '\s+', ' ', 'g')), 80), '');
+  v_verified := coalesce(c.registration_type = 'manual'
+    OR (c.registration_type = 'dynamic' AND v_any AND v_all_known AND cardinality(v_names) = 1), false);
+  v_hosts := v_unknown || ARRAY(SELECT h FROM unnest(v_hosts) h WHERE NOT h = ANY (v_unknown));
+  RETURN jsonb_build_object(
+    'available', true,
+    'found', true,
+    'registration_type', c.registration_type,
+    'claimed_name', v_claimed,
+    'verified', v_verified,
+    'verified_name', CASE WHEN NOT v_verified THEN NULL
+                          WHEN c.registration_type = 'manual' THEN coalesce(v_claimed, 'Registered app')
+                          ELSE v_names[1] END,
+    'local', v_any AND v_all_local,
+    'redirect_host', nullif(left(array_to_string(v_hosts, ', '), 255), ''));
+END;
+$$;
+
+-- For the consent page, after Supabase Auth has shown it the request (which
+-- ties the request to the signed-in person): who is really asking, and where
+-- Allow sends the person. Only the caller's own request that is still open.
+CREATE FUNCTION public.ai_consent_details(p_authorization_id text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  a record;
+  u record;
+  v_found boolean;
+  v_app jsonb;
+  v_verified boolean;
 BEGIN
   PERFORM ai_private.clearlist_ai_require_person();
-  IF p_client_id IS NULL OR char_length(btrim(p_client_id)) NOT BETWEEN 1 AND 200 THEN
+  IF p_authorization_id IS NULL OR p_authorization_id !~ '^[A-Za-z0-9_-]{8,200}$' THEN
+    RAISE EXCEPTION 'Invalid request' USING ERRCODE = '22023';
+  END IF;
+  IF to_regclass('auth.oauth_authorizations') IS NULL THEN
+    RETURN jsonb_build_object('client_id', NULL, 'claimed_name', NULL, 'verified', false, 'verified_name', NULL,
+      'redirect_host', NULL, 'local', false);
+  END IF;
+  BEGIN
+    SELECT o.client_id::text AS client_id, o.redirect_uri::text AS redirect_uri INTO a
+    FROM auth.oauth_authorizations o
+    WHERE o.authorization_id = p_authorization_id AND o.user_id = auth.uid()
+      AND o.status::text NOT IN ('approved', 'denied', 'expired') AND (o.expires_at IS NULL OR o.expires_at > now());
+    v_found := FOUND;
+  EXCEPTION WHEN insufficient_privilege OR undefined_column OR undefined_table THEN
+    RETURN jsonb_build_object('client_id', NULL, 'claimed_name', NULL, 'verified', false, 'verified_name', NULL,
+      'redirect_host', NULL, 'local', false);
+  END;
+  IF NOT v_found THEN
+    RAISE EXCEPTION 'This request has expired or isn''t yours. Start connecting again from your AI app.' USING ERRCODE = '42501';
+  END IF;
+
+  v_app := ai_private.clearlist_ai_app_identity(a.client_id);
+  SELECT * INTO u FROM ai_private.clearlist_ai_uri_host(a.redirect_uri);
+  -- Supabase Auth only redirects to a registered URI; checked again here anyway.
+  v_verified := coalesce((v_app ->> 'verified')::boolean, false)
+    AND (v_app ->> 'registration_type' = 'manual'
+         OR (u.scheme = 'https' AND NOT u.has_userinfo
+             AND EXISTS (SELECT 1 FROM public.ai_known_apps k WHERE k.host = u.hostname AND k.name = v_app ->> 'verified_name')));
+  RETURN jsonb_build_object(
+    'client_id', a.client_id,
+    'claimed_name', v_app -> 'claimed_name',
+    'verified', v_verified,
+    'verified_name', CASE WHEN v_verified THEN v_app -> 'verified_name' END,
+    'redirect_host', u.host,
+    'local', NOT v_verified AND coalesce((v_app ->> 'local')::boolean, false) AND u.hostname IN ('localhost', '127.0.0.1'));
+END;
+$$;
+
+-- From the consent page (the person's own browser session), before approving:
+-- what this app may do. Seeing AI lists is always included. The name stored
+-- (and shown on everything the app does) is worked out here, not taken from
+-- the page: a verified app's name, 'App on your computer ("…")', or
+-- 'Unverified app (host)'. An unverified app that isn't local gets ticking
+-- off or notes only once the person confirms they started connecting from
+-- that host themselves (p_confirm_unverified). p_client_name is used only
+-- where the auth tables can't be read (tests), and the app stays unverified.
+CREATE FUNCTION public.ai_set_client_permissions(p_client_id text, p_client_name text, p_scopes text[],
+  p_confirm_unverified boolean DEFAULT false)
+RETURNS text[]
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_client text := btrim(coalesce(p_client_id, ''));
+  v_scopes text[];
+  v_app jsonb;
+  v_available boolean;
+  v_verified boolean;
+  v_local boolean;
+  v_host text;
+  v_claimed text;
+  v_name text;
+  v_confirmed boolean;
+BEGIN
+  PERFORM ai_private.clearlist_ai_require_person();
+  IF char_length(v_client) NOT BETWEEN 1 AND 200 THEN
     RAISE EXCEPTION 'Invalid client' USING ERRCODE = '22023';
   END IF;
   SELECT array_agg(s ORDER BY s) INTO v_scopes FROM (
     SELECT DISTINCT s FROM unnest(coalesce(p_scopes, '{}'::text[]) || ARRAY['lists:read']) s
     WHERE s IN ('lists:read', 'items:complete', 'items:note')) known;
-  INSERT INTO public.ai_client_permissions (user_id, client_id, client_name, scopes, granted_at)
-  VALUES (auth.uid(), btrim(p_client_id), left(nullif(btrim(coalesce(p_client_name, '')), ''), 200), v_scopes, now())
+
+  v_app := ai_private.clearlist_ai_app_identity(v_client);
+  v_available := (v_app ->> 'available')::boolean;
+  IF v_available AND NOT (v_app ->> 'found')::boolean THEN
+    RAISE EXCEPTION 'That app isn''t registered with ClearList. Start connecting again from your AI app.' USING ERRCODE = '22023';
+  END IF;
+  v_verified := (v_app ->> 'verified')::boolean;
+  v_local := NOT v_verified AND (v_app ->> 'local')::boolean;
+  v_host := v_app ->> 'redirect_host';
+  v_claimed := CASE WHEN v_available THEN v_app ->> 'claimed_name'
+                    ELSE left(nullif(btrim(coalesce(p_client_name, '')), ''), 200) END;
+  v_name := left(CASE
+    WHEN v_verified THEN v_app ->> 'verified_name'
+    WHEN NOT v_available THEN v_claimed
+    WHEN v_local THEN 'App on your computer' || coalesce(' ("' || v_claimed || '")', '')
+    ELSE 'Unverified app' || coalesce(' (' || v_host || ')', '')
+  END, 200);
+
+  v_confirmed := NOT v_verified AND NOT v_local AND v_scopes && ARRAY['items:complete', 'items:note'];
+  IF v_confirmed AND NOT coalesce(p_confirm_unverified, false) THEN
+    RAISE EXCEPTION 'UNVERIFIED_APP: ClearList can''t verify this app. Confirm you started connecting from % yourself before letting it tick off items or add notes.',
+      coalesce(v_host, 'it') USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.ai_client_permissions (user_id, client_id, client_name, verified, redirect_host, scopes, granted_at)
+  VALUES (auth.uid(), v_client, v_name, v_verified, v_host, v_scopes, now())
   ON CONFLICT (user_id, client_id) DO UPDATE
-    SET client_name = EXCLUDED.client_name, scopes = EXCLUDED.scopes, granted_at = now();
+    SET client_name = EXCLUDED.client_name, verified = EXCLUDED.verified, redirect_host = EXCLUDED.redirect_host,
+        scopes = EXCLUDED.scopes, granted_at = now();
   PERFORM ai_private.clearlist_ai_record(NULL, NULL, 'app_connected', jsonb_strip_nulls(jsonb_build_object(
-    'client_id', btrim(p_client_id), 'client_name', left(p_client_name, 200), 'scopes', to_jsonb(v_scopes))));
+    'client_id', v_client, 'client_name', v_name, 'claimed_name', v_claimed, 'verified', v_verified,
+    'local', CASE WHEN v_local THEN true END, 'redirect_host', v_host,
+    'confirmed_unverified', CASE WHEN v_confirmed THEN true END, 'scopes', to_jsonb(v_scopes))));
   RETURN v_scopes;
 END;
 $$;
@@ -1484,7 +1709,8 @@ DO $$ DECLARE fn text; BEGIN
     'public.list_items_ai_notify()', 'public.ai_notify_take_batch(uuid)', 'public.ai_notify_flush()',
     'ai_private.clearlist_ai_require_person()', 'public.ai_capabilities()', 'public.ai_record_consent(text)',
     'ai_private.clearlist_ai_settings_json(public.grocery_lists)', 'public.ai_list_settings(uuid)', 'public.set_list_ai_settings(uuid, boolean, text, text, boolean)',
-    'public.ai_requeue_item(uuid, text)', 'public.ai_set_client_permissions(text, text, text[])', 'public.ai_forget_client(text)',
+    'public.ai_requeue_item(uuid, text)', 'ai_private.clearlist_ai_uri_host(text)', 'ai_private.clearlist_ai_app_identity(text)',
+    'public.ai_consent_details(text)', 'public.ai_set_client_permissions(text, text, text[], boolean)', 'public.ai_forget_client(text)',
     'public.ai_set_slack_webhook(uuid, text, text)', 'public.ai_clear_slack_webhook(uuid)', 'public.ai_slack_hooks_forget_secret()',
     'ai_private.clearlist_ai_nudge(text, uuid)', 'public.list_items_ai_queued()', 'public.ai_slack_take_batch(uuid)', 'public.ai_slack_flush()',
     'public.ai_sweep_stale_items()'] LOOP
@@ -1505,8 +1731,8 @@ GRANT EXECUTE ON FUNCTION public.ai_mcp_list_lists(integer, integer), public.ai_
   public.ai_mcp_complete_item(uuid, text, integer, integer), public.ai_mcp_ask_user(uuid, text, integer, integer),
   public.ai_mcp_release_item(uuid, text, integer, integer), public.ai_mcp_cannot_complete(uuid, text, integer, integer),
   public.ai_capabilities(), public.set_list_ai_paused(uuid, boolean), public.ai_record_consent(text), public.ai_list_settings(uuid), public.set_list_ai_settings(uuid, boolean, text, text, boolean),
-  public.ai_requeue_item(uuid, text), public.ai_set_client_permissions(text, text, text[]), public.ai_forget_client(text),
-  public.ai_set_slack_webhook(uuid, text, text), public.ai_clear_slack_webhook(uuid) TO authenticated;
+  public.ai_requeue_item(uuid, text), public.ai_consent_details(text), public.ai_set_client_permissions(text, text, text[], boolean),
+  public.ai_forget_client(text), public.ai_set_slack_webhook(uuid, text, text), public.ai_clear_slack_webhook(uuid) TO authenticated;
 -- Server only: notify-slack, ai-notify and pg_cron.
 GRANT EXECUTE ON FUNCTION public.ai_slack_take_batch(uuid), public.ai_slack_flush(), public.ai_sweep_stale_items(),
   public.ai_notify_take_batch(uuid), public.ai_notify_flush() TO service_role;

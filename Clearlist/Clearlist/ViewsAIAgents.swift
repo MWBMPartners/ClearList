@@ -708,6 +708,7 @@ struct ConnectedAIAppsView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(app.name).font(.app(.headline))
+                            AIAppTrustMark(app: app)
                             Text(app.permissionSummary).font(.app(.subheadline)).foregroundStyle(.secondary)
                             Text(dates(app)).font(.app(.footnote)).foregroundStyle(.tertiary)
                         }
@@ -731,8 +732,13 @@ struct ConnectedAIAppsView: View {
                 if let app = revoking { Task { await revoke(app) } }
             }
         } message: {
-            Text("It stops working straight away. You can connect it again later.")
+            Text(revokeMessage)
         }
+    }
+
+    private var revokeMessage: String {
+        let trust = revoking.map { "\($0.trustLabel). " } ?? ""
+        return trust + "It stops working straight away. You can connect it again later."
     }
 
     private func dates(_ app: ConnectedAIApp) -> String {
@@ -759,6 +765,19 @@ struct ConnectedAIAppsView: View {
         } catch {
             failed = true
         }
+    }
+}
+
+/// "Verified" (green) when ClearList checked who the app is; otherwise
+/// "Unverified · host" (orange): its name is only what it calls itself.
+struct AIAppTrustMark: View {
+    let app: ConnectedAIApp
+
+    var body: some View {
+        Label(app.trustLabel, systemImage: app.verified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+            .font(.app(.footnote, weight: .semibold))
+            .foregroundStyle(app.verified ? Theme.current.accent : Color.orange)
+            .accessibilityIdentifier("ai-trust-\(app.clientID)")
     }
 }
 
