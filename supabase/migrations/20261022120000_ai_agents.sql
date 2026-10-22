@@ -880,6 +880,22 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
               FROM public.ai_slack_hooks h WHERE h.list_id = l.id))
 $$;
 
+-- The AI settings sheet in the app (owner only): includes the Slack hook's
+-- last four characters, never its URL.
+CREATE FUNCTION public.ai_list_settings(p_list_id uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  l public.grocery_lists;
+BEGIN
+  PERFORM public.clearlist_ai_require_person();
+  SELECT * INTO l FROM public.grocery_lists WHERE id = p_list_id;
+  IF NOT FOUND OR l.user_id IS DISTINCT FROM auth.uid() OR l.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Only the list''s owner can change AI access' USING ERRCODE = '42501';
+  END IF;
+  RETURN public.clearlist_ai_settings_json(l);
+END;
+$$;
+
 -- Owner only; switching AI on needs the first-time consent.
 CREATE FUNCTION public.set_list_ai_settings(p_list_id uuid, p_enabled boolean, p_mode text, p_brief text,
   p_only_own_items boolean)
@@ -1232,7 +1248,7 @@ DO $$ DECLARE fn text; BEGIN
     'ai_mcp_add_note(uuid, text, integer, integer)', 'ai_mcp_complete_item(uuid, text, integer, integer)',
     'ai_mcp_ask_user(uuid, text, integer, integer)', 'ai_mcp_release_item(uuid, text, integer, integer)',
     'clearlist_ai_require_person()', 'ai_capabilities()', 'ai_record_consent(text)',
-    'clearlist_ai_settings_json(public.grocery_lists)', 'set_list_ai_settings(uuid, boolean, text, text, boolean)',
+    'clearlist_ai_settings_json(public.grocery_lists)', 'ai_list_settings(uuid)', 'set_list_ai_settings(uuid, boolean, text, text, boolean)',
     'ai_requeue_item(uuid, text)', 'ai_set_client_permissions(text, text, text[])', 'ai_forget_client(text)',
     'ai_set_slack_webhook(uuid, text, text)', 'ai_clear_slack_webhook(uuid)', 'ai_slack_hooks_forget_secret()',
     'clearlist_ai_nudge_slack(uuid)', 'list_items_ai_queued()', 'ai_slack_take_batch(uuid)', 'ai_slack_flush()',
@@ -1253,7 +1269,7 @@ GRANT EXECUTE ON FUNCTION public.ai_mcp_list_lists(integer, integer), public.ai_
   public.ai_mcp_claim_next_item(uuid, integer, integer), public.ai_mcp_add_note(uuid, text, integer, integer),
   public.ai_mcp_complete_item(uuid, text, integer, integer), public.ai_mcp_ask_user(uuid, text, integer, integer),
   public.ai_mcp_release_item(uuid, text, integer, integer),
-  public.ai_capabilities(), public.ai_record_consent(text), public.set_list_ai_settings(uuid, boolean, text, text, boolean),
+  public.ai_capabilities(), public.ai_record_consent(text), public.ai_list_settings(uuid), public.set_list_ai_settings(uuid, boolean, text, text, boolean),
   public.ai_requeue_item(uuid, text), public.ai_set_client_permissions(text, text, text[]), public.ai_forget_client(text),
   public.ai_set_slack_webhook(uuid, text, text), public.ai_clear_slack_webhook(uuid) TO authenticated;
 -- Server only: notify-slack and pg_cron.

@@ -426,6 +426,9 @@ test("Slack bridge: the URL is encrypted in Vault and never returned; posts are 
     await assert.rejects(f.person(alice)("SELECT ai_set_slack_webhook($1, 'https://evil.test/hook', NULL)", [list]), /Slack incoming-webhook/);
     await assert.rejects(f.person(bob)("SELECT ai_set_slack_webhook($1, $2, NULL)", [list, HOOK]), /Only the list's owner/);
     assert.deepEqual(await f.value(f.person(alice), "SELECT ai_set_slack_webhook($1, $2, '@Claude')", [list, HOOK]), { last4: "wxyz", mention: "@Claude" });
+    const settings = await f.value(f.person(alice), "SELECT ai_list_settings($1)", [list]);
+    assert.deepEqual([settings.enabled, settings.mode, settings.slack], [true, "can_complete", { last4: "wxyz", mention: "@Claude" }]);
+    await assert.rejects(f.person(bob)("SELECT ai_list_settings($1)", [list]), /Only the list's owner/);
     // Stored encrypted (Vault), not in any table the app can read.
     const hook = (await f.db.query("SELECT * FROM ai_slack_hooks")).rows[0];
     assert.ok(!JSON.stringify(hook).includes("hooks.slack.com"));
