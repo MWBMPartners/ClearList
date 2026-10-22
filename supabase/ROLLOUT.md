@@ -416,6 +416,73 @@ by the list's members only). Leaving a list removes that person's reply. `202610
 `list_shares.alerts_muted` (`clearlist_set_list_muted`) and the "at the shop"
 and note alerts.
 
+## AI agents (bring your own)
+
+`20261022120000_ai_agents` + `20261022120100_ai_agent_schedules`, the `mcp`
+and `notify-slack` functions, the website's `/oauth/consent` page and the app's
+AI screens (docs/ai-agent-spec.md, docs/connect-your-ai.md). Clearlist makes no
+AI model calls for this; people connect their own AI app. Do these in order;
+each is safe to stop after. The app hides every AI screen until step 1 is done.
+
+1. **Database.** Push the two files with step A (they're last in its list).
+   - Check before: `SELECT rolconfig FROM pg_roles WHERE rolname = 'authenticator';`
+     has no `pgrst.db_pre_request` (it had none on 22 October 2026).
+   - The first file sets `pgrst.db_pre_request = public.clearlist_pre_request`,
+     a gate that refuses connected-app tokens everywhere except the AI tools.
+     It returns immediately for every other request. Straight after pushing,
+     sign in to the app and open a shared list. If the Data API errors, undo it
+     at once and report:
+     `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';`
+   - The second enables pg_net and pg_cron and schedules two jobs. Check:
+     `SELECT jobname, schedule FROM cron.job;` → `clearlist-ai-sweeper` (*/10),
+     `clearlist-ai-slack-flush` (every minute).
+   - Run the security and performance advisors and fix anything new.
+2. **OAuth server.** Dashboard → Authentication → OAuth Server: enable it, set
+   the Authorization Path to `/oauth/consent`, and turn on dynamic client
+   registration (MCP clients register themselves).
+3. **Site URL.** Authentication → URL Configuration: set the Site URL to
+   `https://clearl1st.mwbm.io` (it was `clearlist://auth`; the consent page is
+   Site URL + path). Native Sign in with Apple doesn't use it. Keep
+   `https://clearl1st.mwbm.io/**` in the redirect allow-list.
+4. **Sign in with Apple on the web** (the consent page signs people in in a
+   browser). In the Apple Developer account: create a Services ID (for example
+   `com.mwbm.Clearlist.web`) grouped with the app's primary App ID, so the same
+   person gets the same account. Web domain `clearl1st.mwbm.io`, return URL
+   `https://awflqeelefizohkgcopn.supabase.co/auth/v1/callback`. In Supabase →
+   Authentication → Providers → Apple, add the Services ID to the client IDs
+   (keep the app's bundle ID) and the secret key generated from the `.p8`. Apple
+   client secrets expire after 6 months: put a reminder in the calendar.
+5. **Functions.** Deploy `mcp` and `notify-slack` with JWT verification off
+   (config.toml says so; with the CLI: `--no-verify-jwt`), and redeploy
+   `parse-receipt`, `list-notify` and `delete-account` (they now refuse
+   connected-app tokens). Check: `curl -i https://awflqeelefizohkgcopn.supabase.co/functions/v1/mcp`
+   → 401 with a `WWW-Authenticate: Bearer resource_metadata="…"` header.
+6. **Slack bridge secrets** (only if you want the bridge). Make one long random
+   value (`openssl rand -hex 32`). Set it as the Edge Function secret
+   `NOTIFY_SLACK_SECRET`. Then in Database → Vault add `notify_slack_secret`
+   (the same value) and `notify_slack_url` =
+   `https://awflqeelefizohkgcopn.supabase.co/functions/v1/notify-slack`.
+7. **Website.** Deploy (Actions → Deploy website → live) for the consent page
+   and the updated privacy policy.
+8. **App.** Ship a build with the AI screens. Deploy the CloudKit production
+   schema first: `ClearList` and `ListItem` have new AI fields.
+9. **End to end** (acceptance criteria). On a disposable account:
+   - Turn AI on for a list ("Can tick off & add notes").
+   - In Claude, add the custom connector (URL above) and sign in. Allow all.
+   - Ask Claude to list your AI lists: only that list appears.
+   - Add three items, then give Claude the scheduled-task instruction. Watch
+     them tick off one by one on the phone, with results.
+   - Add an ambiguous item: a question appears; answer it and the queue resumes.
+   - Switch the list to Read only: Claude can read but not tick.
+   - Settings → Connected AI apps → Revoke: Claude's next call fails.
+   - Settings → AI activity shows each step.
+   - If connecting fails with an ID-token or "openid" error, move the
+     project to asymmetric JWT signing keys (Authentication → JWT Keys), which
+     Supabase requires for OpenID tokens.
+
+Limits live in `public.ai_limits` (60 calls a minute and 2,000 a day per
+connected app); `MCP_RATE_PER_MINUTE` / `MCP_RATE_PER_DAY` on `mcp` can only lower them.
+
 ## Anthropic spend limit
 
 Every AI scan, including refused or failed ones (at most 20 failed per account

@@ -47,6 +47,73 @@ xcodebuild -project Clearlist/Clearlist.xcodeproj \
 - **Invites:** the app declares `applinks:clearl1st.mwbm.io`. That host must serve the matching Apple App Site Association file and public join/get pages. The reviewed public site and AASA are in `web/`; configure a real release URL and verify signed-device handling after deployment.
 - **Permissions:** camera, photos, microphone, speech, calendar, and location features require user consent. Exercise their denied-permission paths on a device.
 
+## AI agents (bring your own)
+
+People can let **their own** AI agent (Claude, ChatGPT/Dots, any MCP client)
+work through lists they choose, one item at a time, in order. Clearlist runs no
+AI model and holds no AI key for this. Spec: [docs/ai-agent-spec.md](docs/ai-agent-spec.md).
+For people: [docs/connect-your-ai.md](docs/connect-your-ai.md). Rollout:
+[supabase/ROLLOUT.md](supabase/ROLLOUT.md#ai-agents-bring-your-own).
+
+```mermaid
+flowchart LR
+  subgraph Phone["iPhone app"]
+    A["List ⋯ → AI Agent Access<br/>(consent, mode, brief, Slack)"]
+    B["Item rows: queued · working · question · done · failed"]
+    C["Settings → Connect your AI ·<br/>Connected AI apps · AI activity"]
+  end
+  subgraph Supabase
+    DB[("Postgres<br/>RLS + AI rules,<br/>claim queue, audit log")]
+    RT["Realtime"]
+    AUTH["Auth: OAuth 2.1 server<br/>(DCR, PKCE, refresh)"]
+    MCP["Edge Function mcp<br/>(MCP, Streamable HTTP)"]
+    SL["Edge Function notify-slack"]
+  end
+  WEB["Website /oauth/consent<br/>(Sign in with Apple, Allow/Deny)"]
+  AGENT["Person's AI agent<br/>(Claude, ChatGPT/Dots…)"]
+  SLACK["Person's Slack channel"]
+
+  A -- "set_list_ai_settings, sync" --> DB
+  DB -- "AI state, live" --> RT --> B
+  AGENT -- "1. connect" --> AUTH --> WEB
+  WEB -- "permissions, approve" --> AUTH
+  AGENT -- "2. tools with the person's token" --> MCP
+  MCP -- "ai_mcp_* (RLS applies)" --> DB
+  DB -- "pg_net nudge" --> SL --> SLACK -.-> AGENT
+  C -- "grants, revoke, activity" --> AUTH & DB
+```
+
+- **Who can do what** is decided in the database (`20261022120000_ai_agents`).
+  Tokens from Supabase's OAuth server carry a `client_id` claim. Such "AI
+  tokens" may only call the `ai_mcp_*` functions (a PostgREST pre-request gate).
+  RLS shows them only AI-enabled lists their person owns. A guard trigger lets
+  them change only the item they claimed, within the list's mode and the
+  permissions ticked on the consent page. Every check needs a live Auth
+  session, so revoking is immediate.
+- **Queue:** `claim_next_ai_item` hands out one item per list at a time, in
+  list order, and pauses at a question. Abandoned claims go back after 30
+  minutes, or fail after 3 tries (pg_cron every 10 minutes).
+- **Sync:** turning AI on syncs a personal list two-way, like a shared list
+  with nobody invited, so agent results arrive live through Realtime.
+- **Environment variables:** [.env.example](.env.example) (mcp: optional
+  `MCP_PUBLIC_URL`, `MCP_RATE_PER_MINUTE`, `MCP_RATE_PER_DAY`; notify-slack:
+  `NOTIFY_SLACK_SECRET` plus Vault `notify_slack_url` / `notify_slack_secret`).
+- **Deploy:** push the migrations, then
+  `supabase functions deploy mcp --no-verify-jwt` and
+  `supabase functions deploy notify-slack --no-verify-jwt` (full steps in ROLLOUT.md).
+- **Tests:**
+  ```sh
+  npm test --prefix supabase/tests        # database rules, queue, Slack, token handling (Node + PGlite)
+  deno test --config supabase/tests/deno/deno.json --allow-read --allow-env --allow-sys supabase/tests/deno/   # MCP end to end
+  deno check --frozen --config supabase/functions/deno.json supabase/functions/mcp/index.ts supabase/functions/notify-slack/index.ts
+  npm test --prefix web                   # consent page rules
+  ```
+  iOS: `AIAgentsTests` (unit) and `AIAgentsUITests`. Debug builds accept
+  `-ClearlistAIPreview` (AI screens with sample data, no server) and
+  `-ClearlistGallery ai|ailist|aiitem|aiconsent|aiconnect|aiapps|aiactivity`.
+- **Later, not built:** a long-running background runner or built-in worker,
+  a person's own API key, parallel work per list, push-style wake-ups.
+
 ## Backend reproducibility and release status
 
 The historical SQL chain omitted manually created objects. The exact recovered baseline and 22 historical migration records are now in `supabase/bootstrap/`, with a guarded transactional fresh-environment restore. Follow [its instructions](supabase/bootstrap/README.md); do not replay the incomplete historical chain or overwrite live migration history. Embedded PostgreSQL regressions cover the recovered application schema, while hosted platform configuration still needs staging validation.

@@ -145,6 +145,7 @@ footer.site a { color: var(--muted); }
 .consent h1 { font-size: 34px; }
 .permissions { border: 0; padding: 0; margin: 20px 0; display: flex; flex-direction: column; gap: 14px; }
 .permissions legend { font-weight: 700; margin-bottom: 10px; }
-.permission { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; }
+.permission { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; font-size: 15px; font-weight: 400; margin: 0; }
+.permission strong { font-weight: 650; }
 .permission input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex: none; }
 .linkish { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }

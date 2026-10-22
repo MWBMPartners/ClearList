@@ -27,13 +27,18 @@ export function ConsentPage() {
 
   const leave = (url: unknown) => {
     const target = safeRedirect(url);
-    if (!target) { setState({ step: "error", message: "Clearlist couldn't send you back to the app. Start connecting again from your AI app." }); return; }
+    if (!target) { setState({ step: "error", message: "ClearList couldn't send you back to the app. Start connecting again from your AI app." }); return; }
     setState({ step: "leaving" });
     window.location.assign(target);
   };
 
   useEffect(() => {
     if (!id) { setState({ step: "error", message: "This link is incomplete. Start connecting again from your AI app." }); return; }
+    // Local development only (removed from production builds): /oauth/consent?authorization_id=x&preview=consent
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "consent") {
+      setState({ step: "consent", details: { clientID: "preview", name: "Claude", uri: "https://claude.ai", email: "you@privaterelay.appleid.com" } });
+      return;
+    }
     let cancelled = false;
     void (async () => {
       try {
@@ -101,11 +106,11 @@ export function ConsentPage() {
       <p className="muted"><Link to="/support">Contact support</Link></p></>}
     {state.step === "signIn" && <>
       <h1>Sign in to continue</h1>
-      <p className="lede">Use the Apple ID you sign in to Clearlist with on your iPhone.</p>
+      <p className="lede">Use the Apple ID you sign in to ClearList with on your iPhone.</p>
       <button className="btn" type="button" disabled={busy} onClick={() => void signIn()}>Sign in with Apple</button>
     </>}
     {state.step === "consent" && <>
-      <h1>{state.details.name} wants to connect to your Clearlist</h1>
+      <h1>{state.details.name} wants to connect to your ClearList</h1>
       {state.details.uri && <p className="muted">{state.details.uri}</p>}
       <p className="lede"><strong>Only lists you've turned AI on for will be visible.</strong> Each list's own setting (Read only,
         Can tick off, or Can tick off &amp; add notes) still applies, and nothing can be deleted.</p>
@@ -117,8 +122,8 @@ export function ConsentPage() {
           <span><strong>{p.title}</strong>{p.required ? " (needed to connect)" : ""}<br /><span className="muted">{p.detail}</span></span>
         </label>)}
       </fieldset>
-      <p className="muted">What your AI app does with what it reads is covered by its own privacy policy. You can disconnect it any
-        time in Clearlist: Settings → Connected AI apps. <Link to="/privacy">Clearlist's privacy policy</Link></p>
+      <p className="muted">Only connect AI apps you trust. What your AI app does with what it reads is covered by its own privacy policy. You can disconnect it any
+        time in ClearList: Settings → Connected AI apps. <Link to="/privacy">ClearList's privacy policy</Link></p>
       <div className="row">
         <button className="btn" type="button" disabled={busy} onClick={() => void decide(true, state.details)}>Allow</button>
         <button className="btn secondary" type="button" disabled={busy} onClick={() => void decide(false, state.details)}>Deny</button>

@@ -89,7 +89,7 @@ lives (**⋯ → AI agent access → Slack**). Clearlist posts each new task the
 
 - A queued item shows a small clock; one in progress shows a spinner and which agent has it.
 - If your agent needs something from you, the item shows a **?**. Tap it, answer, and the queue carries on.
-- Finished items are ticked, with the result underneath. Tap to expand.
+- Finished items are ticked and marked ✨. Tap one to read your agent's result (with links).
 - If an agent couldn't do an item after 3 tries, it shows a warning with **Retry**.
 - **Settings → AI activity** lists everything agents did ("Claude ticked off 'Find a plumber' at 14:32").
 
