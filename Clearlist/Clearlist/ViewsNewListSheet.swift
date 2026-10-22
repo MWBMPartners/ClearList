@@ -65,6 +65,12 @@ struct NewListSheet: View {
 
     /// Suggested budget derived from the last 5 receipts — computed once on appear.
     @State private var suggestedBudget: Double? = nil
+    /// "Let my AI see this list" (shown once the server supports AI agents).
+    @State private var letAISee = false
+    @State private var showAIConsent = false
+    private var offersAI: Bool {
+        AIAgents.shared.isAvailable && (SupabaseManager.shared.isAuthenticated || AIAgents.shared.isPreview)
+    }
 
     // MARK: Body
 
@@ -81,6 +87,7 @@ struct NewListSheet: View {
                         typeSection
                         colorSection
                         budgetSection
+                        if offersAI { aiSection }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 28)
@@ -110,6 +117,10 @@ struct NewListSheet: View {
             .onAppear {
                 nameFieldFocused = true
                 suggestedBudget = AnalyticsService.suggestedBudget(in: modelContext)
+            }
+            .task { await AIAgents.shared.refresh() }
+            .sheet(isPresented: $showAIConsent) {
+                AIConsentSheet { letAISee = true }
             }
             // A chosen template that sync deletes must not be read again.
             .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
@@ -302,6 +313,28 @@ struct NewListSheet: View {
         .animation(.spring(duration: 0.2), value: budgetText.isEmpty)
     }
 
+    // MARK: AI Section
+
+    private var aiSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sheetSectionLabel("AI agent")
+            Toggle(isOn: Binding(
+                get: { letAISee },
+                set: { on in if on && !AIAgents.shared.hasConsented { showAIConsent = true } else { letAISee = on } }
+            )) {
+                HStack(spacing: 10) {
+                    RobotIcon(size: 18).foregroundStyle(accentColor)
+                    Text("Let my AI see this list").font(.app(size: 16))
+                }
+            }
+            .tint(accentColor)
+            .accessibilityIdentifier("new-list-ai")
+            Text("Your connected AI app can work through it, one item at a time. Change what it may do from the list's ⋯ menu.")
+                .font(.app(size: 12))
+                .foregroundStyle(.tertiary)
+        }
+    }
+
     // MARK: Create Button
 
     private var createButton: some View {
@@ -395,6 +428,10 @@ struct NewListSheet: View {
         // Parse optional budget — ignore empty / non-numeric input
         let budgetValue = CurrencyFormat.parseInput(budgetText)
         newList.budget = (budgetValue ?? 0) > 0 ? budgetValue : nil
+        if letAISee {
+            // Syncs the new list and switches AI on; it opens either way.
+            Task { try? await AIAgents.shared.setVisible(true, for: newList) }
+        }
         dismiss()
         onCreate(newList)
     }

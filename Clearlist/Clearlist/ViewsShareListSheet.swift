@@ -70,13 +70,13 @@ struct ShareListSheet: View {
             Group {
                 if !supabase.isAuthenticated {
                     signInPrompt
-                } else if !list.isSharedRemotely {
+                } else if !list.isSharedWithPeople {
                     notSharedYet
                 } else {
                     sharedManagement
                 }
             }
-            .navigationTitle(list.isSharedRemotely ? "Shared List" : "Share List")
+            .navigationTitle(list.isSharedWithPeople ? "Shared List" : "Share List")
             #if canImport(UIKit)
             .navigationBarTitleDisplayMode(.inline)
             #endif

@@ -347,7 +347,7 @@ struct AIStatusBadge: View {
             case .idle:
                 EmptyView()
             case .working:
-                ProgressView().controlSize(.small)
+                WorkingRobot(size: 15)
             default:
                 Image(systemName: status.symbol)
                     .font(.app(size: 14, weight: .semibold))
@@ -379,7 +379,8 @@ enum AIRowText {
         switch item.ai {
         case .needsInput: return "Question: \(item.aiQuestion ?? "tap to answer")"
         case .working: return "\(AIAgents.shared.name(ofClient: item.aiClaimedBy).capitalizedFirst) is working on this"
-        case .failed: return "Couldn't finish · tap to retry"
+        case .failed: return aiFirstLine(item.aiResult).map { "Couldn't do it: \($0)" } ?? "Couldn't do it · tap to retry"
+        case .done: return item.isChecked ? aiFirstLine(item.aiResult) : nil
         default: return nil
         }
     }
@@ -390,6 +391,8 @@ struct AIItemSection: View {
     let item: ListItem
     let isReadOnly: Bool
     @State private var answer = ""
+    @State private var feedback = ""
+    @State private var redoing = false
     @State private var expanded = false
     @State private var working = false
     @State private var failure: String?
@@ -407,7 +410,7 @@ struct AIItemSection: View {
                 Label {
                     Text(title(status)).font(.app(.subheadline, weight: .semibold))
                 } icon: {
-                    if status == .working { ProgressView().controlSize(.small) } else { Image(systemName: status.symbol) }
+                    if status == .working { WorkingRobot(size: 16) } else { Image(systemName: status.symbol) }
                 }
                 .accessibilityElement(children: .combine)
 
@@ -453,6 +456,7 @@ struct AIItemSection: View {
                                 .font(.app(.footnote, weight: .semibold))
                         }
                     }
+                    if status == .done, !isReadOnly { redoControls(theme) }
                     if status == .failed, !isReadOnly {
                         Button {
                             Task { await requeue(with: nil) }
@@ -465,7 +469,7 @@ struct AIItemSection: View {
                     }
                 }
                 if let given = item.aiAnswer, status != .needsInput {
-                    Text("You answered: \(given)").font(.app(.footnote)).foregroundStyle(.secondary)
+                    Text("You said: \(given)").font(.app(.footnote)).foregroundStyle(.secondary)
                 }
                 if let failure {
                     Text(failure).font(.app(.footnote)).foregroundStyle(.red)
@@ -477,12 +481,61 @@ struct AIItemSection: View {
         }
     }
 
+    /// "Redo": send a finished item back with what to do differently.
+    @ViewBuilder private func redoControls(_ theme: Theme) -> some View {
+        if redoing {
+            TextField("What should it do differently?", text: $feedback, axis: .vertical)
+                .lineLimit(1...4)
+                .padding(10)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityIdentifier("ai-redo-field")
+            HStack {
+                Button("Cancel") { redoing = false; feedback = "" }
+                    .buttonStyle(.bordered)
+                let canSend = !working && !feedback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                Button {
+                    Task { await sendBack() }
+                } label: {
+                    Text("Send back").accentButton(color: canSend ? theme.accent : theme.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .accessibilityIdentifier("ai-redo-send")
+            }
+            Text("It comes off Done by AI and goes back to your AI with your note.")
+                .font(.app(.footnote)).foregroundStyle(.secondary)
+        } else {
+            Button {
+                withAnimation { redoing = true }
+            } label: {
+                Label("Not right? Redo it", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("ai-redo")
+        }
+    }
+
+    private func sendBack() async {
+        working = true
+        defer { working = false }
+        do {
+            let note = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await AIAgents.shared.redo(item, feedback: note.isEmpty ? nil : note)
+            feedback = ""
+            redoing = false
+            failure = nil
+        } catch {
+            failure = AIErrors.message(error)
+        }
+    }
+
     private func title(_ status: AIStatus) -> String {
         let name = AIAgents.shared.name(ofClient: item.aiClaimedBy).capitalizedFirst
         switch status {
         case .working: return "\(name) is working on this"
         case .done: return item.aiClaimedBy == nil ? status.title : "Done by \(name)"
         case .needsInput: return item.aiClaimedBy == nil ? status.title : "\(name) has a question"
+        case .failed: return item.aiClaimedBy == nil ? status.title : "\(name) couldn't do this"
         default: return status.title
         }
     }
@@ -776,5 +829,139 @@ struct AIActivityView: View {
             failed = true
         }
         loaded = true
+    }
+}
+
+// MARK: - Robot icon
+
+/// A small robot, drawn in the weight of the system's line icons (there's no
+/// SF Symbol for one): marks lists the person's AI can see, as person.2 marks
+/// lists shared with people. Takes the foreground style.
+struct RobotIcon: View {
+    var size: CGFloat = 16
+
+    var body: some View {
+        let line = max(1, size * 0.085)
+        ZStack {
+            RobotOutline().stroke(style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
+            RobotFeatures().fill()
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private struct RobotOutline: Shape {
+        func path(in r: CGRect) -> Path {
+            let w = r.width, h = r.height
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: r.minX + x * w, y: r.minY + y * h) }
+            var path = Path()
+            path.addRoundedRect(in: CGRect(origin: p(0.17, 0.27), size: CGSize(width: 0.66 * w, height: 0.58 * h)),
+                                cornerSize: CGSize(width: 0.17 * w, height: 0.17 * h), style: .continuous)
+            path.move(to: p(0.5, 0.27)); path.addLine(to: p(0.5, 0.13))          // antenna
+            path.move(to: p(0.17, 0.5)); path.addLine(to: p(0.06, 0.5))          // ears
+            path.addLine(to: p(0.06, 0.64))
+            path.move(to: p(0.83, 0.5)); path.addLine(to: p(0.94, 0.5))
+            path.addLine(to: p(0.94, 0.64))
+            path.move(to: p(0.39, 0.7)); path.addLine(to: p(0.61, 0.7))          // mouth
+            return path
+        }
+    }
+
+    private struct RobotFeatures: Shape {
+        func path(in r: CGRect) -> Path {
+            let w = r.width, h = r.height
+            func dot(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) -> CGRect {
+                CGRect(x: r.minX + (x - radius) * w, y: r.minY + (y - radius) * h, width: 2 * radius * w, height: 2 * radius * h)
+            }
+            var path = Path()
+            path.addEllipse(in: dot(0.5, 0.09, 0.065))   // antenna tip
+            path.addEllipse(in: dot(0.38, 0.5, 0.07))    // eyes
+            path.addEllipse(in: dot(0.62, 0.5, 0.07))
+            return path
+        }
+    }
+}
+
+/// The robot at work: bobs gently (still for Reduce Motion).
+struct WorkingRobot: View {
+    var size: CGFloat = 15
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var up = false
+
+    var body: some View {
+        RobotIcon(size: size)
+            .foregroundStyle(Theme.current.accent)
+            .offset(y: up ? -1.5 : 1.5)
+            .rotationEffect(.degrees(up ? -6 : 6))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.55).repeatForever(autoreverses: true), value: up)
+            .onAppear { if !reduceMotion { up = true } }
+    }
+}
+
+/// Who can see a list, at the end of its row on Lists: people (person.2),
+/// the person's AI (the robot), and an orange dot while the AI waits for an answer.
+struct ListAccessMarks: View {
+    let list: ClearList
+    var size: CGFloat = 14
+
+    var body: some View {
+        let shared = list.isSharedWithPeople || list.cloudShareRecordName != nil
+        let question = list.aiHasQuestion
+        HStack(spacing: 5) {
+            if shared {
+                Image(systemName: "person.2").font(.app(size: size))
+            }
+            if list.aiEnabled {
+                RobotIcon(size: size + 2)
+                    .overlay(alignment: .topTrailing) {
+                        if question {
+                            Circle().fill(Color.orange)
+                                .frame(width: size * 0.5, height: size * 0.5)
+                                .overlay(Circle().stroke(Theme.current.canvas, lineWidth: 1.5))
+                                .offset(x: size * 0.22, y: -size * 0.18)
+                        }
+                    }
+                    .opacity(list.aiPaused ? 0.45 : 1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label(shared: shared, question: question))
+        .accessibilityIdentifier("list-access-\(list.name)")
+    }
+
+    private func label(shared: Bool, question: Bool) -> String {
+        var parts: [String] = []
+        if shared { parts.append("Shared") }
+        if list.aiEnabled { parts.append(list.aiPaused ? "Your AI can see it, paused" : "Your AI can see it") }
+        if question { parts.append("your AI has a question") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// At the top of a list the person's AI is paused on.
+struct AIPausedBanner: View {
+    let list: ClearList
+    @State private var working = false
+
+    var body: some View {
+        let theme = Theme.current
+        HStack(spacing: 10) {
+            RobotIcon(size: 18).foregroundStyle(theme.textSecondary)
+            Text("Your AI is paused on this list.")
+                .font(.app(.subheadline))
+                .foregroundStyle(theme.textSecondary)
+            Spacer(minLength: 8)
+            if list.ownsAISettings {
+                Button("Resume") {
+                    working = true
+                    Task { try? await AIAgents.shared.setPaused(false, for: list); working = false }
+                }
+                .font(.app(.subheadline, weight: .semibold))
+                .disabled(working)
+                .accessibilityIdentifier("ai-resume")
+            }
+        }
+        .padding(12)
+        .background(theme.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }

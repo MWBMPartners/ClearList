@@ -52,8 +52,9 @@ struct ItemRow<AssignControl: View>: View {
                 HStack(spacing: 5) {
                     Text(item.name)
                         .font(nameFont(theme))
-                        .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
+                        .foregroundStyle(item.isChecked || item.ai == .working ? theme.textSecondary : theme.text)
                         .strikethrough(item.isChecked, color: theme.textSecondary)
+                        .opacity(item.ai == .working ? 0.7 : 1)   // in progress: quieter, not crossed out
                         .lineLimit(2)
                     if item.photoData != nil {
                         Image(systemName: "camera.fill")
@@ -166,7 +167,7 @@ struct ItemRow<AssignControl: View>: View {
         if let aiLine = AIRowText.line(for: item) {
             Text(aiLine)
                 .font(.app(size: 12, weight: item.ai == .needsInput ? .semibold : .regular))
-                .foregroundStyle(item.ai == .needsInput ? Color.orange : theme.textSecondary)
+                .foregroundStyle(item.ai == .needsInput ? Color.orange : item.ai == .failed ? Color.red.opacity(0.85) : theme.textSecondary)
                 .lineLimit(1)
         } else if let assignee, !item.isChecked {
             HStack(spacing: 4) {

@@ -101,6 +101,11 @@ final class ClearList {
     var aiMode: String = "read_only"
     var aiBrief: String? = nil
     var aiOnlyOwnItems: Bool = true
+    /// The owner paused the agent's queue; the list stays visible to it.
+    var aiPaused: Bool = false
+    /// Synced only so the owner's AI can work on it (`publishForAI`): nobody
+    /// else is on it, so it isn't shown as shared with people.
+    var sharedForAIOnly: Bool = false
 
     /// Supabase user id of the list owner. Nil for local-only lists.
     var shareOwnerId: String? = nil
@@ -409,9 +414,10 @@ enum CollectedItems {
     static func clear(
         from list: ClearList,
         in context: ModelContext,
+        only include: (ListItem) -> Bool = { _ in true },
         beforeDelete: (ListItem) -> Void = { _ in }
     ) -> Int {
-        let collected = list.collectedItems
+        let collected = list.collectedItems.filter(include)
         guard !collected.isEmpty else { return 0 }
         for item in collected {
             beforeDelete(item)

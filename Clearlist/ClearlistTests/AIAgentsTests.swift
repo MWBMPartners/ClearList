@@ -111,11 +111,16 @@ import Testing
         item.aiQuestion = "Saturday or Sunday?"
         #expect(AIRowText.line(for: item) == "Question: Saturday or Sunday?")
         item.aiStatus = "failed"
-        #expect(AIRowText.line(for: item) == "Couldn't finish · tap to retry")
+        #expect(AIRowText.line(for: item) == "Couldn't do it · tap to retry")
+        item.aiResult = "**Fully booked** both days.\nTried 3 venues."
+        #expect(AIRowText.line(for: item) == "Couldn't do it: Fully booked both days.", "the agent's own explanation")
         item.aiStatus = "working"
         #expect(AIRowText.line(for: item)?.hasSuffix("is working on this") == true)
         item.aiStatus = "done"
-        #expect(AIRowText.line(for: item) == nil, "a done item shows its tick; the result is in its details")
+        #expect(AIRowText.line(for: item) == nil, "not ticked yet: nothing to preview")
+        item.isChecked = true
+        item.aiResult = "Bloom & Wild, from £900\n[site](https://example.com)"
+        #expect(AIRowText.line(for: item) == "Bloom & Wild, from £900", "in Done by AI: the result's first line")
     }
 
     @Test func resultsRenderAsMarkdownOrPlainText() {
@@ -178,5 +183,60 @@ import Testing
         #expect(AIConnect.serverURL == "https://awflqeelefizohkgcopn.supabase.co/functions/v1/mcp")
         #expect(AIConnect.claudePrompt.hasPrefix("Every hour, check my Clearlist AI lists."))
         #expect(AIConnect.dotsPrompt.contains("claim the next item"))
+    }
+
+    @Test func aListSyncedOnlyForAIIsNotSharedWithPeople() {
+        let list = ClearList(name: "Errands")
+        #expect(!list.isSharedWithPeople)
+        list.isSharedRemotely = true
+        list.shareRole = "owner"
+        list.sharedForAIOnly = true
+        #expect(!list.isSharedWithPeople, "synced for the owner's AI, nobody else on it")
+        list.sharedForAIOnly = false
+        #expect(list.isSharedWithPeople)
+    }
+
+    @Test func doneByAIIsItsOwnSectionAndQuestionsShowOnLists() {
+        let list = ClearList(name: "Wedding")
+        let florist = ListItem(name: "Florist"), bread = ListItem(name: "Bread"), venue = ListItem(name: "Venue")
+        for item in [florist, bread, venue] { list.items.append(item) }
+        florist.aiStatus = "done"; florist.isChecked = true
+        bread.isChecked = true
+        #expect(list.aiDoneItems.map(\.name) == ["Florist"])
+        #expect(list.plainCollectedItems.map(\.name) == ["Bread"])
+        venue.aiStatus = "needs_input"
+        #expect(!list.aiHasQuestion, "only on lists the AI can see")
+        list.aiEnabled = true
+        #expect(list.aiHasQuestion)
+        venue.isChecked = true
+        #expect(!list.aiHasQuestion, "ticked off by hand: nothing to answer")
+    }
+
+    @Test func pauseArrivesWithTheListRow() throws {
+        let list = ClearList(name: "Wedding")
+        let remote = try decode(RemoteList.self, """
+        {"id":"\(list.id.uuidString)","user_id":"owner","name":"Wedding","emoji":"💒","list_type":"general",
+         "accent_color_hex":"#FF2D55","budget":null,"deleted_at":null,"updated_at":"2026-10-22T10:00:00Z","last_modified_by":null,
+         "ai_enabled":true,"ai_mode":"can_complete","ai_brief":null,"ai_only_own_items":true,"ai_paused":true}
+        """)
+        AIListSettings.receive(remote, into: list)
+        #expect(list.aiPaused)
+    }
+
+    @Test func newActivityReadsAsPlainEnglish() throws {
+        let rows = try decode([AIActivityRow].self, """
+        [{"id":1,"actor":"c1","action":"could_not_do","detail":{"item":"Invites","explanation":"Needs a login"},"created_at":"2026-10-22T10:00:00Z"},
+         {"id":2,"actor":"user","action":"redo","detail":{"item":"Cake","answer":"Cheaper"},"created_at":"2026-10-22T10:00:00Z"},
+         {"id":3,"actor":"user","action":"paused","detail":{"list":"Wedding"},"created_at":"2026-10-22T10:00:00Z"},
+         {"id":4,"actor":"user","action":"resumed","detail":{"list":"Wedding"},"created_at":"2026-10-22T10:00:00Z"}]
+        """)
+        #expect(rows.map { AIActivityText.sentence($0, names: ["c1": "Claude"]) } == [
+            "Claude couldn't do ‘Invites’: Needs a login",
+            "You sent ‘Cake’ back to redo: Cheaper",
+            "You paused AI on ‘Wedding’",
+            "You resumed AI on ‘Wedding’",
+        ])
+        #expect(aiFirstLine("  \n") == nil)
+        #expect(aiFirstLine("**Bold** first\nsecond") == "Bold first")
     }
 }

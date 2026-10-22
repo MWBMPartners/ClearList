@@ -370,6 +370,7 @@ final class SharedListSyncEngine: ObservableObject {
         return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try await publish(list)
             try requireAvailableList(list)
+            list.sharedForAIOnly = false   // now shared with people
             return try await supabase.createShareInvite(listId: list.id.uuidString, role: inviteRole)
         }
     }
@@ -379,6 +380,9 @@ final class SharedListSyncEngine: ObservableObject {
     /// (`AIAgents.setSettings`). Nothing happens to a list that is already synced.
     func publishForAI(_ list: ClearList) async throws {
         guard !list.isSharedRemotely else { return }
+        // Set first: if publishing stops part-way, the list still isn't shown
+        // as shared with people (that needs isSharedRemotely as well).
+        list.sharedForAIOnly = true
         try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try await publish(list)
         }

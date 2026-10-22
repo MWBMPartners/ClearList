@@ -105,7 +105,7 @@ struct ListDetailView: View {
             showEventSheet,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
-            showMicPermissionAlert, showBudgetEdit, showLookSheet, showAIAccess,
+            showMicPermissionAlert, showBudgetEdit, showLookSheet, showAIAccess, showAIConsent, showClearAIDoneConfirm,
         ].contains(true)
     }
 
@@ -161,6 +161,10 @@ struct ListDetailView: View {
     @State private var showScheduleSheet = false
     @State private var showLookSheet = false
     @State private var showAIAccess = false
+    @State private var showAIConsent = false
+    @State private var isAIDoneExpanded = false
+    @State private var showClearAIDoneConfirm = false
+    @State private var aiFailure: String?
 
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
@@ -290,6 +294,24 @@ struct ListDetailView: View {
         .sheet(isPresented: $showAIAccess) {
             AIAgentAccessSheet(list: list)
         }
+        .sheet(isPresented: $showAIConsent) {
+            AIConsentSheet { setAIVisible(true) }
+        }
+        .alert("Couldn't change AI access", isPresented: Binding(get: { aiFailure != nil }, set: { if !$0 { aiFailure = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(aiFailure ?? "")
+        }
+        .confirmationDialog(
+            "Clear \(list.aiDoneItems.count) item\(list.aiDoneItems.count == 1 ? "" : "s") done by AI?",
+            isPresented: $showClearAIDoneConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Done by AI", role: .destructive) { clearAIDone() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Their results go too. Everything your AI did stays in Settings → AI activity.")
+        }
         .task(id: SupabaseManager.shared.accountScope) { await AIAgents.shared.refresh() }
         #if DEBUG
         .task {
@@ -307,6 +329,7 @@ struct ListDetailView: View {
             case "recipe": showRecipeImport = true
             case "look": showLookSheet = true
             case "ai": showAIAccess = true
+            case "aidone": isAIDoneExpanded = true
             default: break
             }
         }
@@ -507,7 +530,7 @@ struct ListDetailView: View {
             }
         }
         .confirmationDialog(
-            "Clear \(list.collectedItems.count) collected item\(list.collectedItems.count == 1 ? "" : "s")?",
+            "Clear \(list.plainCollectedItems.count) collected item\(list.plainCollectedItems.count == 1 ? "" : "s")?",
             isPresented: $showClearCollectedConfirm,
             titleVisibility: .visible
         ) {
@@ -738,7 +761,7 @@ struct ListDetailView: View {
 
     private var listContent: some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
-                                      isShared: list.isSharedRemotely)
+                                      isShared: list.isSharedWithPeople)
         return ScrollViewReader { reader in
         List {
             normalListContent(roster)
@@ -759,6 +782,7 @@ struct ListDetailView: View {
         .environment(\.editMode, $editMode)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: list.items.count)
         .animation(.easeInOut(duration: 0.25), value: isCollectedExpanded)
+        .animation(.easeInOut(duration: 0.25), value: isAIDoneExpanded)
         }
     }
 
@@ -774,6 +798,11 @@ struct ListDetailView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+        }
+        if list.aiEnabled && list.aiPaused && list.ai.queuesItems {
+            AIPausedBanner(list: list)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
@@ -795,7 +824,33 @@ struct ListDetailView: View {
             .listSectionSeparator(.hidden)
         }
 
-        collectedSection(collected, roster)
+        // What the person's AI finished leaves the list for its own section,
+        // results kept; everything else ticked off is "Collected".
+        aiDoneSection(collected.filter { $0.ai == .done }, roster)
+        collectedSection(collected.filter { $0.ai != .done }, roster)
+    }
+
+    /// The collapsible "Done by AI" section: items the person's AI finished.
+    @ViewBuilder
+    private func aiDoneSection(_ items: [ListItem], _ roster: AssignmentRoster) -> some View {
+        if !items.isEmpty {
+            Section {
+                CollectedSectionHeader(
+                    title: "Done by AI",
+                    count: items.count,
+                    isExpanded: $isAIDoneExpanded,
+                    onClear: isReadOnlyShare || list.isTemplate ? nil : { showClearAIDoneConfirm = true }
+                )
+                .modifier(DetailTitleChrome())
+                .accessibilityIdentifier("ai-done-section")
+                if isAIDoneExpanded {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        itemRow(item, roster, position: RowPosition(index: index, count: items.count))
+                    }
+                }
+            }
+            .listSectionSeparator(.hidden)
+        }
     }
 
     /// The collapsible "Collected" section (items computed once per body by the caller).
@@ -831,7 +886,7 @@ struct ListDetailView: View {
             ItemRow(
                 item: item,
                 accentColor: accentColor,
-                isShared: list.isSharedRemotely,
+                isShared: list.isSharedWithPeople,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
                 assignControl: {
@@ -942,14 +997,25 @@ struct ListDetailView: View {
                 }
                 .font(.app(size: 17, weight: .semibold))
             } else {
+                if list.aiEnabled && aiMenuAvailable {
+                    Button {
+                        showAIAccess = true
+                    } label: {
+                        RobotIcon(size: 21)
+                            .opacity(list.aiPaused ? 0.45 : 1)
+                            .modifier(SoftCircle(isOn: theme.style == .soft))
+                    }
+                    .accessibilityLabel(list.aiPaused ? "AI agent access, paused" : "AI agent access")
+                    .accessibilityIdentifier("ai-toolbar")
+                }
                 if !list.isTemplate {
                     Button {
                         showShareListSheet = true
                     } label: {
-                        Image(systemName: list.isSharedRemotely ? "person.2" : "square.and.arrow.up")
+                        Image(systemName: list.isSharedWithPeople ? "person.2" : "square.and.arrow.up")
                             .modifier(SoftCircle(isOn: theme.style == .soft))
                     }
-                    .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
+                    .accessibilityLabel(list.isSharedWithPeople ? "Manage shared list" : "Share list")
                 }
 
                 moreMenu
@@ -960,11 +1026,11 @@ struct ListDetailView: View {
 
     private var moreMenu: some View {
         Menu {
-            if !list.collectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
+            if !list.plainCollectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
                 Button(role: .destructive) {
                     showClearCollectedConfirm = true
                 } label: {
-                    Label("Clear Collected (\(list.collectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
+                    Label("Clear Collected (\(list.plainCollectedItems.count))", systemImage: "checkmark.circle.badge.xmark")
                 }
             }
 
@@ -992,11 +1058,6 @@ struct ListDetailView: View {
                     Button { showLookSheet = true } label: {
                         Label("Icon & Colour", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
                     }
-                    if AIAgents.shared.isAvailable, !list.isTemplate, SupabaseManager.shared.isAuthenticated || AIAgents.shared.isPreview {
-                        Button { showAIAccess = true } label: {
-                            Label(list.aiEnabled ? "AI Agent Access ✓" : "AI Agent Access", systemImage: "sparkles")
-                        }
-                    }
                     Button { showRecipeImport = true } label: {
                         Label("Import Recipe", systemImage: "fork.knife")
                     }
@@ -1010,6 +1071,30 @@ struct ListDetailView: View {
                         showBudgetEdit = true
                     } label: {
                         Label(list.budget == nil ? "Set Budget" : "Edit Budget", systemImage: CurrencyFormat.symbolName)
+                    }
+                }
+            }
+
+            if aiMenuAvailable && !isReadOnlyShare {
+                Section {
+                    if list.ownsAISettings {
+                        Toggle(isOn: Binding(get: { list.aiEnabled }, set: { setAIVisible($0) })) {
+                            Label("AI Can See This List", systemImage: "sparkles")
+                        }
+                        if list.aiEnabled && list.ai.queuesItems {
+                            Button { setAIPaused(!list.aiPaused) } label: {
+                                Label(list.aiPaused ? "Resume AI" : "Pause AI", systemImage: list.aiPaused ? "play.circle" : "pause.circle")
+                            }
+                        }
+                        if list.aiEnabled {
+                            Button { showAIAccess = true } label: {
+                                Label("AI Settings…", systemImage: "slider.horizontal.3")
+                            }
+                        }
+                    } else if list.aiEnabled {
+                        Button { showAIAccess = true } label: {
+                            Label("AI Agent Access", systemImage: "sparkles")
+                        }
                     }
                 }
             }
@@ -1099,11 +1184,46 @@ struct ListDetailView: View {
         #endif
         let list = list
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            CollectedItems.clear(from: list, in: modelContext) { item in
+            CollectedItems.clear(from: list, in: modelContext, only: { $0.ai != .done }) { item in
                 syncEngine.itemWillBeDeleted(item, from: list)
             }
             isCollectedExpanded = false
         }
+    }
+
+    /// Deletes the items the person's AI finished (and their results).
+    private func clearAIDone() {
+        guard !isReadOnlyShare, !list.isTemplate else { return }
+        commitPendingDelete()
+        let list = list
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+            CollectedItems.clear(from: list, in: modelContext, only: { $0.ai == .done }) { item in
+                syncEngine.itemWillBeDeleted(item, from: list)
+            }
+            isAIDoneExpanded = false
+        }
+    }
+
+    /// The ⋯ menu's "AI Can See This List": the first time, the explanation comes first.
+    private func setAIVisible(_ visible: Bool) {
+        if visible && !AIAgents.shared.hasConsented {
+            showAIConsent = true
+            return
+        }
+        Task {
+            do { try await AIAgents.shared.setVisible(visible, for: list) } catch { aiFailure = AIErrors.message(error) }
+        }
+    }
+
+    private func setAIPaused(_ paused: Bool) {
+        Task {
+            do { try await AIAgents.shared.setPaused(paused, for: list) } catch { aiFailure = AIErrors.message(error) }
+        }
+    }
+
+    /// AI screens show once the server supports them (and the person is signed in).
+    private var aiMenuAvailable: Bool {
+        AIAgents.shared.isAvailable && !list.isTemplate && (SupabaseManager.shared.isAuthenticated || AIAgents.shared.isPreview)
     }
 
     // MARK: Bottom Bar (chips + add panel + toasts)
@@ -1680,6 +1800,7 @@ struct CategorySectionHeader: View {
 // MARK: - Collected Section Header
 
 private struct CollectedSectionHeader: View {
+    var title = "Collected"
     let count: Int
     @Binding var isExpanded: Bool
     var onClear: (() -> Void)?
@@ -1693,7 +1814,7 @@ private struct CollectedSectionHeader: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    StyleSectionTitle(title: "Collected", detail: "\(count)")
+                    StyleSectionTitle(title: title, detail: "\(count)")
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.app(size: 11, weight: .semibold))
                         .foregroundStyle(theme.textSecondary)
@@ -1701,8 +1822,9 @@ private struct CollectedSectionHeader: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isExpanded ? "Hide collected items" : "Show collected items")
-            .accessibilityValue("\(count) collected")
+            .accessibilityLabel(title == "Collected" ? (isExpanded ? "Hide collected items" : "Show collected items")
+                                : (isExpanded ? "Hide items done by AI" : "Show items done by AI"))
+            .accessibilityValue(title == "Collected" ? "\(count) collected" : "\(count) done by AI")
 
             if let onClear {
                 Button("Clear", action: onClear)
@@ -1712,7 +1834,8 @@ private struct CollectedSectionHeader: View {
                     .padding(.vertical, 4)
                     .background(Color.red.opacity(0.1), in: Capsule())
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Clear \(count) collected item\(count == 1 ? "" : "s")")
+                    .accessibilityLabel(title == "Collected" ? "Clear \(count) collected item\(count == 1 ? "" : "s")"
+                                        : "Clear \(count) item\(count == 1 ? "" : "s") done by AI")
             }
         }
     }

@@ -8,42 +8,80 @@ final class AIAgentsUITests: XCTestCase {
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
     }
 
-    /// ⋯ → AI Agent Access: the first switch-on explains what happens and asks
-    /// first; then mode, brief and "only my items" save and the menu shows it on.
+    /// ⋯ → "AI Can See This List": the first switch-on explains what happens and
+    /// asks first; then the robot marks the list (toolbar and Lists) and the
+    /// settings sheet saves mode and brief. Switching off removes the robot.
     @MainActor
-    func testTurningAIOnForAListExplainsItFirst() {
+    func testLettingAISeeAListMarksItWithTheRobot() {
         let app = launch([])
         let name = "Party plans \(Int.random(in: 100...999))"
         createList(name, in: app)
+        XCTAssertFalse(app.buttons["ai-toolbar"].exists)
 
-        openAIAccess(in: app, enabled: false)
-        let toggle = app.switches["ai-access-toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-        XCTAssertEqual(toggle.value as? String, "0")
-        flip(toggle)
+        tapMenuItem("AI Can See This List", in: app)
         let agree = app.buttons["ai-consent-continue"]
         XCTAssertTrue(agree.waitForExistence(timeout: 5), "The first time, the explanation comes first")
         XCTAssertTrue(app.staticTexts["Where your data goes"].exists)
         agree.tap()
-        XCTAssertTrue(waitUntil { (toggle.value as? String) == "1" }, "Agreeing switches it on")
+        XCTAssertTrue(app.buttons["ai-toolbar"].waitForExistence(timeout: 5), "The robot marks the list")
 
-        let tickOff = app.buttons["Can tick off"]
-        XCTAssertTrue(tickOff.waitForExistence(timeout: 5))
-        tickOff.tap()
+        tapMenuItem("AI Settings…", in: app)
+        let toggle = app.switches["ai-access-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.buttons["Can tick off"].tap()
         let brief = app.descendants(matching: .any)["ai-brief"]
         brief.tap()
         brief.typeText("Two lines each")
         app.buttons["ai-save"].tap()
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Saving closes the sheet")
 
-        // On now, and the explanation isn't asked again.
-        openAIAccess(in: app, enabled: true)
-        XCTAssertTrue(waitUntil { (app.switches["ai-access-toggle"].value as? String) == "1" })
-        XCTAssertEqual(app.descendants(matching: .any)["ai-brief"].value as? String, "Two lines each")
-        flip(app.switches["ai-access-toggle"])
-        flip(app.switches["ai-access-toggle"])
+        // On Lists, the row carries the robot.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let marks = app.descendants(matching: .any)["list-access-\(name)"]
+        XCTAssertTrue(marks.waitForExistence(timeout: 5))
+        XCTAssertTrue(marks.label.contains("Your AI can see it"))
+
+        // Off again from the menu: no explanation this time, and no robot.
+        app.buttons["list-\(name)"].firstMatch.tap()
+        tapMenuItem("AI Can See This List", in: app)
         XCTAssertFalse(app.buttons["ai-consent-continue"].waitForExistence(timeout: 1))
-        app.buttons["Cancel"].tap()
+        XCTAssertTrue(waitUntil { !app.buttons["ai-toolbar"].exists }, "The robot goes")
+    }
+
+    /// Items the AI finished leave the list for a collapsed "Done by AI"
+    /// section; one can be sent back with feedback.
+    @MainActor
+    func testFinishedItemsLeaveTheListAndCanBeRedone() {
+        let app = launch(["-ClearlistGallery", "ailist"])
+        XCTAssertTrue(app.buttons["Book the venue, details"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Find a florist, details"].exists, "Done items aren't on the list")
+        let section = app.buttons["Show items done by AI"]
+        XCTAssertTrue(section.waitForExistence(timeout: 5))
+        section.tap()
+        let florist = app.buttons["Find a florist, details"]
+        XCTAssertTrue(florist.waitForExistence(timeout: 5))
+        florist.tap()
+        app.buttons["ai-redo"].tap()
+        let note = app.descendants(matching: .any)["ai-redo-field"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        note.typeText("Cheaper please")
+        app.buttons["ai-redo-send"].tap()
+        XCTAssertTrue(app.staticTexts["Waiting for your AI"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You said: Cheaper please"].exists)
+    }
+
+    /// ⋯ → Pause AI keeps the list visible to the AI but stops its queue; the
+    /// banner's Resume starts it again.
+    @MainActor
+    func testPausingAndResumingTheQueue() {
+        let app = launch(["-ClearlistGallery", "ailist"])
+        XCTAssertTrue(app.buttons["ai-toolbar"].waitForExistence(timeout: 10))
+        tapMenuItem("Pause AI", in: app)
+        XCTAssertTrue(app.staticTexts["Your AI is paused on this list."].waitForExistence(timeout: 5))
+        app.buttons["ai-resume"].tap()
+        XCTAssertTrue(waitUntil { !app.staticTexts["Your AI is paused on this list."].exists })
     }
 
     /// An agent's question on an item: answer it in the item's details and the
@@ -60,7 +98,7 @@ final class AIAgentsUITests: XCTestCase {
         field.typeText("Saturday")
         app.buttons["ai-send-answer"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for your AI"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["You answered: Saturday"].exists)
+        XCTAssertTrue(app.staticTexts["You said: Saturday"].exists)
         app.navigationBars["Item Details"].buttons["Done"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["ai-status-queued"].firstMatch.waitForExistence(timeout: 5))
     }
@@ -71,7 +109,8 @@ final class AIAgentsUITests: XCTestCase {
         let app = launch(["-ClearlistGallery", "ailist"])
         let failed = app.buttons["Order invitations, details"]
         XCTAssertTrue(failed.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Couldn't finish · tap to retry"].waitForExistence(timeout: 5))
+        let explanation = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn't do it: The printer's site")).firstMatch
+        XCTAssertTrue(explanation.waitForExistence(timeout: 5), "The agent's explanation shows under the item")
         failed.tap()
         let retry = app.buttons["ai-retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 5))
@@ -142,18 +181,14 @@ final class AIAgentsUITests: XCTestCase {
         XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5), "Creating \(name) opens it")
     }
 
+    /// Opens the list's ⋯ menu and taps an item (a toggle shows as a button or a switch).
     @MainActor
-    private func openAIAccess(in app: XCUIApplication, enabled: Bool) {
+    private func tapMenuItem(_ title: String, in app: XCUIApplication) {
         app.buttons["More options"].tap()
-        let item = app.buttons[enabled ? "AI Agent Access ✓" : "AI Agent Access"]
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "The list's menu offers AI agent access")
+        let button = app.buttons[title].firstMatch
+        let item = button.waitForExistence(timeout: 5) ? button : app.switches[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "The menu offers \(title)")
         item.tap()
-    }
-
-    /// Taps a Form switch itself rather than its label.
-    @MainActor
-    private func flip(_ toggle: XCUIElement) {
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
     }
 
     /// Scrolls Settings to a row and opens it.

@@ -76,9 +76,7 @@ struct HomeListRow: View {
                     .foregroundStyle(theme.accent)
             }
             HStack(spacing: 6) {
-                if summary.isShared {
-                    Image(systemName: "person.2").font(.app(size: 14)).accessibilityLabel("Shared")
-                }
+                ListAccessMarks(list: list, size: 14)
                 Text("\(summary.remaining)").font(.app(size: 17)).monospacedDigit()
             }
             .foregroundStyle(theme.textSecondary)
@@ -104,6 +102,8 @@ struct HomeListRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            ListAccessMarks(list: list, size: 14)
+                .foregroundStyle(theme.textSecondary)
             Text("\(summary.remaining)")
                 .font(.appNumber(size: 19))
                 .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.text)
@@ -126,6 +126,8 @@ struct HomeListRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            ListAccessMarks(list: list, size: 14)
+                .foregroundStyle(colors.ink)
             if list.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.app(size: 14))
@@ -148,6 +150,8 @@ struct HomeListRow: View {
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 8)
+                ListAccessMarks(list: list, size: 13)
+                    .foregroundStyle(theme.textSecondary)
                 Text(summary.total == 0 ? "Empty" : "\(summary.checked)/\(summary.total)")
                     .font(.app(size: 14))
                     .foregroundStyle(theme.textSecondary)
@@ -168,7 +172,12 @@ struct HomeListRow: View {
 
     private func softCard(_ theme: Theme, _ summary: Summary) -> some View {
         VStack(alignment: .leading, spacing: 22) {
-            ListMarker(list: list)
+            HStack(alignment: .top) {
+                ListMarker(list: list)
+                Spacer(minLength: 4)
+                ListAccessMarks(list: list, size: 13)
+                    .foregroundStyle(theme.textSecondary)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(list.name)
                     .font(.app(size: 17, weight: .semibold))
@@ -199,12 +208,8 @@ struct HomeListRow: View {
                     .font(.appNumber(size: 12))
                     .foregroundStyle(theme.accent)
             }
-            if summary.isShared {
-                Image(systemName: "person.2")
-                    .font(.app(size: 13))
-                    .foregroundStyle(theme.textTertiary)
-                    .accessibilityLabel("Shared")
-            }
+            ListAccessMarks(list: list, size: 13)
+                .foregroundStyle(theme.textTertiary)
             Text(summary.remaining == 0 ? "—" : "\(summary.remaining)")
                 .font(.appNumber(size: 13))
                 .foregroundStyle(summary.remaining == 0 ? theme.textTertiary : theme.textSecondary)
@@ -230,7 +235,8 @@ private struct Summary {
 
     var remaining: Int { max(0, total - checked) }
     var progress: Double { total > 0 ? Double(checked) / Double(total) : 0 }
-    var isShared: Bool { list.isSharedRemotely || list.cloudShareRecordName != nil }
+    /// Shared with people (a list synced only for the owner's AI isn't).
+    var isShared: Bool { list.isSharedWithPeople || list.cloudShareRecordName != nil }
 
     /// "to get", "to do" or "left", by what the list is for.
     private var verb: String {

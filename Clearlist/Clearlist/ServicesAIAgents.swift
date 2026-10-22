@@ -85,6 +85,22 @@ extension ClearList {
     var ai: AIMode { AIMode(aiMode) }
     /// AI settings are the owner's: the list's owner, or anyone's personal list.
     var ownsAISettings: Bool { !isSharedRemotely || shareRole == "owner" }
+    /// Shared with other people (not just synced for the owner's AI).
+    var isSharedWithPeople: Bool { isSharedRemotely && !sharedForAIOnly }
+    /// Items the person's AI finished: they leave the list for "Done by AI".
+    var aiDoneItems: [ListItem] { items.filter { $0.isChecked && $0.ai == .done } }
+    /// Ticked items that weren't done by AI: the "Collected" section.
+    var plainCollectedItems: [ListItem] { items.filter { $0.isChecked && $0.ai != .done } }
+    /// The AI is waiting for an answer on this list (its queue is paused).
+    var aiHasQuestion: Bool { aiEnabled && items.contains { $0.ai == .needsInput && !$0.isChecked } }
+}
+
+/// The first line of an agent's text, for one-line previews.
+func aiFirstLine(_ text: String?) -> String? {
+    let line = text?.split(whereSeparator: \.isNewline).first.map(String.init)?
+        .trimmingCharacters(in: .whitespaces)
+        .replacingOccurrences(of: "**", with: "")
+    return line?.isEmpty == false ? line : nil
 }
 
 // MARK: - Applying the server's AI state
@@ -113,6 +129,7 @@ enum AIListSettings {
         if let mode = remote.aiMode, list.aiMode != mode { list.aiMode = mode }
         if remote.aiEnabled != nil, list.aiBrief != remote.aiBrief { list.aiBrief = remote.aiBrief }
         if let own = remote.aiOnlyOwnItems, list.aiOnlyOwnItems != own { list.aiOnlyOwnItems = own }
+        if let paused = remote.aiPaused, list.aiPaused != paused { list.aiPaused = paused }
     }
 
     /// What the app shows the moment the owner saves. Which items join or
@@ -268,9 +285,10 @@ struct AIActivityRow: Decodable, Identifiable, Equatable {
         var status: String? = nil
         var mode: String? = nil
         var enabled: Bool? = nil
+        var explanation: String? = nil
 
         enum CodingKeys: String, CodingKey {
-            case item, list, summary, question, answer, reason, status, mode, enabled
+            case item, list, summary, question, answer, reason, status, mode, enabled, explanation
             case clientName = "client_name"
             case claimedBy = "claimed_by"
         }
@@ -305,7 +323,11 @@ enum AIActivityText {
         case "claim_expired":
             let agent = d.claimedBy.flatMap { names[$0] } ?? "Your AI app"
             return d.status == "failed" ? "\(item) stopped after 3 tries" : "\(item) went back in the queue: \(agent) stopped responding"
+        case "could_not_do": return "\(who) couldn't do \(item)" + (d.explanation.map { ": \($0)" } ?? "")
         case "answered": return "You answered about \(item)"
+        case "redo": return "You sent \(item) back to redo" + (d.answer.map { ": \($0)" } ?? "")
+        case "paused": return "You paused AI on \(list)"
+        case "resumed": return "You resumed AI on \(list)"
         case "retried": return "You retried \(item)"
         case "settings_changed":
             guard d.enabled == true else { return "You turned AI off for \(list)" }
@@ -326,7 +348,9 @@ enum AIActivityText {
         case "note_added": return "note.text"
         case "asked": return "questionmark.circle"
         case "released", "claim_expired": return "arrow.uturn.backward.circle"
-        case "answered", "retried": return "arrow.clockwise.circle"
+        case "could_not_do": return "exclamationmark.bubble"
+        case "answered", "retried", "redo": return "arrow.clockwise.circle"
+        case "paused", "resumed": return "pause.circle"
         case "app_connected", "app_disconnected": return "link"
         case "slack_connected", "slack_disconnected": return "bubble.left.and.bubble.right"
         default: return "gearshape"
@@ -382,7 +406,13 @@ extension SupabaseManager {
         return try decoder.decode(AIListSettingsReply.self, from: data)
     }
 
-    /// Answers the agent's question (resuming the list's queue), or retries.
+    func setAIListPaused(listID: UUID, paused: Bool) async throws {
+        _ = try await sharingRequest(path: "/rest/v1/rpc/set_list_ai_paused", method: "POST",
+                                     body: ["p_list_id": listID.uuidString.lowercased(), "p_paused": paused])
+    }
+
+    /// Answers the agent's question (resuming the list's queue), retries, or
+    /// sends a done item back with feedback (it comes off the done list).
     func requeueAIItem(itemID: UUID, answer: String?) async throws {
         _ = try await sharingRequest(path: "/rest/v1/rpc/ai_requeue_item", method: "POST", body: [
             "p_item_id": itemID.uuidString.lowercased(),
@@ -522,6 +552,32 @@ final class AIAgents {
         }
         AIListSettings.apply(settings, to: list)
         try? list.modelContext?.save()
+    }
+
+    /// "AI can see this list": switches AI on (with the list's last mode, or
+    /// "Can tick off") or off. The caller asks for consent first.
+    func setVisible(_ visible: Bool, for list: ClearList) async throws {
+        var value = AIListSettingsValue(list)
+        value.enabled = visible
+        try await save(value, for: list)
+    }
+
+    /// Pauses or resumes the agent's queue; the list stays visible to it.
+    func setPaused(_ paused: Bool, for list: ClearList) async throws {
+        if !isPreview { try await supabase.setAIListPaused(listID: list.id, paused: paused) }
+        list.aiPaused = paused
+        try? list.modelContext?.save()
+    }
+
+    /// Sends a done item back to the agent with the person's feedback.
+    func redo(_ item: ListItem, feedback: String?) async throws {
+        if !isPreview { try await supabase.requeueAIItem(itemID: item.id, answer: feedback) }
+        item.aiAnswer = feedback
+        item.aiStatus = AIStatus.queued.rawValue
+        item.isChecked = false
+        item.checkedAt = nil
+        item.checkedBy = nil
+        try? item.modelContext?.save()
     }
 
     func answer(_ item: ListItem, with answer: String?) async throws {

@@ -384,6 +384,7 @@ struct RemoteList: Decodable {
     var aiMode:         String? = nil
     var aiBrief:        String? = nil
     var aiOnlyOwnItems: Bool? = nil
+    var aiPaused:       Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget
@@ -399,6 +400,7 @@ struct RemoteList: Decodable {
         case aiMode         = "ai_mode"
         case aiBrief        = "ai_brief"
         case aiOnlyOwnItems = "ai_only_own_items"
+        case aiPaused       = "ai_paused"
     }
 }
 

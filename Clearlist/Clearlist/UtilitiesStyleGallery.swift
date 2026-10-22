@@ -28,7 +28,8 @@ enum StyleGallery {
     static let groceriesName = "Groceries"
     static let aiListName = "Wedding"
     /// Screens for bring-your-own AI agents (run with `-ClearlistAIPreview`).
-    static let aiScreens: Set<String> = ["ai", "ailist", "aiitem", "aiconsent", "aiconnect", "aiapps", "aiactivity"]
+    static let aiScreens: Set<String> = ["ai", "ailist", "aiitem", "aiconsent", "aiconnect", "aiapps", "aiactivity",
+                                         "aihome", "aipaused", "aidone"]
 
     /// Adds the design's lists once (a store that already has them is left alone).
     static func seedIfNeeded(in context: ModelContext) {
@@ -98,14 +99,16 @@ enum StyleGallery {
         list.aiEnabled = true
         list.aiMode = AIMode.canCompleteAndNote.rawValue
         list.aiBrief = "Short answers with links. Budget about £15k."
+        list.aiPaused = screen == "aipaused"
         context.insert(list)
         let rows: [(String, AIStatus, String?, String?)] = [
             ("Find a florist", .done, "**Bloom & Wild Events**, 4.8★, from £900. [Website](https://example.com)\n\nAlso good: Petal Lane (£750).", nil),
             ("Book the venue", .needsInput, nil, "Saturday 14th or Sunday 15th? Both are free at The Old Barn."),
             ("Compare photographers", .working, nil, nil),
             ("Shortlist caterers", .queued, nil, nil),
-            ("Order invitations", .failed, "Your AI app couldn't do this after 3 tries: the printer's site needs a login.", nil),
+            ("Order invitations", .failed, "The printer's site needs a login, so I couldn't order. 80 cards would be £96.", nil),
             ("Choose the first dance", .queued, nil, nil),
+            ("Compare DJs", .done, "**Soundwave DJs** (£650, 5★) or Mix & Match (£520).", nil),
         ]
         for (index, row) in rows.enumerated() {
             let item = ListItem(name: row.0, sortOrder: index)
@@ -125,7 +128,7 @@ enum StyleGallery {
     /// The list `screen` opens, by name.
     static var listName: String? {
         switch screen {
-        case "ai", "ailist", "aiitem": return aiListName
+        case "ai", "ailist", "aiitem", "aipaused", "aidone": return aiListName
         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
         default: return nil
