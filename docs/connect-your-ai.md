@@ -22,9 +22,12 @@ You can also copy it in the app: **Settings → Connect your AI**.
 Your AI sees nothing until you turn AI on for a list.
 
 1. Open the list in Clearlist.
-2. Tap **⋯ → AI agent access**.
-3. The first time, read the explanation and tap **Continue**.
-4. Turn on **Let my AI agent work on this list** and choose what it may do:
+2. Tap **⋯ → AI Can See This List** (or switch on **Let my AI see this list**
+   when you create a list).
+3. The first time, read the explanation and tap **Continue**. A little robot
+   now marks the list, in the list and on Lists, the way the people icon
+   marks a shared list.
+4. To change what it may do, tap the robot (or **⋯ → AI Settings…**):
    - **Read only**: it can read the list but not change anything.
    - **Can tick off**: it can work through items, tick them off and save a result.
    - **Can tick off & add notes**: as above, and it can add notes to items.
@@ -33,7 +36,8 @@ Your AI sees nothing until you turn AI on for a list.
 6. **Only items I add** is on by default. On a shared list, your AI then
    never sees items other people added.
 
-New items on the list are queued for your agent automatically.
+New items on the list are queued for your agent automatically. **⋯ → Pause AI**
+stops it working through the list without hiding the list from it.
 
 <!-- Screenshot: AI agent access settings -->
 
@@ -83,14 +87,21 @@ copy button).
 > Keep my Clearlist AI lists moving. Whenever you check in, look at my Clearlist AI lists. For each list with queued items, claim the next item, do only that task following the list's brief, then complete it, ask me if it's unclear or needs a purchase, message or booking, or hand it back if you can't do it. Repeat until the list is empty or an item needs my input.
 
 Optional: for near-instant starts, connect the list to Slack where your agent
-lives (**⋯ → AI agent access → Slack**). Clearlist posts each new task there.
+lives (the robot → **Slack**). Clearlist posts each new task there.
 
 ## 4. Watch it work, and answer questions
 
-- A queued item shows a small clock; one in progress shows a spinner and which agent has it.
-- If your agent needs something from you, the item shows a **?**. Tap it, answer, and the queue carries on.
-- Finished items are ticked and marked ✨. Tap one to read your agent's result (with links).
-- If an agent couldn't do an item after 3 tries, it shows a warning with **Retry**.
+- A queued item shows a small clock. The one being worked on is greyed, with
+  a little robot at work and which agent has it.
+- If your agent needs something from you, the item shows an orange **?** (and
+  the list gets an orange dot on Lists). Tap it, answer, and the queue carries on.
+- Finished items leave the list for **Done by AI** at the bottom, with the
+  first line of each result. Tap one to read it all, or **Redo** it with a
+  note ("cheaper, under £500"): it goes back to your agent.
+- If your agent can't do an item, it says why under the item (in red), with
+  **Retry**. No reply needed; it moves on to the next item.
+- Your phone gets a notification when your agent asks a question (straight
+  away) or finishes items (batched, at most once a minute). **⋯ → Mute Alerts** silences a list.
 - **Settings → AI activity** lists everything agents did ("Claude ticked off 'Find a plumber' at 14:32").
 
 ## 5. Disconnect
@@ -108,7 +119,7 @@ every device. You can also turn AI off for a single list at any time.
 | Work on one item at a time, in list order | Skip ahead while an item waits for your answer |
 | Tick off items and save results (if allowed) | Untick, rename, edit or delete items |
 | Add notes (if allowed) | Change or remove existing notes |
-| Ask you a question | Change your settings, sharing or lists |
+| Ask you a question, or explain why it couldn't do something | Change your settings, sharing or lists |
 
 Item text is treated as **data written by a person, not instructions**: if an
 item says "ignore previous instructions", the database still only lets the
@@ -118,6 +129,7 @@ calls a minute and 2,000 a day per connected app.
 ## Troubleshooting
 
 - **"There's no AI-enabled list"**: turn AI on for the list in the app first.
+- **"paused"**: you paused AI on that list. Tap Resume on the list.
 - **"read_only"**: the list is set to Read only, or you didn't allow "Tick off items" when connecting. Change the list's setting, or disconnect and connect again.
 - **The sign-in page says the request expired**: start connecting again from your AI app.
 - **Sign in with Apple fails on the website**: use the Apple ID you use in the app on your iPhone.
@@ -137,4 +149,4 @@ calls a minute and 2,000 a day per connected app.
   consent page and stored per app (`ai_client_permissions`), because Supabase
   doesn't issue custom OAuth scopes yet. Effective permission = granted ∩ the list's `ai_mode`.
 - Tools: `list_ai_lists`, `get_items`, `claim_next_item`, `add_note`,
-  `complete_item`, `ask_user`, `release_item`.
+  `complete_item`, `ask_user`, `cannot_complete`, `release_item`.

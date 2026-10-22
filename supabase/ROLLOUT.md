@@ -418,8 +418,8 @@ and note alerts.
 
 ## AI agents (bring your own)
 
-`20261022120000_ai_agents` + `20261022120100_ai_agent_schedules`, the `mcp`
-and `notify-slack` functions, the website's `/oauth/consent` page and the app's
+`20261022120000_ai_agents` + `20261022120100_ai_agent_schedules`, the `mcp`,
+`ai-notify` and `notify-slack` functions, the website's `/oauth/consent` page and the app's
 AI screens (docs/ai-agent-spec.md, docs/connect-your-ai.md). Clearlist makes no
 AI model calls for this; people connect their own AI app. Do these in order;
 each is safe to stop after. The app hides every AI screen until step 1 is done.
@@ -435,7 +435,7 @@ each is safe to stop after. The app hides every AI screen until step 1 is done.
      `ALTER ROLE authenticator RESET pgrst.db_pre_request; NOTIFY pgrst, 'reload config';`
    - The second enables pg_net and pg_cron and schedules two jobs. Check:
      `SELECT jobname, schedule FROM cron.job;` → `clearlist-ai-sweeper` (*/10),
-     `clearlist-ai-slack-flush` (every minute).
+     `clearlist-ai-flush` (every minute: notifications and Slack).
    - Run the security and performance advisors and fix anything new.
 2. **OAuth server.** Dashboard → Authentication → OAuth Server: enable it, set
    the Authorization Path to `/oauth/consent`, and turn on dynamic client
@@ -452,16 +452,18 @@ each is safe to stop after. The app hides every AI screen until step 1 is done.
    Authentication → Providers → Apple, add the Services ID to the client IDs
    (keep the app's bundle ID) and the secret key generated from the `.p8`. Apple
    client secrets expire after 6 months: put a reminder in the calendar.
-5. **Functions.** Deploy `mcp` and `notify-slack` with JWT verification off
+5. **Functions.** Deploy `mcp`, `ai-notify` and `notify-slack` with JWT verification off
    (config.toml says so; with the CLI: `--no-verify-jwt`), and redeploy
    `parse-receipt`, `list-notify` and `delete-account` (they now refuse
    connected-app tokens). Check: `curl -i https://awflqeelefizohkgcopn.supabase.co/functions/v1/mcp`
    → 401 with a `WWW-Authenticate: Bearer resource_metadata="…"` header.
-6. **Slack bridge secrets** (only if you want the bridge). Make one long random
-   value (`openssl rand -hex 32`). Set it as the Edge Function secret
-   `NOTIFY_SLACK_SECRET`. Then in Database → Vault add `notify_slack_secret`
-   (the same value) and `notify_slack_url` =
-   `https://awflqeelefizohkgcopn.supabase.co/functions/v1/notify-slack`.
+6. **Notification and Slack secrets.** Make one long random value
+   (`openssl rand -hex 32`). Set it as the Edge Function secret
+   `AI_WEBHOOK_SECRET`. Then in Database → Vault add `ai_webhook_secret`
+   (the same value) and `ai_functions_url` =
+   `https://awflqeelefizohkgcopn.supabase.co/functions/v1`. `ai-notify` uses
+   the `APNS_*` secrets already set for list-notify. Without these, AI work
+   still happens, but no pushes or Slack posts go out.
 7. **Website.** Deploy (Actions → Deploy website → live) for the consent page
    and the updated privacy policy.
 8. **App.** Ship a build with the AI screens. Deploy the CloudKit production
@@ -472,7 +474,9 @@ each is safe to stop after. The app hides every AI screen until step 1 is done.
    - Ask Claude to list your AI lists: only that list appears.
    - Add three items, then give Claude the scheduled-task instruction. Watch
      them tick off one by one on the phone, with results.
-   - Add an ambiguous item: a question appears; answer it and the queue resumes.
+   - Add an ambiguous item: a question appears (and a push); answer it and the queue resumes.
+   - Add something impossible: Claude explains under the item, with no reply needed.
+   - Redo a finished item with a note; Pause and Resume the list.
    - Switch the list to Read only: Claude can read but not tick.
    - Settings → Connected AI apps → Revoke: Claude's next call fails.
    - Settings → AI activity shows each step.

@@ -21,6 +21,8 @@ In short, it says that:
   record of each connection and its permissions while it's active.
 - Slack (optional): new tasks (item text, up to 200 characters) are posted to
   the person's Slack channel; the webhook address is stored encrypted.
+- Notifications: the person's own phone is told when their AI asks a
+  question, finishes or can't do something (Apple push, as for shared lists).
 - How to stop: Settings → Connected AI apps (immediate), or turn AI off per list.
   Account deletion removes all of these records.
 

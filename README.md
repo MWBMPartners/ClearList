@@ -58,8 +58,8 @@ For people: [docs/connect-your-ai.md](docs/connect-your-ai.md). Rollout:
 ```mermaid
 flowchart LR
   subgraph Phone["iPhone app"]
-    A["List ⋯ → AI Agent Access<br/>(consent, mode, brief, Slack)"]
-    B["Item rows: queued · working · question · done · failed"]
+    A["Robot on AI lists · ⋯ → AI Can See This List,<br/>Pause, AI Settings (consent, mode, brief, Slack)"]
+    B["Item rows: queued · working · question · couldn't do<br/>· Done by AI (redo with feedback)"]
     C["Settings → Connect your AI ·<br/>Connected AI apps · AI activity"]
   end
   subgraph Supabase
@@ -68,10 +68,12 @@ flowchart LR
     AUTH["Auth: OAuth 2.1 server<br/>(DCR, PKCE, refresh)"]
     MCP["Edge Function mcp<br/>(MCP, Streamable HTTP)"]
     SL["Edge Function notify-slack"]
+    AN["Edge Function ai-notify"]
   end
   WEB["Website /oauth/consent<br/>(Sign in with Apple, Allow/Deny)"]
   AGENT["Person's AI agent<br/>(Claude, ChatGPT/Dots…)"]
   SLACK["Person's Slack channel"]
+  APNS["Apple push → person's iPhone"]
 
   A -- "set_list_ai_settings, sync" --> DB
   DB -- "AI state, live" --> RT --> B
@@ -80,6 +82,7 @@ flowchart LR
   AGENT -- "2. tools with the person's token" --> MCP
   MCP -- "ai_mcp_* (RLS applies)" --> DB
   DB -- "pg_net nudge" --> SL --> SLACK -.-> AGENT
+  DB -- "pg_net nudge (question, done, couldn't do)" --> AN --> APNS
   C -- "grants, revoke, activity" --> AUTH & DB
 ```
 
@@ -95,22 +98,26 @@ flowchart LR
   minutes, or fail after 3 tries (pg_cron every 10 minutes).
 - **Sync:** turning AI on syncs a personal list two-way, like a shared list
   with nobody invited, so agent results arrive live through Realtime.
+- **Notifications:** when an agent asks a question, finishes an item or can't
+  do one, the database queues a push for the list's owner and wakes
+  `ai-notify` (questions at once, the rest at most once a minute per list; a
+  muted list stays quiet).
 - **Environment variables:** [.env.example](.env.example) (mcp: optional
-  `MCP_PUBLIC_URL`, `MCP_RATE_PER_MINUTE`, `MCP_RATE_PER_DAY`; notify-slack:
-  `NOTIFY_SLACK_SECRET` plus Vault `notify_slack_url` / `notify_slack_secret`).
-- **Deploy:** push the migrations, then
-  `supabase functions deploy mcp --no-verify-jwt` and
-  `supabase functions deploy notify-slack --no-verify-jwt` (full steps in ROLLOUT.md).
+  `MCP_PUBLIC_URL`, `MCP_RATE_PER_MINUTE`, `MCP_RATE_PER_DAY`; ai-notify and
+  notify-slack: `AI_WEBHOOK_SECRET` plus Vault `ai_functions_url` /
+  `ai_webhook_secret`; ai-notify also uses the existing `APNS_*`).
+- **Deploy:** push the migrations, then deploy `mcp`, `ai-notify` and
+  `notify-slack` with `--no-verify-jwt` (full steps in ROLLOUT.md).
 - **Tests:**
   ```sh
-  npm test --prefix supabase/tests        # database rules, queue, Slack, token handling (Node + PGlite)
+  npm test --prefix supabase/tests        # database rules, queue, notifications, Slack, tokens (Node + PGlite)
   deno test --config supabase/tests/deno/deno.json --allow-read --allow-env --allow-sys supabase/tests/deno/   # MCP end to end
-  deno check --frozen --config supabase/functions/deno.json supabase/functions/mcp/index.ts supabase/functions/notify-slack/index.ts
+  deno check --frozen --config supabase/functions/deno.json supabase/functions/*/index.ts
   npm test --prefix web                   # consent page rules
   ```
   iOS: `AIAgentsTests` (unit) and `AIAgentsUITests`. Debug builds accept
   `-ClearlistAIPreview` (AI screens with sample data, no server) and
-  `-ClearlistGallery ai|ailist|aiitem|aiconsent|aiconnect|aiapps|aiactivity`.
+  `-ClearlistGallery ai|ailist|aiitem|aidone|aipaused|aihome|aiconsent|aiconnect|aiapps|aiactivity`.
 - **Later, not built:** a long-running background runner or built-in worker,
   a person's own API key, parallel work per list, push-style wake-ups.
 
