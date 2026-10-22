@@ -10,6 +10,7 @@ import SwiftUI
 struct ClearlistWidgetBundle: WidgetBundle {
     var body: some Widget {
         ClearlistWidget()
+        AIQuestionsWidget()
         #if canImport(ActivityKit)
         ShoppingLiveActivity()
         #endif

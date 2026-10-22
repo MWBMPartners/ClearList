@@ -313,6 +313,13 @@ struct ListDetailView: View {
             Text("Their results go too. Everything your AI did stays in Settings → AI activity.")
         }
         .task(id: SupabaseManager.shared.accountScope) { await AIAgents.shared.refresh() }
+        .task(id: list.aiEnabled) {
+            // While an AI list is open: when the person's AI last looked, every minute.
+            while list.aiEnabled && !Task.isCancelled {
+                await AIAgents.shared.refreshChecks()
+                do { try await Task.sleep(for: .seconds(60)) } catch { break }
+            }
+        }
         #if DEBUG
         .task {
             guard StyleGallery.screen != nil else { return }
@@ -801,8 +808,8 @@ struct ListDetailView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }
-        if list.aiEnabled && list.aiPaused && list.ai.queuesItems {
-            AIPausedBanner(list: list)
+        if list.aiEnabled && aiMenuAvailable {
+            AIStatusStrip(list: list)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         }

@@ -114,6 +114,37 @@ nonisolated struct TravelImportItem: Codable {
 // MARK: - Widget Snapshot Types
 
 /// Full list snapshot written by the main app and read by the widget extension.
+/// The person's AI agent at a glance, for the "AI questions" widget: questions
+/// waiting for them, and each AI list's queue and last check.
+struct WidgetAISnapshot: Codable, Equatable {
+    struct Question: Codable, Equatable {
+        let listID: String
+        let listName: String
+        let accentColorHex: String
+        let itemID: String
+        let itemName: String
+        let question: String
+    }
+
+    struct ListStatus: Codable, Equatable {
+        let listID: String
+        let listName: String
+        let accentColorHex: String
+        let queued: Int
+        let working: String?
+        let paused: Bool
+        /// The connected app's name ("Claude"), when it has checked.
+        let agent: String?
+        let lastCheckedAt: Date?
+    }
+
+    var questions: [Question]
+    var lists: [ListStatus]
+    var doneToday: Int
+
+    static let empty = WidgetAISnapshot(questions: [], lists: [], doneToday: 0)
+}
+
 struct WidgetListSnapshot: Codable, Equatable {
     let id:             String
     let name:           String
@@ -582,6 +613,7 @@ enum AppGroupService {
     private static let groceryListIDKey  = "clearlist.groceryListID"
     private static let createListQueueKey = "clearlist.createListQueue"
     private static let aiExportKey       = "clearlist.aiExport"
+    private static let aiWidgetKey       = "clearlist.aiWidgetData"
 
     // MARK: List sync (main app → shared store)
 
@@ -615,6 +647,16 @@ enum AppGroupService {
 
     static func readWidgetData() -> [WidgetListSnapshot] {
         readSnapshot([WidgetListSnapshot].self, key: widgetDataKey) ?? []
+    }
+
+    /// The "AI questions" widget's data; returns whether it changed.
+    @discardableResult
+    static func writeAIWidgetData(_ snapshot: WidgetAISnapshot, accountScope: String? = nil) -> Bool {
+        writeSnapshot(snapshot, key: aiWidgetKey, accountScope: accountScope)
+    }
+
+    static func readAIWidgetData() -> WidgetAISnapshot? {
+        readSnapshot(WidgetAISnapshot.self, key: aiWidgetKey)
     }
 
     // MARK: Toggle queue (widget extension → main app)

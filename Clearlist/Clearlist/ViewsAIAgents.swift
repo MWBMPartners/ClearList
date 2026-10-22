@@ -83,6 +83,9 @@ struct AIAgentAccessSheet: View {
                 Label("Let my AI agent work on this list", systemImage: "sparkles")
             }
             .accessibilityIdentifier("ai-access-toggle")
+            if list.aiEnabled, let check = AIAgents.shared.lastCheck(for: list) {
+                LabeledContent("Last checked", value: "\(check.agent), \(AIStripState.ago(check.checkedAt, now: Date()))")
+            }
         } footer: {
             Text(settings.enabled
                  ? "New items are queued for your agent automatically. Connect your AI app in Settings → Connect your AI."
@@ -933,35 +936,94 @@ struct ListAccessMarks: View {
         var parts: [String] = []
         if shared { parts.append("Shared") }
         if list.aiEnabled { parts.append(list.aiPaused ? "Your AI can see it, paused" : "Your AI can see it") }
+        if list.aiEnabled, let check = AIAgents.shared.lastCheck(for: list) {
+            parts.append("\(check.agent) checked \(AIStripState.ago(check.checkedAt, now: Date()))")
+        }
         if question { parts.append("your AI has a question") }
         return parts.joined(separator: ", ")
     }
 }
 
-/// At the top of a list the person's AI is paused on.
-struct AIPausedBanner: View {
+/// At the top of an AI list: when the person's AI last looked ("Claude
+/// checked 12 min ago · 3 waiting"), a nudge if it has gone quiet with work
+/// waiting or never looked, and Resume while paused.
+struct AIStatusStrip: View {
     let list: ClearList
     @State private var working = false
+    @State private var showConnect = false
 
     var body: some View {
         let theme = Theme.current
-        HStack(spacing: 10) {
-            RobotIcon(size: 18).foregroundStyle(theme.textSecondary)
-            Text("Your AI is paused on this list.")
-                .font(.app(.subheadline))
-                .foregroundStyle(theme.textSecondary)
-            Spacer(minLength: 8)
-            if list.ownsAISettings {
-                Button("Resume") {
-                    working = true
-                    Task { try? await AIAgents.shared.setPaused(false, for: list); working = false }
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let state = AIStripState(list: list, check: AIAgents.shared.lastCheck(for: list), now: context.date)
+            HStack(spacing: 10) {
+                RobotIcon(size: 18)
+                    .foregroundStyle(state.isQuiet ? Color.orange : list.aiPaused ? theme.textTertiary : theme.accent)
+                Text(state.text)
+                    .font(.app(.subheadline))
+                    .foregroundStyle(state.isQuiet ? Color.orange : theme.textSecondary)
+                    .lineLimit(2)
+                    .accessibilityIdentifier("ai-strip")
+                Spacer(minLength: 8)
+                if list.aiPaused, list.ownsAISettings {
+                    Button("Resume") {
+                        working = true
+                        Task { try? await AIAgents.shared.setPaused(false, for: list); working = false }
+                    }
+                    .font(.app(.subheadline, weight: .semibold))
+                    .disabled(working)
+                    .accessibilityIdentifier("ai-resume")
+                } else if state.needsHelp {
+                    Button(state.check == nil ? "Set up" : "Help") { showConnect = true }
+                        .font(.app(.subheadline, weight: .semibold))
+                        .accessibilityIdentifier("ai-strip-help")
                 }
-                .font(.app(.subheadline, weight: .semibold))
-                .disabled(working)
-                .accessibilityIdentifier("ai-resume")
+            }
+            .padding(12)
+            .background(theme.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .sheet(isPresented: $showConnect) {
+            NavigationStack {
+                ConnectYourAIView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showConnect = false } }
+                    }
             }
         }
-        .padding(12)
-        .background(theme.field, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// What the AI strip says. Separate from the view so it can be tested.
+struct AIStripState {
+    let list: ClearList
+    let check: AIListCheck?
+    let now: Date
+
+    var queued: Int { list.items.filter { $0.ai == .queued && !$0.isChecked }.count }
+
+    /// Work is waiting and the agent hasn't looked for a while: its schedule may have stopped.
+    var isQuiet: Bool {
+        guard !list.aiPaused, list.ai.queuesItems, queued > 0, let check else { return false }
+        return now.timeIntervalSince(check.checkedAt) > AIListCheck.quietAfter
+    }
+
+    var needsHelp: Bool { !list.aiPaused && (check == nil || isQuiet) }
+
+    var text: String {
+        if list.aiPaused { return "Your AI is paused on this list." }
+        guard let check else { return "Your AI hasn't checked this list yet." }
+        let ago = Self.ago(check.checkedAt, now: now)
+        if isQuiet { return "\(check.agent) last checked \(ago), with \(queued) waiting." }
+        let tail = !list.ai.queuesItems ? "" : queued == 0 ? " · all caught up" : " · \(queued) waiting"
+        return "\(check.agent) checked \(ago)\(tail)"
+    }
+
+    /// "just now", "12 min ago", "3 hr ago", "2 days ago".
+    static func ago(_ date: Date, now: Date, locale: Locale = .current) -> String {
+        guard now.timeIntervalSince(date) >= 60 else { return "just now" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        formatter.locale = locale
+        return formatter.localizedString(for: date, relativeTo: now)
     }
 }

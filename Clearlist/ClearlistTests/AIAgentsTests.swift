@@ -239,4 +239,62 @@ import Testing
         #expect(aiFirstLine("  \n") == nil)
         #expect(aiFirstLine("**Bold** first\nsecond") == "Bold first")
     }
+
+    @Test func theStripSaysWhenTheAIlastLookedAndNudgesWhenItGoesQuiet() throws {
+        let gb = Locale(identifier: "en_GB")
+        let now = Date(timeIntervalSince1970: 1_792_000_000)
+        let list = ClearList(name: "Wedding")
+        list.aiEnabled = true
+        list.aiMode = "can_complete"
+        let venue = ListItem(name: "Venue"), cake = ListItem(name: "Cake")
+        list.items.append(venue); list.items.append(cake)
+        venue.aiStatus = "queued"; cake.aiStatus = "queued"
+
+        let never = AIStripState(list: list, check: nil, now: now)
+        #expect(never.text == "Your AI hasn't checked this list yet." && never.needsHelp && !never.isQuiet)
+        let recent = AIStripState(list: list, check: AIListCheck(listID: list.id, clientName: "Claude", checkedAt: now.addingTimeInterval(-12 * 60)), now: now)
+        #expect(recent.text.hasPrefix("Claude checked ") && recent.text.hasSuffix(" · 2 waiting") && !recent.needsHelp)
+        #expect(AIStripState.ago(now.addingTimeInterval(-12 * 60), now: now, locale: gb) == "12 min ago")
+        #expect(AIStripState.ago(now.addingTimeInterval(-20), now: now) == "just now")
+        let quiet = AIStripState(list: list, check: AIListCheck(listID: list.id, clientName: nil, checkedAt: now.addingTimeInterval(-5 * 3600)), now: now)
+        #expect(quiet.isQuiet && quiet.needsHelp && quiet.text.hasPrefix("Your AI last checked ") && quiet.text.hasSuffix("with 2 waiting."))
+        venue.aiStatus = "done"; venue.isChecked = true; cake.aiStatus = "done"; cake.isChecked = true
+        let caughtUp = AIStripState(list: list, check: quiet.check, now: now)
+        #expect(!caughtUp.isQuiet && caughtUp.text.hasSuffix(" · all caught up"), "nothing waiting: a quiet agent is fine")
+        list.aiPaused = true
+        #expect(AIStripState(list: list, check: nil, now: now).text == "Your AI is paused on this list.")
+    }
+
+    @Test func lastChecksDecodeFromTheServer() throws {
+        let checks = try decode([AIListCheck].self, """
+        [{"list_id":"00000000-0000-4000-8000-000000000010","client_name":"Claude","checked_at":"2026-10-22T14:32:00.123456+00:00"},
+         {"list_id":"00000000-0000-4000-8000-000000000011","client_name":null,"checked_at":"2026-10-22T14:00:00Z"}]
+        """)
+        #expect(checks.map(\.agent) == ["Claude", "Your AI"])
+        #expect(checks[0].checkedAt == SupabaseTimestamp.parse("2026-10-22T14:32:00.123456+00:00"))
+    }
+
+    @Test func theWidgetSnapshotHasQuestionsQueuesAndLastChecks() throws {
+        let now = Date(timeIntervalSince1970: 1_792_000_000)
+        let wedding = ClearList(name: "Wedding", emoji: "💒", listType: .general, accentColorHex: "#AF52DE")
+        wedding.aiEnabled = true
+        let plain = ClearList(name: "Groceries")
+        let venue = ListItem(name: "Venue", sortOrder: 1), photos = ListItem(name: "Photos", sortOrder: 2)
+        let dj = ListItem(name: "DJ", sortOrder: 3), cake = ListItem(name: "Cake", sortOrder: 4)
+        for item in [venue, photos, dj, cake] { wedding.items.append(item) }
+        venue.aiStatus = "needs_input"; venue.aiQuestion = "Saturday or Sunday?"
+        photos.aiStatus = "working"
+        dj.aiStatus = "done"; dj.isChecked = true; dj.checkedAt = now
+        cake.aiStatus = "queued"
+        let check = AIListCheck(listID: wedding.id, clientName: "Claude", checkedAt: now.addingTimeInterval(-600))
+        let snapshot = AIWidgetData.snapshot(of: [plain, wedding], checks: { $0 === wedding ? check : nil }, now: now)
+        #expect(snapshot.questions.map(\.itemName) == ["Venue"] && snapshot.questions[0].question == "Saturday or Sunday?")
+        #expect(snapshot.lists.count == 1, "only lists the AI can see")
+        let status = try #require(snapshot.lists.first)
+        #expect(status.queued == 1 && status.working == "Photos" && status.agent == "Claude" && status.lastCheckedAt == check.checkedAt)
+        #expect(snapshot.doneToday == 1)
+        // It round-trips through the App Group's JSON.
+        let data = try JSONEncoder().encode(snapshot)
+        #expect(try JSONDecoder().decode(WidgetAISnapshot.self, from: data) == snapshot)
+    }
 }

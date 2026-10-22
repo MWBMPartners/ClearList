@@ -300,6 +300,39 @@ struct AIActivityRow: Decodable, Identifiable, Equatable {
     }
 }
 
+/// When a connected app last looked at a list (ai_list_checks).
+struct AIListCheck: Decodable, Equatable {
+    let listID: UUID
+    let clientName: String?
+    let checkedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case listID = "list_id"
+        case clientName = "client_name"
+        case checkedAt = "checked_at"
+    }
+
+    init(listID: UUID, clientName: String?, checkedAt: Date) {
+        self.listID = listID; self.clientName = clientName; self.checkedAt = checkedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        listID = try c.decode(UUID.self, forKey: .listID)
+        clientName = try c.decodeIfPresent(String.self, forKey: .clientName)
+        guard let date = SupabaseTimestamp.parse(try c.decode(String.self, forKey: .checkedAt)) else {
+            throw DecodingError.dataCorruptedError(forKey: .checkedAt, in: c, debugDescription: "Unreadable time")
+        }
+        checkedAt = date
+    }
+
+    /// "Claude", or "Your AI" when the app never said its name.
+    var agent: String { clientName.flatMap { $0.isEmpty ? nil : $0 } ?? "Your AI" }
+
+    /// Queued work the agent hasn't looked at for this long suggests its schedule stopped.
+    static let quietAfter: TimeInterval = 3 * 60 * 60
+}
+
 // MARK: - Plain-English activity
 
 enum AIActivityText {
@@ -468,6 +501,12 @@ extension SupabaseManager {
         _ = try await sharingRequest(path: "/rest/v1/rpc/ai_forget_client", method: "POST", body: ["p_client_id": clientID])
     }
 
+    /// When connected apps last looked at the AI lists this account can see.
+    func fetchAIListChecks() async throws -> [AIListCheck] {
+        let data = try await sharingRequest(path: "/rest/v1/ai_list_checks?select=list_id,client_name,checked_at", method: "GET")
+        return try decoder.decode([AIListCheck].self, from: data)
+    }
+
     /// Display names of connected apps by client id ("Working · Claude").
     func fetchAIClientNames() async throws -> [String: String] {
         let rows = try decoder.decode([AIClientPermissionRow].self, from: try await sharingRequest(
@@ -488,6 +527,9 @@ final class AIAgents {
     private(set) var capabilities: AICapabilities?
     /// Display names of connected apps by OAuth client id.
     private(set) var clientNames: [String: String] = [:]
+    /// When a connected app last looked at each list ("Claude checked 10 min ago").
+    private(set) var lastChecks: [UUID: AIListCheck] = [:]
+    private var checksFetchedAt: Date?
     private var checkedScope: String?
 
     var isAvailable: Bool { capabilities != nil }
@@ -512,7 +554,7 @@ final class AIAgents {
             }
             return
         }
-        guard supabase.isAuthenticated else { capabilities = nil; checkedScope = nil; return }
+        guard supabase.isAuthenticated else { capabilities = nil; checkedScope = nil; lastChecks = [:]; return }
         let scope = supabase.accountScope
         guard force || checkedScope != scope else { return }
         do {
@@ -521,6 +563,28 @@ final class AIAgents {
             if capabilities != nil { clientNames = (try? await supabase.fetchAIClientNames()) ?? clientNames }
         } catch {
             // Offline or a transient error: try again next time.
+        }
+    }
+
+    /// The last look at `list` by a connected app, if any.
+    func lastCheck(for list: ClearList) -> AIListCheck? {
+        if isPreview, list.aiEnabled, lastChecks[list.id] == nil {
+            return AIListCheck(listID: list.id, clientName: "Claude", checkedAt: Date().addingTimeInterval(-12 * 60))
+        }
+        return lastChecks[list.id]
+    }
+
+    /// Reloads `lastChecks` (at most every 20 seconds unless forced) and tells
+    /// the widget. Quietly keeps the old values when offline.
+    func refreshChecks(force: Bool = false) async {
+        guard !isPreview, isAvailable, supabase.isAuthenticated else { return }
+        if !force, let last = checksFetchedAt, Date().timeIntervalSince(last) < 20 { return }
+        checksFetchedAt = Date()
+        guard let checks = try? await supabase.fetchAIListChecks() else { return }
+        let updated = Dictionary(checks.map { ($0.listID, $0) }, uniquingKeysWith: { first, _ in first })
+        if updated != lastChecks {
+            lastChecks = updated
+            NotificationCenter.default.post(name: .aiChecksChanged, object: nil)
         }
     }
 
@@ -628,4 +692,37 @@ final class AIAgents {
                           detail: .init(list: "Wedding", mode: "can_complete_and_note", enabled: true), createdAt: earlier),
         ]
     }()
+}
+
+extension Notification.Name {
+    /// `AIAgents.lastChecks` changed: the AI widget's snapshot is out of date.
+    static let aiChecksChanged = Notification.Name("clearlist.aiChecksChanged")
+}
+
+// MARK: - Widget
+
+/// The "AI questions" widget's snapshot: what the person's AI needs from them,
+/// and how each AI list is doing. Written with the other widget data.
+enum AIWidgetData {
+    static func snapshot(of lists: [ClearList], checks: (ClearList) -> AIListCheck?, now: Date = Date()) -> WidgetAISnapshot {
+        let calendar = Calendar.current
+        let aiLists = lists.filter(\.aiEnabled)
+        var questions: [WidgetAISnapshot.Question] = []
+        var statuses: [WidgetAISnapshot.ListStatus] = []
+        var doneToday = 0
+        for list in aiLists {
+            let items = list.orderedItems
+            for item in items where item.ai == .needsInput && !item.isChecked {
+                questions.append(.init(listID: list.id.uuidString, listName: list.name, accentColorHex: list.accentColorHex,
+                                       itemID: item.id.uuidString, itemName: item.name, question: item.aiQuestion ?? ""))
+            }
+            doneToday += items.filter { $0.ai == .done && $0.isChecked && ($0.checkedAt.map { calendar.isDate($0, inSameDayAs: now) } ?? false) }.count
+            let check = checks(list)
+            statuses.append(.init(listID: list.id.uuidString, listName: list.name, accentColorHex: list.accentColorHex,
+                                  queued: items.filter { $0.ai == .queued && !$0.isChecked }.count,
+                                  working: items.first { $0.ai == .working }?.name,
+                                  paused: list.aiPaused, agent: check?.agent, lastCheckedAt: check?.checkedAt))
+        }
+        return WidgetAISnapshot(questions: questions, lists: statuses, doneToday: doneToday)
+    }
 }

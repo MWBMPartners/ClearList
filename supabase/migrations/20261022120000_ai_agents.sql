@@ -159,10 +159,21 @@ CREATE TABLE public.ai_notify_state (
   last_sent_at timestamptz
 );
 
+-- When a connected app last looked at each AI list ("Claude checked 10 min
+-- ago"), so the person can tell their agent's schedule is running.
+CREATE TABLE public.ai_list_checks (
+  list_id uuid PRIMARY KEY REFERENCES public.grocery_lists(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  client_id text NOT NULL CHECK (char_length(client_id) BETWEEN 1 AND 200),
+  client_name text CHECK (char_length(client_name) <= 200),
+  checked_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ai_list_checks_user ON public.ai_list_checks (user_id);
+
 DO $$ DECLARE tab text; BEGIN
   FOREACH tab IN ARRAY ARRAY['ai_audit_log', 'ai_usage', 'ai_rate_minutes', 'ai_limits', 'ai_consents',
                              'ai_client_permissions', 'ai_slack_hooks', 'ai_slack_outbox', 'ai_notify_outbox',
-                             'ai_notify_state'] LOOP
+                             'ai_notify_state', 'ai_list_checks'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tab);
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', tab);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO service_role', tab);
@@ -171,11 +182,15 @@ DO $$ DECLARE tab text; BEGIN
 END $$;
 
 -- People read their own records; nobody writes them directly.
-GRANT SELECT ON public.ai_audit_log, public.ai_usage, public.ai_consents, public.ai_client_permissions TO authenticated;
+GRANT SELECT ON public.ai_audit_log, public.ai_usage, public.ai_consents, public.ai_client_permissions,
+  public.ai_list_checks TO authenticated;
 CREATE POLICY "ai_audit_log: own" ON public.ai_audit_log FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
 CREATE POLICY "ai_usage: own" ON public.ai_usage FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
 CREATE POLICY "ai_consents: own" ON public.ai_consents FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
 CREATE POLICY "ai_client_permissions: own" ON public.ai_client_permissions FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
+-- The owner, and members of a shared AI list, see when the owner's agent last looked.
+CREATE POLICY "ai_list_checks: owner and members" ON public.ai_list_checks FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()) OR public.is_list_member(list_id, (SELECT auth.uid())));
 
 -- ── Who is asking ───────────────────────────────────────────────────────────
 
@@ -578,6 +593,26 @@ BEGIN
 END;
 $$;
 
+-- Records that the calling app just looked at these lists (only the caller's
+-- own AI lists; at most one write per list every 30 seconds).
+CREATE FUNCTION public.clearlist_ai_mark_checked(p_lists uuid[]) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_client text := public.clearlist_ai_client();
+BEGIN
+  IF auth.uid() IS NULL OR v_client IS NULL OR p_lists IS NULL THEN
+    RETURN;
+  END IF;
+  INSERT INTO public.ai_list_checks AS c (list_id, user_id, client_id, client_name, checked_at)
+  SELECT g.id, g.user_id, v_client, public.clearlist_ai_client_label(), now()
+  FROM public.grocery_lists g
+  WHERE g.id = ANY (p_lists) AND g.user_id = auth.uid() AND g.ai_enabled AND g.deleted_at IS NULL
+  ON CONFLICT (list_id) DO UPDATE
+    SET client_id = EXCLUDED.client_id, client_name = EXCLUDED.client_name, checked_at = EXCLUDED.checked_at
+    WHERE c.checked_at < now() - interval '30 seconds' OR c.client_id IS DISTINCT FROM EXCLUDED.client_id;
+END;
+$$;
+
 -- ── What agents see ─────────────────────────────────────────────────────────
 
 -- An item for an agent. Everything a person wrote sits inside
@@ -687,6 +722,8 @@ RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
   PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM public.clearlist_ai_mark_checked(ARRAY(SELECT g.id FROM public.grocery_lists g
+    WHERE g.ai_enabled AND g.user_id = auth.uid() AND g.deleted_at IS NULL));
   RETURN coalesce((
     SELECT jsonb_agg(jsonb_build_object(
       'id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief, 'paused', l.ai_paused,
@@ -717,6 +754,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'There''s no AI-enabled list with that id. Call list_ai_lists to see them.' USING ERRCODE = 'P0002';
   END IF;
+  PERFORM public.clearlist_ai_mark_checked(ARRAY[l.id]);
   RETURN jsonb_build_object(
     'list', jsonb_build_object('id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief),
     'items', coalesce((
@@ -733,6 +771,7 @@ RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
   PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM public.clearlist_ai_mark_checked(ARRAY[p_list_id]);
   RETURN public.claim_next_ai_item(p_list_id, NULL);
 END;
 $$;
@@ -1420,7 +1459,7 @@ DO $$ DECLARE fn text; BEGIN
     'clearlist_ai_queues_item(uuid, uuid)', 'clearlist_pre_request()', 'grocery_lists_ai_guard()',
     'clearlist_ai_check_agent_edit(public.list_items, public.list_items, text)', 'list_items_ai_guard()',
     'grocery_lists_ai_queue()', 'clearlist_ai_record(uuid, uuid, text, jsonb)', 'clearlist_ai_take_call(integer, integer)',
-    'clearlist_ai_item_json(public.list_items)', 'claim_next_ai_item(uuid, text)',
+    'clearlist_ai_item_json(public.list_items)', 'claim_next_ai_item(uuid, text)', 'clearlist_ai_mark_checked(uuid[])',
     'ai_mcp_list_lists(integer, integer)', 'ai_mcp_get_items(uuid, text, integer, integer)',
     'ai_mcp_claim_next_item(uuid, integer, integer)', 'clearlist_ai_client_label()',
     'ai_mcp_add_note(uuid, text, integer, integer)', 'ai_mcp_complete_item(uuid, text, integer, integer)',
@@ -1442,7 +1481,7 @@ GRANT EXECUTE ON FUNCTION public.clearlist_pre_request() TO anon, authenticated,
 -- Called from RLS policies and from the ai_mcp_* functions, which run as the person.
 GRANT EXECUTE ON FUNCTION public.clearlist_ai_client(), public.clearlist_ai_allows(uuid, uuid, text),
   public.clearlist_ai_item_json(public.list_items), public.clearlist_ai_record(uuid, uuid, text, jsonb),
-  public.clearlist_ai_take_call(integer, integer), public.claim_next_ai_item(uuid, text),
+  public.clearlist_ai_take_call(integer, integer), public.claim_next_ai_item(uuid, text), public.clearlist_ai_mark_checked(uuid[]),
   public.clearlist_ai_client_label() TO authenticated;
 -- The connector's tools (AI tokens) and the person's own controls (app, consent page).
 GRANT EXECUTE ON FUNCTION public.ai_mcp_list_lists(integer, integer), public.ai_mcp_get_items(uuid, text, integer, integer),

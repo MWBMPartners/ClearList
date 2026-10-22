@@ -596,3 +596,31 @@ test("notifications: the owner hears about questions at once, finished items at 
     await assert.rejects(f.person(alice)("SELECT ai_notify_take_batch($1)", [list]), /permission denied/);
   } finally { await f.db.close(); }
 });
+
+test("last checked: each look by a connected app is recorded for the owner (and members) to see", async () => {
+  const f = await fixture();
+  try {
+    await f.setUp();
+    assert.deepEqual(await f.person(alice)("SELECT * FROM ai_list_checks"), []);
+    await f.claude("SELECT ai_mcp_list_lists()");
+    const [first] = await f.person(alice)("SELECT list_id, client_id, client_name, checked_at FROM ai_list_checks");
+    assert.deepEqual([first.list_id, first.client_id, first.client_name], [list, CLAUDE, "Claude"]);
+    // Within 30 seconds: no new write; another app: recorded at once.
+    await f.tool(f.claude, "ai_mcp_claim_next_item", list);
+    assert.equal((await f.db.query("SELECT checked_at FROM ai_list_checks")).rows[0].checked_at.getTime(), first.checked_at.getTime());
+    await f.tool(f.chatgpt, "ai_mcp_get_items", list);
+    assert.equal((await f.db.query("SELECT client_name FROM ai_list_checks")).rows[0].client_name, "ChatGPT");
+    await f.db.query("UPDATE ai_list_checks SET checked_at = now() - interval '2 hours'");
+    await f.tool(f.chatgpt, "ai_mcp_get_items", list);
+    assert.ok((await f.db.query("SELECT checked_at FROM ai_list_checks")).rows[0].checked_at > new Date(Date.now() - 60_000));
+    assert.equal((await f.person(bob)("SELECT list_id FROM ai_list_checks")).length, 1, "a member sees it");
+    assert.deepEqual(await f.person(dave)("SELECT list_id FROM ai_list_checks"), [], "a stranger doesn't");
+    assert.deepEqual(await f.claude("SELECT * FROM ai_list_checks"), [], "agents can't read it");
+    await assert.rejects(f.person(alice)("INSERT INTO ai_list_checks(list_id,user_id,client_id) VALUES($1,$2,'x')", [list, alice]),
+      /permission denied/);
+    // People calling the helper record nothing.
+    await f.db.query("DELETE FROM ai_list_checks");
+    await f.person(alice)("SELECT clearlist_ai_mark_checked($1)", [[list]]);
+    assert.equal((await f.db.query("SELECT count(*)::int AS n FROM ai_list_checks")).rows[0].n, 0);
+  } finally { await f.db.close(); }
+});

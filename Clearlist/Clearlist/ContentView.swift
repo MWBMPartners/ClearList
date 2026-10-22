@@ -139,6 +139,8 @@ struct ContentView: View {
                 // A new day, week or month moves the spending totals.
                 receiptDataIsStale = true
                 refreshCompanionData()
+                // When the person's AI last looked at each list (Lists, the list, the widget).
+                Task { await AIAgents.shared.refreshChecks() }
                 // Supabase sync on every foreground — idempotent upserts.
                 // Plain Task: keep ModelContext access on the main actor.
                 Task {
@@ -153,6 +155,9 @@ struct ContentView: View {
                 // Leaving the app ends the pause: tell the list now.
                 ListAlerts.shared.reportNow()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .aiChecksChanged).receive(on: DispatchQueue.main)) { _ in
+            refreshCompanionData()
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { notification in
             if let savedContext = notification.object as? ModelContext, savedContext !== modelContext { return }
@@ -398,7 +403,10 @@ struct ContentView: View {
 
         let widgetChanged = AppGroupService.writeWidgetData(snapshots, accountScope: accountScope)
         let groceryChanged = AppGroupService.writeGroceryListID(primaryID, accountScope: accountScope)
-        if widgetChanged || groceryChanged { WidgetCenter.shared.reloadAllTimelines() }
+        // The "AI questions" widget: questions waiting, queues and last checks.
+        let aiChanged = AppGroupService.writeAIWidgetData(
+            AIWidgetData.snapshot(of: allLists, checks: { AIAgents.shared.lastCheck(for: $0) }), accountScope: accountScope)
+        if widgetChanged || groceryChanged || aiChanged { WidgetCenter.shared.reloadAllTimelines() }
         // Compared with what the Watch last received, not with the App Group: an
         // intent's optimistic snapshot edit already reloaded widgets but not the Watch.
         WatchConnectivityService.shared.sendListsToWatch(snapshots, groceryListID: primaryID, accountScope: accountScope)
