@@ -202,7 +202,8 @@ struct HomeView: View {
             case "settings": showSettings = true
             case "newlist": showNewListSheet = true
             case "archive": showArchive = true
-            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
+            case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket",
+                 "aiconsent", "aiconnect", "aiapps", "aiactivity": galleryPage = GalleryPage(id: screen)
             default: break
             }
         }
@@ -214,6 +215,10 @@ struct HomeView: View {
                 case "stores": StoreLocationsView()
                 case "aishortcuts": AIShortcutsPackView()
                 case "receipts": ReceiptsHistoryView()
+                case "aiconsent": AIConsentSheet {}
+                case "aiconnect": ConnectYourAIView()
+                case "aiapps": ConnectedAIAppsView()
+                case "aiactivity": AIActivityView()
                 default: BasketTrackerView()
                 }
             }

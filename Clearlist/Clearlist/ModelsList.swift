@@ -91,6 +91,17 @@ final class ClearList {
     /// The current user's role on this shared list: "owner" | "editor" | "viewer".
     var shareRole: String? = nil
 
+    // MARK: AI agent access (owner's settings; see `AIListSettings`)
+    //
+    // Mirrors grocery_lists.ai_*; changed only through `AIAgents` (owner,
+    // after consent). A list with AI on is synced like a shared list so the
+    // agent's work reaches every device live.
+    var aiEnabled: Bool = false
+    /// An `AIMode` raw value.
+    var aiMode: String = "read_only"
+    var aiBrief: String? = nil
+    var aiOnlyOwnItems: Bool = true
+
     /// Supabase user id of the list owner. Nil for local-only lists.
     var shareOwnerId: String? = nil
 

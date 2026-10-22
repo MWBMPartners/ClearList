@@ -119,6 +119,7 @@ struct SettingsView: View {
                     featuresSection
                     receiptAISection
                     aiAutomationSection
+                    if supabase.isAuthenticated || AIAgents.shared.isPreview { AIAgentsSettingsSection() }
                     #if canImport(UIKit)
                     travelSection
                     #endif
@@ -140,6 +141,7 @@ struct SettingsView: View {
             }
             .task { await loadiCloudStatus() }
             .task { await scanAllowance.refresh() }
+            .task(id: supabase.accountScope) { await AIAgents.shared.refresh() }
             .task {
                 guard supabase.isAuthenticated else { return }
                 await supabase.loadMyDisplayName()

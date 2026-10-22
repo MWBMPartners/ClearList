@@ -26,11 +26,19 @@ enum StyleGallery {
 
     static let lovedName = "Things to do with the LOML"
     static let groceriesName = "Groceries"
+    static let aiListName = "Wedding"
+    /// Screens for bring-your-own AI agents (run with `-ClearlistAIPreview`).
+    static let aiScreens: Set<String> = ["ai", "ailist", "aiitem", "aiconsent", "aiconnect", "aiapps", "aiactivity"]
 
     /// Adds the design's lists once (a store that already has them is left alone).
     static func seedIfNeeded(in context: ModelContext) {
-        guard screen != nil else { return }
+        guard let screen else { return }
         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        if aiScreens.contains(screen) {
+            // Fresh every launch, so UI tests that answer or retry start from the same states.
+            for list in existing where list.name == aiListName { context.delete(list) }
+            seedAIList(in: context)
+        }
         guard !existing.contains(where: { $0.name == lovedName }) else { return }
 
         func list(_ name: String, _ emoji: String, _ type: ListType, _ hex: String, pinned: Bool,
@@ -83,9 +91,41 @@ enum StyleGallery {
         try? context.save()
     }
 
+    /// A list an AI agent is working through: an item in every AI state.
+    private static func seedAIList(in context: ModelContext) {
+        let list = ClearList(name: aiListName, emoji: "💒", listType: .general, accentColorHex: "#AF52DE")
+        AccountDataMigration.bindNewPersonalList(list)
+        list.aiEnabled = true
+        list.aiMode = AIMode.canCompleteAndNote.rawValue
+        list.aiBrief = "Short answers with links. Budget about £15k."
+        context.insert(list)
+        let rows: [(String, AIStatus, String?, String?)] = [
+            ("Find a florist", .done, "**Bloom & Wild Events**, 4.8★, from £900. [Website](https://example.com)\n\nAlso good: Petal Lane (£750).", nil),
+            ("Book the venue", .needsInput, nil, "Saturday 14th or Sunday 15th? Both are free at The Old Barn."),
+            ("Compare photographers", .working, nil, nil),
+            ("Shortlist caterers", .queued, nil, nil),
+            ("Order invitations", .failed, "Your AI app couldn't do this after 3 tries: the printer's site needs a login.", nil),
+            ("Choose the first dance", .queued, nil, nil),
+        ]
+        for (index, row) in rows.enumerated() {
+            let item = ListItem(name: row.0, sortOrder: index)
+            item.createdAt = Date(timeIntervalSinceNow: -Double(60 - index) * 60)
+            item.aiStatus = row.1.rawValue
+            item.aiResult = row.2
+            item.aiQuestion = row.3
+            if row.1 != .queued { item.aiClaimedBy = "preview-claude" }
+            if row.1 == .done { item.toggleChecked(by: "Claude") }
+            item.list = list
+            context.insert(item)
+        }
+        list.updatedAt = Date(timeIntervalSinceNow: -5 * 60)
+        try? context.save()
+    }
+
     /// The list `screen` opens, by name.
     static var listName: String? {
         switch screen {
+        case "ai", "ailist", "aiitem": return aiListName
         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
         default: return nil

@@ -105,7 +105,7 @@ struct ListDetailView: View {
             showEventSheet,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
-            showMicPermissionAlert, showBudgetEdit, showLookSheet,
+            showMicPermissionAlert, showBudgetEdit, showLookSheet, showAIAccess,
         ].contains(true)
     }
 
@@ -160,6 +160,7 @@ struct ListDetailView: View {
     // ── Schedule & reminders ──────────────────────────────────────────
     @State private var showScheduleSheet = false
     @State private var showLookSheet = false
+    @State private var showAIAccess = false
 
     // ── Collected + templates ─────────────────────────────────────────
     @State private var showClearCollectedConfirm = false
@@ -286,12 +287,16 @@ struct ListDetailView: View {
         .sheet(isPresented: $showLookSheet) {
             ListLookSheet(list: list)
         }
+        .sheet(isPresented: $showAIAccess) {
+            AIAgentAccessSheet(list: list)
+        }
+        .task(id: SupabaseManager.shared.accountScope) { await AIAgents.shared.refresh() }
         #if DEBUG
         .task {
             guard StyleGallery.screen != nil else { return }
             try? await Task.sleep(for: .milliseconds(500))
             switch StyleGallery.screen {
-            case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+            case "item", "emoji", "aiitem": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
             case "shopping": showShoppingMode = true
             case "share": showShareListSheet = true
             case "schedule": showScheduleSheet = true
@@ -301,6 +306,7 @@ struct ListDetailView: View {
             case "combine": showCombineSheet = true
             case "recipe": showRecipeImport = true
             case "look": showLookSheet = true
+            case "ai": showAIAccess = true
             default: break
             }
         }
@@ -985,6 +991,11 @@ struct ListDetailView: View {
                 Section {
                     Button { showLookSheet = true } label: {
                         Label("Icon & Colour", systemImage: ListIcon.symbol(for: list.emoji, type: list.listType))
+                    }
+                    if AIAgents.shared.isAvailable, !list.isTemplate, SupabaseManager.shared.isAuthenticated || AIAgents.shared.isPreview {
+                        Button { showAIAccess = true } label: {
+                            Label(list.aiEnabled ? "AI Agent Access ✓" : "AI Agent Access", systemImage: "sparkles")
+                        }
                     }
                     Button { showRecipeImport = true } label: {
                         Label("Import Recipe", systemImage: "fork.knife")

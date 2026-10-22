@@ -333,6 +333,12 @@ struct RemoteListItem: Decodable {
     var assigneeName:   String? = nil
     /// When it's due (servers before 20261019120000 don't send it).
     var dueAt:          String? = nil
+    /// AI agent state (servers before 20261022120000 send none of these).
+    var aiStatus:       String? = nil
+    var aiResult:       String? = nil
+    var aiQuestion:     String? = nil
+    var aiAnswer:       String? = nil
+    var aiClaimedBy:    String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price
@@ -350,6 +356,11 @@ struct RemoteListItem: Decodable {
         case assigneeID     = "assignee_id"
         case assigneeName   = "assignee_name"
         case dueAt          = "due_at"
+        case aiStatus       = "ai_status"
+        case aiResult       = "ai_result"
+        case aiQuestion     = "ai_question"
+        case aiAnswer       = "ai_answer"
+        case aiClaimedBy    = "ai_claimed_by"
     }
 }
 
@@ -368,6 +379,11 @@ struct RemoteList: Decodable {
     /// Event details (servers before 20261019120000 send neither).
     var eventAt:        String? = nil
     var eventPlace:     String? = nil
+    /// AI agent access (servers before 20261022120000 send none of these).
+    var aiEnabled:      Bool? = nil
+    var aiMode:         String? = nil
+    var aiBrief:        String? = nil
+    var aiOnlyOwnItems: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget
@@ -379,6 +395,10 @@ struct RemoteList: Decodable {
         case lastModifiedBy = "last_modified_by"
         case eventAt        = "event_at"
         case eventPlace     = "event_place"
+        case aiEnabled      = "ai_enabled"
+        case aiMode         = "ai_mode"
+        case aiBrief        = "ai_brief"
+        case aiOnlyOwnItems = "ai_only_own_items"
     }
 }
 
@@ -559,7 +579,7 @@ final class SupabaseManager: ObservableObject {
     }
 
     private let sessionKeychainAccount = "supabaseSession"
-    private let decoder = JSONDecoder()
+    let decoder = JSONDecoder()
 
     /// Single in-flight token refresh shared by concurrent callers.
     private var refreshTask: Task<SupabaseSession, Error>?
@@ -1286,7 +1306,7 @@ final class SupabaseManager: ObservableObject {
     }
 
     /// Shared request runner for the sharing endpoints. Throws on non-2xx.
-    private func sharingRequest(
+    func sharingRequest(
         path: String,
         method: String,
         body: Any? = nil,

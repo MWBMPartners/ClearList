@@ -10,8 +10,8 @@ import SwiftUI
 // MARK: - Item Row
 
 /// One item on a list: the checkbox first, then its name (after an emoji only
-/// if someone chose one for it), with a second line only when there's something to say (whose it is, a recipe, a
-/// due date or note, who collected it). Sizes and the checkbox's shape follow
+/// if someone chose one for it), with a second line only when there's something to say (an AI agent's question
+/// or progress, whose it is, a recipe, a due date or note, who collected it). Sizes and the checkbox's shape follow
 /// the style; Compact puts who added it and when at the trailing edge.
 struct ItemRow<AssignControl: View>: View {
     let item: ListItem
@@ -73,6 +73,11 @@ struct ItemRow<AssignControl: View>: View {
                     .font(.appNumber(size: 12))
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
+            }
+
+            // ── The person's AI agent: queued, on it, a question, done ──
+            if item.ai != .idle {
+                AIStatusBadge(item: item)
             }
 
             // ── Quantity ───────────────────────────────────────────────
@@ -158,7 +163,12 @@ struct ItemRow<AssignControl: View>: View {
     @ViewBuilder
     private func secondLine(_ theme: Theme, _ base: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let assignee, !item.isChecked {
+        if let aiLine = AIRowText.line(for: item) {
+            Text(aiLine)
+                .font(.app(size: 12, weight: item.ai == .needsInput ? .semibold : .regular))
+                .foregroundStyle(item.ai == .needsInput ? Color.orange : theme.textSecondary)
+                .lineLimit(1)
+        } else if let assignee, !item.isChecked {
             HStack(spacing: 4) {
                 PersonAvatar(person: assignee, size: 14)
                 Text(assignee.isMe ? "Yours" : assignee.name)

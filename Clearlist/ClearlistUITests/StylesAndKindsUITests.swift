@@ -93,7 +93,13 @@ final class StylesAndKindsUITests: XCTestCase {
         field.tap()
         field.typeText("Bananas\n")
         capture("Compact quick add", app: app)
-        app.buttons["list-\(name)"].tap()
+        // Return on the empty field ends typing; then find the new list, which
+        // may be far down a simulator that has kept every earlier test's lists.
+        if app.keyboards.firstMatch.exists { field.typeText("\n") }
+        _ = waitUntil { !app.keyboards.firstMatch.exists }
+        let row = app.buttons["list-\(name)"].firstMatch
+        for _ in 0..<25 where !row.isHittable { app.swipeUp(velocity: .fast) }
+        row.tap()
         XCTAssertTrue(checkbox(for: "Bananas", in: app).waitForExistence(timeout: 5), "Quick add put Bananas on \(name)")
     }
 

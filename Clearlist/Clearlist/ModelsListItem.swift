@@ -40,6 +40,17 @@ final class ListItem {
     /// an older delivery remains obsolete after a crash or another batch.
     var extensionToggleSequencesJSON: String?
 
+    // MARK: AI agent state (server-owned; see `AIItemState`)
+    //
+    // Set by the person's connected AI agent through Supabase and applied when
+    // the row syncs; never sent back by the app. `aiStatus` is an `AIStatus`
+    // raw value; `aiClaimedBy` the connected app's OAuth client id.
+    var aiStatus: String = "idle"
+    var aiResult: String? = nil
+    var aiQuestion: String? = nil
+    var aiAnswer: String? = nil
+    var aiClaimedBy: String? = nil
+
     // Inverse relationship
     var list: ClearList?
     

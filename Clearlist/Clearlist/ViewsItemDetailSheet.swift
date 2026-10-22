@@ -88,6 +88,9 @@ struct ItemDetailSheet: View {
                 VStack(spacing: 24) {
                     headerSection
                         .disabled(isReadOnly)
+                    if item.ai != .idle || item.list?.aiEnabled == true {
+                        AIItemSection(item: item, isReadOnly: isReadOnly)
+                    }
                     photoSection
                         .disabled(isReadOnly)
                     quickDetailsSection

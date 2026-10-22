@@ -363,12 +363,31 @@ final class SharedListSyncEngine: ObservableObject {
 
     // MARK: - Share / Join / Leave / Manage
 
-    /// Shares a list for the first time (or mints a fresh link): pushes the
-    /// list + every item to Supabase, bootstraps the owner membership row,
-    /// marks the local model shared, subscribes, and returns an invite.
+    /// Shares a list for the first time (or mints a fresh link): publishes it
+    /// (below) and returns an invite.
     @discardableResult
     func shareList(_ list: ClearList, inviteRole: String = "editor") async throws -> ShareInvite {
         return try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
+            try await publish(list)
+            try requireAvailableList(list)
+            return try await supabase.createShareInvite(listId: list.id.uuidString, role: inviteRole)
+        }
+    }
+
+    /// Makes a personal list a synced list without inviting anyone, so the
+    /// owner's own AI agent can work on it and its work arrives live
+    /// (`AIAgents.setSettings`). Nothing happens to a list that is already synced.
+    func publishForAI(_ list: ClearList) async throws {
+        guard !list.isSharedRemotely else { return }
+        try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
+            try await publish(list)
+        }
+    }
+
+    /// Pushes the list + every item to Supabase, bootstraps the owner
+    /// membership row, marks the local model shared and subscribes.
+    private func publish(_ list: ClearList) async throws {
+        try await AccountOperation.$lease.withValue(AccountOperation.lease ?? supabase.accountLease) {
             try supabase.validate(AccountOperation.lease ?? supabase.accountLease)
 
             guard supabase.isAuthenticated, let uid = myUserID else { throw SharedListError.notAuthenticated }
@@ -419,7 +438,6 @@ final class SharedListSyncEngine: ObservableObject {
                 sharedListIDs.insert(listID)
 
                 openChannel(for: list)
-                return try await supabase.createShareInvite(listId: listID.uuidString, role: inviteRole)
             } catch {
                 // Only repair when the model is still live for this account; a
                 // cancelled/transitioned list must not be touched.
@@ -978,6 +996,9 @@ final class SharedListSyncEngine: ObservableObject {
             context.insert(item)
         }
         ItemAttribution.receive(remote, into: item, isNew: existing == nil)
+        // Server-owned, so applied as sent (outside the field merge and the
+        // content hash: the app never pushes these back).
+        AIItemState.receive(remote, into: item)
 
         let incoming = SyncedItemFields(remote, fallback: item)
         let isQueued = queuedUpsertItemIDs.contains(itemID.uuidString)
@@ -1024,6 +1045,7 @@ final class SharedListSyncEngine: ObservableObject {
 
         let merged = listMetadataJournal.receive(SyncedListMetadata(remote), local: SyncedListMetadata(list), listID: listID)
         merged.apply(to: list)
+        AIListSettings.receive(remote, into: list)
         schedulePersist()
         // is_pinned / is_archived are personal — deliberately not applied.
     }
