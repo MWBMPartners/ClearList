@@ -89,7 +89,9 @@ struct ItemDetailSheet: View {
                     headerSection
                         .disabled(isReadOnly)
                     if item.ai != .idle || item.list?.aiEnabled == true {
-                        AIItemSection(item: item, isReadOnly: isReadOnly)
+                        // With "Only items I add", only the owner answers or redoes for their AI.
+                        AIItemSection(item: item, isReadOnly: isReadOnly
+                                      || (item.list.map { $0.aiOnlyOwnItems && !$0.ownsAISettings } ?? false))
                     }
                     photoSection
                         .disabled(isReadOnly)

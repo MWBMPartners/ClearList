@@ -44,6 +44,22 @@ production project yet; the last section lists what only a live check can show.
 5. **App-only functions** (`parse-receipt`, `list-notify`, `delete-account`)
    treat connected-app tokens as signed out.
 
+## Follow-up review (security review and Postgres best practices)
+
+- **Security review** of the whole branch: no vulnerabilities above the
+  reporting bar. Two medium candidates were checked and rated low (3/10), and
+  their hardening was applied anyway:
+  - On "Only items I add" lists only the owner may answer or redo for their AI
+    (`ai_requeue_item`), so another member can't steer the owner's agent.
+  - The consent page shows where Allow sends you (the redirect host), marks
+    the app's own website as unverified, and starts with only "see your AI
+    lists" ticked.
+- **Postgres best practices:** the rules' internal helpers moved to a
+  non-exposed `ai_private` schema (no longer callable as `/rpc` endpoints);
+  every foreign key on the AI tables has a full index (deletes never scan);
+  policies wrap `auth.uid()` for caching; claims lock list then item, with
+  `SKIP LOCKED`. Both are covered by tests.
+
 ## Remaining risks to know about
 
 - **Supabase Auth itself.** Supabase documents that OAuth access tokens have

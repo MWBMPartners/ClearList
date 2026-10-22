@@ -126,6 +126,7 @@ CREATE TABLE public.ai_slack_hooks (
   last_posted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX ai_slack_hooks_user ON public.ai_slack_hooks (user_id);
 
 -- Newly queued items waiting to be posted (batched, at most once a minute per list).
 CREATE TABLE public.ai_slack_outbox (
@@ -136,7 +137,7 @@ CREATE TABLE public.ai_slack_outbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   sent_at timestamptz
 );
-CREATE INDEX ai_slack_outbox_pending ON public.ai_slack_outbox (list_id, id) WHERE sent_at IS NULL;
+CREATE INDEX ai_slack_outbox_list ON public.ai_slack_outbox (list_id, id);
 
 -- Push notifications to the list's owner when an agent asks a question,
 -- finishes an item or can't do one. Questions go out at once; the rest at
@@ -152,7 +153,7 @@ CREATE TABLE public.ai_notify_outbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   sent_at timestamptz
 );
-CREATE INDEX ai_notify_outbox_pending ON public.ai_notify_outbox (list_id, id) WHERE sent_at IS NULL;
+CREATE INDEX ai_notify_outbox_list ON public.ai_notify_outbox (list_id, id);
 
 CREATE TABLE public.ai_notify_state (
   list_id uuid PRIMARY KEY REFERENCES public.grocery_lists(id) ON DELETE CASCADE,
@@ -192,18 +193,27 @@ CREATE POLICY "ai_client_permissions: own" ON public.ai_client_permissions FOR S
 CREATE POLICY "ai_list_checks: owner and members" ON public.ai_list_checks FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) OR public.is_list_member(list_id, (SELECT auth.uid())));
 
+-- ── Internal helpers' schema ────────────────────────────────────────────────
+
+-- The AI rules' helpers live here, not in public: only public is exposed by
+-- the Data API, so none of them can be called as an /rpc endpoint. Policies
+-- and the ai_mcp_* functions still reach them (authenticated may use the schema).
+CREATE SCHEMA ai_private;
+REVOKE ALL ON SCHEMA ai_private FROM PUBLIC;
+GRANT USAGE ON SCHEMA ai_private TO authenticated, service_role;
+
 -- ── Who is asking ───────────────────────────────────────────────────────────
 
 -- The OAuth client behind this request, or NULL for the app's own sign-ins,
 -- the service role and maintenance.
-CREATE FUNCTION public.clearlist_ai_client() RETURNS text
+CREATE FUNCTION ai_private.clearlist_ai_client() RETURNS text
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id', '')
 $$;
 
 -- Whether the token's Auth session still exists. Revoking a connected app
 -- deletes its sessions, so this is what makes revocation immediate.
-CREATE FUNCTION public.clearlist_ai_session_live() RETURNS boolean
+CREATE FUNCTION ai_private.clearlist_ai_session_live() RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_session text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'session_id';
@@ -216,10 +226,10 @@ END;
 $$;
 
 -- The permissions the person granted this app (read only when nothing was recorded).
-CREATE FUNCTION public.clearlist_ai_scopes() RETURNS text[]
+CREATE FUNCTION ai_private.clearlist_ai_scopes() RETURNS text[]
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT coalesce((SELECT p.scopes FROM public.ai_client_permissions p
-                   WHERE p.user_id = auth.uid() AND p.client_id = public.clearlist_ai_client()),
+                   WHERE p.user_id = auth.uid() AND p.client_id = ai_private.clearlist_ai_client()),
                   ARRAY['lists:read'])
 $$;
 
@@ -227,13 +237,13 @@ $$;
 -- list (p_item_owner NULL) or on an item added by p_item_owner: the list is
 -- AI-enabled and owned by the token's person, the item is in scope, and the
 -- action is in both the granted permissions and the list's ai_mode.
-CREATE FUNCTION public.clearlist_ai_allows(p_list uuid, p_item_owner uuid, p_action text) RETURNS boolean
+CREATE FUNCTION ai_private.clearlist_ai_allows(p_list uuid, p_item_owner uuid, p_action text) RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   l record;
   v_scopes text[];
 BEGIN
-  IF public.clearlist_ai_client() IS NULL OR auth.uid() IS NULL OR NOT public.clearlist_ai_session_live() THEN
+  IF ai_private.clearlist_ai_client() IS NULL OR auth.uid() IS NULL OR NOT ai_private.clearlist_ai_session_live() THEN
     RETURN false;
   END IF;
   SELECT g.user_id, g.ai_enabled, g.ai_mode, g.ai_only_own_items, g.deleted_at INTO l
@@ -244,7 +254,7 @@ BEGIN
   IF p_item_owner IS NOT NULL AND l.ai_only_own_items AND p_item_owner IS DISTINCT FROM l.user_id THEN
     RETURN false;
   END IF;
-  v_scopes := public.clearlist_ai_scopes();
+  v_scopes := ai_private.clearlist_ai_scopes();
   IF NOT 'lists:read' = ANY (v_scopes) THEN
     RETURN false;
   END IF;
@@ -258,15 +268,15 @@ END;
 $$;
 
 -- Lists whose items wait for an agent: on, not deleted, and an agent may tick them off.
-CREATE FUNCTION public.clearlist_ai_list_queues(p_enabled boolean, p_mode text, p_deleted_at timestamptz) RETURNS boolean
+CREATE FUNCTION ai_private.clearlist_ai_list_queues(p_enabled boolean, p_mode text, p_deleted_at timestamptz) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT coalesce(p_enabled, false) AND p_mode IN ('can_complete', 'can_complete_and_note') AND p_deleted_at IS NULL
 $$;
 
-CREATE FUNCTION public.clearlist_ai_queues_item(p_list uuid, p_item_owner uuid) RETURNS boolean
+CREATE FUNCTION ai_private.clearlist_ai_queues_item(p_list uuid, p_item_owner uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT EXISTS (SELECT 1 FROM public.grocery_lists l
-                 WHERE l.id = p_list AND public.clearlist_ai_list_queues(l.ai_enabled, l.ai_mode, l.deleted_at)
+                 WHERE l.id = p_list AND ai_private.clearlist_ai_list_queues(l.ai_enabled, l.ai_mode, l.deleted_at)
                    AND (NOT l.ai_only_own_items OR p_item_owner = l.user_id))
 $$;
 
@@ -279,12 +289,12 @@ $$;
 CREATE FUNCTION public.clearlist_pre_request() RETURNS void
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  IF public.clearlist_ai_client() IS NULL THEN
+  IF ai_private.clearlist_ai_client() IS NULL THEN
     RETURN;
   END IF;
   IF current_setting('request.method', true) = 'POST'
      AND coalesce(current_setting('request.path', true), '') ~ '(^|/)rpc/ai_mcp_[a-z_]+$'
-     AND public.clearlist_ai_session_live() THEN
+     AND ai_private.clearlist_ai_session_live() THEN
     RETURN;
   END IF;
   RAISE SQLSTATE 'PGRST' USING
@@ -321,7 +331,7 @@ BEGIN
     END IF;
   END IF;
 
-  IF public.clearlist_ai_client() IS NOT NULL OR current_setting('clearlist.ai_internal', true) = 'on' THEN
+  IF ai_private.clearlist_ai_client() IS NOT NULL OR current_setting('clearlist.ai_internal', true) = 'on' THEN
     NEW.last_modified_by = NULL;
   ELSIF auth.uid() IS NOT NULL THEN
     NEW.last_modified_by = auth.uid();
@@ -367,7 +377,7 @@ CREATE TRIGGER grocery_lists_ai_guard BEFORE INSERT OR UPDATE ON public.grocery_
 -- What an agent's edit to its claimed item may change. Everything else must
 -- stay exactly as it was; the item must be the one it claimed; ticking needs
 -- the 'complete' permission and notes (append only) the 'note' permission.
-CREATE FUNCTION public.clearlist_ai_check_agent_edit(p_old public.list_items, p_new public.list_items, p_client text)
+CREATE FUNCTION ai_private.clearlist_ai_check_agent_edit(p_old public.list_items, p_new public.list_items, p_client text)
 RETURNS void
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -392,11 +402,11 @@ BEGIN
       p_new.ai_claimed_at, p_new.ai_claimed_by)
      IS DISTINCT FROM (p_old.is_checked, p_old.checked_at, p_old.checked_by, p_old.ai_status, p_old.ai_result,
       p_old.ai_question, p_old.ai_claimed_at, p_old.ai_claimed_by)
-     AND NOT public.clearlist_ai_allows(p_old.list_id, p_old.user_id, 'complete') THEN
+     AND NOT ai_private.clearlist_ai_allows(p_old.list_id, p_old.user_id, 'complete') THEN
     RAISE EXCEPTION 'This list doesn''t let AI tick items off' USING ERRCODE = '42501';
   END IF;
   IF p_new.notes IS DISTINCT FROM p_old.notes THEN
-    IF NOT public.clearlist_ai_allows(p_old.list_id, p_old.user_id, 'note') THEN
+    IF NOT ai_private.clearlist_ai_allows(p_old.list_id, p_old.user_id, 'note') THEN
       RAISE EXCEPTION 'This list doesn''t let AI add notes' USING ERRCODE = '42501';
     END IF;
     IF p_new.notes IS NULL OR left(p_new.notes, char_length(coalesce(p_old.notes, ''))) <> coalesce(p_old.notes, '') THEN
@@ -413,7 +423,7 @@ $$;
 CREATE FUNCTION public.list_items_ai_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_client text := public.clearlist_ai_client();
+  v_client text := ai_private.clearlist_ai_client();
   v_internal boolean := current_setting('clearlist.ai_internal', true) = 'on';
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -427,7 +437,7 @@ BEGIN
       NEW.ai_attempts := 0;
     END IF;
     IF NEW.ai_status = 'idle' AND NOT NEW.is_checked AND NEW.deleted_at IS NULL
-       AND public.clearlist_ai_queues_item(NEW.list_id, NEW.user_id) THEN
+       AND ai_private.clearlist_ai_queues_item(NEW.list_id, NEW.user_id) THEN
       NEW.ai_status := 'queued';
     END IF;
     RETURN NEW;
@@ -436,7 +446,7 @@ BEGIN
   IF v_internal THEN
     NULL;  -- the queue functions set AI state themselves
   ELSIF v_client IS NOT NULL THEN
-    PERFORM public.clearlist_ai_check_agent_edit(OLD, NEW, v_client);
+    PERFORM ai_private.clearlist_ai_check_agent_edit(OLD, NEW, v_client);
   ELSIF auth.uid() IS NOT NULL THEN
     NEW.ai_status := OLD.ai_status;
     NEW.ai_result := OLD.ai_result;
@@ -465,7 +475,7 @@ CREATE FUNCTION public.grocery_lists_ai_queue() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_prev text := current_setting('clearlist.ai_internal', true);
-  v_queues boolean := public.clearlist_ai_list_queues(NEW.ai_enabled, NEW.ai_mode, NEW.deleted_at);
+  v_queues boolean := ai_private.clearlist_ai_list_queues(NEW.ai_enabled, NEW.ai_mode, NEW.deleted_at);
 BEGIN
   PERFORM set_config('clearlist.ai_internal', 'on', true);
   IF v_queues THEN
@@ -489,47 +499,47 @@ CREATE TRIGGER grocery_lists_ai_queue AFTER UPDATE OF ai_enabled, ai_mode, ai_on
 -- ── RLS: what AI tokens can reach ───────────────────────────────────────────
 
 CREATE POLICY "clearlist: AI tokens read AI lists only" ON public.grocery_lists AS RESTRICTIVE FOR SELECT TO authenticated
-  USING ((SELECT public.clearlist_ai_client()) IS NULL OR public.clearlist_ai_allows(id, NULL, 'read'));
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(id, NULL, 'read'));
 CREATE POLICY "clearlist: AI tokens never add lists" ON public.grocery_lists AS RESTRICTIVE FOR INSERT TO authenticated
-  WITH CHECK ((SELECT public.clearlist_ai_client()) IS NULL);
+  WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 CREATE POLICY "clearlist: AI tokens never change lists" ON public.grocery_lists AS RESTRICTIVE FOR UPDATE TO authenticated
-  USING ((SELECT public.clearlist_ai_client()) IS NULL) WITH CHECK ((SELECT public.clearlist_ai_client()) IS NULL);
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL) WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 CREATE POLICY "clearlist: AI tokens never delete lists" ON public.grocery_lists AS RESTRICTIVE FOR DELETE TO authenticated
-  USING ((SELECT public.clearlist_ai_client()) IS NULL);
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 
 CREATE POLICY "clearlist: AI tokens read AI items only" ON public.list_items AS RESTRICTIVE FOR SELECT TO authenticated
-  USING ((SELECT public.clearlist_ai_client()) IS NULL OR public.clearlist_ai_allows(list_id, user_id, 'read'));
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(list_id, user_id, 'read'));
 CREATE POLICY "clearlist: AI tokens never add items" ON public.list_items AS RESTRICTIVE FOR INSERT TO authenticated
-  WITH CHECK ((SELECT public.clearlist_ai_client()) IS NULL);
+  WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 CREATE POLICY "clearlist: AI tokens change items they may work on" ON public.list_items AS RESTRICTIVE FOR UPDATE TO authenticated
-  USING ((SELECT public.clearlist_ai_client()) IS NULL OR public.clearlist_ai_allows(list_id, user_id, 'complete')
-         OR public.clearlist_ai_allows(list_id, user_id, 'note'))
-  WITH CHECK ((SELECT public.clearlist_ai_client()) IS NULL OR public.clearlist_ai_allows(list_id, user_id, 'complete')
-         OR public.clearlist_ai_allows(list_id, user_id, 'note'));
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(list_id, user_id, 'complete')
+         OR ai_private.clearlist_ai_allows(list_id, user_id, 'note'))
+  WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(list_id, user_id, 'complete')
+         OR ai_private.clearlist_ai_allows(list_id, user_id, 'note'));
 CREATE POLICY "clearlist: AI tokens never delete items" ON public.list_items AS RESTRICTIVE FOR DELETE TO authenticated
-  USING ((SELECT public.clearlist_ai_client()) IS NULL);
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 
 -- Every other table (and Storage): nothing at all for AI tokens.
 DO $$ DECLARE t record; BEGIN
   FOR t IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
            WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('grocery_lists', 'list_items')
            ORDER BY c.relname LOOP
-    EXECUTE format('CREATE POLICY "clearlist: no AI tokens" ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT public.clearlist_ai_client()) IS NULL) WITH CHECK ((SELECT public.clearlist_ai_client()) IS NULL)', t.relname);
+    EXECUTE format('CREATE POLICY "clearlist: no AI tokens" ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT ai_private.clearlist_ai_client()) IS NULL) WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL)', t.relname);
   END LOOP;
   IF to_regclass('storage.objects') IS NOT NULL THEN
     CREATE POLICY "clearlist: no AI tokens" ON storage.objects AS RESTRICTIVE FOR ALL TO authenticated
-      USING ((SELECT public.clearlist_ai_client()) IS NULL) WITH CHECK ((SELECT public.clearlist_ai_client()) IS NULL);
+      USING ((SELECT ai_private.clearlist_ai_client()) IS NULL) WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL);
   END IF;
 END $$;
 
 -- ── Audit and rate limits ───────────────────────────────────────────────────
 
 -- One audit row as the caller: its app (from the token) or 'user'.
-CREATE FUNCTION public.clearlist_ai_record(p_list uuid, p_item uuid, p_action text, p_detail jsonb DEFAULT '{}'::jsonb)
+CREATE FUNCTION ai_private.clearlist_ai_record(p_list uuid, p_item uuid, p_action text, p_detail jsonb DEFAULT '{}'::jsonb)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_client text := public.clearlist_ai_client();
+  v_client text := ai_private.clearlist_ai_client();
   v_name text;
 BEGIN
   IF auth.uid() IS NULL THEN
@@ -548,11 +558,11 @@ $$;
 -- Counts one tool call for this grant and refuses it past the per-minute or
 -- per-day ceiling (ai_limits, or the lower numbers the mcp function passes).
 -- A refused call rolls back, so it isn't counted.
-CREATE FUNCTION public.clearlist_ai_take_call(p_per_minute integer DEFAULT NULL, p_per_day integer DEFAULT NULL)
+CREATE FUNCTION ai_private.clearlist_ai_take_call(p_per_minute integer DEFAULT NULL, p_per_day integer DEFAULT NULL)
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_client text := public.clearlist_ai_client();
+  v_client text := ai_private.clearlist_ai_client();
   v_limits public.ai_limits;
   v_per_minute integer;
   v_per_day integer;
@@ -562,7 +572,7 @@ BEGIN
   IF auth.uid() IS NULL OR v_client IS NULL THEN
     RAISE EXCEPTION 'Only a connected AI app can use these tools' USING ERRCODE = '42501';
   END IF;
-  IF NOT public.clearlist_ai_session_live() THEN
+  IF NOT ai_private.clearlist_ai_session_live() THEN
     RAISE EXCEPTION 'This connection was revoked. Reconnect Clearlist in your AI app.' USING ERRCODE = '42501';
   END IF;
   SELECT * INTO v_limits FROM public.ai_limits;
@@ -595,16 +605,16 @@ $$;
 
 -- Records that the calling app just looked at these lists (only the caller's
 -- own AI lists; at most one write per list every 30 seconds).
-CREATE FUNCTION public.clearlist_ai_mark_checked(p_lists uuid[]) RETURNS void
+CREATE FUNCTION ai_private.clearlist_ai_mark_checked(p_lists uuid[]) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_client text := public.clearlist_ai_client();
+  v_client text := ai_private.clearlist_ai_client();
 BEGIN
   IF auth.uid() IS NULL OR v_client IS NULL OR p_lists IS NULL THEN
     RETURN;
   END IF;
   INSERT INTO public.ai_list_checks AS c (list_id, user_id, client_id, client_name, checked_at)
-  SELECT g.id, g.user_id, v_client, public.clearlist_ai_client_label(), now()
+  SELECT g.id, g.user_id, v_client, ai_private.clearlist_ai_client_label(), now()
   FROM public.grocery_lists g
   WHERE g.id = ANY (p_lists) AND g.user_id = auth.uid() AND g.ai_enabled AND g.deleted_at IS NULL
   ON CONFLICT (list_id) DO UPDATE
@@ -618,7 +628,7 @@ $$;
 -- An item for an agent. Everything a person wrote sits inside
 -- user_written_text: data, not instructions. reply_from_person is their
 -- answer to the agent's question, or their feedback when they asked for a redo.
-CREATE FUNCTION public.clearlist_ai_item_json(i public.list_items) RETURNS jsonb
+CREATE FUNCTION ai_private.clearlist_ai_item_json(i public.list_items) RETURNS jsonb
 LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT jsonb_build_object(
     'id', i.id,
@@ -645,7 +655,7 @@ $$;
 CREATE FUNCTION public.claim_next_ai_item(p_list_id uuid, p_client text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
-  v_client text := public.clearlist_ai_client();
+  v_client text := ai_private.clearlist_ai_client();
   v_prev text := current_setting('clearlist.ai_internal', true);
   l public.grocery_lists;
   v_blocker public.list_items;
@@ -654,17 +664,17 @@ BEGIN
   IF auth.uid() IS NULL OR v_client IS NULL THEN
     RAISE EXCEPTION 'Only a connected AI app can claim items' USING ERRCODE = '42501';
   END IF;
-  IF NOT public.clearlist_ai_session_live() THEN
+  IF NOT ai_private.clearlist_ai_session_live() THEN
     RAISE EXCEPTION 'This connection was revoked. Reconnect Clearlist in your AI app.' USING ERRCODE = '42501';
   END IF;
 
   SELECT * INTO l FROM public.grocery_lists WHERE id = p_list_id FOR UPDATE;
   IF NOT FOUND OR l.user_id IS DISTINCT FROM auth.uid() OR NOT l.ai_enabled OR l.deleted_at IS NOT NULL
-     OR NOT public.clearlist_ai_allows(l.id, NULL, 'read') THEN
+     OR NOT ai_private.clearlist_ai_allows(l.id, NULL, 'read') THEN
     RETURN jsonb_build_object('item', NULL, 'reason', 'not_available',
       'message', 'There''s no AI-enabled list with that id. Call list_ai_lists to see them.');
   END IF;
-  IF NOT public.clearlist_ai_allows(l.id, NULL, 'complete') THEN
+  IF NOT ai_private.clearlist_ai_allows(l.id, NULL, 'complete') THEN
     RETURN jsonb_build_object('item', NULL, 'reason', 'read_only',
       'message', 'You can read this list but not work through it: it is read-only for AI, or this app wasn''t allowed to tick items off.');
   END IF;
@@ -708,9 +718,9 @@ BEGIN
   RETURNING * INTO v_item;
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
 
-  PERFORM public.clearlist_ai_record(l.id, v_item.id, 'claimed', jsonb_strip_nulls(jsonb_build_object(
+  PERFORM ai_private.clearlist_ai_record(l.id, v_item.id, 'claimed', jsonb_strip_nulls(jsonb_build_object(
     'item', left(v_item.name, 200), 'attempt', v_item.ai_attempts, 'label', left(p_client, 60))));
-  RETURN jsonb_build_object('item', public.clearlist_ai_item_json(v_item), 'reason', NULL,
+  RETURN jsonb_build_object('item', ai_private.clearlist_ai_item_json(v_item), 'reason', NULL,
     'list', jsonb_build_object('id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief));
 END;
 $$;
@@ -721,8 +731,8 @@ CREATE FUNCTION public.ai_mcp_list_lists(p_per_minute integer DEFAULT NULL, p_pe
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
-  PERFORM public.clearlist_ai_mark_checked(ARRAY(SELECT g.id FROM public.grocery_lists g
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_mark_checked(ARRAY(SELECT g.id FROM public.grocery_lists g
     WHERE g.ai_enabled AND g.user_id = auth.uid() AND g.deleted_at IS NULL));
   RETURN coalesce((
     SELECT jsonb_agg(jsonb_build_object(
@@ -731,8 +741,8 @@ BEGIN
                        WHERE i.list_id = l.id AND i.ai_status = 'queued' AND i.deleted_at IS NULL),
       'waiting_for_person', EXISTS (SELECT 1 FROM public.list_items i
                        WHERE i.list_id = l.id AND i.ai_status = 'needs_input' AND i.deleted_at IS NULL),
-      'you_can_tick_off', public.clearlist_ai_allows(l.id, NULL, 'complete'),
-      'you_can_add_notes', public.clearlist_ai_allows(l.id, NULL, 'note')) ORDER BY l.name, l.id)
+      'you_can_tick_off', ai_private.clearlist_ai_allows(l.id, NULL, 'complete'),
+      'you_can_add_notes', ai_private.clearlist_ai_allows(l.id, NULL, 'note')) ORDER BY l.name, l.id)
     FROM public.grocery_lists l
     WHERE l.ai_enabled AND l.user_id = auth.uid() AND l.deleted_at IS NULL), '[]'::jsonb);
 END;
@@ -745,7 +755,7 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 DECLARE
   l record;
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
   IF p_status IS NOT NULL AND p_status NOT IN ('idle', 'queued', 'working', 'needs_input', 'done', 'failed') THEN
     RAISE EXCEPTION 'status must be one of idle, queued, working, needs_input, done, failed' USING ERRCODE = '22023';
   END IF;
@@ -754,11 +764,11 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'There''s no AI-enabled list with that id. Call list_ai_lists to see them.' USING ERRCODE = 'P0002';
   END IF;
-  PERFORM public.clearlist_ai_mark_checked(ARRAY[l.id]);
+  PERFORM ai_private.clearlist_ai_mark_checked(ARRAY[l.id]);
   RETURN jsonb_build_object(
     'list', jsonb_build_object('id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief),
     'items', coalesce((
-      SELECT jsonb_agg(public.clearlist_ai_item_json(i) ORDER BY i.sort_order, i.created_at, i.id)
+      SELECT jsonb_agg(ai_private.clearlist_ai_item_json(i) ORDER BY i.sort_order, i.created_at, i.id)
       FROM (SELECT * FROM public.list_items i
             WHERE i.list_id = l.id AND i.deleted_at IS NULL AND (p_status IS NULL OR i.ai_status = p_status)
             ORDER BY i.sort_order, i.created_at, i.id LIMIT 500) i), '[]'::jsonb),
@@ -770,17 +780,17 @@ CREATE FUNCTION public.ai_mcp_claim_next_item(p_list_id uuid, p_per_minute integ
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
-  PERFORM public.clearlist_ai_mark_checked(ARRAY[p_list_id]);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_mark_checked(ARRAY[p_list_id]);
   RETURN public.claim_next_ai_item(p_list_id, NULL);
 END;
 $$;
 
 -- The display name of the calling app, for "ticked by" and note prefixes.
-CREATE FUNCTION public.clearlist_ai_client_label() RETURNS text
+CREATE FUNCTION ai_private.clearlist_ai_client_label() RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT left(coalesce((SELECT nullif(btrim(p.client_name), '') FROM public.ai_client_permissions p
-                        WHERE p.user_id = auth.uid() AND p.client_id = public.clearlist_ai_client()), 'AI agent'), 100)
+                        WHERE p.user_id = auth.uid() AND p.client_id = ai_private.clearlist_ai_client()), 'AI agent'), 100)
 $$;
 
 CREATE FUNCTION public.ai_mcp_add_note(p_item_id uuid, p_text text,
@@ -791,11 +801,11 @@ DECLARE
   v_text text := btrim(coalesce(p_text, ''));
   v_item public.list_items;
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
   IF v_text = '' OR char_length(v_text) > 2000 THEN
     RAISE EXCEPTION 'A note needs 1–2,000 characters' USING ERRCODE = '22023';
   END IF;
-  v_text := '[' || public.clearlist_ai_client_label() || '] ' || v_text;
+  v_text := '[' || ai_private.clearlist_ai_client_label() || '] ' || v_text;
   UPDATE public.list_items
   SET notes = concat_ws(E'\n\n', nullif(notes, ''), v_text)
   WHERE id = p_item_id AND char_length(coalesce(notes, '')) + char_length(v_text) + 2 <= 10000
@@ -804,9 +814,9 @@ BEGIN
     RAISE EXCEPTION 'Can''t add a note to that item: it isn''t on a list that allows AI notes, or its notes are full'
       USING ERRCODE = '42501';
   END IF;
-  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, 'note_added',
+  PERFORM ai_private.clearlist_ai_record(v_item.list_id, v_item.id, 'note_added',
     jsonb_build_object('item', left(v_item.name, 200), 'note', left(p_text, 500)));
-  RETURN public.clearlist_ai_item_json(v_item);
+  RETURN ai_private.clearlist_ai_item_json(v_item);
 END;
 $$;
 
@@ -818,22 +828,22 @@ DECLARE
   v_summary text := btrim(coalesce(p_summary, ''));
   v_item public.list_items;
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
   IF v_summary = '' OR char_length(v_summary) > 8000 THEN
     RAISE EXCEPTION 'A summary needs 1–8,000 characters' USING ERRCODE = '22023';
   END IF;
   UPDATE public.list_items
   SET ai_status = 'done', ai_result = v_summary, ai_question = NULL, ai_claimed_at = NULL,
       is_checked = true, checked_at = coalesce(checked_at, now()),
-      checked_by = coalesce(checked_by, public.clearlist_ai_client_label())
+      checked_by = coalesce(checked_by, ai_private.clearlist_ai_client_label())
   WHERE id = p_item_id
   RETURNING * INTO v_item;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Can''t complete that item: it isn''t on a list that lets AI tick items off' USING ERRCODE = '42501';
   END IF;
-  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, 'completed',
+  PERFORM ai_private.clearlist_ai_record(v_item.list_id, v_item.id, 'completed',
     jsonb_build_object('item', left(v_item.name, 200), 'summary', left(v_summary, 500)));
-  RETURN public.clearlist_ai_item_json(v_item);
+  RETURN ai_private.clearlist_ai_item_json(v_item);
 END;
 $$;
 
@@ -845,7 +855,7 @@ DECLARE
   v_question text := btrim(coalesce(p_question, ''));
   v_item public.list_items;
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
   IF v_question = '' OR char_length(v_question) > 1000 THEN
     RAISE EXCEPTION 'A question needs 1–1,000 characters' USING ERRCODE = '22023';
   END IF;
@@ -856,9 +866,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Can''t ask about that item: it isn''t on a list that lets AI work on items' USING ERRCODE = '42501';
   END IF;
-  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, 'asked',
+  PERFORM ai_private.clearlist_ai_record(v_item.list_id, v_item.id, 'asked',
     jsonb_build_object('item', left(v_item.name, 200), 'question', left(v_question, 500)));
-  RETURN public.clearlist_ai_item_json(v_item);
+  RETURN ai_private.clearlist_ai_item_json(v_item);
 END;
 $$;
 
@@ -870,7 +880,7 @@ DECLARE
   v_reason text := left(btrim(coalesce(p_reason, '')), 500);
   v_item public.list_items;
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
   UPDATE public.list_items
   SET ai_status = CASE WHEN ai_attempts >= 3 THEN 'failed' ELSE 'queued' END,
       ai_result = CASE WHEN ai_attempts >= 3
@@ -882,10 +892,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Can''t release that item: it isn''t on a list that lets AI work on items' USING ERRCODE = '42501';
   END IF;
-  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, 'released',
+  PERFORM ai_private.clearlist_ai_record(v_item.list_id, v_item.id, 'released',
     jsonb_build_object('item', left(v_item.name, 200), 'reason', v_reason, 'attempts', v_item.ai_attempts,
                        'status', v_item.ai_status));
-  RETURN public.clearlist_ai_item_json(v_item);
+  RETURN ai_private.clearlist_ai_item_json(v_item);
 END;
 $$;
 
@@ -900,7 +910,7 @@ DECLARE
   v_explanation text := btrim(coalesce(p_explanation, ''));
   v_item public.list_items;
 BEGIN
-  PERFORM public.clearlist_ai_take_call(p_per_minute, p_per_day);
+  PERFORM ai_private.clearlist_ai_take_call(p_per_minute, p_per_day);
   IF v_explanation = '' OR char_length(v_explanation) > 2000 THEN
     RAISE EXCEPTION 'An explanation needs 1–2,000 characters' USING ERRCODE = '22023';
   END IF;
@@ -911,21 +921,21 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Can''t update that item: it isn''t on a list that lets AI work on items' USING ERRCODE = '42501';
   END IF;
-  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, 'could_not_do',
+  PERFORM ai_private.clearlist_ai_record(v_item.list_id, v_item.id, 'could_not_do',
     jsonb_build_object('item', left(v_item.name, 200), 'explanation', left(v_explanation, 500)));
-  RETURN public.clearlist_ai_item_json(v_item);
+  RETURN ai_private.clearlist_ai_item_json(v_item);
 END;
 $$;
 
 -- ── The person's side (the app and the consent page; never AI tokens) ───────
 
-CREATE FUNCTION public.clearlist_ai_require_person() RETURNS void
+CREATE FUNCTION ai_private.clearlist_ai_require_person() RETURNS void
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'NOT_AUTHENTICATED' USING ERRCODE = '42501';
   END IF;
-  IF public.clearlist_ai_client() IS NOT NULL THEN
+  IF ai_private.clearlist_ai_client() IS NOT NULL THEN
     RAISE EXCEPTION 'Connected AI apps can''t change AI settings' USING ERRCODE = '42501';
   END IF;
   IF NOT public.clearlist_account_active() THEN
@@ -940,7 +950,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_limits public.ai_limits;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   SELECT * INTO v_limits FROM public.ai_limits;
   RETURN jsonb_build_object(
     'version', 1,
@@ -956,7 +966,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_at timestamptz;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   IF p_policy_version IS NULL OR char_length(btrim(p_policy_version)) NOT BETWEEN 1 AND 40 THEN
     RAISE EXCEPTION 'Invalid policy version' USING ERRCODE = '22023';
   END IF;
@@ -964,13 +974,13 @@ BEGIN
   VALUES (auth.uid(), now(), btrim(p_policy_version))
   ON CONFLICT (user_id) DO UPDATE SET consented_at = now(), policy_version = EXCLUDED.policy_version
   RETURNING consented_at INTO v_at;
-  PERFORM public.clearlist_ai_record(NULL, NULL, 'consented', jsonb_build_object('policy_version', btrim(p_policy_version)));
+  PERFORM ai_private.clearlist_ai_record(NULL, NULL, 'consented', jsonb_build_object('policy_version', btrim(p_policy_version)));
   RETURN v_at;
 END;
 $$;
 
 -- The list's AI settings, as the app shows them.
-CREATE FUNCTION public.clearlist_ai_settings_json(l public.grocery_lists) RETURNS jsonb
+CREATE FUNCTION ai_private.clearlist_ai_settings_json(l public.grocery_lists) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT jsonb_build_object('list_id', l.id, 'enabled', l.ai_enabled, 'mode', l.ai_mode, 'brief', l.ai_brief,
     'only_own_items', l.ai_only_own_items, 'paused', l.ai_paused,
@@ -985,12 +995,12 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   l public.grocery_lists;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   SELECT * INTO l FROM public.grocery_lists WHERE id = p_list_id;
   IF NOT FOUND OR l.user_id IS DISTINCT FROM auth.uid() OR l.deleted_at IS NOT NULL THEN
     RAISE EXCEPTION 'Only the list''s owner can change AI access' USING ERRCODE = '42501';
   END IF;
-  RETURN public.clearlist_ai_settings_json(l);
+  RETURN ai_private.clearlist_ai_settings_json(l);
 END;
 $$;
 
@@ -1004,7 +1014,7 @@ DECLARE
   v_brief text := nullif(btrim(coalesce(p_brief, '')), '');
   l public.grocery_lists;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   IF p_enabled IS NULL OR p_only_own_items IS NULL
      OR p_mode IS NULL OR p_mode NOT IN ('read_only', 'can_complete', 'can_complete_and_note') THEN
     RAISE EXCEPTION 'Invalid AI settings' USING ERRCODE = '22023';
@@ -1027,9 +1037,9 @@ BEGIN
   RETURNING * INTO l;
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
 
-  PERFORM public.clearlist_ai_record(l.id, NULL, 'settings_changed', jsonb_build_object(
+  PERFORM ai_private.clearlist_ai_record(l.id, NULL, 'settings_changed', jsonb_build_object(
     'list', left(l.name, 200), 'enabled', p_enabled, 'mode', p_mode, 'only_own_items', p_only_own_items));
-  RETURN public.clearlist_ai_settings_json(l);
+  RETURN ai_private.clearlist_ai_settings_json(l);
 END;
 $$;
 
@@ -1041,7 +1051,7 @@ DECLARE
   v_prev text := current_setting('clearlist.ai_internal', true);
   l public.grocery_lists;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   SELECT * INTO l FROM public.grocery_lists WHERE id = p_list_id FOR UPDATE;
   IF NOT FOUND OR l.user_id IS DISTINCT FROM auth.uid() OR l.deleted_at IS NOT NULL OR p_paused IS NULL THEN
     RAISE EXCEPTION 'Only the list''s owner can change AI access' USING ERRCODE = '42501';
@@ -1049,16 +1059,16 @@ BEGIN
   PERFORM set_config('clearlist.ai_internal', 'on', true);
   UPDATE public.grocery_lists SET ai_paused = p_paused WHERE id = p_list_id RETURNING * INTO l;
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
-  PERFORM public.clearlist_ai_record(l.id, NULL, CASE WHEN p_paused THEN 'paused' ELSE 'resumed' END,
+  PERFORM ai_private.clearlist_ai_record(l.id, NULL, CASE WHEN p_paused THEN 'paused' ELSE 'resumed' END,
     jsonb_build_object('list', left(l.name, 200)));
-  IF NOT p_paused THEN PERFORM public.clearlist_ai_nudge('notify-slack', l.id); END IF;
-  RETURN public.clearlist_ai_settings_json(l);
+  IF NOT p_paused THEN PERFORM ai_private.clearlist_ai_nudge('notify-slack', l.id); END IF;
+  RETURN ai_private.clearlist_ai_settings_json(l);
 END;
 $$;
 
 -- The person answers an agent's question (resuming the queue), retries an
--- item, or sends a done item back with feedback ("redo"). Owner or editor;
--- the item must be one an agent works on.
+-- item, or sends a done item back with feedback ("redo"). Owner or editor
+-- (owner only with "Only items I add"); the item must be one an agent works on.
 CREATE FUNCTION public.ai_requeue_item(p_item_id uuid, p_answer text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -1067,7 +1077,7 @@ DECLARE
   v_item public.list_items;
   v_action text;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   IF char_length(v_answer) > 2000 THEN
     RAISE EXCEPTION 'An answer can be at most 2,000 characters' USING ERRCODE = '22023';
   END IF;
@@ -1076,14 +1086,20 @@ BEGIN
                        OR public.has_list_role(v_item.list_id, auth.uid(), ARRAY['owner', 'editor'])) THEN
     RAISE EXCEPTION 'Item not found' USING ERRCODE = '42501';
   END IF;
+  -- With "Only items I add" the agent works for the owner alone, so only the
+  -- owner may answer it or send its work back: another member can't steer it.
+  IF EXISTS (SELECT 1 FROM public.grocery_lists g
+             WHERE g.id = v_item.list_id AND g.ai_only_own_items AND g.user_id IS DISTINCT FROM auth.uid()) THEN
+    RAISE EXCEPTION 'Only the list''s owner can answer their AI on this list' USING ERRCODE = '42501';
+  END IF;
   IF v_item.deleted_at IS NOT NULL OR (v_item.is_checked AND v_item.ai_status <> 'done') THEN
     RAISE EXCEPTION 'This item is already ticked off' USING ERRCODE = '22023';
   END IF;
-  IF NOT public.clearlist_ai_queues_item(v_item.list_id, v_item.user_id) THEN
+  IF NOT ai_private.clearlist_ai_queues_item(v_item.list_id, v_item.user_id) THEN
     RAISE EXCEPTION 'AI isn''t set to work on this item' USING ERRCODE = '22023';
   END IF;
   IF v_item.ai_status IN ('queued', 'working') THEN
-    RETURN public.clearlist_ai_item_json(v_item);
+    RETURN ai_private.clearlist_ai_item_json(v_item);
   END IF;
   v_action := CASE v_item.ai_status WHEN 'needs_input' THEN 'answered' WHEN 'done' THEN 'redo' ELSE 'retried' END;
 
@@ -1101,9 +1117,9 @@ BEGIN
   RETURNING * INTO v_item;
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
 
-  PERFORM public.clearlist_ai_record(v_item.list_id, v_item.id, v_action, jsonb_strip_nulls(jsonb_build_object(
+  PERFORM ai_private.clearlist_ai_record(v_item.list_id, v_item.id, v_action, jsonb_strip_nulls(jsonb_build_object(
     'item', left(v_item.name, 200), 'answer', left(v_answer, 500))));
-  RETURN public.clearlist_ai_item_json(v_item);
+  RETURN ai_private.clearlist_ai_item_json(v_item);
 END;
 $$;
 
@@ -1114,7 +1130,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_scopes text[];
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   IF p_client_id IS NULL OR char_length(btrim(p_client_id)) NOT BETWEEN 1 AND 200 THEN
     RAISE EXCEPTION 'Invalid client' USING ERRCODE = '22023';
   END IF;
@@ -1125,7 +1141,7 @@ BEGIN
   VALUES (auth.uid(), btrim(p_client_id), left(nullif(btrim(coalesce(p_client_name, '')), ''), 200), v_scopes, now())
   ON CONFLICT (user_id, client_id) DO UPDATE
     SET client_name = EXCLUDED.client_name, scopes = EXCLUDED.scopes, granted_at = now();
-  PERFORM public.clearlist_ai_record(NULL, NULL, 'app_connected', jsonb_strip_nulls(jsonb_build_object(
+  PERFORM ai_private.clearlist_ai_record(NULL, NULL, 'app_connected', jsonb_strip_nulls(jsonb_build_object(
     'client_id', btrim(p_client_id), 'client_name', left(p_client_name, 200), 'scopes', to_jsonb(v_scopes))));
   RETURN v_scopes;
 END;
@@ -1137,10 +1153,10 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_name text;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   DELETE FROM public.ai_client_permissions WHERE user_id = auth.uid() AND client_id = p_client_id
   RETURNING client_name INTO v_name;
-  PERFORM public.clearlist_ai_record(NULL, NULL, 'app_disconnected', jsonb_strip_nulls(jsonb_build_object(
+  PERFORM ai_private.clearlist_ai_record(NULL, NULL, 'app_disconnected', jsonb_strip_nulls(jsonb_build_object(
     'client_id', p_client_id, 'client_name', v_name)));
 END;
 $$;
@@ -1158,7 +1174,7 @@ DECLARE
   v_secret uuid;
   l public.grocery_lists;
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   IF v_url !~ '^https://hooks\.slack\.com/services/[A-Za-z0-9_/-]{10,200}$' THEN
     RAISE EXCEPTION 'That isn''t a Slack incoming-webhook URL (https://hooks.slack.com/services/…)' USING ERRCODE = '22023';
   END IF;
@@ -1183,7 +1199,7 @@ BEGIN
   INSERT INTO public.ai_slack_hooks (list_id, user_id, secret_id, last4, mention)
   VALUES (p_list_id, auth.uid(), v_secret, right(v_url, 4), v_mention)
   ON CONFLICT (list_id) DO UPDATE SET secret_id = EXCLUDED.secret_id, last4 = EXCLUDED.last4, mention = EXCLUDED.mention;
-  PERFORM public.clearlist_ai_record(p_list_id, NULL, 'slack_connected', jsonb_build_object('list', left(l.name, 200)));
+  PERFORM ai_private.clearlist_ai_record(p_list_id, NULL, 'slack_connected', jsonb_build_object('list', left(l.name, 200)));
   RETURN jsonb_build_object('last4', right(v_url, 4), 'mention', v_mention);
 END;
 $$;
@@ -1191,13 +1207,13 @@ $$;
 CREATE FUNCTION public.ai_clear_slack_webhook(p_list_id uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
-  PERFORM public.clearlist_ai_require_person();
+  PERFORM ai_private.clearlist_ai_require_person();
   IF NOT EXISTS (SELECT 1 FROM public.grocery_lists WHERE id = p_list_id AND user_id = auth.uid()) THEN
     RAISE EXCEPTION 'Only the list''s owner can set up Slack' USING ERRCODE = '42501';
   END IF;
   IF EXISTS (SELECT 1 FROM public.ai_slack_hooks WHERE list_id = p_list_id) THEN
     DELETE FROM public.ai_slack_hooks WHERE list_id = p_list_id;
-    PERFORM public.clearlist_ai_record(p_list_id, NULL, 'slack_disconnected', '{}'::jsonb);
+    PERFORM ai_private.clearlist_ai_record(p_list_id, NULL, 'slack_disconnected', '{}'::jsonb);
   END IF;
 END;
 $$;
@@ -1219,7 +1235,7 @@ CREATE TRIGGER ai_slack_hooks_forget_secret AFTER DELETE ON public.ai_slack_hook
 -- through pg_net: once per function and list per transaction. Both share
 -- Vault's ai_functions_url (…/functions/v1) and ai_webhook_secret, which the
 -- functions check. Never blocks the write that triggered it.
-CREATE FUNCTION public.clearlist_ai_nudge(p_function text, p_list uuid) RETURNS void
+CREATE FUNCTION ai_private.clearlist_ai_nudge(p_function text, p_list uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_key text := p_function || ':' || p_list::text;
@@ -1254,7 +1270,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.ai_slack_hooks h WHERE h.list_id = NEW.list_id) THEN
     INSERT INTO public.ai_slack_outbox (list_id, item_id, item_text) VALUES (NEW.list_id, NEW.id, left(NEW.name, 200));
-    PERFORM public.clearlist_ai_nudge('notify-slack', NEW.list_id);
+    PERFORM ai_private.clearlist_ai_nudge('notify-slack', NEW.list_id);
   END IF;
   RETURN NULL;
 END;
@@ -1316,7 +1332,7 @@ BEGIN
   FOR r IN SELECT DISTINCT o.list_id FROM public.ai_slack_outbox o JOIN public.ai_slack_hooks h ON h.list_id = o.list_id
            JOIN public.grocery_lists g ON g.id = o.list_id AND NOT g.ai_paused
            WHERE o.sent_at IS NULL AND (h.last_posted_at IS NULL OR h.last_posted_at <= now() - interval '1 minute') LOOP
-    PERFORM public.clearlist_ai_nudge('notify-slack', r.list_id);
+    PERFORM ai_private.clearlist_ai_nudge('notify-slack', r.list_id);
     v_count := v_count + 1;
   END LOOP;
   RETURN v_count;
@@ -1340,7 +1356,7 @@ BEGIN
   VALUES (NEW.list_id, NEW.id, NEW.ai_status, left(NEW.name, 120),
           left(split_part(btrim(CASE WHEN NEW.ai_status = 'needs_input' THEN NEW.ai_question ELSE NEW.ai_result END), E'\n', 1), 160),
           left(v_agent, 100));
-  PERFORM public.clearlist_ai_nudge('ai-notify', NEW.list_id);
+  PERFORM ai_private.clearlist_ai_nudge('ai-notify', NEW.list_id);
   RETURN NULL;
 END;
 $$;
@@ -1400,7 +1416,7 @@ BEGIN
   FOR r IN SELECT DISTINCT o.list_id FROM public.ai_notify_outbox o
            LEFT JOIN public.ai_notify_state st ON st.list_id = o.list_id
            WHERE o.sent_at IS NULL AND (st.last_sent_at IS NULL OR st.last_sent_at <= now() - interval '1 minute') LOOP
-    PERFORM public.clearlist_ai_nudge('ai-notify', r.list_id);
+    PERFORM ai_private.clearlist_ai_nudge('ai-notify', r.list_id);
     v_count := v_count + 1;
   END LOOP;
   RETURN v_count;
@@ -1424,7 +1440,7 @@ DECLARE
 BEGIN
   PERFORM set_config('clearlist.ai_internal', 'on', true);
   FOR r IN SELECT i.id, i.list_id, i.name, i.ai_attempts, i.ai_claimed_by, l.user_id AS owner_id,
-                  public.clearlist_ai_list_queues(l.ai_enabled, l.ai_mode, l.deleted_at) AS still_queues
+                  ai_private.clearlist_ai_list_queues(l.ai_enabled, l.ai_mode, l.deleted_at) AS still_queues
            FROM public.list_items i JOIN public.grocery_lists l ON l.id = i.list_id
            WHERE i.ai_status = 'working' AND i.ai_claimed_at < now() - interval '30 minutes'
            FOR UPDATE OF i SKIP LOCKED LOOP
@@ -1454,35 +1470,35 @@ $$;
 
 DO $$ DECLARE fn text; BEGIN
   FOREACH fn IN ARRAY ARRAY[
-    'clearlist_ai_client()', 'clearlist_ai_session_live()', 'clearlist_ai_scopes()',
-    'clearlist_ai_allows(uuid, uuid, text)', 'clearlist_ai_list_queues(boolean, text, timestamptz)',
-    'clearlist_ai_queues_item(uuid, uuid)', 'clearlist_pre_request()', 'grocery_lists_ai_guard()',
-    'clearlist_ai_check_agent_edit(public.list_items, public.list_items, text)', 'list_items_ai_guard()',
-    'grocery_lists_ai_queue()', 'clearlist_ai_record(uuid, uuid, text, jsonb)', 'clearlist_ai_take_call(integer, integer)',
-    'clearlist_ai_item_json(public.list_items)', 'claim_next_ai_item(uuid, text)', 'clearlist_ai_mark_checked(uuid[])',
-    'ai_mcp_list_lists(integer, integer)', 'ai_mcp_get_items(uuid, text, integer, integer)',
-    'ai_mcp_claim_next_item(uuid, integer, integer)', 'clearlist_ai_client_label()',
-    'ai_mcp_add_note(uuid, text, integer, integer)', 'ai_mcp_complete_item(uuid, text, integer, integer)',
-    'ai_mcp_ask_user(uuid, text, integer, integer)', 'ai_mcp_release_item(uuid, text, integer, integer)',
-    'ai_mcp_cannot_complete(uuid, text, integer, integer)', 'set_list_ai_paused(uuid, boolean)',
-    'list_items_ai_notify()', 'ai_notify_take_batch(uuid)', 'ai_notify_flush()',
-    'clearlist_ai_require_person()', 'ai_capabilities()', 'ai_record_consent(text)',
-    'clearlist_ai_settings_json(public.grocery_lists)', 'ai_list_settings(uuid)', 'set_list_ai_settings(uuid, boolean, text, text, boolean)',
-    'ai_requeue_item(uuid, text)', 'ai_set_client_permissions(text, text, text[])', 'ai_forget_client(text)',
-    'ai_set_slack_webhook(uuid, text, text)', 'ai_clear_slack_webhook(uuid)', 'ai_slack_hooks_forget_secret()',
-    'clearlist_ai_nudge(text, uuid)', 'list_items_ai_queued()', 'ai_slack_take_batch(uuid)', 'ai_slack_flush()',
-    'ai_sweep_stale_items()'] LOOP
-    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
+    'ai_private.clearlist_ai_client()', 'ai_private.clearlist_ai_session_live()', 'ai_private.clearlist_ai_scopes()',
+    'ai_private.clearlist_ai_allows(uuid, uuid, text)', 'ai_private.clearlist_ai_list_queues(boolean, text, timestamptz)',
+    'ai_private.clearlist_ai_queues_item(uuid, uuid)', 'public.clearlist_pre_request()', 'public.grocery_lists_ai_guard()',
+    'ai_private.clearlist_ai_check_agent_edit(public.list_items, public.list_items, text)', 'public.list_items_ai_guard()',
+    'public.grocery_lists_ai_queue()', 'ai_private.clearlist_ai_record(uuid, uuid, text, jsonb)', 'ai_private.clearlist_ai_take_call(integer, integer)',
+    'ai_private.clearlist_ai_item_json(public.list_items)', 'public.claim_next_ai_item(uuid, text)', 'ai_private.clearlist_ai_mark_checked(uuid[])',
+    'public.ai_mcp_list_lists(integer, integer)', 'public.ai_mcp_get_items(uuid, text, integer, integer)',
+    'public.ai_mcp_claim_next_item(uuid, integer, integer)', 'ai_private.clearlist_ai_client_label()',
+    'public.ai_mcp_add_note(uuid, text, integer, integer)', 'public.ai_mcp_complete_item(uuid, text, integer, integer)',
+    'public.ai_mcp_ask_user(uuid, text, integer, integer)', 'public.ai_mcp_release_item(uuid, text, integer, integer)',
+    'public.ai_mcp_cannot_complete(uuid, text, integer, integer)', 'public.set_list_ai_paused(uuid, boolean)',
+    'public.list_items_ai_notify()', 'public.ai_notify_take_batch(uuid)', 'public.ai_notify_flush()',
+    'ai_private.clearlist_ai_require_person()', 'public.ai_capabilities()', 'public.ai_record_consent(text)',
+    'ai_private.clearlist_ai_settings_json(public.grocery_lists)', 'public.ai_list_settings(uuid)', 'public.set_list_ai_settings(uuid, boolean, text, text, boolean)',
+    'public.ai_requeue_item(uuid, text)', 'public.ai_set_client_permissions(text, text, text[])', 'public.ai_forget_client(text)',
+    'public.ai_set_slack_webhook(uuid, text, text)', 'public.ai_clear_slack_webhook(uuid)', 'public.ai_slack_hooks_forget_secret()',
+    'ai_private.clearlist_ai_nudge(text, uuid)', 'public.list_items_ai_queued()', 'public.ai_slack_take_batch(uuid)', 'public.ai_slack_flush()',
+    'public.ai_sweep_stale_items()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', fn);
   END LOOP;
 END $$;
 
 -- The Data API gate runs as whichever role the request uses.
 GRANT EXECUTE ON FUNCTION public.clearlist_pre_request() TO anon, authenticated, service_role;
 -- Called from RLS policies and from the ai_mcp_* functions, which run as the person.
-GRANT EXECUTE ON FUNCTION public.clearlist_ai_client(), public.clearlist_ai_allows(uuid, uuid, text),
-  public.clearlist_ai_item_json(public.list_items), public.clearlist_ai_record(uuid, uuid, text, jsonb),
-  public.clearlist_ai_take_call(integer, integer), public.claim_next_ai_item(uuid, text), public.clearlist_ai_mark_checked(uuid[]),
-  public.clearlist_ai_client_label() TO authenticated;
+GRANT EXECUTE ON FUNCTION ai_private.clearlist_ai_client(), ai_private.clearlist_ai_allows(uuid, uuid, text),
+  ai_private.clearlist_ai_item_json(public.list_items), ai_private.clearlist_ai_record(uuid, uuid, text, jsonb),
+  ai_private.clearlist_ai_take_call(integer, integer), public.claim_next_ai_item(uuid, text), ai_private.clearlist_ai_mark_checked(uuid[]),
+  ai_private.clearlist_ai_client_label() TO authenticated;
 -- The connector's tools (AI tokens) and the person's own controls (app, consent page).
 GRANT EXECUTE ON FUNCTION public.ai_mcp_list_lists(integer, integer), public.ai_mcp_get_items(uuid, text, integer, integer),
   public.ai_mcp_claim_next_item(uuid, integer, integer), public.ai_mcp_add_note(uuid, text, integer, integer),

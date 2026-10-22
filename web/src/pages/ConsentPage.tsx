@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { appName, authorizationID, grantedPermissions, type Permission, PERMISSIONS, safeRedirect } from "../lib/consent";
+import { appName, authorizationID, grantedPermissions, type Permission, PERMISSIONS, redirectHost, safeRedirect } from "../lib/consent";
 
 // Supabase Auth sends people here (Site URL + /oauth/consent) when an AI app
 // asks to connect to Clearlist. They sign in with the Apple ID they use in
 // the app, see what the app is asking for, and approve or deny. supabase-js
 // loads only on this page.
 
-type Details = { clientID: string; name: string; uri: string; email: string };
+type Details = { clientID: string; name: string; uri: string; redirectHost: string | null; email: string };
 type State =
   | { step: "loading" }
   | { step: "signIn" }
@@ -22,7 +22,8 @@ async function client() {
 export function ConsentPage() {
   const id = authorizationID(window.location.search);
   const [state, setState] = useState<State>({ step: "loading" });
-  const [ticked, setTicked] = useState<Set<Permission>>(new Set(["lists:read", "items:complete", "items:note"]));
+  // Only reading starts ticked: changing anything is a deliberate choice.
+  const [ticked, setTicked] = useState<Set<Permission>>(new Set(["lists:read"]));
   const [busy, setBusy] = useState(false);
 
   const leave = (url: unknown) => {
@@ -36,7 +37,7 @@ export function ConsentPage() {
     if (!id) { setState({ step: "error", message: "This link is incomplete. Start connecting again from your AI app." }); return; }
     // Local development only (removed from production builds): /oauth/consent?authorization_id=x&preview=consent
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).get("preview") === "consent") {
-      setState({ step: "consent", details: { clientID: "preview", name: "Claude", uri: "https://claude.ai", email: "you@privaterelay.appleid.com" } });
+      setState({ step: "consent", details: { clientID: "preview", name: "Claude", uri: "https://claude.ai", redirectHost: "claude.ai", email: "you@privaterelay.appleid.com" } });
       return;
     }
     let cancelled = false;
@@ -56,7 +57,8 @@ export function ConsentPage() {
         if (error || !data) throw error ?? new Error("No details");
         if ("redirect_url" in data) { leave(data.redirect_url); return; }   // already approved before
         if (!cancelled) setState({ step: "consent", details: {
-          clientID: data.client.id, name: appName(data.client.name), uri: data.client.uri ?? "", email: data.user.email ?? "" } });
+          clientID: data.client.id, name: appName(data.client.name), uri: data.client.uri ?? "",
+          redirectHost: redirectHost(data.redirect_uri), email: data.user.email ?? "" } });
       } catch {
         if (!cancelled) setState({ step: "error", message: "This request has expired or couldn't be loaded. Start connecting again from your AI app." });
       }
@@ -111,7 +113,9 @@ export function ConsentPage() {
     </>}
     {state.step === "consent" && <>
       <h1>{state.details.name} wants to connect to your ClearList</h1>
-      {state.details.uri && <p className="muted">{state.details.uri}</p>}
+      {state.details.redirectHost && <p>After you choose, you'll go to <strong>{state.details.redirectHost}</strong>. If that isn't the AI app you
+        meant to connect, choose Deny.</p>}
+      {state.details.uri && <p className="muted">The app says its website is {state.details.uri} (not verified by ClearList).</p>}
       <p className="lede"><strong>Only lists you've turned AI on for will be visible.</strong> Each list's own setting (Read only,
         Can tick off, or Can tick off &amp; add notes) still applies, and nothing can be deleted.</p>
       <fieldset className="permissions">

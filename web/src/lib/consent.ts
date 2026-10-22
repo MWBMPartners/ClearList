@@ -43,6 +43,18 @@ export function safeRedirect(url: unknown): string | null {
   }
 }
 
+/** Where the app sends the person after Allow: the only part of the request
+ *  Supabase checks against what the app registered. */
+export function redirectHost(uri: unknown): string | null {
+  if (typeof uri !== "string") return null;
+  try {
+    const { host, protocol } = new URL(uri);
+    return protocol === "https:" || protocol === "http:" ? host : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A short, safe name for the requesting app. */
 export function appName(name: unknown): string {
   const text = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";

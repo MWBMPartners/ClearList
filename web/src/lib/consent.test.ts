@@ -1,4 +1,4 @@
-import { appName, authorizationID, grantedPermissions, safeRedirect } from "./consent";
+import { appName, authorizationID, grantedPermissions, redirectHost, safeRedirect } from "./consent";
 
 describe("connected-AI consent", () => {
   it("always includes reading, in a stable order", () => {
@@ -18,6 +18,13 @@ describe("connected-AI consent", () => {
     expect(safeRedirect("javascript:alert(1)")).toBeNull();
     expect(safeRedirect("http://evil.test/cb")).toBeNull();
     expect(safeRedirect(undefined)).toBeNull();
+  });
+
+  it("shows where Allow sends you", () => {
+    expect(redirectHost("https://claude.ai/api/mcp/auth_callback")).toBe("claude.ai");
+    expect(redirectHost("http://localhost:6274/callback")).toBe("localhost:6274");
+    expect(redirectHost("javascript:alert(1)")).toBeNull();
+    expect(redirectHost(42)).toBeNull();
   });
 
   it("names the app safely", () => {
