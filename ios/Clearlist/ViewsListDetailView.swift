@@ -390,6 +390,8 @@ struct ListDetailView: View {
             }
             .modifier(TintSheet(isOn: theme.style == .tint))
         }
+        // On a wide pane the items keep to a readable column on the list's backdrop.
+        .readableWidth()
         .background(Self.screenBackground(for: list).ignoresSafeArea())
         .navigationTitle(list.name)
         #if canImport(UIKit)
@@ -1179,12 +1181,13 @@ struct ListDetailView: View {
         .padding(.horizontal, theme.style == .tint ? 12 : 0)
         .background {
             // Tint carries its sheet down under the add bar.
-            ZStack {
-                Self.screenBackground(for: list)
-                if theme.style == .tint { theme.surface.padding(.horizontal, 12) }
+            if theme.style == .tint {
+                theme.surface.padding(.horizontal, 12).ignoresSafeArea(edges: .bottom)
             }
-            .ignoresSafeArea(edges: .bottom)
         }
+        // As wide as the items above it, on the list's backdrop.
+        .readableWidth()
+        .background { Self.screenBackground(for: list).ignoresSafeArea(edges: .bottom) }
         .animation(.spring(response: 0.38, dampingFraction: 0.78), value: addBarFocused)
         .animation(.easeInOut(duration: 0.2), value: showUndoToast)
         .animation(.easeInOut(duration: 0.2), value: showVoiceConfirmation)

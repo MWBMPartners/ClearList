@@ -18,6 +18,23 @@ struct StyleTabBar: View {
     var onNewList: (() -> Void)?
 
     private static let tabs: [(title: String, icon: String)] = [("Lists", "list.bullet"), ("Analytics", "chart.bar")]
+    /// As wide as a phone at most, so a wide screen (Analytics on an iPad or an
+    /// unfolded Duo, a phone on its side) doesn't stretch it edge to edge.
+    private static let maxWidth: CGFloat = 480
+
+    #if canImport(UIKit)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    /// Wide screens keep the bar bottom leading, where it sits in the Lists
+    /// column beside an open list, so switching tabs doesn't move it.
+    private var alignment: Alignment {
+        #if canImport(UIKit)
+        horizontalSizeClass == .regular ? .leading : .center
+        #else
+        .leading
+        #endif
+    }
 
     var body: some View {
         let theme = Theme.current
@@ -30,6 +47,8 @@ struct StyleTabBar: View {
             case .compact: compact(theme)
             }
         }
+        .frame(maxWidth: Self.maxWidth)
+        .frame(maxWidth: .infinity, alignment: alignment)
         .background(theme.canvas.ignoresSafeArea(edges: .bottom))
     }
 

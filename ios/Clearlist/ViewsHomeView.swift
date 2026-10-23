@@ -78,6 +78,8 @@ struct HomeView: View {
     #endif
     /// The list Compact's quick-add field adds to (nil: the primary grocery list).
     @State private var quickAddListID: UUID?
+    /// Soft's pinned grid's width, for how many cards fit on a row.
+    @State private var softGridWidth: CGFloat = 0
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
     /// Only the newest receipt can drive the Buy Again card.
@@ -970,9 +972,12 @@ struct HomeView: View {
         HomeRowChrome(theme: theme, position: RowPosition(index: position, count: count), isSelected: isSelected)
     }
 
-    /// Soft's pinned lists: cards two to a row (long-press for the list's actions).
+    /// Soft's pinned lists: cards two to a row, more where Lists is wider
+    /// (long-press for the list's actions).
     private func softPinnedGrid(_ pinned: [ClearList]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        let spacing: CGFloat = 12
+        let count = WideLayout.columns(fitting: softGridWidth, minimum: 160, spacing: spacing, atLeast: 2)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: count), spacing: spacing) {
             ForEach(pinned, id: \.persistentModelID) { list in
                 let isSelected = isOpen(list)
                 Button { selectedList = list } label: {
@@ -984,6 +989,7 @@ struct HomeView: View {
                 .contextMenu { listMenu(for: list) }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { softGridWidth = $0 }
         .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
