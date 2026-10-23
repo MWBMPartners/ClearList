@@ -47,7 +47,15 @@ struct HomeView: View {
     @State private var showSettings     = false
     @State private var showReceiptScanner = false
     @State private var showArchive = false
+    /// The open list: beside Lists on a wide screen, pushed over it on a narrow one.
     @State private var selectedList: ClearList?
+    /// What a narrow (collapsed) Lists shows: Lists itself, or the open list over it.
+    @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    /// Both columns, always: the styles' own Lists/Analytics bar lives in the Lists column.
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    #if canImport(UIKit)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     // Keyed by the list's stable UUID (not ObjectIdentifier, which SwiftData can
     // hand back as a different instance after a refault, re-triggering the animation).
     @State private var rowAppeared: [UUID: Bool] = [:]
@@ -138,10 +146,64 @@ struct HomeView: View {
         self.selectedTab = selectedTab
     }
 
+    /// Lists and the open list side by side: a regular-width scene (an unfolded
+    /// iPhone Duo, an iPad, a large iPhone in landscape), where the split view
+    /// below shows both columns. Narrow scenes collapse it into one stack.
+    private var isSideBySide: Bool {
+        #if canImport(UIKit)
+        horizontalSizeClass == .regular
+        #else
+        true
+        #endif
+    }
+
+    /// One split view whatever the width, never a stack swapped for a split:
+    /// SwiftUI collapses and expands it as the scene narrows and widens (fold,
+    /// unfold, rotate, resize), so the open list and Lists' state carry over.
     var body: some View {
-        NavigationStack {
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
             listActionDialogs(homeScreen)
+                .navigationSplitViewColumnWidth(min: 320, ideal: 350, max: 400)
+                // Lists stays beside the list: hiding it would hide the styles' tab bar too.
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            // A stack of its own, so anything a list pushes stays in this column.
+            NavigationStack { openListColumn }
         }
+        .navigationSplitViewStyle(.balanced)
+        .environment(\.listsBesideList, isSideBySide)
+        // Opening a list (a tap, New List, a template, a widget or link) shows it
+        // on a narrow screen too; closing one returns to Lists.
+        .onChange(of: selectedList?.id) { _, id in
+            compactColumn = id == nil ? .sidebar : .detail
+        }
+        // Back to Lists on a narrow screen closes the list, as it always has, so
+        // widening afterwards shows no list rather than one the person left.
+        .onChange(of: compactColumn) { _, column in
+            if column == .sidebar && !isSideBySide { selectedList = nil }
+        }
+        .onChange(of: columnVisibility) { _, visibility in
+            if visibility != .all { columnVisibility = .all }
+        }
+    }
+
+    /// The detail column: the open list, or (only ever seen side by side) a
+    /// note saying where lists open.
+    @ViewBuilder
+    private var openListColumn: some View {
+        if let list = selectedList {
+            // A new identity per list, so opening another list over this one
+            // (template start, widget) never inherits its state.
+            ListDetailView(list: list)
+                .id(list.id)
+        } else {
+            ListsEmptyDetail(hasLists: !lists.isEmpty || !templateLists.isEmpty) { showNewListSheet = true }
+        }
+    }
+
+    /// The open list's row looks selected while the list is beside Lists.
+    private func isOpen(_ list: ClearList) -> Bool {
+        isSideBySide && selectedList?.id == list.id
     }
 
     private var homeScreen: some View {
@@ -234,12 +296,6 @@ struct HomeView: View {
             ArchivedListsView(archived: archivedLists, deleter: deleter)
         }
         .searchable(text: $searchText, prompt: "Search lists and items")
-        .navigationDestination(item: $selectedList) { list in
-            // A new identity per list, so opening another list over this one
-            // (template start, widget) never inherits its state.
-            ListDetailView(list: list)
-                .id(list.id)
-        }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
             dropUnavailableListReferences()
             openRequestedList()
@@ -908,20 +964,23 @@ struct HomeView: View {
         }
     }
 
-    /// Insets, background and separators for a row at `position` of `count`.
-    private func rowChrome(_ theme: Theme, at position: Int, of count: Int) -> some ViewModifier {
-        HomeRowChrome(theme: theme, position: RowPosition(index: position, count: count))
+    /// Insets, background and separators for a row at `position` of `count`,
+    /// marked while its list is open beside Lists.
+    private func rowChrome(_ theme: Theme, at position: Int, of count: Int, isSelected: Bool = false) -> some ViewModifier {
+        HomeRowChrome(theme: theme, position: RowPosition(index: position, count: count), isSelected: isSelected)
     }
 
     /// Soft's pinned lists: cards two to a row (long-press for the list's actions).
     private func softPinnedGrid(_ pinned: [ClearList]) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             ForEach(pinned, id: \.persistentModelID) { list in
+                let isSelected = isOpen(list)
                 Button { selectedList = list } label: {
-                    HomeListRow(list: list, yoursCount: yoursCount(on: list), asCard: true)
+                    HomeListRow(list: list, yoursCount: yoursCount(on: list), asCard: true, isSelected: isSelected)
                 }
                 .buttonStyle(CardPressStyle())
                 .accessibilityIdentifier("list-\(list.name)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .contextMenu { listMenu(for: list) }
             }
         }
@@ -1002,7 +1061,8 @@ struct HomeView: View {
         }
         .buttonStyle(CardPressStyle())
         .accessibilityIdentifier("list-\(list.name)")
-        .modifier(rowChrome(theme, at: position, of: count))
+        .accessibilityAddTraits(isOpen(list) ? .isSelected : [])
+        .modifier(rowChrome(theme, at: position, of: count, isSelected: isOpen(list)))
     }
 
     // MARK: List Row Builder
@@ -1032,17 +1092,20 @@ struct HomeView: View {
         let appeared = rowAppeared[id] ?? false
         let staggerDelay = Double(min(position, 6)) * 0.055
         let index = index ?? position
+        let isSelected = isOpen(list)
 
         Button {
             selectedList = list
         } label: {
             HomeListRow(list: list, yoursCount: yoursCount(on: list),
                         isHighlighted: theme.style == .compact && list.id == quickAddTargetID,
-                        showsDivider: theme.style == .soft && index < count - 1)
+                        showsDivider: theme.style == .soft && index < count - 1,
+                        isSelected: isSelected)
         }
         .buttonStyle(CardPressStyle())
         .accessibilityIdentifier("list-\(list.name)")
-        .modifier(rowChrome(theme, at: index, of: count))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .modifier(rowChrome(theme, at: index, of: count, isSelected: isSelected))
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 16)
         .onAppear {
@@ -1081,7 +1144,7 @@ struct HomeView: View {
             if !list.isPermanent {
                 // Not role: .destructive — SwiftUI's own row removal leaves a row restored by Undo unswipeable.
                 Button {
-                    withAnimation { deleter.delete(list, in: modelContext) }
+                    withAnimation { delete(list) }
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
@@ -1157,7 +1220,7 @@ struct HomeView: View {
                 Label("Archive", systemImage: "archivebox")
             }
             Button(role: .destructive) {
-                withAnimation { deleter.delete(list, in: modelContext) }
+                withAnimation { delete(list) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -1201,10 +1264,12 @@ struct HomeView: View {
         }
         .buttonStyle(CardPressStyle())
         .accessibilityLabel("Start a list from \(template.name)")
-        .modifier(rowChrome(theme, at: position, of: count))
+        // Marked while the template is open for editing beside Lists.
+        .accessibilityAddTraits(isOpen(template) ? .isSelected : [])
+        .modifier(rowChrome(theme, at: position, of: count, isSelected: isOpen(template)))
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button {
-                withAnimation { deleter.delete(template, in: modelContext) }
+                withAnimation { delete(template) }
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -1236,7 +1301,7 @@ struct HomeView: View {
             }
             Divider()
             Button(role: .destructive) {
-                withAnimation { deleter.delete(template, in: modelContext) }
+                withAnimation { delete(template) }
             } label: {
                 Label("Delete Template", systemImage: "trash")
             }
@@ -1265,7 +1330,7 @@ struct HomeView: View {
         withAnimation {
             _ = CollectedItems.clear(from: list, in: modelContext, beforeDelete: { item in
                 engine.itemWillBeDeleted(item, from: list)
-            }
+            })
         }
         #if canImport(UIKit) && !os(watchOS)
         HapticFeedback.notification(.success)
@@ -1275,6 +1340,19 @@ struct HomeView: View {
     private func archiveList(_ list: ClearList) {
         guard !list.isPermanent else { return }
         listToArchive = list
+    }
+
+    /// Deletes `list` (with Undo); an open list closes first, so the space
+    /// beside Lists doesn't keep showing it.
+    private func delete(_ list: ClearList) {
+        guard !list.isPermanent else { return }
+        closeIfOpen(list)
+        deleter.delete(list, in: modelContext)
+    }
+
+    /// Closes `list` if it is the open one (it is leaving Lists).
+    private func closeIfOpen(_ list: ClearList) {
+        if selectedList?.id == list.id { selectedList = nil }
     }
 
     /// Opens the list named by `openListID` (widget, Siri, deep link, join, arrival
@@ -1317,6 +1395,7 @@ struct HomeView: View {
     private func performArchive(_ list: ClearList, reason: String?) {
         listToArchive = nil
         guard isAvailable(list) else { return }
+        closeIfOpen(list)
         list.isArchived = true
         list.archiveReason = reason
         list.markAsUpdated()
@@ -1393,7 +1472,7 @@ enum ListDeletion {
             } catch is CancellationError {
             } catch {
                 failed("\u{201C}\(name)\u{201D} is still on this device. \(error.localizedDescription)")
-            })
+            }
         }
     }
 }
@@ -1485,10 +1564,14 @@ private struct HomeListStyle: ViewModifier {
     }
 }
 
-/// A Lists-screen row's insets, background and separators in each style.
+/// A Lists-screen row's insets, background and separators in each style, and
+/// how it shows its list is open beside Lists: a tinted row (Native), a grey
+/// row with a black rule (Ledger), an outlined card (Tint), the selection
+/// colour (Soft) or an amber wash (Compact).
 private struct HomeRowChrome: ViewModifier {
     let theme: Theme
     let position: RowPosition
+    var isSelected = false
 
     func body(content: Content) -> some View {
         let side = HomeView.sideInset(theme)
@@ -1496,31 +1579,59 @@ private struct HomeRowChrome: ViewModifier {
         case .native:
             content
                 .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
-                .listRowBackground(theme.surface)
+                .listRowBackground(isSelected ? theme.openRowFill : theme.surface)
                 .listRowSeparatorTint(theme.separator)
         case .ledger:
             content
                 .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
-                .listRowBackground(Color.clear)
+                .listRowBackground(ledgerBackground)
                 .listRowSeparatorTint(theme.separator)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
         case .tint:
+            // Tint's rows are cards: the open one is outlined, over its wash.
             content
+                .overlay {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+                            .strokeBorder(theme.selection, lineWidth: 2)
+                    }
+                }
                 .listRowInsets(EdgeInsets(top: 5, leading: side, bottom: 5, trailing: side))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         case .soft:
             content
                 .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
-                .listRowBackground(position.shape(radius: theme.cardRadius).fill(theme.surface)
+                .listRowBackground(position.shape(radius: theme.cardRadius)
+                    .fill(isSelected ? theme.openRowFill : theme.surface)
                     .padding(.horizontal, side))
                 .listRowSeparator(.hidden)
         case .compact:
             content
                 .listRowInsets(EdgeInsets(top: 0, leading: side, bottom: 0, trailing: side))
-                .listRowBackground(Color.clear)
+                .listRowBackground(compactBackground(side: side))
                 .listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private var ledgerBackground: some View {
+        if isSelected {
+            theme.openRowFill.overlay(alignment: .leading) { Rectangle().fill(theme.rule).frame(width: 3) }
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private func compactBackground(side: CGFloat) -> some View {
+        if isSelected {
+            RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous)
+                .fill(theme.openRowFill)
+                .padding(.horizontal, side)
+        } else {
+            Color.clear
         }
     }
 }

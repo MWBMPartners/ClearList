@@ -26,6 +26,8 @@ struct ListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    /// Open beside Lists (a wide layout) rather than pushed over it.
+    @Environment(\.listsBesideList) private var isBesideLists
     /// Set while this view holds its realtime subscription (released on disappear).
     @State private var subscribedListID: UUID?
     /// The chip pool, learned layout and tip count load once per view lifetime,
@@ -392,7 +394,9 @@ struct ListDetailView: View {
         .navigationTitle(list.name)
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        // Pushed over Lists, a list covers the tab bar. Beside Lists it leaves
+        // Native's system tab bar be (the other styles draw theirs in Lists).
+        .toolbar(isBesideLists && theme.usesSystemTabBar ? .automatic : .hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }

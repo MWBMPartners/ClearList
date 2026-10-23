@@ -52,13 +52,26 @@ struct StyleTabBar: View {
             }
             Spacer()
             if let onNewList {
-                newListButton(onNewList) {
-                    Label("New list", systemImage: "plus")
-                        .font(.app(size: 15, weight: .medium))
-                        .padding(.horizontal, 20)
-                        .frame(height: 48)
-                        .foregroundStyle(theme.onCTA)
-                        .background(theme.cta, in: Capsule())
+                // The capsule where it fits; a round + in a narrow Lists column
+                // (beside an open list on a wide screen).
+                ViewThatFits(in: .horizontal) {
+                    newListButton(onNewList) {
+                        Label("New list", systemImage: "plus")
+                            .font(.app(size: 15, weight: .medium))
+                            .padding(.horizontal, 20)
+                            .frame(height: 48)
+                            .foregroundStyle(theme.onCTA)
+                            .background(theme.cta, in: Capsule())
+                            .fixedSize()
+                    }
+                    newListButton(onNewList) {
+                        Image(systemName: "plus")
+                            .font(.app(size: 17, weight: .medium))
+                            .foregroundStyle(theme.onCTA)
+                            .frame(width: 48, height: 48)
+                            .background(theme.cta, in: Circle())
+                    }
+                    .accessibilityLabel("New list")
                 }
             }
         }
