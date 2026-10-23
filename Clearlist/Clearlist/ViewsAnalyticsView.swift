@@ -32,6 +32,9 @@ struct AnalyticsView: View {
     @State private var snapshot = AnalyticsSnapshot()
     @State private var itemLookup: ItemLookup?
     @State private var saveRevision = 0
+    /// The cards' width (the screen less its margins): wide spaces set cards
+    /// and figures out in more columns.
+    @State private var contentWidth: CGFloat = 0
     /// Observed so amounts redraw in a newly chosen currency; this tab stays alive while Settings changes it.
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
@@ -84,6 +87,7 @@ struct AnalyticsView: View {
             .padding(.top, 8)
             .id(currencySetting)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width - 32 } action: { contentWidth = $0 }
         .background(Theme.current.canvas)
         .navigationTitle("Analytics")
         .toolbar {
@@ -335,19 +339,22 @@ struct AnalyticsView: View {
 
     private var overviewSection: some View {
         VStack(spacing: 16) {
-            if let overview = snapshot.overview {
-                thisMonthCard(overview)
-                thisYearCard(overview)
+            // One column on a phone; side by side, two to a row, where they fit.
+            AdaptiveCardGrid(width: contentWidth, minimum: 320, spacing: 16) {
+                if let overview = snapshot.overview {
+                    thisMonthCard(overview)
+                    thisYearCard(overview)
 
-                // Loyalty points quick summary
-                if !loyaltyCards.isEmpty {
-                    loyaltyQuickCard(totalPoints: overview.monthlyLoyaltyPoints)
+                    // Loyalty points quick summary
+                    if !loyaltyCards.isEmpty {
+                        loyaltyQuickCard(totalPoints: overview.monthlyLoyaltyPoints)
+                    }
                 }
-            }
 
-            // Basket tracker navigation
-            if !trackedBaskets.isEmpty {
-                basketTrackerCard
+                // Basket tracker navigation
+                if !trackedBaskets.isEmpty {
+                    basketTrackerCard
+                }
             }
 
             if allReceipts.isEmpty {
@@ -1386,7 +1393,7 @@ struct AnalyticsView: View {
                 Spacer()
             }
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            LazyVGrid(columns: statColumns, spacing: 12) {
                 statCell(title: "Avg Price", value: "\((stats.averagePrice).asCurrency)")
                 statCell(title: "Times Bought", value: "\(stats.purchaseCount)")
                 statCell(title: "Price Range", value: "\((stats.minPrice).asCurrency)–\((stats.maxPrice).asCurrency)")
@@ -1508,7 +1515,7 @@ struct AnalyticsView: View {
                 Spacer()
             }
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+            LazyVGrid(columns: statColumns, spacing: 12) {
                 statCell(title: "Times Bought", value: "\(item.checkOffCount)")
 
                 if let interval = ItemDetailSheet.purchaseIntervalText(item.averageDaysBetween) {
@@ -1532,6 +1539,12 @@ struct AnalyticsView: View {
                 }
             }
         }
+    }
+
+    /// An item's figures: two to a row on a phone, up to four on a wide card.
+    private var statColumns: [GridItem] {
+        let count = min(4, WideLayout.columns(fitting: contentWidth - 32, minimum: 150, spacing: 12, atLeast: 2))
+        return Array(repeating: GridItem(.flexible()), count: count)
     }
 
     private func statCell(title: String, value: String) -> some View {
@@ -1733,6 +1746,30 @@ enum TimeInterval_: String, CaseIterable, Identifiable {
         case .daily:   return .day
         case .weekly:  return .weekOfYear
         case .monthly: return .month
+        }
+    }
+}
+
+// MARK: - Card Grid
+
+/// Cards in as many equal columns of at least `minimum` as `width` holds, up
+/// to `maximum`; one column is a plain stack, exactly as on a phone.
+private struct AdaptiveCardGrid<Content: View>: View {
+    let width: CGFloat
+    let minimum: CGFloat
+    var maximum = 2
+    let spacing: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let count = min(maximum, WideLayout.columns(fitting: width, minimum: minimum, spacing: spacing))
+        if count > 1 {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: count),
+                      spacing: spacing) {
+                content
+            }
+        } else {
+            VStack(spacing: spacing) { content }
         }
     }
 }
