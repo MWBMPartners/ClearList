@@ -115,6 +115,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261019120000_collaboration_extras
 #   20261022120000_ai_agents
 #   20261022120100_ai_agent_schedules
+#   20261022120200_apple_only_account_changes
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -418,13 +419,14 @@ and note alerts.
 
 ## AI agents (bring your own)
 
-`20261022120000_ai_agents` + `20261022120100_ai_agent_schedules`, the `mcp`,
+`20261022120000_ai_agents` + `20261022120100_ai_agent_schedules` +
+`20261022120200_apple_only_account_changes`, the `mcp`,
 `ai-notify` and `notify-slack` functions, the website's `/oauth/consent` page and the app's
 AI screens (docs/ai-agent-spec.md, docs/connect-your-ai.md). Clearlist makes no
 AI model calls for this; people connect their own AI app. Do these in order;
 each is safe to stop after. The app hides every AI screen until step 1 is done.
 
-1. **Database.** Push the two files with step A (they're last in its list).
+1. **Database.** Push the three files with step A (they're last in its list).
    - Check before: `SELECT rolconfig FROM pg_roles WHERE rolname = 'authenticator';`
      has no `pgrst.db_pre_request` (it had none on 22 October 2026).
    - The first file sets `pgrst.db_pre_request = public.clearlist_pre_request`,
@@ -436,8 +438,19 @@ each is safe to stop after. The app hides every AI screen until step 1 is done.
    - The second enables pg_net and pg_cron and schedules two jobs. Check:
      `SELECT jobname, schedule FROM cron.job;` → `clearlist-ai-sweeper` (*/10),
      `clearlist-ai-flush` (every minute: notifications and Slack).
+   - The third refuses passwords, email changes and phone changes on every
+     account. Connected apps' tokens reach Supabase Auth's own `PUT /auth/v1/user`,
+     so without it an app could add a password and sign in outside every AI
+     rule. Check:
+     `SELECT tgname FROM pg_trigger WHERE tgrelid = 'auth.users'::regclass AND NOT tgisinternal;`
+     → includes `clearlist_apple_only_account_changes`. If Sign in with Apple
+     ever reports "Database error", drop it (undo at the top of the file) and report.
    - Run the security and performance advisors and fix anything new.
-2. **OAuth server.** Dashboard → Authentication → OAuth Server: enable it, set
+2. **OAuth server.** First switch off email sign-in (Authentication → Sign In /
+   Providers → Email; every account is Apple-only). Keep passkeys and manual
+   identity linking off. Check: `GET /auth/v1/settings` (with the publishable
+   key) shows `"email": false` and `"passkeys_enabled": false`.
+   Then Dashboard → Authentication → OAuth Server: enable it, set
    the Authorization Path to `/oauth/consent`, and turn on dynamic client
    registration (MCP clients register themselves).
 3. **Site URL.** Authentication → URL Configuration: set the Site URL to

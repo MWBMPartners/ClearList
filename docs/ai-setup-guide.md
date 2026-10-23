@@ -160,8 +160,9 @@ so we copy the migration files to a temporary folder without it.
    ```sh
    supabase --workdir "$STAGE" db push --dry-run
    ```
-   It must list **exactly two** files:
-   `20261022120000_ai_agents.sql` and `20261022120100_ai_agent_schedules.sql`.
+   It must list **exactly three** files:
+   `20261022120000_ai_agents.sql`, `20261022120100_ai_agent_schedules.sql` and
+   `20261022120200_apple_only_account_changes.sql`.
    If it lists anything else, stop and tell Claude.
 3. Apply it:
    ```sh
@@ -214,7 +215,17 @@ The first line says `401`, and one line starts with `www-authenticate: Bearer re
      (It was `clearlist://auth`. The app's Sign in with Apple doesn't use it.)
    - **Redirect URLs:** make sure these are in the list (**Add URL** if not):
      `https://clearl1st.mwbm.io/**` and `clearlist://auth/callback`.
-2. Dashboard → **Authentication** → **OAuth Server**:
+2. **Switch off email sign-in** (do this before step 3). Nobody uses it:
+   every ClearList account signs in with Apple. Left on, an AI app you
+   connect could add a password to your account and sign in as you. The
+   database change in Part 5 already blocks that; this closes the door twice.
+   - Dashboard → **Authentication** → **Sign In / Providers** (on some
+     dashboards: **Providers**).
+   - Click **Email**, switch **Enable Email provider** off, then **Save**.
+   - On the same page, check that **Apple** is still on.
+   - If you see **Allow manual linking** or **Passkeys**, leave them off.
+   - Tell Claude you've done it: Claude can check it from here.
+3. Dashboard → **Authentication** → **OAuth Server**:
    - Switch **Enable OAuth server** on.
    - **Authorization path:** `/oauth/consent`
    - Switch **Allow dynamic client registration** on (Claude and ChatGPT

@@ -35,9 +35,16 @@ ALTER TABLE public.grocery_lists
   ADD COLUMN ai_brief text CONSTRAINT grocery_lists_ai_brief_length CHECK (char_length(ai_brief) <= 2000),
   ADD COLUMN ai_only_own_items boolean NOT NULL DEFAULT true,
   -- The owner can pause the queue without hiding the list from their AI.
-  ADD COLUMN ai_paused boolean NOT NULL DEFAULT false;
+  ADD COLUMN ai_paused boolean NOT NULL DEFAULT false,
+  -- Someone other than the owner renamed it. With "Only items I add" the agent
+  -- works from the owner's words alone, so it's paused and doesn't see the new
+  -- name until the owner resumes it (or renames the list).
+  ADD COLUMN ai_renamed_by_others boolean NOT NULL DEFAULT false;
 
 -- ai_answer: the person's reply to ai_question (the spec has nowhere to keep it).
+-- ai_text_by_others: someone other than the item's creator changed its text, or
+-- it was handed over when its creator deleted their account. With "Only items
+-- I add" such an item isn't the owner's any more, until the owner retries it.
 ALTER TABLE public.list_items
   ADD COLUMN ai_status text NOT NULL DEFAULT 'idle'
     CONSTRAINT list_items_ai_status CHECK (ai_status IN ('idle', 'queued', 'working', 'needs_input', 'done', 'failed')),
@@ -46,7 +53,8 @@ ALTER TABLE public.list_items
   ADD COLUMN ai_answer text CONSTRAINT list_items_ai_answer_length CHECK (char_length(ai_answer) <= 2000),
   ADD COLUMN ai_claimed_at timestamptz,
   ADD COLUMN ai_claimed_by text CONSTRAINT list_items_ai_claimed_by_length CHECK (char_length(ai_claimed_by) <= 200),
-  ADD COLUMN ai_attempts integer NOT NULL DEFAULT 0 CONSTRAINT list_items_ai_attempts CHECK (ai_attempts >= 0);
+  ADD COLUMN ai_attempts integer NOT NULL DEFAULT 0 CONSTRAINT list_items_ai_attempts CHECK (ai_attempts >= 0),
+  ADD COLUMN ai_text_by_others boolean NOT NULL DEFAULT false;
 
 -- One item in progress per list, whatever any function does.
 CREATE UNIQUE INDEX list_items_one_ai_working ON public.list_items (list_id) WHERE ai_status = 'working';
@@ -289,6 +297,21 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
   SELECT coalesce(p_enabled, false) AND p_mode IN ('can_complete', 'can_complete_and_note') AND p_deleted_at IS NULL
 $$;
 
+-- Whose words an item is, for "Only items I add" (the p_item_owner above and
+-- below): its creator's, unless someone else changed its text, when it's
+-- nobody's (the nil id is no list's owner).
+CREATE FUNCTION ai_private.clearlist_ai_item_author(p_user uuid, p_text_by_others boolean) RETURNS uuid
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE WHEN p_text_by_others THEN '00000000-0000-0000-0000-000000000000'::uuid ELSE p_user END
+$$;
+
+-- Shown (as a failed item's result, with Retry) on the owner's item that
+-- someone else changed, while the agent leaves it alone.
+CREATE FUNCTION ai_private.clearlist_ai_changed_by_others_note() RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT 'Someone else changed this item, so your AI won''t work on it until you''ve checked it. Tap Retry when it looks right.'::text
+$$;
+
 CREATE FUNCTION ai_private.clearlist_ai_queues_item(p_list uuid, p_item_owner uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT EXISTS (SELECT 1 FROM public.grocery_lists l
@@ -365,6 +388,10 @@ $$;
 
 -- AI settings change only through set_list_ai_settings (owner, after consent).
 -- Like grocery_lists_guard_owner_columns, other writes silently keep them.
+-- A rename by anyone but the owner of an "Only items I add" AI list pauses it
+-- and hides the new name from the agent (another member could otherwise write
+-- instructions for the owner's agent into the name); the owner's Resume, or
+-- their own rename, ends that.
 CREATE FUNCTION public.grocery_lists_ai_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
@@ -377,12 +404,22 @@ BEGIN
     NEW.ai_brief := NULL;
     NEW.ai_only_own_items := true;
     NEW.ai_paused := false;
+    NEW.ai_renamed_by_others := false;
   ELSE
     NEW.ai_enabled := OLD.ai_enabled;
     NEW.ai_mode := OLD.ai_mode;
     NEW.ai_brief := OLD.ai_brief;
     NEW.ai_only_own_items := OLD.ai_only_own_items;
     NEW.ai_paused := OLD.ai_paused;
+    NEW.ai_renamed_by_others := OLD.ai_renamed_by_others;
+    IF btrim(coalesce(NEW.name, '')) IS DISTINCT FROM btrim(coalesce(OLD.name, '')) THEN
+      IF auth.uid() IS NOT DISTINCT FROM OLD.user_id THEN
+        NEW.ai_renamed_by_others := false;
+      ELSIF OLD.ai_enabled AND OLD.ai_only_own_items THEN
+        NEW.ai_renamed_by_others := true;
+        NEW.ai_paused := true;
+      END IF;
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -418,11 +455,11 @@ BEGIN
       p_new.ai_claimed_at, p_new.ai_claimed_by)
      IS DISTINCT FROM (p_old.is_checked, p_old.checked_at, p_old.checked_by, p_old.ai_status, p_old.ai_result,
       p_old.ai_question, p_old.ai_claimed_at, p_old.ai_claimed_by)
-     AND NOT ai_private.clearlist_ai_allows(p_old.list_id, p_old.user_id, 'complete') THEN
+     AND NOT ai_private.clearlist_ai_allows(p_old.list_id, ai_private.clearlist_ai_item_author(p_old.user_id, p_old.ai_text_by_others), 'complete') THEN
     RAISE EXCEPTION 'This list doesn''t let AI tick items off' USING ERRCODE = '42501';
   END IF;
   IF p_new.notes IS DISTINCT FROM p_old.notes THEN
-    IF NOT ai_private.clearlist_ai_allows(p_old.list_id, p_old.user_id, 'note') THEN
+    IF NOT ai_private.clearlist_ai_allows(p_old.list_id, ai_private.clearlist_ai_item_author(p_old.user_id, p_old.ai_text_by_others), 'note') THEN
       RAISE EXCEPTION 'This list doesn''t let AI add notes' USING ERRCODE = '42501';
     END IF;
     IF p_new.notes IS NULL OR left(p_new.notes, char_length(coalesce(p_old.notes, ''))) <> coalesce(p_old.notes, '') THEN
@@ -436,6 +473,11 @@ $$;
 -- has an agent working on it; agents' edits are checked; people's direct
 -- edits keep AI state (they retry or answer through ai_requeue_item); an item
 -- ticked off or deleted by hand leaves the queue.
+-- An item whose text someone other than its creator changes, or that's handed
+-- over to the list's owner when its creator deletes their account, is marked
+-- ai_text_by_others: with "Only items I add" it's no longer the owner's, so
+-- another member can't write instructions for the owner's agent. If the agent
+-- was about to work on it, it says why and waits for the owner's Retry.
 CREATE FUNCTION public.list_items_ai_guard() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -451,9 +493,10 @@ BEGIN
       NEW.ai_claimed_at := NULL;
       NEW.ai_claimed_by := NULL;
       NEW.ai_attempts := 0;
+      NEW.ai_text_by_others := false;  -- people add items only as themselves
     END IF;
     IF NEW.ai_status = 'idle' AND NOT NEW.is_checked AND NEW.deleted_at IS NULL
-       AND ai_private.clearlist_ai_queues_item(NEW.list_id, NEW.user_id) THEN
+       AND ai_private.clearlist_ai_queues_item(NEW.list_id, ai_private.clearlist_ai_item_author(NEW.user_id, NEW.ai_text_by_others)) THEN
       NEW.ai_status := 'queued';
     END IF;
     RETURN NEW;
@@ -471,6 +514,24 @@ BEGIN
     NEW.ai_claimed_at := OLD.ai_claimed_at;
     NEW.ai_claimed_by := OLD.ai_claimed_by;
     NEW.ai_attempts := OLD.ai_attempts;
+    -- (People can't change user_id: clearlist_stamp_modified keeps it.)
+    NEW.ai_text_by_others := OLD.ai_text_by_others
+      OR (auth.uid() IS DISTINCT FROM OLD.user_id
+          AND (btrim(coalesce(NEW.name, '')), btrim(coalesce(NEW.notes, '')))
+              IS DISTINCT FROM (btrim(coalesce(OLD.name, '')), btrim(coalesce(OLD.notes, ''))));
+  ELSIF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+    NEW.ai_text_by_others := true;  -- handed over (clearlist_handover_shared_items)
+  END IF;
+
+  IF NEW.ai_text_by_others AND NOT OLD.ai_text_by_others AND NOT NEW.is_checked AND NEW.deleted_at IS NULL
+     AND OLD.ai_status IN ('queued', 'working', 'needs_input')
+     AND EXISTS (SELECT 1 FROM public.grocery_lists g
+                 WHERE g.id = NEW.list_id AND g.ai_only_own_items AND g.user_id = NEW.user_id) THEN
+    NEW.ai_status := 'failed';
+    NEW.ai_result := ai_private.clearlist_ai_changed_by_others_note();
+    NEW.ai_question := NULL;
+    NEW.ai_claimed_at := NULL;
+    NEW.ai_claimed_by := NULL;
   END IF;
 
   IF (NEW.deleted_at IS NOT NULL AND NEW.ai_status IN ('queued', 'working', 'needs_input'))
@@ -497,7 +558,13 @@ BEGIN
   IF v_queues THEN
     UPDATE public.list_items SET ai_status = 'queued'
     WHERE list_id = NEW.id AND ai_status = 'idle' AND NOT is_checked AND deleted_at IS NULL
-      AND (NOT NEW.ai_only_own_items OR user_id = NEW.user_id);
+      AND (NOT NEW.ai_only_own_items OR (user_id = NEW.user_id AND NOT ai_text_by_others));
+    -- The owner's items someone else changed say why the agent skips them.
+    IF NEW.ai_only_own_items THEN
+      UPDATE public.list_items SET ai_status = 'failed', ai_result = ai_private.clearlist_ai_changed_by_others_note()
+      WHERE list_id = NEW.id AND ai_status IN ('idle', 'queued') AND NOT is_checked AND deleted_at IS NULL
+        AND user_id = NEW.user_id AND ai_text_by_others;
+    END IF;
   END IF;
   UPDATE public.list_items SET ai_status = 'idle'
   WHERE list_id = NEW.id AND ai_status = 'queued'
@@ -524,14 +591,17 @@ CREATE POLICY "clearlist: AI tokens never delete lists" ON public.grocery_lists 
   USING ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 
 CREATE POLICY "clearlist: AI tokens read AI items only" ON public.list_items AS RESTRICTIVE FOR SELECT TO authenticated
-  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(list_id, user_id, 'read'));
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL
+         OR ai_private.clearlist_ai_allows(list_id, ai_private.clearlist_ai_item_author(user_id, ai_text_by_others), 'read'));
 CREATE POLICY "clearlist: AI tokens never add items" ON public.list_items AS RESTRICTIVE FOR INSERT TO authenticated
   WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 CREATE POLICY "clearlist: AI tokens change items they may work on" ON public.list_items AS RESTRICTIVE FOR UPDATE TO authenticated
-  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(list_id, user_id, 'complete')
-         OR ai_private.clearlist_ai_allows(list_id, user_id, 'note'))
-  WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL OR ai_private.clearlist_ai_allows(list_id, user_id, 'complete')
-         OR ai_private.clearlist_ai_allows(list_id, user_id, 'note'));
+  USING ((SELECT ai_private.clearlist_ai_client()) IS NULL
+         OR ai_private.clearlist_ai_allows(list_id, ai_private.clearlist_ai_item_author(user_id, ai_text_by_others), 'complete')
+         OR ai_private.clearlist_ai_allows(list_id, ai_private.clearlist_ai_item_author(user_id, ai_text_by_others), 'note'))
+  WITH CHECK ((SELECT ai_private.clearlist_ai_client()) IS NULL
+         OR ai_private.clearlist_ai_allows(list_id, ai_private.clearlist_ai_item_author(user_id, ai_text_by_others), 'complete')
+         OR ai_private.clearlist_ai_allows(list_id, ai_private.clearlist_ai_item_author(user_id, ai_text_by_others), 'note'));
 CREATE POLICY "clearlist: AI tokens never delete items" ON public.list_items AS RESTRICTIVE FOR DELETE TO authenticated
   USING ((SELECT ai_private.clearlist_ai_client()) IS NULL);
 
@@ -660,6 +730,13 @@ LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
     'due_at', i.due_at)
 $$;
 
+-- A list's name as its agent sees it: hidden while someone other than the owner
+-- has renamed it and the owner hasn't resumed the list (grocery_lists_ai_guard).
+CREATE FUNCTION ai_private.clearlist_ai_list_name(p_name text, p_renamed_by_others boolean) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE WHEN p_renamed_by_others THEN '(renamed by someone else; the owner hasn''t checked the new name yet)' ELSE p_name END
+$$;
+
 -- ── Claiming: one item at a time, in list order ─────────────────────────────
 
 -- Hands the calling agent the next queued item of one of its person's
@@ -701,7 +778,7 @@ BEGIN
 
   SELECT * INTO v_blocker FROM public.list_items
   WHERE list_id = l.id AND deleted_at IS NULL AND ai_status IN ('working', 'needs_input')
-    AND (NOT l.ai_only_own_items OR user_id = l.user_id)
+    AND (NOT l.ai_only_own_items OR (user_id = l.user_id AND NOT ai_text_by_others))
   ORDER BY (ai_status = 'working') DESC, sort_order, created_at, id
   LIMIT 1;
   IF FOUND THEN
@@ -719,7 +796,7 @@ BEGIN
 
   SELECT * INTO v_item FROM public.list_items i
   WHERE i.list_id = l.id AND i.ai_status = 'queued' AND i.deleted_at IS NULL AND NOT i.is_checked
-    AND (NOT l.ai_only_own_items OR i.user_id = l.user_id)
+    AND (NOT l.ai_only_own_items OR (i.user_id = l.user_id AND NOT i.ai_text_by_others))
   ORDER BY i.sort_order, i.created_at, i.id
   LIMIT 1
   FOR UPDATE OF i SKIP LOCKED;
@@ -737,7 +814,7 @@ BEGIN
   PERFORM ai_private.clearlist_ai_record(l.id, v_item.id, 'claimed', jsonb_strip_nulls(jsonb_build_object(
     'item', left(v_item.name, 200), 'attempt', v_item.ai_attempts, 'label', left(p_client, 60))));
   RETURN jsonb_build_object('item', ai_private.clearlist_ai_item_json(v_item), 'reason', NULL,
-    'list', jsonb_build_object('id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief));
+    'list', jsonb_build_object('id', l.id, 'name', ai_private.clearlist_ai_list_name(l.name, l.ai_renamed_by_others), 'mode', l.ai_mode, 'brief', l.ai_brief));
 END;
 $$;
 
@@ -752,7 +829,7 @@ BEGIN
     WHERE g.ai_enabled AND g.user_id = auth.uid() AND g.deleted_at IS NULL));
   RETURN coalesce((
     SELECT jsonb_agg(jsonb_build_object(
-      'id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief, 'paused', l.ai_paused,
+      'id', l.id, 'name', ai_private.clearlist_ai_list_name(l.name, l.ai_renamed_by_others), 'mode', l.ai_mode, 'brief', l.ai_brief, 'paused', l.ai_paused,
       'queued_items', (SELECT count(*) FROM public.list_items i
                        WHERE i.list_id = l.id AND i.ai_status = 'queued' AND i.deleted_at IS NULL),
       'waiting_for_person', EXISTS (SELECT 1 FROM public.list_items i
@@ -775,14 +852,14 @@ BEGIN
   IF p_status IS NOT NULL AND p_status NOT IN ('idle', 'queued', 'working', 'needs_input', 'done', 'failed') THEN
     RAISE EXCEPTION 'status must be one of idle, queued, working, needs_input, done, failed' USING ERRCODE = '22023';
   END IF;
-  SELECT g.id, g.name, g.ai_mode, g.ai_brief INTO l FROM public.grocery_lists g
+  SELECT g.id, g.name, g.ai_renamed_by_others, g.ai_mode, g.ai_brief INTO l FROM public.grocery_lists g
   WHERE g.id = p_list_id AND g.ai_enabled AND g.deleted_at IS NULL;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'There''s no AI-enabled list with that id. Call list_ai_lists to see them.' USING ERRCODE = 'P0002';
   END IF;
   PERFORM ai_private.clearlist_ai_mark_checked(ARRAY[l.id]);
   RETURN jsonb_build_object(
-    'list', jsonb_build_object('id', l.id, 'name', l.name, 'mode', l.ai_mode, 'brief', l.ai_brief),
+    'list', jsonb_build_object('id', l.id, 'name', ai_private.clearlist_ai_list_name(l.name, l.ai_renamed_by_others), 'mode', l.ai_mode, 'brief', l.ai_brief),
     'items', coalesce((
       SELECT jsonb_agg(ai_private.clearlist_ai_item_json(i) ORDER BY i.sort_order, i.created_at, i.id)
       FROM (SELECT * FROM public.list_items i
@@ -1073,7 +1150,10 @@ BEGIN
     RAISE EXCEPTION 'Only the list''s owner can change AI access' USING ERRCODE = '42501';
   END IF;
   PERFORM set_config('clearlist.ai_internal', 'on', true);
-  UPDATE public.grocery_lists SET ai_paused = p_paused WHERE id = p_list_id RETURNING * INTO l;
+  -- Resuming also shows the agent a name someone else gave the list: the owner has seen it.
+  UPDATE public.grocery_lists
+  SET ai_paused = p_paused, ai_renamed_by_others = ai_renamed_by_others AND p_paused
+  WHERE id = p_list_id RETURNING * INTO l;
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
   PERFORM ai_private.clearlist_ai_record(l.id, NULL, CASE WHEN p_paused THEN 'paused' ELSE 'resumed' END,
     jsonb_build_object('list', left(l.name, 200)));
@@ -1128,7 +1208,10 @@ BEGIN
       is_checked = CASE WHEN v_item.ai_status = 'done' THEN false ELSE is_checked END,
       checked_at = CASE WHEN v_item.ai_status = 'done' THEN NULL ELSE checked_at END,
       checked_by = CASE WHEN v_item.ai_status = 'done' THEN NULL ELSE checked_by END,
-      ai_claimed_at = NULL
+      ai_claimed_at = NULL,
+      -- Retrying is the owner (or, with everyone's items, a member) saying
+      -- the text is fine for their agent, whoever changed it.
+      ai_text_by_others = false
   WHERE id = p_item_id
   RETURNING * INTO v_item;
   PERFORM set_config('clearlist.ai_internal', coalesce(v_prev, ''), true);
@@ -1697,10 +1780,11 @@ DO $$ DECLARE fn text; BEGIN
   FOREACH fn IN ARRAY ARRAY[
     'ai_private.clearlist_ai_client()', 'ai_private.clearlist_ai_session_live()', 'ai_private.clearlist_ai_scopes()',
     'ai_private.clearlist_ai_allows(uuid, uuid, text)', 'ai_private.clearlist_ai_list_queues(boolean, text, timestamptz)',
-    'ai_private.clearlist_ai_queues_item(uuid, uuid)', 'public.clearlist_pre_request()', 'public.grocery_lists_ai_guard()',
+    'ai_private.clearlist_ai_queues_item(uuid, uuid)', 'ai_private.clearlist_ai_item_author(uuid, boolean)', 'ai_private.clearlist_ai_changed_by_others_note()',
+    'public.clearlist_pre_request()', 'public.grocery_lists_ai_guard()',
     'ai_private.clearlist_ai_check_agent_edit(public.list_items, public.list_items, text)', 'public.list_items_ai_guard()',
     'public.grocery_lists_ai_queue()', 'ai_private.clearlist_ai_record(uuid, uuid, text, jsonb)', 'ai_private.clearlist_ai_take_call(integer, integer)',
-    'ai_private.clearlist_ai_item_json(public.list_items)', 'public.claim_next_ai_item(uuid, text)', 'ai_private.clearlist_ai_mark_checked(uuid[])',
+    'ai_private.clearlist_ai_item_json(public.list_items)', 'ai_private.clearlist_ai_list_name(text, boolean)', 'public.claim_next_ai_item(uuid, text)', 'ai_private.clearlist_ai_mark_checked(uuid[])',
     'public.ai_mcp_list_lists(integer, integer)', 'public.ai_mcp_get_items(uuid, text, integer, integer)',
     'public.ai_mcp_claim_next_item(uuid, integer, integer)', 'ai_private.clearlist_ai_client_label()',
     'public.ai_mcp_add_note(uuid, text, integer, integer)', 'public.ai_mcp_complete_item(uuid, text, integer, integer)',
@@ -1722,6 +1806,7 @@ END $$;
 GRANT EXECUTE ON FUNCTION public.clearlist_pre_request() TO anon, authenticated, service_role;
 -- Called from RLS policies and from the ai_mcp_* functions, which run as the person.
 GRANT EXECUTE ON FUNCTION ai_private.clearlist_ai_client(), ai_private.clearlist_ai_allows(uuid, uuid, text),
+  ai_private.clearlist_ai_item_author(uuid, boolean), ai_private.clearlist_ai_list_name(text, boolean),
   ai_private.clearlist_ai_item_json(public.list_items), ai_private.clearlist_ai_record(uuid, uuid, text, jsonb),
   ai_private.clearlist_ai_take_call(integer, integer), public.claim_next_ai_item(uuid, text), ai_private.clearlist_ai_mark_checked(uuid[]),
   ai_private.clearlist_ai_client_label() TO authenticated;

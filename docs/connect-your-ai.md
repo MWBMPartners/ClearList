@@ -34,7 +34,10 @@ Your AI sees nothing until you turn AI on for a list.
 5. Optionally write a **brief**: instructions it follows for this list
    (for example "Summarise in 5 bullets with links").
 6. **Only items I add** is on by default. On a shared list, your AI then
-   never sees items other people added.
+   never sees items other people added. If someone else changes one of your
+   items, your AI leaves it alone, and the item says so, until you check it
+   and tap **Retry**. If someone else renames the list, your AI pauses there
+   until you tap **Resume**.
 
 New items on the list are queued for your agent automatically. **⋯ → Pause AI**
 stops it working through the list without hiding the list from it.

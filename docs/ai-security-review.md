@@ -52,6 +52,19 @@ production project yet; the last section lists what only a live check can show.
   their hardening was applied anyway:
   - On "Only items I add" lists only the owner may answer or redo for their AI
     (`ai_requeue_item`), so another member can't steer the owner's agent.
+  - Second pass (23 October 2026): members could still steer it by rewriting
+    the owner's items, which only checked who created the item. Now:
+    - Any change by someone else to an item's name or notes marks it
+      `ai_text_by_others`. So does being handed to the owner when its creator
+      deletes their account.
+    - On "Only items I add" lists such an item is no longer the owner's. Her
+      agent can't see or claim it, and a claim in progress ends.
+    - The item shows "Someone else changed this item…", and only the owner's
+      Retry clears it.
+    - A rename by anyone but the owner pauses the agent and hides the new name
+      from it until she resumes.
+    - Tested in `ai-agents.test.mjs` (the four "Only items I add" tests that
+      follow the first).
   - The consent page starts with only "see your AI lists" ticked, and no
     longer trusts the app's own name (consent phishing). The database
     (`ai_consent_details`, `ai_set_client_permissions`) works it out from
@@ -74,14 +87,33 @@ production project yet; the last section lists what only a live check can show.
 
 ## Remaining risks to know about
 
-- **Supabase Auth itself.** Supabase documents that OAuth access tokens have
-  "full access to user data (same as regular session tokens)". The database
-  layers above contain them for lists and data, but a connected app could
-  still call Supabase **Auth** endpoints with its token (for example to change
-  the account's email, which needs confirmation by email). Nothing in our
-  database can block that. The consent page says to connect only apps you
-  trust; check whether Supabase adds per-client restrictions as the OAuth
-  server leaves beta.
+- **Supabase Auth itself (checked 23 October 2026; the dangerous part is
+  fixed).** Supabase Auth's own code (`requireAuthentication`) accepts any
+  valid token for the person on its endpoints, a connected app's included:
+  `PUT /auth/v1/user`, `/factors`, `/user/oauth/grants`, `/logout` and
+  approving connection requests.
+  - **What was open.** Email sign-in was on, and Supabase only asks for
+    reauthentication once a session is a day old (a new connection's is
+    minutes old). So an app could:
+    - add a password and sign in with email and password, getting a full
+      session outside every AI rule;
+    - or move the account to its own email address and link its own Apple ID
+      through it.
+  - **The fixes.**
+    - `20261022120200_apple_only_account_changes` refuses any password, email
+      change or phone change on `auth.users`, whoever asks. All ten accounts
+      are Apple-only and have no password. Tested in
+      `supabase/tests/account-changes.test.mjs`.
+    - Email sign-in is switched off in the dashboard (setup guide, Part 7).
+  - **Still possible with an app's token, and harmless here:**
+    - reading the account's own profile;
+    - adding a second factor (nothing requires one);
+    - listing or revoking the person's other connected apps;
+    - signing out;
+    - approving another connection request for the same person, which gets
+      read-only access and no consent-page permissions.
+  - **Keep passkeys and manual identity linking off** (both are now). Either
+    would give an app a way to add its own sign-in.
 - **Token audience.** Supabase tokens aren't bound to the MCP server as an
   audience, so an MCP client holds a token Supabase would also accept
   elsewhere. That's why the gate and RLS, not the `mcp` function, are the
