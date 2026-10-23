@@ -43,6 +43,10 @@ struct HomeListRow: View {
     var isHighlighted = false
     /// Soft rows inside a grouped card draw their own divider.
     var showsDivider = false
+    /// The list is open beside Lists (a wide layout). Rows show it through
+    /// their row background (see HomeRowChrome); Soft's cards and Compact's
+    /// quick-add highlight need to know here.
+    var isSelected = false
 
     var body: some View {
         // Counts walk every item, so derive them once per render.
@@ -191,7 +195,8 @@ struct HomeListRow: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
+        .background(isSelected ? theme.openRowFill : theme.surface,
+                    in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -218,7 +223,8 @@ struct HomeListRow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 48)
-        .background(isHighlighted ? theme.field : .clear,
+        // The open list's amber (from the row background) wins over the quick-add grey.
+        .background(isHighlighted && !isSelected ? theme.field : .clear,
                     in: RoundedRectangle(cornerRadius: theme.cardRadius, style: .continuous))
         .contentShape(Rectangle())
     }
