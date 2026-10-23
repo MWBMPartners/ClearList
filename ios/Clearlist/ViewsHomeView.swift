@@ -1263,7 +1263,7 @@ struct HomeView: View {
         guard isAvailable(list), !list.isSharedViewer else { return }
         let engine = SharedListSyncEngine.shared
         withAnimation {
-            _ = CollectedItems.clear(from: list, in: modelContext) { item in
+            _ = CollectedItems.clear(from: list, in: modelContext, beforeDelete: { item in
                 engine.itemWillBeDeleted(item, from: list)
             }
         }
@@ -1393,7 +1393,7 @@ enum ListDeletion {
             } catch is CancellationError {
             } catch {
                 failed("\u{201C}\(name)\u{201D} is still on this device. \(error.localizedDescription)")
-            }
+            })
         }
     }
 }
