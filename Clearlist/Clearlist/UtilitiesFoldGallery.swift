@@ -1,0 +1,297 @@
+//
+//  UtilitiesFoldGallery.swift
+//  Clearlist
+//
+//  Debug builds only: `-ClearlistGallery <screen>` screens for the half-folded
+//  layouts, in states no list screen opens on its own:
+//    trip, triptogether, tripdone   Shopping Mode on a bigger shop (solo, two
+//                                   lists combined, the Done summary)
+//    barcodescan, barcodefound      the barcode scanner, empty and with products
+//    receiptscan, receiptread       receipts: ready to photograph, and one read
+//    listscan, listread             handwritten lists: the same
+//    recipeurl, reciperead          recipe import: the link, and a recipe read
+//    foldlab                        the raw arrangement and reserved regions
+//  The photos "read" are drawn here, so text recognition runs for real.
+//
+
+#if DEBUG && canImport(UIKit)
+import SwiftUI
+import SwiftData
+
+enum FoldGallery {
+    static let screens: Set<String> = [
+        "trip", "triptogether", "tripdone", "barcodescan", "barcodefound", "receiptscan", "receiptread",
+        "listscan", "listread", "recipeurl", "reciperead", "foldlab",
+    ]
+    static let tripName = "Big shop"
+
+    /// `-FoldLabStyle overlay|overlayV|split|splitV|fold` for `foldlab`.
+    static let labStyle: String = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-FoldLabStyle"), index + 1 < arguments.count else { return "overlay" }
+        return arguments[index + 1]
+    }()
+
+    /// A week's shop across the aisles: two items already in the trolley.
+    static func trip(in context: ModelContext) -> ClearList {
+        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        if let trip = existing.first(where: { $0.name == tripName }) { return trip }
+        let list = ClearList(name: tripName, emoji: "🛒", listType: .grocery, accentColorHex: "#34C759")
+        AccountDataMigration.bindNewPersonalList(list)
+        list.budget = 60
+        context.insert(list)
+        let rows: [(String, String, AisleCategory, Double, String, String?, Double?, Bool)] = [
+            ("Bananas", "", .produce, 6, "each", nil, 1.10, true),
+            ("Spinach", "🥬", .produce, 1, "each", "Baby leaf, 200 g bag", 1.50, false),
+            ("Sourdough", "", .bakery, 1, "each", nil, 2.80, true),
+            ("Milk", "🥛", .dairy, 2, "L", "Semi-skimmed", 1.65, false),
+            ("Eggs", "🥚", .dairy, 12, "each", "Free range", 3.20, false),
+            ("Chicken thighs", "", .meatSeafood, 1, "kg", nil, 5.50, false),
+            ("Salmon fillets", "", .meatSeafood, 2, "each", nil, 4.75, false),
+            ("Frozen peas", "", .frozen, 1, "each", nil, 1.30, false),
+            ("Penne", "", .cannedPantry, 1, "each", nil, 0.95, false),
+            ("Chopped tomatoes", "", .cannedPantry, 3, "each", nil, 1.80, false),
+            ("Washing-up liquid", "", .cleaning, 1, "each", nil, 1.60, false),
+        ]
+        for (index, row) in rows.enumerated() {
+            let item = ListItem(name: row.0, emoji: row.1, quantity: row.3, unit: row.4, category: row.2,
+                                notes: row.5, estimatedPrice: row.6, sortOrder: index)
+            item.list = list
+            context.insert(item)
+            if row.7 { item.toggleChecked() }
+            // Items show an emoji only when someone chose it.
+            if !row.1.isEmpty { CustomEmojiService.saveMapping(itemName: row.0, emoji: row.1, in: context) }
+        }
+        try? context.save()
+        return list
+    }
+
+    static func groceries(in context: ModelContext) -> ClearList? {
+        let lists = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        return lists.first { $0.name == StyleGallery.groceriesName } ?? lists.first { $0.listType == .grocery }
+    }
+
+    static let recipe = ParsedRecipe(
+        name: "Lemon Herb Roast Chicken",
+        imageURL: nil,
+        servings: "4 servings",
+        prepTime: "15 min",
+        cookTime: "1 hr 20 min",
+        ingredients: [
+            "1 whole chicken (about 1.6 kg)",
+            "2 lemons",
+            "1 head of garlic",
+            "A small bunch of thyme",
+            "2 tbsp olive oil",
+            "800 g new potatoes",
+            "1 red onion",
+            "Sea salt and black pepper",
+        ],
+        instructions: [
+            "Heat the oven to 200°C (180°C fan). Halve the potatoes and onion and toss them in a roasting tin with half the oil.",
+            "Halve one lemon and the garlic, push them inside the chicken with half the thyme, and sit the bird on the potatoes.",
+            "Rub with the rest of the oil, zest the second lemon over the top, season and roast for 1 hr 20 min.",
+            "Rest for 15 minutes before carving; squeeze over the juice of the zested lemon.",
+        ],
+        sourceURL: "https://www.example.com/recipes/lemon-herb-roast-chicken"
+    )
+
+    static let products: [ScannedProduct] = [
+        ScannedProduct(barcode: "5000168001142",
+                       product: BarcodeProductResult(name: "Heinz Baked Beanz", emoji: "🥫", category: .cannedPantry)),
+        ScannedProduct(barcode: "5010029000016",
+                       product: BarcodeProductResult(name: "Weetabix Original", emoji: "🥣", category: .cannedPantry)),
+        ScannedProduct(barcode: "5000112548167",
+                       product: BarcodeProductResult(name: "Coca-Cola Zero Sugar 330 ml", emoji: "🥤", category: .beverages)),
+    ]
+
+    /// A printed receipt, drawn: the text recognition reads it like a photo.
+    @MainActor static var receiptPhoto: UIImage? {
+        let lines = [
+            ("SEMI SKIMMED MILK 2L", "1.65"), ("FREE RANGE EGGS 12", "3.20"), ("BABY SPINACH 200G", "1.50"),
+            ("CHICKEN THIGHS 1KG", "5.50"), ("PENNE PASTA 500G", "0.95"), ("CHOPPED TOMATOES", "0.60"),
+        ]
+        let receipt = VStack(alignment: .leading, spacing: 10) {
+            Text("TESCO EXPRESS").font(.system(size: 30, weight: .bold, design: .monospaced))
+                .frame(maxWidth: .infinity)
+            Text("24/10/2026 18:42").font(.system(size: 20, design: .monospaced))
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 14)
+            ForEach(lines, id: \.0) { line in
+                Text("\(line.0)  \(line.1)").font(.system(size: 22, design: .monospaced))
+            }
+            Text("TOTAL  13.40").font(.system(size: 24, weight: .bold, design: .monospaced))
+                .padding(.top, 14)
+            Text("VISA CONTACTLESS").font(.system(size: 20, design: .monospaced))
+        }
+        .foregroundStyle(.black)
+        .padding(40)
+        .frame(width: 560)
+        .background(Color.white)
+        return render(receipt)
+    }
+
+    /// A handwritten shopping list, drawn on a sticky note.
+    @MainActor static var listPhoto: UIImage? {
+        let note = VStack(alignment: .leading, spacing: 14) {
+            ForEach(["Milk", "Eggs", "Bread", "Apples", "Pasta", "Tomatoes", "Coffee"], id: \.self) { item in
+                Text("- \(item)").font(.custom("Noteworthy-Bold", size: 40))
+            }
+        }
+        .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.4))
+        .padding(48)
+        .frame(width: 520, alignment: .leading)
+        .background(Color(red: 1, green: 0.95, blue: 0.62))
+        return render(note)
+    }
+
+    @MainActor private static func render(_ view: some View) -> UIImage? {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        return renderer.uiImage
+    }
+}
+
+/// Presents the fold gallery's screen over the app at launch.
+struct FoldGalleryModifier: ViewModifier {
+    @Environment(\.modelContext) private var modelContext
+    @State private var page: GalleryPage?
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                guard let screen = StyleGallery.screen, FoldGallery.screens.contains(screen) else { return }
+                // After the style gallery has seeded its lists.
+                try? await Task.sleep(for: .milliseconds(900))
+                page = GalleryPage(id: screen)
+            }
+            .fullScreenCover(item: Binding(
+                get: { page.flatMap { Self.coversFullScreen.contains($0.id) ? $0 : nil } },
+                set: { page = $0 }
+            )) { page in
+                screen(page.id)
+            }
+            .sheet(item: Binding(
+                get: { page.flatMap { Self.coversFullScreen.contains($0.id) ? nil : $0 } },
+                set: { page = $0 }
+            )) { page in
+                screen(page.id)
+            }
+    }
+
+    /// Shopping Mode and the barcode scanner cover the screen, as in the app.
+    private static let coversFullScreen: Set<String> = ["trip", "triptogether", "tripdone", "barcodescan",
+                                                         "barcodefound", "foldlab"]
+
+    @ViewBuilder private func screen(_ id: String) -> some View {
+        switch id {
+        case "trip", "tripdone":
+            ShoppingModeView(list: FoldGallery.trip(in: modelContext))
+        case "triptogether":
+            let lists = [FoldGallery.trip(in: modelContext)] + [FoldGallery.groceries(in: modelContext)].compactMap { $0 }
+            CombinedShoppingModeView(session: CombinedShoppingSession(lists: lists))
+        case "barcodescan":
+            BarcodeScannerSheet { _ in }
+        case "barcodefound":
+            BarcodeScannerSheet(found: FoldGallery.products) { _ in }
+        case "receiptscan":
+            ReceiptScannerView(targetList: FoldGallery.groceries(in: modelContext))
+        case "receiptread":
+            ReceiptScannerView(initialImage: FoldGallery.receiptPhoto, targetList: FoldGallery.groceries(in: modelContext))
+        case "listscan":
+            OCRScanSheet(accentColor: Theme.current.accent) { _ in }
+        case "listread":
+            OCRScanSheet(accentColor: Theme.current.accent, onAdd: { _ in }, initialImage: FoldGallery.listPhoto)
+        case "recipeurl", "reciperead":
+            if let groceries = FoldGallery.groceries(in: modelContext) {
+                RecipeImportSheet(list: groceries, recipe: id == "reciperead" ? FoldGallery.recipe : nil)
+            }
+        case "foldlab":
+            if #available(iOS 27.1, *) { FoldLab() } else { Text("The fold lab needs iOS 27.1.") }
+        default:
+            EmptyView()
+        }
+    }
+}
+
+extension View {
+    func foldGallery() -> some View { modifier(FoldGalleryModifier()) }
+}
+
+// MARK: - Lab
+
+/// The raw arrangement and the reserved regions it reads, to check a pose on a
+/// device (`-FoldLabStyle` picks the arrangement style).
+@available(iOS 27.1, *)
+private struct FoldLab: View {
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack {
+                arrangement
+                VStack(alignment: .leading) {
+                    Text("size \(Int(proxy.size.width))x\(Int(proxy.size.height)) style \(FoldGallery.labStyle)")
+                    ForEach(proxy.reservedRegions(kind: .division, options: .includeInactive)) { region in
+                        Text("division \(describe(region.frame)) \(region.isActive ? "active" : "inactive")")
+                    }
+                    ForEach(proxy.reservedRegions(kind: .occlusion, options: .includeInactive)) { region in
+                        Text("occlusion \(describe(region.frame)) \(region.isActive ? "active" : "inactive")")
+                    }
+                }
+                .font(.system(size: 11, design: .monospaced))
+                .padding(6)
+                .background(.white.opacity(0.85))
+                .foregroundStyle(.black)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder private var arrangement: some View {
+        let base = ArrangementView {
+            LabPane(name: "PRIMARY", color: .blue)
+        } secondary: {
+            LabPane(name: "SECONDARY", color: .orange)
+        }
+        switch FoldGallery.labStyle {
+        case "fold":
+            FoldArrangement { posture in
+                LabPane(name: "PRIMARY \(posture)", color: .blue)
+            } secondary: { posture in
+                LabPane(name: "SECONDARY \(posture)", color: .orange)
+            }
+        case "overlayV": base.arrangementViewStyle(.overlay.axes(.vertical))
+        case "split": base.arrangementViewStyle(.split)
+        case "splitV": base.arrangementViewStyle(.split.axes(.vertical))
+        default: base.arrangementViewStyle(.overlay)
+        }
+    }
+
+    private func describe(_ rect: CGRect) -> String {
+        "(\(Int(rect.minX)),\(Int(rect.minY)) \(Int(rect.width))x\(Int(rect.height)))"
+    }
+}
+
+@available(iOS 27.1, *)
+private struct LabPane: View {
+    let name: String
+    let color: Color
+    @Environment(\.toolbarVerticalEdge) private var verticalEdge
+
+    var body: some View {
+        GeometryReader { proxy in
+            let frame = proxy.frame(in: .global)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.title.bold())
+                Text("frame \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))")
+                Text("bar edge \(String(describing: verticalEdge))")
+            }
+            .font(.system(size: 12, design: .monospaced))
+            .foregroundStyle(.white)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: name.hasPrefix("PRIMARY") ? .bottomTrailing : .topLeading)
+            .background(color.opacity(0.8))
+            .border(.black, width: 4)
+        }
+    }
+}
+#endif
