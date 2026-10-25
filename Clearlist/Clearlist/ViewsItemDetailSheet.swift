@@ -116,7 +116,7 @@ struct ItemDetailSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                         .fontWeight(.semibold)
                         .foregroundStyle(accentColor)
                 }

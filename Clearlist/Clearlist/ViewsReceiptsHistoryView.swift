@@ -73,14 +73,14 @@ struct ReceiptsHistoryView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "arrow.up.arrow.down.circle")
+                    BarIcon("Sort", systemImage: "arrow.up.arrow.down.circle")
                 }
                 .accessibilityLabel("Sort Receipts")
             }
 
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showScanner = true } label: {
-                    Image(systemName: "camera.fill")
+                    BarIcon("Scan Receipt", systemImage: "camera.fill")
                 }
             }
             #else

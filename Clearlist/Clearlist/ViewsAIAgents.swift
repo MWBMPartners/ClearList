@@ -49,11 +49,11 @@ struct AIAgentAccessSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                 }
                 if list.ownsAISettings {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") { Task { await save() } }
+                        BarButton("Save", systemImage: "checkmark") { Task { await save() } }
                             .disabled(working || settings == saved || briefCount > AIListSettingsValue.briefLimit)
                             .accessibilityIdentifier("ai-save")
                     }
@@ -1005,7 +1005,9 @@ struct AIStatusStrip: View {
             NavigationStack {
                 ConnectYourAIView()
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showConnect = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            BarButton("Done", systemImage: "checkmark") { showConnect = false }
+                        }
                     }
             }
         }

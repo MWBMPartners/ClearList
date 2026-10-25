@@ -52,7 +52,8 @@ struct ListScheduleSheet: View {
     private var canRepeat: Bool { !list.isSharedRemotely || list.shareRole == "owner" }
 
     private var doneButton: some View {
-        Button("Done") { dismiss() }.fontWeight(.semibold)
+        BarButton("Done", systemImage: "checkmark") { dismiss() }
+            .fontWeight(.semibold)
     }
 
     // MARK: Recurring reset

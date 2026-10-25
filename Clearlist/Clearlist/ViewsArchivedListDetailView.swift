@@ -66,7 +66,7 @@ struct ArchivedListDetailView: View {
                 Button(role: .destructive, action: onDelete) {
                     Label("Delete", systemImage: "trash")
                 }
-                Button("Restore", action: onRestore)
+                BarButton("Restore", systemImage: "arrow.uturn.backward", action: onRestore)
             }
         }
         .task {

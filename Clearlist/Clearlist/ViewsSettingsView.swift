@@ -136,7 +136,7 @@ struct SettingsView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .task { await loadiCloudStatus() }
@@ -235,7 +235,11 @@ struct SettingsView: View {
                     }
                     .padding()
                     .navigationTitle("Offline Recovery")
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showQueueRecoveryExport = false } } }
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            BarButton("Done", systemImage: "checkmark") { showQueueRecoveryExport = false }
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $showDeleteAccountSheet) { DeleteAccountView() }

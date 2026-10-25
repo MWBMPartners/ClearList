@@ -43,7 +43,7 @@ struct ArchivedListsView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
             .navigationDestination(item: $openedList) { list in

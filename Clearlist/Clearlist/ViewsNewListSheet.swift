@@ -110,7 +110,7 @@ struct NewListSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                         .foregroundStyle(.secondary)
                 }
             }
