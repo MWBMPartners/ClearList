@@ -156,6 +156,10 @@ enum FoldGallery {
 struct FoldGalleryModifier: ViewModifier {
     @Environment(\.modelContext) private var modelContext
     @State private var page: GalleryPage?
+    @State private var trip: ClearList?
+    @State private var groceries: ClearList?
+    @State private var together: CombinedShoppingSession?
+    @State private var photo: UIImage?
 
     func body(content: Content) -> some View {
         content
@@ -163,6 +167,13 @@ struct FoldGalleryModifier: ViewModifier {
                 guard let screen = StyleGallery.screen, FoldGallery.screens.contains(screen) else { return }
                 // After the style gallery has seeded its lists.
                 try? await Task.sleep(for: .milliseconds(900))
+                groceries = FoldGallery.groceries(in: modelContext)
+                if screen.hasPrefix("trip") { trip = FoldGallery.trip(in: modelContext) }
+                if screen == "triptogether", let trip {
+                    together = CombinedShoppingSession(lists: [trip] + [groceries].compactMap { $0 })
+                }
+                if screen == "receiptread" { photo = FoldGallery.receiptPhoto }
+                if screen == "listread" { photo = FoldGallery.listPhoto }
                 page = GalleryPage(id: screen)
             }
             .fullScreenCover(item: Binding(
@@ -186,24 +197,19 @@ struct FoldGalleryModifier: ViewModifier {
     @ViewBuilder private func screen(_ id: String) -> some View {
         switch id {
         case "trip", "tripdone":
-            ShoppingModeView(list: FoldGallery.trip(in: modelContext))
+            if let trip { ShoppingModeView(list: trip) }
         case "triptogether":
-            let lists = [FoldGallery.trip(in: modelContext)] + [FoldGallery.groceries(in: modelContext)].compactMap { $0 }
-            CombinedShoppingModeView(session: CombinedShoppingSession(lists: lists))
+            if let together { CombinedShoppingModeView(session: together) }
         case "barcodescan":
             BarcodeScannerSheet { _ in }
         case "barcodefound":
             BarcodeScannerSheet(found: FoldGallery.products) { _ in }
-        case "receiptscan":
-            ReceiptScannerView(targetList: FoldGallery.groceries(in: modelContext))
-        case "receiptread":
-            ReceiptScannerView(initialImage: FoldGallery.receiptPhoto, targetList: FoldGallery.groceries(in: modelContext))
-        case "listscan":
-            OCRScanSheet(accentColor: Theme.current.accent) { _ in }
-        case "listread":
-            OCRScanSheet(accentColor: Theme.current.accent, onAdd: { _ in }, initialImage: FoldGallery.listPhoto)
+        case "receiptscan", "receiptread":
+            ReceiptScannerView(initialImage: photo, targetList: groceries)
+        case "listscan", "listread":
+            OCRScanSheet(accentColor: Theme.current.accent, onAdd: { _ in }, initialImage: photo)
         case "recipeurl", "reciperead":
-            if let groceries = FoldGallery.groceries(in: modelContext) {
+            if let groceries {
                 RecipeImportSheet(list: groceries, recipe: id == "reciperead" ? FoldGallery.recipe : nil)
             }
         case "foldlab":
