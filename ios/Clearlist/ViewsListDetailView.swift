@@ -2782,7 +2782,7 @@ private struct BulkAddSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add \(selectedCount)") {
+                    BarButton("Add \(selectedCount)", systemImage: "plus") {
                         let selected = items.filter(\.isSelected).map(\.name)
                         onAdd(selected)
                     }
@@ -2790,7 +2790,7 @@ private struct BulkAddSheet: View {
                     .fontWeight(.semibold)
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                 }
             }
         }

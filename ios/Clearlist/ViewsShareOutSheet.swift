@@ -75,7 +75,7 @@ struct ShareOutSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                 }
             }
             .safeAreaInset(edge: .bottom) {

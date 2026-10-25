@@ -291,7 +291,7 @@ struct ListLookSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    BarButton("Done", systemImage: "checkmark") { dismiss() }
                 }
             }
         }

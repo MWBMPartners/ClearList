@@ -235,7 +235,7 @@ struct ListEventSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    BarButton("Done", systemImage: "checkmark") {
                         save()
                         dismiss()
                     }

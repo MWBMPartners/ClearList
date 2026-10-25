@@ -386,7 +386,7 @@ struct HomeView: View {
     @ViewBuilder
     private func settingsButton(_ theme: Theme) -> some View {
         if theme.style == .native {
-            Button { showSettings = true } label: { Image(systemName: "slider.horizontal.3") }
+            Button { showSettings = true } label: { BarIcon("Settings", systemImage: "slider.horizontal.3") }
                 .tint(theme.accent)
                 .accessibilityLabel("Settings")
         } else {
@@ -397,7 +397,7 @@ struct HomeView: View {
     @ViewBuilder
     private func archiveButton(_ theme: Theme) -> some View {
         if theme.style == .native {
-            Button { showArchive = true } label: { Image(systemName: "archivebox") }
+            Button { showArchive = true } label: { BarIcon("Archived Lists", systemImage: "archivebox") }
                 .tint(theme.accent)
                 .accessibilityLabel(archiveLabel)
         } else {
