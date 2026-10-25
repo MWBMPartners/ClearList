@@ -592,9 +592,19 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
             headerSection
             Spacer(minLength: 8)
             if let focus = ShoppingItemOrdering.focus(in: sections) {
-                focusCard(focus)
+                // A short half (large text) loses the picture first, then
+                // what's next, then the details: the item's name always shows.
+                ViewThatFits(in: .vertical) {
+                    focusCard(focus)
+                    focusCard(focus, showsEmoji: false)
+                    focusCard(focus, showsEmoji: false, showsNext: false)
+                    focusCard(focus, showsEmoji: false, showsNext: false, showsDetails: false)
+                }
+                // Offered all the room the spacers don't need, not a third of it.
+                .layoutPriority(1)
             } else {
                 allCollectedCard
+                    .layoutPriority(1)
             }
             Spacer(minLength: 8)
             progressBar
@@ -603,11 +613,12 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
         .background(Theme.current.canvas.ignoresSafeArea())
     }
 
-    private func focusCard(_ focus: ShoppingFocus<Item>) -> some View {
+    private func focusCard(_ focus: ShoppingFocus<Item>, showsEmoji: Bool = true, showsNext: Bool = true,
+                           showsDetails: Bool = true) -> some View {
         let item = focus.current
         let details = [item.quantityText, item.shoppingSubtitle ?? ""].filter { !$0.isEmpty }
         return VStack(spacing: 6) {
-            if let emoji = item.shownEmoji {
+            if showsEmoji, let emoji = item.shownEmoji {
                 Text(emoji)
                     .font(.app(size: focusEmojiSize))
                     .accessibilityHidden(true)
@@ -621,13 +632,13 @@ struct ShoppingModeScaffold<Item: ShoppingModeItem>: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
-            if !details.isEmpty {
+            if showsDetails, !details.isEmpty {
                 Text(details.joined(separator: " · "))
                     .font(.app(.title3))
                     .foregroundStyle(Theme.current.textSecondary)
                     .lineLimit(1)
             }
-            if let next = focus.next {
+            if showsNext, let next = focus.next {
                 Text("Then \(next.name)")
                     .font(.app(.subheadline))
                     .foregroundStyle(Theme.current.textTertiary)
