@@ -2329,6 +2329,7 @@ private struct PeopleFilterBar: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .scrollsInsideSafeArea()
         .accessibilityIdentifier("people-filter")
     }
 
@@ -2804,6 +2805,7 @@ private struct SuggestionStrip: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
+        .scrollsInsideSafeArea()
     }
 }
 
@@ -2851,6 +2853,7 @@ private struct ReceiptVariantStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            .scrollsInsideSafeArea()
         }
     }
 }
@@ -2914,6 +2917,7 @@ private struct FrequentlyBoughtStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            .scrollsInsideSafeArea()
         }
     }
 }
