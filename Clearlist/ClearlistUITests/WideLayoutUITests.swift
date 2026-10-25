@@ -16,7 +16,8 @@ final class WideLayoutUITests: XCTestCase {
     /// Stands in for folding and unfolding: a Pro Max is narrow upright and wide
     /// on its side. The list open upright shows beside Lists on its side, still
     /// open and marked; upright again, it is still the list on screen. Back to
-    /// Lists closes it, so widening then shows no list.
+    /// Lists closes it, so widening then shows no list. Skips where turning
+    /// doesn't widen the screen to regular width (standard iPhones, the Duo folded).
     @MainActor
     func testRotatingKeepsTheOpenListAcrossNarrowAndWide() throws {
         let app = launch()
@@ -33,6 +34,9 @@ final class WideLayoutUITests: XCTestCase {
         XCTAssertFalse(row.isHittable, "Upright, the list covers Lists")
 
         XCUIDevice.shared.orientation = .landscapeLeft
+        // Some screens don't turn at all (the iPhone Duo's outer display, folded).
+        let turned = waitUntil { app.windows.firstMatch.frame.width > portraitWidth }
+        try XCTSkipUnless(turned, "This screen doesn't turn sideways")
         XCTAssertTrue(waitUntil { row.isHittable }, "On its side, Lists shows beside the list")
         XCTAssertTrue(addItem.exists, "The list is still open")
         XCTAssertTrue(row.isSelected, "Its row is marked as the open list")
