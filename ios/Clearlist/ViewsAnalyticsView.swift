@@ -39,6 +39,10 @@ struct AnalyticsView: View {
     @AppStorage(CurrencyFormat.defaultsKey, store: CurrencyFormat.sharedDefaults) private var currencySetting = ""
 
     private let accentColor = AppTheme.brand
+    /// The edge the system's bars stand on (iPhone Duo), nil across the top.
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+    /// The Lists/Analytics switch for the custom styles' rail (from ContentView).
+    @Environment(\.styleRailTabs) private var railTabs
 
     /// Changes when the analytics inputs may have: rows added or removed (including by
     /// iCloud, via the queries) or a local save touching analytics models. Constant-time,
@@ -90,38 +94,16 @@ struct AnalyticsView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width - 32 } action: { contentWidth = $0 }
         .background(Theme.current.canvas)
         .navigationTitle("Analytics")
-        .toolbar {
-            #if canImport(UIKit)
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 16) {
-                    Button { showExportSheet = true } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Export Spending")
-                    NavigationLink {
-                        ReceiptsHistoryView().styleTabBarVisibility()
-                    } label: {
-                        Image(systemName: "doc.text")
-                    }
-                    .accessibilityLabel("Receipts")
-                }
+        .toolbar { analyticsToolbar }
+        .styleRail(tabs: railTabs) {
+            StyleIconButton(systemName: "square.and.arrow.up", label: "Export Spending") { showExportSheet = true }
+            NavigationLink {
+                ReceiptsHistoryView().styleTabBarVisibility()
+            } label: {
+                StyleIconLabel(systemName: "doc.text")
             }
-            #else
-            ToolbarItem(placement: .automatic) {
-                HStack(spacing: 16) {
-                    Button { showExportSheet = true } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Export Spending")
-                    NavigationLink {
-                        ReceiptsHistoryView().styleTabBarVisibility()
-                    } label: {
-                        Image(systemName: "doc.text")
-                    }
-                    .accessibilityLabel("Receipts")
-                }
-            }
-            #endif
+            .buttonStyle(.plain)
+            .accessibilityLabel("Receipts")
         }
         .sheet(isPresented: $showReceiptScanner) {
             #if canImport(UIKit)
@@ -136,6 +118,56 @@ struct AnalyticsView: View {
         .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { note in
             if AnalyticsService.touchesAnalyticsData(note) { saveRevision &+= 1 }
+        }
+    }
+
+    // MARK: - Toolbar
+
+    /// Export and Receipts: Native's as the bar's own items from iOS 27 (an
+    /// icon and a title each, so a bar standing down the side can show them);
+    /// one item as before on iOS 26 and in the other styles, which stand them
+    /// in their rail instead while the bars run down the side (iPhone Duo).
+    @ToolbarContentBuilder
+    private var analyticsToolbar: some ToolbarContent {
+        #if canImport(UIKit)
+        if Theme.current.style == .native {
+            if #available(iOS 27.0, *) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showExportSheet = true } label: {
+                        Label("Export", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Export Spending")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        ReceiptsHistoryView().styleTabBarVisibility()
+                    } label: {
+                        Label("Receipts", systemImage: "doc.text")
+                    }
+                }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { toolbarButtons }
+            }
+        } else if StyleBarPlacement.resolve(style: Theme.current.style, verticalEdge: verticalBarEdge) == .bottom {
+            ToolbarItem(placement: .topBarTrailing) { toolbarButtons }
+        }
+        #else
+        ToolbarItem(placement: .automatic) { toolbarButtons }
+        #endif
+    }
+
+    private var toolbarButtons: some View {
+        HStack(spacing: 16) {
+            Button { showExportSheet = true } label: {
+                Image(systemName: "square.and.arrow.up")
+            }
+            .accessibilityLabel("Export Spending")
+            NavigationLink {
+                ReceiptsHistoryView().styleTabBarVisibility()
+            } label: {
+                Image(systemName: "doc.text")
+            }
+            .accessibilityLabel("Receipts")
         }
     }
 
