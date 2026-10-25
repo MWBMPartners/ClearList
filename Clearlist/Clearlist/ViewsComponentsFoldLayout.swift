@@ -222,7 +222,9 @@ private struct FoldClearance: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(insets)
-            // Measured outside the padding, so the padding never feeds back.
+            .fillingProposal()
+            // Measured outside the padding, on the space offered rather than
+            // the content, so the padding never feeds back.
             .onGeometryChange(for: EdgeInsets.self) { proxy in
                 FoldLayout.insets(clearingFolds: FoldLayout.activeFolds(in: proxy), in: proxy.size, keep: keep)
             } action: { newValue in
@@ -237,11 +239,23 @@ private struct OcclusionClearance: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(insets)
+            .fillingProposal()
             .onGeometryChange(for: EdgeInsets.self) { proxy in
                 FoldLayout.insets(clearingOcclusions: FoldLayout.activeOcclusions(in: proxy), in: proxy.size)
             } action: { newValue in
                 insets = newValue
             }
+    }
+}
+
+private extension View {
+    /// Exactly the space offered, whatever the content's size: content taller
+    /// than its half (a form on a short top half) overflows inside this frame
+    /// rather than growing it into the fold, where its padding would grow it
+    /// again, and narrower content is centred, as at the root of a navigation
+    /// stack, rather than pushed to the leading edge.
+    func fillingProposal() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
 }
 
