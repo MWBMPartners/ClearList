@@ -194,6 +194,8 @@ struct CombinedShoppingModeView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Half-folded, the summary and its buttons sit on the flat bottom half.
+        .keepingClearOfFolds(keep: .after)
         .background(.ultraThinMaterial)
     }
 
