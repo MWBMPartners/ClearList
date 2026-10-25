@@ -39,6 +39,7 @@ struct QuickAddChipsRow: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.75), value: chips.map(\.id))
             }
         }
+        .scrollsInsideSafeArea()
     }
 
     /// Ledger's "Suggested: Vacuum, Mop floors, More" in plain, underlined words.

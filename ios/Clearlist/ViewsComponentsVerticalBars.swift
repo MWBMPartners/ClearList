@@ -73,6 +73,18 @@ enum StyleBarPlacement: Equatable {
     }
 }
 
+// MARK: - Scrollers
+
+extension View {
+    /// Keeps a sideways scroller inside the safe area. A scroll view reaches
+    /// out into the insets beside it and scrolls its content under them, which
+    /// on iPhone Duo are Apple's vertical bar, a style's rail and the fold, so
+    /// its chips would slide beneath the status bar or into the crease.
+    func scrollsInsideSafeArea() -> some View {
+        frame(maxWidth: .infinity).clipped()
+    }
+}
+
 // MARK: - Toolbar items a side bar can show
 
 /// A bar's word button (Cancel, Done, Save…). Where the bar runs across the
