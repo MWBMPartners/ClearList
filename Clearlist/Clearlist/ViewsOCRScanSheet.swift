@@ -4,6 +4,9 @@
 //
 //  Camera / photo-library OCR sheet.
 //  Flow: source picker → UIImagePickerController → Vision OCR → item preview → add to list.
+//  Half-folded, the live camera stands on the top half and takes the photo
+//  itself; the items it reads lie on the flat bottom half, ready to add, while
+//  the top half shows the photo they came from.
 //
 
 #if canImport(UIKit)
@@ -26,6 +29,8 @@ struct OCRScanSheet: View {
     let accentColor: Color
     /// Called with the names of all selected items when the user taps "Add".
     let onAdd: ([String]) -> Void
+    /// A photo to read at once.
+    var initialImage: UIImage? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -36,6 +41,11 @@ struct OCRScanSheet: View {
     @State private var showPicker = false
     /// Text recognition in flight; replaced by a newer scan, cancelled on close.
     @State private var ocrTask: Task<Void, Never>?
+    /// The live camera on the top half while half-folded.
+    @State private var camera = ScannerCameraModel(mode: .photos)
+    @State private var isCapturing = false
+    /// A small copy of the photo being read, for the top half while folded.
+    @State private var photo: UIImage?
 
     enum ScanPhase { case pickSource, processing, preview, noText }
 
@@ -43,25 +53,35 @@ struct OCRScanSheet: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            FoldArrangement { posture in
+                // The flat bottom half (or the whole sheet): what it read.
                 switch phase {
-                case .pickSource:   pickSourceView
+                case .pickSource:
+                    if posture.isFolded { foldedPickSource } else { pickSourceView }
                 case .processing:   processingView
                 case .preview:      previewView
                 case .noText:       noTextView
+                }
+            } secondary: { _ in
+                // The upright top half: the camera, then the photo it took.
+                if phase == .pickSource {
+                    ScannerCameraArea(model: camera, purpose: "photograph a list")
+                } else {
+                    ScannerPhotoArea(image: photo)
                 }
             }
             .navigationTitle("Scan List")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
                 }
                 if case .preview = phase {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Rescan") {
+                        Button("Rescan", systemImage: "arrow.counterclockwise") {
                             phase = .pickSource
                             items = []
+                            photo = nil
                         }
                     }
                 }
@@ -71,17 +91,55 @@ struct OCRScanSheet: View {
             ImagePickerView(sourceType: pickerSourceType) { image in
                 showPicker = false
                 if let image {
-                    phase = .processing
-                    performOCR(on: image)
+                    read(image)
                 } else {
                     phase = .pickSource
                 }
             }
         }
+        .task {
+            if let initialImage, phase == .pickSource { read(initialImage) }
+        }
         .onDisappear {
             ocrTask?.cancel()
             ocrTask = nil
         }
+    }
+
+    // MARK: - Pick Source (half-folded)
+
+    /// The camera is already up on the top half: take the photo from here.
+    private var foldedPickSource: some View {
+        ScannerCaptureControls(
+            title: "Point the camera at your list",
+            message: "Hold it steady and take the photo. The items it reads appear here, ready to add.",
+            accentColor: accentColor,
+            camera: camera,
+            isCapturing: isCapturing,
+            captureTitle: "Take Photo",
+            libraryTitle: "Choose from Library",
+            onCapture: capture,
+            onLibrary: {
+                pickerSourceType = .photoLibrary
+                showPicker = true
+            }
+        )
+    }
+
+    private func capture() {
+        guard !isCapturing else { return }
+        isCapturing = true
+        Task {
+            let image = await camera.capturePhoto()
+            isCapturing = false
+            if let image { read(image) }
+        }
+    }
+
+    private func read(_ image: UIImage) {
+        photo = image.scannerPreview()
+        phase = .processing
+        performOCR(on: image)
     }
 
     // MARK: - Pick Source
@@ -215,7 +273,10 @@ struct OCRScanSheet: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button("Try Again") { phase = .pickSource }
+            Button("Try Again") {
+                photo = nil
+                phase = .pickSource
+            }
                 .buttonStyle(.borderedProminent)
                 .tint(accentColor)
             Spacer()
