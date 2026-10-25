@@ -862,6 +862,16 @@ struct AIActivityView: View {
 struct RobotIcon: View {
     var size: CGFloat = 16
 
+    /// The robot as a template image, tinted like a symbol, for a toolbar
+    /// item: a bar standing down the side (iPhone Duo) shows an item only by
+    /// its image, never a drawn view.
+    @MainActor static let barImage: Image = {
+        let renderer = ImageRenderer(content: RobotIcon(size: 21).foregroundStyle(.black))
+        renderer.scale = 3
+        guard let cgImage = renderer.cgImage else { return Image(systemName: "sparkles") }
+        return Image(decorative: cgImage, scale: 3).renderingMode(.template)
+    }()
+
     var body: some View {
         let line = max(1, size * 0.085)
         ZStack {

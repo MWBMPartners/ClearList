@@ -56,6 +56,9 @@ struct HomeView: View {
     #if canImport(UIKit)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
+    /// The edge the system's bars stand on (iPhone Duo, iOS 27.1), nil where
+    /// they run across the top and bottom.
+    @Environment(\.verticalBarEdge) private var sceneBarEdge
     // Keyed by the list's stable UUID (not ObjectIdentifier, which SwiftData can
     // hand back as a different instance after a refault, re-triggering the animation).
     @State private var rowAppeared: [UUID: Bool] = [:]
@@ -159,6 +162,27 @@ struct HomeView: View {
         #endif
     }
 
+    /// Where Lists' own tab bar and header buttons go: the bottom and the
+    /// navigation bar, or a rail down the side when Lists fills a screen whose
+    /// bars stand vertically (beside a list, Lists is a sidebar: its bars stay
+    /// horizontal).
+    private var listsBarPlacement: StyleBarPlacement {
+        StyleBarPlacement.listsColumn(style: Theme.current.style, sceneEdge: sceneBarEdge, sideBySide: isSideBySide)
+    }
+
+    /// Beside a list with the bars down the side, the tab switch and New list
+    /// stand in the list's rail, where Native's tab bar stands in Apple's strip.
+    private var tabsInDetailRail: Bool {
+        StyleBarPlacement.tabsInDetailRail(style: Theme.current.style, sceneEdge: sceneBarEdge, sideBySide: isSideBySide)
+    }
+
+    /// The tab switch and New list for a rail (Compact keeps New list among
+    /// its header buttons and at the foot of its lists).
+    private func railTabs(hasLists: Bool) -> StyleRailTabs {
+        StyleRailTabs(selection: selectedTab,
+                      onNewList: hasLists && Theme.current.style != .compact ? { showNewListSheet = true } : nil)
+    }
+
     /// One split view whatever the width, never a stack swapped for a split:
     /// SwiftUI collapses and expands it as the scene narrows and widens (fold,
     /// unfold, rotate, resize), so the open list and Lists' state carry over.
@@ -171,6 +195,7 @@ struct HomeView: View {
         } detail: {
             // A stack of its own, so anything a list pushes stays in this column.
             NavigationStack { openListColumn }
+                .environment(\.styleRailTabs, tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil)
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.listsBesideList, isSideBySide)
@@ -199,9 +224,12 @@ struct HomeView: View {
             ListDetailView(list: list)
                 .id(list.id)
         } else {
-            ListsEmptyDetail(hasLists: !lists.isEmpty || !templateLists.isEmpty) { showNewListSheet = true }
+            ListsEmptyDetail(hasLists: hasAnyLists) { showNewListSheet = true }
+                .styleRail(tabs: tabsInDetailRail ? railTabs(hasLists: hasAnyLists) : nil) { EmptyView() }
         }
     }
+
+    private var hasAnyLists: Bool { !lists.isEmpty || !templateLists.isEmpty }
 
     /// The open list's row looks selected while the list is beside Lists.
     private func isOpen(_ list: ClearList) -> Bool {
@@ -251,6 +279,8 @@ struct HomeView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomBar(theme, hasLists: sections.hasAnyLists)
         }
+        // Outside the bottom bar, so the rail runs the full height of the screen.
+        .styleRail(tabs: railTabs(hasLists: sections.hasAnyLists)) { listsRailHeader(theme) }
         .navigationTitle("Lists")
         #if canImport(UIKit)
         .navigationBarTitleDisplayMode(theme.style == .native ? .large : .inline)
@@ -364,7 +394,7 @@ struct HomeView: View {
                 ToolbarItem(placement: .topBarTrailing) { archiveButton(theme) }
             }
             ToolbarItem(placement: .topBarTrailing) { settingsButton(theme) }
-        } else {
+        } else if listsBarPlacement == .bottom {
             if theme.style == .compact {
                 // Also at the foot of its lists, which can be a long scroll away.
                 ToolbarItem(placement: .topBarTrailing) {
@@ -386,6 +416,17 @@ struct HomeView: View {
             ToolbarItem(placement: .automatic) { archiveButton(theme) }
         }
         #endif
+    }
+
+    /// Lists' header buttons in the style's rail, in the navigation bar's order.
+    @ViewBuilder
+    private func listsRailHeader(_ theme: Theme) -> some View {
+        if theme.style == .compact {
+            StyleIconButton(systemName: "plus", label: "New list") { showNewListSheet = true }
+                .accessibilityIdentifier("new-list")
+        }
+        if !archivedLists.isEmpty { archiveButton(theme) }
+        settingsButton(theme)
     }
 
     @ViewBuilder
@@ -440,7 +481,7 @@ struct HomeView: View {
                 .padding(.vertical, 4)
                 .background(theme.canvas)
             }
-        } else {
+        } else if !tabsInDetailRail {
             StyleTabBar(selection: selectedTab,
                         onNewList: hasLists && theme.style != .compact ? { showNewListSheet = true } : nil)
         }

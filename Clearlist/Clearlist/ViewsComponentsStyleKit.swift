@@ -25,6 +25,9 @@ struct StyleTabBar: View {
     #if canImport(UIKit)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
+    /// Where the system's bars stand down the side, the bar does too: the
+    /// screen's `styleRail` carries the tabs then, and this steps aside.
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
 
     /// Wide screens keep the bar bottom leading, where it sits in the Lists
     /// column beside an open list, so switching tabs doesn't move it.
@@ -38,18 +41,20 @@ struct StyleTabBar: View {
 
     var body: some View {
         let theme = Theme.current
-        Group {
-            switch theme.style {
-            case .native: EmptyView()
-            case .ledger: ledger(theme)
-            case .tint: tint(theme)
-            case .soft: soft(theme)
-            case .compact: compact(theme)
+        if StyleBarPlacement.resolve(style: theme.style, verticalEdge: verticalBarEdge) == .bottom {
+            Group {
+                switch theme.style {
+                case .native: EmptyView()
+                case .ledger: ledger(theme)
+                case .tint: tint(theme)
+                case .soft: soft(theme)
+                case .compact: compact(theme)
+                }
             }
+            .frame(maxWidth: Self.maxWidth)
+            .frame(maxWidth: .infinity, alignment: alignment)
+            .background(theme.canvas.ignoresSafeArea(edges: .bottom))
         }
-        .frame(maxWidth: Self.maxWidth)
-        .frame(maxWidth: .infinity, alignment: alignment)
-        .background(theme.canvas.ignoresSafeArea(edges: .bottom))
     }
 
     /// Underlined text tabs on the left, a black New list capsule on the right.
@@ -317,23 +322,33 @@ struct StyleIconButton: View {
     let action: () -> Void
 
     var body: some View {
-        let theme = Theme.current
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.app(size: 17, weight: .regular))
-                .foregroundStyle(theme.style == .native ? theme.accent : theme.style == .soft ? theme.text : theme.textSecondary)
-                .frame(width: 44, height: 44)
-                .background {
-                    if theme.style == .soft || theme.style == .native { Circle().fill(theme.surface) }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if badge {
-                        Circle().fill(theme.accentFill).frame(width: 7, height: 7).offset(x: -9, y: 10)
-                    }
-                }
+            StyleIconLabel(systemName: systemName, badge: badge)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// A header button's face, for links that look like `StyleIconButton`.
+struct StyleIconLabel: View {
+    let systemName: String
+    var badge = false
+
+    var body: some View {
+        let theme = Theme.current
+        Image(systemName: systemName)
+            .font(.app(size: 17, weight: .regular))
+            .foregroundStyle(theme.style == .native ? theme.accent : theme.style == .soft ? theme.text : theme.textSecondary)
+            .frame(width: 44, height: 44)
+            .background {
+                if theme.style == .soft || theme.style == .native { Circle().fill(theme.surface) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if badge {
+                    Circle().fill(theme.accentFill).frame(width: 7, height: 7).offset(x: -9, y: 10)
+                }
+            }
     }
 }
 

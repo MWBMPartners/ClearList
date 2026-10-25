@@ -28,6 +28,10 @@ struct ListDetailView: View {
     @Environment(\.dismiss) private var dismiss
     /// Open beside Lists (a wide layout) rather than pushed over it.
     @Environment(\.listsBesideList) private var isBesideLists
+    /// The edge the system's bars stand on (iPhone Duo), nil across the top.
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+    /// The Lists/Analytics switch, for the rail while this list is beside Lists.
+    @Environment(\.styleRailTabs) private var railTabs
     /// Set while this view holds its realtime subscription (released on disappear).
     @State private var subscribedListID: UUID?
     /// The chip pool, learned layout and tip count load once per view lifetime,
@@ -438,6 +442,8 @@ struct ListDetailView: View {
         #endif
         .toolbar { toolbarContent }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        // Outside the add bar, so the rail runs the full height of the list.
+        .styleRail(tabs: railTabs) { railButtons(theme) }
         .alert("Set Budget", isPresented: $showBudgetEdit) {
             TextField("Budget (e.g. 80.00)", text: $budgetEditText)
                 #if canImport(UIKit)
@@ -986,8 +992,13 @@ struct ListDetailView: View {
             }
         }
         if theme.style == .native {
-            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
-        } else {
+            if #available(iOS 27.0, *) {
+                nativeBarItems
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
+            }
+        } else if barPlacement == .bottom {
+            // Down the side (iPhone Duo) they stand in the style's rail instead.
             ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
                 .sharedBackgroundVisibility(.hidden)
         }
@@ -996,14 +1007,125 @@ struct ListDetailView: View {
         #endif
     }
 
-    /// Share (or manage sharing) and More, in the style's ink.
-    private func toolbarButtons(_ theme: Theme) -> some View {
-        let tint: Color = switch theme.style {
+    /// Where this style's header buttons go: the navigation bar, or the rail
+    /// down the side where the system's bars stand vertically.
+    private var barPlacement: StyleBarPlacement {
+        StyleBarPlacement.resolve(style: Theme.current.style, verticalEdge: verticalBarEdge)
+    }
+
+    #if canImport(UIKit)
+    /// Native's buttons as the bar's own items (iOS 27), each an icon and a
+    /// title, so the bar can stand them down the side after Back (iPhone Duo)
+    /// or run them across the top; More stays when space runs short.
+    @available(iOS 27.0, *)
+    @ToolbarContentBuilder
+    private var nativeBarItems: some ToolbarContent {
+        let accent = Theme.current.accent
+        if editMode == .active {
+            ToolbarItem(placement: .confirmationAction) {
+                BarButton("Done", systemImage: "checkmark") {
+                    withAnimation { editMode = .inactive }
+                }
+                .foregroundStyle(accent)
+            }
+        } else {
+            if list.aiEnabled && aiMenuAvailable {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showAIAccess = true } label: {
+                        Label { Text("AI Agent Access") } icon: { RobotIcon.barImage }
+                    }
+                    .opacity(list.aiPaused ? 0.45 : 1)
+                    .foregroundStyle(accent)
+                    .accessibilityLabel(list.aiPaused ? "AI agent access, paused" : "AI agent access")
+                    .accessibilityIdentifier("ai-toolbar")
+                }
+                .visibilityPriority(.low)
+            }
+            if !list.isTemplate {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showShareListSheet = true } label: {
+                        Label(list.isSharedWithPeople ? "Sharing" : "Share",
+                              systemImage: list.isSharedWithPeople ? "person.2" : "square.and.arrow.up")
+                    }
+                    .foregroundStyle(accent)
+                    .accessibilityLabel(list.isSharedWithPeople ? "Manage shared list" : "Share list")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                moreMenu { Label("More", systemImage: "ellipsis") }
+                    .foregroundStyle(accent)
+            }
+            .visibilityPriority(.high)
+        }
+    }
+    #endif
+
+    /// The custom styles' header buttons in their rail, top to bottom in the
+    /// navigation bar's order, in the style's ink.
+    @ViewBuilder
+    private func railButtons(_ theme: Theme) -> some View {
+        Group {
+            if editMode == .active {
+                Button("Done") {
+                    withAnimation { editMode = .inactive }
+                }
+                .font(.app(size: 15, weight: .semibold))
+                .frame(minWidth: 44, minHeight: 44)
+            } else {
+                if list.aiEnabled && aiMenuAvailable {
+                    Button { showAIAccess = true } label: { railIcon(aiIcon(theme)) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(list.aiPaused ? "AI agent access, paused" : "AI agent access")
+                        .accessibilityIdentifier("ai-toolbar")
+                }
+                if !list.isTemplate {
+                    Button { showShareListSheet = true } label: { railIcon(shareIcon(theme)) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(list.isSharedWithPeople ? "Manage shared list" : "Share list")
+                }
+                moreMenu { railIcon(moreIcon(theme)) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .font(.app(size: 17))
+        .foregroundStyle(toolbarTint(theme))
+    }
+
+    /// A header icon at a rail button's size (Soft's circles already are).
+    private func railIcon(_ icon: some View) -> some View {
+        icon
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    private func toolbarTint(_ theme: Theme) -> Color {
+        switch theme.style {
         case .native: theme.accent
         case .tint: theme.listColors(list.accentColorHex).ink
         default: theme.text
         }
-        return HStack(spacing: theme.style == .soft ? 8 : 4) {
+    }
+
+    private func aiIcon(_ theme: Theme) -> some View {
+        RobotIcon(size: 21)
+            .opacity(list.aiPaused ? 0.45 : 1)
+            .modifier(SoftCircle(isOn: theme.style == .soft))
+    }
+
+    private func shareIcon(_ theme: Theme) -> some View {
+        Image(systemName: list.isSharedWithPeople ? "person.2" : "square.and.arrow.up")
+            .modifier(SoftCircle(isOn: theme.style == .soft))
+    }
+
+    private func moreIcon(_ theme: Theme) -> some View {
+        Image(systemName: "ellipsis")
+            .modifier(SoftCircle(isOn: theme.style == .soft))
+    }
+
+    /// Share (or manage sharing) and More, in the style's ink: one item in the
+    /// navigation bar (iOS 26, and the custom styles while it runs across the top).
+    private func toolbarButtons(_ theme: Theme) -> some View {
+        HStack(spacing: theme.style == .soft ? 8 : 4) {
             if editMode == .active {
                 Button("Done") {
                     withAnimation { editMode = .inactive }
@@ -1014,9 +1136,7 @@ struct ListDetailView: View {
                     Button {
                         showAIAccess = true
                     } label: {
-                        RobotIcon(size: 21)
-                            .opacity(list.aiPaused ? 0.45 : 1)
-                            .modifier(SoftCircle(isOn: theme.style == .soft))
+                        aiIcon(theme)
                     }
                     .accessibilityLabel(list.aiPaused ? "AI agent access, paused" : "AI agent access")
                     .accessibilityIdentifier("ai-toolbar")
@@ -1025,19 +1145,18 @@ struct ListDetailView: View {
                     Button {
                         showShareListSheet = true
                     } label: {
-                        Image(systemName: list.isSharedWithPeople ? "person.2" : "square.and.arrow.up")
-                            .modifier(SoftCircle(isOn: theme.style == .soft))
+                        shareIcon(theme)
                     }
                     .accessibilityLabel(list.isSharedWithPeople ? "Manage shared list" : "Share list")
                 }
 
-                moreMenu
+                moreMenu { moreIcon(theme) }
             }
         }
-        .foregroundStyle(tint)
+        .foregroundStyle(toolbarTint(theme))
     }
 
-    private var moreMenu: some View {
+    private func moreMenu(@ViewBuilder label: () -> some View) -> some View {
         Menu {
             if !list.plainCollectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
                 Button(role: .destructive) {
@@ -1169,8 +1288,7 @@ struct ListDetailView: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .modifier(SoftCircle(isOn: Theme.current.style == .soft))
+            label()
         }
         .accessibilityLabel("More options")
     }

@@ -63,6 +63,8 @@ struct ContentView: View {
                 .tag(0)
             NavigationStack {
                 AnalyticsView()
+                    // Its rail's tab switch, where the bars stand down the side.
+                    .environment(\.styleRailTabs, StyleRailTabs(selection: $selectedTab))
                     .styleTabBarVisibility()
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if !Theme.current.usesSystemTabBar { StyleTabBar(selection: $selectedTab) }
