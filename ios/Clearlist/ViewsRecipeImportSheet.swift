@@ -65,7 +65,7 @@ struct RecipeImportSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    BarButton("Cancel", systemImage: "xmark") { dismiss() }
                 }
             }
         }
