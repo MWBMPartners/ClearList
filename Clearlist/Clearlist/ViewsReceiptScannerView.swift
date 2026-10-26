@@ -79,7 +79,7 @@ struct ReceiptScannerView: View {
             .toolbar {
                 if phase != .review {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", systemImage: "xmark") { dismiss() }
+                        BarButton("Cancel", systemImage: "xmark") { dismiss() }
                     }
                 }
             }

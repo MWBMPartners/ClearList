@@ -102,7 +102,7 @@ struct ReceiptReviewView: View {
         .keyboardDoneButton()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel", systemImage: "xmark") { dismiss() }
+                BarButton("Cancel", systemImage: "xmark") { dismiss() }
                     .disabled(isSaving)
             }
         }
