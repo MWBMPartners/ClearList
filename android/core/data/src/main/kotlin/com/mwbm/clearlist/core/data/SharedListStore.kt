@@ -16,6 +16,9 @@ public interface SharedListStore {
         scope: String,
     ): ClearList?
 
+    /** Every list on this device, personal and shared (the personal backup picks its own). */
+    public suspend fun allLists(): List<ClearList>
+
     /** Every shared list visible to [scope]. */
     public suspend fun sharedLists(scope: String): List<ClearList>
 

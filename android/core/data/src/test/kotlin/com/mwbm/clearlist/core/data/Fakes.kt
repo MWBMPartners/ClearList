@@ -36,6 +36,8 @@ internal class InMemoryStore : SharedListStore {
         scope: String,
     ): ClearList? = lists[listId]?.takeIf { it.isVisible(scope) }
 
+    override suspend fun allLists(): List<ClearList> = lists.values.toList()
+
     override suspend fun sharedLists(scope: String): List<ClearList> = lists.values.filter { it.isSharedRemotely && it.isVisible(scope) }
 
     override suspend fun items(listId: UUID): List<ListItem> = items.values.filter { it.first == listId }.map { it.second }

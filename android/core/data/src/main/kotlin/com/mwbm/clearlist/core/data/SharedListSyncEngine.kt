@@ -191,6 +191,37 @@ public class SharedListSyncEngine(
         }
     }
 
+    /** Writes the queues now, before an account change replaces them. */
+    public fun saveBeforeAccountTransition() {
+        persistQueues()
+    }
+
+    /**
+     * After the account has been deleted on the server: removes its shared
+     * copies from this device and every queue, cursor and backup ledger kept
+     * for it. Only for the account the engine is configured for.
+     */
+    public suspend fun removeDeletedAccountData(scope: String) {
+        if (scope != accountScope || scope == GUEST_SCOPE) throw CancellationException("Not the configured account")
+        for (list in store.sharedLists(scope)) {
+            if (list.sharedAccountScope == scope) {
+                forgetList(list.id)
+                store.deleteList(list.id)
+            }
+        }
+        queuedDeletes.clear()
+        queuedUpsertItemIds.clear()
+        itemJournal = OfflineItemJournal()
+        listMetadataJournal = ListMetadataJournal()
+        pendingPushItemIds.clear()
+        pendingPushListIds.clear()
+        // Absorb the write forgetList scheduled, so it can't re-create the keys swept below.
+        queueWriter.now()
+        for (prefix in listOf("$QUEUE_PREFIX.$scope.", "clearlist.sharedSync.$scope.", "clearlist.backup.$scope.")) {
+            prefs.keys(prefix).forEach(prefs::remove)
+        }
+    }
+
     /**
      * Before an account change: persists the old account's queues, cancels its
      * operations and forgets everything in memory. In-flight work then finds
