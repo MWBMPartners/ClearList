@@ -42,10 +42,6 @@ MANUAL = {
     "undoOrphanRemainsUsableUntilActuallyDeleted": "ios:SwiftData model lifetime",
     "inboxReceiptSharesTransactionAndSurvivesReload": "ios:App Group inbox (widget/extension writes); Android writes in-process",
     # Later milestones.
-    "recordAndClear": "later:M7 (undo-delete marker, with the list screens)",
-    "deletingHidesTheListUntilUndoOrTheWindowEnds": "later:M7 Home (undo window)",
-    "permanentListsAreNeverDeleted": "later:M7 Home",
-    "undoMessageSaysWhatHappensToASharedList": "later:M7 Home (undo messages)",
     "deletionRetryRestoresExactProofAndBearerWithoutCurrentSession": "later:M12 account deletion",
     "deletionCleanupFailureRetainsDurableProofAndSession": "later:M12 account deletion",
     "deletionSecureStorageFailureCanRetryWithoutLosingProof": "later:M12 account deletion",
