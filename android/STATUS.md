@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J2 CSV/text export (iOS `ServicesExportService.swift`: `csvEscape`, `csvDate`, `dayRange`, item-price/receipt/list exports; `ServicesAIExportService.swift` AI export text), porting Cycle1ExportTests and any export suites.
+**Next up:** J2 packing generator, travel detection parser and recipe JSON-LD parser (iOS `PackingListGenerator`, the travel-detection service, `RecipeImportService.parseRecipeFromJSONLD`), porting Cycle1PackingListTests, the Cycle2 JSON-LD test and the travel/recipe suites.
 
 ## Environment
 | Check | State |
@@ -80,7 +80,8 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - [x] Purchase-history suggestions (`PurchaseHistory`: `record`/`recordToUndo` with the 12 h window, `suggestedUnit`/`suggestedQuantity`/`resolvedDefaults` by dominant unit, `defaultAmount`, `frequentItems` chips, `suggestedItems` shake/"you usually buy", `commonlyForgotten`; `BoughtTogether` from receipts). Ported PurchaseHistorySuggestionTests and the two Cycle1 history tests, plus tests for snapping, bad quantities, chips, the 8-week window and bought-together. Ties in chip ranking break alphabetically (iOS uses dictionary order, which varies per run).
 - [x] Analytics aggregations and suggested budget (`Analytics`: half-open ranges, overview with last-month-to-date, spend over time by day/week/month/year in the device calendar, item stats and cheapest store, categories, stores, top items, price changes, loyalty summary and over time, household, nutrition report and Nutri-Score trend, check-off frequency priced from receipts within a day, medians for the price alert, name lookup, suggested budget; `LoyaltyCard` and `NutritionCache` models). Ported Cycle1AnalyticsServiceTests, Cycle2AnalyticsAggregationTests (bar the SwiftData save-notification filter, iOS-only) and the refresh benchmark's agreement checks, plus tests for every section they don't reach, run in the London zone so BST is crossed. Ties iOS leaves in dictionary order break by name.
 - [ ] Open Food Facts client (iOS `NutritionService`: search URL, lenient response decoding, cache purge by version, receipt calorie estimate), with Cycle1NutritionServiceTests
-- [ ] CSV/text export
+- [x] CSV/text export and the AI export (`CsvExport`: receipts, monthly summary and item-price CSVs with the Excel BOM, `csvEscape`, `csvDate`, `dayRange`, and `printf`, which rounds the exact binary value half-to-even like Swift's `String(format:)`, so 1.005 prints "1.00" as on iOS, not Java's "1.01"; `ListsTextExport`; `AiExport` spending summary, receipt sections and the JSON blob with iOS field names and Swift reference-date times). Ported Cycle1ExportTests and Cycle2PipelineTests' one-pass check, plus the CSV columns, summary rows, text export and blob shape. Not byte-identical JSON: Kotlin writes 2.0 where Swift writes 2 (same number to any reader).
+- [ ] EAN-13 barcode encoding for loyalty cards (iOS `EAN13`), with Cycle1EAN13Tests
 - [ ] Packing generator + travel detection parser; recipe JSON-LD parser
 - [ ] Schedules, reminders and due-date rules; event countdown phases
 
@@ -94,6 +95,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 28: J2 exports. 453 tests green, all declared tests ran. The CSV byte-order mark was silently stripped when the file was written; the header test caught it and the BOM is now an escape. 15 mutants: two survivors (top store by spend not trips, the category tie-break) now have tests.
 - 2026-10-27 · iteration 27: J2 analytics. 443 tests green, all declared tests ran. 22 mutants: four survivors showed missing tests (midpoint receipt, most-bought tie-break, budget rounding up, a card with no usable spend) and now have them; one survivor is equivalent (the last-month-to-date cap can never bind).
 - 2026-10-27 · iteration 26: J2 purchase-history suggestions. 419 tests green, all declared tests ran. 12 mutants; the one that survived (quantity remembered after two purchases instead of three) now has a test.
 - 2026-10-27 · iteration 25: J2 receipts. 408 tests green, all declared tests ran. ProductName passed the full iOS table first time. Mutation checks found three gaps (exact catalog spelling, the permanent-list fallback, 64-bit quantities) and each now has a test; two of my own extra assertions were wrong about iOS and were corrected.
