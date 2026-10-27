@@ -4,9 +4,12 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.sync.RemoteList
+import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 
 /** An in-memory [SharedListStore]: one copy per list id, scoped like Room's (scope, id) keys. */
@@ -53,6 +56,10 @@ internal class InMemoryStore : SharedListStore {
         lists[list.id] = list
     }
 
+    override suspend fun deleteItem(itemId: UUID) {
+        items.remove(itemId)
+    }
+
     override suspend fun setAddedBy(
         itemId: UUID,
         name: String,
@@ -80,6 +87,15 @@ internal class FakeBackend : SharedListBackend {
     var itemIsLive: Boolean? = null
     var displayName: String? = "Sam"
     var members: List<ListShareMember> = emptyList()
+    var myShares: List<ListShareMember> = emptyList()
+
+    /** Server list rows by id; a missing id reads as no access. */
+    val remoteLists = HashMap<UUID, RemoteList>()
+
+    /** Server item rows by list, in (updated_at, id) order. */
+    val remoteItems = HashMap<UUID, List<RemoteListItem>>()
+    val pulls = mutableListOf<Pair<UUID, Instant?>>()
+    var pullFails = false
 
     /** Holds the next upsert until completed. */
     var upsertGate: CompletableDeferred<Unit>? = null
@@ -134,6 +150,29 @@ internal class FakeBackend : SharedListBackend {
         reachable()
         calls += "members"
         return members
+    }
+
+    override suspend fun fetchMyShares(): List<ListShareMember> {
+        reachable()
+        calls += "myShares"
+        return myShares
+    }
+
+    override suspend fun fetchRemoteList(listId: UUID): RemoteList? {
+        reachable()
+        calls += "list"
+        return remoteLists[listId]
+    }
+
+    override suspend fun fetchRemoteListItems(
+        listId: UUID,
+        since: Instant?,
+    ): List<RemoteListItem> {
+        reachable()
+        calls += "items"
+        pulls += listId to since
+        if (pullFails) throw IOException("dropped mid-pull")
+        return remoteItems[listId].orEmpty()
     }
 
     override suspend fun logActivity(

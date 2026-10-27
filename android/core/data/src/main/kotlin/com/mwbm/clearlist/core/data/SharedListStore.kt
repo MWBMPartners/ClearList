@@ -35,6 +35,8 @@ public interface SharedListStore {
 
     public suspend fun saveList(list: ClearList)
 
+    public suspend fun deleteItem(itemId: UUID)
+
     /** Records who added an item when it's first sent, without touching anything else on the row. */
     public suspend fun setAddedBy(
         itemId: UUID,

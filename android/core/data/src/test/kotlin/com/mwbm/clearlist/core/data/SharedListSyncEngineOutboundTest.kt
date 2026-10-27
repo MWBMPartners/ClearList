@@ -52,14 +52,24 @@ class SharedListSyncEngineOutboundTest {
         alerts: ListAlerts? = null,
     ) = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope, alerts)
 
+    /**
+     * An engine after start-up. The server is unreachable while it starts, so
+     * the start-up pull (tested in SharedListSyncEngineReconcileTest) leaves the
+     * local copies alone and these tests see only the outbound path.
+     */
     private suspend fun TestScope.configured(
         auth: AuthClient = auth(),
         alerts: ListAlerts? = null,
-    ): SharedListSyncEngine =
-        engine(auth, alerts).also {
-            it.configure()
-            runCurrent()
-        }
+    ): SharedListSyncEngine {
+        val wasOffline = backend.offline
+        backend.offline = true
+        val engine = engine(auth, alerts)
+        engine.configure()
+        runCurrent()
+        backend.offline = wasOffline
+        backend.calls.clear()
+        return engine
+    }
 
     /** A list and item the server already holds, as after a completed sync. */
     private suspend fun TestScope.syncedEngine(): SharedListSyncEngine {
@@ -179,6 +189,7 @@ class SharedListSyncEngineOutboundTest {
 
             backend.offline = false
             val second = configured()
+            second.flushQueues()
             assertEquals(listOf("metadata", "delete", "patch"), backend.requests())
             assertEquals(json("""{"name":"Birthday"}"""), backend.metadataPatches.single().second)
             assertEquals(json("""{"quantity":6.0}"""), backend.patches.single().second)
@@ -263,7 +274,7 @@ class SharedListSyncEngineOutboundTest {
             runCurrent()
             assertFalse(first.hasUnsentItems(list.id))
             backend.offline = false
-            configured()
+            configured().flushQueues()
             assertEquals(listOf("delete"), backend.requests())
         }
 

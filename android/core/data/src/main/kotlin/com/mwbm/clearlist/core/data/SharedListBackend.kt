@@ -3,7 +3,10 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.sync.RemoteList
+import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.serialization.json.JsonObject
+import java.time.Instant
 import java.util.UUID
 
 /** The server calls the engine makes (API_CONTRACT §5), so the engine can be tested against a fake. */
@@ -28,6 +31,18 @@ public interface SharedListBackend {
     public suspend fun fetchRemoteItemIsLive(itemId: UUID): Boolean?
 
     public suspend fun fetchListMembers(listId: UUID): List<ListShareMember>
+
+    /** The signed-in account's memberships. */
+    public suspend fun fetchMyShares(): List<ListShareMember>
+
+    /** Null when this account can't read the list (revoked). */
+    public suspend fun fetchRemoteList(listId: UUID): RemoteList?
+
+    /** Every page since [since] (or everything), tombstones included. */
+    public suspend fun fetchRemoteListItems(
+        listId: UUID,
+        since: Instant?,
+    ): List<RemoteListItem>
 
     /** Best effort; never throws. */
     public suspend fun logActivity(
@@ -63,6 +78,15 @@ public class SupabaseSharedListBackend(
     override suspend fun fetchRemoteItemIsLive(itemId: UUID): Boolean? = rest.fetchRemoteItemIsLive(itemId)
 
     override suspend fun fetchListMembers(listId: UUID): List<ListShareMember> = rest.fetchListMembers(listId)
+
+    override suspend fun fetchMyShares(): List<ListShareMember> = rest.fetchMyShares()
+
+    override suspend fun fetchRemoteList(listId: UUID): RemoteList? = rest.fetchRemoteList(listId)
+
+    override suspend fun fetchRemoteListItems(
+        listId: UUID,
+        since: Instant?,
+    ): List<RemoteListItem> = rest.fetchRemoteListItems(listId, since)
 
     override suspend fun logActivity(
         listId: UUID,
