@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J3b custom emoji learning and custom items (iOS `ServicesCustomEmojiService.swift`, `ModelsCustomEmojiMapping.swift`, `ModelsUserCustomItem.swift`) and the list-detail add rules (`ListDetailView.incrementTarget`, chip/More bumps), porting their iOS tests.
+**Next up:** J3c barcode product lookup and the aisle from Open Food Facts tags (iOS `ServicesBarcodeScannerService.swift`), voice input text parsing (`ServicesVoiceInputService.swift`) and tracked baskets (`ModelsTrackedBasket.swift`), porting Round2ListDetailTests' barcode tests, Cycle3CompanionUXTests' OFF tags and the voice/basket suites.
 
 ## Environment
 | Check | State |
@@ -89,7 +89,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 
 ### J3 Remaining iOS logic (JVM), found by listing every iOS Services/Models/Utilities file against the port
 - [x] J3a Combined shopping session and shopping live-update state (`CombinedShoppingSession` over a fresh `ShoppingSnapshot` each read, so collaborators' ticks, deletions and lost access show at once; `CombinedItem`/`SoloRow` as `ShoppingRow`; `ShoppingLiveState` with tap reflection and island rows, `ShoppingLiveState.of` for what shopping mode pushes, `ShoppingPresentation`; `CompanionToggle` (iOS `ExtensionItemMutation`) with per-source watch sequences, stored device-only on `ListItem.extensionToggleSequences`). Ported CombinedSessionTests (13), LiveActivityPresentationTests, ExtensionItemMutationTests, Round2CompanionTests' tap tests, Round2ShoppingTests' merged-row and aisle tests, Cycle2's shopping-row tests and `companionCheckOffOnASharedListIsAttributedLikeAnInAppCheck` (it leaves the port map's "later" list). `CombinedItem.canEdit`'s viewer check can't fail here (rows come only from editable lists); kept as a guard.
-- [ ] J3b Custom emoji learning and custom items (`ServicesCustomEmojiService`, `ModelsCustomEmojiMapping`, `ModelsUserCustomItem`), list-detail add rules (`incrementTarget`)
+- [x] J3b Custom emoji and custom items, list add rules (`EmojiMemory`: save/remove one mapping per name, remembered map, item and recipe-ingredient styles that never pick an emoji the user didn't; `CustomEmojiMapping`; `UserCustomItem` (a `LearnedItem`) with `learn` skipping bank items and saturating its count, `named`, `forListType`; `ListAdd` increment target, bump, records-purchases rule, `newItem` (blank and view-only refused, remembered amount, last place, the filtered person); `ScannedListLines` for photographed lists). Ported 19 tests from Cycle1/Cycle2/Round2 list-detail, StyleTests (ItemEmoji, QuickAdd), Cycle3ListUX (recipe emoji/aisle) and Cycle3CompanionUX (OCR preview, packing emoji).
 - [ ] J3c Barcode product lookup and aisle from Open Food Facts tags (`ServicesBarcodeScannerService`), voice input text parsing (`ServicesVoiceInputService`), tracked baskets (`ModelsTrackedBasket`)
 - [ ] J3d Widget/watch item mutations (`ServicesExtensionItemMutation`), AI settings switches (`UtilitiesAISettings`), outgoing-share suppression (`UtilitiesOutgoingShare`), store geofence rules (`ModelsStoreLocation`, `ServicesLocationService` pure parts), `ServicesCollaborationService`
 - [ ] J3e Home search and undo-delete windows (the port map's M7 "later" tests that are logic only)
@@ -105,6 +105,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 35: J3b emoji memory, learned items, add rules. 574 tests green, all declared tests ran. 15 mutants, all killed (one needed re-running on its re-wrapped line).
 - 2026-10-27 · iteration 34: J3a combined shopping and live updates. 555 tests green, all declared tests ran. 17 mutants: two survivors (an item deleted and restored ticked, case-only name order) now have tests; one is unreachable by construction (noted).
 - 2026-10-27 · iteration 33: recipe page fetch; J2 complete. 521 tests green, all declared tests ran. 10 mutants; one survivor (the declared-size check, masked by the read cap) now has a test that a slow oversized page is refused at once. Listed the iOS logic still unported as J3.
 - 2026-10-27 · iteration 32: J2 Open Food Facts. 512 tests green, all declared tests ran. 13 mutants: two survivors (a 503 with a JSON body, a cached row without calories) now have tests.
