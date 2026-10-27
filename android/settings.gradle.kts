@@ -16,6 +16,8 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google.*")
                 includeGroupByRegex("androidx.*")
+                // ZXing is published to Maven Central only.
+                excludeGroup("com.google.zxing")
             }
         }
         mavenCentral()
