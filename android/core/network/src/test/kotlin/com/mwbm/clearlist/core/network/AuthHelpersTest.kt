@@ -1,0 +1,73 @@
+package com.mwbm.clearlist.core.network
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Display names (port of iOS DisplayNameValidationTests), nonces, error wording and session storage. */
+class AuthHelpersTest {
+    @Test
+    fun `names outside the server's limit get a plain explanation`() {
+        assertEquals("Sam", DisplayNames.validated("  Sam  "))
+        assertEquals(60, DisplayNames.validated("a".repeat(60)).length)
+        listOf("", "   \n", "a".repeat(61), "👨‍👩‍👧".repeat(13)).forEach { bad ->
+            assertFailsWith<SupabaseError.InvalidInput>(bad) { DisplayNames.validated(bad) }
+        }
+        val error = assertFailsWith<SupabaseError.InvalidInput> { DisplayNames.validated("x".repeat(61)) }
+        assertEquals("Your name must be 1 to 60 characters long.", error.message)
+        assertFalse(error.message!!.contains("INVALID_NAME"))
+    }
+
+    @Test
+    fun `nonces are 64 random hex characters and hashed as lowercase hex SHA-256`() {
+        val raw = Nonce.raw()
+        assertTrue(Regex("^[0-9a-f]{64}$").matches(raw))
+        assertNotEquals(raw, Nonce.raw())
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Nonce.sha256("abc"))
+    }
+
+    @Test
+    fun `server errors read message, then error, then msg`() {
+        assertEquals("a", SupabaseError.http(400, """{"message":"a","error":"b","msg":"c"}""").serverMessage)
+        assertEquals("b", SupabaseError.http(400, """{"error":"b","msg":"c"}""").serverMessage)
+        assertEquals("c", SupabaseError.http(400, """{"msg":"c"}""").serverMessage)
+        assertEquals("Unknown Supabase error", SupabaseError.http(400, """{"code":"x"}""").serverMessage)
+        assertEquals("HTTP 502", SupabaseError.http(502, "<html>Bad gateway</html>").serverMessage)
+        assertEquals("HTTP 500", SupabaseError.http(500, "").serverMessage)
+        assertEquals("Supabase error 409: duplicate", SupabaseError.http(409, """{"message":"duplicate"}""").message)
+    }
+
+    @Test
+    fun `a deleting account's refusal is explained for people`() {
+        assertEquals(
+            "Account deletion is in progress, so this account can't do that. Your personal data remains available.",
+            SupabaseError.http(403, """{"code":"42501","message":"Account unavailable"}""").message,
+        )
+        assertEquals("Supabase error 401: Account unavailable", SupabaseError.http(401, """{"message":"Account unavailable"}""").message)
+    }
+
+    @Test
+    fun `the production project matches the iOS app's`() {
+        assertEquals("https://awflqeelefizohkgcopn.supabase.co", SupabaseConfig.PRODUCTION.url)
+        assertEquals(
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwic" +
+                "m9sZSI6ImFub24iLCJpYXQi" +
+                "OjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M",
+            SupabaseConfig.PRODUCTION.anonKey,
+        )
+        assertEquals("https://awflqeelefizohkgcopn.supabase.co/functions/v1", SupabaseConfig.PRODUCTION.functionsUrl)
+    }
+
+    @Test
+    fun `saved sessions round-trip, damaged ones read as signed out, and tokens never print`() {
+        val session = SupabaseSession("secret-access", "secret-refresh", 1_800_000_000, "USER-A")
+        assertEquals(session, SessionStore.decode(SessionStore.encode(session)))
+        assertEquals("user-a", session.scope)
+        listOf("", "not json", "{}", """{"accessToken":"a"}""").forEach { assertNull(SessionStore.decode(it), it) }
+        assertFalse(session.toString().contains("secret"))
+    }
+}

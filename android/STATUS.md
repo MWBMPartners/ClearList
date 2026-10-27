@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M4 network: auth client (`ServicesSupabaseManager.swift` sign-in with id_token, refresh coalescing, retry-once, 400/401 sign-out) in `core/network`, with MockWebServer shape tests
+**Next up:** M4 PostgREST calls exactly per API_CONTRACT §5 (`SupabaseRest` on top of `AuthClient` + `SupabaseRequests.rest`; NaN/∞ refused before sending), with MockWebServer shape tests per call
 
 ## Environment
 | Check | State |
@@ -51,7 +51,9 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
   - iOS-only (SwiftData/CloudKit; see the iteration 10 log): `removedDuplicatesAreNeverTombstoneCandidates`, `survivorTakesTheStateTheEngineWasMaintaining`, `personalListsAndOtherAccountsCopiesAreLeftAlone`, `survivorOrderIgnoresSubMillisecondDifferencesAndBreaksTiesByContent`, `anotherContextsSaveCannotScheduleTheConfiguredContextsModels`, `stoppingOrReleasingObserverEndsActualSaveDelivery`, `deletedIdentifiersRemainAvailableWithoutResolvingDeletedModels`
 
 ## M4 Network (`core/network`)
-- [ ] Auth client (id_token, refresh coalescing, retry-once, 400/401 sign-out)
+- [x] Auth client (id_token, refresh coalescing, retry-once, 400/401 sign-out): `AuthClient`, `AccountRequestGate` + `AccountOperation` lease, `OkHttpTransport`, `SupabaseError` wording, `Nonce`, `DisplayNames`, `SessionStore` interface. Ported: RefreshRetryTests (3), DisplayNameValidationTests, AccountLifecycleTests' three gate tests; MockWebServer shapes for id_token exchange, profile upsert and refresh.
+  - Deliberate difference: the refresh saves the rotated token inside the shared refresh job, so a cancelled caller can't lose it (iOS checks cancellation before persisting).
+  - Later: the encrypted `SessionStore` (M5), Google/Apple credential UI (M8), the pending-account-deletion state and its tests (M12, with deletion).
 - [ ] PostgREST calls exactly per API_CONTRACT §5 (MockWebServer shape tests)
 - [ ] Keyset pull + PagedPull tests
 - [ ] RPCs + Edge functions + error mapping
@@ -65,6 +67,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 12: M4 auth client ported. 154 tests green (the placeholder network test was replaced by 27 real ones).
 - 2026-10-27 · iteration 11: ListAlerts ported with ListAlertsTests (outcome table, verbatim FCM token, relaunch persistence, signed-out, prefs), noteBatchesRemoveOnlyWhatWasSent, and timer tests on virtual time (90 s debounce, 5 s finished, 20 s hand-offs, 10 s upload wait, 429 retry, keep/drop, account switch, 5 s sign-out cap, shopping). 128 tests green. Found while porting: on iOS a timer-fired `report` cancels its own task before sending (`ServicesListAlerts.swift:256`), which probably makes the request fail as cancelled so the batch waits for `reportNow`. Android detaches the timer first. Unconfirmed on a device; raised with the owner.
 - 2026-10-27 · iteration 10: sync helpers ported with ListSubscriberCountsTests (3), CoalescingRunnerTests (2), SharedPullCursorTests and CoalescedWriteTests (2). 110 tests green. iOS-only suites not ported: SharedListDeletePass and SaveObserver (they pin SwiftData behaviour; Android writes go through repositories) and SharedCopyDeduplicator (CloudKit duplicates; Room keys on (scope, id)).
 - 2026-10-27 · iteration 9: offline item journal and the serial push coordinator ported, with OfflineItemJournalTests (all 9) plus a list-removal test. 102 tests green.
