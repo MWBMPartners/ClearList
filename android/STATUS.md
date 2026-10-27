@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J2 schedules, reminders and due-date rules, event countdown phases (iOS recurring list resets `resetForNewCycle`/`latestResetDate`, reminder scheduling rules, event countdown and celebration phases), porting the recurring-reset tests left from ListAssignmentsTests and the schedule/event suites.
+**Next up:** J2 EAN-13 barcode encoding for loyalty cards (iOS `EAN13`: check digit, 95-module L/G/R pattern, rejecting non-EAN codes), porting Cycle1EAN13Tests; then the Open Food Facts client and the recipe page fetch.
 
 ## Environment
 | Check | State |
@@ -84,7 +84,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - [ ] EAN-13 barcode encoding for loyalty cards (iOS `EAN13`), with Cycle1EAN13Tests
 - [x] Packing generator, travel detection, recipe JSON-LD (`TravelParsing` whole-word matching, booking test, destination, trip type, weather; `TravelDetection` calendar-event rules, day markers, unseen trips, lenient Siri values; `DetectedTrip`; `PackingListGenerator`; `RecipeImport` JSON-LD extraction and parsing, ISO durations, SSRF host guard). Ported Cycle1HomeTests' travel tests, Cycle3CompanionUXTests' travel parsing, Round2CompanionTests' deterministic parsing and booking rules, Cycle1PackingListTests and Cycle2's JSON-LD test, plus calendar-event, packing-list and recipe-field cases. The recipe fetch (https only, redirects re-checked, 5 MB cap) moves to the network task below.
 - [ ] Recipe page fetch over OkHttp with the SSRF redirect guard and Latin-1 fallback (iOS `RecipeImportService.importRecipe`)
-- [ ] Schedules, reminders and due-date rules; event countdown phases
+- [x] Schedules, reminders and due-date rules; event countdown phases (`RepeatingTime.nextAfter` with Apple's `.nextTime` handling of skipped and repeated clock times, iOS's Sunday = 1 weekdays; `ListSchedule` next reset and reminder, latest missed reset, idempotent cycle reset, owner-only resets on shared lists, starting the clock when armed; `ListNotifications` reset/reminder/due texts, triggers and which device reminds; `EventPhase`, `EventText` live countdown, redraw ticks, RSVP summary, default event and due times; `DueText`). Ported ListAssignmentsTests' two recurring-reset tests and CollaborationExtrasTests' due wording, countdown/redraw schedule and due-reminder tests, plus clock-change, weekday/day-of-month, owner-only and notification-text cases. Android has no 64-notification cap; the due-reminder `room` is the caller's choice.
 
 ### Android (need the SDK, D1)
 - [ ] M5 Shell + DB: Room entities/DAOs implementing the J1 store, DataStore settings, Hilt, single Activity, two-tab NavHost, deep links / App Links, start-up pipeline
@@ -96,6 +96,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 30: J2 schedules, reminders and event countdown. 490 tests green, all declared tests ran. 18 mutants; one survivor (a reset due exactly now) now has a test. Two of my own test expectations were wrong (two separately built lists aren't equal; a shared item given to someone else rightly doesn't remind).
 - 2026-10-27 · iteration 29: J2 packing, travel and recipes. 478 tests green, all declared tests ran. 16 mutants: five survivors (longer place on a tie, a repeated airport code, laundry items from six days, a two-day all-day entry, August is warm) now have tests. The file writer also turned `\u2028`/`\u2029` and a test's no-break spaces into literal invisible characters; they're escapes again, and a scan found no others.
 - 2026-10-27 · iteration 28: J2 exports. 453 tests green, all declared tests ran. The CSV byte-order mark was silently stripped when the file was written; the header test caught it and the BOM is now an escape. 15 mutants: two survivors (top store by spend not trips, the category tie-break) now have tests.
 - 2026-10-27 · iteration 27: J2 analytics. 443 tests green, all declared tests ran. 22 mutants: four survivors showed missing tests (midpoint receipt, most-bought tie-break, budget rounding up, a card with no usable spend) and now have them; one survivor is equivalent (the last-month-to-date cap can never bind).

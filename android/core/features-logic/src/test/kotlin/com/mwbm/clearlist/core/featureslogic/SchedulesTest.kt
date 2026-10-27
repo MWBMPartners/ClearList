@@ -1,0 +1,317 @@
+package com.mwbm.clearlist.core.featureslogic
+
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RecurrenceFrequency
+import com.mwbm.clearlist.core.model.ShareRole
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.Locale
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Ports of iOS ListAssignmentsTests' recurring-reset tests,
+ * CollaborationExtrasTests' wording, countdown and due-reminder tests, plus
+ * the schedule rules (next reset and reminder, clock changes, who resets) and
+ * the notification texts.
+ */
+class SchedulesTest {
+    private val gmt = ZoneOffset.UTC
+    private val london = ZoneId.of("Europe/London")
+    private val gb = Locale.UK
+
+    private fun utc(text: String) = Instant.parse(text)
+
+    private fun london(
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int = 0,
+    ) = LocalDateTime.of(year, month, day, hour, minute).atZone(london).toInstant()
+
+    private fun chores(
+        recurrence: RecurrenceFrequency = RecurrenceFrequency.DAILY,
+        hour: Int = 8,
+    ) = ClearList(
+        name = "Chores",
+        emoji = "🧹",
+        listType = ListType.TODO,
+        recurrence = recurrence,
+        recurrenceHour = hour,
+        recurrenceMinute = 0,
+    )
+
+    // Recurring resets
+
+    @Test
+    fun `reset unticks only earlier ticks and keeps who does what`() {
+        val due = Instant.ofEpochSecond(1_800_000_000)
+        val hoover = ListItem(name = "Hoover", isChecked = true, checkedAt = due.minusSeconds(60), checkedBy = "Sam", assignedTo = "Lily")
+        val bins = ListItem(name = "Bins", isChecked = true, checkedAt = due.plusSeconds(60)) // already this cycle
+        val list = chores().copy(completedAt = due)
+        val (reset, items) = ListSchedule.resetForNewCycle(list, listOf(hoover, bins), due, due.plusSeconds(120))
+        assertFalse(items[0].isChecked)
+        assertNull(items[0].checkedAt)
+        assertNull(items[0].checkedBy)
+        assertEquals("Lily", items[0].assignedTo)
+        assertTrue(items[1].isChecked)
+        assertNull(reset.completedAt)
+        assertEquals(due.plusSeconds(120), reset.lastResetAt)
+        assertEquals(due.plusSeconds(120), reset.updatedAt)
+        // The same reset again (the owner's other device) changes nothing.
+        assertEquals(items, ListSchedule.resetForNewCycle(reset, items, due, due.plusSeconds(180)).second)
+        // A tick with no time counts as before any reset.
+        assertFalse(
+            ListSchedule
+                .resetForNewCycle(list, listOf(ListItem(name = "Old", isChecked = true)), due, due)
+                .second
+                .single()
+                .isChecked,
+        )
+    }
+
+    @Test
+    fun `latest reset date skips to the most recent missed cycle`() {
+        val start = Instant.ofEpochSecond(1_800_000_000) // 2027-01-15 08:00 UTC
+        val now = start.plus(Duration.ofDays(3)).plusSeconds(3_600)
+        assertEquals(start.plus(Duration.ofDays(3)), ListSchedule.latestResetDate(chores(), start, now, gmt))
+        assertNull(ListSchedule.latestResetDate(chores(), start, start.plusSeconds(60), gmt))
+        // A reset exactly now is due.
+        assertEquals(start.plus(Duration.ofDays(1)), ListSchedule.latestResetDate(chores(), start, start.plus(Duration.ofDays(1)), gmt))
+        assertNull(ListSchedule.latestResetDate(chores(RecurrenceFrequency.OFF), start, now, gmt))
+    }
+
+    @Test
+    fun `resets fall on the chosen weekday or day of the month`() {
+        // Weekly on Saturday (7) at 20:00; Tuesday 20 Oct 2026 12:00 → Saturday 24 Oct.
+        val weekly = chores(RecurrenceFrequency.WEEKLY, 20).copy(recurrenceWeekday = 7)
+        assertEquals(utc("2026-10-24T20:00:00Z"), ListSchedule.nextResetDate(weekly, utc("2026-10-20T12:00:00Z"), gmt))
+        // No weekday chosen: Sunday.
+        assertEquals(
+            utc("2026-10-25T20:00:00Z"),
+            ListSchedule.nextResetDate(chores(RecurrenceFrequency.WEEKLY, 20), utc("2026-10-20T12:00:00Z"), gmt),
+        )
+        // Strictly after: at the reset itself, the next one is a week on.
+        assertEquals(utc("2026-10-31T20:00:00Z"), ListSchedule.nextResetDate(weekly, utc("2026-10-24T20:00:00Z"), gmt))
+        val monthly = chores(RecurrenceFrequency.MONTHLY, 9).copy(recurrenceDay = 15)
+        assertEquals(utc("2026-11-15T09:00:00Z"), ListSchedule.nextResetDate(monthly, utc("2026-10-15T09:00:00Z"), gmt))
+        assertEquals(
+            utc("2026-11-01T09:00:00Z"),
+            ListSchedule.nextResetDate(chores(RecurrenceFrequency.MONTHLY, 9), utc("2026-10-15T09:00:00Z"), gmt),
+        )
+        // A day no month has finds nothing rather than looping forever.
+        assertNull(
+            ListSchedule.nextResetDate(chores(RecurrenceFrequency.MONTHLY, 9).copy(recurrenceDay = 32), utc("2026-10-15T09:00:00Z"), gmt),
+        )
+    }
+
+    @Test
+    fun `times the clocks skip or repeat resolve like iOS`() {
+        // 29 March 2026: London skips 01:00–02:00. A 01:30 reset happens at 02:00 BST.
+        val skipped = chores(hour = 1).copy(recurrenceMinute = 30)
+        assertEquals(london(2026, 3, 29, 2), ListSchedule.nextResetDate(skipped, london(2026, 3, 28, 12), london))
+        // 25 October 2026: 01:30 happens twice; the first comes first, then the second.
+        val repeated = chores(hour = 1).copy(recurrenceMinute = 30)
+        val first = assertNotNull(ListSchedule.nextResetDate(repeated, utc("2026-10-24T12:00:00Z"), london))
+        assertEquals(utc("2026-10-25T00:30:00Z"), first)
+        assertEquals(utc("2026-10-25T01:30:00Z"), ListSchedule.nextResetDate(repeated, first, london))
+        // An 08:00 reset stays at 08:00 local across the change.
+        assertEquals(london(2026, 3, 29, 8), ListSchedule.nextResetDate(chores(), london(2026, 3, 28, 9), london))
+    }
+
+    @Test
+    fun `only the owner's devices reset a shared list`() {
+        val now = utc("2027-01-20T12:00:00Z")
+        val list = chores().copy(createdAt = utc("2027-01-10T00:00:00Z"))
+        assertEquals(utc("2027-01-20T08:00:00Z"), ListSchedule.dueReset(list, now, gmt))
+        assertNotNull(ListSchedule.dueReset(list.copy(isSharedRemotely = true, shareRole = ShareRole.OWNER), now, gmt))
+        assertNull(ListSchedule.dueReset(list.copy(isSharedRemotely = true, shareRole = ShareRole.EDITOR), now, gmt))
+        assertNull(ListSchedule.dueReset(list.copy(isArchived = true), now, gmt))
+        // The clock starts at the last reset.
+        assertNull(ListSchedule.dueReset(list.copy(lastResetAt = utc("2027-01-20T09:00:00Z")), now, gmt))
+        // Arming a schedule starts the clock now, so nothing is due retroactively.
+        val armed = ListSchedule.startingClock(list, now)
+        assertEquals(now, armed.lastResetAt)
+        assertEquals(armed, ListSchedule.startingClock(armed, now.plusSeconds(60)))
+        val off = chores(RecurrenceFrequency.OFF)
+        assertEquals(off, ListSchedule.startingClock(off, now))
+    }
+
+    @Test
+    fun `reminders repeat each cycle or fire once`() {
+        val weekly = chores(RecurrenceFrequency.WEEKLY, 20).copy(recurrenceWeekday = 7, reminderEnabled = true, reminderHour = 17)
+        // The reset's weekday unless the reminder has its own.
+        assertEquals(utc("2026-10-24T17:00:00Z"), ListSchedule.nextReminderDate(weekly, utc("2026-10-20T12:00:00Z"), gmt))
+        assertEquals(
+            utc("2026-10-23T17:00:00Z"),
+            ListSchedule.nextReminderDate(weekly.copy(reminderWeekday = 6), utc("2026-10-20T12:00:00Z"), gmt),
+        )
+        val once = ClearList(name = "Party", reminderEnabled = true, reminderDate = utc("2026-10-25T10:00:00Z"))
+        assertEquals(utc("2026-10-25T10:00:00Z"), ListSchedule.nextReminderDate(once, utc("2026-10-20T12:00:00Z"), gmt))
+        assertNull(ListSchedule.nextReminderDate(once, utc("2026-10-26T12:00:00Z"), gmt))
+        assertNull(ListSchedule.nextReminderDate(once.copy(reminderEnabled = false), utc("2026-10-20T12:00:00Z"), gmt))
+        assertTrue(ListSchedule.hasSchedule(once))
+        assertFalse(ListSchedule.hasSchedule(ClearList(name = "Plain")))
+        assertEquals("Weekly", ListSchedule.label(RecurrenceFrequency.WEEKLY))
+    }
+
+    // Notifications
+
+    @Test
+    fun `reset and reminder notices say what iOS says`() {
+        val weekly = chores(RecurrenceFrequency.WEEKLY, 20).copy(reminderEnabled = true)
+        val (resetNotice, resetTrigger) = assertNotNull(ListNotifications.reset(weekly))
+        assertEquals("🧹 Chores", resetNotice.title)
+        assertEquals("Your list has reset — time to get everything ready.", resetNotice.body)
+        assertEquals(RepeatingTime(20, 0, weekday = 1), (resetTrigger as ListNotifications.Trigger.Repeating).time)
+        assertNull(ListNotifications.reset(weekly.copy(isArchived = true)))
+        assertNull(ListNotifications.reset(ClearList(name = "x")))
+
+        val open = listOf(ListItem(name = "A"), ListItem(name = "B", isChecked = true))
+        assertEquals("Check you have everything on your list.", ListNotifications.reminder(weekly, open)?.first?.body)
+        val now = utc("2026-10-20T12:00:00Z")
+        val party = ClearList(name = "Party", emoji = "🎉", reminderEnabled = true, reminderDate = utc("2026-10-25T10:00:00Z"))
+        val (notice, trigger) = assertNotNull(ListNotifications.reminder(party, open, now))
+        assertEquals("1 item still unticked — check you have everything.", notice.body)
+        assertIs<ListNotifications.Trigger.Once>(trigger)
+        assertEquals(
+            "2 items still unticked — check you have everything.",
+            ListNotifications.reminder(party, open + ListItem(name = "C"), now)?.first?.body,
+        )
+        // A finished or empty list never nags, nor does a past one-time reminder.
+        assertNull(ListNotifications.reminder(party, open.map { it.copy(isChecked = true) }, now))
+        assertNull(ListNotifications.reminder(party, emptyList(), now))
+        assertNull(ListNotifications.reminder(party, open, utc("2026-10-26T00:00:00Z")))
+        assertEquals("clearlist.reset.${weekly.id.toString().uppercase()}", ListNotifications.resetId(weekly.id))
+    }
+
+    @Test
+    fun `due reminders go to the user for their own and nobody's items`() {
+        val chores = ClearList(name = "Chores", emoji = "🧹", listType = ListType.TODO)
+        val due = utc("2030-01-01T18:00:00Z")
+        val mine = ListItem(name = "Mine", dueDate = due).assigned(AssignablePerson("Me", "ME", "#000000", isMe = true))
+        val theirs = ListItem(name = "Theirs", dueDate = due).assigned(AssignablePerson("Sam", "sam", "#000000"))
+        val nobodys = ListItem(name = "Nobody's", dueDate = due)
+        val done = ListItem(name = "Done", dueDate = due, isChecked = true)
+        val items = listOf(mine, theirs, nobodys, done)
+        // A personal list reminds about everything open.
+        assertEquals(listOf(true, true, true, false), items.map { ListNotifications.remindsHere(it, chores, "me") })
+        val shared = chores.copy(isSharedRemotely = true)
+        assertEquals(listOf(true, false, true, false), items.map { ListNotifications.remindsHere(it, shared, "me") })
+        assertFalse(ListNotifications.remindsHere(nobodys.copy(dueDate = null), shared, "me"))
+        assertFalse(ListNotifications.remindsHere(mine, shared.copy(isArchived = true), "me"))
+        assertFalse(ListNotifications.remindsHere(mine, chores.copy(isTemplate = true), "me"))
+    }
+
+    @Test
+    fun `due notices are the nearest few and name who it's for on a personal list`() {
+        val now = utc("2026-10-20T12:00:00Z")
+        val party = ClearList(name = "Party", emoji = "🎉")
+        val cake = ListItem(name = "Cake", emoji = "🎂", dueDate = utc("2026-10-21T18:00:00Z"), assignedTo = "Lily")
+        val dip = ListItem(name = "Dip", emoji = "🥣", dueDate = utc("2026-10-20T18:00:00Z"), assignedTo = "You")
+        val late = ListItem(name = "Late", dueDate = utc("2026-10-20T11:00:00Z"))
+        val notices =
+            ListNotifications.dueReminders(
+                listOf(cake to party, dip to party, late to party, cake to party),
+                null,
+                room = 5,
+                now = now,
+            )
+        assertEquals(listOf("⏰ 🥣 Dip", "⏰ 🎂 Cake"), notices.map { it.first.title })
+        assertEquals(listOf("Due now · 🎉 Party", "Due now for Lily · 🎉 Party"), notices.map { it.first.body })
+        assertEquals(1, ListNotifications.dueReminders(listOf(cake to party, dip to party), null, room = 1, now = now).size)
+        assertEquals(0, ListNotifications.dueReminders(listOf(cake to party), null, room = -3, now = now).size)
+        // On a shared list only the user's own and nobody's items remind, and the person isn't named.
+        val shared = party.copy(isSharedRemotely = true)
+        val napkins = ListItem(name = "Napkins", emoji = "🧻", dueDate = utc("2026-10-21T18:00:00Z"))
+        val sharedNotices = ListNotifications.dueReminders(listOf(cake to shared, napkins to shared), null, 5, now = now)
+        assertEquals(listOf("⏰ 🧻 Napkins"), sharedNotices.map { it.first.title })
+        val mine = napkins.copy(assignedTo = "Lily", assignedToUserId = "me")
+        assertEquals(
+            "Due now · 🎉 Party",
+            ListNotifications
+                .dueReminders(listOf(mine to shared), "ME", 5, now = now)
+                .single()
+                .first.body,
+        )
+    }
+
+    // Wording
+
+    @Test
+    fun `due text says when in plain words`() {
+        val now = utc("2026-10-20T12:00:00Z") // a Tuesday
+        assertEquals("Due today, 18:00", DueText.text(utc("2026-10-20T18:00:00Z"), now, gmt, gb))
+        assertEquals("Due tomorrow, 09:00", DueText.text(utc("2026-10-21T09:00:00Z"), now, gmt, gb))
+        assertEquals("Due Fri, 18:00", DueText.text(utc("2026-10-23T18:00:00Z"), now, gmt, gb))
+        assertEquals("Due 5 Nov", DueText.text(utc("2026-11-05T18:00:00Z"), now, gmt, gb))
+        assertEquals("Overdue · Mon, 18:00", DueText.text(utc("2026-10-19T18:00:00Z"), now, gmt, gb))
+        assertEquals("Overdue · today, 09:00", DueText.text(utc("2026-10-20T09:00:00Z"), now, gmt, gb))
+        assertEquals("Due Nov 5", DueText.text(utc("2026-11-05T18:00:00Z"), now, gmt, Locale.US))
+    }
+
+    @Test
+    fun `event countdown and replies read simply`() {
+        val now = utc("2026-10-20T12:00:00Z")
+        assertEquals("07:00:05", EventText.liveCountdown(utc("2026-10-20T19:00:05Z"), now))
+        assertEquals("3d 2h 30m", EventText.liveCountdown(utc("2026-10-23T14:30:59Z"), now))
+        assertEquals("1d 0h 05m", EventText.liveCountdown(utc("2026-10-21T12:05:00Z"), now))
+        assertNull(EventText.liveCountdown(now, now))
+        assertNull(EventText.liveCountdown(utc("2026-10-20T09:00:00Z"), now))
+        assertEquals("7h 00m", EventText.liveCountdown(utc("2026-10-20T19:00:05Z"), now, showsSeconds = false))
+        // Partial seconds round down, as iOS does.
+        assertEquals("00:00:01", EventText.liveCountdown(now.plusMillis(1_999), now))
+        assertNull(EventText.liveCountdown(now.plusMillis(999), now))
+
+        // Minute ticks on the boundaries until the final day, then seconds, then the event and the end of its celebration.
+        val event = utc("2026-10-22T12:00:02Z")
+        val schedule = EventText.countdownTicks(event, utc("2026-10-21T11:58:30Z")).toList()
+        assertEquals(
+            listOf(utc("2026-10-21T11:58:30Z"), utc("2026-10-21T11:59:02Z"), utc("2026-10-21T12:00:02Z"), utc("2026-10-21T12:00:03Z")),
+            schedule.take(4),
+        )
+        assertEquals(listOf(event, utc("2026-10-22T13:00:02Z")), schedule.takeLast(2))
+        assertEquals(3 + 86_400 + 1, schedule.size)
+        // Low-frequency updates (always-on) tick each minute right to the end.
+        val quiet = EventText.countdownTicks(event, utc("2026-10-22T11:58:30Z"), lowFrequency = true).toList()
+        assertEquals(listOf(utc("2026-10-22T11:58:30Z"), utc("2026-10-22T11:59:02Z"), event, utc("2026-10-22T13:00:02Z")), quiet)
+        // Started inside the celebration: one update now, one when it ends.
+        assertEquals(
+            listOf(utc("2026-10-22T12:30:00Z"), utc("2026-10-22T13:00:02Z")),
+            EventText.countdownTicks(event, utc("2026-10-22T12:30:00Z")).toList(),
+        )
+        assertTrue(EventText.countdownTicks(event, utc("2026-10-22T14:00:00Z")).toList().isEmpty())
+
+        assertEquals(EventPhase.UPCOMING, EventPhase.of(event, utc("2026-10-22T12:00:01Z")))
+        assertEquals(EventPhase.CELEBRATING, EventPhase.of(event, event))
+        assertEquals(EventPhase.CELEBRATING, EventPhase.of(event, utc("2026-10-22T13:00:01Z")))
+        assertEquals(EventPhase.OVER, EventPhase.of(event, utc("2026-10-22T13:00:02Z")))
+        assertTrue("25 Oct" in EventText.whenText(utc("2026-10-25T19:00:00Z"), gb, gmt))
+        assertEquals("Sun 25 Oct, 19:00", EventText.whenText(utc("2026-10-25T19:00:00Z"), gb, gmt))
+        assertNull(EventText.rsvpSummary(emptyMap()))
+        assertEquals("2 going · 1 maybe", EventText.rsvpSummary(mapOf("a" to "going", "b" to "going", "c" to "maybe", "d" to "not_going")))
+        assertNull(EventText.rsvpSummary(mapOf("d" to "not_going")))
+        assertEquals(utc("2026-10-21T19:00:00Z"), EventText.defaultStart(utc("2026-10-20T20:00:00Z"), gmt))
+        assertEquals(utc("2026-10-20T19:00:00Z"), EventText.defaultStart(utc("2026-10-20T18:59:00Z"), gmt))
+        assertEquals(utc("2026-10-20T18:00:00Z"), EventText.defaultDue(utc("2026-10-20T08:00:00Z"), gmt))
+        assertEquals(utc("2026-10-21T18:00:00Z"), EventText.defaultDue(utc("2026-10-20T18:00:00Z"), gmt))
+    }
+
+    @Test
+    fun `weekdays count from Sunday as on iOS`() {
+        assertEquals(1, RepeatingTime.iosWeekday(java.time.DayOfWeek.SUNDAY))
+        assertEquals(2, RepeatingTime.iosWeekday(java.time.DayOfWeek.MONDAY))
+        assertEquals(7, RepeatingTime.iosWeekday(java.time.DayOfWeek.SATURDAY))
+    }
+}
