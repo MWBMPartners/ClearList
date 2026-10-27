@@ -1,8 +1,22 @@
 import { json, preflight } from "../_shared/http.ts";
-import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device } from "./apns.ts";
+import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device, type PushResult } from "./apns.ts";
+import { fcmAccessToken, isDeadFcmToken, sendFcm, type FcmConfig } from "./fcm.ts";
 
 export type Kind = "collected" | "given" | "shopping" | "noted";
 const KINDS: readonly string[] = ["collected", "given", "shopping", "noted"];
+
+/** Which push service reaches a device: APNs (iPhone) or FCM (Android). */
+export type Platform = "apns" | "fcm";
+
+export interface PushDevice extends Device {
+  platform: Platform;
+}
+
+/** Either service may be unset; its devices are then skipped. */
+export interface PushConfig {
+  apns: ApnsConfig | null;
+  fcm: FcmConfig | null;
+}
 
 export interface Batch {
   count: number;
@@ -11,7 +25,7 @@ export interface Batch {
   all_done: boolean;
   /** "noted": the first note, trimmed. */
   note: string | null;
-  devices: Device[];
+  devices: PushDevice[];
 }
 
 /** clearlist_prepare_list_notification result (see 20261018120000_shared_list_push). */
@@ -35,7 +49,7 @@ export interface ServiceClient {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOKEN = /^[0-9a-f]{64,200}$/;
+const TOKENS: Record<Platform, RegExp> = { apns: /^[0-9a-f]{64,200}$/, fcm: /^[A-Za-z0-9_:-]{32,1024}$/ };
 
 function prepared(value: unknown): Prepared {
   const p = (value !== null && typeof value === "object" ? value : {}) as Record<string, unknown>;
@@ -57,10 +71,13 @@ function prepared(value: unknown): Prepared {
       names: b.names.filter((n): n is string => typeof n === "string"),
       all_done: b.all_done === true,
       note: typeof b.note === "string" && b.note.trim() ? b.note.trim() : null,
-      devices: b.devices.flatMap((raw): Device[] => {
+      devices: b.devices.flatMap((raw): PushDevice[] => {
         const d = raw as Record<string, unknown>;
         const environment = d.environment === "production" || d.environment === "sandbox" ? d.environment as ApnsEnvironment : null;
-        return typeof d.token === "string" && TOKEN.test(d.token) && environment ? [{ token: d.token, environment }] : [];
+        // Rows from before 20261027120000 carry no platform: they are iPhones.
+        const platform = d.platform === "fcm" ? "fcm" : d.platform === undefined || d.platform === "apns" ? "apns" : null;
+        return typeof d.token === "string" && environment && platform && TOKENS[platform].test(d.token)
+          ? [{ token: d.token, environment, platform }] : [];
       }),
     };
   });
@@ -129,7 +146,7 @@ function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]
 }
 
 /** POST { listId, kind: "collected" | "shopping" | "given" | "noted", itemIds? } as the acting member. */
-export function createNotifyHandler(store: NotifyStore, config: ApnsConfig | null, fetcher: typeof fetch = fetch) {
+export function createNotifyHandler(store: NotifyStore, config: PushConfig, fetcher: typeof fetch = fetch) {
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return preflight();
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -139,7 +156,7 @@ export function createNotifyHandler(store: NotifyStore, config: ApnsConfig | nul
       const user = await store.user(auth.slice(7));
       if (!user) return json({ error: "Invalid or expired JWT" }, 401);
       // Unconfigured: refuse before recording a batch nobody would receive.
-      if (!config) return json({ error: "Push notifications aren't set up yet", code: "push_unconfigured" }, 503);
+      if (!config.apns && !config.fcm) return json({ error: "Push notifications aren't set up yet", code: "push_unconfigured" }, 503);
 
       const body = readBody(await req.json().catch(() => null));
       if (!body) return json({ error: "Invalid notification request" }, 400);
@@ -155,16 +172,30 @@ export function createNotifyHandler(store: NotifyStore, config: ApnsConfig | nul
       if (batch.status === "wait") return json({ error: "Too soon", retryAfter: batch.retry_after }, 429);
       if (batch.status === "nothing") return json({ sent: 0 });
 
-      const jwt = await providerToken(config);
-      const results = await Promise.all(batch.batches.flatMap(b => {
-        const { title, body: text } = message(body.kind, batch, b);
-        const payload = { aps: { alert: { title, body: text }, sound: "default", "thread-id": body.listID }, listID: body.listID };
-        return b.devices.map(device => sendPush(fetcher, config, jwt, device, payload));
+      const sends = batch.batches.flatMap(b => b.devices.map(device => ({ device, alert: message(body.kind, batch, b) })));
+      const apnsConfig = config.apns, fcmConfig = config.fcm;
+      const apns = apnsConfig && sends.some(s => s.device.platform === "apns")
+        ? { config: apnsConfig, jwt: await providerToken(apnsConfig) } : null;
+      // Google unreachable: Android alerts fail this round, iPhone ones still go.
+      const fcm = fcmConfig && sends.some(s => s.device.platform === "fcm")
+        ? await fcmAccessToken(fcmConfig, fetcher).then(token => ({ config: fcmConfig, token }),
+            () => { console.error("FCM access token failed"); return null; })
+        : null;
+      const results = await Promise.all(sends.flatMap(({ device, alert }): Promise<[Platform, PushResult]>[] => {
+        if (device.platform === "apns") {
+          const payload = { aps: { alert, sound: "default", "thread-id": body.listID }, listID: body.listID };
+          return apns ? [sendPush(fetcher, apns.config, apns.jwt, device, payload).then(r => ["apns", r])] : [];
+        }
+        return fcm ? [sendFcm(fetcher, fcm.config, fcm.token, device.token, alert, body.listID).then(r => ["fcm", r])] : [];
       }));
-      const dead = results.filter(isDeadToken).map(r => r.token);
-      if (dead.length) await store.forget(dead).catch(() => console.error("Could not forget push devices"));
-      for (const r of results) if (r.status !== 200 && !isDeadToken(r)) console.error(`APNs ${r.status} ${r.reason ?? ""}`);
-      return json({ sent: results.filter(r => r.status === 200).length });
+      const dead = ([platform, r]: [Platform, PushResult]) => platform === "apns" ? isDeadToken(r) : isDeadFcmToken(r);
+      const forgotten = results.filter(dead).map(([, r]) => r.token);
+      if (forgotten.length) await store.forget(forgotten).catch(() => console.error("Could not forget push devices"));
+      for (const result of results) {
+        const [platform, r] = result;
+        if (r.status !== 200 && !dead(result)) console.error(`${platform === "apns" ? "APNs" : "FCM"} ${r.status} ${r.reason ?? ""}`);
+      }
+      return json({ sent: results.filter(([, r]) => r.status === 200).length });
     } catch (err) {
       console.error("Unhandled error:", err instanceof Error ? err.name : "unknown");
       return json({ error: "Internal server error" }, 500);

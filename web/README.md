@@ -35,6 +35,14 @@ There is no external redirect controlled by a query parameter.
 REQUIRE_RELEASE_URL=1 VITE_RELEASE_URL="$ACTUAL_CLEARLIST_RELEASE_URL" npm run build --prefix web
 ```
 
+`VITE_ANDROID_RELEASE_URL` (optional) adds a **Get ClearList for Android**
+button; only `https://play.google.com/store/apps/details?id=com.mwbm.clearlist`
+is accepted. `ANDROID_CERT_SHA256` (optional; the Play app-signing and upload
+certificates' SHA-256 fingerprints, `AA:BB:…`, comma-separated) emits
+`/.well-known/assetlinks.json` so the Android app opens `/join` and `/get`
+links. Without it no file is published (a wrong one would make Android refuse
+the links) and those links open this website, which hands off to the app.
+
 Vite emits `release-config.js` for the standalone HTML pages from the same
 validated build setting. Apache and Netlify/Cloudflare-style route files map
 `/join` to `invite.html` and `/get` to `open-app.html`. AASA remains a real JSON

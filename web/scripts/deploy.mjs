@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { releaseURL } from "../public/release.mjs";
+import { androidReleaseURL, assetLinks, releaseURL } from "../public/release.mjs";
 
 export function deploymentPlan(env, directory) {
   releaseURL(env.VITE_RELEASE_URL, env.DEPLOY_CHANNEL === "live");
+  androidReleaseURL(env.VITE_ANDROID_RELEASE_URL);
+  assetLinks(env.ANDROID_CERT_SHA256);
   const host = env.SFTP_HOST ?? "";
   const user = env.SFTP_USER ?? "";
   const port = env.SFTP_PORT || "22";

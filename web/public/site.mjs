@@ -1,4 +1,4 @@
-import { releaseURL, invitationLink } from "./release.mjs";
+import { androidReleaseURL, releaseURL, invitationLink } from "./release.mjs";
 
 // Public pages never fetch list contents, store invite credentials, or redeem
 // an invitation. The authenticated native app asks the person to join.
@@ -16,13 +16,16 @@ export function renderPublicPage(document, location, config = {}) {
       document.getElementById("description").textContent = "Ask the list owner to send you a new ClearList invitation.";
     }
   }
-  let release = null;
-  try { release = releaseURL(config.releaseURL); } catch { /* fail closed */ }
-  if (release) {
-    install.setAttribute("href", release);
-    install.hidden = false;
+  const show = (element, parse, value) => {
+    let url = null;
+    try { url = parse(value); } catch { /* fail closed */ }
+    if (!url) return;
+    element.setAttribute("href", url);
+    element.hidden = false;
     unavailable.hidden = true;
-  }
+  };
+  show(install, releaseURL, config.releaseURL);
+  show(document.getElementById("install-android"), androidReleaseURL, config.androidReleaseURL);
 }
 
 if (typeof document !== "undefined") renderPublicPage(document, window.location, window.CLEARLIST_CONFIG);

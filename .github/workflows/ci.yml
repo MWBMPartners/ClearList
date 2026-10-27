@@ -106,4 +106,4 @@ jobs:
         with:
           deno-version: '2.9.7'
       - name: Type-check all Edge functions against the locked dependencies
-        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/parse-receipt/index.ts supabase/functions/join/index.ts supabase/functions/delete-account/index.ts supabase/functions/parse-natural-language/index.ts supabase/functions/collab-notify/index.ts
+        run: deno check --frozen --config supabase/functions/deno.json supabase/functions/parse-receipt/index.ts supabase/functions/join/index.ts supabase/functions/delete-account/index.ts supabase/functions/parse-natural-language/index.ts supabase/functions/collab-notify/index.ts supabase/functions/list-notify/index.ts
