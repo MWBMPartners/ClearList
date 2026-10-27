@@ -23,6 +23,36 @@ public object SupabaseRequests {
             .post(body.toString().toRequestBody(JSON))
             .build()
 
+    /** `POST /functions/v1/<name>`: Bearer and Content-Type only, no `apikey` (API_CONTRACT §0.2). */
+    public fun function(
+        config: SupabaseConfig,
+        name: String,
+        accessToken: String,
+        body: JsonElement,
+    ): Request =
+        Request
+            .Builder()
+            .url("${config.functionsUrl}/$name")
+            .header("Authorization", "Bearer $accessToken")
+            .header("Content-Type", "application/json")
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+
+    /** Public recipe reads: `Accept: application/json`, Bearer the user's token or the anon key (API_CONTRACT §5.15). */
+    public fun recipe(
+        config: SupabaseConfig,
+        path: String,
+        bearer: String,
+    ): Request =
+        Request
+            .Builder()
+            .url("${config.url}$path")
+            .header("apikey", config.anonKey)
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $bearer")
+            .get()
+            .build()
+
     /**
      * A PostgREST or RPC call. `Content-Type` goes even on GET and DELETE,
      * and no `Accept`, so table reads come back as JSON arrays.

@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ActivityAction
+import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import com.mwbm.clearlist.core.sync.SyncJson
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -31,6 +33,7 @@ import kotlin.coroutines.cancellation.CancellationException
 public class SupabaseRest(
     private val config: SupabaseConfig,
     private val auth: AuthClient,
+    private val inviteTokens: InviteTokenStore,
     private val clock: () -> Instant = Instant::now,
 ) {
     // Request runner
@@ -214,8 +217,39 @@ public class SupabaseRest(
         )
     }
 
+    /**
+     * A single-use invite for a list the caller owns. The raw token is kept on
+     * this device; the server stores only its hash and sets its own 7-day
+     * expiry (the one sent covers older servers that default to 48 hours).
+     */
+    public suspend fun createShareInvite(
+        listId: UUID,
+        role: InviteRole,
+    ): ShareInvite {
+        val me = myUserId()
+        val token = newInviteToken()
+        val body =
+            buildJsonObject {
+                put("list_id", Ids.wire(listId))
+                put("invited_by", me)
+                put("role", role.raw)
+                put("token", token)
+                put("expires_at", SupabaseTimestamp.format(clock().plusSeconds(INVITE_LIFETIME_SECONDS)))
+            }
+        val reply = request("/rest/v1/share_invites", "POST", body, REPRESENTATION)
+        val invite =
+            runCatching { SyncJson.decodeFromString(ListSerializer(ShareInvite.serializer()), reply).firstOrNull() }.getOrNull()
+                ?: throw SupabaseError.DecodingFailed("share_invites insert returned no row")
+        inviteTokens.save(token, invite.id)
+        return invite
+    }
+
+    /** The link to share for an invite, when this device created it. */
+    public fun joinLink(invite: ShareInvite): String? = inviteTokens.token(invite.id)?.let(ShareLinks::listInvite)
+
     public suspend fun revokeShareInvite(inviteId: String) {
         request("/rest/v1/share_invites?id=eq.${inviteId.lowercase()}", "PATCH", buildJsonObject { put("revoked_at", nowStamp()) }, MINIMAL)
+        inviteTokens.remove(inviteId)
     }
 
     // Activity
@@ -340,6 +374,11 @@ public class SupabaseRest(
         public const val UPSERT: String = "resolution=merge-duplicates,return=minimal"
         public const val REPRESENTATION: String = "return=representation"
         public const val MINIMAL: String = "return=minimal"
+        private const val INVITE_LIFETIME_SECONDS = 7L * 24 * 3600
+        private val random = SecureRandom()
+
+        /** 128 bits from the CSPRNG as 32 lowercase hex characters, so the server never uses its own default. */
+        internal fun newInviteToken(): String = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
 
         private fun <T> decode(
             body: String,

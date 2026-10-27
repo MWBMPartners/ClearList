@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.model.ActivityAction
+import com.mwbm.clearlist.core.model.InviteRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -34,6 +35,7 @@ class SupabaseRestTest {
     private val list: UUID = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAAA")
     private val item: UUID = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000BBBB")
     private val now = Instant.parse("2026-10-27T12:34:56.789Z")
+    private val tokens = InMemoryInviteTokenStore()
     private lateinit var rest: SupabaseRest
 
     @BeforeTest
@@ -42,7 +44,7 @@ class SupabaseRestTest {
         val config = SupabaseConfig(server.url("/").toString().trimEnd('/'), "anon-key")
         val session = SupabaseSession("access-1", "refresh-1", now.epochSecond + 3600, "USER-A")
         val auth = AuthClient(config, OkHttpTransport(), InMemorySessionStore(session), scope, clock = { now })
-        rest = SupabaseRest(config, auth, clock = { now })
+        rest = SupabaseRest(config, auth, tokens, clock = { now })
     }
 
     @AfterTest
@@ -285,6 +287,32 @@ class SupabaseRestTest {
         }
 
     @Test
+    fun `an invite is created with a fresh token kept on this device`() =
+        runBlocking<Unit> {
+            reply("""[{"id":"INV-9","list_id":"$listPath","role":"viewer","expires_at":"2026-11-03T12:34:56+00:00"}]""")
+            reply("[]")
+            reply(code = 204)
+            val invite = rest.createShareInvite(list, InviteRole.VIEWER)
+            take().apply {
+                assertCall("POST", "/rest/v1/share_invites", "return=representation")
+                val body = json() as JsonObject
+                assertEquals(setOf("list_id", "invited_by", "role", "token", "expires_at"), body.keys)
+                assertEquals(JsonPrimitive("user-a"), body["invited_by"])
+                assertEquals(JsonPrimitive("viewer"), body["role"])
+                assertEquals(JsonPrimitive("2026-11-03T12:34:56Z"), body["expires_at"])
+                val token = (body["token"] as JsonPrimitive).content
+                assertEquals(token, tokens.token("inv-9"))
+                assertEquals("https://clearl1st.mwbm.io/join?token=$token", rest.joinLink(invite))
+            }
+            assertFailsWith<SupabaseError.DecodingFailed> { rest.createShareInvite(list, InviteRole.EDITOR) }
+            take()
+            rest.revokeShareInvite("INV-9")
+            take()
+            assertNull(tokens.token("inv-9"))
+            assertNull(rest.joinLink(invite))
+        }
+
+    @Test
     fun `active invites are listed and revoked`() =
         runBlocking<Unit> {
             reply("""[{"id":"inv-1","list_id":"$listPath","role":"editor","expires_at":"2026-11-03T12:00:00+00:00","token_hash":"x"}]""")
@@ -400,7 +428,7 @@ class SupabaseRestTest {
         runBlocking<Unit> {
             val config = SupabaseConfig(server.url("/").toString().trimEnd('/'), "anon-key")
             val auth = AuthClient(config, OkHttpTransport(), InMemorySessionStore(), scope)
-            val guest = SupabaseRest(config, auth)
+            val guest = SupabaseRest(config, auth, InMemoryInviteTokenStore())
             assertFailsWith<SupabaseError.NotAuthenticated> { guest.fetchMyShares() }
             assertFailsWith<SupabaseError.NotAuthenticated> { guest.fetchListMembers(list) }
             guest.logActivity(list, ActivityAction.ADDED, "Sam")

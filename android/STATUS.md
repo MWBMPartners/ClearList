@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M4 RPCs + Edge functions + error mapping: invite create (token + `InviteTokenStore`) and `accept_invite`, RSVP/mute/notification-prefs RPCs, push device register/unregister, `list-notify` (a `ListAlertsHost` implementation), recipe fetch with the anon fallback, then the remaining API_CONTRACT §3 calls, with MockWebServer shape tests
+**Next up:** M4 Realtime client (`ServicesRealtimeClient.swift`; API_CONTRACT §4): Phoenix v1 frames, join/leave with `join_ref`, stale-reply rejection, heartbeat, reconnect backoff, JWT push on refresh, postgres_changes filters, presence; port RealtimeJoinRefTests (SYNC_SPEC §9.11)
 
 ## Environment
 | Check | State |
@@ -55,7 +55,8 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
   - Later: the encrypted `SessionStore` (M5), Google/Apple credential UI (M8), the pending-account-deletion state and its tests (M12, with deletion).
 - [x] PostgREST calls per API_CONTRACT §5 (`SupabaseRest`): list/item upserts, item and metadata PATCH, soft deletes and the liveness check, list read, owner membership bootstrap, members/role/remove/leave/stop sharing, invite list/revoke, activity write/read, RSVP read, display name read/set, recipe import count. MockWebServer pins method, path, headers (`apikey`, Bearer, `Content-Type`, no `Accept`, Prefer) and body for each. NaN/∞ refused before sending.
 - [x] Keyset pull + PagedPull tests (all 4 iOS tests, plus the page-limit case)
-- [ ] RPCs + Edge functions + error mapping
+- [x] RPCs + Edge functions + error mapping (`SupabaseRpc`): `accept_invite`, push register (FCM adds `p_platform`)/unregister, notification prefs get/set, list mute, RSVP, scan balance, `list-notify`, `parse-receipt` (402 → `ScanLimitError`, 429 → `RateLimited`), recipe and ingredient reads with the anon fallback. Invite creation with a CSPRNG token kept in `InviteTokenStore`; `ShareLinks` (+ join-link parsing); `SupabaseListAlertsHost` connects `ListAlerts` to the server. Ported ScanReceiptResponseTests (4 of 5; the personal-key rule comes with receipts in M11), ScanBalanceTests (4), ShareLinkTests (3 of 4; outgoing-share suppression comes with the share UI in M8).
+  - Later: `delete-account` with its retry protocol (M12, with AccountLifecycle deletion tests). `preview_invite` isn't called by iOS; it could power an Android join preview (owner's call).
 - [ ] Realtime client + RealtimeJoinRef/backoff tests + presence
 
 ## M5–M14
@@ -66,6 +67,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 14: M4 RPCs, Edge functions, invites, scan allowance, recipes. 208 tests green; every declared test has a JUnit result. Two failures on the way were test setup (an unpinned clock made a fixed-date token look expired).
 - 2026-10-27 · iteration 13: M4 PostgREST client and keyset paging. 183 tests green. Found that JUnit silently skipped 5 new tests whose `= runBlocking { … }` body ended in a value; fixed them, added `TestMethodsReturnUnitTest` so it can't recur, and confirmed every declared test in every module has a JUnit result (183/183). Also ported `validBodiesRoundTrip` and the NaN/∞ half of `pricesMustBeFiniteAndNonNegative`.
 - 2026-10-27 · iteration 12: M4 auth client ported. 154 tests green (the placeholder network test was replaced by 27 real ones).
 - 2026-10-27 · iteration 11: ListAlerts ported with ListAlertsTests (outcome table, verbatim FCM token, relaunch persistence, signed-out, prefs), noteBatchesRemoveOnlyWhatWasSent, and timer tests on virtual time (90 s debounce, 5 s finished, 20 s hand-offs, 10 s upload wait, 429 retry, keep/drop, account switch, 5 s sign-out cap, shopping). 128 tests green. Found while porting: on iOS a timer-fired `report` cancels its own task before sending (`ServicesListAlerts.swift:256`), which probably makes the request fail as cancelled so the batch waits for `reportNow`. Android detaches the timer first. Unconfirmed on a device; raised with the owner.

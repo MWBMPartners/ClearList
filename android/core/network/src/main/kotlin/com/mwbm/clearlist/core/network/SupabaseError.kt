@@ -11,6 +11,14 @@ public sealed class SupabaseError(
 
     public class EncodingFailed : SupabaseError("Failed to encode the request.")
 
+    /** A value that can't be put in a URL safely (an empty or unusable code or id). */
+    public class InvalidUrl : SupabaseError("Invalid Supabase URL.")
+
+    /** Too many attempts; [message] is the server's own wording. */
+    public class RateLimited(
+        message: String,
+    ) : SupabaseError(message)
+
     /** Any non-2xx reply; [serverMessage] is the body's `message` ?? `error` ?? `msg`. */
     public class Http(
         public val status: Int,
@@ -49,15 +57,15 @@ public sealed class SupabaseError(
         public fun http(
             status: Int,
             body: String,
-        ): Http {
-            val parsed =
-                try {
-                    ErrorJson.decodeFromString<ErrorBody>(body)
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-            return Http(status, parsed?.let { it.message ?: it.error ?: it.msg ?: "Unknown Supabase error" } ?: "HTTP $status")
-        }
+        ): Http = Http(status, messageIn(body) ?: "HTTP $status")
+
+        /** The body's `message` ?? `error` ?? `msg` ?? "Unknown Supabase error"; null when the body isn't a JSON object. */
+        public fun messageIn(body: String): String? =
+            try {
+                ErrorJson.decodeFromString<ErrorBody>(body).let { it.message ?: it.error ?: it.msg ?: "Unknown Supabase error" }
+            } catch (_: IllegalArgumentException) {
+                null
+            }
 
         private val ErrorJson = Json { ignoreUnknownKeys = true }
     }
