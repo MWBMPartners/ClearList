@@ -223,6 +223,22 @@ public class SharedListSyncEngine(
     }
 
     /**
+     * While an account deletion is pending: stops every operation, channel and
+     * push for the account (iOS `suspendNetworking`). The queues stay, for the
+     * deletion to remove or a refused deletion to keep.
+     */
+    public fun suspendNetworking() {
+        operations.toList().forEach { it.cancel() }
+        operations.clear()
+        reconcileAllRunner.cancel()
+        subscriberCounts = ListSubscriberCounts()
+        subscribedLists.toList().forEach(::closeChannel)
+        realtime?.disconnect()
+        pushFlushJob?.cancel()
+        pushFlushJob = null
+    }
+
+    /**
      * Before an account change: persists the old account's queues, cancels its
      * operations and forgets everything in memory. In-flight work then finds
      * its lease stale and does nothing.

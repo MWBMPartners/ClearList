@@ -359,6 +359,19 @@ class SharedListSyncEngineRealtimeTest {
         }
 
     @Test
+    fun `a pending account deletion leaves every channel and stops listening`() =
+        runTest {
+            store.put(list, milk)
+            val engine = started()
+            joined(engine)
+            SharedListAccountTransitions(backgroundScope) { engine }.deletionStarted()
+            assertEquals("phx_leave", socket.events(topic).last())
+            assertTrue(socket.closed)
+            // The account isn't forgotten: a refused deletion carries on where it was.
+            assertTrue(list.id in store.lists)
+        }
+
+    @Test
     fun `an account change leaves every channel and stops listening`() =
         runTest {
             store.put(list, milk)

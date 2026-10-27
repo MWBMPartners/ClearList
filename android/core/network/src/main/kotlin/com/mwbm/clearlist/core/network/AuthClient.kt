@@ -29,10 +29,14 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The OIDC providers Supabase exchanges tokens for. Android signs in with Google, or with Apple through its Services ID. */
+@Serializable
 public enum class IdTokenProvider(
     public val raw: String,
 ) {
+    @SerialName("apple")
     APPLE("apple"),
+
+    @SerialName("google")
     GOOGLE("google"),
 }
 
@@ -47,6 +51,15 @@ public interface AccountTransitions {
 
     /** After the new state is saved. Must not fail. */
     public fun commit(scope: String) {}
+
+    /**
+     * The server confirmed the account's deletion: remove its data from this
+     * device. Throwing keeps the proof and the session, so it can be retried.
+     */
+    public suspend fun removeDeletedAccountData(scope: String) {}
+
+    /** A deletion proof was stored: stop the account's networking until the deletion finishes (iOS `suspendNetworking`). */
+    public fun deletionStarted() {}
 
     public companion object {
         public val NONE: AccountTransitions = object : AccountTransitions {}
@@ -63,6 +76,8 @@ public interface AccountTransitions {
  * - HTTP 400/401 on refresh means the token was revoked or rotated elsewhere: sign out.
  * - Tokens are refreshed when they expire within 60 s, and proactively 120 s
  *   before expiry so realtime sockets stay authorised.
+ * - While an account deletion is pending, nothing else is sent for the
+ *   account and it can't sign out or switch: only the deletion can be retried.
  */
 public class AuthClient(
     private val config: SupabaseConfig,
@@ -72,7 +87,13 @@ public class AuthClient(
     private val transitions: AccountTransitions = AccountTransitions.NONE,
     private val clock: () -> Instant = Instant::now,
 ) {
-    private var session: SupabaseSession? = store.load()
+    private val loaded = store.loadState()
+    private var session: SupabaseSession? = loaded.session
+
+    /** The stored proof of a deletion the server hasn't confirmed (iOS `pendingDeletionAttempt`). */
+    public var pendingDeletion: AccountDeletionAttempt? = loaded.deletionAttempt
+        private set
+    private val deletionFlight = AccountDeletionFlight()
     private val gate = AccountRequestGate(session?.scope ?: GUEST_SCOPE, transport)
 
     /** Refreshes outlive the caller that started them: a rotated token must be saved even if that caller is cancelled. */
@@ -86,8 +107,11 @@ public class AuthClient(
         private set
 
     init {
-        session?.let(::scheduleProactiveRefresh)
+        if (!hasPendingAccountDeletion) session?.let(::scheduleProactiveRefresh)
     }
+
+    /** Settings shows "Retry Account Deletion" while this is true. */
+    public val hasPendingAccountDeletion: Boolean get() = pendingDeletion?.scope == gate.lease.scope
 
     /** A stored session counts as signed in even after the access token lapses; requests refresh on demand. */
     public val isAuthenticated: Boolean get() = session != null
@@ -126,14 +150,20 @@ public class AuthClient(
 
     /** Signs out locally. There is no server call (API_CONTRACT §1.5). */
     public fun signOut() {
+        if (hasPendingAccountDeletion) throw SupabaseError.AccountLifecycle(TRANSITION_BLOCKED)
         transitions.prepare()
-        store.save(null)
+        saveAuthState(PersistedAuthState.SIGNED_OUT)
         commitTransition(GUEST_SCOPE)
         session = null
     }
 
     /** A current access token, refreshed first when it expires within 60 s. */
     public suspend fun validToken(): String {
+        if (hasPendingAccountDeletion) {
+            throw SupabaseError.AccountLifecycle(
+                "Account deletion is in progress. Open Settings to retry deletion.",
+            )
+        }
         gate.validate(gate.lease)
         val current = session ?: throw SupabaseError.NotAuthenticated()
         if (current.expiresAt < clock().plusSeconds(REFRESH_MARGIN_SECONDS)) return refreshSession().accessToken
@@ -154,6 +184,7 @@ public class AuthClient(
     public suspend fun refreshSession(): SupabaseSession {
         val lease = gate.lease
         gate.validate(lease)
+        if (hasPendingAccountDeletion) throw CancellationException("Account deletion is pending")
         val job = refreshJob ?: startRefresh(lease)
         val refreshed = job.await()
         gate.validate(lease)
@@ -168,6 +199,96 @@ public class AuthClient(
 
     public suspend fun validate(lease: AccountLease) {
         gate.validate(lease)
+    }
+
+    /**
+     * Deletes the account with a fresh proof from its provider (Apple: the
+     * single-use [authorizationCode] and identity token; Google: the ID
+     * token). The proof and current bearer are stored before the first send,
+     * so [retryAccountDeletion] can resend them after a failure or a restart.
+     */
+    public suspend fun deleteAccount(
+        provider: IdTokenProvider,
+        identityToken: String,
+        nonce: String,
+        authorizationCode: String = "",
+    ): Unit =
+        deletionFlight.run {
+            if (hasPendingAccountDeletion) {
+                throw SupabaseError.AccountLifecycle("Account deletion is already in progress. Use Retry Account Deletion to resume it.")
+            }
+            val lease = gate.lease
+            val token = validToken()
+            gate.validate(lease)
+            storeDeletionAttempt(AccountDeletionAttempt(lease.scope, token, authorizationCode, identityToken, nonce, provider))
+            sendPendingAccountDeletion()
+        }
+
+    /** Resends the stored proof unchanged. */
+    public suspend fun retryAccountDeletion(): Unit = deletionFlight.run { sendPendingAccountDeletion() }
+
+    private suspend fun sendPendingAccountDeletion() {
+        val lease = gate.lease
+        val attempt = pendingDeletion?.takeIf { it.scope == lease.scope } ?: throw SupabaseError.NotAuthenticated()
+        val response = gate.send(attempt.request(config), AccountDeletionAttempt.TIMEOUT)
+        gate.validate(lease)
+        if (pendingDeletion != attempt) throw CancellationException("The deletion proof changed")
+        if (response.status != 200) {
+            val failure =
+                try {
+                    AuthJson.decodeFromString<DeletionFailure>(response.body)
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            // Only a refused proof is discarded; anything else is retried with the same one.
+            if (failure?.retryWithFreshAppleAuthorization == true) storeDeletionAttempt(null)
+            throw SupabaseError.Http(response.status, failure?.error ?: "Deletion could not be completed. Retry to continue.")
+        }
+        val deleted =
+            try {
+                AuthJson.decodeFromString<DeletionResult>(response.body).deleted
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+        if (!deleted) throw SupabaseError.DecodingFailed("Account deletion was not confirmed.")
+        gate.validate(lease)
+        AccountDeletionFinalizer.finish(
+            prepare = {
+                transitions.removeDeletedAccountData(lease.scope)
+                transitions.prepare()
+            },
+            persistSignedOutState = { saveAuthState(PersistedAuthState.SIGNED_OUT) },
+            commit = {
+                pendingDeletion = null
+                commitTransition(GUEST_SCOPE)
+                session = null
+            },
+        )
+    }
+
+    private fun storeDeletionAttempt(attempt: AccountDeletionAttempt?) {
+        saveAuthState(PersistedAuthState(session, attempt))
+        pendingDeletion = attempt
+        if (attempt != null) {
+            proactiveRefresh?.cancel()
+            proactiveRefresh = null
+            refreshJob?.cancel()
+            refreshJob = null
+            transitions.deletionStarted()
+        } else {
+            session?.let(::scheduleProactiveRefresh)
+        }
+    }
+
+    /** One write for the session and any proof; a failure keeps what was stored before. */
+    private fun saveAuthState(state: PersistedAuthState) {
+        try {
+            store.saveState(state)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            throw SupabaseError.Http(500, STORAGE_FAILED)
+        }
     }
 
     private fun startRefresh(lease: AccountLease): Deferred<SupabaseSession> {
@@ -247,8 +368,11 @@ public class AuthClient(
 
     private fun persist(fresh: SupabaseSession) {
         val changesAccount = fresh.scope != accountScope
-        if (changesAccount) transitions.prepare()
-        store.save(fresh)
+        if (changesAccount) {
+            if (hasPendingAccountDeletion) throw SupabaseError.AccountLifecycle(TRANSITION_BLOCKED)
+            transitions.prepare()
+        }
+        saveAuthState(PersistedAuthState(fresh, pendingDeletion))
         if (changesAccount) commitTransition(fresh.scope)
         session = fresh
         refreshes.tryEmit(fresh)
@@ -294,6 +418,17 @@ public class AuthClient(
     )
 
     @Serializable
+    private data class DeletionFailure(
+        val error: String,
+        val retryWithFreshAppleAuthorization: Boolean? = null,
+    )
+
+    @Serializable
+    private data class DeletionResult(
+        val deleted: Boolean,
+    )
+
+    @Serializable
     private data class AuthUser(
         val id: String,
         val email: String? = null,
@@ -303,6 +438,10 @@ public class AuthClient(
         public const val GUEST_SCOPE: String = "guest"
         private const val REFRESH_MARGIN_SECONDS = 60L
         private const val PROACTIVE_LEAD_SECONDS = 120L
+        private const val TRANSITION_BLOCKED =
+            "Account deletion is in progress. Retry deletion before signing out or changing accounts; your personal data remains available."
+        private const val STORAGE_FAILED =
+            "Secure account storage could not be updated. Your previous session and deletion retry have been retained; try again."
         private val AuthJson = Json { ignoreUnknownKeys = true }
 
         /**

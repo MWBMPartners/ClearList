@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.network
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 
 /** A signed-in session (iOS `SupabaseSession`). [expiresAtEpochSecond] is local: now + `expires_in` when it arrived. */
@@ -21,37 +22,66 @@ public data class SupabaseSession(
 }
 
 /**
- * Durable storage for the session (iOS keeps it in the Keychain). The app
- * backs it with encrypted storage; it holds credentials, so it's never logged
- * or backed up.
+ * Durable storage for the session and any pending deletion proof, written as
+ * one record (iOS keeps it in one Keychain item). The app backs it with
+ * encrypted storage; it holds credentials, so it's never logged or backed up.
  */
 public interface SessionStore {
-    public fun load(): SupabaseSession?
+    public fun loadState(): PersistedAuthState
 
-    /** Saves the session, or clears it when null. Throws if it couldn't be written, so a sign-in isn't half done. */
-    public fun save(session: SupabaseSession?)
+    /** Saves the record. Throws if it couldn't be written, so a sign-in, sign-out or deletion isn't half done. */
+    public fun saveState(state: PersistedAuthState)
+
+    public fun load(): SupabaseSession? = loadState().session
 
     public companion object {
-        private val SessionJson = Json { ignoreUnknownKeys = true }
-
-        public fun encode(session: SupabaseSession): String = SessionJson.encodeToString(SupabaseSession.serializer(), session)
-
-        /** Null for anything unreadable: a damaged store means signed out, not a crash. */
-        public fun decode(saved: String): SupabaseSession? =
-            try {
-                SessionJson.decodeFromString(SupabaseSession.serializer(), saved)
-            } catch (_: IllegalArgumentException) {
-                null
+        // Defaults are written too: `version` marks the record, and a provider must never be read back as another.
+        private val SessionJson =
+            Json {
+                ignoreUnknownKeys = true
+                encodeDefaults = true
             }
+
+        public fun encode(state: PersistedAuthState): String = SessionJson.encodeToString(PersistedAuthState.serializer(), state)
+
+        /**
+         * The saved record. A bare session (written before deletion proofs were
+         * stored with it) is read as that session; anything unreadable means
+         * signed out, not a crash.
+         */
+        public fun decode(saved: String): PersistedAuthState {
+            val element =
+                try {
+                    SessionJson.parseToJsonElement(saved) as? JsonObject
+                } catch (_: IllegalArgumentException) {
+                    null
+                } ?: return PersistedAuthState.SIGNED_OUT
+            return try {
+                if ("version" in element) {
+                    SessionJson.decodeFromJsonElement(PersistedAuthState.serializer(), element)
+                } else {
+                    PersistedAuthState(SessionJson.decodeFromJsonElement(SupabaseSession.serializer(), element))
+                }
+            } catch (_: IllegalArgumentException) {
+                PersistedAuthState.SIGNED_OUT
+            }
+        }
     }
 }
 
 public class InMemorySessionStore(
-    private var session: SupabaseSession? = null,
+    session: SupabaseSession? = null,
+    deletionAttempt: AccountDeletionAttempt? = null,
 ) : SessionStore {
-    override fun load(): SupabaseSession? = session
+    private var state = PersistedAuthState(session, deletionAttempt)
 
-    override fun save(session: SupabaseSession?) {
-        this.session = session
+    /** Set to make the next writes fail, as a full or locked disk would. */
+    public var failWrites: Boolean = false
+
+    override fun loadState(): PersistedAuthState = state
+
+    override fun saveState(state: PersistedAuthState) {
+        if (failWrites) throw java.io.IOException("Secure storage is unavailable")
+        this.state = state
     }
 }

@@ -13,7 +13,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Display names (port of iOS DisplayNameValidationTests), nonces, error wording and session storage. */
@@ -127,9 +126,19 @@ class AuthHelpersTest {
     @Test
     fun `saved sessions round-trip, damaged ones read as signed out, and tokens never print`() {
         val session = SupabaseSession("secret-access", "secret-refresh", 1_800_000_000, "USER-A")
-        assertEquals(session, SessionStore.decode(SessionStore.encode(session)))
+        val proof = AccountDeletionAttempt("user-a", "secret-bearer", "secret-code", "secret-token", "n".repeat(16), IdTokenProvider.GOOGLE)
+        val state = PersistedAuthState(session, proof)
+        assertEquals(state, SessionStore.decode(SessionStore.encode(state)))
+        assertEquals(2, state.version)
+        // A bare session, as stored before proofs were kept with it.
+        val bare = """{"accessToken":"a","refreshToken":"r","expiresAtEpochSecond":1,"userId":"u"}"""
+        assertEquals(PersistedAuthState(SupabaseSession("a", "r", 1, "u")), SessionStore.decode(bare))
         assertEquals("user-a", session.scope)
-        listOf("", "not json", "{}", """{"accessToken":"a"}""").forEach { assertNull(SessionStore.decode(it), it) }
+        listOf("", "not json", "{}", """{"accessToken":"a"}""", "[1]", """{"version":"x"}""").forEach {
+            assertEquals(PersistedAuthState.SIGNED_OUT, SessionStore.decode(it), it)
+        }
+        assertFalse(proof.toString().contains("secret"))
+        assertFalse(state.toString().contains("secret"))
         assertFalse(session.toString().contains("secret"))
     }
 }

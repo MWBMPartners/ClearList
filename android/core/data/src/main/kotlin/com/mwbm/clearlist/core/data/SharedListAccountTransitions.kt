@@ -19,6 +19,14 @@ public class SharedListAccountTransitions(
         engine().saveBeforeAccountTransition()
     }
 
+    override suspend fun removeDeletedAccountData(scope: String) {
+        engine().removeDeletedAccountData(scope)
+    }
+
+    override fun deletionStarted() {
+        engine().suspendNetworking()
+    }
+
     override fun commit(scope: String) {
         val current = engine()
         current.resetForAccountTransition()

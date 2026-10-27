@@ -119,6 +119,52 @@ class AccountTransitionTest {
             assertTrue(engine.pendingUpserts.isEmpty())
         }
 
+    private fun TestScope.deletingAuth(reply: HttpResponse): AuthClient =
+        AuthClient(
+            SupabaseConfig("https://example.invalid", "anon"),
+            { _, _ -> reply },
+            InMemorySessionStore(SupabaseSession("a", "ra", 4_102_444_800, "USER-A")),
+            backgroundScope,
+            SharedListAccountTransitions(backgroundScope) { engine },
+        )
+
+    @Test
+    fun `a confirmed account deletion removes the account's shared copies and signs out`() =
+        runTest {
+            store.put(listA, milk)
+            store.put(listB, bread)
+            val auth = deletingAuth(HttpResponse(200, """{"deleted":true}"""))
+            engine = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope)
+            backend.offline = true
+            engine.configure()
+            runCurrent()
+            auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+            runCurrent()
+            assertNull(store.lists[listA.id])
+            assertNotNull(store.lists[listB.id])
+            assertEquals("guest", auth.accountScope)
+        }
+
+    @Test
+    fun `a pending deletion stops the account's sync`() =
+        runTest {
+            store.put(listA, milk)
+            val auth = deletingAuth(HttpResponse(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}"""))
+            engine = SharedListSyncEngine(auth, backend, store, prefs, backgroundScope)
+            engine.configure()
+            runCurrent()
+            backend.calls.clear()
+            engine.pushItem(milk.copy(quantity = 5.0), listA)
+            assertFailsWith<com.mwbm.clearlist.core.network.SupabaseError.Http> {
+                auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+            }
+            runCurrent()
+            assertTrue(backend.requests().isEmpty(), backend.requests().toString())
+            // Nothing is lost: the edit waits in the account's queue.
+            assertNotNull(store.lists[listA.id])
+            assertTrue(auth.hasPendingAccountDeletion)
+        }
+
     @Test
     fun `account data is only ever removed for the account the engine serves`() =
         runTest {

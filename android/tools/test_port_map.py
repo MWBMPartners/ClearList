@@ -42,10 +42,6 @@ MANUAL = {
     "undoOrphanRemainsUsableUntilActuallyDeleted": "ios:SwiftData model lifetime",
     "inboxReceiptSharesTransactionAndSurvivesReload": "ios:App Group inbox (widget/extension writes); Android writes in-process",
     # Later milestones.
-    "deletionRetryRestoresExactProofAndBearerWithoutCurrentSession": "later:M12 account deletion",
-    "deletionCleanupFailureRetainsDurableProofAndSession": "later:M12 account deletion",
-    "deletionSecureStorageFailureCanRetryWithoutLosingProof": "later:M12 account deletion",
-    "concurrentDeletionCannotReplaceProofDuringTokenRefresh": "later:M12 account deletion",
 }
 
 
