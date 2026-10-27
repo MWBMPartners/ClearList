@@ -92,6 +92,9 @@ public class AuthClient(
     /** A stored session counts as signed in even after the access token lapses; requests refresh on demand. */
     public val isAuthenticated: Boolean get() = session != null
     public val currentUserId: String? get() = session?.userId
+
+    /** The stored access token, as realtime joins with it (it may be about to expire; refreshes push a new one). */
+    public val currentAccessToken: String? get() = session?.accessToken
     public val accountScope: String get() = gate.lease.scope
     public val accountLease: AccountLease get() = gate.lease
 

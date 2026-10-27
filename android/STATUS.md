@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M4 Realtime client (`ServicesRealtimeClient.swift`; API_CONTRACT §4): Phoenix v1 frames, join/leave with `join_ref`, stale-reply rejection, heartbeat, reconnect backoff, JWT push on refresh, postgres_changes filters, presence; port RealtimeJoinRefTests (SYNC_SPEC §9.11)
+**Next up:** J1a `:core:data` (new JVM module): `SharedListStore` interface + in-memory fake, and the engine's outbound path (iOS `ServicesSharedListSyncEngine.swift` §Outbound :619-798 and §Offline queues :1301-1482): journal-first edits, one request per item, PATCH-then-upsert fallback, tombstones, metadata patches, flush order (metadata → deletes → upserts), activity and alert triggers. Port the matching Cycle1SyncEngine/Round2/Cycle2 engine tests.
 
 ## Environment
 | Check | State |
@@ -57,16 +57,42 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [x] Keyset pull + PagedPull tests (all 4 iOS tests, plus the page-limit case)
 - [x] RPCs + Edge functions + error mapping (`SupabaseRpc`): `accept_invite`, push register (FCM adds `p_platform`)/unregister, notification prefs get/set, list mute, RSVP, scan balance, `list-notify`, `parse-receipt` (402 → `ScanLimitError`, 429 → `RateLimited`), recipe and ingredient reads with the anon fallback. Invite creation with a CSPRNG token kept in `InviteTokenStore`; `ShareLinks` (+ join-link parsing); `SupabaseListAlertsHost` connects `ListAlerts` to the server. Ported ScanReceiptResponseTests (4 of 5; the personal-key rule comes with receipts in M11), ScanBalanceTests (4), ShareLinkTests (3 of 4; outgoing-share suppression comes with the share UI in M8).
   - Later: `delete-account` with its retry protocol (M12, with AccountLifecycle deletion tests). `preview_invite` isn't called by iOS; it could power an Android join preview (owner's call).
-- [ ] Realtime client + RealtimeJoinRef/backoff tests + presence
+- [x] Realtime client + RealtimeJoinRef/backoff tests + presence (`RealtimeClient`, `OkHttpRealtimeSockets`, `CoopChannel`): exact join frame and bindings, ack-gated presence track, join_ref staleness, 25 s heartbeat with half-open detection, reconnect/rejoin backoff 1–30 s reset on ack, `onReconnected` after a gap, JWT push to joined channels and rejoin of the rest, leave/close, non-finite frames dropped. All 4 RealtimeJoinRefTests ported, plus 13 behaviour tests on a fake socket and one OkHttp test against a real WebSocket server.
+  - Found while testing: OkHttp reports a server-initiated close as `onClosing`, not `onClosed`; the socket now treats it as a drop (without that, a server close would have gone unnoticed until the next missed heartbeat).
 
-## M5–M14
-See PLAN.md §4. These get broken into tasks here when M4 is done.
+**M4 complete.**
+
+## M5–M14 (broken down after M4)
+Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). `:core:data` is a JVM module so the engine is tested here; Room implements its store interfaces later.
+
+### J1 Shared-list engine (`:core:data`, JVM) — from `ServicesSharedListSyncEngine.swift`
+- [ ] J1a Store interface + fake; outbound path and offline queues (journal-first, one request per item, PATCH → upsert fallback, tombstones, metadata patches, flush order, activity + alert triggers)
+- [ ] J1b Pull/reconcile: cursor, keyset pull, full-pull push of missing items, tombstones, forced-full window, revocation detection (empty list GET, owner `deleted_at`, own membership gone)
+- [ ] J1c Realtime inbound: echo suppression, item/list/activity/members handling, presence → online/shoppers, `onReconnected` → token refresh + reconcile + flush
+- [ ] J1d Share / join / leave / stop sharing / role change / delete flows; personal-copy re-keying on stop
+- [ ] J1e Account transitions (save before switch, reset per scope), personal backup (§8, chunks of 400), my-shares import
+- [ ] J1f All remaining SYNC_SPEC §9 engine tests ported (see the M3 list above)
+
+### J2 Feature logic (`:core:features-logic`, JVM)
+- [ ] List sorting, sections, collected group, search; budget maths and banner rules
+- [ ] Shopping: aisle routing + route learning, basket total, summary
+- [ ] Share Out / Take Turns assignment; people filter
+- [ ] Receipt OCR text parser; Buy Again; frequently-bought-together; quantity suggestions
+- [ ] Analytics aggregations (8 sections); CSV/text export
+- [ ] Packing generator + travel detection parser; recipe JSON-LD parser
+- [ ] Schedules, reminders and due-date rules; event countdown phases
+
+### Android (need the SDK, D1)
+- [ ] M5 Shell + DB: Room entities/DAOs implementing the J1 store, DataStore settings, Hilt, single Activity, two-tab NavHost, deep links / App Links, start-up pipeline
+- [ ] M6 Design system: 5 styles × light/dark, fonts (D6), components, Roborazzi screenshots
+- [ ] M7 Lists & items (personal) · M8 Sign-in & sharing UI (D3, D4) · M9 Collaboration extras + FCM · M10 Shopping · M11 Receipts & analytics · M12 Everything else (incl. delete-account) · M13 Widget, share target, shortcuts, Wear · M14 Release (D7)
 
 ## Unverified Android code
 (Code written without an SDK to compile it. Must be built and tested before ticking.)
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 15: M4 realtime client; **M4 complete**. 227 tests green, all declared tests ran. `dl.google.com` still returns 403, so M5–M14 are broken down JVM-first: `:core:data` becomes a JVM module (PLAN.md §2.1/§5 updated) so the sync engine can be built and tested now.
 - 2026-10-27 · iteration 14: M4 RPCs, Edge functions, invites, scan allowance, recipes. 208 tests green; every declared test has a JUnit result. Two failures on the way were test setup (an unpinned clock made a fixed-date token look expired).
 - 2026-10-27 · iteration 13: M4 PostgREST client and keyset paging. 183 tests green. Found that JUnit silently skipped 5 new tests whose `= runBlocking { … }` body ended in a value; fixed them, added `TestMethodsReturnUnitTest` so it can't recur, and confirmed every declared test in every module has a JUnit result (183/183). Also ported `validBodiesRoundTrip` and the NaN/∞ half of `pricesMustBeFiniteAndNonNegative`.
 - 2026-10-27 · iteration 12: M4 auth client ported. 154 tests green (the placeholder network test was replaced by 27 real ones).

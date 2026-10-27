@@ -52,7 +52,8 @@ clearlist-android/
 │  │                            CSV/text export, analytics aggregations, aisle-route learning, share-out/take-turns,
 │  │                            budget suggestion, frequently-bought-together, quantity suggestions
 │  ├─ database/     (Android)   Room: entities, DAOs, migrations; scope-aware (accountScope, id) keys
-│  ├─ data/         (Android)   Repositories binding Room ⇄ sync engine ⇄ network; SharedListSyncEngine (the orchestrator)
+│  ├─ data/         (JVM)       SharedListSyncEngine (the orchestrator) over store interfaces that :core:database implements;
+│  │                            repositories binding Room ⇄ engine ⇄ network. JVM so the engine is tested without an SDK.
 │  ├─ datastore/    (Android)   Preferences (settings keys mirror iOS `clearlist.*`), encrypted secrets (Tink)
 │  ├─ designsystem/ (Android)   Theme tokens for the 5 styles, fonts, AppFont (.app/.appNumber), components:
 │  │                            ListMarker, ItemRow, CheckboxButton, ConfettiView, chips (glassPill), StyleTabBar,
@@ -182,7 +183,7 @@ Each milestone ends with: all tests green, the app runnable, STATUS.md updated, 
 | `ServicesSharedListItemMerge.swift` (ServerBounds, SyncedItemFields, ItemAttribution) | `:core:common` `ServerBounds`, `:core:sync` `SyncedItemFields`, `ItemAttribution` |
 | `ServicesOfflineItemJournal.swift` | `:core:sync` `OfflineItemJournal`, `SerialItemPushCoordinator` (coroutines + Mutex per item) |
 | `ServicesListMetadataJournal.swift` | `:core:sync` `ListMetadataJournal` |
-| `ServicesSharedListSyncEngine.swift` | `:core:data` `SharedListSyncEngine` (orchestration), with pure parts in `:core:sync` |
+| `ServicesSharedListSyncEngine.swift` | `:core:data` `SharedListSyncEngine` (JVM orchestration over a `SharedListStore` interface that Room implements), with pure parts in `:core:sync` |
 | `ServicesRealtimeClient.swift` | `:core:network` `RealtimeClient` |
 | `ServicesSupabaseManager.swift` | `:core:network` `SupabaseApi` + `AuthClient` |
 | `ServicesListAlerts.swift` | `:core:sync` `ListAlerts` + `:core:platform` FCM |
