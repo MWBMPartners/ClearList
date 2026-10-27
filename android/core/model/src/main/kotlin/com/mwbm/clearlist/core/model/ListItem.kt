@@ -34,6 +34,8 @@ public data class ListItem(
     val dueDate: Instant? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
+    /** The newest widget/watch toggle accepted from each source, by sequence (iOS `extensionToggleSequencesJSON`). Device-only. */
+    val extensionToggleSequences: Map<String, Long> = emptyMap(),
 ) {
     /** Unchecking clears who and when (iOS `ListItem.isChecked` didSet). */
     public fun withChecked(
