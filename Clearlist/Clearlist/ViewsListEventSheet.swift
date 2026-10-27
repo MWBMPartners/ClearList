@@ -58,19 +58,6 @@ enum EventText {
         return date.formatted(style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 
-    /// "Today", "Tomorrow", "In 6 days", "Started"; nil more than a fortnight out.
-    static func countdown(to date: Date, now: Date = .now, calendar: Calendar = .current) -> String? {
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
-                                           to: calendar.startOfDay(for: date)).day ?? 0
-        switch days {
-        case ..<0: return nil
-        case 0: return date < now ? "Started" : "Today"
-        case 1: return "Tomorrow"
-        case 2...14: return "In \(days) days"
-        default: return nil
-        }
-    }
-
     /// A live countdown string: "2d 14h 05m" when a day or more out, "14:05:32"
     /// within the final day, nil once the moment has passed.
     static func liveCountdown(to date: Date, now: Date = .now) -> String? {
@@ -80,24 +67,42 @@ enum EventText {
         let hours = (remaining % 86_400) / 3_600
         let minutes = (remaining % 3_600) / 60
         let seconds = remaining % 60
-        if days >= 1 { return "\(days)d \(hours)h \(String(format: "%02dm", minutes))" }
+        if days >= 1 { return String(format: "%dd %dh %02dm", days, hours, minutes) }
         return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
     }
 }
 
 // MARK: - Countdown Pill
 
+/// Updates on the boundaries where `EventText.liveCountdown` changes: each whole
+/// minute before `date` until the final day, each second within it, then a last
+/// update at `date` itself and no more. Anchored to `date`, so it's the same
+/// schedule whenever the parent redraws.
+struct CountdownSchedule: TimelineSchedule {
+    let date: Date
+
+    func entries(from startDate: Date, mode: Mode) -> AnyIterator<Date> {
+        var next: Date? = startDate
+        return AnyIterator {
+            guard let current = next, current <= date else { return nil }
+            let remaining = date.timeIntervalSince(current)
+            let step: TimeInterval = remaining > 86_400 ? 60 : 1
+            // The boundary just after `current`; the nudge keeps float error from repeating it.
+            next = date.addingTimeInterval(-step * ((remaining / step - 1e-6).rounded(.up) - 1))
+            return current
+        }
+    }
+}
+
 /// A fun, live-ticking countdown to a list's event (the flight out, the party).
 /// `TimelineView` drives the tick, so there's no retained timer and it pauses
-/// automatically when off-screen. Ticks every second in the final day, every
-/// minute before that.
+/// automatically when off-screen; only the icon and text redraw each tick.
 struct CountdownPill: View {
     let date: Date
     let accentColor: Color
 
     var body: some View {
-        let soon = date.timeIntervalSinceNow < 86_400
-        TimelineView(.periodic(from: .now, by: soon ? 1 : 60)) { context in
+        TimelineView(CountdownSchedule(date: date)) { context in
             let text = EventText.liveCountdown(to: date, now: context.date)
             HStack(spacing: 5) {
                 Image(systemName: text == nil ? "party.popper.fill" : "timer")
@@ -108,13 +113,13 @@ struct CountdownPill: View {
                     .contentTransition(.numericText())
                     .animation(.snappy(duration: 0.2), value: text)
             }
-            .foregroundStyle(accentColor)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(accentColor.opacity(0.14), in: Capsule())
-            .overlay(Capsule().strokeBorder(accentColor.opacity(0.18), lineWidth: 0.5))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text.map { "Countdown: \($0)" } ?? "Event time reached")
         }
-        .accessibilityLabel(EventText.liveCountdown(to: date).map { "Countdown: \($0)" } ?? "Event time reached")
+        .foregroundStyle(accentColor)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .glassPill(accent: accentColor, selected: true)
     }
 }
 
