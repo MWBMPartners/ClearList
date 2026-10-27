@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M3 list metadata: `RemoteList`, `SyncedListMetadata`, `ListMetadataJournal`, `SupabaseRows.list`, `ClearList` model, with ListMetadataJournalTests, StaleSharedMetadataTests, the event-details test and SupabaseRowsTests (list)
+**Next up:** M3 `OfflineItemJournal` + `SerialItemPushCoordinator`, with OfflineItemJournalTests (all 9)
 
 ## Environment
 | Check | State |
@@ -39,7 +39,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 
 ## M3 Sync core (`core/sync`)
 - [x] SyncedItemFields: from-remote, merging, changes (PATCH), fullBodyFields, apply. Also the `ListItem` domain model, `RemoteListItem`, `SupabaseRows.item`, `fitServerBounds`, `SyncJson` (rejects NaN/∞).
-- [ ] SyncedListMetadata + ListMetadataJournal
+- [x] SyncedListMetadata + ListMetadataJournal; also the `ClearList` domain model, `RemoteList`, `SupabaseRows.list`, list `fitServerBounds`
 - [ ] OfflineItemJournal + SerialItemPushCoordinator
 - [ ] SharedPullCursor, CoalescingRunner, ListSubscriberCounts, CoalescedWrite
 - [x] ItemAttribution (firstPushRow, receive, createdAt, addedText)
@@ -61,7 +61,8 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
-- 2026-10-27 · iteration 7: M3 item sync fields ported with SyncedItemFieldsTests, SupabaseRowsTests (items), First/RemoteAttribution, ItemRowAddedText, the due-date and assignee sync tests, ServerBoundsClamp, Round2 absurd dates, Cycle2 item bounds. 80 tests green. (The earlier ktlintFormat "failures" were non-autocorrectable rules, which `check` then reports.)
+- 2026-10-27 · iteration 8: M3 list metadata ported with ListMetadataJournalTests (4), StaleSharedMetadataTests (5), the event-details, remote-budget, list-row and list-bounds tests. 92 tests green (counted per suite from the JUnit reports).
+- 2026-10-27 · iteration 7: M3 item sync fields ported with SyncedItemFieldsTests, SupabaseRowsTests (items), First/RemoteAttribution, ItemRowAddedText, the due-date and assignee sync tests, ServerBoundsClamp, Round2 absurd dates, Cycle2 item bounds. 78 tests green. (The earlier ktlintFormat "failures" were non-autocorrectable rules, which `check` then reports.)
 - 2026-10-27 · iteration 6: M2 complete. Item catalog, suggestion bank and item-emoji rules ported, with the Cycle1/Cycle2 ListDetail catalog tests. 52 tests green. Note: `ktlintFormat` reports a failure on the first pass over freshly generated files and is clean on the next; `check` is the gate.
 - 2026-10-27 · iteration 5: M2 list kinds ported with ListIconTests and ListKindTests. Icons keep their SF Symbol name as the shared identity; the design system maps it to Android drawables. 41 tests green.
 - 2026-10-27 · iteration 4: M1 complete. CurrencyFormat ported, with CurrencyFormattingTests, CurrencyInputTests, NumericCrashSafetyTests (money) and the moneySum checks. 36 tests green.
