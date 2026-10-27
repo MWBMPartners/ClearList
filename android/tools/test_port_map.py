@@ -46,7 +46,6 @@ MANUAL = {
     "deletingHidesTheListUntilUndoOrTheWindowEnds": "later:M7 Home (undo window)",
     "permanentListsAreNeverDeleted": "later:M7 Home",
     "undoMessageSaysWhatHappensToASharedList": "later:M7 Home (undo messages)",
-    "anOutgoingShareDoesNotComeBackAsAJoin": "later:M8 share sheet (outgoing-share suppression)",
     "deletionRetryRestoresExactProofAndBearerWithoutCurrentSession": "later:M12 account deletion",
     "deletionCleanupFailureRetainsDurableProofAndSession": "later:M12 account deletion",
     "deletionSecureStorageFailureCanRetryWithoutLosingProof": "later:M12 account deletion",
