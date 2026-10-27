@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M1 ServerBounds + timestamps (`core/common`), porting Cycle2 ServerBounds, ServerBoundsClamp, Round2 date-clamp and TimestampParsingTests
+**Next up:** M1 currency formatting (port `UtilitiesCurrency.swift`), then M2 catalog + list kinds
 
 ## Environment
 | Check | State |
@@ -25,11 +25,12 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 
 ## M1 Domain + bounds (`core/model`, `core/common`)
 - [x] Enums with raw values: ListType, AisleCategory (+ display, emoji, colour, default aisle order), ItemUnit, ShareRole/InviteRole (iOS labels), RsvpStatus (+ summary), ListAlertKind, ActivityAction, PushPlatform, TripType, WeatherCategory, RecurringInterval, NutriScore, NovaGroup. UI-only enums (AppStyle, ShareOutStrategy, TimePeriod) move to their feature milestones.
-- [ ] ServerBounds: grapheme-safe scalar cutting (1000/10000/200), amounts, quantity, epoch seconds clamp
-- [ ] Timestamps: parse every server form; emit whole-second `Z`
-- [ ] Id rules: lowercase emit, case-insensitive compare
-- [ ] QuantityFormat, currency formatting
-- [ ] Tests ported: TimestampParsingTests, Cycle2 ServerBounds, Round2 date clamp, ServerBoundsClamp, JournalNumberSanitising
+- [x] ServerBounds: grapheme-safe scalar cutting (1000/10000/200), amounts, quantity, epoch seconds clamp. Grapheme boundaries come from `java.text.BreakIterator`: extended clusters on JDK 20+ and on Android (ICU).
+- [x] Timestamps: parse every server form; emit whole-second `Z`
+- [x] Id rules: lowercase emit, case-insensitive compare, strict UUID shape
+- [x] QuantityFormat (locale-aware, ≤2 decimals, half-even)
+- [ ] Currency formatting (`UtilitiesCurrency.swift`)
+- [x] Tests ported: TimestampParsingTests (7/7), ServerBoundsTests.textIsCut…, EpochSecondsCrashTests.nonFiniteAndHugeDates…, plus the clamp rules behind ServerBoundsClampTests. The item- and journal-level versions (ServerBoundsClamp, modelsAreBrought…, JournalNumberSanitising, everySyncPath…, aRemoteCheckedAt…) come with SyncedItemFields in M3.
 
 ## M2 Catalog + list kinds (`core/catalog`)
 - [ ] 36 list kinds (symbol, emoji, type, colour, keywords) + matching rules + legacy emoji map
@@ -60,6 +61,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 3: M1 ServerBounds, SupabaseTimestamp, Ids, QuantityFormat ported, with their iOS tests. 25 tests green.
 - 2026-10-27 · iteration 2 (cont.): M1 enums copied from `ModelsEnums.swift`/`ViewsShareListSheet.swift`, with every raw value pinned by tests (12 tests green).
 - 2026-10-27 · iteration 2: M0.3–M0.4. ktlint in `check`, with its first finding auto-fixed. CI workflow added (manual or labelled).
 - 2026-10-27 · iteration 1: M0.1–M0.2. Gradle 9.8.2 + `build-logic` convention plugin `clearlist.kotlin.library` (explicit API, warnings as errors, JVM 17, JUnit 6). Six JVM modules; Android modules gated on SDK presence. `./gradlew check`: 6/6 tests pass.
