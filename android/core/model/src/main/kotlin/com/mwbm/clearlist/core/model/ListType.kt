@@ -5,7 +5,11 @@ package com.mwbm.clearlist.core.model
  * CHECK on it, so an unknown value reads as [GENERAL]
  * (iOS `ModelsEnums.swift` ListType).
  */
-public enum class ListType(public val raw: String, public val displayName: String, public val defaultEmoji: String) {
+public enum class ListType(
+    public val raw: String,
+    public val displayName: String,
+    public val defaultEmoji: String,
+) {
     GROCERY("grocery", "Grocery / Shopping", "🛒"),
     TODO("todo", "To-Do", "✅"),
     PACKING("packing", "Packing", "🧳"),

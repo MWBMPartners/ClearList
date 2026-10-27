@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M0.3 ktlint + detekt wired into `check`
+**Next up:** M1 enums with raw values (`core/model`)
 
 ## Environment
 | Check | State |
@@ -19,8 +19,8 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 ## M0 Bootstrap
 - [x] M0.1 Gradle wrapper, `settings.gradle.kts` with the Android-optional switch, version catalog, `build-logic` convention plugins (kotlin-jvm, android-library, android-application, compose)
 - [x] M0.2 JVM module skeletons: `core/model`, `core/common`, `core/catalog`, `core/sync`, `core/network`, `core/features-logic`, each with one passing test
-- [ ] M0.3 ktlint + detekt wired into `check`
-- [ ] M0.4 GitHub Actions workflow (JVM `check`; Android build when the SDK is present on the runner); trigger per D2
+- [x] M0.3 ktlint wired into `check` (ktlint_official, 140 columns). **detekt deferred:** stable 1.23.8 targets Kotlin 2.0, and Kotlin 2.4 support is only in 2.0.0-alpha. Add it when 2.0 is stable.
+- [x] M0.4 GitHub Actions workflow: `./gradlew check` on JDK 21; runs on manual dispatch or a `run-ci` PR label (D2 default). Not run yet: no push access.
 - [ ] M0.5 README, CLAUDE.md, docs in place; draft PR opened
 
 ## M1 Domain + bounds (`core/model`, `core/common`)
@@ -60,5 +60,6 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 2: M0.3–M0.4. ktlint in `check`, with its first finding auto-fixed. CI workflow added (manual or labelled).
 - 2026-10-27 · iteration 1: M0.1–M0.2. Gradle 9.8.2 + `build-logic` convention plugin `clearlist.kotlin.library` (explicit API, warnings as errors, JVM 17, JUnit 6). Six JVM modules; Android modules gated on SDK presence. `./gradlew check`: 6/6 tests pass.
 - 2026-10-27: plan, contract, sync spec and feature inventory written from the iOS source (ClearList `dc33df7`). Backend Android prerequisites in ClearList PR #3.

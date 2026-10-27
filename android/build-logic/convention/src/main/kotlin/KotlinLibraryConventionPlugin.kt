@@ -17,6 +17,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 class KotlinLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("org.jetbrains.kotlin.jvm")
+        // Formatting is part of `check`; rules live in the root .editorconfig.
+        pluginManager.apply("org.jlleitschuh.gradle.ktlint")
         val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
         extensions.configure<JavaPluginExtension> {
