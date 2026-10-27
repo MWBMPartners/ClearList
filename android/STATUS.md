@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** Recipe page fetch over OkHttp (iOS `RecipeImportService.importRecipe`: https public hosts only, every redirect re-checked against `RecipeImport.isPublicHost`, 5 MB cap, UTF-8 then Latin-1, iPhone-like User-Agent, 20 s timeout), with MockWebServer tests; that finishes J2.
+**Next up:** J3a combined shopping session and the shopping live-update state (iOS `ModelsCombinedSession.swift`: merged rows across lists, subtitles, basket prices, check-off targets; `ModelsShoppingActivity.swift` + the pure parts of `ServicesShoppingActivityService.swift`), porting the Cycle2/Round2 shopping-row and combined-session tests.
 
 ## Environment
 | Check | State |
@@ -83,7 +83,16 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - [x] CSV/text export and the AI export (`CsvExport`: receipts, monthly summary and item-price CSVs with the Excel BOM, `csvEscape`, `csvDate`, `dayRange`, and `printf`, which rounds the exact binary value half-to-even like Swift's `String(format:)`, so 1.005 prints "1.00" as on iOS, not Java's "1.01"; `ListsTextExport`; `AiExport` spending summary, receipt sections and the JSON blob with iOS field names and Swift reference-date times). Ported Cycle1ExportTests and Cycle2PipelineTests' one-pass check, plus the CSV columns, summary rows, text export and blob shape. Not byte-identical JSON: Kotlin writes 2.0 where Swift writes 2 (same number to any reader).
 - [x] Loyalty card barcodes (`Ean13` from the iOS module tables; `LoyaltyBarcode.make` picking QR, EAN-13 or the Code 128 fallback with ZXing core, as PLAN §3 says; `BarLayout` whole-unit bars in a nine-module quiet zone; `PointValue` wording). Ported Cycle1EAN13Tests; every symbology and all ten EAN-13 first digits are read back by ZXing's decoder, so a till scanner accepts them. ZXing comes from Maven Central (excluded from the Google Maven filter).
 - [x] Packing generator, travel detection, recipe JSON-LD (`TravelParsing` whole-word matching, booking test, destination, trip type, weather; `TravelDetection` calendar-event rules, day markers, unseen trips, lenient Siri values; `DetectedTrip`; `PackingListGenerator`; `RecipeImport` JSON-LD extraction and parsing, ISO durations, SSRF host guard). Ported Cycle1HomeTests' travel tests, Cycle3CompanionUXTests' travel parsing, Round2CompanionTests' deterministic parsing and booking rules, Cycle1PackingListTests and Cycle2's JSON-LD test, plus calendar-event, packing-list and recipe-field cases. The recipe fetch (https only, redirects re-checked, 5 MB cap) moves to the network task below.
-- [ ] Recipe page fetch over OkHttp with the SSRF redirect guard and Latin-1 fallback (iOS `RecipeImportService.importRecipe`)
+- [x] Recipe page fetch (`RecipePageFetcher` in `:core:network`: https public hosts only, redirects followed by hand and each re-checked (a refused one isn't followed and its own reply is the page, as on iOS), 16 redirects at most, a declared size over 5 MB refused before reading and the read capped too, UTF-8 then Latin-1, a phone-browser User-Agent, no cookies or cache, 20 s timeouts). 9 tests against a local https server (okhttp-tls, test only); the guard is `RecipeImport.isPublicHost`, wired by the app.
+
+**J2 complete: the feature logic in `:core:features-logic` is ported.**
+
+### J3 Remaining iOS logic (JVM), found by listing every iOS Services/Models/Utilities file against the port
+- [ ] J3a Combined shopping session and shopping live-update state (`ModelsCombinedSession`, `ModelsShoppingActivity`, `ServicesShoppingActivityService` pure parts)
+- [ ] J3b Custom emoji learning and custom items (`ServicesCustomEmojiService`, `ModelsCustomEmojiMapping`, `ModelsUserCustomItem`), list-detail add rules (`incrementTarget`)
+- [ ] J3c Barcode product lookup and aisle from Open Food Facts tags (`ServicesBarcodeScannerService`), voice input text parsing (`ServicesVoiceInputService`), tracked baskets (`ModelsTrackedBasket`)
+- [ ] J3d Widget/watch item mutations (`ServicesExtensionItemMutation`), AI settings switches (`UtilitiesAISettings`), outgoing-share suppression (`UtilitiesOutgoingShare`), store geofence rules (`ModelsStoreLocation`, `ServicesLocationService` pure parts), `ServicesCollaborationService`
+- [ ] J3e Home search and undo-delete windows (the port map's M7 "later" tests that are logic only)
 - [x] Schedules, reminders and due-date rules; event countdown phases (`RepeatingTime.nextAfter` with Apple's `.nextTime` handling of skipped and repeated clock times, iOS's Sunday = 1 weekdays; `ListSchedule` next reset and reminder, latest missed reset, idempotent cycle reset, owner-only resets on shared lists, starting the clock when armed; `ListNotifications` reset/reminder/due texts, triggers and which device reminds; `EventPhase`, `EventText` live countdown, redraw ticks, RSVP summary, default event and due times; `DueText`). Ported ListAssignmentsTests' two recurring-reset tests and CollaborationExtrasTests' due wording, countdown/redraw schedule and due-reminder tests, plus clock-change, weekday/day-of-month, owner-only and notification-text cases. Android has no 64-notification cap; the due-reminder `room` is the caller's choice.
 
 ### Android (need the SDK, D1)
@@ -96,6 +105,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 33: recipe page fetch; J2 complete. 521 tests green, all declared tests ran. 10 mutants; one survivor (the declared-size check, masked by the read cap) now has a test that a slow oversized page is refused at once. Listed the iOS logic still unported as J3.
 - 2026-10-27 · iteration 32: J2 Open Food Facts. 512 tests green, all declared tests ran. 13 mutants: two survivors (a 503 with a JSON body, a cached row without calories) now have tests.
 - 2026-10-27 · iteration 31: J2 loyalty barcodes. 497 tests green, all declared tests ran. 11 mutants: two survivors (a swapped first-digit parity row, a non-digit that passes the check sum) now have tests.
 - 2026-10-27 · iteration 30: J2 schedules, reminders and event countdown. 490 tests green, all declared tests ran. 18 mutants; one survivor (a reset due exactly now) now has a test. Two of my own test expectations were wrong (two separately built lists aren't equal; a shared item given to someone else rightly doesn't remind).
