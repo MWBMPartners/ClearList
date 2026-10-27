@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ActivityAction
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.SupabaseRest
 import com.mwbm.clearlist.core.sync.RemoteList
@@ -55,6 +56,8 @@ public interface SharedListBackend {
     )
 
     public suspend fun fetchMyDisplayName(): String?
+
+    public suspend fun fetchActivity(listId: UUID): List<ListActivityRow>
 }
 
 /** [SharedListBackend] over the real PostgREST client. */
@@ -98,4 +101,6 @@ public class SupabaseSharedListBackend(
     ): Unit = rest.logActivity(listId, action, displayName, itemName, itemEmoji, targetName)
 
     override suspend fun fetchMyDisplayName(): String? = rest.fetchMyDisplayName()
+
+    override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> = rest.fetchActivity(listId)
 }

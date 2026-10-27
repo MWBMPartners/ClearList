@@ -10,12 +10,17 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.CoopChannel
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.RealtimeClient
+import com.mwbm.clearlist.core.network.RealtimePostgresChange
 import com.mwbm.clearlist.core.sync.CoalescedWrite
 import com.mwbm.clearlist.core.sync.CoalescingRunner
 import com.mwbm.clearlist.core.sync.ItemAttribution
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.core.sync.ListMetadataJournal
+import com.mwbm.clearlist.core.sync.ListSubscriberCounts
 import com.mwbm.clearlist.core.sync.OfflineItemJournal
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
@@ -35,12 +40,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -68,6 +77,8 @@ public class SharedListSyncEngine(
     private val prefs: PreferenceStore,
     private val scope: CoroutineScope,
     private val alerts: ListAlerts? = null,
+    /** Live updates; without one the engine still syncs by pulling. */
+    private val realtime: RealtimeClient? = null,
 ) {
     private var configuredLease: AccountLease? = null
     private val operations = HashSet<Job>()
@@ -101,6 +112,27 @@ public class SharedListSyncEngine(
     /** Items a collaborator just changed, for three seconds (drives the row glow). */
     public val recentlyChangedItemIds: StateFlow<Set<UUID>> get() = recentlyChanged.asStateFlow()
 
+    /** Lists whose realtime channel is joined, and the screens holding each one. */
+    private val subscribedLists = HashSet<UUID>()
+    private var subscriberCounts = ListSubscriberCounts()
+    private val shoppingListIds = HashSet<UUID>()
+    private val online = MutableStateFlow<Map<UUID, Set<String>>>(emptyMap())
+    private val shoppersByList = MutableStateFlow<Map<UUID, List<String>>>(emptyMap())
+    private val activityByList = MutableStateFlow<Map<UUID, List<ActivityEntry>>>(emptyMap())
+    private var refreshCollector: Job? = null
+
+    /** Inbound changes apply one at a time, in arrival order, even when the database suspends. */
+    private val inbound = Mutex()
+
+    /** User ids present on each list right now. */
+    public val onlineUserIds: StateFlow<Map<UUID, Set<String>>> get() = online.asStateFlow()
+
+    /** Other members shopping each list right now, by name ("Jo is shopping now"). */
+    public val shoppers: StateFlow<Map<UUID, List<String>>> get() = shoppersByList.asStateFlow()
+
+    /** Each list's feed, newest first, at most [ActivityEntry.FEED_LIMIT]. */
+    public val activity: StateFlow<Map<UUID, List<ActivityEntry>>> get() = activityByList.asStateFlow()
+
     /** Members of each shared list, the owner included. */
     public val members: StateFlow<Map<UUID, List<ListShareMember>>> get() = membersByList.asStateFlow()
 
@@ -126,6 +158,15 @@ public class SharedListSyncEngine(
     public suspend fun configure() {
         if (configuredLease != null) return
         configuredLease = auth.accountLease
+        realtime?.onReconnected = {
+            launch {
+                auth.refreshIfNeeded()
+                reconcileAllShared()
+                flushQueues()
+            }
+        }
+        // Joined channels hold the JWT they joined with: hand them every new one.
+        refreshCollector = scope.launch { auth.sessionRefreshed.collect { realtime?.refreshAccessToken() } }
         loadQueues()
         rebuildSharedListCache()
         if (!auth.isAuthenticated) return
@@ -141,6 +182,7 @@ public class SharedListSyncEngine(
         if (configuredLease == null || !auth.isAuthenticated) return
         launch {
             auth.refreshIfNeeded()
+            realtime?.refreshAccessToken()
             reconcileAllShared()
             flushQueues()
         }
@@ -173,6 +215,17 @@ public class SharedListSyncEngine(
         membersByList.value = emptyMap()
         recentlyChanged.value = emptySet()
         reconcileAllRunner.cancel()
+        refreshCollector?.cancel()
+        refreshCollector = null
+        subscribedLists.forEach { realtime?.leave(CoopChannel.topic(it)) }
+        subscribedLists.clear()
+        subscriberCounts = ListSubscriberCounts()
+        realtime?.disconnect()
+        realtime?.onReconnected = null
+        shoppingListIds.clear()
+        online.value = emptyMap()
+        shoppersByList.value = emptyMap()
+        activityByList.value = emptyMap()
     }
 
     public suspend fun loadMyDisplayName(): String? {
@@ -447,6 +500,119 @@ public class SharedListSyncEngine(
         for (listId in listIds) store.list(listId, accountScope)?.let(::pushListMetadata)
     }
 
+    // Subscribe / unsubscribe and inbound realtime
+
+    /**
+     * A screen showing a shared list (list detail, shopping mode, share sheet)
+     * opens its channel and reconciles. Counted per list: balance every call
+     * with [unsubscribe]; the channel stays open until the last presenter leaves.
+     */
+    public fun subscribe(list: ClearList) {
+        subscriberCounts.add(list.id)
+        openChannel(list)
+    }
+
+    public fun unsubscribe(listId: UUID) {
+        if (subscriberCounts.remove(listId)) closeChannel(listId)
+    }
+
+    private fun openChannel(list: ClearList) {
+        if (!auth.isAuthenticated || !syncs(list) || list.shareRole == ShareRole.REVOKED) return
+        val listId = list.id
+        if (sharedListIds.add(listId)) launch { seedMissingBaselines(list) }
+        if (listId in subscribedLists) {
+            launch { reconcile(listId) }
+            return
+        }
+        val realtime = realtime ?: return
+        subscribedLists += listId
+        val channel = realtime.channel(CoopChannel.topic(listId))
+        channel.onPostgresChange = { change -> launch { inbound.withLock { handleRemoteChange(change, listId) } } }
+        channel.onPresenceChange = { members ->
+            if (configuredLease == auth.accountLease) {
+                online.value = online.value + (listId to CoopChannel.onlineUserIds(members))
+                shoppersByList.value = shoppersByList.value + (listId to CoopChannel.shoppers(members, myUserId))
+            }
+        }
+        realtime.join(channel, CoopChannel.bindings(listId), myUserId, presencePayload(listId))
+        launch {
+            reconcile(listId)
+            refreshMembersQuietly(listId)
+            refreshActivity(listId)
+            flushQueues()
+        }
+    }
+
+    private fun closeChannel(listId: UUID) {
+        if (!subscribedLists.remove(listId)) return
+        realtime?.leave(CoopChannel.topic(listId))
+        online.value = online.value - listId
+        shoppersByList.value = shoppersByList.value - listId
+    }
+
+    /** Shopping mode on a shared list shows "<name> is shopping now" to everyone else on it. */
+    public fun setShopping(
+        shopping: Boolean,
+        listId: UUID,
+    ) {
+        if (shopping == (listId in shoppingListIds)) return
+        if (shopping) shoppingListIds += listId else shoppingListIds -= listId
+        if (listId !in subscribedLists) return
+        realtime?.let { it.updatePresence(it.channel(CoopChannel.topic(listId)), presencePayload(listId)) }
+    }
+
+    private fun presencePayload(listId: UUID) = CoopChannel.presencePayload(myName, listId in shoppingListIds, myUserId)
+
+    /** One streamed row change (API_CONTRACT §4.3). Never advances the pull cursor: only a completed pull may. */
+    internal suspend fun handleRemoteChange(
+        change: RealtimePostgresChange,
+        listId: UUID,
+    ) {
+        when (change.table) {
+            "list_items" -> {
+                val remote = decodeRecord(change.record, RemoteListItem.serializer()) ?: return
+                if (isMine(remote.lastModifiedBy)) return
+                val list = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
+                applyRemoteItem(remote, list, pulse = true)
+            }
+            "grocery_lists" -> {
+                val remote = decodeRecord(change.record, RemoteList.serializer()) ?: return
+                // Our own echo, always: a later local edit must never be rebased onto it.
+                if (isMine(remote.lastModifiedBy)) return
+                val list = store.list(listId, accountScope)?.takeIf { syncs(it) && it.shareRole != ShareRole.REVOKED } ?: return
+                applyRemoteList(remote, list)
+            }
+            "list_activity" -> {
+                val row = decodeRecord(change.record, ListActivityRow.serializer()) ?: return
+                val entry = ActivityEntry.from(row) ?: return
+                val feed = listOf(entry) + activityByList.value[listId].orEmpty()
+                activityByList.value = activityByList.value + (listId to feed.take(ActivityEntry.FEED_LIMIT))
+            }
+            "list_shares" -> {
+                // A DELETE carries only the key and reaches every list's channel: react only to this list's rows.
+                if (change.kind == RealtimePostgresChange.Kind.DELETE) {
+                    val rowId = (change.oldRecord["id"] as? JsonPrimitive)?.contentOrNull?.lowercase() ?: return
+                    if (membersByList.value[listId]?.any { it.id.lowercase() == rowId } != true) return
+                }
+                refreshMembersQuietly(listId)
+            }
+        }
+    }
+
+    private fun isMine(userId: String?): Boolean = userId != null && userId.lowercase() == myUserId
+
+    private fun <T> decodeRecord(
+        record: JsonObject,
+        serializer: KSerializer<T>,
+    ): T? {
+        if (record.isEmpty()) return null
+        return try {
+            SyncJson.decodeFromJsonElement(serializer, record)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
     // Reconcile (pull)
 
     /**
@@ -713,7 +879,10 @@ public class SharedListSyncEngine(
 
     /** Stops syncing a list entirely and drops every piece of its sync state. */
     internal suspend fun forgetList(listId: UUID) {
+        subscriberCounts.forget(listId)
+        closeChannel(listId)
         sharedListIds.remove(listId)
+        activityByList.value = activityByList.value - listId
         membersByList.value = membersByList.value - listId
         resetSyncState(listId)
         pullCursor.forget(listId)
@@ -771,14 +940,54 @@ public class SharedListSyncEngine(
             acknowledgeDelete(delete)
             return
         }
-        refreshMembers(UUID.fromString(delete.listID))
+        refreshMembersQuietly(UUID.fromString(delete.listID))
     }
 
-    /** Fetches a list's members. Role changes and removals are handled with the realtime inbound path (J1c). */
+    /**
+     * Fetches a list's members and acts on our own row: a role the owner changed
+     * applies now (a demoted editor would otherwise keep queuing refused
+     * writes), and a missing row means we were removed. Throws when the members
+     * couldn't be fetched, so the share sheet can offer a retry.
+     */
     public suspend fun refreshMembers(listId: UUID) {
+        if (!isCurrentOperation() || !auth.isAuthenticated) return
         val fetched = backend.fetchListMembers(listId)
         if (!isCurrentOperation()) return
         membersByList.value = membersByList.value + (listId to fetched)
+        val me = myUserId ?: return
+        val list = store.list(listId, accountScope) ?: return
+        if (!list.isSharedRemotely || list.shareRole == ShareRole.REVOKED) return
+        val own = fetched.firstOrNull { it.userId.lowercase() == me }
+        if (own != null) {
+            val role = ShareRole.fromRaw(own.role)?.takeIf { it != ShareRole.REVOKED }
+            if (role != null && role != list.shareRole) setShareRole(role, list)
+        } else if (list.shareRole != ShareRole.OWNER) {
+            handleRevocation(listId)
+        }
+    }
+
+    public suspend fun refreshActivity(listId: UUID) {
+        if (!isCurrentOperation() || !auth.isAuthenticated) return
+        val rows =
+            try {
+                backend.fetchActivity(listId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+        if (!isCurrentOperation()) return
+        activityByList.value = activityByList.value + (listId to rows.mapNotNull { ActivityEntry.from(it) })
+    }
+
+    private suspend fun refreshMembersQuietly(listId: UUID) {
+        try {
+            refreshMembers(listId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The next event, foreground or reconnect retries.
+        }
     }
 
     private fun enqueueUpsert(itemId: UUID) {

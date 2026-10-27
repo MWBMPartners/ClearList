@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -253,6 +254,8 @@ class SharedListSyncEngineOutboundTest {
 
             backend.calls.clear()
             backend.itemIsLive = true
+            // Still an editor as far as the server says, so only the tombstone's fate is in question.
+            backend.members = listOf(ListShareMember("row-me", list.id.toString(), "user-a", "editor"))
             engine.itemWillBeDeleted(eggs, list)
             runCurrent()
             // A live row we couldn't change: we may have lost edit rights, so check our role and keep the tombstone.

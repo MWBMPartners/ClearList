@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
@@ -185,6 +186,14 @@ internal class FakeBackend : SharedListBackend {
     ) {
         if (offline) return
         activity += Logged(action, itemName, targetName)
+    }
+
+    var activityRows: List<ListActivityRow> = emptyList()
+
+    override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> {
+        reachable()
+        calls += "activity"
+        return activityRows
     }
 
     override suspend fun fetchMyDisplayName(): String? {
