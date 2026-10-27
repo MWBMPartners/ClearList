@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J2 list logic in `:core:features-logic` (iOS `ViewsListDetailView.swift` and helpers; inventory §2.4): item sections and sort orders, the collected group, search, reorder (port `reorderUsesRenderedIDsAfterRemoteRemovalAndCheckoff` and `invalidDragOffsetsAndViewerMovesDoNotChangeOrder`), budget maths and the budget banner rules, with the iOS tests that pin them.
+**Next up:** J2 shopping logic in `:core:features-logic` (iOS `ViewsShoppingModeView.swift` `ShoppingItemOrdering`/`ShoppingTrip`, `ServicesAisleMemoryService.swift`; inventory §2.8–2.9): store layouts and the learned aisle route (confidence threshold, recording a trip's check-off sequence), shopping-mode sections with recently checked rows, basket total, the trip summary, with the iOS Round2Shopping/Cycle shopping tests.
 
 ## Environment
 | Check | State |
@@ -73,7 +73,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 **J1 complete: the shared-list engine is ported.**
 
 ### J2 Feature logic (`:core:features-logic`, JVM)
-- [ ] List sorting, sections, collected group, search; budget maths and banner rules
+- [x] List sorting, sections, collected group; budget maths and banner rules (`ListDetail`, `ListStats`, `ItemSortOrder`, `PersonFilter`, `ListHeaderText`, `AssignablePerson`). Ported ModelLogicTests (counts, totals, budget ratio and colours, sections), Cycle2 `sectionsFollowPreferredAislesThenDefaultOrder`, FeatureArchived grouping, AppShell home/item order, ListAssignments filter + progress, ListViewSafety reorder (both §9.13 tests) and budget ratio. Search moves to the Home task (it lives in `HomeView`).
 - [ ] Shopping: aisle routing + route learning, basket total, summary
 - [ ] Share Out / Take Turns assignment; people filter
 - [ ] Receipt OCR text parser; Buy Again; frequently-bought-together; quantity suggestions
@@ -91,6 +91,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 22: J2 list-detail logic. 329 tests green, all declared tests ran; the two reorder tests left the port map's "later" list.
 - 2026-10-27 · iteration 21: J1f audit; **J1 complete**. 311 tests green, all declared tests ran. Every SYNC_SPEC §9 test is mapped in `docs/TEST_PORT_MAP.md`; CI fails if the map goes stale.
 - 2026-10-27 · iteration 20: J1e account switching, account-data removal and the personal backup. 299 tests green, all declared tests ran; a mutation (treating 5xx as a row rejection) fails 2 tests.
 - 2026-10-27 · iteration 19: J1d sharing flows. 288 tests green, all declared tests ran. `SupabaseRest.leaveSharedList` now takes the display name for its `left` feed entry (iOS sends it; it had been "Someone").
