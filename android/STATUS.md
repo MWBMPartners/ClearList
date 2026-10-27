@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M1 currency formatting (port `UtilitiesCurrency.swift`), then M2 catalog + list kinds
+**Next up:** M2 list kinds: 36 kinds from `ViewsComponentsListKinds.swift`, plus keyword matching and the legacy emoji map
 
 ## Environment
 | Check | State |
@@ -29,7 +29,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [x] Timestamps: parse every server form; emit whole-second `Z`
 - [x] Id rules: lowercase emit, case-insensitive compare, strict UUID shape
 - [x] QuantityFormat (locale-aware, ≤2 decimals, half-even)
-- [ ] Currency formatting (`UtilitiesCurrency.swift`)
+- [x] Currency formatting (`UtilitiesCurrency.swift`): symbols, minor digits, locale formatting, strict input parsing, exact penny sums rounded half away from zero (Swift `rounded()`)
 - [x] Tests ported: TimestampParsingTests (7/7), ServerBoundsTests.textIsCut…, EpochSecondsCrashTests.nonFiniteAndHugeDates…, plus the clamp rules behind ServerBoundsClampTests. The item- and journal-level versions (ServerBoundsClamp, modelsAreBrought…, JournalNumberSanitising, everySyncPath…, aRemoteCheckedAt…) come with SyncedItemFields in M3.
 
 ## M2 Catalog + list kinds (`core/catalog`)
@@ -61,6 +61,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 4: M1 complete. CurrencyFormat ported, with CurrencyFormattingTests, CurrencyInputTests, NumericCrashSafetyTests (money) and the moneySum checks. 36 tests green.
 - 2026-10-27 · iteration 3: M1 ServerBounds, SupabaseTimestamp, Ids, QuantityFormat ported, with their iOS tests. 25 tests green.
 - 2026-10-27 · iteration 2 (cont.): M1 enums copied from `ModelsEnums.swift`/`ViewsShareListSheet.swift`, with every raw value pinned by tests (12 tests green).
 - 2026-10-27 · iteration 2: M0.3–M0.4. ktlint in `check`, with its first finding auto-fixed. CI workflow added (manual or labelled).
