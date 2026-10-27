@@ -963,6 +963,8 @@ Bulk assignment (`itemsAssigned`) writes no feed entries.
 
 Cancellation leaves the batch untouched.
 
+**Self-cancelling timer (iOS, suspected bug).** `report` starts with `timers[key]?.cancel()` (`ServicesListAlerts.swift:256`). When a timer fires, that handle is the task running the report, so the report cancels itself before it calls `notifyList`. `URLSession` then most likely fails with `URLError.cancelled`. That is not a `CancellationError`, so the outcome is `keep`, and the batch goes out only at the next `reportNow` (leaving the foreground or relaunching). Android removes the fired timer from the map before reporting, so the debounce times above hold. This has not been confirmed on a device. If it is confirmed, the iOS fix is the same one-line change.
+
 **`reportNow`** runs on launch and on leaving the foreground, and reports everything that is waiting.
 
 **`shopping`:** sent at once when the user taps "Tell everyone you're shopping". `done` or `retry` counts as told (`ServicesListAlerts.swift:202-210`; `ViewsShoppingModeView.swift:130-146`). It is not batched.

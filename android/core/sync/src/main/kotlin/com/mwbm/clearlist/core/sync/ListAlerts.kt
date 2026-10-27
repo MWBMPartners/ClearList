@@ -1,0 +1,422 @@
+package com.mwbm.clearlist.core.sync
+
+import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.PushPlatform
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** The two kinds of shared-list alert a member can turn off (`rpc/clearlist_notification_prefs`). */
+@Serializable
+public data class ListAlertPrefs(
+    val itemsGiven: Boolean,
+    val itemsCollected: Boolean,
+) {
+    public companion object {
+        public val DEFAULT: ListAlertPrefs = ListAlertPrefs(itemsGiven = true, itemsCollected = true)
+    }
+}
+
+/** A `list-notify` reply: the HTTP status and the raw body. */
+public data class NotifyReply(
+    val status: Int,
+    val body: String,
+)
+
+/** What [ListAlerts] needs from the rest of the app: the session, the network and the sync engine. */
+public interface ListAlertsHost {
+    public val isAuthenticated: Boolean
+
+    /** The signed-in account's scope (lowercase user id). */
+    public val accountScope: String
+
+    /** `POST functions/v1/list-notify` (API_CONTRACT §3.12). Throws on a network failure. */
+    public suspend fun notifyList(
+        listId: UUID,
+        kind: ListAlertKind,
+        itemIds: List<UUID>,
+    ): NotifyReply
+
+    /** `rpc/clearlist_register_push_device` (API_CONTRACT §3.4). */
+    public suspend fun registerPushDevice(
+        token: String,
+        environment: String,
+        platform: PushPlatform,
+    )
+
+    /** `rpc/clearlist_unregister_push_device`. */
+    public suspend fun unregisterPushDevice(token: String)
+
+    /** Whether the list still has queued item upserts; the server counts only edits that have landed. */
+    public fun hasUnsentItems(listId: UUID): Boolean
+}
+
+/**
+ * Push alerts for shared lists (iOS `ListAlerts`; SYNC_SPEC §8.3). What the
+ * user does on a shared list is gathered into one alert per pause: ticks once
+ * the user has stopped for a while (sooner when the list is finished),
+ * hand-offs and notes after a short wait, "I'm at the shop" at once. The
+ * server works out the counts and who hears them.
+ *
+ * Timers run in [scope]; confine it to one dispatcher, like the sync engine.
+ * The app calls [reportNow] on launch and when it leaves the foreground, and
+ * keeps the process alive meanwhile (iOS uses a background task).
+ */
+public class ListAlerts(
+    private val store: PreferenceStore,
+    private val host: ListAlertsHost,
+    private val scope: CoroutineScope,
+    /** `production`, or `sandbox` for debug builds (API_CONTRACT §3.4 requires one even for FCM). */
+    private val environment: String = "production",
+) {
+    /**
+     * What's still to be reported, for one account. Saved, so a report cut
+     * short by the app closing goes out on the next launch.
+     */
+    public data class Pending(
+        val scope: String,
+        val collected: Set<UUID> = emptySet(),
+        val given: Map<UUID, Set<UUID>> = emptyMap(),
+        val noted: Map<UUID, Set<UUID>> = emptyMap(),
+    ) {
+        public data class Report(
+            val listId: UUID,
+            val kind: ListAlertKind,
+        )
+
+        val isEmpty: Boolean get() = collected.isEmpty() && given.isEmpty() && noted.isEmpty()
+
+        val reports: List<Report> get() =
+            collected.map { Report(it, ListAlertKind.COLLECTED) } +
+                given.keys.map { Report(it, ListAlertKind.GIVEN) } +
+                noted.keys.map { Report(it, ListAlertKind.NOTED) }
+
+        public fun items(
+            kind: ListAlertKind,
+            listId: UUID,
+        ): Set<UUID> =
+            when (kind) {
+                ListAlertKind.GIVEN -> given[listId].orEmpty()
+                ListAlertKind.NOTED -> noted[listId].orEmpty()
+                ListAlertKind.COLLECTED, ListAlertKind.SHOPPING -> emptySet()
+            }
+
+        /** The batch without what was sent; an emptied list's entry goes. */
+        public fun remove(
+            kind: ListAlertKind,
+            sent: Set<UUID>,
+            listId: UUID,
+        ): Pending =
+            when (kind) {
+                ListAlertKind.COLLECTED -> copy(collected = collected - listId)
+                ListAlertKind.GIVEN -> copy(given = given.subtracting(listId, sent))
+                ListAlertKind.NOTED -> copy(noted = noted.subtracting(listId, sent))
+                ListAlertKind.SHOPPING -> this
+            }
+
+        private fun Map<UUID, Set<UUID>>.subtracting(
+            listId: UUID,
+            sent: Set<UUID>,
+        ): Map<UUID, Set<UUID>> {
+            val left = this[listId].orEmpty() - sent
+            return if (left.isEmpty()) this - listId else this + (listId to left)
+        }
+    }
+
+    /** What a report's reply means for the batch. */
+    public sealed interface Outcome {
+        /** Sent, or nothing new: forget the batch. */
+        public data object Done : Outcome
+
+        /** Too soon after the last one: try again in [after] seconds. */
+        public data class Retry(
+            val after: Int,
+        ) : Outcome
+
+        /** Never going to work (not a member, push not set up, bad request): forget it. */
+        public data object Drop : Outcome
+
+        /** Offline or a server fault: keep it for the next time the app opens. */
+        public data object Keep : Outcome
+    }
+
+    private var pending: Pending = load()
+    private val timers = HashMap<String, Job>()
+
+    /** This device's FCM registration token, once Firebase has handed one over. */
+    public val deviceToken: String? get() = store.getString(TOKEN_KEY)
+
+    /** Waiting reports (tests and diagnostics). */
+    public val waiting: Pending get() = pending
+
+    // Device
+
+    /** From the messaging service: the token Firebase issued. It can change, so every launch re-sends it. */
+    public fun didRegister(token: String) {
+        store.putString(TOKEN_KEY, token)
+        scope.launch { uploadToken() }
+    }
+
+    public suspend fun uploadToken() {
+        val token = deviceToken ?: return
+        if (!host.isAuthenticated) return
+        try {
+            host.registerPushDevice(token, environment, PushPlatform.FCM)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best effort, as on iOS: the next launch sends it again.
+        }
+    }
+
+    /**
+     * Before signing out: report what's waiting, then stop this device getting
+     * the account's alerts. Gives up after [FORGET_CAP] (offline) so sign-out isn't held.
+     */
+    public suspend fun forgetDevice() {
+        if (!host.isAuthenticated) return
+        val token = deviceToken
+        withTimeoutOrNull(FORGET_CAP) {
+            reportEverything()
+            if (token != null) {
+                try {
+                    host.unregisterPushDevice(token)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The server drops stale tokens when a send fails.
+                }
+            }
+        }
+        reset(GUEST_SCOPE)
+    }
+
+    // Batching
+
+    /** The user ticked an item on a shared list. */
+    public fun itemCollected(
+        listId: UUID,
+        listIsDone: Boolean,
+    ) {
+        if (!adopt()) return
+        pending = pending.copy(collected = pending.collected + listId)
+        save()
+        schedule(listId, ListAlertKind.COLLECTED, if (listIsDone) FINISHED_PAUSE else COLLECTED_PAUSE)
+    }
+
+    /** The user gave an item to another member. */
+    public fun itemGiven(
+        itemId: UUID,
+        listId: UUID,
+    ) {
+        if (!adopt()) return
+        pending = pending.copy(given = pending.given + (listId to pending.given[listId].orEmpty() + itemId))
+        save()
+        schedule(listId, ListAlertKind.GIVEN, GIVEN_PAUSE)
+    }
+
+    /** The user wrote a note on an item that's someone else's. */
+    public fun itemNoted(
+        itemId: UUID,
+        listId: UUID,
+    ) {
+        if (!adopt()) return
+        pending = pending.copy(noted = pending.noted + (listId to pending.noted[listId].orEmpty() + itemId))
+        save()
+        schedule(listId, ListAlertKind.NOTED, GIVEN_PAUSE)
+    }
+
+    /** "I'm at the shop": tells the list's other members straight away. */
+    public suspend fun tellShopping(listId: UUID): Outcome {
+        if (!host.isAuthenticated) return Outcome.Drop
+        return try {
+            val reply = host.notifyList(listId, ListAlertKind.SHOPPING, emptyList())
+            outcome(reply.status, reply.body)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Outcome.Keep
+        }
+    }
+
+    /** Leaving the app (or opening it with reports left over): report now. */
+    public fun reportNow(): Job? {
+        if (pending.isEmpty) return null
+        return scope.launch { reportEverything() }
+    }
+
+    private suspend fun reportEverything() {
+        for (waiting in pending.reports) report(waiting.listId, waiting.kind)
+    }
+
+    /** Batches belong to the signed-in account; another account's are dropped. */
+    private fun adopt(): Boolean {
+        if (!host.isAuthenticated) return false
+        if (pending.scope != host.accountScope) reset(host.accountScope)
+        return true
+    }
+
+    private fun reset(scope: String) {
+        timers.values.forEach { it.cancel() }
+        timers.clear()
+        pending = Pending(scope)
+        save()
+    }
+
+    private fun key(
+        listId: UUID,
+        kind: ListAlertKind,
+    ) = "${kind.raw}:$listId"
+
+    private fun schedule(
+        listId: UUID,
+        kind: ListAlertKind,
+        after: Duration,
+    ) {
+        val key = key(listId, kind)
+        timers.remove(key)?.cancel()
+        timers[key] =
+            scope.launch {
+                delay(after)
+                // Detach before reporting, so the report doesn't cancel the coroutine it runs in.
+                if (timers[key] === coroutineContext.job) timers.remove(key)
+                report(listId, kind)
+            }
+    }
+
+    private suspend fun report(
+        listId: UUID,
+        kind: ListAlertKind,
+    ) {
+        timers.remove(key(listId, kind))?.cancel()
+        if (!host.isAuthenticated || pending.scope != host.accountScope) return
+        val itemIds = pending.items(kind, listId)
+        val due = if (kind == ListAlertKind.COLLECTED) listId in pending.collected else itemIds.isNotEmpty()
+        if (!due) return
+        if (host.hasUnsentItems(listId)) {
+            schedule(listId, kind, UPLOAD_WAIT)
+            return
+        }
+        val outcome =
+            try {
+                val reply = host.notifyList(listId, kind, itemIds.toList())
+                outcome(reply.status, reply.body)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Outcome.Keep
+            }
+        if (pending.scope != host.accountScope) return
+        when (outcome) {
+            Outcome.Done, Outcome.Drop -> {
+                pending = pending.remove(kind, itemIds, listId)
+                save()
+            }
+            is Outcome.Retry -> schedule(listId, kind, outcome.after.seconds)
+            Outcome.Keep -> Unit
+        }
+    }
+
+    private fun load(): Pending =
+        store.getString(PENDING_KEY)?.let { saved ->
+            try {
+                PendingJson.decodeFromString<SavedPending>(saved).pending()
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        } ?: Pending(GUEST_SCOPE)
+
+    private fun save() {
+        store.putString(PENDING_KEY, PendingJson.encodeToString(SavedPending.of(pending)))
+    }
+
+    /** The saved form: string ids, so the map keys stay JSON object keys. */
+    @Serializable
+    private data class SavedPending(
+        val scope: String,
+        val collected: Set<String> = emptySet(),
+        val given: Map<String, Set<String>> = emptyMap(),
+        val noted: Map<String, Set<String>> = emptyMap(),
+    ) {
+        fun pending() =
+            Pending(
+                scope = scope,
+                collected = collected.mapTo(HashSet(), UUID::fromString),
+                given = given.ids(),
+                noted = noted.ids(),
+            )
+
+        private fun Map<String, Set<String>>.ids() =
+            entries.associate { (list, items) -> UUID.fromString(list) to items.mapTo(HashSet(), UUID::fromString) }
+
+        companion object {
+            fun of(pending: Pending) =
+                SavedPending(
+                    scope = pending.scope,
+                    collected = pending.collected.mapTo(HashSet(), UUID::toString),
+                    given = pending.given.strings(),
+                    noted = pending.noted.strings(),
+                )
+
+            private fun Map<UUID, Set<UUID>>.strings() =
+                entries.associate { (list, items) -> list.toString() to items.mapTo(HashSet(), UUID::toString) }
+        }
+    }
+
+    public companion object {
+        /** How long a pause in ticking means the user is done for now. */
+        public val COLLECTED_PAUSE: Duration = 90.seconds
+
+        /** Sooner when the whole list is ticked: "…Everything's done". */
+        public val FINISHED_PAUSE: Duration = 5.seconds
+        public val GIVEN_PAUSE: Duration = 20.seconds
+
+        /** While the list's own edits are still uploading, the server can't count them. */
+        public val UPLOAD_WAIT: Duration = 10.seconds
+        public val FORGET_CAP: Duration = 5.seconds
+
+        public const val PENDING_KEY: String = "clearlist.listAlerts.pending"
+        public const val TOKEN_KEY: String = "clearlist.listAlerts.deviceToken"
+        private const val GUEST_SCOPE = "guest"
+
+        private val PendingJson = Json { ignoreUnknownKeys = true }
+
+        /** What a `list-notify` reply means for the batch (iOS `ListAlerts.outcome`). */
+        public fun outcome(
+            status: Int,
+            body: String,
+        ): Outcome =
+            when (status) {
+                in 200..299 -> Outcome.Done
+                429 -> Outcome.Retry((retryAfter(body) ?: 60L).coerceIn(1L, 600L).toInt() + 1)
+                400, 401, 403, 404, 503 -> Outcome.Drop
+                else -> Outcome.Keep
+            }
+
+        /** `{"retryAfter": <integer>}`; anything else (a string, a fraction, no body) counts as absent, as Swift's decoder does. */
+        private fun retryAfter(body: String): Long? {
+            val value =
+                try {
+                    (Json.parseToJsonElement(body) as? JsonObject)?.get("retryAfter") as? JsonPrimitive
+                } catch (_: SerializationException) {
+                    null
+                }
+            return value?.takeUnless { it.isString }?.longOrNull
+        }
+    }
+}

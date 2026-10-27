@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M3 ListAlerts: batching timers, pending persistence, reply outcome mapping (`ServicesListAlerts.swift`), with ListAlertsTests
+**Next up:** M4 network: auth client (`ServicesSupabaseManager.swift` sign-in with id_token, refresh coalescing, retry-once, 400/401 sign-out) in `core/network`, with MockWebServer shape tests
 
 ## Environment
 | Check | State |
@@ -43,8 +43,12 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [x] OfflineItemJournal + SerialItemPushCoordinator (coroutines; cancellation is re-thrown rather than swallowed, unlike iOS `catch { return }`)
 - [x] SharedPullCursor (exact Instants via a `PreferenceStore`), CoalescingRunner, ListSubscriberCounts, CoalescedWrite
 - [x] ItemAttribution (firstPushRow, receive, createdAt, addedText)
-- [ ] ListAlerts batching + outcome mapping
-- [ ] All SYNC_SPEC §9.1–9.9 tests ported and green
+- [x] ListAlerts batching + outcome mapping (`ListAlertsHost` injects session, network and `hasUnsentItems`; timer-fired reports don't cancel themselves, see SYNC_SPEC §8.3)
+- [ ] All SYNC_SPEC §9.1–9.9 tests ported and green. A name check after iteration 11 found these not yet matched by a Kotlin test; each is either still to port in a later milestone or ported under another name and needs confirming:
+  - M4 network: `anExactMultipleEndsWithOneEmptyPage`, `aServerIgnoringTheCursorFailsInsteadOfLoopingOrApplyingAPartialPull`, `theKeysetFilterKeepsMicrosecondsAndIsQuerySafe`, `refusalsAndCancellationAreNotRetried`, `aSecondNetworkFailureKeepsTheSessionForLater`, `validBodiesRoundTrip`, `pricesMustBeFiniteAndNonNegative`
+  - M5 repositories/engine: `deletingOneItemLeavesItsListFetchableSoTheTombstoneIsSent`, `requestResumptionRejectsARepurposedPersonalCopyButAllowsLiveEdits`, `personalBackupsNeverStampAndRowsKeepOneShape`, `theServersExactTimeAloneWouldTieTwoDevicesCopies`, `everyDeviceKeepsTheSameCopyOfARemoteInsert`, `theAddersOwnCopyStillWinsOverARemoteCopy`, `sharedListsNameWhoAddedTheItem`, `onlyASignedInUserWithoutANameIsAskedAndOnlyOnce`, `remoteRowsCarryDueDatesEventsAndMutes`, `assigningWritesNameAndAccountAndIdentityIgnoresCase`, `remoteRowsReadTheAssigneeAndOlderServersSendNone`
+  - confirm ported under another name: `modelsAreBroughtWithinTheServersColumns`
+  - iOS-only (SwiftData/CloudKit; see the iteration 10 log): `removedDuplicatesAreNeverTombstoneCandidates`, `survivorTakesTheStateTheEngineWasMaintaining`, `personalListsAndOtherAccountsCopiesAreLeftAlone`, `survivorOrderIgnoresSubMillisecondDifferencesAndBreaksTiesByContent`, `anotherContextsSaveCannotScheduleTheConfiguredContextsModels`, `stoppingOrReleasingObserverEndsActualSaveDelivery`, `deletedIdentifiersRemainAvailableWithoutResolvingDeletedModels`
 
 ## M4 Network (`core/network`)
 - [ ] Auth client (id_token, refresh coalescing, retry-once, 400/401 sign-out)
@@ -61,6 +65,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 11: ListAlerts ported with ListAlertsTests (outcome table, verbatim FCM token, relaunch persistence, signed-out, prefs), noteBatchesRemoveOnlyWhatWasSent, and timer tests on virtual time (90 s debounce, 5 s finished, 20 s hand-offs, 10 s upload wait, 429 retry, keep/drop, account switch, 5 s sign-out cap, shopping). 128 tests green. Found while porting: on iOS a timer-fired `report` cancels its own task before sending (`ServicesListAlerts.swift:256`), which probably makes the request fail as cancelled so the batch waits for `reportNow`. Android detaches the timer first. Unconfirmed on a device; raised with the owner.
 - 2026-10-27 · iteration 10: sync helpers ported with ListSubscriberCountsTests (3), CoalescingRunnerTests (2), SharedPullCursorTests and CoalescedWriteTests (2). 110 tests green. iOS-only suites not ported: SharedListDeletePass and SaveObserver (they pin SwiftData behaviour; Android writes go through repositories) and SharedCopyDeduplicator (CloudKit duplicates; Room keys on (scope, id)).
 - 2026-10-27 · iteration 9: offline item journal and the serial push coordinator ported, with OfflineItemJournalTests (all 9) plus a list-removal test. 102 tests green.
 - 2026-10-27 · iteration 8: M3 list metadata ported with ListMetadataJournalTests (4), StaleSharedMetadataTests (5), the event-details, remote-budget, list-row and list-bounds tests. 92 tests green (counted per suite from the JUnit reports).
