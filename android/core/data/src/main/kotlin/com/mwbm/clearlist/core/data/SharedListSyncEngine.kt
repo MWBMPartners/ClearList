@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
@@ -15,6 +16,8 @@ import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimePostgresChange
+import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.sync.CoalescedWrite
 import com.mwbm.clearlist.core.sync.CoalescingRunner
 import com.mwbm.clearlist.core.sync.ItemAttribution
@@ -498,6 +501,252 @@ public class SharedListSyncEngine(
             pushItem(stored.item, list)
         }
         for (listId in listIds) store.list(listId, accountScope)?.let(::pushListMetadata)
+    }
+
+    // Share / join / leave / manage
+
+    /**
+     * Shares a list for the first time: uploads the list and every item,
+     * creates the owner membership, marks the copy shared, opens its channel
+     * and returns an invite. Once the server holds the list and membership, a
+     * later failure still leaves the copy marked shared (so it isn't backed
+     * up twice as a personal list) before the error is rethrown.
+     */
+    public suspend fun shareList(
+        listId: UUID,
+        inviteRole: InviteRole = InviteRole.EDITOR,
+    ): ShareInvite =
+        withLease {
+            val uid = myUserId
+            if (!auth.isAuthenticated || uid == null) throw SharedListError.NotAuthenticated()
+            var list = requireList(listId)
+            if (!list.isVisible(accountScope) ||
+                (list.backupAccountScope != ClearList.UNASSIGNED_SCOPE && list.backupAccountScope != accountScope)
+            ) {
+                throw SharedListError.JoinFailed(
+                    "This list belongs to another backup account. Make a personal copy before sharing it from this account.",
+                )
+            }
+            loadMyDisplayName()
+            list = requireList(listId).copy(backupAccountScope = accountScope).fitServerBounds()
+            store.saveList(list)
+            val items = store.items(listId).map { it.fitServerBounds() }
+            items.forEach { store.saveItem(listId, it) }
+            // Attributed to the sharer once, like any first upload.
+            val outbound =
+                items.map { item ->
+                    val (attributed, row) = ItemAttribution.firstPushRow(item, listId, uid, cachedDisplayName)
+                    if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it) }
+                    Triple(item.id, SyncedItemFields.from(attributed), row)
+                }
+            val sentMetadata = SyncedListMetadata.from(list)
+            backend.upsertListRows(listOf(SupabaseRows.list(list, uid)))
+            list = requireList(listId)
+            listMetadataJournal.receive(sentMetadata, SyncedListMetadata.from(list), listId)
+            persistQueues()
+            backend.bootstrapOwnerMembership(listId, cachedDisplayName)
+            try {
+                requireList(listId)
+                backend.upsertListItemRows(outbound.map { it.third })
+                requireList(listId)
+                for ((itemId, fields) in outbound) {
+                    serverFields[itemId] = fields
+                    itemJournal.remember(fields, itemId, listId)
+                }
+                persistQueues()
+                markShared(listId, uid)
+                backend.createShareInvite(listId, inviteRole)
+            } catch (e: Exception) {
+                // Only repair a copy still live for this account; a cancelled or switched one stays as it is.
+                if (e !is CancellationException && isCurrentOperation()) {
+                    runCatching { markShared(listId, uid) }
+                }
+                throw e
+            }
+        }
+
+    private suspend fun markShared(
+        listId: UUID,
+        uid: String,
+    ) {
+        val shared =
+            requireList(listId).copy(
+                isSharedRemotely = true,
+                sharedAccountScope = accountScope,
+                shareRole = ShareRole.OWNER,
+                shareOwnerId = uid,
+            )
+        store.saveList(shared)
+        sharedListIds += listId
+        openChannel(shared)
+    }
+
+    /** Another invite link for a list that's already shared. */
+    public suspend fun createInvite(
+        listId: UUID,
+        role: InviteRole,
+    ): ShareInvite =
+        withLease {
+            if (!auth.isAuthenticated) throw SharedListError.NotAuthenticated()
+            requireList(listId)
+            backend.createShareInvite(listId, role)
+        }
+
+    public suspend fun refreshInvites(listId: UUID): List<ShareInvite> =
+        withLease {
+            requireList(listId)
+            backend.fetchShareInvites(listId)
+        }
+
+    public suspend fun revokeInvite(invite: ShareInvite): Unit = withLease { backend.revokeShareInvite(invite.id) }
+
+    /**
+     * Joins with an invite token (from a link): creates or reuses the local
+     * copy, takes the server's details as its baseline and opens the channel,
+     * whose first pull is a full one. Returns the list's id for navigation.
+     */
+    public suspend fun joinList(token: String): UUID =
+        withLease {
+            if (configuredLease == null) throw SharedListError.NotConfigured()
+            if (!auth.isAuthenticated) throw SharedListError.NotAuthenticated()
+            loadMyDisplayName()
+            val result = backend.acceptInvite(token)
+            val listId = result.joinedListId
+            if (listId == null) {
+                val unavailable = result.error == SupabaseError.ACCOUNT_UNAVAILABLE
+                val reason = if (unavailable) SupabaseError.ACCOUNT_UNAVAILABLE_MESSAGE else result.error
+                throw SharedListError.JoinFailed(reason ?: "Couldn't join this list.")
+            }
+            if (!isCurrentOperation()) throw CancellationException("The account changed")
+            val listType = ListType.fromRaw(result.listType ?: "")
+            val local =
+                store.list(listId, accountScope)
+                    ?: ClearList(
+                        id = listId,
+                        name = result.listName ?: "Shared List",
+                        listType = listType,
+                        emoji = result.listEmoji ?: listType.defaultEmoji,
+                        accentColorHex = result.accentColorHex ?: "#007AFF",
+                    )
+            // The server's details replace a stale local copy (a revoked copy joined again) and become the merge baseline.
+            val metadata =
+                SyncedListMetadata(
+                    name = result.listName ?: local.name,
+                    emoji = result.listEmoji ?: local.emoji,
+                    accentColorHex = result.accentColorHex ?: local.accentColorHex,
+                    budget = result.budget,
+                )
+            val role = ShareRole.fromRaw(result.role)?.takeIf { it != ShareRole.REVOKED } ?: ShareRole.EDITOR
+            openChannel(activateSharedCopy(local, role, result.ownerId, metadata))
+            listId
+        }
+
+    /** A member leaves: the feed records it first, then the local copy goes (it's the owner's list). */
+    public suspend fun leaveList(listId: UUID): Unit =
+        withLease {
+            requireList(listId)
+            backend.leaveSharedList(listId, cachedDisplayName)
+            requireList(listId)
+            forgetList(listId)
+            store.deleteList(listId)
+        }
+
+    /**
+     * The owner stops sharing: every invite and membership goes, and the list
+     * lives on here as a personal copy with new ids for it and its items, so it
+     * can't collide with the server's rows. If the server step fails nothing
+     * changes locally and it can simply be retried. Returns the new id.
+     */
+    public suspend fun stopSharing(listId: UUID): UUID =
+        withLease {
+            requireList(listId)
+            try {
+                backend.unshareList(listId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                throw SharedListError.StopSharingFailed()
+            }
+            val list = requireList(listId)
+            forgetList(listId)
+            val detached =
+                list.copy(
+                    id = UUID.randomUUID(),
+                    isSharedRemotely = false,
+                    sharedAccountScope = null,
+                    shareRole = null,
+                    shareOwnerId = null,
+                )
+            store.replaceList(listId, detached, store.items(listId).map { it.copy(id = UUID.randomUUID()) })
+            detached.id
+        }
+
+    /**
+     * Deletes a shared list from this device without tombstoning its items for
+     * everyone else: a member leaves, an owner stops sharing first (members
+     * keep a read-only copy) and removes the server row, and a revoked copy is
+     * just forgotten. Personal lists are deleted directly by their caller.
+     */
+    public suspend fun deleteList(listId: UUID) {
+        val list = store.list(listId, accountScope) ?: throw CancellationException("The list is gone")
+        if (!list.isSharedRemotely) throw SharedListError.NotConfigured()
+        when (list.shareRole) {
+            ShareRole.REVOKED -> {
+                forgetList(listId)
+                store.deleteList(listId)
+            }
+            ShareRole.OWNER -> {
+                val detachedId = stopSharing(listId)
+                // Don't leave a memberless row behind on the server.
+                try {
+                    backend.softDeleteList(listId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Nobody can reach it any more; it only costs storage.
+                }
+                store.deleteList(detachedId)
+            }
+            else -> leaveList(listId)
+        }
+    }
+
+    public suspend fun removeMember(
+        member: ListShareMember,
+        listId: UUID,
+    ): Unit =
+        withLease {
+            requireList(listId)
+            backend.removeMember(listId, member.userId)
+            requireList(listId)
+            refreshMembersQuietly(listId)
+        }
+
+    public suspend fun updateRole(
+        member: ListShareMember,
+        role: InviteRole,
+        listId: UUID,
+    ): Unit =
+        withLease {
+            requireList(listId)
+            backend.updateMemberRole(listId, member.userId, role.raw)
+            requireList(listId)
+            refreshMembersQuietly(listId)
+        }
+
+    /** Runs a user action as the configured account; it fails with cancellation once the account changes. */
+    private suspend fun <T> withLease(action: suspend () -> T): T {
+        val lease = configuredLease ?: throw SharedListError.NotConfigured()
+        return withContext(AccountOperation(lease)) {
+            if (!isCurrentOperation()) throw CancellationException("The account changed")
+            action()
+        }
+    }
+
+    /** The list as it is now for this account, or cancellation (iOS `requireAvailableList`). */
+    private suspend fun requireList(listId: UUID): ClearList {
+        if (!isCurrentOperation()) throw CancellationException("The account changed")
+        return store.list(listId, accountScope)?.takeIf { it.isVisible(accountScope) } ?: throw CancellationException("The list is gone")
     }
 
     // Subscribe / unsubscribe and inbound realtime

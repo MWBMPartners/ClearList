@@ -37,6 +37,20 @@ public interface SharedListStore {
 
     public suspend fun deleteItem(itemId: UUID)
 
+    /** Deletes a list and its items. */
+    public suspend fun deleteList(listId: UUID)
+
+    /**
+     * In one transaction, replaces the list stored as [oldListId] (and its
+     * items) with [list] and [items]: Stop Sharing gives the personal copy new
+     * ids, so it can't collide with the server's rows.
+     */
+    public suspend fun replaceList(
+        oldListId: UUID,
+        list: ClearList,
+        items: List<ListItem>,
+    )
+
     /** Records who added an item when it's first sent, without touching anything else on the row. */
     public suspend fun setAddedBy(
         itemId: UUID,

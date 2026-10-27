@@ -1,9 +1,13 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ActivityAction
+import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.serialization.json.JsonObject
@@ -58,11 +62,52 @@ public interface SharedListBackend {
     public suspend fun fetchMyDisplayName(): String?
 
     public suspend fun fetchActivity(listId: UUID): List<ListActivityRow>
+
+    public suspend fun upsertListRows(rows: List<JsonObject>)
+
+    public suspend fun bootstrapOwnerMembership(
+        listId: UUID,
+        displayName: String?,
+    )
+
+    public suspend fun createShareInvite(
+        listId: UUID,
+        role: InviteRole,
+    ): ShareInvite
+
+    public suspend fun fetchShareInvites(listId: UUID): List<ShareInvite>
+
+    public suspend fun revokeShareInvite(inviteId: String)
+
+    public suspend fun acceptInvite(token: String): AcceptInviteResult
+
+    /** Logs `left` first, then deletes our membership. */
+    public suspend fun leaveSharedList(
+        listId: UUID,
+        displayName: String?,
+    )
+
+    /** Invites first, then every membership; throws without touching memberships if the invites can't go. */
+    public suspend fun unshareList(listId: UUID)
+
+    public suspend fun softDeleteList(listId: UUID)
+
+    public suspend fun removeMember(
+        listId: UUID,
+        userId: String,
+    )
+
+    public suspend fun updateMemberRole(
+        listId: UUID,
+        userId: String,
+        role: String,
+    )
 }
 
 /** [SharedListBackend] over the real PostgREST client. */
 public class SupabaseSharedListBackend(
     private val rest: SupabaseRest,
+    private val rpc: SupabaseRpc,
 ) : SharedListBackend {
     override suspend fun upsertListItemRows(rows: List<JsonObject>): Unit = rest.upsertListItemRows(rows)
 
@@ -103,4 +148,42 @@ public class SupabaseSharedListBackend(
     override suspend fun fetchMyDisplayName(): String? = rest.fetchMyDisplayName()
 
     override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> = rest.fetchActivity(listId)
+
+    override suspend fun upsertListRows(rows: List<JsonObject>): Unit = rest.upsertListRows(rows)
+
+    override suspend fun bootstrapOwnerMembership(
+        listId: UUID,
+        displayName: String?,
+    ): Unit = rest.bootstrapOwnerMembership(listId, displayName)
+
+    override suspend fun createShareInvite(
+        listId: UUID,
+        role: InviteRole,
+    ): ShareInvite = rest.createShareInvite(listId, role)
+
+    override suspend fun fetchShareInvites(listId: UUID): List<ShareInvite> = rest.fetchShareInvites(listId)
+
+    override suspend fun revokeShareInvite(inviteId: String): Unit = rest.revokeShareInvite(inviteId)
+
+    override suspend fun acceptInvite(token: String): AcceptInviteResult = rpc.acceptInvite(token)
+
+    override suspend fun leaveSharedList(
+        listId: UUID,
+        displayName: String?,
+    ): Unit = rest.leaveSharedList(listId, displayName)
+
+    override suspend fun unshareList(listId: UUID): Unit = rest.unshareList(listId)
+
+    override suspend fun softDeleteList(listId: UUID): Unit = rest.softDeleteList(listId)
+
+    override suspend fun removeMember(
+        listId: UUID,
+        userId: String,
+    ): Unit = rest.removeMember(listId, userId)
+
+    override suspend fun updateMemberRole(
+        listId: UUID,
+        userId: String,
+        role: String,
+    ): Unit = rest.updateMemberRole(listId, userId, role)
 }

@@ -189,9 +189,12 @@ public class SupabaseRest(
     }
 
     /** Logs `left` first: once the row is gone, RLS no longer allows the activity insert. */
-    public suspend fun leaveSharedList(listId: UUID) {
+    public suspend fun leaveSharedList(
+        listId: UUID,
+        displayName: String? = null,
+    ) {
         val me = myUserId()
-        logActivity(listId, ActivityAction.LEFT, displayName = null)
+        logActivity(listId, ActivityAction.LEFT, displayName)
         request(memberPath(listId, me), "DELETE")
     }
 

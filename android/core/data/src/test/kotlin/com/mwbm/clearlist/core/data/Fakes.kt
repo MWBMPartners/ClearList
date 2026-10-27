@@ -2,9 +2,12 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.ShareInvite
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.CompletableDeferred
@@ -61,6 +64,20 @@ internal class InMemoryStore : SharedListStore {
         items.remove(itemId)
     }
 
+    override suspend fun deleteList(listId: UUID) {
+        lists.remove(listId)
+        items.values.removeAll { it.first == listId }
+    }
+
+    override suspend fun replaceList(
+        oldListId: UUID,
+        list: ClearList,
+        items: List<ListItem>,
+    ) {
+        deleteList(oldListId)
+        put(list, *items.toTypedArray())
+    }
+
     override suspend fun setAddedBy(
         itemId: UUID,
         name: String,
@@ -106,6 +123,10 @@ internal class FakeBackend : SharedListBackend {
     }
 
     override suspend fun upsertListItemRows(rows: List<JsonObject>) {
+        if (failAt == "upsert") {
+            reachable()
+            throw IOException("upsert failed")
+        }
         upsertGate?.let {
             upsertGate = null
             calls += "upsert-started"
@@ -194,6 +215,84 @@ internal class FakeBackend : SharedListBackend {
         reachable()
         calls += "activity"
         return activityRows
+    }
+
+    val listRows = mutableListOf<JsonObject>()
+    val owners = mutableListOf<Pair<UUID, String?>>()
+    var failAt: String? = null
+    var acceptResult = AcceptInviteResult(error = "This invite link is not valid")
+    var invite = ShareInvite("inv-1", "", "editor", "2026-11-03T12:00:00+00:00")
+
+    private fun step(name: String) {
+        reachable()
+        if (failAt == name) throw IOException("$name failed")
+        calls += name
+    }
+
+    override suspend fun upsertListRows(rows: List<JsonObject>) {
+        step("listRow")
+        listRows += rows
+    }
+
+    override suspend fun bootstrapOwnerMembership(
+        listId: UUID,
+        displayName: String?,
+    ) {
+        step("owner")
+        owners += listId to displayName
+    }
+
+    override suspend fun createShareInvite(
+        listId: UUID,
+        role: InviteRole,
+    ): ShareInvite {
+        step("invite")
+        return invite.copy(listId = listId.toString(), role = role.raw)
+    }
+
+    override suspend fun fetchShareInvites(listId: UUID): List<ShareInvite> {
+        step("invites")
+        return listOf(invite)
+    }
+
+    override suspend fun revokeShareInvite(inviteId: String) {
+        step("revoke")
+    }
+
+    override suspend fun acceptInvite(token: String): AcceptInviteResult {
+        step("accept")
+        return acceptResult
+    }
+
+    override suspend fun leaveSharedList(
+        listId: UUID,
+        displayName: String?,
+    ) {
+        step("leave")
+        activity += Logged(ActivityAction.LEFT, displayName)
+    }
+
+    override suspend fun unshareList(listId: UUID) {
+        step("unshare")
+    }
+
+    override suspend fun softDeleteList(listId: UUID) {
+        step("softDeleteList")
+    }
+
+    override suspend fun removeMember(
+        listId: UUID,
+        userId: String,
+    ) {
+        step("removeMember")
+    }
+
+    override suspend fun updateMemberRole(
+        listId: UUID,
+        userId: String,
+        role: String,
+    ) {
+        step("role:$role")
     }
 
     override suspend fun fetchMyDisplayName(): String? {
