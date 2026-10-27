@@ -1,0 +1,9 @@
+plugins {
+    id("clearlist.kotlin.library")
+}
+
+dependencies {
+    api(project(":core:model"))
+    api(project(":core:common"))
+    api(project(":core:catalog"))
+}

@@ -2,23 +2,23 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M0.1 Gradle skeleton
+**Next up:** M0.3 ktlint + detekt wired into `check`
 
 ## Environment
 | Check | State |
 |---|---|
 | JDK | 21 (OpenJDK) |
-| Gradle | wrapper (to be generated in M0.1) |
+| Gradle | wrapper 9.8.2 · Kotlin 2.4.21 · JVM target 17 |
 | Android SDK | ❌ not available: `dl.google.com` blocked by the session network policy (owner decision D1) |
-| Maven Central / Google Maven / Gradle plugin portal | ✅ reachable |
+| Maven Central / Google Maven / Gradle plugin portal | ✅ reachable, but Maven Central answers 429 (rate limit) on cold downloads: rerun with `--max-workers=2` until dependencies are cached |
 | GitHub push to MWBMPartners/clearlist-android | ❌ the Claude GitHub App has no access to the repo yet |
 
 ## Owner decisions (PLAN.md §10)
 - [ ] D1 allow `dl.google.com` · [ ] D2 CI trigger · [ ] D3 Firebase · [ ] D4 OAuth clients + Services ID · [ ] D5 personal-list sync (default V1) · [ ] D6 font licence · [ ] D7 Play account · [ ] D8 minSdk 26
 
 ## M0 Bootstrap
-- [ ] M0.1 Gradle wrapper, `settings.gradle.kts` with the Android-optional switch, version catalog, `build-logic` convention plugins (kotlin-jvm, android-library, android-application, compose)
-- [ ] M0.2 JVM module skeletons: `core/model`, `core/common`, `core/catalog`, `core/sync`, `core/network`, `core/features-logic`, each with one passing test
+- [x] M0.1 Gradle wrapper, `settings.gradle.kts` with the Android-optional switch, version catalog, `build-logic` convention plugins (kotlin-jvm, android-library, android-application, compose)
+- [x] M0.2 JVM module skeletons: `core/model`, `core/common`, `core/catalog`, `core/sync`, `core/network`, `core/features-logic`, each with one passing test
 - [ ] M0.3 ktlint + detekt wired into `check`
 - [ ] M0.4 GitHub Actions workflow (JVM `check`; Android build when the SDK is present on the runner); trigger per D2
 - [ ] M0.5 README, CLAUDE.md, docs in place; draft PR opened
@@ -60,4 +60,5 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 1: M0.1–M0.2. Gradle 9.8.2 + `build-logic` convention plugin `clearlist.kotlin.library` (explicit API, warnings as errors, JVM 17, JUnit 6). Six JVM modules; Android modules gated on SDK presence. `./gradlew check`: 6/6 tests pass.
 - 2026-10-27: plan, contract, sync spec and feature inventory written from the iOS source (ClearList `dc33df7`). Backend Android prerequisites in ClearList PR #3.
