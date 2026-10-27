@@ -10,7 +10,14 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        // Only Google's own artifacts come from Google Maven, so other lookups never wait on it.
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
         mavenCentral()
     }
 }
@@ -24,6 +31,7 @@ include(
     ":core:catalog",
     ":core:sync",
     ":core:network",
+    ":core:data",
     ":core:features-logic",
 )
 

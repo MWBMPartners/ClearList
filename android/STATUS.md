@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J1a `:core:data` (new JVM module): `SharedListStore` interface + in-memory fake, and the engine's outbound path (iOS `ServicesSharedListSyncEngine.swift` §Outbound :619-798 and §Offline queues :1301-1482): journal-first edits, one request per item, PATCH-then-upsert fallback, tombstones, metadata patches, flush order (metadata → deletes → upserts), activity and alert triggers. Port the matching Cycle1SyncEngine/Round2/Cycle2 engine tests.
+**Next up:** J1b pull/reconcile in `SharedListSyncEngine` (iOS `ServicesSharedListSyncEngine.swift` §Reconcile :1041-1220): `reconcile(listId)` with the cursor (`pullStart`/`advance` only after a completed pull), keyset pull of every page before applying, merge each row with the journal (pending edits rebased via `OfflineItemJournal.merge`), tombstones delete locally, full pull pushes local items the server lacks (not for viewers), list metadata via `ListMetadataJournal.receive`, revocation (empty list GET, owner `deleted_at`, own membership gone) → archived read-only `revoked` copy; `reconcileAllShared` through `CoalescingRunner`.
 
 ## Environment
 | Check | State |
@@ -66,7 +66,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). `:core:data` is a JVM module so the engine is tested here; Room implements its store interfaces later.
 
 ### J1 Shared-list engine (`:core:data`, JVM) — from `ServicesSharedListSyncEngine.swift`
-- [ ] J1a Store interface + fake; outbound path and offline queues (journal-first, one request per item, PATCH → upsert fallback, tombstones, metadata patches, flush order, activity + alert triggers)
+- [x] J1a Store interface + fake; outbound path and offline queues (journal-first, one request per item, PATCH → upsert fallback, tombstones, metadata patches, flush order, activity + alert triggers). `SharedListStore` (Room implements it), `SharedListBackend` + `SupabaseSharedListBackend`, `SharedListSyncEngine` outbound half: hot paths, 400 ms debounced `itemEdited`/`listEdited` (Android's replacement for the save observer), journal-first `pushItem`, serial per-item sends with insert attribution, PATCH → full-row fallback, delete-after-insert ordering, unapplied-delete resolution, viewer handling, metadata pushes, queue persistence per scope and restore onto local copies, missing-baseline seeding, account-lease gating. 18 engine tests; mutation-checked (removing the delete-waits-for-insert step and the personal-list guard each make a test fail).
 - [ ] J1b Pull/reconcile: cursor, keyset pull, full-pull push of missing items, tombstones, forced-full window, revocation detection (empty list GET, owner `deleted_at`, own membership gone)
 - [ ] J1c Realtime inbound: echo suppression, item/list/activity/members handling, presence → online/shoppers, `onReconnected` → token refresh + reconcile + flush
 - [ ] J1d Share / join / leave / stop sharing / role change / delete flows; personal-copy re-keying on stop
@@ -92,6 +92,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 16: J1a engine outbound half in the new JVM module `:core:data`. 245 tests green, all declared tests ran. Build fixes: `:core:network` exports OkHttp (its public types use it); Google Maven is limited to Google/Android groups, so lookups stop retrying the blocked `dl.google.com` (1,530 refused connections in one build before).
 - 2026-10-27 · iteration 15: M4 realtime client; **M4 complete**. 227 tests green, all declared tests ran. `dl.google.com` still returns 403, so M5–M14 are broken down JVM-first: `:core:data` becomes a JVM module (PLAN.md §2.1/§5 updated) so the sync engine can be built and tested now.
 - 2026-10-27 · iteration 14: M4 RPCs, Edge functions, invites, scan allowance, recipes. 208 tests green; every declared test has a JUnit result. Two failures on the way were test setup (an unpinned clock made a fixed-date token look expired).
 - 2026-10-27 · iteration 13: M4 PostgREST client and keyset paging. 183 tests green. Found that JUnit silently skipped 5 new tests whose `= runBlocking { … }` body ended in a value; fixed them, added `TestMethodsReturnUnitTest` so it can't recur, and confirmed every declared test in every module has a JUnit result (183/183). Also ported `validBodiesRoundTrip` and the NaN/∞ half of `pricesMustBeFiniteAndNonNegative`.

@@ -1,0 +1,157 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.model.ActivityAction
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.ListShareMember
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.JsonObject
+import java.io.IOException
+import java.util.UUID
+
+/** An in-memory [SharedListStore]: one copy per list id, scoped like Room's (scope, id) keys. */
+internal class InMemoryStore : SharedListStore {
+    val lists = LinkedHashMap<UUID, ClearList>()
+    val items = LinkedHashMap<UUID, Pair<UUID, ListItem>>()
+
+    fun put(
+        list: ClearList,
+        vararg listItems: ListItem,
+    ) {
+        lists[list.id] = list
+        listItems.forEach { items[it.id] = list.id to it }
+    }
+
+    fun item(id: UUID): ListItem? = items[id]?.second
+
+    override suspend fun list(
+        listId: UUID,
+        scope: String,
+    ): ClearList? = lists[listId]?.takeIf { it.isVisible(scope) }
+
+    override suspend fun sharedLists(scope: String): List<ClearList> = lists.values.filter { it.isSharedRemotely && it.isVisible(scope) }
+
+    override suspend fun items(listId: UUID): List<ListItem> = items.values.filter { it.first == listId }.map { it.second }
+
+    override suspend fun item(
+        itemId: UUID,
+        scope: String,
+    ): StoredItem? {
+        val (listId, item) = items[itemId] ?: return null
+        val list = lists[listId] ?: return null
+        return if (list.isSharedRemotely && list.isVisible(scope)) StoredItem(item, listId) else null
+    }
+
+    override suspend fun saveItem(
+        listId: UUID,
+        item: ListItem,
+    ) {
+        items[item.id] = listId to item
+    }
+
+    override suspend fun saveList(list: ClearList) {
+        lists[list.id] = list
+    }
+
+    override suspend fun setAddedBy(
+        itemId: UUID,
+        name: String,
+    ) {
+        items[itemId]?.let { (listId, item) -> items[itemId] = listId to item.copy(addedBy = name) }
+    }
+}
+
+internal data class Logged(
+    val action: ActivityAction,
+    val itemName: String?,
+    val targetName: String? = null,
+)
+
+/** A scripted server: records every call in order; can go offline or hold a call until released. */
+internal class FakeBackend : SharedListBackend {
+    val calls = mutableListOf<String>()
+    val upserted = mutableListOf<JsonObject>()
+    val patches = mutableListOf<Pair<UUID, JsonObject>>()
+    val metadataPatches = mutableListOf<Pair<UUID, JsonObject>>()
+    val activity = mutableListOf<Logged>()
+    var offline = false
+    var patchMatches = true
+    var deleteMatches = true
+    var itemIsLive: Boolean? = null
+    var displayName: String? = "Sam"
+    var members: List<ListShareMember> = emptyList()
+
+    /** Holds the next upsert until completed. */
+    var upsertGate: CompletableDeferred<Unit>? = null
+
+    private fun reachable() {
+        if (offline) throw IOException("offline")
+    }
+
+    override suspend fun upsertListItemRows(rows: List<JsonObject>) {
+        upsertGate?.let {
+            upsertGate = null
+            calls += "upsert-started"
+            it.await()
+        }
+        reachable()
+        calls += "upsert"
+        upserted += rows
+    }
+
+    override suspend fun patchListItemRow(
+        itemId: UUID,
+        fields: JsonObject,
+    ): Boolean {
+        reachable()
+        calls += "patch"
+        patches += itemId to fields
+        return patchMatches
+    }
+
+    override suspend fun patchListMetadataRow(
+        listId: UUID,
+        fields: JsonObject,
+    ) {
+        reachable()
+        calls += "metadata"
+        metadataPatches += listId to fields
+    }
+
+    override suspend fun softDeleteListItem(itemId: UUID): Boolean {
+        reachable()
+        calls += "delete"
+        return deleteMatches
+    }
+
+    override suspend fun fetchRemoteItemIsLive(itemId: UUID): Boolean? {
+        reachable()
+        calls += "isLive"
+        return itemIsLive
+    }
+
+    override suspend fun fetchListMembers(listId: UUID): List<ListShareMember> {
+        reachable()
+        calls += "members"
+        return members
+    }
+
+    override suspend fun logActivity(
+        listId: UUID,
+        action: ActivityAction,
+        displayName: String?,
+        itemName: String?,
+        itemEmoji: String?,
+        targetName: String?,
+    ) {
+        if (offline) return
+        activity += Logged(action, itemName, targetName)
+    }
+
+    override suspend fun fetchMyDisplayName(): String? {
+        reachable()
+        return displayName
+    }
+
+    fun requests() = calls.filter { it != "upsert-started" }
+}
