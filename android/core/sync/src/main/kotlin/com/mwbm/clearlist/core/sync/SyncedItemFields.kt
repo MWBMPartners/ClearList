@@ -1,0 +1,211 @@
+package com.mwbm.clearlist.core.sync
+
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ListItem
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The replicated fields of a shared item, and the three-way merge used when a
+ * collaborator's change arrives while local edits are unsent. Port of iOS
+ * `SyncedItemFields` (`ServicesSharedListItemMerge.swift`); SYNC_SPEC §4.
+ */
+@Serializable
+public data class SyncedItemFields(
+    val name: String,
+    val emoji: String,
+    val quantity: Double,
+    val unit: String,
+    val category: String,
+    val isChecked: Boolean,
+    val sortOrder: Int,
+    val notes: String? = null,
+    val price: Double? = null,
+    val recipeSource: String? = null,
+    val checkedBy: String? = null,
+    /** Whole seconds: the server returns microseconds, so a round trip must not look like an edit. */
+    val checkedAt: Long? = null,
+    /** Who's getting it: a member's account (lowercased) and/or a name. */
+    val assigneeId: String? = null,
+    val assigneeName: String? = null,
+    /** Whole seconds, like [checkedAt]. */
+    val dueAt: Long? = null,
+) {
+    /**
+     * Remote state with every field the user changed locally since [base] kept.
+     * Without a base, remote wins outright.
+     */
+    public fun merging(
+        localEdits: SyncedItemFields,
+        since: SyncedItemFields?,
+    ): SyncedItemFields {
+        val base = since ?: return this
+        val local = localEdits
+        var result =
+            copy(
+                name = if (local.name != base.name) local.name else name,
+                emoji = if (local.emoji != base.emoji) local.emoji else emoji,
+                quantity = if (local.quantity != base.quantity) local.quantity else quantity,
+                unit = if (local.unit != base.unit) local.unit else unit,
+                category = if (local.category != base.category) local.category else category,
+                sortOrder = if (local.sortOrder != base.sortOrder) local.sortOrder else sortOrder,
+                notes = if (local.notes != base.notes) local.notes else notes,
+                price = if (local.price != base.price) local.price else price,
+                recipeSource = if (local.recipeSource != base.recipeSource) local.recipeSource else recipeSource,
+                dueAt = if (local.dueAt != base.dueAt) local.dueAt else dueAt,
+            )
+        // Checked state, who and when travel together, so a local re-attribution is carried forward too.
+        if (local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt) {
+            result = result.copy(isChecked = local.isChecked, checkedBy = local.checkedBy, checkedAt = local.checkedAt)
+        }
+        // The assignee's account and name are one choice.
+        if (local.assigneeId != base.assigneeId || local.assigneeName != base.assigneeName) {
+            result = result.copy(assigneeId = local.assigneeId, assigneeName = local.assigneeName)
+        }
+        return result
+    }
+
+    /**
+     * Every replicated column with explicit nulls, for full-row upserts. The
+     * assignee columns and `due_at` only once set: older servers lack them.
+     */
+    public fun fullBodyFields(): JsonObject =
+        JsonObject(
+            buildMap {
+                put("name", JsonPrimitive(name))
+                put("emoji", JsonPrimitive(emoji))
+                put("quantity", JsonPrimitive(quantity))
+                put("unit", JsonPrimitive(unit))
+                put("category", JsonPrimitive(category))
+                put("is_checked", JsonPrimitive(isChecked))
+                put("sort_order", JsonPrimitive(sortOrder))
+                put("notes", text(notes))
+                put("price", number(price))
+                put("recipe_source", text(recipeSource))
+                put("checked_by", text(checkedBy))
+                put("checked_at", stamp(checkedAt))
+                if (assigneeId != null || assigneeName != null) {
+                    put("assignee_id", text(assigneeId))
+                    put("assignee_name", text(assigneeName))
+                }
+                if (dueAt != null) put("due_at", stamp(dueAt))
+            },
+        )
+
+    /** The PATCH body: only changed columns, the check and assignee groups whole, clears as null. */
+    public fun changes(since: SyncedItemFields): JsonObject {
+        val base = since
+        return JsonObject(
+            buildMap {
+                if (name != base.name) put("name", JsonPrimitive(name))
+                if (emoji != base.emoji) put("emoji", JsonPrimitive(emoji))
+                if (quantity != base.quantity) put("quantity", JsonPrimitive(quantity))
+                if (unit != base.unit) put("unit", JsonPrimitive(unit))
+                if (category != base.category) put("category", JsonPrimitive(category))
+                if (sortOrder != base.sortOrder) put("sort_order", JsonPrimitive(sortOrder))
+                if (notes != base.notes) put("notes", text(notes))
+                if (price != base.price) put("price", number(price))
+                if (recipeSource != base.recipeSource) put("recipe_source", text(recipeSource))
+                if (isChecked != base.isChecked || checkedBy != base.checkedBy || checkedAt != base.checkedAt) {
+                    put("is_checked", JsonPrimitive(isChecked))
+                    put("checked_by", text(checkedBy))
+                    put("checked_at", stamp(checkedAt))
+                }
+                if (assigneeId != base.assigneeId || assigneeName != base.assigneeName) {
+                    put("assignee_id", text(assigneeId))
+                    put("assignee_name", text(assigneeName))
+                }
+                if (dueAt != base.dueAt) put("due_at", stamp(dueAt))
+            },
+        )
+    }
+
+    /** These values written onto [item]. An unknown category keeps the item's own. */
+    public fun applyTo(item: ListItem): ListItem =
+        item.copy(
+            name = name,
+            emoji = emoji,
+            quantity = quantity,
+            unit = unit,
+            category = AisleCategory.fromRaw(category) ?: item.category,
+            isChecked = isChecked,
+            sortOrder = sortOrder,
+            notes = notes,
+            estimatedPrice = price,
+            recipeSource = recipeSource,
+            checkedBy = checkedBy,
+            // Keep the local sub-second instant when the whole second already matches.
+            checkedAt =
+                if (item.checkedAt?.let(ServerBounds::epochSeconds) ==
+                    checkedAt
+                ) {
+                    item.checkedAt
+                } else {
+                    checkedAt?.let(ServerBounds::instant)
+                },
+            assignedToUserId = if (item.assignedToUserId?.lowercase() == assigneeId) item.assignedToUserId else assigneeId,
+            assignedTo = assigneeName,
+            dueDate = if (item.dueDate?.let(ServerBounds::epochSeconds) == dueAt) item.dueDate else dueAt?.let(ServerBounds::instant),
+        )
+
+    public companion object {
+        /** An item's replicated fields, with numbers and names brought within the server's bounds. */
+        public fun from(item: ListItem): SyncedItemFields =
+            SyncedItemFields(
+                name = item.name,
+                emoji = item.emoji,
+                quantity = ServerBounds.quantity(item.quantity),
+                unit = item.unit,
+                category = item.category.raw,
+                isChecked = item.isChecked,
+                sortOrder = item.sortOrder,
+                notes = item.notes,
+                price = ServerBounds.amount(item.estimatedPrice),
+                recipeSource = item.recipeSource,
+                checkedBy = item.checkedBy,
+                checkedAt = item.checkedAt?.let(ServerBounds::epochSeconds),
+                assigneeId = item.assignedToUserId?.lowercase(),
+                assigneeName = item.assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+                dueAt = item.dueDate?.let(ServerBounds::epochSeconds),
+            )
+
+        /**
+         * Remote values, keeping the local emoji and category when the server's are
+         * missing or unknown to this app version. Numbers are clamped: another client
+         * (or the web) can store values this app would never produce.
+         */
+        public fun from(
+            remote: RemoteListItem,
+            fallback: ListItem,
+        ): SyncedItemFields =
+            SyncedItemFields(
+                name = remote.name,
+                emoji = remote.emoji?.takeIf { it.isNotEmpty() } ?: fallback.emoji,
+                quantity = ServerBounds.quantity(remote.quantity),
+                unit = remote.unit,
+                category = if (AisleCategory.fromRaw(remote.category) != null) remote.category else fallback.category.raw,
+                isChecked = remote.isChecked,
+                sortOrder = remote.sortOrder,
+                notes = remote.notes,
+                price = ServerBounds.amount(remote.price),
+                recipeSource = remote.recipeSource,
+                checkedBy = remote.checkedBy,
+                checkedAt = SupabaseTimestamp.parse(remote.checkedAt)?.let(ServerBounds::epochSeconds),
+                assigneeId = remote.assigneeId?.lowercase(),
+                assigneeName = remote.assigneeName,
+                dueAt = SupabaseTimestamp.parse(remote.dueAt)?.let(ServerBounds::epochSeconds),
+            )
+
+        private fun text(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+
+        private fun number(value: Double?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+
+        private fun stamp(seconds: Long?): JsonElement =
+            seconds?.let { JsonPrimitive(SupabaseTimestamp.format(ServerBounds.instant(it))) } ?: JsonNull
+    }
+}
