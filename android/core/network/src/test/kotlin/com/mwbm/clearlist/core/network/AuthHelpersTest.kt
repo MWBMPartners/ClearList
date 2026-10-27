@@ -88,6 +88,42 @@ class AuthHelpersTest {
         assertEquals("NaN", decoded.getValue("name").jsonPrimitive.content)
     }
 
+    /** iOS Cycle3CollabTests.accountUnavailableReadsAsPlainLanguage. */
+    @Test
+    fun `account unavailable reads as plain language`() {
+        val error = SupabaseError.Http(403, "Account unavailable")
+        assertEquals("Account deletion is in progress, so this account can't do that. Your personal data remains available.", error.message)
+        assertFalse(error.message!!.contains("Supabase error"))
+    }
+
+    /** iOS Cycle3CollabTests.otherFailuresKeepTheirStatusAndServerMessage. */
+    @Test
+    fun `other failures keep their status and server message`() {
+        assertEquals(
+            "Supabase error 403: This shared list is no longer editable.",
+            SupabaseError.Http(403, "This shared list is no longer editable.").message,
+        )
+        assertEquals("Supabase error 500: Account unavailable", SupabaseError.Http(500, "Account unavailable").message)
+    }
+
+    /** iOS Cycle3CollabTests.lifecycleRefusalsShowTheirGuidanceButServerConflictsKeepContext. */
+    @Test
+    fun `lifecycle refusals show their guidance but server conflicts keep context`() {
+        val guidance = "Account deletion is in progress. Open Settings to retry deletion."
+        assertEquals(guidance, SupabaseError.AccountLifecycle(guidance).message)
+        assertEquals("Supabase error 409: duplicate key value", SupabaseError.Http(409, "duplicate key value").message)
+    }
+
+    /** iOS Round2SyncTests CollaborationListIdentity.aCreatedInviteAlreadyFetchedIsNotListedTwice. */
+    @Test
+    fun `a created invite already fetched is not listed twice`() {
+        fun invite(id: String) = ShareInvite(id, "l", "editor", "2026-10-13T12:00:00Z")
+        val loaded = listOf(invite("b"), invite("a"))
+        assertEquals(listOf("b", "a"), ShareInviteList.inserting(invite("a"), loaded).map { it.id })
+        assertEquals(listOf("c", "b", "a"), ShareInviteList.inserting(invite("c"), loaded).map { it.id })
+        assertEquals(listOf("a", "b"), ShareInviteList.unique(listOf(invite("a"), invite("b"), invite("a"))).map { it.id })
+    }
+
     @Test
     fun `saved sessions round-trip, damaged ones read as signed out, and tokens never print`() {
         val session = SupabaseSession("secret-access", "secret-refresh", 1_800_000_000, "USER-A")
