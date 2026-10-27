@@ -59,8 +59,8 @@ enum EventText {
     }
 
     /// A live countdown string: "2d 14h 05m" when a day or more out, "14:05:32"
-    /// within the final day, nil once the moment has passed.
-    static func liveCountdown(to date: Date, now: Date = .now) -> String? {
+    /// within the final day ("14h 05m" without seconds), nil once the moment has passed.
+    static func liveCountdown(to date: Date, now: Date = .now, showsSeconds: Bool = true) -> String? {
         let remaining = Int(date.timeIntervalSince(now).rounded(.down))
         guard remaining > 0 else { return nil }
         let days = remaining / 86_400
@@ -68,6 +68,7 @@ enum EventText {
         let minutes = (remaining % 3_600) / 60
         let seconds = remaining % 60
         if days >= 1 { return String(format: "%dd %dh %02dm", days, hours, minutes) }
+        if !showsSeconds { return String(format: "%dh %02dm", hours, minutes) }
         return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
     }
 }
@@ -75,20 +76,27 @@ enum EventText {
 // MARK: - Countdown Pill
 
 /// Updates on the boundaries where `EventText.liveCountdown` changes: each whole
-/// minute before `date` until the final day, each second within it, then a last
-/// update at `date` itself and no more. Anchored to `date`, so it's the same
-/// schedule whenever the parent redraws.
+/// minute before `date` until the final day, each second within it (each minute
+/// while the system asks for low-frequency updates), then at `date` and once more
+/// when the celebration ends. Anchored to `date`, so it's the same schedule
+/// whenever the parent redraws.
 struct CountdownSchedule: TimelineSchedule {
     let date: Date
 
     func entries(from startDate: Date, mode: Mode) -> AnyIterator<Date> {
+        let end = date.addingTimeInterval(EventPhase.celebrationWindow)
         var next: Date? = startDate
         return AnyIterator {
-            guard let current = next, current <= date else { return nil }
+            guard let current = next, current <= end else { return nil }
             let remaining = date.timeIntervalSince(current)
-            let step: TimeInterval = remaining > 86_400 ? 60 : 1
-            // The boundary just after `current`; the nudge keeps float error from repeating it.
-            next = date.addingTimeInterval(-step * ((remaining / step - 1e-6).rounded(.up) - 1))
+            if remaining <= 0 {
+                next = current < end ? end : nil
+            } else {
+                let step: TimeInterval = remaining > 86_400 || mode == .lowFrequency ? 60 : 1
+                // The boundary just after `current`; the nudge keeps float error from repeating it.
+                let stepsLeft = max(0, (remaining / step - 1e-6).rounded(.up) - 1)
+                next = date.addingTimeInterval(-step * stepsLeft)
+            }
             return current
         }
     }
@@ -96,30 +104,54 @@ struct CountdownSchedule: TimelineSchedule {
 
 /// A fun, live-ticking countdown to a list's event (the flight out, the party).
 /// `TimelineView` drives the tick, so there's no retained timer and it pauses
-/// automatically when off-screen; only the icon and text redraw each tick.
+/// automatically when off-screen. Hitting zero on screen buzzes and bursts
+/// confetti; "It's time!" then shows for `EventPhase.celebrationWindow`.
 struct CountdownPill: View {
     let date: Date
     let accentColor: Color
 
+    @State private var showConfetti = false
+
     var body: some View {
         TimelineView(CountdownSchedule(date: date)) { context in
-            let text = EventText.liveCountdown(to: date, now: context.date)
-            HStack(spacing: 5) {
-                Image(systemName: text == nil ? "party.popper.fill" : "timer")
-                    .font(.app(size: 12, weight: .semibold))
-                Text(text ?? "It's time!")
-                    .font(.appNumber(size: 14, weight: .semibold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .animation(.snappy(duration: 0.2), value: text)
+            let phase = EventPhase(date: date, now: context.date)
+            // Seconds only while the system updates every second (not always-on).
+            let text = EventText.liveCountdown(to: date, now: context.date,
+                                               showsSeconds: context.cadence <= .seconds)
+            if phase != .over {
+                HStack(spacing: 5) {
+                    Image(systemName: text == nil ? "party.popper.fill" : "timer")
+                        .font(.app(size: 12, weight: .semibold))
+                    Text(text ?? "It's time!")
+                        .font(.appNumber(size: 14, weight: .semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.snappy(duration: 0.2), value: text)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(text.map { "Countdown: \($0)" } ?? "Event time reached")
+                .foregroundStyle(accentColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .glassPill(accent: accentColor, selected: true)
+                .overlay {
+                    if showConfetti { ConfettiView(color: accentColor) }
+                }
+                .onChange(of: phase) { old, new in
+                    if old == .upcoming && new == .celebrating { celebrate() }
+                }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(text.map { "Countdown: \($0)" } ?? "Event time reached")
         }
-        .foregroundStyle(accentColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .glassPill(accent: accentColor, selected: true)
+    }
+
+    private func celebrate() {
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        showConfetti = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            showConfetti = false
+        }
     }
 }
 
@@ -136,7 +168,7 @@ struct ListEventCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let date = list.eventDate {
                     // Live countdown to the big moment — just for fun.
-                    if date > .now {
+                    if EventPhase(date: date) != .over {
                         CountdownPill(date: date, accentColor: accentColor)
                     }
                     HStack(spacing: 6) {
