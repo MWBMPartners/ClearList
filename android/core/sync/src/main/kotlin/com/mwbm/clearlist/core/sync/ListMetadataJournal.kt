@@ -94,7 +94,7 @@ public class ListMetadataJournal(
         if (current.revision == entry.revision) pendingEntries.remove(key) else pendingEntries[key] = current.copy(baseline = entry.fields)
     }
 
-    public fun remove(listId: UUID) {
+    public fun removeList(listId: UUID) {
         pendingEntries.remove(listId.toString())
         acknowledgedFields.remove(listId.toString())
     }

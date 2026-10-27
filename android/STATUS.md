@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M3 `OfflineItemJournal` + `SerialItemPushCoordinator`, with OfflineItemJournalTests (all 9)
+**Next up:** M3 SharedPullCursor, CoalescingRunner, ListSubscriberCounts, CoalescedWrite, with their Cycle1/Cycle2 tests
 
 ## Environment
 | Check | State |
@@ -40,7 +40,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 ## M3 Sync core (`core/sync`)
 - [x] SyncedItemFields: from-remote, merging, changes (PATCH), fullBodyFields, apply. Also the `ListItem` domain model, `RemoteListItem`, `SupabaseRows.item`, `fitServerBounds`, `SyncJson` (rejects NaN/∞).
 - [x] SyncedListMetadata + ListMetadataJournal; also the `ClearList` domain model, `RemoteList`, `SupabaseRows.list`, list `fitServerBounds`
-- [ ] OfflineItemJournal + SerialItemPushCoordinator
+- [x] OfflineItemJournal + SerialItemPushCoordinator (coroutines; cancellation is re-thrown rather than swallowed, unlike iOS `catch { return }`)
 - [ ] SharedPullCursor, CoalescingRunner, ListSubscriberCounts, CoalescedWrite
 - [x] ItemAttribution (firstPushRow, receive, createdAt, addedText)
 - [ ] ListAlerts batching + outcome mapping
@@ -61,6 +61,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 9: offline item journal and the serial push coordinator ported, with OfflineItemJournalTests (all 9) plus a list-removal test. 102 tests green.
 - 2026-10-27 · iteration 8: M3 list metadata ported with ListMetadataJournalTests (4), StaleSharedMetadataTests (5), the event-details, remote-budget, list-row and list-bounds tests. 92 tests green (counted per suite from the JUnit reports).
 - 2026-10-27 · iteration 7: M3 item sync fields ported with SyncedItemFieldsTests, SupabaseRowsTests (items), First/RemoteAttribution, ItemRowAddedText, the due-date and assignee sync tests, ServerBoundsClamp, Round2 absurd dates, Cycle2 item bounds. 78 tests green. (The earlier ktlintFormat "failures" were non-autocorrectable rules, which `check` then reports.)
 - 2026-10-27 · iteration 6: M2 complete. Item catalog, suggestion bank and item-emoji rules ported, with the Cycle1/Cycle2 ListDetail catalog tests. 52 tests green. Note: `ktlintFormat` reports a failure on the first pass over freshly generated files and is clean on the next; `check` is the gate.
