@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M1 enums with raw values (`core/model`)
+**Next up:** M1 ServerBounds + timestamps (`core/common`), porting Cycle2 ServerBounds, ServerBoundsClamp, Round2 date-clamp and TimestampParsingTests
 
 ## Environment
 | Check | State |
@@ -24,7 +24,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [ ] M0.5 README, CLAUDE.md, docs in place; draft PR opened
 
 ## M1 Domain + bounds (`core/model`, `core/common`)
-- [ ] Enums with raw values: ListType, AisleCategory (+ display, emoji, colour, default aisle order), ItemUnit, roles, RSVP, alert kinds, activity actions, TripType, WeatherCategory, RecurringInterval, NutriScore, NOVA, AppStyle, ShareOutStrategy, TimePeriod
+- [x] Enums with raw values: ListType, AisleCategory (+ display, emoji, colour, default aisle order), ItemUnit, ShareRole/InviteRole (iOS labels), RsvpStatus (+ summary), ListAlertKind, ActivityAction, PushPlatform, TripType, WeatherCategory, RecurringInterval, NutriScore, NovaGroup. UI-only enums (AppStyle, ShareOutStrategy, TimePeriod) move to their feature milestones.
 - [ ] ServerBounds: grapheme-safe scalar cutting (1000/10000/200), amounts, quantity, epoch seconds clamp
 - [ ] Timestamps: parse every server form; emit whole-second `Z`
 - [ ] Id rules: lowercase emit, case-insensitive compare
@@ -60,6 +60,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 2 (cont.): M1 enums copied from `ModelsEnums.swift`/`ViewsShareListSheet.swift`, with every raw value pinned by tests (12 tests green).
 - 2026-10-27 · iteration 2: M0.3–M0.4. ktlint in `check`, with its first finding auto-fixed. CI workflow added (manual or labelled).
 - 2026-10-27 · iteration 1: M0.1–M0.2. Gradle 9.8.2 + `build-logic` convention plugin `clearlist.kotlin.library` (explicit API, warnings as errors, JVM 17, JUnit 6). Six JVM modules; Android modules gated on SDK presence. `./gradlew check`: 6/6 tests pass.
 - 2026-10-27: plan, contract, sync spec and feature inventory written from the iOS source (ClearList `dc33df7`). Backend Android prerequisites in ClearList PR #3.
