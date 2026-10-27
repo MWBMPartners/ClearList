@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J2 shopping logic in `:core:features-logic` (iOS `ViewsShoppingModeView.swift` `ShoppingItemOrdering`/`ShoppingTrip`, `ServicesAisleMemoryService.swift`; inventory §2.8–2.9): store layouts and the learned aisle route (confidence threshold, recording a trip's check-off sequence), shopping-mode sections with recently checked rows, basket total, the trip summary, with the iOS Round2Shopping/Cycle shopping tests.
+**Next up:** J2 Share Out / Take Turns and the people list (iOS `ServicesListAssignments.swift`: `ListAssignments.people` for shared lists and households, `ShareOutStrategy` by aisle/evenly, `takeTurns` rotation, `leader`/`finished`, `AssignmentRoster`, `AssignablePerson.colorHex` with the household palette), with the rest of ListAssignmentsTests.
 
 ## Environment
 | Check | State |
@@ -74,7 +74,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 
 ### J2 Feature logic (`:core:features-logic`, JVM)
 - [x] List sorting, sections, collected group; budget maths and banner rules (`ListDetail`, `ListStats`, `ItemSortOrder`, `PersonFilter`, `ListHeaderText`, `AssignablePerson`). Ported ModelLogicTests (counts, totals, budget ratio and colours, sections), Cycle2 `sectionsFollowPreferredAislesThenDefaultOrder`, FeatureArchived grouping, AppShell home/item order, ListAssignments filter + progress, ListViewSafety reorder (both §9.13 tests) and budget ratio. Search moves to the Home task (it lives in `HomeView`).
-- [ ] Shopping: aisle routing + route learning, basket total, summary
+- [x] Shopping: aisle routing + route learning, trip finish (`AisleMemory` pairwise vote + Kahn sort, `ShoppingItemOrdering`, `StoreLayout`/`LearnedStoreLayout`, `PermanentListCycle` archive-and-clear incl. the 12 h auto tidy-up, `ShoppingTrip` finish rules). Ported ShoppingOrderingTests (4), Round2LiveActivity sections/aisle progress (3), `learnedRouteFollowsMajorityOrderWithAverageEdgeStrength`, PermanentListCycleTests, the three Round2AppShell trip-archive tests, plus a tie-strength test the mutation check showed was missing. Basket total and summary come with combined shopping (they use the receipt/price data in J2 receipts).
 - [ ] Share Out / Take Turns assignment; people filter
 - [ ] Receipt OCR text parser; Buy Again; frequently-bought-together; quantity suggestions
 - [ ] Analytics aggregations (8 sections); CSV/text export
@@ -91,6 +91,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 23: J2 shopping logic. 345 tests green, all declared tests ran. A mutation (ties counted at full strength) survived the iOS-derived tests; added an even-split test that catches it.
 - 2026-10-27 · iteration 22: J2 list-detail logic. 329 tests green, all declared tests ran; the two reorder tests left the port map's "later" list.
 - 2026-10-27 · iteration 21: J1f audit; **J1 complete**. 311 tests green, all declared tests ran. Every SYNC_SPEC §9 test is mapped in `docs/TEST_PORT_MAP.md`; CI fails if the map goes stale.
 - 2026-10-27 · iteration 20: J1e account switching, account-data removal and the personal backup. 299 tests green, all declared tests ran; a mutation (treating 5xx as a row rejection) fails 2 tests.
