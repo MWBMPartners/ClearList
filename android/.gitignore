@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Supplied per environment, never committed
+google-services.json
+*.jks
+*.keystore
+secrets.properties

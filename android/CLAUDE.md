@@ -1,0 +1,35 @@
+# ClearList Android: working rules
+
+This app must behave exactly like the iOS app in MWBMPartners/ClearList and sync with it through the same Supabase backend. Read PLAN.md first, then the doc for your area:
+- `docs/API_CONTRACT.md`: what goes over the wire.
+- `docs/SYNC_SPEC.md`: the shared-list algorithm and the iOS tests to port.
+- `docs/IOS_FEATURE_INVENTORY.md`: screens, strings, styles, models.
+
+## Non-negotiables
+- **The iOS code is the source of truth.** If a doc is wrong, fix the doc in the same change and cite the iOS file:line.
+- **Wire format:**
+  - Lowercase UUIDs.
+  - Whole-second UTC `Z` timestamps when sending.
+  - Never send `deleted_at` (except a tombstone), `updated_at`, `created_at`, `version` or `last_modified_*`.
+  - Send `(is_checked, checked_by, checked_at)` together, and `(assignee_id, assignee_name)` together.
+  - Explicit JSON `null` when clearing a field.
+  - Optional columns (`assignee_*`, `due_at`, `event_*`) stay out of full rows until they are set.
+- **Bounds:** apply `ServerBounds` before every snapshot or push. Text limits count Unicode scalars and cut at grapheme boundaries.
+- **Tests:**
+  - A sync behaviour is done only when its ported iOS test passes. Name it after the iOS test.
+  - Never skip, disable or weaken a test to get green.
+- **No secrets in git.** The service-role key, Anthropic key, Firebase admin JSON, keystores and `google-services.json` are all excluded (the last is supplied per environment and git-ignored). The Supabase anon key is public and fine.
+- **Android SDK may be missing** in some environments. JVM modules must always build and test with `./gradlew check`. Android code that couldn't be compiled goes under "Unverified Android code" in STATUS.md and is never described as working.
+
+## Code style
+- Kotlin, `explicitApi()` in library modules.
+- Coroutines and Flow. No RxJava.
+- Pure logic in JVM modules. Android modules stay thin.
+- Comment density and naming follow the surrounding code. Prefer the iOS names for ported types (`SyncedItemFields`, `OfflineItemJournal`, …) so the two codebases can be read side by side.
+- UI strings live in `strings.xml`, copied verbatim from iOS.
+- testTags match the iOS accessibility identifiers (inventory §6).
+
+## Workflow
+- Branch `claude/android-app`, with one draft PR to `main`.
+- Update STATUS.md in every commit that finishes a task.
+- Backend changes belong in MWBMPartners/ClearList (`supabase/`), with PGlite / handler tests there.
