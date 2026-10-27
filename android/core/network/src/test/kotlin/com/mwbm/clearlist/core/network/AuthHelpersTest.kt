@@ -1,5 +1,13 @@
 package com.mwbm.clearlist.core.network
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -60,6 +68,24 @@ class AuthHelpersTest {
             SupabaseConfig.PRODUCTION.anonKey,
         )
         assertEquals("https://awflqeelefizohkgcopn.supabase.co/functions/v1", SupabaseConfig.PRODUCTION.functionsUrl)
+    }
+
+    /** iOS Cycle1SyncEngineTests.validBodiesRoundTrip. */
+    @Test
+    fun `valid bodies round-trip`() {
+        val body =
+            buildJsonObject {
+                put("quantity", 2.5)
+                put("notes", JsonNull)
+                put("is_checked", true)
+                put("name", "NaN")
+            }
+        SupabaseRest.requireFinite(body)
+        val decoded = Json.parseToJsonElement(body.toString()).jsonObject
+        assertEquals(2.5, decoded.getValue("quantity").jsonPrimitive.double)
+        assertEquals(JsonNull, decoded["notes"])
+        assertEquals(true, decoded.getValue("is_checked").jsonPrimitive.boolean)
+        assertEquals("NaN", decoded.getValue("name").jsonPrimitive.content)
     }
 
     @Test

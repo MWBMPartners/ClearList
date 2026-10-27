@@ -59,7 +59,7 @@ class AuthRequestShapeTest {
 
     @Test
     fun `sign-in exchanges the ID token, then fills in the profile`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply(200, signedIn)
             reply(201, "")
             val store = InMemorySessionStore()
@@ -94,7 +94,7 @@ class AuthRequestShapeTest {
 
     @Test
     fun `without a name or email the profile carries only the id`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply(200, signedIn.replace("\"sam@example.com\"", "null"))
             reply(500, """{"message":"boom"}""")
             val client = client()
@@ -113,7 +113,7 @@ class AuthRequestShapeTest {
 
     @Test
     fun `refresh sends only the refresh token`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply(200, signedIn)
             val store = InMemorySessionStore(SupabaseSession("expired", "refresh-0", 1_799_999_000, "9f1c6a3e-0000-4000-8000-000000000001"))
             assertEquals("access-1", client(store).validToken())
@@ -126,7 +126,7 @@ class AuthRequestShapeTest {
 
     @Test
     fun `a refused sign-in reports the server's message and stays signed out`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply(400, """{"error":"invalid_request","error_description":"Bad ID token","msg":"Bad ID token"}""")
             val client = client()
             val error = assertFailsWith<SupabaseError.Http> { client.signInWithIdToken(IdTokenProvider.GOOGLE, "bad", "nonce") }
@@ -136,9 +136,8 @@ class AuthRequestShapeTest {
 
     @Test
     fun `an unreadable sign-in reply is a decoding failure`() =
-        runBlocking {
+        runBlocking<Unit> {
             reply(200, """{"access_token":"a"}""")
             assertFailsWith<SupabaseError.DecodingFailed> { client().signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce") }
-            Unit
         }
 }

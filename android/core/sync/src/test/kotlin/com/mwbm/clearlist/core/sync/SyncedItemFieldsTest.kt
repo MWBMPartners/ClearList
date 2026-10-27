@@ -120,6 +120,9 @@ class SyncedItemFieldsTest {
             assertEquals(expected, fields.quantity, "remote quantity $incoming")
             assertEquals(expected, fields.applyTo(milk).quantity)
         }
+        // iOS Cycle1SyncEngineTests.pricesMustBeFiniteAndNonNegative.
+        assertNull(SyncedItemFields.from(row(price = Double.NaN), milk).price)
+        assertNull(SyncedItemFields.from(row(price = Double.POSITIVE_INFINITY), milk).price)
         assertEquals(0.0, SyncedItemFields.from(row(price = -4.0), milk).price)
         assertEquals(3.49, SyncedItemFields.from(row(price = 3.49), milk).price)
         assertNull(SyncedItemFields.from(row(price = null), milk).price)

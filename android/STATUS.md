@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M4 PostgREST calls exactly per API_CONTRACT §5 (`SupabaseRest` on top of `AuthClient` + `SupabaseRequests.rest`; NaN/∞ refused before sending), with MockWebServer shape tests per call
+**Next up:** M4 RPCs + Edge functions + error mapping: invite create (token + `InviteTokenStore`) and `accept_invite`, RSVP/mute/notification-prefs RPCs, push device register/unregister, `list-notify` (a `ListAlertsHost` implementation), recipe fetch with the anon fallback, then the remaining API_CONTRACT §3 calls, with MockWebServer shape tests
 
 ## Environment
 | Check | State |
@@ -45,7 +45,6 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [x] ItemAttribution (firstPushRow, receive, createdAt, addedText)
 - [x] ListAlerts batching + outcome mapping (`ListAlertsHost` injects session, network and `hasUnsentItems`; timer-fired reports don't cancel themselves, see SYNC_SPEC §8.3)
 - [ ] All SYNC_SPEC §9.1–9.9 tests ported and green. A name check after iteration 11 found these not yet matched by a Kotlin test; each is either still to port in a later milestone or ported under another name and needs confirming:
-  - M4 network: `anExactMultipleEndsWithOneEmptyPage`, `aServerIgnoringTheCursorFailsInsteadOfLoopingOrApplyingAPartialPull`, `theKeysetFilterKeepsMicrosecondsAndIsQuerySafe`, `refusalsAndCancellationAreNotRetried`, `aSecondNetworkFailureKeepsTheSessionForLater`, `validBodiesRoundTrip`, `pricesMustBeFiniteAndNonNegative`
   - M5 repositories/engine: `deletingOneItemLeavesItsListFetchableSoTheTombstoneIsSent`, `requestResumptionRejectsARepurposedPersonalCopyButAllowsLiveEdits`, `personalBackupsNeverStampAndRowsKeepOneShape`, `theServersExactTimeAloneWouldTieTwoDevicesCopies`, `everyDeviceKeepsTheSameCopyOfARemoteInsert`, `theAddersOwnCopyStillWinsOverARemoteCopy`, `sharedListsNameWhoAddedTheItem`, `onlyASignedInUserWithoutANameIsAskedAndOnlyOnce`, `remoteRowsCarryDueDatesEventsAndMutes`, `assigningWritesNameAndAccountAndIdentityIgnoresCase`, `remoteRowsReadTheAssigneeAndOlderServersSendNone`
   - confirm ported under another name: `modelsAreBroughtWithinTheServersColumns`
   - iOS-only (SwiftData/CloudKit; see the iteration 10 log): `removedDuplicatesAreNeverTombstoneCandidates`, `survivorTakesTheStateTheEngineWasMaintaining`, `personalListsAndOtherAccountsCopiesAreLeftAlone`, `survivorOrderIgnoresSubMillisecondDifferencesAndBreaksTiesByContent`, `anotherContextsSaveCannotScheduleTheConfiguredContextsModels`, `stoppingOrReleasingObserverEndsActualSaveDelivery`, `deletedIdentifiersRemainAvailableWithoutResolvingDeletedModels`
@@ -54,8 +53,8 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [x] Auth client (id_token, refresh coalescing, retry-once, 400/401 sign-out): `AuthClient`, `AccountRequestGate` + `AccountOperation` lease, `OkHttpTransport`, `SupabaseError` wording, `Nonce`, `DisplayNames`, `SessionStore` interface. Ported: RefreshRetryTests (3), DisplayNameValidationTests, AccountLifecycleTests' three gate tests; MockWebServer shapes for id_token exchange, profile upsert and refresh.
   - Deliberate difference: the refresh saves the rotated token inside the shared refresh job, so a cancelled caller can't lose it (iOS checks cancellation before persisting).
   - Later: the encrypted `SessionStore` (M5), Google/Apple credential UI (M8), the pending-account-deletion state and its tests (M12, with deletion).
-- [ ] PostgREST calls exactly per API_CONTRACT §5 (MockWebServer shape tests)
-- [ ] Keyset pull + PagedPull tests
+- [x] PostgREST calls per API_CONTRACT §5 (`SupabaseRest`): list/item upserts, item and metadata PATCH, soft deletes and the liveness check, list read, owner membership bootstrap, members/role/remove/leave/stop sharing, invite list/revoke, activity write/read, RSVP read, display name read/set, recipe import count. MockWebServer pins method, path, headers (`apikey`, Bearer, `Content-Type`, no `Accept`, Prefer) and body for each. NaN/∞ refused before sending.
+- [x] Keyset pull + PagedPull tests (all 4 iOS tests, plus the page-limit case)
 - [ ] RPCs + Edge functions + error mapping
 - [ ] Realtime client + RealtimeJoinRef/backoff tests + presence
 
@@ -67,6 +66,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 13: M4 PostgREST client and keyset paging. 183 tests green. Found that JUnit silently skipped 5 new tests whose `= runBlocking { … }` body ended in a value; fixed them, added `TestMethodsReturnUnitTest` so it can't recur, and confirmed every declared test in every module has a JUnit result (183/183). Also ported `validBodiesRoundTrip` and the NaN/∞ half of `pricesMustBeFiniteAndNonNegative`.
 - 2026-10-27 · iteration 12: M4 auth client ported. 154 tests green (the placeholder network test was replaced by 27 real ones).
 - 2026-10-27 · iteration 11: ListAlerts ported with ListAlertsTests (outcome table, verbatim FCM token, relaunch persistence, signed-out, prefs), noteBatchesRemoveOnlyWhatWasSent, and timer tests on virtual time (90 s debounce, 5 s finished, 20 s hand-offs, 10 s upload wait, 429 retry, keep/drop, account switch, 5 s sign-out cap, shopping). 128 tests green. Found while porting: on iOS a timer-fired `report` cancels its own task before sending (`ServicesListAlerts.swift:256`), which probably makes the request fail as cancelled so the batch waits for `reportNow`. Android detaches the timer first. Unconfirmed on a device; raised with the owner.
 - 2026-10-27 · iteration 10: sync helpers ported with ListSubscriberCountsTests (3), CoalescingRunnerTests (2), SharedPullCursorTests and CoalescedWriteTests (2). 110 tests green. iOS-only suites not ported: SharedListDeletePass and SaveObserver (they pin SwiftData behaviour; Android writes go through repositories) and SharedCopyDeduplicator (CloudKit duplicates; Room keys on (scope, id)).
