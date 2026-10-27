@@ -148,7 +148,7 @@ class ProductNameTest {
     @Test
     fun `unicode spaces and digits are read like iOS`() {
         // A no-break space separates words, as Swift's isWhitespace does.
-        assertEquals("semi skimmed milk", ProductName.canonical("Semi Skimmed Milk 4 Pints"))
-        assertEquals("bananas", ProductName.canonical("BANANAS LOOSE"))
+        assertEquals("semi skimmed milk", ProductName.canonical("Semi Skimmed Milk 4\u00A0Pints"))
+        assertEquals("bananas", ProductName.canonical("BANANAS\u00A0LOOSE"))
     }
 }

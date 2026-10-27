@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** J2 packing generator, travel detection parser and recipe JSON-LD parser (iOS `PackingListGenerator`, the travel-detection service, `RecipeImportService.parseRecipeFromJSONLD`), porting Cycle1PackingListTests, the Cycle2 JSON-LD test and the travel/recipe suites.
+**Next up:** J2 schedules, reminders and due-date rules, event countdown phases (iOS recurring list resets `resetForNewCycle`/`latestResetDate`, reminder scheduling rules, event countdown and celebration phases), porting the recurring-reset tests left from ListAssignmentsTests and the schedule/event suites.
 
 ## Environment
 | Check | State |
@@ -82,7 +82,8 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - [ ] Open Food Facts client (iOS `NutritionService`: search URL, lenient response decoding, cache purge by version, receipt calorie estimate), with Cycle1NutritionServiceTests
 - [x] CSV/text export and the AI export (`CsvExport`: receipts, monthly summary and item-price CSVs with the Excel BOM, `csvEscape`, `csvDate`, `dayRange`, and `printf`, which rounds the exact binary value half-to-even like Swift's `String(format:)`, so 1.005 prints "1.00" as on iOS, not Java's "1.01"; `ListsTextExport`; `AiExport` spending summary, receipt sections and the JSON blob with iOS field names and Swift reference-date times). Ported Cycle1ExportTests and Cycle2PipelineTests' one-pass check, plus the CSV columns, summary rows, text export and blob shape. Not byte-identical JSON: Kotlin writes 2.0 where Swift writes 2 (same number to any reader).
 - [ ] EAN-13 barcode encoding for loyalty cards (iOS `EAN13`), with Cycle1EAN13Tests
-- [ ] Packing generator + travel detection parser; recipe JSON-LD parser
+- [x] Packing generator, travel detection, recipe JSON-LD (`TravelParsing` whole-word matching, booking test, destination, trip type, weather; `TravelDetection` calendar-event rules, day markers, unseen trips, lenient Siri values; `DetectedTrip`; `PackingListGenerator`; `RecipeImport` JSON-LD extraction and parsing, ISO durations, SSRF host guard). Ported Cycle1HomeTests' travel tests, Cycle3CompanionUXTests' travel parsing, Round2CompanionTests' deterministic parsing and booking rules, Cycle1PackingListTests and Cycle2's JSON-LD test, plus calendar-event, packing-list and recipe-field cases. The recipe fetch (https only, redirects re-checked, 5 MB cap) moves to the network task below.
+- [ ] Recipe page fetch over OkHttp with the SSRF redirect guard and Latin-1 fallback (iOS `RecipeImportService.importRecipe`)
 - [ ] Schedules, reminders and due-date rules; event countdown phases
 
 ### Android (need the SDK, D1)
@@ -95,6 +96,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 29: J2 packing, travel and recipes. 478 tests green, all declared tests ran. 16 mutants: five survivors (longer place on a tie, a repeated airport code, laundry items from six days, a two-day all-day entry, August is warm) now have tests. The file writer also turned \\u2028/\\u2029 and a test's no-break spaces into literal invisible characters; they're escapes again, and a scan found no others.
 - 2026-10-27 · iteration 28: J2 exports. 453 tests green, all declared tests ran. The CSV byte-order mark was silently stripped when the file was written; the header test caught it and the BOM is now an escape. 15 mutants: two survivors (top store by spend not trips, the category tie-break) now have tests.
 - 2026-10-27 · iteration 27: J2 analytics. 443 tests green, all declared tests ran. 22 mutants: four survivors showed missing tests (midpoint receipt, most-bought tie-break, budget rounding up, a card with no usable spend) and now have them; one survivor is equivalent (the last-month-to-date cap can never bind).
 - 2026-10-27 · iteration 26: J2 purchase-history suggestions. 419 tests green, all declared tests ran. 12 mutants; the one that survived (quantity remembered after two purchases instead of three) now has a test.
