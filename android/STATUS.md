@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** M2 list kinds: 36 kinds from `ViewsComponentsListKinds.swift`, plus keyword matching and the legacy emoji map
+**Next up:** M2 item catalog: the 335 entries and `EmojiMatchingService.bestMatch` / `CustomEmojiService.resolve` rules (`ServicesEmojiService.swift`, `ServicesCustomEmojiService.swift`)
 
 ## Environment
 | Check | State |
@@ -33,7 +33,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 - [x] Tests ported: TimestampParsingTests (7/7), ServerBoundsTests.textIsCut…, EpochSecondsCrashTests.nonFiniteAndHugeDates…, plus the clamp rules behind ServerBoundsClampTests. The item- and journal-level versions (ServerBoundsClamp, modelsAreBrought…, JournalNumberSanitising, everySyncPath…, aRemoteCheckedAt…) come with SyncedItemFields in M3.
 
 ## M2 Catalog + list kinds (`core/catalog`)
-- [ ] 36 list kinds (symbol, emoji, type, colour, keywords) + matching rules + legacy emoji map
+- [x] 36 list kinds (symbol, emoji, type, colour, keywords) + matching rules + legacy emoji map (107), generated from the Swift source; accent presets and type defaults in `core/model`
 - [ ] 335-entry item catalog + EmojiMatchingService.bestMatch rules
 - [ ] Suggestion bank, seasonal chips, emoji-shown rules, custom emoji mapping semantics
 
@@ -61,6 +61,7 @@ See PLAN.md §4. These get broken into tasks here when M4 is done.
 - none yet
 
 ## Log
+- 2026-10-27 · iteration 5: M2 list kinds ported with ListIconTests and ListKindTests. Icons keep their SF Symbol name as the shared identity; the design system maps it to Android drawables. 41 tests green.
 - 2026-10-27 · iteration 4: M1 complete. CurrencyFormat ported, with CurrencyFormattingTests, CurrencyInputTests, NumericCrashSafetyTests (money) and the moneySum checks. 36 tests green.
 - 2026-10-27 · iteration 3: M1 ServerBounds, SupabaseTimestamp, Ids, QuantityFormat ported, with their iOS tests. 25 tests green.
 - 2026-10-27 · iteration 2 (cont.): M1 enums copied from `ModelsEnums.swift`/`ViewsShareListSheet.swift`, with every raw value pinned by tests (12 tests green).
