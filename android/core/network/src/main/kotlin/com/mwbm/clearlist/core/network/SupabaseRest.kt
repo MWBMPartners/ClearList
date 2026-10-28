@@ -1,0 +1,415 @@
+package com.mwbm.clearlist.core.network
+
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.model.ActivityAction
+import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.sync.RemoteList
+import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.SyncJson
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.security.SecureRandom
+import java.time.Instant
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * PostgREST calls for shared lists, exactly as iOS makes them
+ * (`ServicesSupabaseManager.swift` `sharingRequest` and its callers;
+ * API_CONTRACT §0.1, §5). Ids go lowercase; timestamps whole-second `Z`.
+ */
+public class SupabaseRest(
+    private val config: SupabaseConfig,
+    private val auth: AuthClient,
+    private val inviteTokens: InviteTokenStore,
+    private val clock: () -> Instant = Instant::now,
+) {
+    // Request runner
+
+    /** One authenticated call. Any non-2xx is [SupabaseError.Http]; the raw body comes back otherwise. */
+    public suspend fun request(
+        path: String,
+        method: String,
+        body: JsonElement? = null,
+        prefer: String? = null,
+    ): String {
+        val lease = auth.accountLease
+        auth.validate(lease)
+        body?.let(::requireFinite)
+        val token = auth.validToken()
+        auth.validate(lease)
+        val response = auth.send(SupabaseRequests.rest(config, path, method, token, body, prefer))
+        if (response.status !in 200..299) throw SupabaseError.http(response.status, response.body)
+        return response.body
+    }
+
+    private suspend fun <T> get(
+        path: String,
+        decoder: DeserializationStrategy<T>,
+    ): T = decode(request(path, "GET"), decoder)
+
+    // Lists and items
+
+    /** The list row, or null when this account can't read it (revoked). */
+    public suspend fun fetchRemoteList(listId: UUID): RemoteList? =
+        get("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&select=*", ListSerializer(RemoteList.serializer())).firstOrNull()
+
+    /**
+     * Items for a list, tombstones included, so a first pull drops local
+     * copies of deleted items instead of re-uploading them. With [since], only
+     * the delta. Every page is fetched before anything is returned.
+     */
+    public suspend fun fetchRemoteListItems(
+        listId: UUID,
+        since: Instant?,
+    ): List<RemoteListItem> =
+        PagedPull.collectPages(PagedPull.ITEM_PAGE_SIZE) { after ->
+            var path =
+                "/rest/v1/list_items?list_id=eq.${Ids.wire(listId)}&select=*&order=updated_at.asc,id.asc&limit=${PagedPull.ITEM_PAGE_SIZE}"
+            if (since != null) path += "&updated_at=gt.${SupabaseTimestamp.format(since)}"
+            if (after != null) path += "&or=" + (PagedPull.keysetFilter(after) ?: throw SupabaseError.DecodingFailed("bad page cursor"))
+            get(path, ListSerializer(RemoteListItem.serializer()))
+        }
+
+    /** Upserts list rows in one statement: one rejected row fails the batch. */
+    public suspend fun upsertListRows(rows: List<JsonObject>) {
+        if (rows.isEmpty()) return
+        request("/rest/v1/grocery_lists", "POST", JsonArray(rows), UPSERT)
+    }
+
+    public suspend fun upsertListItemRows(rows: List<JsonObject>) {
+        if (rows.isEmpty()) return
+        request("/rest/v1/list_items", "POST", JsonArray(rows), UPSERT)
+    }
+
+    /** Updates only the given columns of a live item. False when no live row matched (never uploaded, or deleted). */
+    public suspend fun patchListItemRow(
+        itemId: UUID,
+        fields: JsonObject,
+    ): Boolean =
+        matchedAny(request("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&deleted_at=is.null&select=id", "PATCH", fields, REPRESENTATION))
+
+    /** Shared metadata; never `user_id`, pin, archive or `deleted_at`. No matching row means it's no longer editable. */
+    public suspend fun patchListMetadataRow(
+        listId: UUID,
+        fields: JsonObject,
+    ) {
+        val reply =
+            request("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}&deleted_at=is.null&select=id", "PATCH", fields, REPRESENTATION)
+        if (!matchedAny(reply)) throw SupabaseError.Http(403, "This shared list is no longer editable.")
+    }
+
+    /**
+     * Soft-deletes an item so other members get a tombstone. False when no
+     * row changed: the item never reached the server, or this account can no
+     * longer edit the list; the caller must not treat that as done.
+     */
+    public suspend fun softDeleteListItem(itemId: UUID): Boolean =
+        matchedAny(request("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&select=id", "PATCH", deletedNow(), REPRESENTATION))
+
+    /** Whether a live row is readable: null when none is (never uploaded, or access lost). */
+    public suspend fun fetchRemoteItemIsLive(itemId: UUID): Boolean? =
+        get("/rest/v1/list_items?id=eq.${Ids.wire(itemId)}&select=deleted_at", ListSerializer(DeletedAt.serializer()))
+            .firstOrNull()
+            ?.let { it.deletedAt == null }
+
+    /** The owner deletes a list after sharing: the row and its live items. */
+    public suspend fun softDeleteList(listId: UUID) {
+        val body = deletedNow()
+        request("/rest/v1/grocery_lists?id=eq.${Ids.wire(listId)}", "PATCH", body, MINIMAL)
+        request("/rest/v1/list_items?list_id=eq.${Ids.wire(listId)}&deleted_at=is.null", "PATCH", body, MINIMAL)
+    }
+
+    // Membership
+
+    /**
+     * Inserts the owner's own `list_shares` row, which invites need. Any
+     * ON CONFLICT form fails RLS until the row exists, so it's a plain insert
+     * where 409 means "already there", then the name is refreshed.
+     */
+    public suspend fun bootstrapOwnerMembership(
+        listId: UUID,
+        displayName: String?,
+    ) {
+        val me = myUserId()
+        val name = displayName?.takeIf { it.isNotEmpty() }?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) }
+        val body =
+            buildJsonObject {
+                put("list_id", Ids.wire(listId))
+                put("user_id", me)
+                put("role", "owner")
+                if (name != null) put("display_name", name)
+            }
+        try {
+            request("/rest/v1/list_shares", "POST", body, MINIMAL)
+        } catch (e: SupabaseError.Http) {
+            if (e.status != 409) throw e
+        }
+        if (name != null) {
+            request(memberPath(listId, me), "PATCH", buildJsonObject { put("display_name", name) }, MINIMAL)
+        }
+    }
+
+    /** Memberships of the signed-in user, to import lists shared with them or made elsewhere. */
+    public suspend fun fetchMyShares(): List<ListShareMember> =
+        get("/rest/v1/list_shares?user_id=eq.${myUserId()}&select=*", ListSerializer(ListShareMember.serializer()))
+
+    public suspend fun fetchListMembers(listId: UUID): List<ListShareMember> =
+        get(
+            "/rest/v1/list_shares?list_id=eq.${Ids.wire(listId)}&order=joined_at.asc&select=*",
+            ListSerializer(ListShareMember.serializer()),
+        )
+
+    /** Owner only; no Prefer header. */
+    public suspend fun updateMemberRole(
+        listId: UUID,
+        userId: String,
+        role: String,
+    ) {
+        request(memberPath(listId, userId.lowercase()), "PATCH", buildJsonObject { put("role", role) })
+    }
+
+    public suspend fun removeMember(
+        listId: UUID,
+        userId: String,
+    ) {
+        request(memberPath(listId, userId.lowercase()), "DELETE")
+    }
+
+    /** Logs `left` first: once the row is gone, RLS no longer allows the activity insert. */
+    public suspend fun leaveSharedList(
+        listId: UUID,
+        displayName: String? = null,
+    ) {
+        val me = myUserId()
+        logActivity(listId, ActivityAction.LEFT, displayName)
+        request(memberPath(listId, me), "DELETE")
+    }
+
+    /**
+     * The owner stops sharing: invites first, then every membership. If the
+     * invite delete fails nothing else is touched, since a surviving link
+     * could let its holder re-join.
+     */
+    public suspend fun unshareList(listId: UUID) {
+        request("/rest/v1/share_invites?list_id=eq.${Ids.wire(listId)}", "DELETE")
+        request("/rest/v1/list_shares?list_id=eq.${Ids.wire(listId)}", "DELETE")
+    }
+
+    // Invites
+
+    /** Active (unused, unrevoked, unexpired) invites. Owner only by RLS. */
+    public suspend fun fetchShareInvites(listId: UUID): List<ShareInvite> {
+        val now = SupabaseTimestamp.format(clock())
+        return get(
+            "/rest/v1/share_invites?list_id=eq.${Ids.wire(listId)}&used_by=is.null&revoked_at=is.null&expires_at=gt.$now" +
+                "&order=created_at.desc&select=*",
+            ListSerializer(ShareInvite.serializer()),
+        )
+    }
+
+    /**
+     * A single-use invite for a list the caller owns. The raw token is kept on
+     * this device; the server stores only its hash and sets its own 7-day
+     * expiry (the one sent covers older servers that default to 48 hours).
+     */
+    public suspend fun createShareInvite(
+        listId: UUID,
+        role: InviteRole,
+    ): ShareInvite {
+        val me = myUserId()
+        val token = newInviteToken()
+        val body =
+            buildJsonObject {
+                put("list_id", Ids.wire(listId))
+                put("invited_by", me)
+                put("role", role.raw)
+                put("token", token)
+                put("expires_at", SupabaseTimestamp.format(clock().plusSeconds(INVITE_LIFETIME_SECONDS)))
+            }
+        val reply = request("/rest/v1/share_invites", "POST", body, REPRESENTATION)
+        val invite =
+            runCatching { SyncJson.decodeFromString(ListSerializer(ShareInvite.serializer()), reply).firstOrNull() }.getOrNull()
+                ?: throw SupabaseError.DecodingFailed("share_invites insert returned no row")
+        inviteTokens.save(token, invite.id)
+        return invite
+    }
+
+    /** The link to share for an invite, when this device created it. */
+    public fun joinLink(invite: ShareInvite): String? = inviteTokens.token(invite.id)?.let(ShareLinks::listInvite)
+
+    public suspend fun revokeShareInvite(inviteId: String) {
+        request("/rest/v1/share_invites?id=eq.${inviteId.lowercase()}", "PATCH", buildJsonObject { put("revoked_at", nowStamp()) }, MINIMAL)
+        inviteTokens.remove(inviteId)
+    }
+
+    // Activity
+
+    /** Appends a feed entry. Best effort: failures are ignored. The server overwrites `user_name`. */
+    public suspend fun logActivity(
+        listId: UUID,
+        action: ActivityAction,
+        displayName: String?,
+        itemName: String? = null,
+        itemEmoji: String? = null,
+        targetName: String? = null,
+    ) {
+        val me = auth.currentUserId?.lowercase() ?: return
+        val body =
+            buildJsonObject {
+                put("list_id", Ids.wire(listId))
+                put("user_id", me)
+                put("user_name", ServerBounds.text(displayName ?: "Someone", ServerBounds.DISPLAY_NAME_LENGTH))
+                put("action", action.raw)
+                if (itemName != null) put("item_name", ServerBounds.text(itemName, ServerBounds.NAME_LENGTH))
+                if (itemEmoji != null) put("item_emoji", itemEmoji)
+                if (targetName != null) put("target_name", ServerBounds.text(targetName, ServerBounds.DISPLAY_NAME_LENGTH))
+            }
+        bestEffort { request("/rest/v1/list_activity", "POST", body, MINIMAL) }
+    }
+
+    public suspend fun fetchActivity(
+        listId: UUID,
+        limit: Int = 50,
+    ): List<ListActivityRow> =
+        get(
+            "/rest/v1/list_activity?list_id=eq.${Ids.wire(listId)}&order=created_at.desc&limit=$limit&select=*",
+            ListSerializer(ListActivityRow.serializer()),
+        )
+
+    // Events
+
+    /** Replies to a list's event: lowercase user id → `going`, `maybe` or `not_going`. The first row per user wins. */
+    public suspend fun fetchRsvps(listId: UUID): Map<String, String> {
+        val rows = get("/rest/v1/list_rsvps?list_id=eq.${Ids.wire(listId)}&select=user_id,status", ListSerializer(Rsvp.serializer()))
+        return buildMap { rows.forEach { putIfAbsent(it.userId.lowercase(), it.status) } }
+    }
+
+    // Profile
+
+    /** The profile's display name, null when it has none. Throws when it couldn't be read, so "no name" is never guessed. */
+    public suspend fun fetchMyDisplayName(): String? {
+        val rows = get("/rest/v1/clearlist_profiles?id=eq.${myUserId()}&select=display_name", ListSerializer(ProfileName.serializer()))
+        return rows.firstOrNull()?.displayName?.takeIf { it.isNotBlank() }
+    }
+
+    /** Sets the name on the profile and every membership row (`set_display_name`). */
+    public suspend fun setDisplayName(name: String): String {
+        val trimmed = DisplayNames.validated(name)
+        try {
+            request("/rest/v1/rpc/set_display_name", "POST", buildJsonObject { put("p_name", trimmed) })
+        } catch (e: SupabaseError.Http) {
+            if (e.serverMessage.contains("INVALID_NAME")) throw SupabaseError.InvalidInput(DisplayNames.RULE)
+            throw e
+        }
+        return trimmed
+    }
+
+    // Recipes
+
+    /** Counts an import. Errors are ignored: the import itself already succeeded. */
+    public suspend fun recordRecipeImport(
+        recipeId: String,
+        listId: UUID?,
+    ) {
+        val me = auth.currentUserId ?: return
+        val body =
+            buildJsonObject {
+                put("recipe_id", recipeId)
+                put("user_id", me.lowercase())
+                if (listId != null) put("list_id", Ids.wire(listId))
+            }
+        bestEffort { request("/rest/v1/recipe_imports", "POST", body, MINIMAL) }
+    }
+
+    // Helpers
+
+    private fun myUserId(): String = auth.currentUserId?.lowercase() ?: throw SupabaseError.NotAuthenticated()
+
+    private fun memberPath(
+        listId: UUID,
+        userId: String,
+    ) = "/rest/v1/list_shares?list_id=eq.${Ids.wire(listId)}&user_id=eq.$userId"
+
+    private fun nowStamp() = SupabaseTimestamp.format(clock())
+
+    private fun deletedNow() = buildJsonObject { put("deleted_at", nowStamp()) }
+
+    private inline fun bestEffort(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The feed and counters are best effort.
+        }
+    }
+
+    @Serializable
+    private data class DeletedAt(
+        @SerialName("deleted_at") val deletedAt: String? = null,
+    )
+
+    @Serializable
+    private data class Rsvp(
+        @SerialName("user_id") val userId: String,
+        val status: String,
+    )
+
+    @Serializable
+    private data class ProfileName(
+        @SerialName("display_name") val displayName: String? = null,
+    )
+
+    public companion object {
+        public const val UPSERT: String = "resolution=merge-duplicates,return=minimal"
+        public const val REPRESENTATION: String = "return=representation"
+        public const val MINIMAL: String = "return=minimal"
+        private const val INVITE_LIFETIME_SECONDS = 7L * 24 * 3600
+        private val random = SecureRandom()
+
+        /** 128 bits from the CSPRNG as 32 lowercase hex characters, so the server never uses its own default. */
+        internal fun newInviteToken(): String = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
+
+        private fun <T> decode(
+            body: String,
+            decoder: DeserializationStrategy<T>,
+        ): T =
+            try {
+                SyncJson.decodeFromString(decoder, body)
+            } catch (e: IllegalArgumentException) {
+                throw SupabaseError.DecodingFailed(e.message ?: "unexpected response")
+            }
+
+        /** A `return=representation` reply names at least one row. Anything unreadable counts as none. */
+        private fun matchedAny(body: String): Boolean =
+            try {
+                (Json.parseToJsonElement(body) as? JsonArray)?.isNotEmpty() == true
+            } catch (_: IllegalArgumentException) {
+                false
+            }
+
+        /** NaN and infinity would encode as invalid JSON: refuse before sending (iOS `jsonBody`). */
+        internal fun requireFinite(element: JsonElement) {
+            when (element) {
+                is JsonObject -> element.values.forEach(::requireFinite)
+                is JsonArray -> element.forEach(::requireFinite)
+                JsonNull -> Unit
+                is JsonPrimitive ->
+                    if (!element.isString && element.content in setOf("NaN", "Infinity", "-Infinity")) throw SupabaseError.EncodingFailed()
+            }
+        }
+    }
+}

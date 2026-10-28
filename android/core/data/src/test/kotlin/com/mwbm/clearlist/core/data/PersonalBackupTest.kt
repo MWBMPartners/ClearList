@@ -1,0 +1,200 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Ports of iOS PersonalBackupTests (Cycle2SyncTests :123-190), plus which lists are backed up and how fingerprints behave. */
+class PersonalBackupTest {
+    /** Counts requests; [failure] decides what each list request does. */
+    private class Server {
+        var listRequests = 0
+        var itemRequests = 0
+        var failure: (List<JsonObject>) -> Exception? = { null }
+        val total get() = listRequests + itemRequests
+
+        val uploader =
+            PersonalBackup.Uploader(
+                lists = { rows ->
+                    listRequests += 1
+                    failure(rows)?.let { throw it }
+                },
+                items = { itemRequests += 1 },
+            )
+    }
+
+    private fun snapshots(
+        count: Int,
+        itemsEach: Int = 5,
+    ): List<PersonalBackup.Snapshot> =
+        (0 until count).map { index ->
+            val list = ClearList(name = "List $index")
+            PersonalBackup.Snapshot.of(list, (0 until itemsEach).map { ListItem(name = "Item $it") }, "user-1")
+        }
+
+    @Test
+    fun `unchanged lists cost no requests online or offline`() =
+        runTest {
+            val lists = snapshots(20)
+            val server = Server()
+            val uploaded = mutableMapOf<String, String>()
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            assertEquals(2, server.total) // first run: one bulk request per table
+            assertEquals(20, uploaded.size)
+
+            server.listRequests = 0
+            server.itemRequests = 0
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            server.failure = { IOException("offline") }
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            assertEquals(0, server.total) // unchanged: nothing sent, online or offline
+        }
+
+    @Test
+    fun `offline stops after one request and records nothing`() =
+        runTest {
+            val lists = snapshots(20)
+            val server = Server()
+            server.failure = { IOException("offline") }
+            val uploaded = mutableMapOf<String, String>()
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            assertEquals(1, server.total) // no per-list fallback on a connectivity error
+            assertTrue(uploaded.isEmpty())
+
+            server.failure = { SupabaseError.Http(503, "busy") }
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            assertEquals(2, server.total)
+            assertTrue(uploaded.isEmpty())
+        }
+
+    @Test
+    fun `a rejected batch falls back to one bulk upsert per list`() =
+        runTest {
+            val lists = snapshots(20)
+            val bad = lists[7].listId
+            val server = Server()
+            server.failure = { rows -> if (rows.any { it["id"] == JsonPrimitive(bad) }) SupabaseError.Http(400, "bad row") else null }
+            val uploaded = mutableMapOf<String, String>()
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            // 1 rejected batch, then 20 list upserts + 19 item upserts (the bad list stops at its list row).
+            assertEquals(21, server.listRequests)
+            assertEquals(19, server.itemRequests)
+            assertEquals(19, uploaded.size)
+            assertNull(uploaded[bad]) // retried next foreground
+        }
+
+    @Test
+    fun `only changed lists are sent and deleted ones leave the ledger`() =
+        runTest {
+            val lists = snapshots(3, itemsEach = 1)
+            val server = Server()
+            val uploaded = mutableMapOf<String, String>()
+            PersonalBackup.upload(lists, uploaded, server.uploader)
+            uploaded[lists[1].listId] = "stale" // list 1 changed since its backup
+            uploaded["gone"] = "deleted-locally"
+            val sent = mutableListOf<JsonObject>()
+            var listRequests = 0
+            val recording =
+                PersonalBackup.Uploader(
+                    lists = {
+                        sent += it
+                        listRequests += 1
+                    },
+                    items = {},
+                )
+            PersonalBackup.upload(lists, uploaded, recording)
+            assertEquals(1, listRequests)
+            assertEquals(listOf(JsonPrimitive(lists[1].listId)), sent.map { it["id"] })
+            assertEquals(lists.map { it.listId }.toSet(), uploaded.keys)
+        }
+
+    @Test
+    fun `sign-in rejections and server faults never fall back list by list`() =
+        runTest {
+            val server = Server()
+            server.failure = { SupabaseError.Http(401, "JWT expired") }
+            PersonalBackup.upload(snapshots(5), mutableMapOf(), server.uploader)
+            assertEquals(1, server.total)
+        }
+
+    @Test
+    fun `items go in chunks of 400 after their lists`() =
+        runTest {
+            val order = mutableListOf<String>()
+            val uploader =
+                PersonalBackup.Uploader(
+                    lists = { order += "lists:${it.size}" },
+                    items = { order += "items:${it.size}" },
+                )
+            PersonalBackup.upload(snapshots(3, itemsEach = 300), mutableMapOf(), uploader)
+            assertEquals(listOf("lists:3", "items:400", "items:400", "items:100"), order)
+        }
+
+    @Test
+    fun `a fingerprint ignores item order and changes with any field`() {
+        val list = ClearList(name = "Groceries")
+        val milk = ListItem(name = "Milk")
+        val eggs = ListItem(name = "Eggs")
+        val a = PersonalBackup.Snapshot.of(list, listOf(milk, eggs), "user-1")
+        val b = PersonalBackup.Snapshot.of(list, listOf(eggs, milk), "user-1")
+        assertEquals(a.fingerprint, b.fingerprint)
+        assertNotEquals(a.fingerprint, PersonalBackup.Snapshot.of(list, listOf(milk, eggs.copy(quantity = 2.0)), "user-1").fingerprint)
+        assertNotEquals(a.fingerprint, PersonalBackup.Snapshot.of(list.copy(isPinned = true), listOf(milk, eggs), "user-1").fingerprint)
+        // The rows are the sharing rows: pin and archive included, since nobody else owns the list.
+        assertNotNull(a.list["is_pinned"])
+        assertEquals(
+            1000,
+            PersonalBackup.Snapshot.of(list.copy(name = "x".repeat(2000)), emptyList(), "user-1").list["name"]!!.let {
+                (it as JsonPrimitive).content.length
+            },
+        )
+    }
+
+    @Test
+    fun `only this account's active personal lists are backed up, and the ledger is per account`() =
+        runTest {
+            val store = InMemoryStore()
+            val mine = ClearList(name = "Mine", backupAccountScope = "user-a")
+            store.put(mine, ListItem(name = "Milk"))
+            store.put(ClearList(name = "Unadopted"))
+            store.put(ClearList(name = "Archived", backupAccountScope = "user-a", isArchived = true))
+            store.put(ClearList(name = "Template", backupAccountScope = "user-a", isTemplate = true))
+            store.put(ClearList(name = "Someone else's", backupAccountScope = "user-b"))
+            store.put(ClearList(name = "Shared", isSharedRemotely = true, sharedAccountScope = "user-a", backupAccountScope = "user-a"))
+            val prefs = InMemoryPreferenceStore()
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    HttpTransport { _, _ -> throw IllegalStateException("no network") },
+                    InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+                    backgroundScope,
+                )
+            val listsSent = mutableListOf<JsonObject>()
+            val itemsSent = mutableListOf<JsonObject>()
+            PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({ listsSent += it }, { itemsSent += it }))
+            assertEquals(listOf(JsonPrimitive(mine.id.toString())), listsSent.map { it["id"] })
+            assertEquals(JsonPrimitive("user-a"), listsSent.single()["user_id"])
+            assertEquals(1, itemsSent.size)
+            assertNotNull(prefs.getString("clearlist.backup.user-a.fingerprints"))
+            // A second run has nothing to send.
+            listsSent.clear()
+            PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({ listsSent += it }, {}))
+            assertTrue(listsSent.isEmpty())
+        }
+}

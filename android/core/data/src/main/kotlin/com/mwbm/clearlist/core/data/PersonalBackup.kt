@@ -1,0 +1,159 @@
+package com.mwbm.clearlist.core.data
+
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.SupabaseError
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.core.sync.SupabaseRows
+import com.mwbm.clearlist.core.sync.SyncJson
+import com.mwbm.clearlist.core.sync.fitServerBounds
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import java.security.MessageDigest
+import java.util.Base64
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * Uploads personal lists (not shared ones, which the engine owns) that changed
+ * since this account's last successful backup (iOS `SupabaseSyncService`;
+ * API_CONTRACT §8). The server copy is write-only: nothing is ever deleted
+ * or restored from it. Safe to run on every foreground: upserts are idempotent.
+ */
+public object PersonalBackup {
+    public const val ITEM_CHUNK: Int = 400
+
+    /** One list's rows, captured before any request. Unchanged [fingerprint] means nothing to upload. */
+    public data class Snapshot(
+        val listId: String,
+        val list: JsonObject,
+        val items: List<JsonObject>,
+        val fingerprint: String,
+    ) {
+        public companion object {
+            public fun of(
+                list: ClearList,
+                items: List<ListItem>,
+                userId: String,
+            ): Snapshot {
+                val bounded = list.fitServerBounds()
+                val listRow = SupabaseRows.list(bounded, userId)
+                // Item order isn't stable across launches; the fingerprint must be.
+                val itemRows =
+                    items
+                        .map { it.fitServerBounds() }
+                        .sortedBy { it.id.toString() }
+                        .map { SupabaseRows.item(it, bounded.id, userId) }
+                val canonical = canonical(JsonArray(listOf(listRow, JsonArray(itemRows)))).toString()
+                val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
+                return Snapshot(bounded.id.toString(), listRow, itemRows, Base64.getEncoder().encodeToString(digest))
+            }
+
+            /** Object keys sorted at every level, so equal rows always hash alike. */
+            private fun canonical(element: JsonElement): JsonElement =
+                when (element) {
+                    is JsonObject -> JsonObject(element.entries.sortedBy { it.key }.associate { it.key to canonical(it.value) })
+                    is JsonArray -> JsonArray(element.map(::canonical))
+                    else -> element
+                }
+        }
+    }
+
+    /** The two table writers, injectable so tests can count requests. */
+    public class Uploader(
+        public val lists: suspend (List<JsonObject>) -> Unit,
+        public val items: suspend (List<JsonObject>) -> Unit,
+    )
+
+    /** Which lists are backed up: active, not templates, personal, and adopted by this account. */
+    public fun isBackedUp(
+        list: ClearList,
+        scope: String,
+    ): Boolean = !list.isArchived && !list.isTemplate && list.isEligibleForBackup(scope)
+
+    /** Backs up this account's changed personal lists and remembers what landed. */
+    public suspend fun syncAll(
+        auth: AuthClient,
+        store: SharedListStore,
+        prefs: PreferenceStore,
+        uploader: Uploader,
+    ) {
+        val lease = auth.accountLease
+        val userId = auth.currentUserId?.lowercase() ?: return
+        if (!auth.isAuthenticated) return
+        val snapshots =
+            store
+                .allLists()
+                .filter { isBackedUp(it, lease.scope) }
+                .map { Snapshot.of(it, store.items(it.id), userId) }
+        val key = ledgerKey(lease.scope)
+        val uploaded = readLedger(prefs.getString(key))
+        upload(snapshots, uploaded, uploader)
+        // An account switch mid-upload must not write this ledger under the next account.
+        if (auth.accountLease != lease) return
+        prefs.putString(key, SyncJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), uploaded))
+    }
+
+    public fun ledgerKey(scope: String): String = "clearlist.backup.$scope.fingerprints"
+
+    /**
+     * Sends every snapshot whose fingerprint differs from [uploaded] in one
+     * bulk upsert per table and records what landed. A bulk statement is all or
+     * nothing, so when the server rejects it (4xx: one bad row) each list is
+     * retried on its own; offline or a server error stops the run until the
+     * next foreground. Lists that no longer exist leave the ledger.
+     */
+    public suspend fun upload(
+        snapshots: List<Snapshot>,
+        uploaded: MutableMap<String, String>,
+        uploader: Uploader,
+    ) {
+        val current = snapshots.mapTo(HashSet()) { it.listId }
+        uploaded.keys.retainAll(current)
+        val changed = snapshots.filter { uploaded[it.listId] != it.fingerprint }
+        if (changed.isEmpty()) return
+        try {
+            send(changed, uploader)
+            changed.forEach { uploaded[it.listId] = it.fingerprint }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isRejection(e)) return
+            for (snapshot in changed) {
+                try {
+                    send(listOf(snapshot), uploader)
+                    uploaded[snapshot.listId] = snapshot.fingerprint
+                } catch (inner: CancellationException) {
+                    throw inner
+                } catch (inner: Exception) {
+                    if (!isRejection(inner)) return
+                }
+            }
+        }
+    }
+
+    /** Lists first (items reference them), then items in chunks of [ITEM_CHUNK]. */
+    private suspend fun send(
+        snapshots: List<Snapshot>,
+        uploader: Uploader,
+    ) {
+        uploader.lists(snapshots.map { it.list })
+        snapshots.flatMap { it.items }.chunked(ITEM_CHUNK).forEach { uploader.items(it) }
+    }
+
+    /** The server refused the rows themselves: not sign-in, not connectivity. */
+    private fun isRejection(error: Exception): Boolean = error is SupabaseError.Http && error.status in 400..499 && error.status != 401
+
+    private fun readLedger(saved: String?): MutableMap<String, String> =
+        saved
+            ?.let {
+                try {
+                    SyncJson.decodeFromString(MapSerializer(String.serializer(), String.serializer()), it)
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }?.toMutableMap() ?: mutableMapOf()
+}
