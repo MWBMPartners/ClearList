@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
+import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -495,6 +496,56 @@ class ListRepositoryTest {
 
             val guest = start(account = null)
             assertEquals(ClearList.UNASSIGNED_SCOPE, guest.repository.createList(personal).backupAccountScope)
+        }
+
+    @Test
+    fun `a list started from a template copies the template's items as stored now, and leaves the template alone`() =
+        runTest {
+            val template = personal.copy(id = id(4), name = "Basics", isTemplate = true, budget = 30.0)
+            val ticked = milk.copy(isChecked = true, checkedBy = "Sam", checkedAt = T0)
+            val app = start { put(template, ticked) }
+            // An item added after the sheet read the template still comes along.
+            app.store.edit(template.key) { saveItem(eggs) }
+
+            val started =
+                app.repository.startList(template) { stored, items ->
+                    ListTemplates.startList(stored, items, "Weekend", now)
+                }!!
+
+            assertEquals("Weekend", started.name)
+            assertFalse(started.isTemplate)
+            assertEquals(30.0, started.budget)
+            assertEquals(ACCOUNT_A, started.backupAccountScope)
+            val copies = app.items(started)
+            assertEquals(listOf("Milk", "Eggs"), copies.sortedBy { it.sortOrder }.map { it.name })
+            assertTrue(copies.none { it.isChecked || it.id == milk.id || it.id == eggs.id })
+            assertEquals(listOf(ticked, eggs), app.items(template).sortedBy { it.sortOrder })
+            assertTrue(app.list(template)!!.isTemplate)
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `a template that has gone, or another account's, starts nothing`() =
+        runTest {
+            val template = personal.copy(id = id(4), name = "Basics", isTemplate = true)
+            val theirs = shared.copy(id = id(5), sharedAccountScope = ACCOUNT_B, isTemplate = true)
+            val app = start { put(template, milk) }
+            app.store.edit(template.key) { deleteList() }
+            var asked = 0
+            val make = { stored: ClearList, items: List<ListItem> ->
+                asked++
+                ListTemplates.startList(stored, items, now = now)
+            }
+
+            assertNull(app.repository.startList(template, make))
+            assertNull(app.repository.startList(theirs, make))
+            assertEquals(0, asked)
+            assertTrue(
+                app.store
+                    .activeLists(ACCOUNT_A)
+                    .first()
+                    .isEmpty(),
+            )
         }
 
     // Ported iOS tests

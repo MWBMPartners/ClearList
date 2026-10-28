@@ -9,9 +9,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -43,6 +47,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.shell.NEW_LIST_TAG
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -277,6 +282,63 @@ class AppShellTest {
         // Back from the list's own button returns to Home.
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor { homeShows("Groceries") }
+    }
+
+    /**
+     * The start of iOS ClearlistUITests `testCreateCollectAndPersistShoppingList` (and StylesAndKindsUITests'
+     * `createList`), on the app: New list opens the sheet with the name field focused, a name suggests the kind,
+     * Create makes the list and opens it, and back on Home it's listed.
+     */
+    @Test
+    fun `creating a list from New list opens it`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        compose.onNodeWithTag(NEW_LIST_TAG).performClick()
+        waitFor { compose.onAllNodesWithTag("new-list-name").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("new-list-name").assertIsFocused()
+        compose.onNodeWithTag("kind-groceries").assertIsSelected()
+
+        compose.onNodeWithTag("new-list-name").performTextInput("Sam's wedding")
+        compose.waitForIdle()
+        compose.onNodeWithTag("kind-wedding").assertIsSelected()
+        compose.onNodeWithTag("create-list").performClick()
+
+        waitFor { homeLists().any { it.name == "Sam's wedding" } }
+        val created = homeLists().single { it.name == "Sam's wedding" }
+        assertEquals("💒", created.emoji)
+        assertEquals(ListType.TODO, created.listType)
+        assertEquals("#FF2D55", created.accentColorHex)
+        // The list opens over Home and the sheet goes.
+        waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { compose.onAllNodesWithTag("new-list-name").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor { homeShows("Groceries") }
+        // Below Groceries on Robolectric's small screen: scrolled to, it's on Home.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("list-Sam's wedding"))
+        assertTrue(homeShows("Sam's wedding"))
+    }
+
+    /** Each style's New list (Tint's tab bar, Compact's toolbar plus and foot row) opens the same sheet; Cancel makes nothing. */
+    @Test
+    fun `every style's New list opens the sheet, and Cancel closes it without making a list`() {
+        localOnly()
+        runBlocking { settings.set(AppSetting.APP_STYLE, AppStyle.TINT) }
+        launch()
+        waitFor { homeShows("Groceries") && newListShown() }
+        for (style in listOf(AppStyle.TINT, AppStyle.COMPACT)) {
+            runBlocking { settings.set(AppSetting.APP_STYLE, style) }
+            waitFor { newListShown() }
+            val buttons = compose.onAllNodesWithTag(NEW_LIST_TAG).fetchSemanticsNodes().size
+            for (index in 0 until buttons) {
+                compose.onAllNodesWithTag(NEW_LIST_TAG)[index].performClick()
+                waitFor { compose.onAllNodesWithTag("new-list-name").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Cancel").performClick()
+                waitFor { compose.onAllNodesWithTag("new-list-name").fetchSemanticsNodes().isEmpty() }
+            }
+            assertEquals(if (style == AppStyle.COMPACT) 2 else 1, buttons)
+        }
+        assertEquals(listOf("Groceries"), homeLists().map { it.name })
     }
 
     @Test

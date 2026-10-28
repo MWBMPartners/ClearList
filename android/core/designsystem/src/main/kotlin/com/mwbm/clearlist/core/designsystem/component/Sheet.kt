@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,6 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -56,6 +61,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -119,7 +125,14 @@ public class ClearlistSheetState internal constructor(
         animateTop(geometry.height)
     }
 
-    internal suspend fun show() = animateTo(currentDetent)
+    /**
+     * Slides the sheet up to its detent once it has been laid out: the effect that shows a sheet can run before the
+     * one that measures it, and a sheet shown with no geometry would stay below the window.
+     */
+    internal suspend fun show() {
+        snapshotFlow { geometry }.first { it != null }
+        animateTo(currentDetent)
+    }
 
     /** Stops a settling sheet under the finger. */
     internal suspend fun stop() = mutex.mutate(MutatePriority.UserInput) {}
@@ -196,6 +209,12 @@ public fun ClearlistBottomSheet(
             onDismissRequest()
         }
     }
+    LocalSheetsInPlace.current?.let { inPlace ->
+        LaunchedEffect(Unit) { state.show() }
+        val topInset = with(LocalDensity.current) { inPlace.topInset.toPx() }
+        ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content)
+        return
+    }
     Dialog(
         onDismissRequest = { if (state.dismissible) dismiss() },
         properties =
@@ -219,9 +238,28 @@ public fun ClearlistBottomSheet(
         LaunchedEffect(keyboard) {
             if (keyboard && SheetDetent.Large in state.detents) state.animateTo(SheetDetent.Large)
         }
-        ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content)
+        // The dialog is a composition of its own: its testTags reach UI Automator as resource ids too, as the
+        // Activity's do (inventory §6).
+        Box(Modifier.semantics { testTagsAsResourceId = true }) {
+            ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content)
+        }
     }
 }
+
+/**
+ * Draws [ClearlistBottomSheet]s in place, over the space their caller fills, instead of in a dialog window of their
+ * own: for tests and screenshots, as Robolectric never lets a text field in a dialog window settle and draws no
+ * system bars. [topInset] stands in for the status bar (the large detent stops below it) and [bottomInset] for the
+ * navigation bar or home indicator, which a sheet's content keeps clear of. A Back press isn't handled in place.
+ */
+@Immutable
+public data class SheetsInPlace(
+    val topInset: Dp = 0.dp,
+    val bottomInset: Dp = 0.dp,
+)
+
+/** Where [ClearlistBottomSheet]s draw: null (the app) in their own dialog window, else in place ([SheetsInPlace]). */
+public val LocalSheetsInPlace: ProvidableCompositionLocal<SheetsInPlace?> = staticCompositionLocalOf { null }
 
 /**
  * The dim and the sheet at [state]'s place, filling the space it's given: what [ClearlistBottomSheet] shows in its
@@ -280,7 +318,7 @@ public fun ClearlistSheetLayout(
                     // Between detents the sheet grows with its top edge; below the lowest it keeps that height and
                     // slides down.
                     val insetPx = inset.roundToPx()
-                    val height = (geometry.height - maxOf(top, lowest)).roundToInt() - insetPx
+                    val height = (geometry.height - minOf(top, lowest)).roundToInt() - insetPx
                     val width = constraints.maxWidth - 2 * insetPx
                     val placeable = measurable.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, top.roundToInt()) }

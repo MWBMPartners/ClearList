@@ -1,11 +1,13 @@
 package com.mwbm.clearlist.core.designsystem.component
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -331,6 +333,30 @@ class ComponentBehaviourTest {
         assertEquals(listOf("Collapse", "Dismiss"), grabberActions().map { it.label })
         compose.runOnUiThread { grabberActions().first { it.label == "Dismiss" }.action() }
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun `a sheet slides up to its detent as it opens, and above its lowest detent reaches the bottom of the window`() {
+        // Opened in place (as tests and screenshots draw sheets), at large of [medium, large]: the effect that shows it
+        // runs before the one that measures it, and it must still slide up.
+        show {
+            CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 40.dp)) {
+                Box(Modifier.testTag("window").size(360.dp, 700.dp)) {
+                    ClearlistBottomSheet(
+                        onDismissRequest = {},
+                        state = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), SheetDetent.Large),
+                    ) { Box(Modifier.testTag("content").fillMaxSize()) }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val content = compose.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot
+        with(compose.density) {
+            assertEquals(40.dp.toPx(), content.top - window.top, 1f)
+        }
+        assertEquals(window.bottom, content.bottom, 1f)
+        assertEquals(window.width, content.width, 1f)
     }
 
     @Test

@@ -99,7 +99,8 @@ public fun StyleIconButton(
  * The full-width call to action (iOS `accentButton(color:)`, UtilitiesTheme.swift:151-177) in the style's button
  * shape: a capsule, or Compact's rounded rectangle. The style's accent (the default, or [color] equal to the accent
  * or CTA) fills with accentFill and its own text colour; any other colour (a list's, Done Shopping's green) takes
- * white text. Disabled, it greys to systemGray4, as Buy Again's does. Presses are [tactile], with a ripple.
+ * white text. Disabled, it greys to [disabledColor] (systemGray4, as Buy Again's does) with white text. Presses are
+ * [tactile], with a ripple.
  *
  * @param symbol an SF Symbol before the text ("checkmark.circle.fill" on Done Shopping), or none.
  */
@@ -111,6 +112,7 @@ public fun AccentButton(
     color: Color? = null,
     symbol: String? = null,
     enabled: Boolean = true,
+    disabledColor: Color = ClearlistTheme.tokens.system.gray4,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -119,7 +121,7 @@ public fun AccentButton(
     val isAccent = color == null || color == colors.accent || color == colors.cta
     val fill =
         when {
-            !enabled -> tokens.system.gray4
+            !enabled -> disabledColor
             isAccent -> colors.accentFill
             else -> color
         }
