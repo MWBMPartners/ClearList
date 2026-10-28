@@ -2,7 +2,7 @@
 
 The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and keep "Next up" accurate.
 
-**Next up:** D1 probe. `maven.google.com` now answers (`dl.google.com` still refuses), so AndroidX, Compose, AGP and `aapt2` are reachable; only the SDK platform (`android.jar`) and build-tools aren't. Try assembling a local SDK from reachable artifacts so M5 modules at least compile, recording exactly what was substituted. If it can't be done faithfully, stop and ask the owner to allow `dl.google.com` (D1) before writing Android code that can't be compiled.
+**Next up:** M5, blocked on D1. The environment's network policy must allow `dl.google.com` (the owner adds it under Network access → Allowed domains, keeping "Allow package managers" ticked). Every Android build input lives there: the SDK platform and build-tools, and, via `maven.google.com`'s redirect, the Android Gradle plugin, AndroidX and Compose. The JVM core (J1–J3) is complete.
 
 ## Environment
 | Check | State |
@@ -106,6 +106,7 @@ Without an Android SDK (D1) the loop takes the JVM tasks first (PLAN.md §7.2). 
 - none yet
 
 ## Log
+- 2026-10-28 · iteration 40: D1 probe. `maven.google.com` answers only with a 301 to `dl.google.com`, which the network proxy refuses (403 on CONNECT). So AGP, AndroidX, Compose and the SDK are all unreachable and no faithful local SDK can be assembled; the earlier "200" was the repository's index page. Loop stopped to ask the owner for D1.
 - 2026-10-27 · iteration 39: J3f account deletion; **J3 complete** and the port map has no "later" entries left. 640 tests green, all declared tests ran. 37 mutants: a too-narrow test filter first made most `AuthClient` mutants look alive; re-run correctly, six real survivors now have tests (a stray proof for another account, same-account sign-in keeping the proof, a refresh in flight cancelled, refreshing restarting after a refused proof, the engine leaving channels); five equivalents noted. `maven.google.com` is now reachable; `dl.google.com` still isn't.
 - 2026-10-27 · iteration 38: J3e Home search and delete with Undo. 622 tests green, all declared tests ran. 38 mutants: six survivors closed (the three-chip limit, a list matching by name and by items, templates-only Home, and three deletions skipped for a list or item sync removed mid-window, which the fakes now record); one equivalent. Added J3f: the four account-deletion tests are pure logic and can be ported before the SDK arrives.
 - 2026-10-27 · iteration 37: J3d AI switches, outgoing share, store geofences, collaborator colours. 607 tests green, all declared tests ran. 41 mutants: two survivors closed (the 200 m limit itself counts; the distance tests now compare with GeographicLib to 1 mm instead of within 1 m/1.5 km, which caught three wrong-constant mutants); four Vincenty higher-order terms and its early exit change results by less than its own 0.1 mm accuracy (equivalent).
