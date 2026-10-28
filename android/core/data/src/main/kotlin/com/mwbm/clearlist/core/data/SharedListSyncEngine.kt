@@ -35,6 +35,7 @@ import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.SyncedItemFields
 import com.mwbm.clearlist.core.sync.SyncedListMetadata
 import com.mwbm.clearlist.core.sync.fitServerBounds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -84,6 +85,9 @@ public class SharedListSyncEngine(
     private val realtime: RealtimeClient? = null,
 ) {
     private var configuredLease: AccountLease? = null
+
+    /** Completes once [configure] has loaded the configured account's queues and lists. */
+    private var configuring: CompletableDeferred<Unit>? = null
     private val operations = HashSet<Job>()
 
     private val sharedListIds = HashSet<UUID>()
@@ -157,10 +161,20 @@ public class SharedListSyncEngine(
 
     // Configuration
 
-    /** Call once the database is ready, and again after an account change. */
+    /**
+     * Call once the database is ready, and again after an account change, once `AuthClient` has moved to the new
+     * account ([SharedListAccountTransitions.completed]). A call while another is still loading the account's queues
+     * waits for it, so whoever calls next finds the engine configured (iOS configures in one synchronous step).
+     */
     public suspend fun configure() {
-        if (configuredLease != null) return
-        configuredLease = auth.accountLease
+        if (configuredLease != null) {
+            configuring?.await()
+            return
+        }
+        val lease = auth.accountLease
+        configuredLease = lease
+        val loaded = CompletableDeferred<Unit>()
+        configuring = loaded
         realtime?.onReconnected = {
             launch {
                 auth.refreshIfNeeded()
@@ -170,9 +184,14 @@ public class SharedListSyncEngine(
         }
         // Joined channels hold the JWT they joined with: hand them every new one.
         refreshCollector = scope.launch { auth.sessionRefreshed.collect { realtime?.refreshAccessToken() } }
-        loadQueues()
-        rebuildSharedListCache()
-        if (!auth.isAuthenticated) return
+        try {
+            loadQueues()
+            rebuildSharedListCache()
+        } finally {
+            loaded.complete(Unit)
+            if (configuring === loaded) configuring = null
+        }
+        if (configuredLease != lease || !auth.isAuthenticated) return
         launch {
             loadMyDisplayName()
             reconcileAllShared()
@@ -1482,6 +1501,7 @@ public class SharedListSyncEngine(
         }
 
     // Test and diagnostic views.
+    internal val configuredAccount: AccountLease? get() = configuredLease
     internal val pendingDeletes: List<QueuedDelete> get() = queuedDeletes
     internal val pendingUpserts: List<String> get() = queuedUpsertItemIds
     internal val journal: OfflineItemJournal get() = itemJournal
