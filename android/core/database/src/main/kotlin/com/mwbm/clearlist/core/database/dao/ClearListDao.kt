@@ -35,6 +35,16 @@ public interface ClearListDao {
         id: UUID,
     ): Flow<ClearListEntity?>
 
+    /**
+     * The copy of [id] that [scope] sees (iOS `isVisible(in:)`): the account's shared copy before a personal list of
+     * the same id, should both ever exist. Follows the list when it is shared in place (its key's scope changes).
+     */
+    @Query("SELECT * FROM lists WHERE id = :id AND $VISIBLE_TO_SCOPE ORDER BY isSharedRemotely DESC LIMIT 1")
+    public fun observeVisibleList(
+        id: UUID,
+        scope: String,
+    ): Flow<ClearListEntity?>
+
     /** Every copy of [id] on the device: a personal list and any account's shared copy. */
     @Query("SELECT * FROM lists WHERE id = :id")
     public suspend fun copies(id: UUID): List<ClearListEntity>

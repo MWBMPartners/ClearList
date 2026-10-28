@@ -1,0 +1,31 @@
+plugins {
+    id("clearlist.android.library")
+    id("clearlist.android.compose")
+    id("clearlist.android.hilt")
+    id("clearlist.android.roborazzi")
+}
+
+android {
+    namespace = "com.mwbm.clearlist.feature.listdetail"
+}
+
+dependencies {
+    // The list store, repository, purchase history and the sync engine the screen subscribes to.
+    implementation(project(":core:data"))
+    // The screen's content (ListDetailContent), sorting, budget and header rules.
+    implementation(project(":core:features-logic"))
+    implementation(project(":core:designsystem"))
+    implementation(libs.androidx.compose.foundation)
+    // The More menu and the alerts.
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    // The view model over the real Room store and sync engine, against the engine's scripted server.
+    testImplementation(project(":core:database"))
+    testImplementation(testFixtures(project(":core:data")))
+}

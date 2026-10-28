@@ -31,12 +31,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.mwbm.clearlist.R
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
+import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
+import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import java.util.UUID
 
 /**
@@ -68,6 +72,17 @@ fun ClearlistAppShell(
                         onNewList = {},
                         home = { openList, tabBar ->
                             HomeScreen(hiltViewModel<HomeViewModel>(), onOpenList = { openList(it.id) }, tabBar = tabBar)
+                        },
+                        list = { route, onBack ->
+                            // Home opens lists by their UUID; a route naming anything else closes at once.
+                            when (val listId = Ids.parse(route)) {
+                                null -> LaunchedEffect(route) { onBack() }
+                                else ->
+                                    ListDetailScreen(
+                                        hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
+                                        onBack = onBack,
+                                    )
+                            }
                         },
                         listsTab = { homeEntry, openList -> ListsTabEffects(hiltViewModel(homeEntry), openList) },
                     )
@@ -107,8 +122,8 @@ fun NavHostController.openList(id: UUID) {
  * Lists tab forward (ContentView.swift:188-191).
  *
  * [home] draws the Lists tab's first screen, given how to open a list and the style tab bar to draw, which it tells
- * whether there are lists (New list shows only then). [listsTab] runs while the Lists tab shows, with Home's back
- * stack entry (Home's view model lives there).
+ * whether there are lists (New list shows only then). [list] draws a pushed list from its route's id, given how to
+ * close it. [listsTab] runs while the Lists tab shows, with Home's back stack entry (Home's view model lives there).
  */
 @Composable
 fun MainShell(
@@ -117,6 +132,7 @@ fun MainShell(
     onNewList: () -> Unit,
     modifier: Modifier = Modifier,
     home: @Composable (openList: (UUID) -> Unit, tabBar: @Composable (hasAnyLists: Boolean) -> Unit) -> Unit,
+    list: @Composable (listId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
 ) {
     val usesSystemTabBar = ClearlistTheme.metrics.usesSystemTabBar
@@ -126,6 +142,7 @@ fun MainShell(
 
     // Read inside the destinations, so the graph itself never changes and no back stack is reset.
     val homeScreen by rememberUpdatedState(home)
+    val listScreen by rememberUpdatedState(list)
     val newList by rememberUpdatedState(onNewList)
     val select = remember(navController) { { tab: ShellTab -> tab.select(navController) } }
     val openList = remember(navController) { { id: UUID -> navController.openList(id) } }
@@ -158,7 +175,11 @@ fun MainShell(
                         StyleTabBarIfDrawn(ShellTab.LISTS, select, onNewList = { newList() }.takeIf { offersNewList })
                     }
                 }
-                composable<ListRoute> { ListPlaceholder() }
+                composable<ListRoute> { entry ->
+                    // Closes only while it's the screen on top, so a list that goes as Back is pressed isn't popped twice.
+                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
+                    listScreen(entry.toRoute<ListRoute>().listId) { close() }
+                }
             }
             navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
                 composable<AnalyticsRoute> {

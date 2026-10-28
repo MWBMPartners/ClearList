@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A list's screen (ViewsListDetailView.swift), verbatim. -->
+
+    <!-- Toolbar (ViewsListDetailView.swift:934, 946, 1066). The back button reads as UIKit's does. -->
+    <string name="list_back">Back</string>
+    <string name="list_done">Done</string>
+    <string name="list_share">Share list</string>
+    <string name="list_manage_share">Manage shared list</string>
+    <string name="list_more">More options</string>
+
+    <!-- The More menu (ViewsListDetailView.swift:955-1067). -->
+    <string name="menu_clear_collected">Clear Collected (%1$d)</string>
+    <string name="menu_sort_by">Sort By</string>
+    <string name="menu_reorder">Reorder Items</string>
+    <string name="menu_set_budget">Set Budget</string>
+    <string name="menu_edit_budget">Edit Budget</string>
+
+    <!-- Header (ViewsListDetailView.swift:1838, 1863, 1869, 1886, 1891, 1923). -->
+    <string name="header_with">With %1$s</string>
+    <string name="header_done_of">%1$d of %2$d done</string>
+    <string name="header_shared_with">Shared with %1$s</string>
+    <string name="header_you_and">You &amp; %1$s</string>
+    <string name="header_progress">%1$d/%2$d</string>
+    <string name="header_share_hint">Manage who it\'s shared with</string>
+
+    <!-- Template banner (ViewsListDetailView.swift:668-690). -->
+    <string name="template_title">Template</string>
+    <string name="template_message">Edit it here. Starting a list copies these items.</string>
+    <string name="template_start">Start List</string>
+
+    <!-- Budget banner (ViewsListDetailView.swift:593-664). -->
+    <string name="budget_of">of %1$s budget</string>
+    <string name="budget_tap_to_set">Tap to set a budget</string>
+    <string name="budget_estimated">estimated</string>
+    <string name="budget_over">Over budget</string>
+
+    <!-- Event card (ViewsListEventSheet.swift:123-167). -->
+    <string name="event_card_hint">Shows the event details</string>
+
+    <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
+    <string name="empty_title">Your list is empty</string>
+    <string name="empty_message">Tap below to start adding items</string>
+    <string name="filter_empty_nobody">Everything is someone\'s.</string>
+    <string name="filter_empty_person">Nothing here yet. Items added now go to them.</string>
+
+    <!-- The Collected section (ViewsListDetailView.swift:1671-1708). -->
+    <string name="collected_title">Collected</string>
+    <string name="collected_clear">Clear</string>
+    <string name="collected_hide">Hide collected items</string>
+    <string name="collected_show">Show collected items</string>
+    <string name="collected_value">%1$d collected</string>
+    <plurals name="collected_clear_label">
+        <item quantity="one">Clear %d collected item</item>
+        <item quantity="other">Clear %d collected items</item>
+    </plurals>
+
+    <!-- Item rows (ViewsListDetailView.swift:850-895). -->
+    <string name="row_details">%1$s, details</string>
+    <string name="swipe_collect">Collect</string>
+    <string name="swipe_restore">Restore</string>
+    <string name="swipe_delete">Delete</string>
+    <string name="menu_view_details">View Details</string>
+    <string name="menu_mark_collected">Mark Collected</string>
+    <string name="menu_mark_uncollected">Mark Uncollected</string>
+    <!-- UIKit's reorder control reads "Reorder" and the row; Android adds TalkBack actions to move a row. -->
+    <string name="reorder_item">Reorder %1$s</string>
+    <string name="reorder_up">Move Up</string>
+    <string name="reorder_down">Move Down</string>
+
+    <!-- Bottom bar (ViewsListDetailView.swift:1104-1142). -->
+    <string name="start_shopping">Start Shopping</string>
+    <string name="viewer_footer">View only — ask the owner for edit access</string>
+
+    <!-- Set Budget (ViewsListDetailView.swift:399-420). -->
+    <string name="budget_alert_title">Set Budget</string>
+    <string name="budget_alert_field">Budget (e.g. 80.00)</string>
+    <string name="budget_alert_message">Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.</string>
+    <string name="budget_alert_save">Save</string>
+    <string name="budget_alert_remove">Remove Budget</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Clear Collected (ViewsListDetailView.swift:503-514). -->
+    <plurals name="clear_collected_title">
+        <item quantity="one">Clear %d collected item?</item>
+        <item quantity="other">Clear %d collected items?</item>
+    </plurals>
+    <string name="clear_collected_confirm">Clear Collected</string>
+    <string name="clear_collected_shared">They\'re removed for everyone on this list. Items still to get stay put.</string>
+    <string name="clear_collected_personal">They\'re removed from this list. Items still to get stay put.</string>
+</resources>

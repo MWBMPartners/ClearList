@@ -8,8 +8,8 @@ plugins {
 dependencies {
     api(project(":core:sync"))
     api(project(":core:network"))
-    // The rules the repositories write by (add, reorder, emoji memory).
-    implementation(project(":core:features-logic"))
+    // The rules the repositories write by (add, reorder, emoji memory), and the types the stores hold (PurchaseRecord, LearnedStoreLayout).
+    api(project(":core:features-logic"))
     testImplementation(libs.kotlinx.coroutines.test)
 }
 

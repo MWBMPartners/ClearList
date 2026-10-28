@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +46,21 @@ public class RoomListStore(
         }
 
     override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }
+
+    override fun householdMembers(): Flow<List<HouseholdMember>> = householdDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeList(
+        id: UUID,
+        scope: String,
+    ): Flow<ClearList?> = listDao.observeVisibleList(id, scope).map { it?.toDomain() }
+
+    override fun observeItems(key: ListKey): Flow<List<ListItem>> =
+        itemDao.observeItems(key.storage, key.id).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeItemIdsWithPhotos(key: ListKey): Flow<Set<UUID>> =
+        itemDao.observeItemIdsWithPhotos(key.storage, key.id).map {
+            it.toSet()
+        }
 
     override suspend fun list(key: ListKey): ClearList? = listDao.list(key.storage, key.id)?.toDomain()
 

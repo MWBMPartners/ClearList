@@ -1,0 +1,292 @@
+package com.mwbm.clearlist.feature.listdetail
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
+import com.mwbm.clearlist.core.model.ListItem
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+/**
+ * How the list screen behaves under touch and TalkBack: ticking (the checkbox, a swipe, the long-press menu), the
+ * Collected group and Clear Collected, the More menu's sort and edit mode, dragging and TalkBack moves in edit mode,
+ * the budget alert, adding, a viewer's copy, back, and iOS's accessibility identifiers (inventory §6).
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w402dp-h874dp")
+class ListDetailScreenTest {
+    private companion object {
+        const val ROBOLECTRIC_DEFAULT_SCREEN = "w320dp-h470dp"
+    }
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private var added = true
+    private val actions =
+        ListDetailActions(
+            onBack = { calls += "back" },
+            toggle = { id -> calls += "toggle ${name(id)}" },
+            reorder = { category, shown, from, to -> calls += "reorder ${category.raw} ${shown.map(::name)} $from $to" },
+            setSortOrder = { calls += "sort ${it.label}" },
+            setReordering = { calls += "reordering $it" },
+            setCollectedExpanded = { calls += "expanded $it" },
+            clearCollected = { calls += "clear" },
+            saveBudget = { calls += "budget $it" },
+            removeBudget = { calls += "remove budget" },
+            addItem = {
+                calls += "add $it"
+                added
+            },
+        )
+
+    private val everything = Gallery.groceryItems + Gallery.lomlItems + Gallery.bigShopItems
+
+    private fun name(id: UUID): String = everything.first { it.id == id }.name
+
+    private var state by mutableStateOf(Gallery.state(Gallery.groceries, Gallery.groceryItems))
+
+    private fun show(
+        initial: ListDetailState = state,
+        style: ClearlistStyle = ClearlistStyle.NATIVE,
+    ) {
+        state = initial
+        compose.setContent {
+            ClearlistTheme(style = style, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) { ListDetailScreen(state, actions) }
+            }
+        }
+    }
+
+    private fun row(text: String) = compose.onNodeWithText(text)
+
+    private val budgetField = hasSetTextAction() and !hasTestTag("add-item")
+
+    private fun hasEditableText(text: String) = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text))
+
+    private fun SemanticsNode.actionLabels(): List<String> = config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+
+    @Test
+    fun `tapping an item's checkbox ticks it, and TalkBack reads its name and whether it's collected`() {
+        show()
+        compose
+            .onNodeWithTag("item-toggle-Milk")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Milk")))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not collected"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .performClick()
+        assertEquals(listOf("toggle Milk"), calls)
+    }
+
+    @Test
+    fun `swiping an item right collects it, and TalkBack offers Collect`() {
+        show()
+        assertEquals(listOf("Collect"), row("Milk").fetchSemanticsNode().actionLabels())
+        row("Milk").performTouchInput { swipeRight(startX = left + 10f, endX = left + 10f + 300.dp.toPx()) }
+        compose.waitForIdle()
+        assertEquals(listOf("toggle Milk"), calls)
+    }
+
+    @Test
+    fun `a long press offers Mark Collected, which ticks the item`() {
+        show()
+        row("Milk").performTouchInput { longClick() }
+        compose.onNodeWithText("Mark Collected").performClick()
+        assertEquals(listOf("toggle Milk"), calls)
+    }
+
+    @Test
+    fun `the Collected group opens from its title, and Clear asks before clearing`() {
+        show()
+        compose.onNodeWithContentDescription("Show collected items").performClick()
+        assertEquals(listOf("expanded true"), calls)
+
+        state = Gallery.state(Gallery.groceries, Gallery.groceryItems, expanded = true)
+        compose.waitForIdle()
+        row("Eggs").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Hide collected items").assertIsDisplayed()
+        assertEquals(listOf("Restore"), row("Eggs").fetchSemanticsNode().actionLabels())
+
+        compose.onNodeWithContentDescription("Clear 3 collected items").performClick()
+        compose.onNodeWithText("Clear 3 collected items?").assertIsDisplayed()
+        compose.onNodeWithText("They're removed from this list. Items still to get stay put.").assertIsDisplayed()
+        compose.onNodeWithText("Clear Collected").performClick()
+        assertEquals(listOf("expanded true", "clear"), calls)
+    }
+
+    @Test
+    fun `More offers Clear Collected, Sort By with each order, Reorder Items and Set Budget`() {
+        show()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Clear Collected (3)").assertIsDisplayed()
+        compose.onNodeWithText("Reorder Items").assertIsDisplayed()
+        compose.onNodeWithText("Set Budget").assertIsDisplayed()
+        compose.onNodeWithText("Sort By").performClick()
+        compose.onNodeWithText("Date Added").assertIsDisplayed()
+        compose.onNodeWithText("Name").performClick()
+        assertEquals(listOf("sort Name"), calls)
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Reorder Items").performClick()
+        assertEquals(listOf("sort Name", "reordering true"), calls)
+    }
+
+    @Test
+    fun `in edit mode a dragged grip reorders its aisle, TalkBack can move rows, and Done leaves`() {
+        val items = Gallery.lomlItems.take(3)
+        show(Gallery.state(Gallery.loml, items, reordering = true))
+        val names = items.map { it.name }
+        // "Thailand" dragged up past the two rows above it: iOS onMove from 2 to 0.
+        compose.onNodeWithContentDescription("Reorder Thailand").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, -150.dp.toPx() / 20)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("reorder other $names 2 0"), calls)
+
+        // The dropped order shows at once, and stays as the store writes it.
+        calls.clear()
+        val moved = listOf(items[2], items[0], items[1]).mapIndexed { index, item -> item.copy(sortOrder = index) }
+        state = Gallery.state(Gallery.loml, moved, reordering = true)
+        compose.waitForIdle()
+        val first = compose.onNodeWithContentDescription("Reorder Thailand").fetchSemanticsNode()
+        assertEquals(listOf("Move Down"), first.actionLabels())
+        val grip = compose.onNodeWithContentDescription("Reorder The play that goes wrong").fetchSemanticsNode()
+        assertEquals(listOf("Move Up", "Move Down"), grip.actionLabels())
+        compose.runOnUiThread { grip.config[SemanticsActions.CustomActions].first { it.label == "Move Down" }.action() }
+        compose.onNodeWithText("Done").performClick()
+        assertEquals(listOf("reorder other ${moved.map { it.name }} 1 3", "reordering false"), calls)
+        // No swipe actions while reordering.
+        assertTrue(row("Thailand").fetchSemanticsNode().actionLabels().isEmpty())
+    }
+
+    @Test
+    fun `in edit mode the Collected group's rows don't swipe either`() {
+        show(Gallery.state(Gallery.groceries, Gallery.groceryItems, expanded = true, reordering = true))
+        assertTrue(row("Eggs").fetchSemanticsNode().actionLabels().isEmpty())
+        compose.onNodeWithContentDescription("Reorder Milk").assertIsDisplayed()
+    }
+
+    /**
+     * On Robolectric's default screen: on the class's taller one, a dialog holding a text field never lets Compose go
+     * idle (any text field, a stock Material one too; checked on its own).
+     */
+    @Test
+    @Config(qualifiers = ROBOLECTRIC_DEFAULT_SCREEN)
+    fun `the budget banner opens Set Budget, which saves what was typed or removes the budget`() {
+        show(Gallery.state(Gallery.groceries, Gallery.pricedItems))
+        compose.onNodeWithText("Tap to set a budget").performClick()
+        compose.onNodeWithText("Set Budget").assertIsDisplayed()
+        compose
+            .onNodeWithText("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
+            .assertIsDisplayed()
+        compose.onNode(budgetField).performTextInput("12.50")
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(listOf("budget 12.50"), calls)
+
+        state = Gallery.state(Gallery.groceries.copy(budget = 40.0), Gallery.pricedItems)
+        compose.waitForIdle()
+        compose.onNodeWithText("of £40.00 budget").performClick()
+        compose.onNode(budgetField).assert(hasEditableText("40.00"))
+        compose.onNodeWithText("Remove Budget").performClick()
+        assertEquals(listOf("budget 12.50", "remove budget"), calls)
+    }
+
+    @Test
+    fun `typing an item and pressing Done adds it and clears the field, and a refused add keeps the text`() {
+        show()
+        compose.onNodeWithTag("add-item").performTextInput("Bread")
+        compose.onNodeWithTag("add-item").performImeAction()
+        compose.onNodeWithTag("add-item").assert(hasEditableText(""))
+        added = false
+        compose.onNodeWithTag("add-item").performTextReplacement("   ")
+        compose.onNodeWithTag("add-item").performImeAction()
+        compose.onNodeWithTag("add-item").assert(hasEditableText("   "))
+        assertEquals(listOf("add Bread", "add    "), calls)
+    }
+
+    @Test
+    fun `a view-only copy has the viewer footer instead of the add bar, and no swipe or menu actions`() {
+        show(Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers))
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isEmpty())
+        val node = row("Thailand").fetchSemanticsNode()
+        assertTrue(node.actionLabels().isEmpty())
+        assertTrue(node.config.getOrNull(SemanticsActions.OnLongClick) == null)
+        compose.onNodeWithText("4 items · Shared with Aleesha").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        assertTrue(compose.onAllNodesWithText("Reorder Items").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Set Budget").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Sort By").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a template shows its banner and keeps its ticked items, with no Clear`() {
+        show(Gallery.state(Gallery.groceries.copy(isTemplate = true), Gallery.groceryItems))
+        compose.onNodeWithText("Template").assertIsDisplayed()
+        compose.onNodeWithText("Edit it here. Starting a list copies these items.").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithContentDescription("Clear 3 collected items").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `back goes back, and the title is a heading`() {
+        show(Gallery.state(Gallery.loml, Gallery.lomlItems))
+        compose
+            .onNodeWithText("Things to do with the LOML")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf("back"), calls)
+    }
+
+    @Test
+    fun `aisle titles read as headings with their counts, and an empty list says so`() {
+        show(Gallery.state(Gallery.groceries, Gallery.bigShopItems, sortOrder = ItemSortOrder.CATEGORY))
+        compose.onNodeWithContentDescription("Produce").assertIsDisplayed()
+        compose.onNodeWithText("Bananas").assertIsDisplayed()
+        state = Gallery.state(Gallery.loml, emptyList<ListItem>())
+        compose.waitForIdle()
+        compose.onNodeWithText("Your list is empty").assertIsDisplayed()
+        compose.onNodeWithText("Tap below to start adding items").assertIsDisplayed()
+    }
+}

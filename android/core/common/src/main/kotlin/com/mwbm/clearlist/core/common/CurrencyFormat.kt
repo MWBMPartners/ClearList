@@ -64,6 +64,17 @@ public object CurrencyFormat {
             currency(code)?.getSymbol(locale) ?: code
         }
 
+    /** The SF Symbol for budget controls in [code] (iOS `CurrencyFormat.symbolName`, UtilitiesCurrency.swift:93-102); append ".fill" for a set budget. */
+    public fun symbolName(code: String): String =
+        when (code) {
+            "GBP" -> "sterlingsign.circle"
+            "EUR" -> "eurosign.circle"
+            "JPY", "CNY" -> "yensign.circle"
+            "INR" -> "indianrupeesign.circle"
+            "USD", "CAD", "AUD", "NZD" -> "dollarsign.circle"
+            else -> "banknote"
+        }
+
     /** The currency's usual number of minor-unit digits (GBP 2, JPY 0, BHD 3), within 0…4. */
     public fun fractionDigits(code: String): Int = digits.getOrPut(code) { (currency(code)?.defaultFractionDigits ?: 2).coerceIn(0, 4) }
 

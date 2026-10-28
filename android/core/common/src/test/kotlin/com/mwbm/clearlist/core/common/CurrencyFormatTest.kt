@@ -46,6 +46,18 @@ class CurrencyFormatTest {
         assertEquals("£", CurrencyFormat.symbol("GBP", uk))
     }
 
+    /** iOS `CurrencyFormat.symbolName` (UtilitiesCurrency.swift:93-102): the budget banner's and menu's icon. */
+    @Test
+    fun `budget symbols follow the currency`() {
+        assertEquals("sterlingsign.circle", CurrencyFormat.symbolName("GBP"))
+        assertEquals("eurosign.circle", CurrencyFormat.symbolName("EUR"))
+        assertEquals("yensign.circle", CurrencyFormat.symbolName("JPY"))
+        assertEquals("yensign.circle", CurrencyFormat.symbolName("CNY"))
+        assertEquals("indianrupeesign.circle", CurrencyFormat.symbolName("INR"))
+        for (code in listOf("USD", "CAD", "AUD", "NZD")) assertEquals("dollarsign.circle", CurrencyFormat.symbolName(code))
+        assertEquals("banknote", CurrencyFormat.symbolName("CHF"))
+    }
+
     @Test
     fun `decimal comma does not become hundreds`() {
         assertEquals(1.5, CurrencyFormat.parseInput("1,50", germany))
