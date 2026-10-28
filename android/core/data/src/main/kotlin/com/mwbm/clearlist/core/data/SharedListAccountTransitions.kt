@@ -7,9 +7,9 @@ import kotlinx.coroutines.launch
 /**
  * What an account change means for shared lists (iOS
  * `prepareIdentityTransition` / `commitIdentityTransition`): the old account's
- * queues are written first, then the engine forgets it and starts again for
- * the new account. Pass this to `AuthClient`; [engine] is read lazily because
- * the engine itself needs the `AuthClient`.
+ * queues are written first, then the engine forgets it, and once the change is
+ * complete it starts again for the new account. Pass this to `AuthClient`;
+ * [engine] is read lazily because the engine itself needs the `AuthClient`.
  */
 public class SharedListAccountTransitions(
     private val scope: CoroutineScope,
@@ -27,9 +27,17 @@ public class SharedListAccountTransitions(
         engine().suspendNetworking()
     }
 
+    /** The old account's lease is still current here, so its queues are saved under its own scope. */
     override fun commit(scope: String) {
+        engine().resetForAccountTransition()
+    }
+
+    /**
+     * Only now are the new lease and session in place. [scope] is the main-thread scope: on `Main.immediate` a
+     * launch from the main thread runs at once, so configuring from [commit] would configure the old account.
+     */
+    override fun completed() {
         val current = engine()
-        current.resetForAccountTransition()
-        this.scope.launch { current.configure() }
+        scope.launch { current.configure() }
     }
 }

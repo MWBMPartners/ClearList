@@ -123,7 +123,7 @@ Android may name these keys however it likes. They are local only. The **semanti
 5. `ListAlerts.enable(prompting:false)` (`:112`).
 6. `ListAlerts.reportNow()` (`:113`).
 
-`configure` (`ServicesSharedListSyncEngine.swift:231-265`) is idempotent: it returns at once if it has already run. It does the following:
+`configure` (`ServicesSharedListSyncEngine.swift:231-265`) is idempotent: it returns at once if it has already run. (Android's suspends while Room loads the queues; a second call meanwhile waits for the first, so the caller that runs next finds it configured.) It does the following:
 
 1. Configures realtime with the project URL, the anon key, and a token provider that returns the current access JWT.
 2. Sets `realtime.onReconnected` to run `refreshIfNeeded → reconcileAllShared → flushQueues` (`:241-248`).
@@ -406,6 +406,7 @@ Each pass:
   - The queues are persisted first, under the **old** scope.
   - Then every in-memory structure, channel, observer and task is dropped.
   - Unsent work survives on disk and resumes the next time that same account signs in.
+- **Only once the change is complete** (the lease moved, the session set) is the engine configured for the new account. iOS does it from the screens rebuilt for the new `accountGeneration` (`ClearlistApp.swift:200`, `ContentView.swift:91`). Android does it from `AccountTransitions.completed()`, which `AuthClient` calls after publishing `account`. A configure started from the reset itself would, on `Dispatchers.Main.immediate`, run before the lease moves and configure the old account.
 - **Pending account deletion** (`hasPendingAccountDeletion`): `suspendNetworking()` (`:102-111`), and every launched operation becomes a no-op (`:171`).
 - **When deletion completes,** `removeDeletedAccountData(scope)` (`:144-163`):
   - Deletes every local shared list of that scope.

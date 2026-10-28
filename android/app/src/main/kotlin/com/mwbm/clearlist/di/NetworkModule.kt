@@ -44,10 +44,6 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun httpTransport(client: OkHttpClient): HttpTransport = OkHttpTransport(client)
-
-    @Provides
-    @Singleton
     fun authClient(
         config: SupabaseConfig,
         transport: HttpTransport,
@@ -94,4 +90,13 @@ object NetworkModule {
     @Provides
     @Singleton
     fun recipePageFetcher(client: OkHttpClient): RecipePageFetcher = RecipePageFetcher(RecipeImport::isPublicHost, client)
+}
+
+/** How every REST, auth and function call reaches the server: its own module, so a test can script the server instead. */
+@Module
+@InstallIn(SingletonComponent::class)
+object HttpTransportModule {
+    @Provides
+    @Singleton
+    fun httpTransport(client: OkHttpClient): HttpTransport = OkHttpTransport(client)
 }

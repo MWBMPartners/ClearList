@@ -52,8 +52,15 @@ public interface AccountTransitions {
     /** Before the switch. Throwing stops it, and the old session stays. */
     public fun prepare() {}
 
-    /** After the new state is saved. Must not fail. */
+    /** After the new state is saved, while the old account's lease and session are still current. Must not fail. */
     public fun commit(scope: String) {}
+
+    /**
+     * The change is complete: the new lease and session are in place and [AuthClient.account] has published them.
+     * Work for the new account starts here, never in [commit] (iOS starts it from the screens rebuilt for the new
+     * `accountGeneration`, ContentView.swift:91, ClearlistApp.swift:200). Must not fail.
+     */
+    public fun completed() {}
 
     /**
      * The server confirmed the account's deletion: remove its data from this
@@ -178,6 +185,7 @@ public class AuthClient(
         commitTransition(GUEST_SCOPE)
         session = null
         publishAccount()
+        transitions.completed()
     }
 
     /** A current access token, refreshed first when it expires within 60 s. */
@@ -286,6 +294,7 @@ public class AuthClient(
                 commitTransition(GUEST_SCOPE)
                 session = null
                 publishAccount()
+                transitions.completed()
             },
         )
     }
@@ -402,6 +411,7 @@ public class AuthClient(
         publishAccount()
         refreshes.tryEmit(fresh)
         scheduleProactiveRefresh(fresh)
+        if (changesAccount) transitions.completed()
     }
 
     /** A refresh of the same account changes neither, so it publishes nothing. */
@@ -409,6 +419,7 @@ public class AuthClient(
         accountState.value = AccountState(gate.lease, session != null)
     }
 
+    /** The old account's work ends while its lease is still current (so it saves under its own scope), then the lease moves. */
     private fun commitTransition(scope: String) {
         transitions.commit(scope)
         refreshJob?.cancel()
