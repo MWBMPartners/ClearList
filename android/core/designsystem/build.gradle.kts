@@ -11,8 +11,10 @@ android {
 dependencies {
     // ListType and the list accent presets.
     api(project(":core:model"))
-    // A list's icon from its emoji and type (ListIcon).
-    implementation(project(":core:catalog"))
+    // A list's icon from its emoji and type (ListIcon); Quick Add chips.
+    api(project(":core:catalog"))
+    // The countdown pill's text and ticks (EventText) and item rows' people (AssignablePerson).
+    api(project(":core:features-logic"))
     api(libs.androidx.compose.foundation)
     // A base for stock components only, coloured from the tokens; Dynamic Color stays off.
     api(libs.androidx.compose.material3)
