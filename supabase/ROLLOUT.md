@@ -407,7 +407,7 @@ minute. Members choose in Settings → Shared List Alerts.
 
 ## Android (clearlist-android)
 
-The Android app (repository `MWBMPartners/clearlist-android`, package
+The Android app (repository `xm987/clearlist-android`, package
 `com.mwbm.clearlist`) uses this same project: same tables, RLS, RPCs, realtime
 channels and Edge functions. Its own `docs/API_CONTRACT.md` lists what it calls.
 Server-side changes for it:
