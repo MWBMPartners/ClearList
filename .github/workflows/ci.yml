@@ -69,9 +69,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Test iOS, build Release and Watch
-        run: bash scripts/check.sh
+        run: bash ios/scripts/check.sh
       - name: Verify cross-process companion queue delivery
-        run: bash scripts/check-inbox.sh
+        run: bash ios/scripts/check-inbox.sh
       - name: Upload logs and result bundles
         if: always()
         uses: actions/upload-artifact@v4

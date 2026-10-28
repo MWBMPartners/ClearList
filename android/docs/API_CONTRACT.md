@@ -1,0 +1,1137 @@
+# ClearList API contract (iOS ⇄ Supabase), reference for the Android client
+
+> Source of truth: the iOS app in `ios/Clearlist/*.swift`, the live schema snapshot `supabase/bootstrap/public-schema.sql` (exported 2026-09-26; see `supabase/bootstrap/provenance.json`), plus every later file in `supabase/migrations/`, where the latest definition wins. Edge functions are in `supabase/functions/*`.
+> Citations look like `File.swift:line`. All Swift files are in `ios/Clearlist/`.
+> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Two files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them) and `20261027120000_android_push_devices` (needed for Android FCM push). Check that the latter has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
+
+---
+
+## 0. Project constants and transport
+
+| Item | Value | Source |
+|---|---|---|
+| Project URL | `https://awflqeelefizohkgcopn.supabase.co` | `ServicesSupabaseManager.swift:41` |
+| Anon (publishable) key | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3ZmxxZWVsZWZpem9oa2djb3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1NTYxMTAsImV4cCI6MjA5MDEzMjExMH0.HcuCph7ASp6ct330gjTTiL5qgTDcHUNJLToOzJfJQ5M` (public; access is enforced by RLS) | `ServicesSupabaseManager.swift:42`, `web/src/lib/config.ts` |
+| Edge functions base | `{URL}/functions/v1` | `ServicesSupabaseManager.swift:43` |
+| REST base | `{URL}/rest/v1` | `ServicesSupabaseManager.swift:1297` |
+| Auth base | `{URL}/auth/v1` | `ServicesSupabaseManager.swift:618,676` |
+| Realtime | `wss://awflqeelefizohkgcopn.supabase.co/realtime/v1/websocket?apikey=<anon>&vsn=1.0.0` | `ServicesRealtimeClient.swift:123-133` |
+| JWT lifetime | 3600 s (local config) | `supabase/config.toml` `[auth] jwt_expiry` |
+| Share/join web origin | `https://clearl1st.mwbm.io` (note the digit **1** in `clearl1st`) | `ServicesSupabaseManager.swift:249` |
+| iOS bundle ID / APNs topic | `com.mwbm.Clearlist` | `supabase/functions/list-notify/index.ts` header |
+
+### 0.1 Standard REST headers (`sharingRequest`, `ServicesSupabaseManager.swift:1289-1319`)
+
+Every authenticated PostgREST/RPC call sends:
+
+```
+apikey: <anon key>
+Content-Type: application/json          (sent even on GET/DELETE)
+Authorization: Bearer <access_token>    (refreshed first if it expires within 60 s)
+Prefer: <value>                         (only where noted per call)
+```
+
+- No `Accept` header is set, so PostgREST returns JSON arrays for table reads.
+- Any non-2xx response is an error. The message is taken from the response body's `message` ?? `error` ?? `msg` (`ServicesSupabaseManager.swift:79-87,1313-1317`).
+- Request timeout: 30 s (`:1299`).
+- Request bodies are JSON. NaN and Infinity are refused before sending (`:1280-1286`).
+
+### 0.2 Edge function headers (`edgeFunction`, `ServicesSupabaseManager.swift:812-826`)
+
+```
+POST {URL}/functions/v1/<name>
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+No `apikey` here. The exception is `delete-account`, which also sends `apikey` (`ServicesAccountLifecycle.swift:161-172`). The raw `(status, body)` is returned to the caller, which interprets it.
+
+### 0.3 Identifier and timestamp encoding
+
+- **UUIDs.** iOS often sends `UUID.uuidString`, which is **UPPERCASE** (for example `SupabaseRows.list` `"id": list.id.uuidString`, `ServicesSupabaseManager.swift:393`, plus most `eq.` filters). Postgres `uuid` columns accept either case and always return **lowercase**. The realtime topic and filters, RSVP calls, list-notify bodies and assignee IDs use lowercase (`ServicesSharedListSyncEngine.swift:309`, `ServicesSupabaseManager.swift:787,795,801,806-807`; `ServicesSharedListItemMerge.swift:132`).
+  **Android: send lowercase and compare case-insensitively.**
+- **Timestamps the client sends** are produced by `SupabaseTimestamp.string(from:)`: ISO-8601 UTC in whole seconds with a `Z` suffix, e.g. `2026-10-27T12:34:56Z`. The fraction is dropped deliberately so the value is safe in a query string with no `+` (`ServicesSupabaseManager.swift:455-458`).
+- **Timestamps the client receives** look like `2026-10-27T12:34:56.123456+00:00`. iOS parses fractional or plain ISO-8601, microseconds, and `xxxxx` offsets (`:427-453`).
+- Synced item and list instants (`checked_at`, `due_at`, `event_at`) are compared locally in **whole epoch seconds**, clamped to `[0, 253402300799]` (`ServicesSharedListItemMerge.swift:33-53,110-117`).
+
+---
+
+## 1. Authentication
+
+### 1.1 Sign in with Apple (OIDC id_token + nonce)
+
+Client-side preparation (`ViewsAuthView.swift:40-54,130-133`):
+1. `rawNonce` = 32 bytes from `SecRandomCopyBytes`, as 64 lowercase hex characters.
+2. Apple request: `requestedScopes = [.fullName, .email]`, `nonce = sha256(rawNonce)` as lowercase hex.
+3. Apple returns an `identityToken` (JWT), plus `fullName` on the first authorisation only.
+
+Token exchange (`ServicesSupabaseManager.swift:669-693`, `authRequest` `:1417-1447`):
+
+```
+POST {URL}/auth/v1/token?grant_type=id_token
+apikey: <anon>
+Content-Type: application/json
+
+{"provider":"apple","id_token":"<Apple identity JWT>","nonce":"<rawNonce (unhashed)>"}
+```
+
+The response must be **200**. Decoded fields:
+```json
+{"access_token":"…","refresh_token":"…","expires_in":3600,"user":{"id":"<uuid>","email":"…|null"}}
+```
+iOS stores `{accessToken, refreshToken, expiresAt = now + expires_in, userId}` (`:49-56,1437-1442`) in the Keychain inside a versioned envelope `PersistedAuthState{version:2, session, deletionAttempt}` (`ServicesAccountLifecycle.swift:175-184`). It then upserts the profile (§1.3).
+
+> **Android note (not iOS behaviour; deployment facts from function code).** The same endpoint accepts `{"provider":"google","id_token":…,"nonce":…}` if the Google provider is enabled. Apple-on-Android uses the Apple **Services ID**. Supabase's Apple provider must list it as an allowed client ID, and `delete-account` must have `APPLE_SERVICES_ID` set (`supabase/functions/delete-account/apple.ts`, `README.md`).
+
+### 1.2 Session refresh
+
+```
+POST {URL}/auth/v1/token?grant_type=refresh_token
+apikey: <anon>
+Content-Type: application/json
+
+{"refresh_token":"<current refresh_token>"}
+```
+The response shape matches §1.1 (`ServicesSupabaseManager.swift:604-636`).
+
+Rules iOS follows:
+- **One refresh at a time.** Concurrent callers share a single refresh, because Supabase rotates refresh tokens (`:601-602,608-612`).
+- **Refresh on demand** when `expiresAt < now + 60 s` (`:1409`).
+- **Proactive refresh** at `expiresAt − 120 s`, clamped to between 30 s and 86400 s. This keeps realtime sockets authorised (`:1466-1477`).
+- **Retry once immediately** on a transport-level failure (lost response), to stay within the server's refresh-token reuse window (`:638-650`).
+- **HTTP 400 or 401** on refresh means the token was revoked or already rotated: sign out locally (`:631-635`).
+- After each refresh a notification fires and realtime pushes the new JWT to every joined channel (§4.4) (`ServicesSharedListSyncEngine.swift:249-253`).
+
+### 1.3 Profile upsert (`clearlist_profiles`)
+
+Runs right after sign-in. Failures are ignored (`ServicesSupabaseManager.swift:700-710`).
+
+```
+POST /rest/v1/clearlist_profiles
+Prefer: resolution=merge-duplicates,return=minimal
+
+{"id":"<user uuid>", "display_name":"<Apple given + family, trimmed>"?, "email":"<email>"?}
+```
+- `display_name` is sent only when Apple supplied a non-empty name. It is truncated to **200 Unicode scalars** (`ServerBounds.displayNameLength`). `email` is sent only when non-empty.
+- The row already exists: the `handle_new_user` trigger on `auth.users` inserts `(id, email)` (`public-schema.sql:239-250`; `platform-bindings.json` `trg_auth_users_new_profile`).
+- This path does **not** go through `set_display_name`, so it neither enforces the 60-character limit nor updates `list_shares`.
+
+### 1.4 Display name
+
+**Read** (`ServicesSupabaseManager.swift:1264-1276`):
+```
+GET /rest/v1/clearlist_profiles?id=eq.<uid>&select=display_name
+→ [{"display_name":"Sam"|null}]
+```
+An empty or whitespace name counts as "no name". The value is cached and used for presence, activity, and `checked_by`.
+
+**Write**, via RPC `set_display_name` (`ServicesSupabaseManager.swift:1228-1254`):
+```
+POST /rest/v1/rpc/set_display_name
+{"p_name":"<trimmed name>"}
+```
+- Client pre-validation: trim whitespace and newlines; require 1–**60** Unicode scalars (`:1244-1254`).
+- Server (latest: `20260926190855_guard_deleting_account_rpc_access.sql:190-210`): `RETURNS void`, SECURITY DEFINER.
+  - Raises `Account unavailable` (ERRCODE 42501, which PostgREST returns as 403) if the account is being deleted.
+  - Raises `NOT_AUTHENTICATED` if there is no user.
+  - Raises `INVALID_NAME` if the trimmed name is empty or `length > 60`.
+  - Otherwise sets `clearlist_profiles.display_name` **and** `list_shares.display_name` on every membership row of the caller.
+- iOS maps an error message containing `INVALID_NAME` to "Your name must be 1 to 60 characters long." (`:1236-1238`).
+
+### 1.5 Sign out
+
+There is **no** server call to `/auth/v1/logout` (`ServicesSupabaseManager.swift:591-596`). Before clearing the session, Settings runs `ListAlerts.forgetDevice()` with a 5-second cap (`ServicesListAlerts.swift:160-173`, `ViewsSettingsView.swift:181-182`):
+1. Flush any pending alert reports (§3.12).
+2. `POST /rest/v1/rpc/clearlist_unregister_push_device {"p_token":"<token>"}`.
+
+The local session, sync queues and caches are then reset. Queues are scoped per account: UserDefaults keys `clearlist.coopQueue.<scope>.*`, `clearlist.sharedSync.<scope>.*`, `clearlist.backup.<scope>.*`, where scope is the lowercase user id or `"guest"` (`ServicesSharedListSyncEngine.swift:157-162,215-218`).
+
+### 1.6 Account deletion
+
+See Edge function `delete-account` in §3.11. It also uses a nonce, generated as in §1.1 with `requestedScopes = []` (`ViewsDeleteAccountView.swift:47-49`).
+
+---
+
+## 2. Tables
+
+Legend: **W** = the iOS client writes it, **R** = the iOS client reads it, **S** = set by the server (default, trigger, or RPC), — = never touched by iOS.
+
+All `public` tables carry a **RESTRICTIVE** policy `"clearlist: active account"` for role `authenticated`: `USING/WITH CHECK clearlist_account_active()` (`20260926182918_account_deletion_lifecycle.sql:28-47`). Once an account has a pending or completed deletion, its JWT can read and write nothing.
+
+### 2.1 `grocery_lists`
+
+Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound) and `20261019120000` (event columns).
+
+| Column | Type | Null / default / constraint | iOS |
+|---|---|---|---|
+| `id` | uuid PK | default `gen_random_uuid()` (iOS always supplies its own) | W/R |
+| `user_id` | uuid | NOT NULL, FK `auth.users` ON DELETE CASCADE; owner | W (insert) / R |
+| `name` | text | NOT NULL; CHECK `char_length(name) <= 1000` (NOT VALID) | W/R |
+| `emoji` | text | NOT NULL default `'📝'` | W/R |
+| `list_type` | text | NOT NULL default `'general'` (no CHECK; see §7.1) | W/R |
+| `accent_color_hex` | text | NOT NULL default `'#007AFF'` | W/R |
+| `is_pinned` | bool | NOT NULL default false; **owner-only** (guard trigger) | W (owner/personal only) |
+| `is_archived` | bool | NOT NULL default false; **owner-only** | W (owner/personal only) |
+| `is_permanent` | bool | NOT NULL default false | W |
+| `archive_reason` | text | null | — |
+| `completed_at` | timestamptz | null | — |
+| `budget` | numeric(10,2) | null | W/R (explicit `null` when unset) |
+| `budget_carryover` | numeric(10,2) | null | — |
+| `weekly_budget_reset_date` | date | null | — |
+| `cloudkit_record_id` | text | UNIQUE, null | — |
+| `store_name` | text | null | — |
+| `deleted_at` | timestamptz | null = live; **owner-only** | W (soft delete) / R |
+| `created_at` | timestamptz | NOT NULL default now() | — |
+| `updated_at` | timestamptz | NOT NULL default now(); trigger `set_updated_at` on UPDATE | S/R |
+| `last_modified_by` | uuid | trigger sets it to `auth.uid()` | S/R (echo suppression) |
+| `event_at` | timestamptz | null (`20261019120000:12`) | W/R |
+| `event_place` | text | CHECK `char_length <= 200` (`20261019120000:13`) | W/R |
+
+Triggers:
+- `trg_grocery_lists_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. On UPDATE by an end user it pins `user_id` to the old value, and it sets `last_modified_by = auth.uid()` (latest: `20260926182918:102-124`).
+- `trg_grocery_lists_updated_at` (BEFORE UPDATE): sets `updated_at = now()`.
+- `grocery_lists_guard_owner_columns` (BEFORE UPDATE): when the caller is not the owner, `is_archived`, `is_pinned` and `deleted_at` are silently reset to their old values (`public-schema.sql:218-233`).
+
+RLS (`public-schema.sql:1689-1701`):
+
+| Operation | Allowed when |
+|---|---|
+| SELECT | owner, or the caller has a `list_shares` row for the list |
+| INSERT | `user_id = auth.uid()` |
+| UPDATE | owner, or `list_shares` role in (`owner`, `editor`) |
+| DELETE | owner (iOS never hard-deletes) |
+
+Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that receives a list with `deleted_at` set treats it as revocation (`ServicesSharedListSyncEngine.swift:1019-1023`).
+
+### 2.2 `list_items`
+
+Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`.
+
+| Column | Type | Null / default / constraint | iOS |
+|---|---|---|---|
+| `id` | uuid PK | iOS supplies it | W/R |
+| `list_id` | uuid | NOT NULL FK `grocery_lists` ON DELETE CASCADE | W/R |
+| `user_id` | uuid | NOT NULL FK `auth.users` ON DELETE CASCADE; inserter (RLS requires `= auth.uid()` on insert; pinned on update) | W (always own uid) |
+| `name` | text | NOT NULL; CHECK `char_length <= 1000` | W/R |
+| `emoji` | text | **nullable**; iOS sends `""` for "no emoji" | W/R |
+| `quantity` | numeric(8,2) | NOT NULL default 1 | W/R (client clamps to 0…100000; non-finite becomes 1) |
+| `unit` | text | NOT NULL default `'each'` (free text; §7.3) | W/R |
+| `category` | text | NOT NULL default `'other'` (§7.2) | W/R |
+| `sort_order` | int | NOT NULL default 0 | W/R |
+| `is_checked` | bool | NOT NULL default false | W/R |
+| `checked_at` | timestamptz | null | W/R (whole seconds) |
+| `checked_by` | text | null; a **display name**, not a uuid | W/R |
+| `source` | text | NOT NULL default `'manual'` | W (always `"manual"`) |
+| `recipe_source` | text | null (recipe title) | W/R |
+| `added_by` | text | null; **server-controlled** (see triggers) | W (insert only) / R |
+| `estimated_price` | numeric(10,2) | null | — (iOS's price goes in `price`) |
+| `notes` | text | CHECK `char_length <= 10000` | W/R |
+| `price` | numeric(10,2) | null | W/R (client clamps to 0…99,999,999.99) |
+| `cloudkit_record_id` | text | null | — |
+| `deleted_at` | timestamptz | null = live; tombstone when set | W (PATCH only) / R |
+| `created_at` | timestamptz | NOT NULL default now() | R (attribution time) |
+| `updated_at` | timestamptz | NOT NULL default now(); `set_updated_at` on UPDATE | S/R (**pull cursor**) |
+| `version` | int | NOT NULL default 1; +1 per UPDATE | S |
+| `last_modified_by` | uuid | `auth.uid()` (trigger) | S/R (echo suppression) |
+| `last_modified_at` | timestamptz | `now()` (trigger) | S |
+| `assignee_id` | uuid | null (`20261017120000:12`) | W/R |
+| `assignee_name` | text | CHECK `char_length <= 200` | W/R |
+| `due_at` | timestamptz | null (`20261019120000:10`) | W/R |
+
+Triggers:
+- `trg_list_items_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. Pins `user_id` on end-user UPDATE, increments `version`, sets `last_modified_by = auth.uid()` and `last_modified_at = now()`.
+- `trg_list_items_updated_at` (BEFORE UPDATE): sets `updated_at = now()`.
+- `list_items_added_by` (BEFORE INSERT/UPDATE, `20261014120000:8-26`):
+  - For end users on INSERT: `added_by = left(COALESCE(caller's profile display_name, trimmed sent value), 200)`.
+  - On UPDATE: `added_by` is frozen.
+  - The client value only matters when the profile has no name.
+- `list_items_assignee` (BEFORE INSERT/UPDATE OF `assignee_id`, `assignee_name`; `20261017120000:20-45`):
+  - Trims `assignee_name` to 200 characters, and an empty value becomes NULL.
+  - If `assignee_id` is a member or the owner, `assignee_name` is **replaced** by that user's profile name. Fallback order: profile name, then the sent name, then `'Member'`.
+  - A non-member `assignee_id` is **set to NULL** (the name is kept).
+- `list_shares_release_assignments` (AFTER DELETE on `list_shares`): clears `assignee_id` and `assignee_name` on that user's items. This bumps `updated_at`, so the change appears in pulls and realtime.
+
+RLS (`public-schema.sql:1765-1777`):
+
+| Operation | Allowed when |
+|---|---|
+| SELECT | owner or member (viewers included) |
+| INSERT | `user_id = auth.uid()` AND (owner or role in `owner`/`editor`) |
+| UPDATE | owner or `owner`/`editor` |
+| DELETE | owner or `owner`/`editor` (iOS never hard-deletes) |
+
+Soft delete: PATCH `deleted_at`. Pulls include tombstones (§5.6). Upserts deliberately **omit** `deleted_at`, so a stale upsert cannot revive an item a collaborator deleted (`ServicesSupabaseManager.swift:411-415`).
+
+### 2.3 `list_shares` (membership)
+
+`public-schema.sql:833-843`; `20260927100200:14`; `20261018120000:52`.
+
+| Column | Type | Constraint | iOS |
+|---|---|---|---|
+| `id` | uuid PK | default gen | R |
+| `list_id` | uuid | NOT NULL FK `grocery_lists` CASCADE; UNIQUE(`list_id`, `user_id`) | W/R |
+| `user_id` | uuid | NOT NULL FK `auth.users` CASCADE | W/R |
+| `role` | text | NOT NULL default `'editor'`; CHECK in (`owner`, `editor`, `viewer`) | W/R |
+| `display_name` | text | CHECK `char_length <= 200` | W/R |
+| `joined_at` | timestamptz | NOT NULL default now() | R (ordering) |
+| `alerts_muted` | bool | NOT NULL default false (writable only via RPC §3.7) | R |
+
+- `REPLICA IDENTITY FULL` is set, but realtime DELETE events under RLS carry only the PK (`ServicesSharedListSyncEngine.swift:919-925`).
+- The **owner also has a row**, with `role = 'owner'`. It is created by the client's owner bootstrap (§5.11) or by `accept_invite`.
+
+RLS (`public-schema.sql:1784-1796`):
+
+| Operation | Allowed when |
+|---|---|
+| SELECT | the caller is a member of the list (owner via their own owner row) |
+| INSERT ("owner bootstrap") | `user_id = auth.uid()` AND `role = 'owner'` AND the caller owns the `grocery_lists` row |
+| UPDATE | the caller holds the `owner` role |
+| DELETE | the row is the caller's own (leave), or the caller is owner (remove) |
+
+AFTER DELETE triggers: `list_shares_release_assignments` and `list_shares_release_extras` (deletes the leaver's `list_rsvps`).
+
+### 2.4 `share_invites`
+
+`public-schema.sql:947-964`; `20260926090100`; `20260927100400`; `20261011120000`.
+
+| Column | Type | Constraint / default | iOS |
+|---|---|---|---|
+| `id` | uuid PK | | R |
+| `list_id` | uuid | NOT NULL FK `grocery_lists` CASCADE | W/R |
+| `invited_by` | uuid | NOT NULL FK `auth.users` (ON DELETE CASCADE since `20260926182918`) | W |
+| `token` | text | UNIQUE; default `encode(gen_random_bytes(16),'hex')`; **always nulled by trigger** | W (raw token) |
+| `token_hash` | text | NOT NULL, UNIQUE index; `sha256(trim(token))` hex | S |
+| `role` | text | NOT NULL default `'editor'`; CHECK in (`editor`, `viewer`) | W/R |
+| `expires_at` | timestamptz | NOT NULL; default `now() + 7 days`; **overridden** on client insert | W (ignored) / R |
+| `used_by` | uuid | FK `auth.users` ON DELETE SET NULL | R (filter) |
+| `used_at` | timestamptz | | — |
+| `created_at` | timestamptz | default now() | R (order) |
+| `revoked_at` | timestamptz | | W/R |
+| `use_count` | int | NOT NULL default 0; CHECK `>= 0` | S |
+| `max_uses` | int | NOT NULL default 1; CHECK `>= 1` | S |
+
+Triggers:
+- `share_invites_before_write` (BEFORE INSERT/UPDATE OF `token`, `max_uses`, `use_count`): clamps `max_uses`/`use_count`, computes `token_hash`, then **sets `token := NULL`**. Raises `Invite token is required` if an INSERT has no token (`public-schema.sql:468-489`).
+- `share_invites_server_expiry` (BEFORE INSERT): for roles `anon`/`authenticated`, `expires_at := now() + 7 days` (`20260927100400:14-33`).
+
+RLS (`public-schema.sql:1936-1948`): INSERT requires `invited_by = auth.uid()` and the caller to hold `list_shares` role `owner`. SELECT, UPDATE and DELETE require role `owner`.
+
+### 2.5 `list_activity` (feed)
+
+`public-schema.sql:785-795`; `20260927100200`; `20261017120000:66-70`.
+
+| Column | Type | Constraint | iOS |
+|---|---|---|---|
+| `id` | uuid PK | | R |
+| `list_id` | uuid | NOT NULL FK CASCADE | W/R |
+| `user_id` | uuid | NOT NULL FK `auth.users` (CASCADE) | W/R |
+| `user_name` | text | NOT NULL; CHECK `<= 200`; **overwritten by trigger** | W (ignored) / R |
+| `action` | text | NOT NULL; CHECK in §7.6 | W/R |
+| `item_name` | text | CHECK `<= 1000` | W/R |
+| `item_emoji` | text | | W/R |
+| `created_at` | timestamptz | default now() | R |
+| `target_name` | text | CHECK `<= 200` | W/R |
+
+- Trigger `list_activity_author_name` (BEFORE INSERT) replaces `user_name` for end users with `left(trim(profile.display_name), 60)`, or `'Someone'` (`20260927100200:24-38`).
+- RLS: INSERT requires `user_id = auth.uid()` and the caller to be owner or member (viewers included). SELECT requires owner or member (`public-schema.sql:1754-1758`).
+
+### 2.6 `list_rsvps`
+
+`20261019120000_collaboration_extras.sql:17-60`.
+
+| Column | Type | Constraint |
+|---|---|---|
+| `list_id` | uuid | FK `grocery_lists` CASCADE; PK part |
+| `user_id` | uuid | FK `auth.users` CASCADE; PK part |
+| `status` | text | NOT NULL CHECK in (`going`, `maybe`, `not_going`) |
+| `updated_at` | timestamptz | NOT NULL default now() |
+
+`authenticated` has **SELECT only**, and only for the list's owner and members. Writes go only through `clearlist_set_rsvp` (§3.8). The table is **not** in the realtime publication.
+
+### 2.7 `clearlist_profiles`
+
+`public-schema.sql:600-621`; `20260927100200:17-18`.
+
+Columns:
+- `id` uuid PK (FK `auth.users` CASCADE)
+- `display_name` text (CHECK `<= 200`)
+- `avatar_url`
+- `default_list_type` (default `'grocery'`)
+- `currency` (default `'GBP'`)
+- `locale` (default `'en_GB'`)
+- `has_completed_onboarding`, `receipt_ai_enabled`
+- `tier` (default `'free'`), `tier_expires_at`
+- `created_at`, `updated_at` (set by trigger)
+- `notify_*` flags, `budget_alert_threshold`
+- `email`
+
+iOS reads and writes only `id`, `display_name` and `email` (§1.3, §1.4).
+
+RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and DELETE are own-row only. **Other members' names must come from `list_shares.display_name`.**
+
+### 2.8 Recipes (read-only for iOS, except imports)
+
+**`recipes`** (`public-schema.sql:919-941`). iOS decodes `id`, `title`, `description`, `emoji`, `cuisine`, `servings`, `share_code`, `author_id`, `save_count`, `import_count` (`ServicesSupabaseManager.swift:91-110`). Other columns:
+- `meal_type`, `prep_time_minutes`, `cook_time_minutes`
+- `difficulty` (default `'medium'`)
+- `is_public`, `source_url`, `estimated_calories`, `tags` text[]
+- `deleted_at`, `created_at`, `updated_at`
+
+`share_code` defaults to `upper(substring(gen_random_uuid()::text,1,8))` and is UNIQUE. RLS read: the author, or `is_public AND deleted_at IS NULL`.
+
+**`recipe_ingredients`** (`:889-902`). iOS decodes `id`, `name`, `normalized_name`, `emoji`, `quantity` numeric(8,2), `unit`, `grocery_category` (default `'other'`), `is_optional`, `sort_order` (`ServicesSupabaseManager.swift:112-130`). `substitution_note` is not decoded. Read RLS follows the parent recipe.
+
+**`recipe_imports`** (`:877-883`): `id`, `recipe_id` (FK CASCADE), `user_id` NOT NULL, `list_id` (FK SET NULL), `imported_at`. RLS is own rows. Trigger `trg_recipe_imports_increment` bumps `recipes.import_count`; it is invoker-rights, so it is a silent no-op for non-authors under RLS.
+
+### 2.9 Server-only tables (no client access)
+
+| Table | Purpose | Source |
+|---|---|---|
+| `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
+| `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
+| `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor | `20261018120000:34-40` |
+| `clearlist_api_usage` | scan reservations | `public-schema.sql:583-594` |
+| `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
+
+Legacy tables still exist in production until Step B but are unused: `shared_lists`, `shared_list_*`, `shared_item_comments`, `household_members`, `purchase_*`, `budget_history`, `frequently_bought_together`, `item_variants`, `receipt_scan_log`, `recipe_saves`, and 5 views. **Do not use them.**
+
+### 2.10 Client-side text and number bounds (`ServerBounds`, `ServicesSharedListItemMerge.swift:16-68`)
+
+| Bound | Value | Applied to |
+|---|---|---|
+| `nameLength` | 1000 | `grocery_lists.name`, `list_items.name`, `list_activity.item_name` |
+| `notesLength` | 10000 | `list_items.notes` |
+| `displayNameLength` | 200 | `list_shares.display_name`, `list_activity.user_name`/`target_name`, `list_items.added_by`/`assignee_name`, `grocery_lists.event_place`, profile `display_name` upsert |
+| `maxAmount` | 99,999,999.99 | `price`, `budget` (values below 0 clamp to 0; non-finite becomes null) |
+| quantity | 0…100,000 | non-finite becomes 1 |
+| instants | whole seconds, 1970…9999-12-31T23:59:59Z | `checked_at`, `due_at`, `event_at` |
+| `set_display_name` | 1–60 after trim | server and client |
+
+Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Truncation happens at a grapheme (Character) boundary (`:55-67`). Bounds are applied before every push (`fitServerBounds`, `:72-96`), so local data equals server data and the server never refuses a push.
+
+---
+
+## 3. RPCs and Edge functions
+
+All RPCs are called as `POST /rest/v1/rpc/<name>` with the standard headers (§0.1). Zero-argument RPCs are sent the body `{}`.
+
+PostgREST error mapping:
+- `RAISE EXCEPTION` with no ERRCODE: 400, message is the exception text.
+- ERRCODE `42501`: 403 for an authenticated caller.
+- ERRCODE `22023`: 400.
+
+iOS recognises the account-deletion state by HTTP 403 with message `"Account unavailable"` (`ServicesSupabaseManager.swift:477-478,485`).
+
+### 3.1 `accept_invite(p_token text) → json`
+
+Latest definition: `20260927100300_accept_invite_requires_sharing_owner.sql:17-146`. Granted to `authenticated` and `service_role` only.
+
+Request: `{"p_token":"<raw token>"}` (`ServicesSupabaseManager.swift:991-998`).
+
+Server steps, in order:
+1. If the account is being deleted, return `{"error":"Account unavailable"}`.
+2. If there is no user, return `{"error":"Sign in to join a shared list"}`.
+3. If the token is null or blank, return `{"error":"This invite link is not valid"}`.
+4. Look up `token_hash = sha256(trim(p_token))` with `FOR UPDATE`. Not found: `"This invite link is not valid"`.
+5. If `expires_at <= now()`: `"This invite has expired"`.
+6. If `revoked_at` is set: `"This invite has been revoked"`.
+7. If `use_count >= max_uses`: `"This invite has already been used"`.
+8. If the list is missing or `deleted_at` is set: `"This list no longer exists"`.
+9. If `list.user_id <> invited_by`, or the inviter's `list_shares` owner row is missing: `"This list is no longer shared"`.
+10. If the caller is the owner or already a member, return success with `"already_member": true` and their existing role. Nothing is consumed.
+11. Otherwise:
+    - insert the owner row (no-op if it exists);
+    - insert the caller's row with `role = invite.role` and `display_name = COALESCE(profile name, 'Collaborator')`;
+    - consume the invite atomically, rolling back the membership with `"already been used"` if that fails;
+    - insert `list_activity(action='joined', user_name=COALESCE(name,'Someone'))`.
+
+Success shape (HTTP 200):
+```json
+{"success":true,"already_member":false,"role":"editor|viewer|owner",
+ "list_id":"<uuid>","list_name":"…","list_emoji":"…","list_type":"…",
+ "accent_color_hex":"#…","budget":12.5|null,"owner_id":"<uuid>"}
+```
+Errors also return HTTP 200 with `{"error":"<one of the strings above>"}`. iOS decodes all fields as optional (`ServicesSupabaseManager.swift:263-284`) and treats anything other than `success == true` with a valid `list_id` as a failure (`ServicesSharedListSyncEngine.swift:466-473`). The response has no `event_at`/`event_place`; those arrive with the first pull.
+
+### 3.2 `preview_invite(p_token text) → json`
+
+Not called by iOS. It is anon-callable (`20260925210552`), and the latest definition is in `20260927100300:148-200`. It runs the same validation chain as `accept_invite` steps 3–9 (without the account check) and returns:
+```json
+{"list_name":"…","list_emoji":"…","role":"editor|viewer","inviter_name":"<name>|A ClearList user","item_count":<live items>}
+```
+or `{"error":"…"}`. It works with only the anon key (`Authorization: Bearer <anon>`).
+
+### 3.3 `set_display_name(p_name text) → void`
+
+See §1.4.
+
+### 3.4 Push device registration
+
+- **`clearlist_register_push_device(p_token text, p_environment text, p_platform text DEFAULT 'apns') → void`** (`20261027120000:22-50`; the iOS 2-argument call resolves to this one).
+  - iOS sends `{"p_token":"<64+ lowercase hex>","p_environment":"sandbox"|"production"}` (`ServicesSupabaseManager.swift:761-764`). `sandbox` is used for DEBUG builds, `production` otherwise (`ServicesListAlerts.swift:145-151`). The hex is computed by `ServicesListAlerts.swift:140-142`.
+  - **Android must send** `{"p_token":"<FCM registration token, unchanged>","p_environment":"production","p_platform":"fcm"}`. `p_environment` is required and must be `production` or `sandbox` even for FCM.
+  - Validation failure raises `Invalid push device` (22023). The token row moves to the latest registering account. At most 20 devices are kept per account; the least recently seen are removed.
+  - iOS re-sends the token on every launch, whenever iOS hands over a token (`ServicesListAlerts.swift:135-138,153-156`, `ContentView.swift:112`).
+- **`clearlist_unregister_push_device(p_token text) → void`** (`20261027120000:52-58`): `{"p_token":"…"}`. FCM tokens match exactly; APNs tokens match case-insensitively. It only deletes the caller's own rows.
+
+### 3.5 `clearlist_notification_prefs() → json`
+
+Request body `{}`. Returns `{"itemsGiven":bool,"itemsCollected":bool}`, both defaulting to true (`20261018120000:88-101`; `ServicesSupabaseManager.swift:771-775`; model `ServicesListAlerts.swift:21-26`).
+
+### 3.6 `clearlist_set_notification_prefs(p_items_given bool, p_items_collected bool) → json`
+
+Request `{"p_items_given":true,"p_items_collected":false}`. Returns the same object as §3.5 (`20261018120000:103-122`; `ServicesSupabaseManager.swift:777-781`). Settings UI labels: "Items given to me" (`itemsGiven`) and "Items others collect" (`itemsCollected`) (`ViewsComponentsListAlertsSection.swift:37-38`).
+
+### 3.7 `clearlist_set_list_muted(p_list uuid, p_muted bool) → boolean`
+
+Request `{"p_list":"<lowercase uuid>","p_muted":true}`. Sets `list_shares.alerts_muted` on the caller's own row and returns whether a row matched (`20261018120000:124-140`; `ServicesSupabaseManager.swift:799-802`). iOS then refreshes members to read `alerts_muted` (`ViewsListDetailView.swift:1420-1432`).
+
+### 3.8 `clearlist_set_rsvp(p_list uuid, p_status text|null) → void`
+
+Request `{"p_list":"<lowercase uuid>","p_status":"going"|"maybe"|"not_going"|null}`. `null` deletes the caller's reply (`20261019120000:39-62`; `ServicesSupabaseManager.swift:793-796`).
+
+Errors:
+- `Invalid reply` (22023)
+- `Not a member of this list` (42501)
+
+Reading replies: see §5.14.
+
+### 3.9 `clearlist_scan_balance() → json`
+
+Request `{}`. Returns:
+```json
+{"freeScansRemaining":3,"freeScansPerMonth":4,"resetsAt":"2026-11-01T00:00:00Z"}
+```
+(`20261016120000:109-128`; `ServicesSupabaseManager.swift:752-756`; decoder `ServicesScanAllowance.swift:16-52`, which accepts either an object or a one-element array.)
+
+The allowance is **4 successful AI scans per calendar month (UTC)**. `resetsAt` is the first instant of the next UTC month. A reservation still PENDING after 15 minutes stops counting. Raises `NOT_AUTHENTICATED` or `Account unavailable` (both 42501).
+
+### 3.10 Edge function `parse-receipt`
+
+`supabase/functions/parse-receipt/*`; `verify_jwt = true`.
+
+Request (`ServicesSupabaseManager.swift:730-734`; timeout **90 s**):
+```
+POST {URL}/functions/v1/parse-receipt
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"imageBase64":"<standard base64 JPEG>","mimeType":"image/jpeg"}
+```
+- `mimeType` is ignored by the server.
+- Server validation (`validation.ts:32-77`):
+  - `imageBase64` must start with `/9j/` (i.e. be a JPEG), have a length that is a multiple of 4, match `[A-Za-z0-9+/]+={0,2}`, and be ≤ 6,900,000 characters.
+  - `ocrText` (≤ 20,000 characters) is an alternative input.
+  - The total body must be ≤ ~7 MB.
+- iOS encodes the longest side at ≤ 2000 px and the JPEG at ≤ 4 MiB, starting from quality 0.85 (`UtilitiesExtensions.swift:141-158`).
+
+Success (200, `handler.ts:216-224`):
+```json
+{"receipt":{"storeName":"…","date":"YYYY-MM-DD"|null,"paymentMethod":"…"|null,
+            "subtotal":n|null,"tax":n|null,"total":n,
+            "items":[{"name":"…","normalizedName":"lowercase","quantity":int>=1,"unitPrice":n,"totalPrice":n,"confidence":0..1}]},
+ "scansUsedToday":<used this month>,"scansRemaining":<n>,
+ "freeScansRemaining":<n>,"freeScansPerMonth":4,"resetsAt":"…Z"}
+```
+Server-side limits:
+- items: 1–300
+- item and normalized names: ≤ 500 characters
+- `storeName`: ≤ 200 characters (default `"Unknown Store"`)
+- `paymentMethod`: ≤ 100 characters
+- money: |x| ≤ 9,999,999
+- quantity: an integer 1–10,000 (`validation.ts:79-122`)
+
+Errors and how iOS handles them (`ServicesSupabaseManager.swift:736-749`, `ServicesScanAllowance.swift:70-88`, `handler.ts:103-115`):
+
+| Status | Body | iOS handling |
+|---|---|---|
+| 401 | `{"error":"Missing or malformed Authorization header"\|"Invalid or expired JWT"}` | error |
+| 402 | `{"error":"You've used your 4 free AI scans this month.","code":"scan_limit","freeScansRemaining":0,"freeScansPerMonth":4,"resetsAt":"…"}` | `ScanLimitError`; balance recorded |
+| 403 | `{"error":"Account unavailable"}` | error |
+| 400/405/413/422 | `{"error":"…"}` | validation error; 422 `"Couldn't read this receipt."` is a model refusal (refunded) |
+| 429 | `{"error":"Receipt scan attempt limit reached…"}` (20 failed or in-flight attempts per rolling 24 h) | `rateLimited` |
+| 500/502/504 | `{"error":"…"}` (502/504 are refunded) | error |
+
+On 402, 429 or 5xx, iOS falls back to the user's own Anthropic key if one is set, otherwise to on-device OCR (`ServicesClaudeReceiptService.swift:110-119`).
+
+### 3.11 Edge function `delete-account`
+
+`verify_jwt = false`; the function validates internally.
+
+Request (`ServicesAccountLifecycle.swift:154-173`; timeout 60 s):
+```
+POST {URL}/functions/v1/delete-account
+Authorization: Bearer <access_token at time of first attempt>
+apikey: <anon>
+Content-Type: application/json
+
+{"authorizationCode":"<fresh Apple code>","identityToken":"<fresh Apple JWT>","nonce":"<raw nonce>"}   (keys sorted)
+```
+Android with a Google account sends instead:
+```json
+{"provider":"google","identityToken":"<fresh Google ID token>","nonce":"<raw nonce>"}
+```
+The Google token must be requested with nonce = sha256(raw) and an audience listed in `GOOGLE_CLIENT_IDS` (`delete-account/handler.ts:23-55`, `README.md`). The nonce length must be 16–256; each field ≤ 16384 characters; the body ≤ 32 KB.
+
+Responses:
+- `200 {"deleted":true}` on success.
+- Errors return `{"error":"…","retryWithFreshAppleAuthorization":bool}` with status 401 (identity invalid or expired; also a missing bearer), 409 (wrong Apple/Google account or malformed body), 502 (provider or storage, retryable), or 500.
+
+Retry protocol (`ServicesSupabaseManager.swift:1327-1378`):
+- Persist the exact `{bearer, code, token, nonce}` before the first send.
+- On failure, resend the **identical** request: same bearer, no refresh.
+- Discard the stored proof only when `retryWithFreshAppleAuthorization == true`.
+- Clear local account data only after `deleted == true`.
+- While a deletion is pending, every other request is blocked locally.
+
+Server sequence: verify the proof (and revoke the Apple grant), record it in the ledger, revoke sessions, remove storage, hand shared items over to their list owners (`clearlist_handover_shared_items`), delete the auth user (FKs cascade), mark the ledger complete.
+
+### 3.12 Edge function `list-notify`
+
+`verify_jwt = true`; `supabase/functions/list-notify/*`.
+
+Request (`ServicesSupabaseManager.swift:805-809`; timeout 20 s):
+```
+POST {URL}/functions/v1/list-notify
+Authorization: Bearer <jwt>
+Content-Type: application/json
+
+{"listId":"<lowercase uuid>","kind":"collected"|"shopping"}
+{"listId":"<lowercase uuid>","kind":"given"|"noted","itemIds":["<lowercase uuid>",…]}   (1–500 ids, required for given/noted)
+```
+`itemIds` is omitted when empty.
+
+Responses (`handler.ts:150-201`):
+
+| Status | Body | Meaning |
+|---|---|---|
+| 200 | `{"sent":N}` | N may be 0 |
+| 400 | — | bad body |
+| 401 | — | JWT |
+| 403 | — | not owner/editor |
+| 429 | `{"error":"Too soon","retryAfter":<s>}` | rate limited |
+| 503 | `{"error":"Push notifications aren't set up yet","code":"push_unconfigured"}` | no push secrets |
+| 500 | — | server error |
+
+The server (`clearlist_prepare_list_notification`, `20261027120000:64-150`) decides recipients and counts from the database itself:
+- **collected**: items with `is_checked = true` AND `last_modified_by = actor` AND `updated_at` after the last batch (or the last 12 h). Sent to every other member and the owner, minus muted members and anyone with `items_collected = false`. `all_done` is true when no unchecked live items remain.
+- **shopping**: same audience as collected, with no item list.
+- **given / noted**: for the listed items that are unchecked, live, `assignee_id` set and ≠ actor, `last_modified_by = actor` (noted additionally needs non-empty notes). Sent per assignee, if they have `items_given` on and are not muted.
+- Minimum gap per (list, actor, kind): collected 60 s, shopping 10 min, given/noted 30 s.
+
+**Client batching rules (iOS, `ServicesListAlerts.swift:33-41,86-96,177-284`; triggers `ServicesSharedListSyncEngine.swift:709-722`):**
+- `collected`: queued when an item flips unchecked→checked locally on a shared list where the user is not a viewer. Sent after **90 s** of quiet, or **5 s** if every item is now checked.
+- `given`: queued when `assignee_id` changes to someone other than me. Sent after **20 s**.
+- `noted`: queued when notes change (non-empty) on an item assigned to someone else. Sent after **20 s**.
+- `shopping`: sent immediately on "Tell everyone you're shopping" (`ViewsShoppingModeView.swift:128-147`).
+- If the list still has unsent item edits, the send waits another **10 s**.
+- Pending reports are also flushed when the app is backgrounded or launched, and before sign-out.
+- Reply mapping:
+
+| Reply | Action |
+|---|---|
+| 2xx | done |
+| 429 | retry after `min(max(retryAfter,1),600) + 1` s (default 60) |
+| 400, 401, 403, 404, 503 | drop |
+| other or network | keep for later |
+
+Notifications delivered:
+- **Title**: `"<list emoji> <list name>"`.
+- **Bodies** (`handler.ts:114-130`):
+  - `"<Actor> gave you <items>"`
+  - `"<Actor> collected|ticked off <items>[. Everything's done 🎉]"` ("ticked off" when `list_type == 'todo'`)
+  - `"<Actor> is at the shop. Add anything you need now."`
+  - `"<Actor> on <item>: “<note>”"` or `"<Actor> left notes on <items>"`
+- **FCM message** (`fcm.ts:63-77`):
+```json
+{"message":{"token":"…","notification":{"title":"…","body":"…"},"data":{"listID":"<lowercase list uuid>"},
+ "android":{"priority":"HIGH","ttl":"86400s","notification":{"channel_id":"shared_lists","sound":"default"}}}}
+```
+  **Android must create the notification channel `shared_lists`** and open the list from `data.listID` when tapped. iOS does the same with `userInfo.listID` (`ClearlistApp.swift:41-45`). APNs payload: `{"aps":{"alert":{title,body},"sound":"default","thread-id":"<listID>"},"listID":"<listID>"}`.
+- Dead tokens (FCM 404 or `UNREGISTERED`; APNs 410 or `BadDeviceToken`) are deleted server-side.
+
+### 3.13 Retired or legacy functions
+
+| Function | Behaviour |
+|---|---|
+| `join` (GET, `verify_jwt=false`) | `302` to `https://clearl1st.mwbm.io/join?token=<t>` when `t` matches `^[A-Za-z0-9_-]{1,200}$` (`functions/join/index.ts`). Old links only. |
+| `parse-natural-language`, `collab-notify` | always `410` (`functions/_shared/http.ts:22-25`) |
+| RPCs `share_list`, `check_scan_rate_limit`, `reserve_receipt_scan`, `has_shared_write`, `is_shared_collaborator` | dropped; do not call |
+| `reserve_receipt_scan_attempt`, `clearlist_reserve_receipt_scan`, `clearlist_finish_receipt_scan`, `clearlist_prepare_list_notification`, `clearlist_forget_push_devices`, `clearlist_handover_shared_items`, etc. | service_role only |
+
+---
+
+## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
+
+Implementation: `ServicesRealtimeClient.swift`. Usage: `ServicesSharedListSyncEngine.swift:296-352`.
+
+### 4.1 Socket
+
+`wss://awflqeelefizohkgcopn.supabase.co/realtime/v1/websocket?apikey=<anon>&vsn=1.0.0`. One socket is shared by all channels. Frames are JSON text: `{"topic","event","payload","ref","join_ref"?}`. `ref` is a string counter, incremented per frame.
+
+### 4.2 One channel per open shared list
+
+The topic is `realtime:coop:<list uuid lowercase>` (`ServicesSharedListSyncEngine.swift:310`). Channels are reference-counted by the screens currently presenting the list (list detail, shopping mode, share sheet), and opened only when the list is shared, the user is signed in, and the local role is not `revoked`.
+
+Join frame (`ServicesRealtimeClient.swift:246-272`):
+```json
+{"topic":"realtime:coop:<id>","event":"phx_join","ref":"5","join_ref":"5",
+ "payload":{
+   "config":{
+     "broadcast":{"self":false,"ack":false},
+     "presence":{"key":"<my user id>"},
+     "postgres_changes":[
+       {"event":"*",      "schema":"public","table":"list_items",   "filter":"list_id=eq.<id>"},
+       {"event":"*",      "schema":"public","table":"grocery_lists","filter":"id=eq.<id>"},
+       {"event":"INSERT", "schema":"public","table":"list_activity","filter":"list_id=eq.<id>"},
+       {"event":"*",      "schema":"public","table":"list_shares",  "filter":"list_id=eq.<id>"}]},
+   "access_token":"<current user JWT>"}}
+```
+(bindings `ServicesSharedListSyncEngine.swift:327-337`). The join is accepted when a `phx_reply` with `payload.status == "ok"` and `ref == join_ref` arrives. Anything else, or `phx_error`/`phx_close`, triggers a rejoin with backoff (`ServicesRealtimeClient.swift:372-389,415-417`). Frames from a superseded join are dropped (`:427-433`).
+
+After the join is acknowledged, presence is tracked immediately (§4.5). After any rejoin that followed a drop, `onReconnected` refreshes the token, runs a full reconcile of all shared lists, then flushes the offline queues (`ServicesSharedListSyncEngine.swift:241-248`).
+
+Leaving: `{"topic":"…","event":"phx_leave","payload":{},"ref":"…"}`. The socket is closed when no channels remain (`ServicesRealtimeClient.swift:212-224`).
+
+### 4.3 Incoming `postgres_changes`
+
+The client reads `payload.data.type` (`INSERT`, `UPDATE` or `DELETE`), `payload.data.table`, `payload.data.record` and `payload.data.old_record` (`ServicesRealtimeClient.swift:391-402`). Handling (`ServicesSharedListSyncEngine.swift:891-931`):
+
+| Table | Handling |
+|---|---|
+| `list_items` | decode as a `RemoteListItem` (§5.6). **Ignore if `last_modified_by == my uid`** (echo). Otherwise apply: a tombstone deletes locally; anything else is merged (§5.8). Does **not** advance the pull cursor. |
+| `grocery_lists` | ignore own echo. Non-null `deleted_at` on a non-owner copy means revocation. Otherwise three-way merge of name, emoji, accent, budget, `event_at`, `event_place`. `is_pinned` and `is_archived` are never applied (they are personal). |
+| `list_activity` | prepend to the feed (max 50). |
+| `list_shares` | for DELETE, only the PK is in `old_record`; react only if that `id` belongs to a known member of this list. Otherwise refetch members (§5.12), which can detect our own role change or removal. |
+
+### 4.4 Token refresh on the socket
+
+After every session refresh, each joined channel receives `{"topic":"…","event":"access_token","payload":{"access_token":"<new jwt>"},"ref":"…"}`. Channels that are not joined are re-joined with the new token (`ServicesRealtimeClient.swift:228-242`).
+
+### 4.5 Presence
+
+The presence key is my user id (as returned by auth, lowercase). Track frame (`ServicesRealtimeClient.swift:274-286`):
+```json
+{"topic":"realtime:coop:<id>","event":"presence","ref":"…",
+ "payload":{"type":"presence","event":"track","payload":{"name":"<display name or Someone>","shopping":false,"user_id":"<my uid>"}}}
+```
+(`ServicesSharedListSyncEngine.swift:1232-1236`). When shopping mode is entered or left, the track is re-sent with `shopping` true or false (`:1224-1230`).
+
+Incoming:
+- `presence_state`: `{"<key>":{"metas":[{…}]}}` replaces the state.
+- `presence_diff`: `{"joins":{…},"leaves":{…}}` patches it.
+
+The first meta per key is used (`ServicesRealtimeClient.swift:404-413,436-444`). "Online" is the set of `user_id` values. "Shopping now" is the members (excluding me) with `shopping == true`, shown by `name` (`ServicesSharedListSyncEngine.swift:316-325`).
+
+### 4.6 Heartbeat and reconnect
+
+- Every **25 s** the client sends `{"topic":"phoenix","event":"heartbeat","payload":{},"ref":"<n>"}`. If the previous heartbeat's reply (topic `phoenix`, matching `ref`) has not arrived by the next tick, the socket is treated as dead and reconnected (`ServicesRealtimeClient.swift:311-333,364-367`).
+- Reconnect and rejoin backoff: 1, 2, 4, 8, 16, then 30 s for every later attempt. It resets on the first acknowledged join (`:455-486`).
+
+### 4.7 Publication
+
+`supabase_realtime` includes `grocery_lists`, `list_items`, `list_shares` and `list_activity` (`20260611111837_cooperative_lists_hardening.sql:432-451`; `platform-bindings.json`). Delivery is filtered by RLS using the joined JWT. `list_rsvps` is **not** published; refetch it instead (§5.14).
+
+---
+
+## 5. REST query patterns (exact)
+
+`{id}` means the UUID string as sent by iOS (often uppercase). Android should send lowercase.
+
+### 5.1 Share list: upsert the list row (owner)
+
+```
+POST /rest/v1/grocery_lists
+Prefer: resolution=merge-duplicates,return=minimal
+[ <list row> ]
+```
+The row comes from `SupabaseRows.list` (`ServicesSupabaseManager.swift:391-409`):
+```json
+{"id":"…","name":"…","emoji":"…","list_type":"grocery","accent_color_hex":"#34C759",
+ "is_permanent":false,"budget":null|12.5,
+ "is_pinned":false,"is_archived":false,          // only when personal or owner copy
+ "event_at":"…Z","event_place":"…",              // only when set
+ "user_id":"<my uid>"}
+```
+- The body is always a JSON array (bulk).
+- There is no explicit `on_conflict`, so PostgREST uses the primary key `id`.
+- The batch is a single statement: one rejected row fails the whole batch (`:1200-1213`).
+
+### 5.2 Upsert item rows (insert / full body)
+
+```
+POST /rest/v1/list_items
+Prefer: resolution=merge-duplicates,return=minimal
+[ <item row>, … ]
+```
+The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` (`ServicesSupabaseManager.swift:415-423`; `ServicesSharedListItemMerge.swift:192-210`):
+```json
+{"id":"…","list_id":"…","user_id":"<my uid>","source":"manual","added_by":"<my display name>"|null,
+ "name":"…","emoji":"🍎"|"","quantity":1,"unit":"each","category":"produce","is_checked":false,"sort_order":3,
+ "notes":null,"price":null,"recipe_source":null,"checked_by":null,"checked_at":null,
+ "assignee_id":"<uuid>"|null,"assignee_name":"…"|null,   // pair only when either is set
+ "due_at":"…Z"}                                            // only when set
+```
+`deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
+
+When a list is first shared, `added_by` is attributed to the sharer's display name for items that have none (`ItemAttribution.firstPushRow`, `ServicesSharedListItemMerge.swift:271-274`). Personal backup sends items in chunks of 400 (§8).
+
+### 5.3 Field-level item PATCH (edits after the server has seen the item)
+
+```
+PATCH /rest/v1/list_items?id=eq.{id}&deleted_at=is.null&select=id
+Prefer: return=representation
+{ <changed columns only> }
+```
+(`ServicesSupabaseManager.swift:1178-1187`). The patch is built by `SyncedItemFields.changes(since: baseline)` (`ServicesSharedListItemMerge.swift:212-239`):
+- Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`.
+- **`is_checked`, `checked_by` and `checked_at` are always sent together** if any one of them changed.
+- **`assignee_id` and `assignee_name` are always sent together.**
+- Nulls are explicit.
+
+Response handling:
+- `[]` (no live row matched): fall back to the full-body upsert (§5.2). Because the upsert omits `deleted_at`, a remotely deleted item stays deleted (`ServicesSharedListSyncEngine.swift:1610-1628`).
+- A non-empty array is an acknowledgement.
+
+### 5.4 List metadata PATCH (shared list, owner or editor)
+
+```
+PATCH /rest/v1/grocery_lists?id=eq.{id}&deleted_at=is.null&select=id
+Prefer: return=representation
+{ <changed of: name, emoji, accent_color_hex, budget, event_at, event_place> }
+```
+(`ServicesSupabaseManager.swift:1190-1198`; `ServicesListMetadataJournal.swift:58-72`). `user_id`, `is_pinned`, `is_archived` and `deleted_at` are never sent here. An empty array means "no longer editable", which iOS reports as 403.
+
+### 5.5 Fetch a list row
+
+`GET /rest/v1/grocery_lists?id=eq.{id}&select=*`. An empty array means no access, i.e. revocation (`ServicesSupabaseManager.swift:1080-1086`; `ServicesSharedListSyncEngine.swift:1166-1175`).
+
+### 5.6 Item pull: delta cursor and keyset pagination
+
+`ServicesSupabaseManager.swift:1093-1150`.
+
+First page:
+```
+GET /rest/v1/list_items?list_id=eq.{id}&select=*&order=updated_at.asc,id.asc&limit=500[&updated_at=gt.<since>]
+```
+Next pages add:
+```
+&or=<percent-encoded>(updated_at.gt."<last.updated_at>",and(updated_at.eq."<last.updated_at>",id.gt.<last.id lowercase>))
+```
+- `<since>` is the per-list cursor formatted as `yyyy-MM-ddTHH:mm:ssZ`, **with the fraction dropped**. This deliberately overlaps by under one second; re-applying a row is idempotent.
+- The keyset timestamp is the server's own string **verbatim**, so microseconds are preserved. Double quotes and backslashes are stripped from it, and the id is reduced to hex digits and `-`.
+- Percent-encoding: everything except the RFC 3986 unreserved set `A-Za-z0-9-._~` (`:881-885`).
+- A page with fewer than 500 rows is the last page. The 500 limit stays below PostgREST's default `max_rows` of 1000. A page that does not advance the cursor is an error, and at most 2000 pages are fetched.
+- **Tombstones are included.** All pages are collected before anything is applied.
+
+Cursor rules (`ServicesSharedListSyncEngine.swift:1156-1215,1871-1913`):
+- Stored per list as `clearlist.sharedSync.<scope>.<LIST-UUID>`.
+- Advances only to the maximum `updated_at` actually received by a **completed** pull. Realtime events never advance it.
+- No cursor means a full pull.
+- After a full pull, local items missing from the server are pushed as inserts (unless the user is a viewer).
+- Reset to a full pull: when joining or re-joining, on a role change, on viewer edits, when baselines are seeded, and during a 1-hour forced-full window after de-duplication.
+
+The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?` (`ServicesSupabaseManager.swift:310-354`).
+
+### 5.7 Soft-delete an item
+
+```
+PATCH /rest/v1/list_items?id=eq.{id}&select=id
+Prefer: return=representation
+{"deleted_at":"<now Z>"}
+```
+- A non-empty array means done.
+- `[]` leads to a check: `GET /rest/v1/list_items?id=eq.{id}&select=deleted_at`. No row, or `deleted_at` already set, counts as done. A live row we cannot change means we may have been demoted, so members are refetched and the tombstone stays queued (`ServicesSupabaseManager.swift:1156-1174`; `ServicesSharedListSyncEngine.swift:1319-1354`).
+- The delete waits until any in-flight insert of that item finishes. Viewers never send deletes.
+- An activity entry `"deleted"` is posted before the delete (`ServicesSharedListSyncEngine.swift:665-690`).
+
+### 5.8 Merge semantics (Android must match)
+
+- **Per-field three-way merge.** The baseline is the last server state seen. Remote values win for every field the user did not change locally since the baseline (`ServicesSharedListItemMerge.swift:160-187`).
+  - `(is_checked, checked_by, checked_at)` merge as one unit.
+  - `(assignee_id, assignee_name)` merge as one unit.
+- **Lists:** the same rule over `{name, emoji, accent, budget, event_at, event_place}`. With no baseline, the server copy wins (`ServicesListMetadataJournal.swift:46-56`).
+- **Unknown remote values:** an unknown `category` keeps the local category; an empty or null `emoji` keeps the local emoji (`ServicesSharedListItemMerge.swift:140-145`). Numbers are clamped.
+- **Echo suppression:** ignore realtime rows where `last_modified_by == me`.
+- **Outbound timing:** a 400 ms debounce after local saves (`ServicesSharedListSyncEngine.swift:864-872`). Hot paths (add, toggle, assign) push immediately and post activity (`:622-653`). One request is in flight per item at a time, and edits are journalled before I/O (`ServicesOfflineItemJournal.swift`).
+- **Offline:** queued upserts, tombstones and metadata patches persist and replay on foreground, reconnect and launch. Order: metadata, then deletes, then upserts (`ServicesSharedListSyncEngine.swift:1362-1400`).
+
+### 5.9 Activity feed
+
+- **Write** (best effort; errors ignored; `ServicesSupabaseManager.swift:1055-1068`):
+  ```
+  POST /rest/v1/list_activity
+  Prefer: return=minimal
+  {"list_id":"…","user_id":"<me>","user_name":"<my name|Someone>","action":"added","item_name":"…"?,"item_emoji":"…"?,"target_name":"…"?}
+  ```
+  The server overwrites `user_name`.
+  Actions posted by iOS:
+  - `added`: new item
+  - `checked` / `unchecked`: toggle
+  - `deleted`
+  - `claimed`: assigned to me
+  - `assigned`: assigned to another; `target_name` = their name
+  - `unassigned`
+  - `left`: posted **before** leaving
+  - `joined`: posted by `accept_invite`
+
+  Bulk "share out" and "take turns" assignments post no feed entries (`ServicesSharedListSyncEngine.swift:642-660`).
+- **Read:** `GET /rest/v1/list_activity?list_id=eq.{id}&order=created_at.desc&limit=50&select=*` (`ServicesSupabaseManager.swift:1070-1076`). Unknown actions are dropped (`ServicesSharedListSyncEngine.swift:1278-1299`).
+
+### 5.10 Owner soft-delete of a whole list
+
+Used after Stop Sharing, when the list is deleted (`ServicesSupabaseManager.swift:714-720`):
+```
+PATCH /rest/v1/grocery_lists?id=eq.{id}                        Prefer: return=minimal  {"deleted_at":"<now Z>"}
+PATCH /rest/v1/list_items?list_id=eq.{id}&deleted_at=is.null   Prefer: return=minimal  {"deleted_at":"<now Z>"}
+```
+
+### 5.11 Owner membership bootstrap
+
+`ServicesSupabaseManager.swift:910-932`:
+```
+POST /rest/v1/list_shares   Prefer: return=minimal
+{"list_id":"…","user_id":"<me>","role":"owner","display_name":"<name ≤200>"?}
+```
+- **409 means the row already exists**, which is fine. A plain insert is used because any ON CONFLICT form fails RLS until the row exists.
+- Then, if a name is known:
+  ```
+  PATCH /rest/v1/list_shares?list_id=eq.{id}&user_id=eq.{me}   Prefer: return=minimal   {"display_name":"…"}
+  ```
+
+### 5.12 Members
+
+- `GET /rest/v1/list_shares?list_id=eq.{id}&order=joined_at.asc&select=*`. Decodes `id`, `list_id`, `user_id`, `role`, `display_name?`, `alerts_muted?` (`ServicesSupabaseManager.swift:190-206,1011-1017`).
+- My memberships, used to import lists shared with me or created elsewhere: `GET /rest/v1/list_shares?user_id=eq.{me}&select=*` (`:1001-1008`; import logic `ServicesSharedListSyncEngine.swift:1082-1120`).
+- Change role (owner only): `PATCH /rest/v1/list_shares?list_id=eq.{id}&user_id=eq.{uid}` with `{"role":"editor"|"viewer"}`. There is no Prefer header (`:1019-1025`).
+- Remove a member (owner): `DELETE /rest/v1/list_shares?list_id=eq.{id}&user_id=eq.{uid}`.
+- Leave (member): post activity `left`, then `DELETE /rest/v1/list_shares?list_id=eq.{id}&user_id=eq.{me}`. The local copy is deleted (`:1036-1043`; `ServicesSharedListSyncEngine.swift:504-518`).
+- Stop sharing (owner):
+  1. `DELETE /rest/v1/share_invites?list_id=eq.{id}`. If this fails, abort without touching memberships.
+  2. `DELETE /rest/v1/list_shares?list_id=eq.{id}`.
+
+  Afterwards the local copy becomes personal and gets **new UUIDs** for the list and every item. The server row is left orphaned, or soft-deleted if the user was deleting the list (`ServicesSupabaseManager.swift:1049-1052`; `ServicesSharedListSyncEngine.swift:522-574`).
+- Revocation is detected when the list GET is empty, a non-owner sees `deleted_at` set, or my own membership row disappears. The local list is then archived read-only, with local-only role `"revoked"` (`ServicesSharedListSyncEngine.swift:1033-1039,1251-1262`).
+
+### 5.13 Invites
+
+- Create: §6.
+- List active invites (owner):
+  ```
+  GET /rest/v1/share_invites?list_id=eq.{id}&used_by=is.null&revoked_at=is.null&expires_at=gt.<now Z>&order=created_at.desc&select=*
+  ```
+  (`ServicesSupabaseManager.swift:970-977`)
+- Revoke: `PATCH /rest/v1/share_invites?id=eq.{inviteId}` with `Prefer: return=minimal` and `{"revoked_at":"<now Z>"}` (`:979-987`).
+
+### 5.14 RSVPs
+
+- Read: `GET /rest/v1/list_rsvps?list_id=eq.{lowercase id}&select=user_id,status` returns `[{user_id, status}]` (`ServicesSupabaseManager.swift:784-790`).
+- Write: §3.8.
+- Display labels: `going` → "Going", `maybe` → "Maybe", `not_going` → "Can't" (`ViewsListEventSheet.swift:12-30`).
+
+### 5.15 Recipes (deep link `clearlist://recipe?code=XXXXXXXX`)
+
+```
+GET /rest/v1/recipes?share_code=eq.<code>&select=*
+GET /rest/v1/recipe_ingredients?recipe_id=eq.<id>&order=sort_order.asc&select=*
+```
+- Headers: `apikey`, `Accept: application/json`, and `Authorization: Bearer <valid user JWT, or the anon key>` (`ServicesSupabaseManager.swift:832-877`).
+- The code is percent-encoded to the unreserved set.
+- After importing:
+  ```
+  POST /rest/v1/recipe_imports   Prefer: return=minimal
+  {"recipe_id":"…","user_id":"<me>","list_id":"…"?}
+  ```
+  Errors are ignored (`:889-895`; `ContentView.swift:771-810`).
+- Imported items are created with name, quantity (default 1), unit (default `"each"`), and `recipe_source` = the recipe title.
+
+### 5.16 Summary of Prefer headers
+
+| Call | Prefer |
+|---|---|
+| Upserts (lists, items, profile) | `resolution=merge-duplicates,return=minimal` |
+| PATCH where the caller needs to know a row matched | `return=representation` with `&select=id` |
+| Inserts (activity, membership, recipe_imports), owner list soft-delete, invite revoke | `return=minimal` |
+| Invite insert | `return=representation` |
+| Role PATCH, DELETEs, RPCs | none |
+
+---
+
+## 6. Invite flow
+
+1. **Token generation** (`ServicesSupabaseManager.swift:934-939`): 16 bytes from the CSPRNG, as **32 lowercase hex characters** (128 bits). The server fallback default is also 16 random bytes in hex (`20261011120000`).
+2. **Create** (`:942-967`):
+   ```
+   POST /rest/v1/share_invites
+   Prefer: return=representation
+   {"list_id":"…","invited_by":"<me>","role":"editor"|"viewer","token":"<32 hex>","expires_at":"<now+7d Z>"}
+   ```
+   - The server stores only `token_hash = sha256(trim(token))` hex and nulls `token`.
+   - The server sets `expires_at = now() + 7 days`, so the client value is ignored.
+   - The response is an array with one row; iOS decodes `id`, `list_id`, `role`, `expires_at`.
+   - Preconditions: the list row must exist and the owner's `list_shares` row must exist (§5.1, §5.11).
+3. **Raw token storage:** in the creator device's Keychain only, under account `inviteToken.<invite id lowercase>` (`:230-244`). An invite created on another device cannot be re-shared; the UI suggests revoking it and making a new one (`ViewsShareListSheet.swift:297-299`).
+4. **Link format:** `https://clearl1st.mwbm.io/join?token=<token>`, built with URLComponents (`ServicesSupabaseManager.swift:254-259`). Share text: `"Tap to join <list name> on ClearList:\n<link>"` (`ViewsShareListSheet.swift:319-322`; `UtilitiesOutgoingShare.swift:37-48`). App-share link: `https://clearl1st.mwbm.io/get`.
+5. **Accepted inbound forms** (`ClearlistApp.swift:159-175`):
+   - `clearlist://joinList?token=…` (host compared case-insensitively)
+   - `http(s)://clearl1st.mwbm.io/join?token=…` and `/join/…?token=…`
+   - legacy `{URL}/functions/v1/join?token=…`, which redirects to the website
+   iOS declares `applinks:clearl1st.mwbm.io` (`Clearlist.entitlements:15`). **Android needs a matching App Links intent filter for `https://clearl1st.mwbm.io/join`** (plus `assetlinks.json` on the site) and the `clearlist://joinList` scheme.
+6. **Preview** (optional, anonymous): `rpc/preview_invite` (§3.2).
+7. **Accept** (signed-in only; iOS first prompts for a display name): `rpc/accept_invite` (§3.1). On success the client:
+   - creates or reuses the local list (`list_id`, name, emoji, type default `general`, accent default `#007AFF`);
+   - adopts the server metadata as the baseline;
+   - sets the role (default `editor`);
+   - opens the channel, which runs a full pull (`ServicesSharedListSyncEngine.swift:457-500`).
+   If a token arrives while signed out, it is stored and redeemed after sign-in (`ContentView.swift:683-724`).
+8. **Rules:**
+   - single use (`max_uses = 1`)
+   - expires after 7 days
+   - revocable
+   - invalid after Stop Sharing
+   - roles: `editor` or `viewer` only
+
+---
+
+## 7. Enumerations stored as raw strings
+
+### 7.1 `grocery_lists.list_type` (`ModelsEnums.swift:14-42`)
+
+The server has no CHECK; iOS maps unknown values to `general`.
+
+| raw | display | default emoji | default accent (`UtilitiesTheme.swift:62-70`) |
+|---|---|---|---|
+| `grocery` | Grocery / Shopping | 🛒 | `#34C759` |
+| `todo` | To-Do | ✅ | `#007AFF` |
+| `packing` | Packing | 🧳 | `#5856D6` |
+| `gift` | Gift Ideas | 🎁 | `#FF2D55` |
+| `general` | General | 📝 | `#636366` |
+
+The model default emoji is `📝` and the default accent is `#007AFF` (`ModelsList.swift:15-17,141-160`).
+
+### 7.2 `list_items.category` / `recipe_ingredients.grocery_category`
+
+AisleCategory, **camelCase** values (`ModelsEnums.swift:46-116`):
+
+| raw | display | emoji | colour |
+|---|---|---|---|
+| `produce` | Produce | 🥬 | #34C759 |
+| `meatSeafood` | Meat & Seafood | 🍗 | #FF3B30 |
+| `dairy` | Dairy & Eggs | 🥛 | #007AFF |
+| `bakery` | Bakery | 🍞 | #FF9500 |
+| `cannedPantry` | Canned & Pantry | 🥫 | #A2845E |
+| `frozen` | Frozen | 🧊 | #32ADE6 |
+| `beverages` | Beverages | 🥤 | #AF52DE |
+| `snacks` | Snacks | 🍿 | #FFCC00 |
+| `spicesCondiments` | Spices & Condiments | 🧂 | #FF2D55 |
+| `household` | Household | 🏠 | #8E8E93 |
+| `cleaning` | Cleaning | 🧹 | #00C7BE |
+| `healthPharmacy` | Health & Pharmacy | 💊 | #30B0C7 |
+| `other` | Other | 📦 | #8E8E93 (server default) |
+
+Default aisle order: produce, bakery, meatSeafood, dairy, frozen, cannedPantry, spicesCondiments, snacks, beverages, household, cleaning, healthPharmacy, other (`ModelsCategory.swift:35-51`).
+
+### 7.3 `list_items.unit` (`ModelsEnums.swift:205-233`)
+
+Free text. Known values (case-sensitive): `each` (default), `kg`, `lb`, `g`, `oz`, `L` (capital L), `ml`, `pack`, `bunch`, `dozen`. Other strings, including `""`, can arrive from the web or receipts and must be preserved (`ViewsItemDetailSheet.swift:626-635`).
+
+### 7.4 Roles
+
+- `list_shares.role`: `owner`, `editor`, `viewer`.
+- `share_invites.role`: `editor`, `viewer`.
+- `"revoked"` is a **local-only** pseudo-role and is never sent (`ModelsList.swift:318-320`).
+- The viewer UI blocks every write; RLS enforces it independently.
+
+### 7.5 `list_items.source`
+
+iOS always sends `manual`.
+
+### 7.6 `list_activity.action`
+
+CHECK constraint values (`20261017120000:68-70`): `added`, `checked`, `unchecked`, `deleted`, `joined`, `left`, `claimed`, `assigned`, `unassigned`.
+
+### 7.7 Other server enumerations
+
+| Field | Values |
+|---|---|
+| `list_rsvps.status` | `going`, `maybe`, `not_going` |
+| list-notify `kind` | `collected`, `given`, `noted`, `shopping` |
+| push `environment` | `production`, `sandbox` |
+| push `platform` | `apns`, `fcm` |
+| scan refusal `reason` | `scan_limit`, `attempts`, `account_unavailable` (internal); 402 body `code: "scan_limit"` |
+
+### 7.8 Accent presets
+
+Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, `#34C759` Emerald, `#007AFF` Blue, `#5856D6` Indigo, `#FFCC00` Amber, `#FF2D55` Rose, `#AF52DE` Violet, `#FF9500` Orange, `#636366` Slate. Any `#RRGGBB` string is valid on the server.
+
+### 7.9 Avatar colours (deterministic, local only)
+
+- Palette `["#2DD4BF","#007AFF","#5856D6","#AF52DE","#FF6B6B","#34C759","#FF9500"]`, indexed by 64-bit FNV-1a of the user id: `|hash| mod 7` (`ServicesCollaborationService.swift:23-43`).
+- Assignee colours: member colours (`ModelsHouseholdMember.swift:67-76`), indexed by `hash = fold(h*31 + scalar) & 0x7FFFFFFF` of `"u:<uid>"` or `"n:<lowercased name>"` (`ServicesListAssignments.swift:33-43`).
+
+### 7.10 Local-only values (never synced)
+
+`archive_reason` presets (`Completed`, `Seasonal`, `On Hold`, `Replaced`), `TripType`, `RecurringInterval`, `NutriScore`, `NOVAGroup`.
+
+---
+
+## 8. Personal list backup (`ServicesSupabaseService.swift`)
+
+- **When:** on every activation and foreground, and when adopting lists in Settings (`ContentView.swift:105-106,143-146`; `ViewsSettingsView.swift:194`). Only when signed in.
+- **Which lists:** local lists where `isArchived == false && isTemplate == false && !isSharedRemotely && backupAccountScope == <current uid>` (`ServicesSupabaseService.swift:64-70`; `ModelsList.swift:83-85`).
+- **Format:** the same rows as sharing:
+  - `SupabaseRows.list(list, userID)`, which **includes** `is_pinned` and `is_archived` because `shareRole` is nil.
+  - `SupabaseRows.item(item, listID, userID)` for each item, sorted by id. These include `added_by` from local state and `source: "manual"`.
+  - Everything is bounded by `ServerBounds` first (`:30-46`).
+- **Change detection:** a SHA-256 of the canonical (sorted-keys) JSON of `[listRow, itemRows]`, base64-encoded, stored per list in UserDefaults `clearlist.backup.<scope>.fingerprints`. Only changed lists are uploaded (`:71-76,86-108`).
+- **Upload:**
+  1. `POST /rest/v1/grocery_lists` with all changed list rows (merge-duplicates).
+  2. `POST /rest/v1/list_items` in chunks of **400** rows (merge-duplicates).
+  3. On a 4xx response other than 401, retry list by list. On network or 5xx errors, stop until the next foreground (`:110-123`).
+- **Not done:** no deletes are ever sent. A list or item deleted locally stays on the server, and so do archived lists. Explicitly cleared `due_at` and assignee values are not sent in a full-body upsert (they are only included when set; `ServicesSharedListItemMerge.swift:192-200`), so the server keeps the stale value.
+- **Not restored:** iOS never downloads personal backups. CloudKit is iOS's device sync; Supabase holds a write-only copy.
+
+> **Android implication:** a personal list exists on the server under `user_id = me` with no `list_shares` rows. An Android client that wants to "restore" personal lists would read `grocery_lists?user_id=eq.<me>&deleted_at=is.null` itself. iOS defines no such contract, and iOS will overwrite those rows whenever its local copy changes.
+
+---
+
+## 9. End-to-end sequences
+
+**Share (owner)** (`ServicesSharedListSyncEngine.swift:370-438`):
+1. Load the display name. If none is set, prompt via `set_display_name`.
+2. Bound the list and its items.
+3. Upsert the list row (§5.1).
+4. Bootstrap the owner `list_shares` row (§5.11).
+5. Upsert all items as inserts (§5.2).
+6. Mark the list shared locally (role `owner`, `shareOwnerId = me`) and open the channel (§4.2).
+7. Create an invite (§6).
+
+**Join:** `accept_invite`, then create the local list, then open the channel, which runs a full pull and fetches members and activity (`:339-344`).
+
+**Leave / Stop sharing / Delete:** see §5.12. Deleting an owned shared list runs Stop Sharing, then the soft-delete in §5.10. A member deleting a list is the same as leaving. A revoked copy is deleted locally only (`:556-574`).
+
+**Launch, foreground and reconnect:**
+1. Refresh the token if needed.
+2. Push the new token to realtime.
+3. Import memberships (`list_shares?user_id=eq.me`), then for each one missing locally, `grocery_lists?id=eq.…` and create it.
+4. Reconcile every shared list (list GET plus delta item pull).
+5. Flush the queues (`:231-276,1045-1059`).
+
+---
+
+## 10. Interop invariants and gotchas (checklist for Android)
+
+1. Upserts are always JSON **arrays** with `Prefer: resolution=merge-duplicates`. Never include `deleted_at`, `updated_at`, `created_at`, `version` or `last_modified_*` in an upsert.
+2. Edits to existing items are **field-level PATCHes** filtered by `deleted_at=is.null`. Send `is_checked`/`checked_by`/`checked_at` together and `assignee_id`/`assignee_name` together.
+3. `checked_by` is the checker's **display name** (or `"Someone"`), not a uuid. Clear `checked_by` and `checked_at` when unchecking (`ModelsListItem.swift:95-104`).
+4. `emoji` is `""` when there is none. Treat a remote `null` or `""` as "none" or "keep local".
+5. `price` is the item price column; `estimated_price` is unused.
+6. Use `last_modified_by` for echo suppression and `updated_at` as the pull cursor, with `(updated_at, id)` keyset paging of 500.
+7. Bound text in Unicode scalars (1000 / 10000 / 200 / 60) and numbers (quantity 0–100000; money 0–99,999,999.99) before sending.
+8. Member names come from `list_shares.display_name` (profiles are private). The server overrides `added_by`, `assignee_name` and `list_activity.user_name` from profiles.
+9. `grocery_lists.is_pinned`, `is_archived` and `deleted_at` are owner-only. Non-owner writes are silently discarded, so do not apply them from remote.
+10. On joining or rejoining, take the server metadata as the baseline; never PATCH local metadata over the owner's list without a baseline.
+11. On a viewer demotion, drop unsent edits and do a full pull.
+12. Register FCM with `p_platform: "fcm"`, create the `shared_lists` notification channel, and open the list from `data.listID`.
+13. Treat HTTP 403 `"Account unavailable"` as account deletion in progress and stop all sync.
+14. Invite tokens are 32 lowercase hex characters. Keep raw tokens on the device only, and use `https://clearl1st.mwbm.io/join?token=…` as the link.

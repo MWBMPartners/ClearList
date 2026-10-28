@@ -1,0 +1,285 @@
+package com.mwbm.clearlist.core.network
+
+import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.PushPlatform
+import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
+import com.mwbm.clearlist.core.sync.ListAlertsHost
+import com.mwbm.clearlist.core.sync.NotifyReply
+import com.mwbm.clearlist.core.sync.SyncJson
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** `rpc/accept_invite`'s answer. Errors come back as HTTP 200 with only [error] set. */
+@Serializable
+public data class AcceptInviteResult(
+    val success: Boolean? = null,
+    val error: String? = null,
+    val role: String? = null,
+    @SerialName("already_member") val alreadyMember: Boolean? = null,
+    @SerialName("list_id") val listId: String? = null,
+    @SerialName("list_name") val listName: String? = null,
+    @SerialName("list_emoji") val listEmoji: String? = null,
+    @SerialName("list_type") val listType: String? = null,
+    @SerialName("accent_color_hex") val accentColorHex: String? = null,
+    val budget: Double? = null,
+    @SerialName("owner_id") val ownerId: String? = null,
+) {
+    /** Joined (or already a member) of a list with a readable id; anything else is a failure. */
+    val joinedListId: UUID? get() = listId?.takeIf { success == true }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+}
+
+/** RPCs and Edge functions (API_CONTRACT §3), as iOS calls them. */
+public class SupabaseRpc(
+    private val config: SupabaseConfig,
+    private val auth: AuthClient,
+    private val rest: SupabaseRest,
+) {
+    // Invites
+
+    /** Joins a list. The server checks the token hash, expiry, revocation and use limit, then adds the membership. */
+    public suspend fun acceptInvite(token: String): AcceptInviteResult =
+        decode(rpc("accept_invite", buildJsonObject { put("p_token", token) }), AcceptInviteResult.serializer())
+
+    // Push and alerts
+
+    /** Links this device's push token to the account. Android always registers FCM; `environment` is still required. */
+    public suspend fun registerPushDevice(
+        token: String,
+        environment: String,
+        platform: PushPlatform,
+    ) {
+        rpc(
+            "clearlist_register_push_device",
+            buildJsonObject {
+                put("p_token", token)
+                put("p_environment", environment)
+                // iOS's two-argument call means APNs; the column defaults to it.
+                if (platform != PushPlatform.APNS) put("p_platform", platform.raw)
+            },
+        )
+    }
+
+    public suspend fun unregisterPushDevice(token: String) {
+        rpc("clearlist_unregister_push_device", buildJsonObject { put("p_token", token) })
+    }
+
+    public suspend fun fetchListAlertPrefs(): ListAlertPrefs =
+        decode(rpc("clearlist_notification_prefs", JsonObject(emptyMap())), ListAlertPrefs.serializer())
+
+    public suspend fun setListAlertPrefs(prefs: ListAlertPrefs): ListAlertPrefs =
+        decode(
+            rpc(
+                "clearlist_set_notification_prefs",
+                buildJsonObject {
+                    put("p_items_given", prefs.itemsGiven)
+                    put("p_items_collected", prefs.itemsCollected)
+                },
+            ),
+            ListAlertPrefs.serializer(),
+        )
+
+    /** Mutes or unmutes one shared list's alerts for the caller. True when their membership row matched. */
+    public suspend fun setListMuted(
+        listId: UUID,
+        muted: Boolean,
+    ): Boolean =
+        rpc(
+            "clearlist_set_list_muted",
+            buildJsonObject {
+                put("p_list", Ids.wire(listId))
+                put("p_muted", muted)
+            },
+        ).trim() == "true"
+
+    /** The caller's reply to a list's event; null takes it back. */
+    public suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    ) {
+        rpc(
+            "clearlist_set_rsvp",
+            buildJsonObject {
+                put("p_list", Ids.wire(listId))
+                put("p_status", status?.let { JsonPrimitive(it.raw) } ?: JsonNull)
+            },
+        )
+    }
+
+    /** Asks `list-notify` to tell a shared list what the user did. The raw reply goes back; see `ListAlerts.outcome`. */
+    public suspend fun notifyList(
+        listId: UUID,
+        kind: ListAlertKind,
+        itemIds: List<UUID>,
+    ): HttpResponse =
+        edgeFunction(
+            "list-notify",
+            buildJsonObject {
+                put("listId", Ids.wire(listId))
+                put("kind", kind.raw)
+                if (itemIds.isNotEmpty()) put("itemIds", JsonArray(itemIds.map { JsonPrimitive(Ids.wire(it)) }))
+            },
+            NOTIFY_TIMEOUT,
+        )
+
+    // Receipts
+
+    /** The account's AI scan allowance this month. */
+    public suspend fun fetchScanBalance(): ScanBalance = ScanBalance.decodeRpc(rpc("clearlist_scan_balance", JsonObject(emptyMap())))
+
+    /**
+     * Sends a JPEG receipt (standard base64) to `parse-receipt`. Throws
+     * [ScanLimitError] when the month's AI scans are used up and
+     * [SupabaseError.RateLimited] after too many failed attempts.
+     */
+    public suspend fun parseReceipt(
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+    ): ReceiptResponse {
+        val reply =
+            edgeFunction(
+                "parse-receipt",
+                buildJsonObject {
+                    put("imageBase64", imageBase64)
+                    put("mimeType", mimeType)
+                },
+                RECEIPT_TIMEOUT,
+            )
+        return receiptResponse(reply.status, reply.body)
+    }
+
+    // Recipes
+
+    /** A recipe by its share code. Public recipes read without signing in. */
+    public suspend fun fetchRecipe(shareCode: String): SharedRecipe {
+        val code = PagedPull.queryValue(shareCode) ?: throw SupabaseError.InvalidUrl()
+        val reply = recipeGet("/rest/v1/recipes?share_code=eq.$code&select=*", "Recipe fetch failed")
+        return decode(reply, ListSerializer(SharedRecipe.serializer())).firstOrNull()
+            ?: throw SupabaseError.Http(404, "Recipe not found (code: $shareCode)")
+    }
+
+    public suspend fun fetchIngredients(recipeId: String): List<SharedRecipeIngredient> {
+        val id = PagedPull.queryValue(recipeId) ?: throw SupabaseError.InvalidUrl()
+        val reply = recipeGet("/rest/v1/recipe_ingredients?recipe_id=eq.$id&order=sort_order.asc&select=*", "Ingredients fetch failed")
+        return decode(reply, ListSerializer(SharedRecipeIngredient.serializer()))
+    }
+
+    /**
+     * With the session when one is usable (refreshed first: a stored token is
+     * often expired on a cold launch from a recipe link, and an expired JWT is
+     * refused even for public rows), otherwise with the anon key.
+     */
+    private suspend fun recipeGet(
+        path: String,
+        failure: String,
+    ): String {
+        val bearer = auth.refreshIfNeeded() ?: config.anonKey
+        val reply = auth.send(SupabaseRequests.recipe(config, path, bearer))
+        if (reply.status != 200) throw SupabaseError.Http(reply.status, failure)
+        return reply.body
+    }
+
+    // Plumbing
+
+    /** `POST /rest/v1/rpc/<name>`; zero-argument RPCs get `{}`. */
+    private suspend fun rpc(
+        name: String,
+        body: JsonObject,
+    ): String = rest.request("/rest/v1/rpc/$name", "POST", body)
+
+    /** POSTs to an Edge Function as the signed-in account and hands back the raw reply. */
+    public suspend fun edgeFunction(
+        name: String,
+        body: JsonObject,
+        timeout: Duration,
+    ): HttpResponse {
+        val lease = auth.accountLease
+        val token = auth.validToken()
+        auth.validate(lease)
+        SupabaseRest.requireFinite(body)
+        return auth.send(SupabaseRequests.function(config, name, token, body), timeout)
+    }
+
+    public companion object {
+        public val NOTIFY_TIMEOUT: Duration = 20.seconds
+        public val RECEIPT_TIMEOUT: Duration = 90.seconds
+
+        /** What a `parse-receipt` reply means (iOS `receiptResponse(status:data:)`). */
+        public fun receiptResponse(
+            status: Int,
+            body: String,
+        ): ReceiptResponse {
+            ScanLimitError.from(status, body)?.let { throw it }
+            if (status == 429) throw SupabaseError.RateLimited(messageOr(body, "Too many scan attempts. Try again later."))
+            if (status != 200) throw SupabaseError.Http(status, messageOr(body, "HTTP $status"))
+            val json =
+                try {
+                    SyncJson.parseToJsonElement(body) as? JsonObject
+                } catch (e: IllegalArgumentException) {
+                    throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
+                } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
+            val receipt = decode(json["receipt"]?.toString() ?: "null", SupabaseReceipt.serializer())
+            return ReceiptResponse(receipt, ScanBalance.from(json))
+        }
+
+        private fun messageOr(
+            body: String,
+            fallback: String,
+        ): String = SupabaseError.messageIn(body) ?: fallback
+
+        private fun <T> decode(
+            body: String,
+            decoder: DeserializationStrategy<T>,
+        ): T =
+            try {
+                SyncJson.decodeFromString(decoder, body)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                throw SupabaseError.DecodingFailed(e.message ?: "unexpected response")
+            }
+    }
+}
+
+/** `ListAlerts`' view of the app: the session, these calls, and whether the list still has edits to upload. */
+public class SupabaseListAlertsHost(
+    private val auth: AuthClient,
+    private val rpc: SupabaseRpc,
+    private val unsentItems: (UUID) -> Boolean,
+) : ListAlertsHost {
+    override val isAuthenticated: Boolean get() = auth.isAuthenticated
+    override val accountScope: String get() = auth.accountScope
+
+    override suspend fun notifyList(
+        listId: UUID,
+        kind: ListAlertKind,
+        itemIds: List<UUID>,
+    ): NotifyReply = rpc.notifyList(listId, kind, itemIds).let { NotifyReply(it.status, it.body) }
+
+    override suspend fun registerPushDevice(
+        token: String,
+        environment: String,
+        platform: PushPlatform,
+    ) {
+        rpc.registerPushDevice(token, environment, platform)
+    }
+
+    override suspend fun unregisterPushDevice(token: String) {
+        rpc.unregisterPushDevice(token)
+    }
+
+    override fun hasUnsentItems(listId: UUID): Boolean = unsentItems(listId)
+}

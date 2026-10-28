@@ -1,0 +1,51 @@
+name: Android CI
+
+# Manual by default (android/PLAN.md §10 D2): Actions minutes on this private
+# repo are billed. Run from Actions → Android CI → Run workflow, or label a PR
+# `run-ci` (only PRs that touch android/ start a run).
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-ci')
+    name: Gradle check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      # GitHub's Ubuntu runners ship an Android SDK (ANDROID_HOME), so this
+      # also builds the Android modules once they exist.
+      - name: Check (lint + unit tests)
+        run: ./gradlew check --console=plain
+      - name: SYNC_SPEC §9 port map is current
+        run: python3 tools/test_port_map.py && git diff --exit-code docs/TEST_PORT_MAP.md
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: 'android/**/build/reports/'
+          retention-days: 14
