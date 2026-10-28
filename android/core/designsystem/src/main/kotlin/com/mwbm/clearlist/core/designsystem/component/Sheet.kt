@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -215,7 +217,12 @@ public fun ClearlistBottomSheet(
         val density = LocalDensity.current
         val topInset = WindowInsets.statusBars.getTop(density).toFloat()
         val keyboard = WindowInsets.ime.getBottom(density) > 0
-        LaunchedEffect(Unit) { state.show() }
+        // Slides up once the layout below has measured the window: before that the sheet has nowhere to go, and
+        // asking it to would leave it below the window.
+        LaunchedEffect(state) {
+            snapshotFlow { state.geometry }.first { it != null }
+            state.show()
+        }
         LaunchedEffect(keyboard) {
             if (keyboard && SheetDetent.Large in state.detents) state.animateTo(SheetDetent.Large)
         }
@@ -280,7 +287,7 @@ public fun ClearlistSheetLayout(
                     // Between detents the sheet grows with its top edge; below the lowest it keeps that height and
                     // slides down.
                     val insetPx = inset.roundToPx()
-                    val height = (geometry.height - maxOf(top, lowest)).roundToInt() - insetPx
+                    val height = (geometry.height - minOf(top, lowest)).roundToInt() - insetPx
                     val width = constraints.maxWidth - 2 * insetPx
                     val placeable = measurable.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, top.roundToInt()) }

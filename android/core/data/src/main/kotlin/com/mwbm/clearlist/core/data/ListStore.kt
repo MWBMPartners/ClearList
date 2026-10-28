@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.util.UUID
 
 /**
@@ -50,6 +51,12 @@ public interface ListStore {
     /** The items of one copy that have a photo (the row's camera badge), without loading any image. */
     public fun observeItemIdsWithPhotos(key: ListKey): Flow<Set<UUID>>
 
+    /** One item's photo (Item Details; iOS `ListItem.photoData`), a JPEG, or null while it has none. */
+    public fun observePhoto(
+        key: ListKey,
+        itemId: UUID,
+    ): Flow<ByteArray?>
+
     public suspend fun list(key: ListKey): ClearList?
 
     /** Every stored copy of [id]: a personal list, and any account's shared copy. */
@@ -88,6 +95,15 @@ public interface ListRows {
 
     public suspend fun deleteItem(id: UUID)
 
+    /** Gives an item of this copy its photo, replacing any it had; nothing for an item that isn't here. */
+    public suspend fun savePhoto(
+        itemId: UUID,
+        photo: ByteArray,
+    )
+
+    /** Removes an item's photo. */
+    public suspend fun deletePhoto(itemId: UUID)
+
     /** Deletes this copy with its items. */
     public suspend fun deleteList()
 }
@@ -95,4 +111,25 @@ public interface ListRows {
 /** The emoji the person chose per item name (iOS `RememberedEmoji`), by `EmojiMemory.key`. */
 public fun interface RememberedEmoji {
     public suspend fun remembered(): Map<String, String>
+
+    /**
+     * The choices now, then again after each change (iOS `RememberedEmoji` is `@Observable`, so rows redraw as an
+     * emoji is picked). A source that can't follow changes gives them once.
+     */
+    public fun observe(): Flow<Map<String, String>> = flow { emit(remembered()) }
+}
+
+/**
+ * Choosing an item's emoji for its name (iOS `CustomEmojiService.saveMapping` / `removeMapping`): remembered on this
+ * device by `EmojiMemory.key` and given to that name's new items from then on. Device-only, never synced.
+ */
+public interface CustomEmojiStore {
+    /** Remembers [emoji] for [itemName]: the one mapping for that name updated, else a new one. Nothing for a blank name. */
+    public suspend fun save(
+        itemName: String,
+        emoji: String,
+    )
+
+    /** Forgets every emoji chosen for [itemName]. */
+    public suspend fun remove(itemName: String)
 }

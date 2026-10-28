@@ -240,7 +240,8 @@ public class ListDetailViewModel
             viewModelScope.launch {
                 key.flatMapLatest { it?.let(store::observeItemIdsWithPhotos) ?: flowOf(emptySet()) }.collect { photos.value = it }
             }
-            viewModelScope.launch { remembered.value = rememberedEmoji.remembered() }
+            // Followed as it changes, so an emoji picked in Item Details shows on its row at once (iOS's is @Observable).
+            viewModelScope.launch { rememberedEmoji.observe().collect { remembered.value = it } }
             // The learned route and the chip pool load once per screen, as iOS's `.task` does.
             viewModelScope.launch {
                 val first = list.filterNotNull().first().list ?: return@launch

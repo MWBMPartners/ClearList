@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -277,6 +278,33 @@ class AppShellTest {
         // Back from the list's own button returns to Home.
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor { homeShows("Groceries") }
+    }
+
+    @Test
+    fun `a row's tap opens Item Details over the list, where a change is stored, and Done closes it`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val groceries = homeLists().single()
+        open("clearlist://list?id=${groceries.id}")
+        waitFor { compose.onAllNodesWithText("Your list is empty").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("add-item").performTextInput("Milk")
+        compose.onNodeWithTag("add-item").performImeAction()
+        waitFor { compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isNotEmpty() }
+
+        // The sheet's view model comes from the app's graph, for this list and item.
+        compose.onNodeWithText("Milk").performClick()
+        waitFor { compose.onAllNodesWithText("Item Details").fetchSemanticsNodes().isNotEmpty() }
+        // Once it has slid up.
+        waitFor { runCatching { compose.onNodeWithTag("item-emoji").assertIsDisplayed() }.isSuccess }
+        // Robolectric's window is short: the stepper is below the medium sheet's fold until scrolled to.
+        compose.onNodeWithContentDescription("Increase Quantity").performScrollTo().performClick()
+        waitFor { runBlocking { items.items("", groceries.id) }.single().quantity == 2.0 }
+
+        compose.onNodeWithText("Done").performClick()
+        waitFor { compose.onAllNodesWithText("Item Details").fetchSemanticsNodes().isEmpty() }
+        // The list shows the new amount.
+        waitFor { compose.onAllNodesWithText("2 each").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

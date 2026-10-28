@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.designsystem.component
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -21,7 +22,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -283,6 +287,19 @@ class ComponentBehaviourTest {
     }
 
     @Test
+    fun `a sheet raised above its lowest detent reaches the bottom of the window`() {
+        show {
+            val state =
+                remember { ClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), SheetDetent.Large, true, presented = true) }
+            Box(Modifier.size(300.dp, 400.dp)) {
+                ClearlistSheetLayout(state, onDismiss = {}) { Box(Modifier.testTag("sheet").fillMaxSize()) }
+            }
+        }
+        // At large it reaches the edges: the whole window below the (zero) safe area, not the medium sheet's height.
+        compose.onNodeWithTag("sheet").assertHeightIsEqualTo(400.dp).assertWidthIsEqualTo(300.dp)
+    }
+
+    @Test
     fun `tapping the dim dismisses a sheet unless it can't be`() {
         var dismissed = 0
         var dismissible by mutableStateOf(true)
@@ -348,7 +365,9 @@ class ComponentBehaviourTest {
                 ) { Box(Modifier.testTag("content").size(100.dp)) }
             }
         }
-        compose.onNodeWithTag("content").assertExists()
+        // It slides up into the window once the window is measured, not left below it.
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.onNodeWithTag("content").assertIsDisplayed()
         Espresso.pressBack()
         compose.mainClock.advanceTimeBy(2_000)
         assertEquals(1, dismissed)

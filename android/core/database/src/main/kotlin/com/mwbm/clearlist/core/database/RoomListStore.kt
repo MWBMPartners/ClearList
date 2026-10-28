@@ -1,10 +1,12 @@
 package com.mwbm.clearlist.core.database
 
 import androidx.room3.withWriteTransaction
+import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ListRows
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.storageScope
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
@@ -14,7 +16,9 @@ import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -61,6 +65,12 @@ public class RoomListStore(
         itemDao.observeItemIdsWithPhotos(key.storage, key.id).map {
             it.toSet()
         }
+
+    // Room reruns the query after any photo changes, so the same image would come again as a new array.
+    override fun observePhoto(
+        key: ListKey,
+        itemId: UUID,
+    ): Flow<ByteArray?> = itemDao.observePhoto(key.storage, itemId).distinctUntilChanged { old, new -> old contentEquals new }
 
     override suspend fun list(key: ListKey): ClearList? = listDao.list(key.storage, key.id)?.toDomain()
 
@@ -110,6 +120,17 @@ public class RoomListStore(
             if (itemDao.item(scope, id)?.listId == key.id) itemDao.delete(scope, id)
         }
 
+        override suspend fun savePhoto(
+            itemId: UUID,
+            photo: ByteArray,
+        ) {
+            if (itemDao.item(scope, itemId)?.listId == key.id) itemDao.upsertPhoto(ListItemPhotoEntity(scope, itemId, photo))
+        }
+
+        override suspend fun deletePhoto(itemId: UUID) {
+            if (itemDao.item(scope, itemId)?.listId == key.id) itemDao.deletePhoto(scope, itemId)
+        }
+
         override suspend fun deleteList() {
             listDao.delete(scope, key.id)
         }
@@ -121,4 +142,36 @@ public class RoomRememberedEmoji(
     private val db: ClearlistDatabase,
 ) : RememberedEmoji {
     override suspend fun remembered(): Map<String, String> = EmojiMemory.remembered(db.customEmojiMappingDao().all().map { it.toDomain() })
+
+    override fun observe(): Flow<Map<String, String>> =
+        db
+            .customEmojiMappingDao()
+            .observeAll()
+            .map { rows -> EmojiMemory.remembered(rows.map { it.toDomain() }) }
+            .distinctUntilChanged()
+}
+
+/** Choosing an item's emoji on Room (iOS `CustomEmojiService.saveMapping` / `removeMapping`), one write transaction each. */
+public class RoomCustomEmojiStore(
+    private val db: ClearlistDatabase,
+    private val clock: () -> Instant = Instant::now,
+) : CustomEmojiStore {
+    private val dao = db.customEmojiMappingDao()
+
+    override suspend fun save(
+        itemName: String,
+        emoji: String,
+    ) {
+        val key = EmojiMemory.key(itemName)
+        if (key.isEmpty()) return
+        db.withWriteTransaction {
+            val saved = EmojiMemory.saving(dao.all().map { it.toDomain() }, itemName, emoji, clock())
+            saved.firstOrNull { it.itemName == key }?.let { dao.upsert(it.toEntity()) }
+        }
+    }
+
+    override suspend fun remove(itemName: String) {
+        val key = EmojiMemory.key(itemName)
+        if (key.isNotEmpty()) dao.deleteForItemName(key)
+    }
 }

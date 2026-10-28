@@ -28,6 +28,8 @@ dependencies {
     // The Lists tab's first screen, and a list pushed over it.
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))
+    // Item Details, a sheet over the list (its view model and photo encoder join the graph).
+    implementation(project(":feature:itemdetail"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

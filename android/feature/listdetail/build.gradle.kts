@@ -15,6 +15,8 @@ dependencies {
     // The screen's content (ListDetailContent), sorting, budget and header rules.
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
+    // Item Details, opened by a row tap or View Details.
+    implementation(project(":feature:itemdetail"))
     implementation(libs.androidx.compose.foundation)
     // The More menu and the alerts.
     implementation(libs.androidx.compose.material3)

@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.AisleMemoryStore
+import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.ListDeleterFactory
@@ -16,6 +17,7 @@ import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
+import com.mwbm.clearlist.core.database.RoomCustomEmojiStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
@@ -97,4 +99,12 @@ object ListsModule {
     @Provides
     @Singleton
     fun receiptSuggestionStore(db: ClearlistDatabase): ReceiptSuggestionStore = RoomReceiptSuggestionStore(db)
+
+    /** The emoji a person picks for an item in Item Details, remembered for its name on this device. */
+    @Provides
+    @Singleton
+    fun customEmojiStore(
+        db: ClearlistDatabase,
+        clock: Clock,
+    ): CustomEmojiStore = RoomCustomEmojiStore(db, clock::instant)
 }

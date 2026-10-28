@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -73,6 +74,8 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
+import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -82,8 +85,9 @@ import java.util.UUID
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: sharing (M8), shopping mode
- * (M10), Item Details (M7f), starting a list from a template (M7g) and the Event sheet (M9). The add bar's voice,
- * text-scan and barcode buttons show as iOS always shows them; they do nothing until M12 and M11 pass them in.
+ * (M10), starting a list from a template (M7g) and the Event sheet (M9); the screen opens Item Details itself. The add
+ * bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12 and M11 pass
+ * them in.
  */
 @Immutable
 public class ListDetailActions(
@@ -125,13 +129,18 @@ public class ListDetailActions(
 /**
  * A list's screen (iOS `ListDetailView`), on its view model: shown, a shared list holds its realtime channel; once
  * the list has gone (deleted, left, or another device removed it) the screen closes with [onBack]. Leaving it, or
- * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
+ * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`). A row's
+ * tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail] by
+ * default.
  */
 @Composable
 public fun ListDetailScreen(
     viewModel: ListDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    itemDetail: @Composable (listId: UUID, itemId: UUID, onDismiss: () -> Unit) -> Unit = { listId, itemId, onDismiss ->
+        ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss)
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val panel by viewModel.addPanel.collectAsStateWithLifecycle()
@@ -142,6 +151,8 @@ public fun ListDetailScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.commitPendingDelete() }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
+    // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
+    var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
     val actions =
         remember(viewModel) {
             ListDetailActions(
@@ -164,9 +175,15 @@ public fun ListDetailScreen(
                 addBulk = viewModel::addBulk,
                 onDeleteItem = viewModel::deleteItem,
                 undoDelete = viewModel::undoDelete,
+                onOpenItem = { detailItemId = it.id.toString() },
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
+    val listId = state.content?.list?.id
+    val itemId = detailItemId?.let(UUID::fromString)
+    if (listId != null && itemId != null) {
+        key(itemId) { itemDetail(listId, itemId) { detailItemId = null } }
+    }
 }
 
 /**

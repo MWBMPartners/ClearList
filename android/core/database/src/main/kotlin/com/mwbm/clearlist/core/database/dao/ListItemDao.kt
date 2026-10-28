@@ -75,6 +75,13 @@ public interface ListItemDao {
         itemId: UUID,
     ): ListItemPhotoEntity?
 
+    /** One item's photo as it changes (Item Details), null while it has none. */
+    @Query("SELECT photoData FROM list_item_photos WHERE accountScope = :accountScope AND itemId = :itemId")
+    public fun observePhoto(
+        accountScope: String,
+        itemId: UUID,
+    ): Flow<ByteArray?>
+
     @Query("DELETE FROM list_item_photos WHERE accountScope = :accountScope AND itemId = :itemId")
     public suspend fun deletePhoto(
         accountScope: String,

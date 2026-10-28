@@ -128,6 +128,26 @@ class ListDetailScreenTest {
     }
 
     @Test
+    fun `tapping a row, or its menu's View Details, opens the item's details, and TalkBack says so`() {
+        val opened = mutableListOf<String>()
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) {
+                    ListDetailScreen(state, ListDetailActions(toggle = { calls += "toggle" }, onOpenItem = { opened += it.name }))
+                }
+            }
+        }
+        val click = row("Milk").fetchSemanticsNode().config[SemanticsActions.OnClick]
+        // iOS reads the row as "Milk, details", apart from its checkbox, which reads the name alone.
+        assertEquals("Milk, details", click.label)
+        row("Milk").performClick()
+        row("Milk").performTouchInput { longClick() }
+        compose.onNodeWithText("View Details").performClick()
+        assertEquals(listOf("Milk", "Milk"), opened)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
     fun `a long press offers Mark Collected, which ticks the item`() {
         show()
         row("Milk").performTouchInput { longClick() }
