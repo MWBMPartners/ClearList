@@ -1,0 +1,38 @@
+package com.mwbm.clearlist.core.designsystem.screenshot
+
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Each style's tokens in light and dark (10 images in src/test/screenshots/token-swatch), for review beside the
+ * iOS Lists screens in docs/ios-reference/styles. `check` compares them pixel for pixel.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class TokenSwatchScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @Test
+    fun swatch() {
+        captureRoboImage("src/test/screenshots/token-swatch/${style.raw}-${if (dark) "dark" else "light"}.png") {
+            ClearlistTheme(style = style, darkMode = dark) { TokenSwatch() }
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/** A 360 dp-wide phone at 1.5×, small enough to keep images light in git, tall enough for the whole swatch. */
+const val SCREENSHOT_QUALIFIERS: String = "w360dp-h880dp-hdpi"

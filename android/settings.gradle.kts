@@ -46,6 +46,7 @@ val androidSdkAvailable = providers.gradleProperty("clearlist.android").orNull =
 if (androidSdkAvailable) {
     include(
         ":core:database",
+        ":core:designsystem",
         ":app",
     )
 }
