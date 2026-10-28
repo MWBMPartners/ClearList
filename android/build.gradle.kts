@@ -1,4 +1,14 @@
+buildscript {
+    // AGP 9 compiles Kotlin through the Kotlin Gradle plugin, so the two must share a classloader: both load
+    // here, once, for every module. AGP joins only when the Android modules do (settings.gradle.kts), so a
+    // build without an Android SDK never downloads it.
+    if (findProject(":app") != null) {
+        dependencies { classpath(libs.android.gradle.plugin) }
+    }
+}
+
 plugins {
-    // The Kotlin JVM plugin comes from build-logic; serialization is versioned here to match it.
+    alias(libs.plugins.kotlin.jvm) apply false
+    // Serialization is versioned here to match Kotlin.
     alias(libs.plugins.kotlin.serialization) apply false
 }

@@ -44,5 +44,5 @@ val androidSdkAvailable = providers.gradleProperty("clearlist.android").orNull =
     providers.environmentVariable("ANDROID_SDK_ROOT").isPresent ||
     file("local.properties").let { it.exists() && it.readText().contains("sdk.dir") }
 if (androidSdkAvailable) {
-    // include(":app") etc. arrive in M5.
+    include(":app")
 }
