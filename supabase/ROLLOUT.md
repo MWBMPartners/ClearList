@@ -405,11 +405,11 @@ minute. Members choose in Settings → Shared List Alerts.
    does, but confirm the first real send in the function logs (`APNs 200` is
    silent, failures log their status).
 
-## Android (clearlist-android)
+## Android (`android/`)
 
-The Android app (repository `xm987/clearlist-android`, package
-`com.mwbm.clearlist`) uses this same project: same tables, RLS, RPCs, realtime
-channels and Edge functions. Its own `docs/API_CONTRACT.md` lists what it calls.
+The Android app (`android/` in this repository, package `com.mwbm.clearlist`)
+uses this same project: same tables, RLS, RPCs, realtime channels and Edge
+functions. `android/docs/API_CONTRACT.md` lists what it calls.
 Server-side changes for it:
 
 1. **Push.** `20261027120000` (step A) adds `clearlist_push_devices.platform`

@@ -13,7 +13,7 @@ export interface FcmConfig {
   privateKey: string;
 }
 
-/** The Android app creates this notification channel (see clearlist-android). */
+/** The Android app creates this notification channel (`android/PLAN.md`, M9). */
 export const FCM_CHANNEL = "shared_lists";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
