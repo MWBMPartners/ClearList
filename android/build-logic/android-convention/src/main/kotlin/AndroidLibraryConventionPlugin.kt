@@ -9,6 +9,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         pluginManager.apply("com.android.library")
         extensions.configure<LibraryExtension> {
             configureAndroid(this, explicitApi = true)
+            // Robolectric runs a library's tests on this SDK, as it does the app's.
+            testOptions.targetSdk = libs.sdkLevel("android-targetSdk")
         }
     }
 }

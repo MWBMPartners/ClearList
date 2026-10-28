@@ -1,0 +1,86 @@
+package com.mwbm.clearlist.core.database.dao
+
+import androidx.room3.Dao
+import androidx.room3.Query
+import androidx.room3.Upsert
+import com.mwbm.clearlist.core.database.entity.ListItemEntity
+import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/** Items and their photos, keyed by `(accountScope, id)`. An item can only be saved onto a stored list. */
+@Dao
+public interface ListItemDao {
+    @Upsert
+    public suspend fun upsert(item: ListItemEntity)
+
+    @Upsert
+    public suspend fun upsertAll(items: List<ListItemEntity>)
+
+    @Query("SELECT * FROM list_items WHERE accountScope = :accountScope AND id = :id")
+    public suspend fun item(
+        accountScope: String,
+        id: UUID,
+    ): ListItemEntity?
+
+    @Query("SELECT * FROM list_items WHERE accountScope = :accountScope AND listId = :listId ORDER BY sortOrder, createdAt")
+    public suspend fun items(
+        accountScope: String,
+        listId: UUID,
+    ): List<ListItemEntity>
+
+    @Query("SELECT * FROM list_items WHERE accountScope = :accountScope AND listId = :listId ORDER BY sortOrder, createdAt")
+    public fun observeItems(
+        accountScope: String,
+        listId: UUID,
+    ): Flow<List<ListItemEntity>>
+
+    /** Items of every list visible to [scope]: Home's cards and search. */
+    @Query(
+        "SELECT list_items.* FROM list_items JOIN lists " +
+            "ON lists.accountScope = list_items.accountScope AND lists.id = list_items.listId " +
+            "WHERE $VISIBLE_TO_SCOPE ORDER BY list_items.listId, list_items.sortOrder, list_items.createdAt",
+    )
+    public fun observeVisibleItems(scope: String): Flow<List<ListItemEntity>>
+
+    /** Records who added an item, touching nothing else on the row. Returns the rows changed. */
+    @Query("UPDATE list_items SET addedBy = :name WHERE accountScope = :accountScope AND id = :id")
+    public suspend fun setAddedBy(
+        accountScope: String,
+        id: UUID,
+        name: String,
+    ): Int
+
+    /** Deletes an item and its photo. */
+    @Query("DELETE FROM list_items WHERE accountScope = :accountScope AND id = :id")
+    public suspend fun delete(
+        accountScope: String,
+        id: UUID,
+    ): Int
+
+    @Upsert
+    public suspend fun upsertPhoto(photo: ListItemPhotoEntity)
+
+    @Query("SELECT * FROM list_item_photos WHERE accountScope = :accountScope AND itemId = :itemId")
+    public suspend fun photo(
+        accountScope: String,
+        itemId: UUID,
+    ): ListItemPhotoEntity?
+
+    @Query("DELETE FROM list_item_photos WHERE accountScope = :accountScope AND itemId = :itemId")
+    public suspend fun deletePhoto(
+        accountScope: String,
+        itemId: UUID,
+    ): Int
+
+    /** The items of a list that have a photo (the row's photo badge), without loading any image. */
+    @Query(
+        "SELECT list_items.id FROM list_items JOIN list_item_photos " +
+            "ON list_item_photos.accountScope = list_items.accountScope AND list_item_photos.itemId = list_items.id " +
+            "WHERE list_items.accountScope = :accountScope AND list_items.listId = :listId",
+    )
+    public fun observeItemIdsWithPhotos(
+        accountScope: String,
+        listId: UUID,
+    ): Flow<List<UUID>>
+}

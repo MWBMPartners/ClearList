@@ -1,0 +1,309 @@
+package com.mwbm.clearlist.core.database.entity
+
+import androidx.room3.Entity
+import androidx.room3.ForeignKey
+import androidx.room3.Index
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RecurrenceFrequency
+import com.mwbm.clearlist.core.model.RecurringInterval
+import com.mwbm.clearlist.core.model.ShareRole
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * A list (iOS `ClearList`, `ModelsList.swift`), keyed by `(accountScope, id)`
+ * so two accounts' copies of one shared list never collide (SYNC_SPEC §1.2).
+ * [accountScope] holds iOS `sharedAccountScope`: the account a shared copy
+ * belongs to, or [PERSONAL_SCOPE] for a personal list, which every account
+ * sees. Sharing a personal list in place moves it to its account's scope
+ * (`ClearListDao.moveToScope`); its items, photos and recipes follow.
+ *
+ * Left out, as nothing on Android reads or writes them: `isSplit`,
+ * `weeklyBudgetResetDate` and `budgetCarryover` (unused, kept on iOS because
+ * CloudKit can't drop fields), `cloudShareRecordName` (legacy CloudKit
+ * sharing), `legacyRecoveryCompleted` (recovery of pre-scope iOS copies) and
+ * `storeLayout` (iOS never creates a `StoreLayout`; it only copies one between
+ * a template and a list).
+ */
+@Entity(
+    tableName = "lists",
+    primaryKeys = ["accountScope", "id"],
+    indices = [Index("id")],
+)
+public data class ClearListEntity(
+    val id: UUID = UUID.randomUUID(),
+    val accountScope: String = PERSONAL_SCOPE,
+    val name: String = "",
+    val emoji: String = "📝",
+    /** [ListType] raw value. */
+    val listType: String = ListType.GENERAL.raw,
+    val accentColorHex: String = "#007AFF",
+    val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val isPermanent: Boolean = false,
+    val isTemplate: Boolean = false,
+    val eventDate: Instant? = null,
+    val eventPlace: String? = null,
+    val createdAt: Instant = Instant.now(),
+    val updatedAt: Instant = Instant.now(),
+    val isSharedRemotely: Boolean = false,
+    val backupAccountScope: String? = null,
+    /** [ShareRole] raw value. */
+    val shareRole: String? = null,
+    val shareOwnerId: String? = null,
+    val budget: Double? = null,
+    val archiveReason: String? = null,
+    val completedAt: Instant? = null,
+    /** [RecurrenceFrequency] value: 0 off, 1 daily, 2 weekly, 3 monthly. */
+    val recurrenceFrequency: Int = 0,
+    val recurrenceWeekday: Int? = null,
+    val recurrenceDay: Int? = null,
+    val recurrenceHour: Int = 20,
+    val recurrenceMinute: Int = 0,
+    val lastResetAt: Instant? = null,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 17,
+    val reminderMinute: Int = 0,
+    val reminderWeekday: Int? = null,
+    val reminderDate: Instant? = null,
+) {
+    public companion object {
+        /** The scope of a personal list: no account, so never a user id or "guest". */
+        public const val PERSONAL_SCOPE: String = ""
+    }
+}
+
+/**
+ * An item (iOS `ListItem`, `ModelsListItem.swift`), keyed like its list: the
+ * same item id can sit in two accounts' copies. Deleting the list deletes it
+ * (iOS cascade). Its photo is a separate row ([ListItemPhotoEntity]) so item
+ * queries never load image bytes.
+ */
+@Entity(
+    tableName = "list_items",
+    primaryKeys = ["accountScope", "id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ClearListEntity::class,
+            parentColumns = ["accountScope", "id"],
+            childColumns = ["accountScope", "listId"],
+            onDelete = ForeignKey.CASCADE,
+            onUpdate = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("accountScope", "listId")],
+)
+public data class ListItemEntity(
+    val id: UUID = UUID.randomUUID(),
+    val accountScope: String = ClearListEntity.PERSONAL_SCOPE,
+    val listId: UUID,
+    val name: String = "",
+    val emoji: String = "",
+    val quantity: Double = 1.0,
+    val unit: String = "each",
+    /** [AisleCategory] raw value. */
+    val category: String = AisleCategory.OTHER.raw,
+    val isChecked: Boolean = false,
+    val checkedBy: String? = null,
+    val checkedAt: Instant? = null,
+    val notes: String? = null,
+    val estimatedPrice: Double? = null,
+    val isRecurring: Boolean = false,
+    /** [RecurringInterval] raw value. */
+    val recurringInterval: String? = null,
+    val recipeSource: String? = null,
+    val addedBy: String? = null,
+    val assignedTo: String? = null,
+    val assignedToUserID: String? = null,
+    val dueDate: Instant? = null,
+    val sortOrder: Int = 0,
+    val createdAt: Instant = Instant.now(),
+    /** The newest accepted watch toggle per source, as iOS writes it: `{"source":sequence}`. */
+    val extensionToggleSequencesJSON: String? = null,
+)
+
+/** An item's photo (iOS `ListItem.photoData`, a JPEG of at most 1600 px). Goes when its item does. */
+@Entity(
+    tableName = "list_item_photos",
+    primaryKeys = ["accountScope", "itemId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ListItemEntity::class,
+            parentColumns = ["accountScope", "id"],
+            childColumns = ["accountScope", "itemId"],
+            onDelete = ForeignKey.CASCADE,
+            onUpdate = ForeignKey.CASCADE,
+        ),
+    ],
+)
+public class ListItemPhotoEntity(
+    public val accountScope: String,
+    public val itemId: UUID,
+    public val photoData: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ListItemPhotoEntity &&
+            accountScope == other.accountScope &&
+            itemId == other.itemId &&
+            photoData.contentEquals(other.photoData)
+
+    override fun hashCode(): Int = 31 * (31 * accountScope.hashCode() + itemId.hashCode()) + photoData.contentHashCode()
+}
+
+public fun ClearListEntity.toDomain(): ClearList =
+    ClearList(
+        id = id,
+        name = name,
+        listType = ListType.fromRaw(listType),
+        emoji = emoji,
+        accentColorHex = accentColorHex,
+        isPinned = isPinned,
+        isArchived = isArchived,
+        isPermanent = isPermanent,
+        isTemplate = isTemplate,
+        eventDate = eventDate,
+        eventPlace = eventPlace,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        isSharedRemotely = isSharedRemotely,
+        sharedAccountScope = accountScope.takeUnless { it == ClearListEntity.PERSONAL_SCOPE },
+        backupAccountScope = backupAccountScope,
+        shareRole = ShareRole.fromRaw(shareRole),
+        shareOwnerId = shareOwnerId,
+        budget = budget,
+        archiveReason = archiveReason,
+        completedAt = completedAt,
+        recurrence = RecurrenceFrequency.fromValue(recurrenceFrequency),
+        recurrenceWeekday = recurrenceWeekday,
+        recurrenceDay = recurrenceDay,
+        recurrenceHour = recurrenceHour,
+        recurrenceMinute = recurrenceMinute,
+        lastResetAt = lastResetAt,
+        reminderEnabled = reminderEnabled,
+        reminderHour = reminderHour,
+        reminderMinute = reminderMinute,
+        reminderWeekday = reminderWeekday,
+        reminderDate = reminderDate,
+    )
+
+/** The row for this list; its key scope is [ClearList.sharedAccountScope], or personal without one. */
+public fun ClearList.toEntity(): ClearListEntity =
+    ClearListEntity(
+        id = id,
+        accountScope = storageScope,
+        name = name,
+        emoji = emoji,
+        listType = listType.raw,
+        accentColorHex = accentColorHex,
+        isPinned = isPinned,
+        isArchived = isArchived,
+        isPermanent = isPermanent,
+        isTemplate = isTemplate,
+        eventDate = eventDate,
+        eventPlace = eventPlace,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        isSharedRemotely = isSharedRemotely,
+        backupAccountScope = backupAccountScope,
+        shareRole = shareRole?.raw,
+        shareOwnerId = shareOwnerId,
+        budget = budget,
+        archiveReason = archiveReason,
+        completedAt = completedAt,
+        recurrenceFrequency = recurrence.value,
+        recurrenceWeekday = recurrenceWeekday,
+        recurrenceDay = recurrenceDay,
+        recurrenceHour = recurrenceHour,
+        recurrenceMinute = recurrenceMinute,
+        lastResetAt = lastResetAt,
+        reminderEnabled = reminderEnabled,
+        reminderHour = reminderHour,
+        reminderMinute = reminderMinute,
+        reminderWeekday = reminderWeekday,
+        reminderDate = reminderDate,
+    )
+
+/** The scope this list is stored under: its account for a shared copy, [ClearListEntity.PERSONAL_SCOPE] otherwise. */
+public val ClearList.storageScope: String get() = sharedAccountScope ?: ClearListEntity.PERSONAL_SCOPE
+
+/** An unknown aisle reads as Other, as an unknown list type reads as General. */
+public fun ListItemEntity.toDomain(): ListItem =
+    ListItem(
+        id = id,
+        name = name,
+        emoji = emoji,
+        quantity = quantity,
+        unit = unit,
+        category = AisleCategory.fromRaw(category) ?: AisleCategory.OTHER,
+        isChecked = isChecked,
+        checkedBy = checkedBy,
+        checkedAt = checkedAt,
+        notes = notes,
+        estimatedPrice = estimatedPrice,
+        isRecurring = isRecurring,
+        recurringInterval = RecurringInterval.fromRaw(recurringInterval),
+        recipeSource = recipeSource,
+        addedBy = addedBy,
+        assignedTo = assignedTo,
+        assignedToUserId = assignedToUserID,
+        dueDate = dueDate,
+        sortOrder = sortOrder,
+        createdAt = createdAt,
+        extensionToggleSequences = ToggleSequencesJson.decode(extensionToggleSequencesJSON),
+    )
+
+/** The row for this item on [listId], stored under its list's [accountScope]. */
+public fun ListItem.toEntity(
+    listId: UUID,
+    accountScope: String,
+): ListItemEntity =
+    ListItemEntity(
+        id = id,
+        accountScope = accountScope,
+        listId = listId,
+        name = name,
+        emoji = emoji,
+        quantity = quantity,
+        unit = unit,
+        category = category.raw,
+        isChecked = isChecked,
+        checkedBy = checkedBy,
+        checkedAt = checkedAt,
+        notes = notes,
+        estimatedPrice = estimatedPrice,
+        isRecurring = isRecurring,
+        recurringInterval = recurringInterval?.raw,
+        recipeSource = recipeSource,
+        addedBy = addedBy,
+        assignedTo = assignedTo,
+        assignedToUserID = assignedToUserId,
+        dueDate = dueDate,
+        sortOrder = sortOrder,
+        createdAt = createdAt,
+        extensionToggleSequencesJSON = ToggleSequencesJson.encode(extensionToggleSequences),
+    )
+
+/** iOS `extensionToggleSequencesJSON`: a JSON object of source → sequence, absent until a watch toggles the item. */
+internal object ToggleSequencesJson {
+    fun encode(sequences: Map<String, Long>): String? =
+        if (sequences.isEmpty()) {
+            null
+        } else {
+            buildJsonObject { sequences.forEach { (source, sequence) -> put(source, sequence) } }.toString()
+        }
+
+    /** Unreadable text counts as no toggles yet. */
+    fun decode(json: String?): Map<String, Long> =
+        json?.let { text ->
+            runCatching { Json.parseToJsonElement(text).jsonObject.mapValues { it.value.jsonPrimitive.long } }.getOrNull()
+        } ?: emptyMap()
+}

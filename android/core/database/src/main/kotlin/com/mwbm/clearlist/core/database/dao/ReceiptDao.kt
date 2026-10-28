@@ -1,0 +1,66 @@
+package com.mwbm.clearlist.core.database.dao
+
+import androidx.room3.Dao
+import androidx.room3.Query
+import androidx.room3.Transaction
+import androidx.room3.Upsert
+import com.mwbm.clearlist.core.database.entity.ReceiptEntity
+import com.mwbm.clearlist.core.database.entity.ReceiptItemEntity
+import com.mwbm.clearlist.core.database.entity.ReceiptWithItems
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import java.util.UUID
+
+@Dao
+public interface ReceiptDao {
+    @Upsert
+    public suspend fun upsertReceipt(receipt: ReceiptEntity)
+
+    @Upsert
+    public suspend fun upsertItems(items: List<ReceiptItemEntity>)
+
+    @Query("DELETE FROM receipt_items WHERE receiptId = :receiptId")
+    public suspend fun deleteItems(receiptId: UUID): Int
+
+    /** Saves a receipt with exactly these lines: lines no longer on it are removed. */
+    @Transaction
+    public suspend fun save(
+        receipt: ReceiptEntity,
+        items: List<ReceiptItemEntity>,
+    ) {
+        upsertReceipt(receipt)
+        deleteItems(receipt.id)
+        upsertItems(items)
+    }
+
+    @Transaction
+    @Query("SELECT * FROM receipts WHERE id = :id")
+    public suspend fun receipt(id: UUID): ReceiptWithItems?
+
+    /** Every receipt, newest first (iOS receipts history, analytics, Buy Again). */
+    @Transaction
+    @Query("SELECT * FROM receipts ORDER BY receiptDate DESC")
+    public fun observeReceipts(): Flow<List<ReceiptWithItems>>
+
+    /** Receipts dated in `[from, to)`, newest first. */
+    @Transaction
+    @Query("SELECT * FROM receipts WHERE receiptDate >= :from AND receiptDate < :to ORDER BY receiptDate DESC")
+    public suspend fun receiptsBetween(
+        from: Instant,
+        to: Instant,
+    ): List<ReceiptWithItems>
+
+    /** Moves receipts credited to one household member to another (the single-"You" repair). */
+    @Query("UPDATE receipts SET householdMemberId = :to WHERE householdMemberId = :from")
+    public suspend fun reassignHouseholdMember(
+        from: UUID,
+        to: UUID,
+    ): Int
+
+    /** Deletes a receipt and its lines. */
+    @Query("DELETE FROM receipts WHERE id = :id")
+    public suspend fun delete(id: UUID): Int
+
+    @Query("DELETE FROM receipt_items WHERE id = :id")
+    public suspend fun deleteItem(id: UUID): Int
+}

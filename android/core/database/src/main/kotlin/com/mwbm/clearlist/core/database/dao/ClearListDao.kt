@@ -1,0 +1,89 @@
+package com.mwbm.clearlist.core.database.dao
+
+import androidx.room3.Dao
+import androidx.room3.Query
+import androidx.room3.Upsert
+import com.mwbm.clearlist.core.database.entity.ClearListEntity
+import kotlinx.coroutines.flow.Flow
+import java.util.UUID
+
+/**
+ * Lists visible to [scope] (iOS `ClearList.isVisible(in:)`): every personal
+ * list, plus the shared copies of a signed-in account. Expects `:scope`.
+ */
+internal const val VISIBLE_TO_SCOPE: String = "(lists.isSharedRemotely = 0 OR (:scope != 'guest' AND lists.accountScope = :scope))"
+
+/** Lists, keyed by `(accountScope, id)`. Saving an existing list updates it in place, so its items stay. */
+@Dao
+public interface ClearListDao {
+    @Upsert
+    public suspend fun upsert(list: ClearListEntity)
+
+    @Upsert
+    public suspend fun upsertAll(lists: List<ClearListEntity>)
+
+    @Query("SELECT * FROM lists WHERE accountScope = :accountScope AND id = :id")
+    public suspend fun list(
+        accountScope: String,
+        id: UUID,
+    ): ClearListEntity?
+
+    @Query("SELECT * FROM lists WHERE accountScope = :accountScope AND id = :id")
+    public fun observeList(
+        accountScope: String,
+        id: UUID,
+    ): Flow<ClearListEntity?>
+
+    /** Every copy of [id] on the device: a personal list and any account's shared copy. */
+    @Query("SELECT * FROM lists WHERE id = :id")
+    public suspend fun copies(id: UUID): List<ClearListEntity>
+
+    /** Every list on the device, personal and shared (the personal backup picks its own). */
+    @Query("SELECT * FROM lists")
+    public suspend fun allLists(): List<ClearListEntity>
+
+    /** Home (iOS `HomeView`): neither archived nor a template, pinned first, then most recently updated. */
+    @Query(
+        "SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND isTemplate = 0 " +
+            "ORDER BY isPinned DESC, updatedAt DESC",
+    )
+    public fun observeHomeLists(scope: String): Flow<List<ClearListEntity>>
+
+    /** Home's templates (iOS `HomeView.templateFilter`), by name. */
+    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND isTemplate = 1 ORDER BY name COLLATE NOCASE")
+    public fun observeTemplates(scope: String): Flow<List<ClearListEntity>>
+
+    /** The archive (iOS `ArchivedListsView`), most recently updated first. */
+    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 1 ORDER BY updatedAt DESC")
+    public fun observeArchivedLists(scope: String): Flow<List<ClearListEntity>>
+
+    /** Permanent lists, oldest first (iOS `ReceiptReviewView`'s and shopping's permanent-list queries). */
+    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isPermanent = 1 ORDER BY createdAt")
+    public fun observePermanentLists(scope: String): Flow<List<ClearListEntity>>
+
+    /** [scope]'s shared copies; none for a guest. */
+    @Query("SELECT * FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope AND :scope != 'guest'")
+    public suspend fun sharedLists(scope: String): List<ClearListEntity>
+
+    /**
+     * Moves a list to another key scope (sharing a personal list in place);
+     * its items, photos and recipes follow. Returns the rows moved (0 or 1).
+     */
+    @Query("UPDATE lists SET accountScope = :toScope WHERE accountScope = :fromScope AND id = :id")
+    public suspend fun moveToScope(
+        id: UUID,
+        fromScope: String,
+        toScope: String,
+    ): Int
+
+    /** Deletes a list with its items, photos and recipes. */
+    @Query("DELETE FROM lists WHERE accountScope = :accountScope AND id = :id")
+    public suspend fun delete(
+        accountScope: String,
+        id: UUID,
+    ): Int
+
+    /** Deletes every shared copy of [scope] with their items (iOS `removeDeletedAccountData`); personal lists stay. */
+    @Query("DELETE FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope")
+    public suspend fun deleteSharedLists(scope: String): Int
+}

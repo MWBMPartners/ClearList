@@ -9,6 +9,7 @@ dependencies {
     implementation(libs.compose.compiler.gradle.plugin)
     implementation(libs.ksp.gradle.plugin)
     implementation(libs.hilt.gradle.plugin)
+    implementation(libs.room.gradle.plugin)
     implementation(libs.ktlint.gradle.plugin)
 }
 
@@ -29,6 +30,10 @@ gradlePlugin {
         register("androidHilt") {
             id = "clearlist.android.hilt"
             implementationClass = "AndroidHiltConventionPlugin"
+        }
+        register("androidRoom") {
+            id = "clearlist.android.room"
+            implementationClass = "AndroidRoomConventionPlugin"
         }
     }
 }
