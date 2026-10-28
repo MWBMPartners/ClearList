@@ -46,6 +46,12 @@ roborazzi = "1.77.0"
 emoji2 = "1.7.0"
 coil = "3.6.3"
 androidx-exifinterface = "1.4.2"
+# Sign-in (M8b), pinned 2026-10-28, latest stable in the Maven metadata: Credential Manager with its Play services
+# provider (1.6.0) and Google's ID token library (1.2.1) for Sign in with Google, and AndroidX Browser (1.10.0) for the
+# Custom Tab that Sign in with Apple's web flow opens in.
+credentials = "1.6.0"
+googleid = "1.2.1"
+androidx-browser = "1.10.0"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -107,6 +113,10 @@ roborazzi-gradle-plugin = { module = "io.github.takahirom.roborazzi:roborazzi-gr
 androidx-emoji2-emojipicker = { module = "androidx.emoji2:emoji2-emojipicker", version.ref = "emoji2" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidx-exifinterface" }
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

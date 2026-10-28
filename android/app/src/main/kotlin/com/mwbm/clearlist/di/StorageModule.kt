@@ -36,12 +36,14 @@ import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStorePreferenceStore
 import com.mwbm.clearlist.core.datastore.EncryptedAnthropicKeyStore
 import com.mwbm.clearlist.core.datastore.EncryptedInviteTokenStore
+import com.mwbm.clearlist.core.datastore.EncryptedPkceVerifierStore
 import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
 import com.mwbm.clearlist.core.datastore.EncryptedSessionStore
 import com.mwbm.clearlist.core.datastore.KeystoreSecretKey
 import com.mwbm.clearlist.core.datastore.SecretKeyProvider
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.InviteTokenStore
+import com.mwbm.clearlist.core.network.PkceVerifierStore
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import dagger.Module
@@ -178,6 +180,10 @@ object DataStoreModule {
     @Provides
     @Singleton
     fun anthropicKeyStore(secrets: EncryptedSecretStore): AnthropicKeyStore = EncryptedAnthropicKeyStore(secrets)
+
+    @Provides
+    @Singleton
+    fun pkceVerifierStore(secrets: EncryptedSecretStore): PkceVerifierStore = EncryptedPkceVerifierStore(secrets)
 }
 
 /** The Android Keystore key secrets are sealed with. Robolectric has no Keystore, so tests replace this module. */

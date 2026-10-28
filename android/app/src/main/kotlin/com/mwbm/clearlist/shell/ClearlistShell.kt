@@ -42,6 +42,7 @@ import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
+import com.mwbm.clearlist.feature.auth.SignInScreen
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
@@ -67,7 +68,7 @@ fun ClearlistAppShell(
     LaunchedEffect(dark) { onDarkModeChanged(dark) }
     ClearlistTheme(style = theme.style, darkMode = dark) {
         when (val current = gate) {
-            Gate.SignIn -> SignInGatePlaceholder(onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
+            Gate.SignIn -> SignInScreen(hiltViewModel(), onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
             is Gate.Main ->
                 key(current.lease.generation) {
                     LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }

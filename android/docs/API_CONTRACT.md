@@ -150,6 +150,39 @@ The local session, sync queues and caches are then reset. Queues are scoped per 
 
 See Edge function `delete-account` in §3.11. It also uses a nonce, generated as in §1.1 with `requestedScopes = []` (`ViewsDeleteAccountView.swift:47-49`).
 
+### 1.7 Android sign-in: Google ID token, and Apple through the browser (not iOS behaviour)
+
+Android has no Apple SDK, so it signs in with **Google** (Credential Manager) or with **Apple through Supabase's own OAuth flow** in a Custom Tab. Both end in the same session reply as §1.1. Sources: Supabase Auth (GoTrue) `GET /authorize` and `POST /token`, `supabase/config.toml` (`additional_redirect_urls`), and the Android code (`AuthClient`, `SupabaseOAuth`, `SignInFlow`).
+
+**Google.** Credential Manager's "Sign in with Google" option asks Google for an ID token for the project's Google *web* OAuth client ID (owner decision D4), with `nonce = sha256(rawNonce)` as lowercase hex. The token goes to §1.1's endpoint as `{"provider":"google","id_token":"<Google JWT>","nonce":"<rawNonce>"}`. The Supabase Google provider must list that client ID.
+
+**Apple (PKCE).**
+1. The app makes a verifier (32 random bytes, unpadded base64url: 43 characters, RFC 7636 §4.1) and keeps it, encrypted on the device, until the callback.
+2. It opens, in a Custom Tab:
+   ```
+   GET {URL}/auth/v1/authorize?provider=apple&redirect_to=clearlist%3A%2F%2Fauth%2Fcallback&code_challenge=<base64url(sha256(verifier)), unpadded>&code_challenge_method=s256
+   ```
+   The Supabase Apple provider signs in with the Apple **Services ID** (D4), whose Apple user IDs match the iOS app's when it is grouped with the iOS App ID.
+3. Supabase returns the browser to `clearlist://auth/callback?code=<auth code>` (an allowed redirect URL), or with `error`, `error_code` and `error_description` (form-encoded) in the query or the fragment. `access_denied` and `user_cancelled_authorize` are a person choosing not to sign in: nothing is shown, as iOS ignores a cancelled Apple sign-in.
+4. The code is exchanged once, only while that sign-in is under way, with the kept verifier:
+   ```
+   POST {URL}/auth/v1/token?grant_type=pkce
+   apikey: <anon>
+   Content-Type: application/json
+
+   {"auth_code":"<code>","code_verifier":"<verifier>"}
+   ```
+   A stale or forged code is refused (`404 {"error_code":"flow_state_not_found","msg":"invalid flow state, no valid flow state found"}`), shown as `Supabase error 404: …`.
+
+**Profile.** After either sign-in the profile upsert of §1.3 is sent without `display_name`. Google shares the person's name at every sign-in, and Supabase keeps Apple's in `user.user_metadata.full_name` and returns it every time, so the name only fills a profile without one, and never replaces one chosen since (iOS saves Apple's name only at the first authorisation, the only time Apple shares it):
+```
+PATCH /rest/v1/clearlist_profiles?id=eq.<user uuid, lowercase>&display_name=is.null
+Prefer: return=minimal
+
+{"display_name":"<given + family, trimmed, ≤ 200 scalars>"}
+```
+Failures are ignored, as for §1.3.
+
 ---
 
 ## 2. Tables

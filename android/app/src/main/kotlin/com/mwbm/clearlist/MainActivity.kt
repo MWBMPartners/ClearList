@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.lifecycleScope
+import com.mwbm.clearlist.core.network.SupabaseOAuth
 import com.mwbm.clearlist.shell.ClearlistAppShell
 import com.mwbm.clearlist.shell.ShellViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && handsCallbackToTheAppBelow(intent)) return
         // A link handled before a configuration change isn't handled again.
         if (savedInstanceState == null) {
             applyLaunchArguments(intent)
@@ -57,6 +59,26 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         applyLaunchArguments(intent)
         openLink(intent)
+    }
+
+    /**
+     * Sign in with Apple's browser callback (`clearlist://auth/callback`). The Custom Tab runs in this task above the
+     * app, so the callback starts a second copy of this Activity above the tab (`singleTop` reuses only the one on
+     * top). That copy closes and hands the link to the one below, which clears the tab away (`CLEAR_TOP`) and gets it
+     * in `onNewIntent`. It closes first: still open, it was the copy `CLEAR_TOP` found, and the link came back to it
+     * (seen on the API 37 emulator). True when it did.
+     */
+    private fun handsCallbackToTheAppBelow(intent: Intent?): Boolean {
+        val link = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
+        if (isTaskRoot || SupabaseOAuth.callback(link) == null) return false
+        finish()
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(intent.data)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+        return true
     }
 
     private fun applyLaunchArguments(intent: Intent?) {

@@ -145,6 +145,21 @@ class EncryptedSessionStoreTest {
         }
 
     @Test
+    fun `a browser sign-in's PKCE verifier is sealed, survives a relaunch, and goes once used`() =
+        runTest {
+            val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+            val verifiers = EncryptedPkceVerifierStore(open())
+            assertNull(verifiers.load())
+            verifiers.save(verifier)
+            // Android stops the app while the browser is open; the callback starts it again.
+            val relaunched = EncryptedPkceVerifierStore(relaunch())
+            assertEquals(verifier, relaunched.load())
+            assertFalse(verifier in File(folder.root, EncryptedSecretStore.FILE_NAME).readBytes().decodeToString())
+            relaunched.save(null)
+            assertNull(EncryptedPkceVerifierStore(relaunch()).load())
+        }
+
+    @Test
     fun `without secure storage the Anthropic key isn't saved, and saying so`() =
         runTest {
             val keys = EncryptedAnthropicKeyStore(open(KeystoreSecretKey))
