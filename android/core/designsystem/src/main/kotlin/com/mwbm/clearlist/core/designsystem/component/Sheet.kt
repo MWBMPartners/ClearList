@@ -1,0 +1,400 @@
+package com.mwbm.clearlist.core.designsystem.component
+
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.MutatorMutex
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.R
+import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * A sheet's detents and where it is between them. Make one with [rememberClearlistSheetState]; move it with
+ * [animateTo] and [hide].
+ */
+@Stable
+public class ClearlistSheetState internal constructor(
+    public val detents: List<SheetDetent>,
+    initialDetent: SheetDetent,
+    public val dismissible: Boolean,
+    presented: Boolean,
+) {
+    init {
+        require(detents.isNotEmpty()) { "a sheet needs a detent" }
+        require(initialDetent in detents) { "$initialDetent isn't one of $detents" }
+    }
+
+    /** The detent the sheet rests at, or is heading for. */
+    public var currentDetent: SheetDetent by mutableStateOf(initialDetent)
+        private set
+
+    /** The top edge, in pixels from the top of the window; NaN until the sheet is laid out. */
+    internal var top: Float by mutableFloatStateOf(Float.NaN)
+        private set
+
+    internal var geometry: SheetGeometry? by mutableStateOf(null)
+        private set
+
+    /** False until the sheet has slid up once (a sheet made already shown, for a screenshot, starts true). */
+    private var presented = presented
+    private val mutex = MutatorMutex()
+
+    /** Where the sheet's top would rest now: [top], or its detent's place before the first frame. */
+    internal fun topFor(geometry: SheetGeometry): Float =
+        if (top.isNaN()) (if (presented) geometry.top(currentDetent) else geometry.height) else top
+
+    internal fun attach(geometry: SheetGeometry) {
+        val resized = this.geometry != null && this.geometry != geometry
+        this.geometry = geometry
+        if (top.isNaN()) {
+            top = topFor(geometry)
+        } else if (resized) {
+            top = geometry.top(currentDetent)
+        }
+    }
+
+    /** Slides the sheet to [detent]. */
+    public suspend fun animateTo(detent: SheetDetent) {
+        require(detent in detents) { "$detent isn't one of $detents" }
+        currentDetent = detent
+        val geometry = geometry ?: return
+        presented = true
+        animateTop(geometry.top(detent))
+    }
+
+    /** Slides the sheet below the window; the caller then stops showing it. */
+    public suspend fun hide() {
+        val geometry = geometry ?: return
+        animateTop(geometry.height)
+    }
+
+    internal suspend fun show() = animateTo(currentDetent)
+
+    /** Stops a settling sheet under the finger. */
+    internal suspend fun stop() = mutex.mutate(MutatePriority.UserInput) {}
+
+    /** Moves the sheet by [delta] pixels within its detents and the bottom of the window; returns what it used. */
+    internal fun dragBy(delta: Float): Float {
+        val geometry = geometry ?: return 0f
+        if (top.isNaN()) return 0f
+        val highest = detents.minOf { geometry.top(it) }
+        val next = (top + delta).coerceIn(highest, geometry.height)
+        val used = next - top
+        top = next
+        return used
+    }
+
+    /** Settles after a drag released at [velocity] (px/s, down positive); true when that dismisses the sheet. */
+    internal suspend fun settle(velocity: Float): Boolean {
+        val geometry = geometry ?: return false
+        val target = geometry.settle(top, velocity, detents, dismissible)
+        if (target == null) {
+            hide()
+            return true
+        }
+        animateTo(target)
+        return false
+    }
+
+    private suspend fun animateTop(target: Float) =
+        mutex.mutate {
+            animate(top, target, animationSpec = SheetSpring) { value, _ -> top = value }
+            top = target
+        }
+
+    internal companion object {
+        /** Critically damped, half a second. UIKit doesn't publish its sheet spring, so this is chosen, not measured. */
+        val SheetSpring: SpringSpec<Float> = ClearlistMotion.iosSpring(0.5, 1.0)
+    }
+}
+
+/**
+ * A sheet's state, resting at [initialDetent]. [dismissible] false keeps it up (iOS `interactiveDismissDisabled`).
+ */
+@Composable
+public fun rememberClearlistSheetState(
+    detents: List<SheetDetent> = listOf(SheetDetent.Large),
+    initialDetent: SheetDetent = detents.first(),
+    dismissible: Boolean = true,
+): ClearlistSheetState = remember(detents, dismissible) { ClearlistSheetState(detents, initialDetent, dismissible, presented = false) }
+
+/**
+ * A sheet over the screen, as iOS 26 draws one (SwiftUI `.sheet` with `presentationDetents`): it slides up to its
+ * detent over a dimmed window (black 20%, 50% in dark mode) and rests at [ClearlistSheetState.detents]; below
+ * large it floats 8 dp in from the edges with 36 dp corners, at large it reaches them. Drag it (or scroll its
+ * content past the top) to move between detents or, when dismissible, down and away; tapping the dim, Back or
+ * TalkBack's Dismiss action closes it too. With several detents it shows iOS's grabber, which offers Expand and
+ * Collapse to TalkBack. A keyboard raises it to large, as on iOS. [onDismissRequest] runs once it has slid away.
+ *
+ * It's a full-screen dialog window, so it covers the tab bar as an iOS sheet does. Content draws on [containerColor]
+ * (the style's canvas, as the app's `styledList` sheets do) and should pad itself for the keyboard (`imePadding`).
+ */
+@Composable
+public fun ClearlistBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: ClearlistSheetState = rememberClearlistSheetState(),
+    showsGrabber: Boolean = state.detents.size > 1,
+    containerColor: Color = ClearlistTheme.colors.canvas,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val dismiss: () -> Unit = {
+        scope.launch {
+            state.hide()
+            onDismissRequest()
+        }
+    }
+    Dialog(
+        onDismissRequest = { if (state.dismissible) dismiss() },
+        properties =
+            DialogProperties(
+                dismissOnBackPress = state.dismissible,
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+    ) {
+        // The sheet draws its own dim and slides itself: no window dim or animation on top.
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(window) {
+            window?.setDimAmount(0f)
+            window?.setWindowAnimations(0)
+        }
+        val density = LocalDensity.current
+        val topInset = WindowInsets.statusBars.getTop(density).toFloat()
+        val keyboard = WindowInsets.ime.getBottom(density) > 0
+        LaunchedEffect(Unit) { state.show() }
+        LaunchedEffect(keyboard) {
+            if (keyboard && SheetDetent.Large in state.detents) state.animateTo(SheetDetent.Large)
+        }
+        ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content)
+    }
+}
+
+/**
+ * The dim and the sheet at [state]'s place, filling the space it's given: what [ClearlistBottomSheet] shows in its
+ * window, and what screenshots draw directly.
+ */
+@Composable
+internal fun ClearlistSheetLayout(
+    state: ClearlistSheetState,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    showsGrabber: Boolean = state.detents.size > 1,
+    containerColor: Color = ClearlistTheme.colors.canvas,
+    topInset: Float = 0f,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val geometry = remember(constraints.maxHeight, topInset) { SheetGeometry(constraints.maxHeight.toFloat(), topInset) }
+        LaunchedEffect(geometry) { state.attach(geometry) }
+        val tops = geometry.tops(state.detents)
+        val lowest = tops.last().second
+        val top = state.topFor(geometry)
+
+        // The dim fades out as the sheet goes below its lowest detent.
+        val shown = ((geometry.height - top) / (geometry.height - lowest)).coerceIn(0f, 1f)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = (if (tokens.darkMode) DIM_DARK else DIM_LIGHT) * shown))
+                .clickable(remember { MutableInteractionSource() }, indication = null, enabled = state.dismissible, onClick = onDismiss),
+        )
+
+        // How far the sheet is from floating (0) to reaching the edges (1): only between large and the detent below.
+        val largeTop = geometry.top(SheetDetent.Large)
+        val below = tops.firstOrNull { it.first != SheetDetent.Large }?.second
+        val attached =
+            when {
+                SheetDetent.Large !in state.detents -> 0f
+                below == null -> 1f
+                else -> ((below - top) / (below - largeTop)).coerceIn(0f, 1f)
+            }
+        val inset = lerp(FLOATING_INSET, 0.dp, attached)
+        val bottomRadius = lerp(SHEET_RADIUS, 0.dp, attached)
+        val shape = RoundedCornerShape(SHEET_RADIUS, SHEET_RADIUS, bottomRadius, bottomRadius)
+        val drag = rememberDraggableState { delta -> state.dragBy(delta) }
+        val nestedScroll = remember(state) { SheetNestedScroll(state, scope, onDismiss) }
+        val expandLabel = stringResource(R.string.sheet_expand)
+        val collapseLabel = stringResource(R.string.sheet_collapse)
+        val dismissLabel = stringResource(R.string.sheet_dismiss)
+
+        Box(
+            modifier
+                .layout { measurable, constraints ->
+                    // Between detents the sheet grows with its top edge; below the lowest it keeps that height and
+                    // slides down.
+                    val insetPx = inset.roundToPx()
+                    val height = (geometry.height - maxOf(top, lowest)).roundToInt() - insetPx
+                    val width = constraints.maxWidth - 2 * insetPx
+                    val placeable = measurable.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, top.roundToInt()) }
+                }.clip(shape)
+                .background(containerColor, shape)
+                .draggable(
+                    drag,
+                    Orientation.Vertical,
+                    onDragStarted = { state.stop() },
+                    onDragStopped = { velocity -> if (state.settle(velocity)) onDismiss() },
+                ).nestedScroll(nestedScroll),
+        ) {
+            content()
+            if (showsGrabber) {
+                val sorted = tops.map { it.first }
+                val index = sorted.indexOf(state.currentDetent)
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = GRABBER_TOP)
+                        .size(GRABBER_WIDTH, GRABBER_HEIGHT)
+                        .background(
+                            if (tokens.darkMode) GRABBER_DARK else GRABBER_LIGHT,
+                            RoundedCornerShape(GRABBER_HEIGHT / 2),
+                        ).semantics {
+                            customActions =
+                                buildList {
+                                    if (index > 0) {
+                                        add(
+                                            CustomAccessibilityAction(expandLabel) {
+                                                true.also {
+                                                    scope.launch {
+                                                        state.animateTo(
+                                                            sorted[
+                                                                index -
+                                                                    1,
+                                                            ],
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (index in 0 until sorted.lastIndex) {
+                                        add(
+                                            CustomAccessibilityAction(collapseLabel) {
+                                                true.also {
+                                                    scope.launch {
+                                                        state.animateTo(
+                                                            sorted[
+                                                                index +
+                                                                    1,
+                                                            ],
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (state.dismissible) add(CustomAccessibilityAction(dismissLabel) { true.also { onDismiss() } })
+                                }
+                        },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Lets a sheet's scrolling content move the sheet as iOS does: scrolling up raises it to its highest detent before
+ * the content scrolls; pulling down past the content's top lowers it; a fling settles it.
+ */
+private class SheetNestedScroll(
+    private val state: ClearlistSheetState,
+    private val scope: CoroutineScope,
+    private val onDismiss: () -> Unit,
+) : NestedScrollConnection {
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = if (available.y < 0 && source == NestedScrollSource.UserInput) Offset(0f, state.dragBy(available.y)) else Offset.Zero
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = if (available.y > 0 && source == NestedScrollSource.UserInput) Offset(0f, state.dragBy(available.y)) else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        val geometry = state.geometry ?: return Velocity.Zero
+        val resting = state.detents.any { geometry.top(it) == state.top }
+        if (resting || available.y >= 0) return Velocity.Zero
+        if (state.settle(available.y)) scope.launch { onDismiss() }
+        return available
+    }
+
+    override suspend fun onPostFling(
+        consumed: Velocity,
+        available: Velocity,
+    ): Velocity {
+        val geometry = state.geometry ?: return Velocity.Zero
+        if (state.detents.any { geometry.top(it) == state.top }) return Velocity.Zero
+        if (state.settle(available.y)) onDismiss()
+        return available
+    }
+}
+
+private const val DIM_LIGHT = 0.2f
+private const val DIM_DARK = 0.5f
+
+/** Measured on the iOS 26 simulators (docs/ios-reference/components/event-*.png). */
+private val FLOATING_INSET: Dp = 8.dp
+private val SHEET_RADIUS: Dp = 36.dp
+private val GRABBER_TOP: Dp = 5.dp
+private val GRABBER_WIDTH: Dp = 36.dp
+private val GRABBER_HEIGHT: Dp = 5.dp
+private val GRABBER_LIGHT = Color(0xFF3C3C43).copy(alpha = 0.32f)
+private val GRABBER_DARK = Color(0xFFEBEBF5).copy(alpha = 0.33f)

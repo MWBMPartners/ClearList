@@ -36,6 +36,9 @@ public class ClearlistTokens private constructor(
     /** iOS `AppTheme.brand`: the style's accent (UtilitiesTheme.swift:19). */
     public val brand: Color get() = colors.accent
 
+    /** UIKit's system colours in this mode, for what iOS draws in `.blue`, `.green`, `.red`… */
+    public val system: SystemColors get() = SystemColors.of(darkMode)
+
     /** A list's colour in this style and mode (iOS `Theme.listColors`). */
     public fun listColors(hex: String): ListColors = ListColors.of(hex, style, darkMode)
 

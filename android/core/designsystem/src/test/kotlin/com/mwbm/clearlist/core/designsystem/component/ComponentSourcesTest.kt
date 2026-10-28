@@ -1,0 +1,133 @@
+package com.mwbm.clearlist.core.designsystem.component
+
+import com.mwbm.clearlist.core.designsystem.iosSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * The components' words and timings against the Swift views they come from, so a change on iOS fails here until
+ * Android follows. Strings are read from res/values/strings.xml and found, as Swift writes them, in the source.
+ */
+class ComponentSourcesTest {
+    private val strings: Map<String, String> by lazy {
+        val file = File("src/main/res/values/strings.xml")
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val nodes = document.getElementsByTagName("string")
+        (0 until nodes.length).associate { index ->
+            val node = nodes.item(index)
+            val raw = node.textContent
+            // Android's resource escapes: surrounding quotes keep spaces, \' is an apostrophe.
+            node.attributes.getNamedItem("name").nodeValue to raw.removeSurrounding("\"").replace("\\'", "'")
+        }
+    }
+
+    private fun swift(file: String) = iosSource("Clearlist/$file").readText()
+
+    /**
+     * Each string: its name, the Swift file, the Swift text there, and the Android text (Swift's interpolation as
+     * `%1$s`; for the checkbox hints, what follows TalkBack's own "Double-tap to").
+     */
+    private val table =
+        listOf(
+            listOf("checkbox_collected", "ViewsComponentsItemRow.swift", "\"Collected\"", "Collected"),
+            listOf("checkbox_not_collected", "ViewsComponentsItemRow.swift", "\"Not collected\"", "Not collected"),
+            listOf("checkbox_action_collect", "ViewsComponentsItemRow.swift", "\"Double-tap to mark collected\"", "mark collected"),
+            listOf(
+                "checkbox_action_uncollect",
+                "ViewsComponentsItemRow.swift",
+                "\"Double-tap to mark not collected\"",
+                "mark not collected",
+            ),
+            listOf("item_has_photo", "ViewsComponentsItemRow.swift", "\"Has a photo\"", "Has a photo"),
+            listOf("item_yours", "ViewsComponentsItemRow.swift", "\"Yours\"", "Yours"),
+            listOf("item_collected_by", "ViewsComponentsItemRow.swift", "\"Collected by \\(checkedBy)\"", "Collected by %1\$s"),
+            listOf("chips_suggested", "ViewsComponentsQuickAddChips.swift", "Text(\"Suggested: \")", "Suggested: "),
+            listOf("chips_more_ellipsis", "ViewsComponentsQuickAddChips.swift", "Button(\"More…\"", "More…"),
+            listOf("chips_more", "ViewsComponentsQuickAddChips.swift", "Text(\"More\")", "More"),
+            listOf("tab_lists", "ViewsComponentsStyleKit.swift", "(\"Lists\", \"list.bullet\")", "Lists"),
+            listOf("tab_analytics", "ViewsComponentsStyleKit.swift", "(\"Analytics\", \"chart.bar\")", "Analytics"),
+            listOf("new_list", "ViewsComponentsStyleKit.swift", "Label(\"New list\", systemImage: \"plus\")", "New list"),
+            listOf("add_bar_placeholder", "ViewsListDetailView.swift", "\"Add an item…\"", "Add an item…"),
+            listOf("add_bar_placeholder_tint", "ViewsListDetailView.swift", "\"Add something…\"", "Add something…"),
+            listOf("add_bar_camera", "ViewsListDetailView.swift", "\"camera\", label: \"Scan text with camera\"", "Scan text with camera"),
+            listOf("add_bar_barcode", "ViewsListDetailView.swift", "\"barcode.viewfinder\", label: \"Scan a barcode\"", "Scan a barcode"),
+            listOf("add_bar_voice", "ViewsListDetailView.swift", "\"Stop voice input\" : \"Add items by voice\"", "Add items by voice"),
+            listOf("add_bar_stop_voice", "ViewsListDetailView.swift", "\"Stop voice input\"", "Stop voice input"),
+            listOf("undo", "ViewsComponentsListDeletionUndo.swift", "Button(\"Undo\", action: undo)", "Undo"),
+            listOf("undo_available", "ViewsComponentsListDeletionUndo.swift", "\"\\(message). Undo available.\"", "%1\$s. Undo available."),
+            listOf("item_deleted", "ViewsListDetailView.swift", "Text(\"\\(itemName) deleted\")", "%1\$s deleted"),
+            listOf("shopping_collect", "ViewsComponentsSwipeableRow.swift", ": \"Collect\")", "Collect"),
+            listOf("shopping_uncollect", "ViewsComponentsSwipeableRow.swift", "\"Mark Not Collected\"", "Mark Not Collected"),
+            listOf("shopping_done", "ViewsComponentsSwipeableRow.swift", "Text(\"Done\")", "Done"),
+            listOf("countdown_its_time", "ViewsListEventSheet.swift", "\"It's time!\"", "It's time!"),
+            listOf("countdown_label", "ViewsListEventSheet.swift", "\"Countdown: \\($0)\"", "Countdown: %1\$s"),
+            listOf("countdown_reached", "ViewsListEventSheet.swift", "\"Event time reached\"", "Event time reached"),
+        )
+
+    @Test
+    fun `component strings are the iOS strings`() {
+        for ((name, file, swiftText, android) in table) {
+            assertTrue("$name: $swiftText not in $file", swift(file).contains(swiftText))
+            assertEquals(name, android, strings[name])
+        }
+    }
+
+    @Test
+    fun `undo windows and toast timing match the iOS source`() {
+        assertTrue(
+            swift(
+                "ViewsComponentsListDeletionUndo.swift",
+            ).contains("static let undoWindow: Duration = .seconds(${LIST_UNDO_WINDOW_MILLIS / 1000})"),
+        )
+        val detail = swift("ViewsListDetailView.swift")
+        val deleteWithUndo = detail.substringAfter("private func deleteWithUndo").substringBefore("private func commitPendingDelete")
+        assertTrue(deleteWithUndo.contains("Task.sleep(for: .seconds(${ITEM_UNDO_WINDOW_MILLIS / 1000}))"))
+        assertTrue(deleteWithUndo.contains("HapticFeedback.notification(.warning)"))
+        val toast = detail.substringAfter("private func showTemplateToast").substringBefore("private func clearCollected")
+        assertTrue(toast.contains("Task.sleep(for: .seconds(${MESSAGE_TOAST_MILLIS / 1000.0}))"))
+        assertTrue(toast.contains("HapticFeedback.notification(.success)"))
+        // The Undo bar's look: radius 16, the accent's bold Undo, `undo-delete`, a 15% shadow 12 pt soft, 4 pt down.
+        val bar = swift("ViewsComponentsListDeletionUndo.swift").substringAfter("private struct UndoDeleteBar")
+        for (text in listOf(
+            "RoundedRectangle(cornerRadius: 16",
+            ".shadow(color: .black.opacity(0.15), radius: 12, y: 4)",
+            ".accessibilityIdentifier(\"undo-delete\")",
+            ".foregroundStyle(AppTheme.brand)",
+            ".frame(minWidth: 44, minHeight: 44)",
+        )) {
+            assertTrue(text, bar.contains(text))
+        }
+    }
+
+    @Test
+    fun `the countdown pill matches the iOS source`() {
+        val pill = swift("ViewsListEventSheet.swift").substringAfter("struct CountdownPill").substringBefore("// MARK: - Card")
+        for (text in listOf(
+            "text == nil ? \"party.popper.fill\" : \"timer\"",
+            ".font(.app(size: 12, weight: .semibold))",
+            ".font(.appNumber(size: 14, weight: .semibold))",
+            ".padding(.horizontal, 10)",
+            ".padding(.vertical, 5)",
+            "accentColor.opacity(0.14)",
+            "accentColor.opacity(0.18), lineWidth: 0.5",
+            ".snappy(duration: 0.2)",
+            "by: soon ? 1 : 60",
+        )) {
+            assertTrue(text, pill.contains(text))
+        }
+    }
+
+    @Test
+    fun `the tab bar's tabs and New list match the iOS source`() {
+        val kit = swift("ViewsComponentsStyleKit.swift")
+        assertTrue(kit.contains(".accessibilityIdentifier(\"new-list\")"))
+        assertTrue(kit.contains("HapticFeedback.impact(.light)"))
+        ClearlistTab.entries.forEach { tab -> assertTrue(kit.contains("\"${tab.symbol}\")")) }
+        val content = swift("ContentView.swift")
+        assertTrue(content.contains("Label(\"Lists\",     systemImage: \"${ClearlistTab.LISTS.systemSymbol}\")"))
+        assertTrue(content.contains("Label(\"Analytics\", systemImage: \"${ClearlistTab.ANALYTICS.systemSymbol}\")"))
+    }
+}

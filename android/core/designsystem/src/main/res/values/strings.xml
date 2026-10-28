@@ -11,4 +11,45 @@
     <string name="style_soft_summary">Warm, rounded cards</string>
     <string name="style_compact">Compact</string>
     <string name="style_compact_summary">Dense, more on screen</string>
+    <!-- Components (M6b), verbatim from the iOS views each cites. -->
+    <!-- CheckboxButton (ViewsComponentsItemRow.swift:307-309): the value, and the hint after TalkBack's "Double-tap to". -->
+    <string name="checkbox_collected">Collected</string>
+    <string name="checkbox_not_collected">Not collected</string>
+    <string name="checkbox_action_collect">mark collected</string>
+    <string name="checkbox_action_uncollect">mark not collected</string>
+    <!-- ItemRow (ViewsComponentsItemRow.swift:62, 164, 193). -->
+    <string name="item_has_photo">Has a photo</string>
+    <string name="item_yours">Yours</string>
+    <string name="item_collected_by">Collected by %1$s</string>
+    <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:48, 61, 127). -->
+    <string name="chips_suggested">"Suggested: "</string>
+    <string name="chips_more_ellipsis">More…</string>
+    <string name="chips_more">More</string>
+    <!-- StyleTabBar (ViewsComponentsStyleKit.swift:20, 56). -->
+    <string name="tab_lists">Lists</string>
+    <string name="tab_analytics">Analytics</string>
+    <string name="new_list">New list</string>
+    <!-- AddItemBar (ViewsListDetailView.swift:2425, 2434-2435, 2500). -->
+    <string name="add_bar_placeholder">Add an item…</string>
+    <string name="add_bar_placeholder_tint">Add something…</string>
+    <string name="add_bar_camera">Scan text with camera</string>
+    <string name="add_bar_barcode">Scan a barcode</string>
+    <string name="add_bar_voice">Add items by voice</string>
+    <string name="add_bar_stop_voice">Stop voice input</string>
+    <!-- Undo bar and toasts (ViewsComponentsListDeletionUndo.swift:47, 143; ViewsListDetailView.swift:2663). -->
+    <string name="undo">Undo</string>
+    <string name="undo_available">%1$s. Undo available.</string>
+    <string name="item_deleted">%1$s deleted</string>
+    <!-- SwipeableShoppingRow (ViewsComponentsSwipeableRow.swift:34, 81). -->
+    <string name="shopping_collect">Collect</string>
+    <string name="shopping_uncollect">Mark Not Collected</string>
+    <string name="shopping_done">Done</string>
+    <!-- CountdownPill (ViewsListEventSheet.swift:105, 117). -->
+    <string name="countdown_its_time">It\'s time!</string>
+    <string name="countdown_label">Countdown: %1$s</string>
+    <string name="countdown_reached">Event time reached</string>
+    <!-- The sheet grabber's TalkBack actions: UIKit's grabber offers these; Dismiss is also the app's own label. -->
+    <string name="sheet_expand">Expand</string>
+    <string name="sheet_collapse">Collapse</string>
+    <string name="sheet_dismiss">Dismiss</string>
 </resources>
