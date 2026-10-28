@@ -1,257 +1,312 @@
 package com.mwbm.clearlist.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
-import com.mwbm.clearlist.core.featureslogic.HomeContent
-import com.mwbm.clearlist.core.featureslogic.ItemMatch
+import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
+import com.mwbm.clearlist.core.designsystem.component.UndoBar
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
-
-/** iOS's list row identifier (ViewsHomeView.swift:924, :1004, :1044; inventory §6). */
-public fun listTag(name: String): String = "list-$name"
+import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
- * The Lists screen, drawn plainly: M7b draws it in the five styles on M6b's components. It shows what Home's data
- * holds (the sections in iOS's order, each list's count of what's left, search, the empty and no-results states)
- * so the data can be seen working. [tabBar] draws the style's tab bar, told whether there are lists (New list
- * shows only then).
+ * Everything the Lists screen can ask for. The view model answers most; the shell answers what opens elsewhere (a
+ * list, New List, the archive, Settings, Buy Again). The template entries are M7g's: null hides them.
+ */
+internal data class HomeActions(
+    val onSearch: (String) -> Unit = {},
+    val onOpenList: (ClearList) -> Unit = {},
+    val onNewList: () -> Unit = {},
+    val onShowArchive: () -> Unit = {},
+    val onShowSettings: () -> Unit = {},
+    val onTogglePin: (ClearList) -> Unit = {},
+    val onTogglePermanent: (ClearList) -> Unit = {},
+    val onArchive: (ClearList, String?) -> Unit = { _, _ -> },
+    val onRename: (ClearList, String) -> Unit = { _, _ -> },
+    val onClearCollected: (ClearList) -> Unit = {},
+    val onDelete: (ClearList) -> Unit = {},
+    val onUndoDelete: () -> Unit = {},
+    val onDismissDeleteError: () -> Unit = {},
+    val onBuyAgain: (Receipt) -> Unit = {},
+    val onDismissBuyAgain: (Receipt) -> Unit = {},
+    val onDismissNudge: (ClearList) -> Unit = {},
+    val onDismissTrip: (DetectedTrip) -> Unit = {},
+    val onCreatePackingList: suspend (DetectedTrip) -> ClearList? = { null },
+    val onChooseQuickAddList: (ClearList) -> Unit = {},
+    val onQuickAdd: suspend (String, ClearList) -> Boolean = { _, _ -> false },
+    val onStartFromTemplate: ((ClearList) -> Unit)? = null,
+    val onSaveCopyAsTemplate: ((ClearList) -> Unit)? = null,
+    val onMoveToTemplates: ((ClearList) -> Unit)? = null,
+    val onMoveToLists: ((ClearList) -> Unit)? = null,
+)
+
+/**
+ * The Lists screen in the current style (iOS `HomeView`, ViewsHomeView.swift): the toolbar, search, the cards above
+ * the lists, the lists themselves with every row action, the dialogs those actions open, the Undo bar after a
+ * delete, and at the foot Native's New List button or the style's tab bar ([tabBar], told whether there are lists:
+ * New list shows only then). [onShowArchive] and [onShowSettings] open the archive (M7g) and Settings; [onBuyAgain]
+ * opens Buy Again for a receipt (M11).
  */
 @Composable
 public fun HomeScreen(
     viewModel: HomeViewModel,
     onOpenList: (ClearList) -> Unit,
+    onNewList: () -> Unit,
     tabBar: @Composable (hasAnyLists: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onShowArchive: () -> Unit = {},
+    onShowSettings: () -> Unit = {},
+    onBuyAgain: (Receipt) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeScreen(state, onSearch = viewModel::search, onOpenList = onOpenList, tabBar = tabBar, modifier = modifier)
+    val actions =
+        remember(viewModel, onOpenList, onNewList, onShowArchive, onShowSettings, onBuyAgain) {
+            HomeActions(
+                onSearch = viewModel::search,
+                onOpenList = onOpenList,
+                onNewList = onNewList,
+                onShowArchive = onShowArchive,
+                onShowSettings = onShowSettings,
+                onTogglePin = viewModel::togglePin,
+                onTogglePermanent = viewModel::togglePermanent,
+                onArchive = viewModel::archive,
+                onRename = viewModel::rename,
+                onClearCollected = viewModel::clearCollected,
+                onDelete = viewModel::delete,
+                onUndoDelete = viewModel::undoDelete,
+                onDismissDeleteError = viewModel::dismissDeleteError,
+                onBuyAgain = onBuyAgain,
+                onDismissBuyAgain = viewModel::dismissBuyAgain,
+                onDismissNudge = viewModel::dismissNudge,
+                onDismissTrip = viewModel::dismissTrip,
+                onCreatePackingList = viewModel::createPackingList,
+                onChooseQuickAddList = viewModel::chooseQuickAddList,
+                onQuickAdd = viewModel::quickAdd,
+            )
+        }
+    HomeScreen(state, actions, tabBar, modifier)
+}
+
+/** A prompt a row action opened (ViewsHomeView.swift:386-442). */
+private sealed interface HomeDialog {
+    val list: ClearList
+
+    data class Archive(
+        override val list: ClearList,
+    ) : HomeDialog
+
+    data class Rename(
+        override val list: ClearList,
+    ) : HomeDialog
+
+    data class ClearCollected(
+        override val list: ClearList,
+        val count: Int,
+    ) : HomeDialog
 }
 
 @Composable
 internal fun HomeScreen(
     state: HomeState,
-    onSearch: (String) -> Unit,
-    onOpenList: (ClearList) -> Unit,
+    actions: HomeActions,
     tabBar: @Composable (hasAnyLists: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ClearlistTheme.colors
-    Column(modifier.fillMaxSize().background(colors.canvas)) {
-        Column(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
-            BasicText(
-                stringResource(R.string.home_title),
-                style = AppFont.app(AppTextStyle.LARGE_TITLE, FontWeight.Bold).copy(color = colors.text),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
+    val tokens = ClearlistTheme.tokens
+    val style = tokens.style
+    val haptics = rememberClearlistHaptics()
+    val scope = rememberCoroutineScope()
+    val appeared = remember { mutableStateMapOf<UUID, Boolean>() }
+    var dialog by remember { mutableStateOf<HomeDialog?>(null) }
+    val content = state.content
+    val requests =
+        remember(state.content) {
+            object : HomeRequests {
+                override fun archive(list: ClearList) {
+                    if (!list.isPermanent) dialog = HomeDialog.Archive(list)
+                }
+
+                override fun rename(list: ClearList) {
+                    dialog = HomeDialog.Rename(list)
+                }
+
+                override fun clearCollected(list: ClearList) {
+                    dialog = HomeDialog.ClearCollected(list, state.content.stats(list).checkedCount)
+                }
+            }
+        }
+    // Deleting plays the medium haptic (iOS `ListDeleter.delete`).
+    val rowActions =
+        remember(actions) {
+            actions.copy(
+                onDelete = { list ->
+                    if (!list.isPermanent) haptics(ClearlistHaptic.MEDIUM)
+                    actions.onDelete(list)
+                },
             )
-            SearchField(state.query, onSearch)
-            val content = state.content
-            when {
-                !state.loaded -> Unit
-                !content.hasAnyLists -> Message(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_message))
-                state.showsNoResults ->
-                    Message(
-                        stringResource(R.string.home_no_results_title, state.query),
-                        stringResource(R.string.home_no_results_message),
-                    )
-                else -> Lists(content, showsHeader = state.query.isEmpty(), onOpenList)
-            }
         }
-        tabBar(state.content.hasAnyLists)
-    }
-}
+    val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, actions.onQuickAdd)
 
-@Composable
-private fun SearchField(
-    query: String,
-    onSearch: (String) -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    val style = AppFont.app(AppTextStyle.BODY).copy(color = colors.text)
-    BasicTextField(
-        value = query,
-        onValueChange = onSearch,
-        singleLine = true,
-        textStyle = style,
-        cursorBrush = SolidColor(colors.accent),
-        modifier =
-            Modifier
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .fillMaxWidth()
-                .background(colors.field, RoundedCornerShape(10.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-        decorationBox = { field ->
-            Box {
-                if (query.isEmpty()) BasicText(stringResource(R.string.home_search_prompt), style = style.copy(color = colors.textTertiary))
-                field()
+    Column(modifier.fillMaxSize().background(tokens.colors.canvas)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize()) {
+                HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings)
+                if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
+                HomeSearchField(state.query, actions.onSearch)
+                TopCards(
+                    state,
+                    rowActions,
+                    requests,
+                    onOpened = actions.onOpenList,
+                    haptic = { haptics(ClearlistHaptic.SUCCESS) },
+                    scope = scope,
+                )
+                when {
+                    !state.loaded -> Unit
+                    !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
+                    state.showsNoResults -> HomeNoResults(state.query, Modifier.weight(1f))
+                    else -> HomeListContent(state, rowActions, appeared, requests, quickAdd, Modifier.weight(1f))
+                }
             }
-        },
-    )
-}
-
-@Composable
-private fun Message(
-    title: String,
-    message: String,
-) {
-    val colors = ClearlistTheme.colors
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        BasicText(title, style = AppFont.app(AppTextStyle.TITLE2, FontWeight.Bold).copy(color = colors.text, textAlign = TextAlign.Center))
-        BasicText(message, style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = colors.textSecondary, textAlign = TextAlign.Center))
-    }
-}
-
-@Composable
-private fun Lists(
-    content: HomeContent,
-    showsHeader: Boolean,
-    onOpenList: (ClearList) -> Unit,
-) {
-    val style = ClearlistTheme.style
-    val sections = content.sections
-    val itemsText = pluralStringResource(R.plurals.home_items, content.openTotals.remaining, content.openTotals.remaining)
-    val listsText = pluralStringResource(R.plurals.home_lists, content.openTotals.lists, content.openTotals.lists)
-    val summary = stringResource(R.string.home_summary, itemsText, listsText)
-    // Titles as iOS shows them (ViewsHomeView.swift:812-877): Native titles Lists only under Pinned lists, Tint neither.
-    val pinnedTitle = stringResource(R.string.home_section_pinned).takeIf { style != ClearlistStyle.TINT }
-    val listsTitle =
-        stringResource(if (style == ClearlistStyle.SOFT) R.string.home_section_all_lists else R.string.home_section_lists)
-            .takeIf { style != ClearlistStyle.TINT && (sections.pinned.isNotEmpty() || style != ClearlistStyle.NATIVE) }
-    val templatesTitle = stringResource(R.string.home_section_templates)
-    val matchesTitle = stringResource(R.string.home_section_item_matches)
-    LazyColumn(Modifier.fillMaxSize()) {
-        if (showsHeader) item(key = "header") { Detail(summary, Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-        listSection("pinned", pinnedTitle, sections.pinned, content, onOpenList)
-        listSection("lists", listsTitle, sections.regular, content, onOpenList)
-        if (sections.templates.isNotEmpty()) {
-            item(key = "templates") { SectionTitle(templatesTitle) }
-            items(sections.templates, key = { "template-${it.key}" }) { template ->
-                val count = content.stats(template).totalCount
-                HomeRow(name = template.name, detail = pluralStringResource(R.plurals.home_items, count, count), onClick = null)
-            }
+            UndoBarHost(state.pendingDelete, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
         }
-        if (sections.itemMatches.isNotEmpty()) {
-            item(key = "matches") { SectionTitle(matchesTitle) }
-            items(sections.itemMatches, key = { "match-${it.list.key}" }) { match -> MatchRow(match, onOpenList) }
+        if (tokens.metrics.usesSystemTabBar) {
+            if (content.hasAnyLists) NativeNewListButton(actions.onNewList)
+        } else {
+            tabBar(content.hasAnyLists)
         }
     }
-}
 
-private fun LazyListScope.listSection(
-    key: String,
-    title: String?,
-    lists: List<ClearList>,
-    content: HomeContent,
-    onOpenList: (ClearList) -> Unit,
-) {
-    if (lists.isEmpty()) return
-    if (title != null) item(key = key) { SectionTitle(title) }
-    items(lists, key = { "$key-${it.key}" }) { list ->
-        HomeRow(name = list.name, detail = content.stats(list).uncheckedCount.toString(), onClick = { onOpenList(list) })
+    when (val shown = dialog) {
+        is HomeDialog.Archive ->
+            ArchiveReasonDialog(
+                shown.list.name,
+                onChoose = { reason ->
+                    dialog = null
+                    haptics(ClearlistHaptic.LIGHT)
+                    actions.onArchive(shown.list, reason)
+                },
+                onCancel = { dialog = null },
+            )
+        is HomeDialog.Rename ->
+            RenameDialog(
+                shown.list.name,
+                onSave = { name ->
+                    dialog = null
+                    actions.onRename(shown.list, name)
+                },
+                onCancel = { dialog = null },
+            )
+        is HomeDialog.ClearCollected ->
+            ClearCollectedDialog(
+                shown.list.name,
+                shown.count,
+                onClear = {
+                    dialog = null
+                    actions.onClearCollected(shown.list)
+                    haptics(ClearlistHaptic.SUCCESS)
+                },
+                onCancel = { dialog = null },
+            )
+        null -> Unit
     }
+    state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
 }
 
+/** Receipt detected (M11), Buy Again, the trip suggestion and up to two completion nudges, each sliding in from the top. */
 @Composable
-private fun SectionTitle(title: String) {
-    val colors = ClearlistTheme.colors
-    BasicText(
-        title,
-        style = AppFont.app(AppTextStyle.FOOTNOTE, FontWeight.SemiBold).copy(color = colors.textSecondary),
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
-    )
-}
-
-@Composable
-private fun HomeRow(
-    name: String,
-    detail: String,
-    onClick: (() -> Unit)?,
+private fun TopCards(
+    state: HomeState,
+    actions: HomeActions,
+    requests: HomeRequests,
+    onOpened: (ClearList) -> Unit,
+    haptic: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
 ) {
-    val colors = ClearlistTheme.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .then(if (onClick != null) Modifier.testTag(listTag(name)).clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(
-            name,
-            style = AppFont.app(AppTextStyle.BODY).copy(color = colors.text),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Detail(detail)
+    val cards = state.cards
+    TopCard(cards.buyAgain != null) {
+        cards.buyAgain?.let { receipt ->
+            BuyAgainCard(receipt, onOpen = { actions.onBuyAgain(receipt) }, onDismiss = { actions.onDismissBuyAgain(receipt) })
+        }
     }
-}
-
-@Composable
-private fun MatchRow(
-    match: ItemMatch,
-    onOpenList: (ClearList) -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .testTag(listTag(match.list.name))
-            .clickable { onOpenList(match.list) }
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        BasicText(match.list.name, style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = colors.textSecondary))
-        val names = match.shownItems.joinToString("  ") { it.name } + match.moreText?.let { "  $it" }.orEmpty()
-        BasicText(
-            names,
-            style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = colors.text),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    TopCard(cards.trip != null) {
+        cards.trip?.let { trip ->
+            TripSuggestionCard(
+                trip,
+                onCreatePackingList = {
+                    scope.launch {
+                        val list = actions.onCreatePackingList(trip) ?: return@launch
+                        haptic()
+                        onOpened(list)
+                    }
+                },
+                onDismiss = { actions.onDismissTrip(trip) },
+            )
+        }
+    }
+    for (list in cards.nudges) {
+        CompletionNudgeCard(
+            list,
+            state.content.stats(list).totalCount,
+            onArchive = {
+                actions.onDismissNudge(list)
+                requests.archive(list)
+            },
+            onDismiss = { actions.onDismissNudge(list) },
         )
     }
 }
 
+/** `.transition(.move(edge: .top).combined(with: .opacity))`. */
 @Composable
-private fun Detail(
-    text: String,
-    modifier: Modifier = Modifier,
+private fun TopCard(
+    visible: Boolean,
+    content: @Composable () -> Unit,
 ) {
-    BasicText(text, style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = ClearlistTheme.colors.textSecondary), modifier = modifier)
+    AnimatedVisibility(visible, enter = slideInVertically { -it } + fadeIn(), exit = fadeOut()) { content() }
+}
+
+/**
+ * The Undo bar over the foot of the lists while a deletion waits (iOS `listDeletionUndo`,
+ * ViewsComponentsListDeletionUndo.swift:92-128): it rises in on the (0.35, 0.85) spring; a newer deletion replaces it.
+ */
+@Composable
+private fun UndoBarHost(
+    pending: ListDeleter.Pending?,
+    onUndo: () -> Unit,
+    modifier: Modifier,
+) {
+    // Keeps the message while the bar leaves.
+    var shown by remember { mutableStateOf(pending) }
+    if (pending != null) shown = pending
+    ToastVisibility(pending != null, modifier.padding(horizontal = 16.dp).padding(bottom = UNDO_BAR_PADDING), listDeletion = true) {
+        shown?.let { UndoBar(it.message, onUndo) }
+    }
 }

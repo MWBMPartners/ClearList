@@ -25,4 +25,15 @@ public interface DetectedTripDao {
 
     @Query("DELETE FROM detected_trips WHERE id = :id")
     public suspend fun delete(id: UUID): Int
+
+    /** The trip card's ✕ (iOS `trip.isDismissed = true`). */
+    @Query("UPDATE detected_trips SET isDismissed = 1 WHERE id = :id")
+    public suspend fun dismiss(id: UUID): Int
+
+    /** A packing list was made from the trip. */
+    @Query("UPDATE detected_trips SET isConvertedToList = 1, convertedListID = :listId WHERE id = :id")
+    public suspend fun markConverted(
+        id: UUID,
+        listId: UUID,
+    ): Int
 }

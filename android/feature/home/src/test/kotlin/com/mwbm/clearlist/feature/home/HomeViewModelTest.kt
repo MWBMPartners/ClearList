@@ -13,14 +13,24 @@ import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.entity.HouseholdMemberEntity
+import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
+import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.OpenTotals
+import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.TripType
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
@@ -44,7 +54,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -61,6 +74,16 @@ class HomeViewModelTest {
     private val opened = mutableListOf<ClearlistDatabase>()
     private val t0: Instant = Instant.parse("2026-10-28T09:00:00Z")
     private var now: Instant = t0.plusSeconds(3_600)
+
+    /** The view model's clock: [now]. */
+    private val clock =
+        object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+
+            override fun withZone(zone: ZoneId?): Clock = this
+
+            override fun instant(): Instant = now
+        }
 
     private val accountA = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     private val accountB = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
@@ -90,6 +113,7 @@ class HomeViewModelTest {
         val vm: HomeViewModel,
         val store: RoomListStore,
         val repository: ListRepository,
+        val db: ClearlistDatabase,
     )
 
     @After
@@ -124,9 +148,20 @@ class HomeViewModelTest {
         backend.offline = true
         engine.configure()
         val repository = ListRepository(store, engine, auth, clock = { now })
-        val vm = HomeViewModel(store, auth, settings, ListDeleterFactory(repository, backgroundScope))
+        val vm =
+            HomeViewModel(
+                store,
+                auth,
+                settings,
+                ListDeleterFactory(repository, backgroundScope),
+                repository,
+                RoomHomeCardsStore(db),
+                engine,
+                RoomRememberedEmoji(db),
+                clock,
+            )
         runCurrent()
-        return Home(vm, store, repository)
+        return Home(vm, store, repository, db)
     }
 
     private val Home.content get() = vm.state.value.content
@@ -363,5 +398,203 @@ class HomeViewModelTest {
                 runCurrent()
                 expectNoEvents()
             }
+        }
+
+    @Test
+    fun `each row action writes the list through the repository`() =
+        runTest {
+            val home =
+                home {
+                    insertList(groceries, listOf(milk, eggs))
+                    insertList(party)
+                }
+            home.vm.togglePin(party)
+            home.vm.togglePermanent(party)
+            runCurrent()
+            val pinned = home.store.list(party.key)!!
+            assertTrue(pinned.isPinned)
+            assertTrue(pinned.isPermanent)
+
+            home.vm.togglePin(pinned)
+            home.vm.togglePermanent(pinned)
+            home.vm.rename(groceries, "  Weekly shop ")
+            runCurrent()
+            assertFalse(home.store.list(party.key)!!.isPinned)
+            assertFalse(home.store.list(party.key)!!.isPermanent)
+            assertEquals("Weekly shop", home.store.list(groceries.key)!!.name)
+            // A blank name changes nothing.
+            home.vm.rename(groceries, "   ")
+            runCurrent()
+            assertEquals("Weekly shop", home.store.list(groceries.key)!!.name)
+
+            home.vm.clearCollected(groceries)
+            runCurrent()
+            assertEquals(listOf("Milk"), home.store.items(groceries.key).map { it.name })
+
+            home.vm.archive(party, "Seasonal")
+            runCurrent()
+            val archived = home.store.list(party.key)!!
+            assertTrue(archived.isArchived)
+            assertEquals("Seasonal", archived.archiveReason)
+            assertEquals(1, home.content.archivedCount)
+            assertEquals(listOf("Weekly shop"), home.names(home.content.lists))
+        }
+
+    /** iOS ClearlistUITests `testSwipeDeletesAListWithUndo`, at the view model: Undo brings it back, the window's end deletes it. */
+    @Test
+    fun testSwipeDeletesAListWithUndo() =
+        runTest {
+            val home = home { insertList(party) }
+            for (pass in listOf("undo", "delete")) {
+                home.vm.delete(party)
+                runCurrent()
+                assertTrue(pass, home.content.lists.isEmpty())
+                assertEquals(
+                    pass,
+                    "Deleted “Party”",
+                    home.vm.state.value.pendingDelete
+                        ?.message,
+                )
+                if (pass == "undo") {
+                    home.vm.undoDelete()
+                    runCurrent()
+                    assertEquals(listOf("Party"), home.names(home.content.lists))
+                }
+            }
+            // Nothing is deleted until the 6 s window ends.
+            advanceTimeBy(5.seconds)
+            runCurrent()
+            assertEquals("Party", home.store.list(party.key)?.name)
+            advanceTimeBy(1.seconds + 1.seconds)
+            runCurrent()
+            assertNull(home.vm.state.value.pendingDelete)
+            assertNull(home.store.list(party.key))
+        }
+
+    @Test
+    fun `Buy Again offers the newest receipt from the last 30 days, until its card is dismissed`() =
+        runTest {
+            val receipt = Receipt(id = id(30), storeName = "Tesco", receiptDate = now.minusSeconds(86_400), total = 12.0)
+            val home =
+                home { db ->
+                    insertList(groceries)
+                    db.receiptDao().save(
+                        Receipt(id = id(31), storeName = "Aldi", receiptDate = now.minusSeconds(40 * 86_400), total = 3.0).toEntity(),
+                        emptyList(),
+                    )
+                }
+            // Only an old receipt: no card.
+            assertNull(home.vm.state.value.cards.buyAgain)
+
+            home.db.receiptDao().save(receipt.toEntity(), emptyList())
+            runCurrent()
+            assertEquals(
+                "Tesco",
+                home.vm.state.value.cards.buyAgain
+                    ?.storeName,
+            )
+
+            home.vm.dismissBuyAgain(receipt)
+            runCurrent()
+            assertNull(home.vm.state.value.cards.buyAgain)
+            // iOS keeps the receipt's id as `uuidString`, upper case.
+            assertEquals(receipt.id.toString().uppercase(), settings[AppSetting.BUY_AGAIN_DISMISSED_RECEIPT_ID])
+        }
+
+    @Test
+    fun `a list finished half an hour ago is offered for archiving, until dismissed`() =
+        runTest {
+            val finished = party.copy(completedAt = now.minusSeconds(31 * 60))
+            val fresh = old.copy(completedAt = now.minusSeconds(60))
+            val home =
+                home {
+                    insertList(finished, listOf(eggs))
+                    insertList(fresh, listOf(eggs.copy(id = id(15))))
+                }
+            assertEquals(
+                listOf("Party"),
+                home.vm.state.value.cards.nudges
+                    .map { it.name },
+            )
+            home.vm.dismissNudge(finished)
+            runCurrent()
+            assertTrue(
+                home.vm.state.value.cards.nudges
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `a trip becomes a packing list, stored with the trip marked, and the card goes`() =
+        runTest {
+            val trip =
+                DetectedTrip(
+                    id = id(50),
+                    destination = "Lisbon",
+                    startDate = now.plusSeconds(10 * 86_400),
+                    endDate = now.plusSeconds(13 * 86_400),
+                    tripTypeRaw = TripType.CITY.raw,
+                    detectedAt = now,
+                )
+            val home = home { db -> db.detectedTripDao().upsert(trip.toEntity()) }
+            assertEquals(
+                "Lisbon",
+                home.vm.state.value.cards.trip
+                    ?.destination,
+            )
+
+            val list = home.vm.createPackingList(trip)
+            runCurrent()
+            assertEquals("Trip to Lisbon", home.store.list(list.key)?.name)
+            assertEquals(ListType.PACKING, list.listType)
+            assertTrue(home.store.items(list.key).isNotEmpty())
+            assertNull(home.vm.state.value.cards.trip)
+            assertEquals(
+                list.id,
+                home.db
+                    .detectedTripDao()
+                    .all()
+                    .single()
+                    .convertedListID,
+            )
+
+            // Travel Detection off: no card for a pending trip.
+            home.db.detectedTripDao().upsert(trip.copy(id = id(51)).toEntity())
+            settings.set(AppSetting.TRAVEL_DETECTION_ENABLED, false)
+            runCurrent()
+            assertNull(home.vm.state.value.cards.trip)
+        }
+
+    @Test
+    fun `Compact's quick add adds a typed item to the chosen list, with the remembered emoji and the catalog's aisle`() =
+        runTest {
+            val home =
+                home { db ->
+                    insertList(groceries)
+                    insertList(party)
+                    db.customEmojiMappingDao().upsert(
+                        CustomEmojiMapping(itemName = EmojiMemory.key("Milk"), emoji = "🥛", updatedAt = t0).toEntity(),
+                    )
+                }
+            assertEquals(
+                "Groceries",
+                home.vm.state.value.quickAddTarget
+                    ?.name,
+            )
+            assertTrue(home.vm.quickAdd(" Milk ", groceries))
+            runCurrent()
+            val added = home.store.items(groceries.key).single()
+            assertEquals("Milk", added.name)
+            assertEquals("🥛", added.emoji)
+            assertEquals(AisleCategory.DAIRY, added.category)
+
+            home.vm.chooseQuickAddList(party)
+            runCurrent()
+            assertEquals(
+                "Party",
+                home.vm.state.value.quickAddTarget
+                    ?.name,
+            )
+            assertFalse(home.vm.quickAdd("   ", party))
         }
 }

@@ -6,12 +6,14 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -79,8 +82,10 @@ public data class SwipeAction(
  * first action is the outermost, as on iOS. Tapping an open row closes it.
  *
  * The row is one TalkBack element, like a SwiftUI list row: its [content]'s words, [onClick] (what tapping the row
- * does, such as opening the list, with [onClickLabel]) and every swipe action by name, as VoiceOver's actions
- * rotor offers them. Controls inside the content (an item's checkbox) stay their own elements.
+ * does, such as opening the list, with [onClickLabel]), [onLongClick] (a `.contextMenu`, with [onLongClickLabel])
+ * and every swipe action by name, as VoiceOver's actions rotor offers them. Controls inside the content (an item's
+ * checkbox) stay their own elements. Presses show a ripple, unless [interactionSource] is given: then the caller
+ * draws its own press feedback from it (Home's rows shrink as iOS's `CardPressStyle` does).
  *
  * Leading is the start side, so the buttons swap sides in right-to-left layouts.
  */
@@ -93,6 +98,9 @@ public fun SwipeActionsRow(
     allowsFullSwipeTrailing: Boolean = true,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit,
 ) {
     SwipeActionsRowLayout(
@@ -104,6 +112,9 @@ public fun SwipeActionsRow(
         0.dp,
         onClick,
         onClickLabel,
+        onLongClick,
+        onLongClickLabel,
+        interactionSource,
         content,
     )
 }
@@ -119,6 +130,9 @@ internal fun SwipeActionsRowLayout(
     initialOffset: Dp,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -168,8 +182,21 @@ internal fun SwipeActionsRowLayout(
             .onSizeChanged {
                 width = it.width
                 height = it.height
-            }.then(onClick?.let { Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = it) } ?: Modifier)
-            .semantics(mergeDescendants = true) { customActions = actions },
+            }.then(
+                if (onClick != null || onLongClick != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = if (interactionSource != null) null else ripple(),
+                        onClickLabel = onClickLabel,
+                        role = Role.Button,
+                        onLongClickLabel = onLongClickLabel,
+                        onLongClick = onLongClick,
+                        onClick = onClick ?: {},
+                    )
+                } else {
+                    Modifier
+                },
+            ).semantics(mergeDescendants = true) { customActions = actions },
     ) {
         val value = offset.value
         val tall = with(density) { height.toDp() } >= TITLED_ROW_HEIGHT

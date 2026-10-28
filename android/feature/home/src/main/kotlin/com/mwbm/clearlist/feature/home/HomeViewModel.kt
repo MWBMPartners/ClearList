@@ -4,12 +4,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.data.ListDeleterFactory
+import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.HomeContent
 import com.mwbm.clearlist.core.featureslogic.HomeListSections
+import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
+import com.mwbm.clearlist.core.featureslogic.HomeTopCards
+import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
+import com.mwbm.clearlist.core.featureslogic.PackingListGenerator
+import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -29,6 +41,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
@@ -48,6 +63,16 @@ internal data class StoredLists(
     val all: List<ClearList> get() = active + templates + archived
 }
 
+/** What the cards above the lists show (iOS `HomeView`, ViewsHomeView.swift:152-174). */
+public data class HomeCards(
+    /** The receipt Buy Again offers, or none. */
+    val buyAgain: Receipt? = null,
+    /** The trip to offer a packing list for (the first pending one, with Travel Detection on), or none. */
+    val trip: DetectedTrip? = null,
+    /** Lists finished half an hour ago, to archive (at most two). */
+    val nudges: List<ClearList> = emptyList(),
+)
+
 /** What the Lists screen draws (iOS `HomeView`). */
 public data class HomeState(
     /** False until the stored lists have been read once: nothing to show yet, rather than "No lists yet". */
@@ -59,15 +84,33 @@ public data class HomeState(
     val pendingDelete: ListDeleter.Pending?,
     /** A shared list couldn't be deleted and is back: "Couldn't Delete List" with this message. */
     val deleteError: String?,
+    val cards: HomeCards = HomeCards(),
+    /** The first other member of each shared list, by list id (Tint's "· with Aleesha"). */
+    val otherMembers: Map<UUID, String?> = emptyMap(),
+    /** The list Compact's quick add chose; null: the primary grocery list. */
+    val quickAddListId: UUID? = null,
+    /** When the screen was last worked out (iOS reads the clock as it draws): ages ("1 hr ago"), Soft's greeting. */
+    val now: Instant = Instant.EPOCH,
 ) {
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
+
+    /** The lists Compact's quick add can add to: every one that isn't view-only (ViewsHomeView.swift:770). */
+    val quickAddLists: List<ClearList> get() = content.lists.filter { !it.isSharedViewer }
+
+    /** Where Compact's quick add puts items: the list chosen, else the primary grocery list (ViewsHomeView.swift:1542-1544). */
+    val quickAddTarget: ClearList? get() =
+        quickAddListId?.let { id -> quickAddLists.firstOrNull { it.id == id } } ?: content.primaryWritableList
+
+    /** What a list's row says, from its counts. */
+    public fun summary(list: ClearList): HomeRowSummary =
+        HomeRowSummary.of(list, content.stats(list), content.yours(list), otherMembers[list.id])
 }
 
 /**
- * The Lists screen (iOS `HomeView`): this account's lists in iOS's order, search, counts, the list deleter, and
- * the list Home is asked to open. One per account generation, as the shell rebuilds the tabs for each; it reads
- * the account it was made for and stays on it.
+ * The Lists screen (iOS `HomeView`): this account's lists in iOS's order, search, counts, the cards above the
+ * lists, every action a row offers, the list deleter, and the list Home is asked to open. One per account
+ * generation, as the shell rebuilds the tabs for each; it reads the account it was made for and stays on it.
  */
 @HiltViewModel
 public class HomeViewModel
@@ -77,10 +120,19 @@ public class HomeViewModel
         auth: AuthClient,
         private val settings: AppSettings,
         deleters: ListDeleterFactory,
+        private val repository: ListRepository,
+        private val cardsStore: HomeCardsStore,
+        engine: SharedListSyncEngine,
+        private val rememberedEmoji: RememberedEmoji,
+        private val clock: Clock,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
         private val query = MutableStateFlow("")
+
+        /** Nudges dismissed while this screen lives (iOS keeps them for the session, `@State dismissedNudgeIDs`). */
+        private val dismissedNudges = MutableStateFlow<Set<UUID>>(emptySet())
+        private val quickAddListId = MutableStateFlow<UUID?>(null)
 
         private val stored: StateFlow<StoredLists?> =
             combine(
@@ -95,28 +147,64 @@ public class HomeViewModel
         /** Deletes with Undo; Home and the archive share it (iOS passes Home's deleter to `ArchivedListsView`). */
         public val deleter: ListDeleter = deleters.create(viewModelScope) { stored.value?.all.orEmpty() }
 
-        public val state: StateFlow<HomeState> =
+        /** The lists as Home shows them, with the search they were worked out for. */
+        private class Shown(
+            val lists: StoredLists?,
+            val content: HomeContent,
+            val query: String,
+        )
+
+        private val shown: Flow<Shown> =
             combine(stored, deleter.state, query) { lists, deletion, text ->
+                val content =
+                    lists?.let {
+                        HomeContent.of(
+                            it.active,
+                            it.templates,
+                            it.archived,
+                            it.items,
+                            scope,
+                            deletion.hiddenIds,
+                            text,
+                            myUserId,
+                            it.householdMe,
+                            Locale.getDefault(),
+                        )
+                    } ?: HomeContent.EMPTY
+                Shown(lists, content, text)
+            }
+
+        private val cardInputs: Flow<CardInputs> =
+            combine(
+                cardsStore.latestReceipt(),
+                cardsStore.pendingTrips(),
+                settings.flow(AppSetting.BUY_AGAIN_DISMISSED_RECEIPT_ID),
+                settings.flow(AppSetting.TRAVEL_DETECTION_ENABLED),
+                dismissedNudges,
+                ::CardInputs,
+            )
+
+        private val members: Flow<Map<UUID, String?>> =
+            engine.members.map { byList ->
+                byList.mapValues { (_, rows) ->
+                    HomeRowSummary.otherMember(rows.map { ListMember(it.userId, it.role, it.displayName) }, myUserId)
+                }
+            }
+
+        public val state: StateFlow<HomeState> =
+            combine(shown, deleter.state, cardInputs, members, quickAddListId) { home, deletion, cards, others, target ->
+                // Read at each change, as iOS reads the clock as it draws: ages, the nudges' half hour, the greeting.
+                val now = clock.instant()
                 HomeState(
-                    loaded = lists != null,
-                    content =
-                        lists?.let {
-                            HomeContent.of(
-                                it.active,
-                                it.templates,
-                                it.archived,
-                                it.items,
-                                scope,
-                                deletion.hiddenIds,
-                                text,
-                                myUserId,
-                                it.householdMe,
-                                Locale.getDefault(),
-                            )
-                        } ?: HomeContent.EMPTY,
-                    query = text,
+                    loaded = home.lists != null,
+                    content = home.content,
+                    query = home.query,
                     pendingDelete = deletion.pending,
                     deleteError = deletion.errorMessage,
+                    cards = cards.resolve(home.content, now),
+                    otherMembers = others,
+                    quickAddListId = target,
+                    now = now,
                 )
             }.stateIn(
                 viewModelScope,
@@ -154,6 +242,40 @@ public class HomeViewModel
             query.value = text
         }
 
+        // List actions (ViewsHomeView.swift:1101-1165, 1262-1336). Each acts on the copy the row shows; a list sync
+        // removed meanwhile is left alone by the repository.
+
+        /** Swipe right or the menu: Pin / Unpin. */
+        public fun togglePin(list: ClearList) {
+            viewModelScope.launch { repository.setPinned(list, !list.isPinned) }
+        }
+
+        /** Swipe right or the menu: Lock / Unlock (Make Permanent / Remove Permanent). */
+        public fun togglePermanent(list: ClearList) {
+            viewModelScope.launch { repository.setPermanent(list, !list.isPermanent) }
+        }
+
+        /** The archive dialog's choice: one of [ClearList.archiveReasons], or none. */
+        public fun archive(
+            list: ClearList,
+            reason: String?,
+        ) {
+            viewModelScope.launch { repository.archive(list, reason) }
+        }
+
+        /** "Rename List" → Save: trimmed; a blank name changes nothing. */
+        public fun rename(
+            list: ClearList,
+            name: String,
+        ) {
+            viewModelScope.launch { repository.rename(list, name) }
+        }
+
+        /** "Clear {n} Collected". */
+        public fun clearCollected(list: ClearList) {
+            viewModelScope.launch { repository.clearCollected(list) }
+        }
+
         public fun delete(list: ClearList): Unit = deleter.delete(list)
 
         public fun undoDelete(): Unit = deleter.undo()
@@ -163,11 +285,91 @@ public class HomeViewModel
 
         public fun dismissDeleteError(): Unit = deleter.dismissError()
 
+        // The cards.
+
+        /** Buy Again's ✕: this receipt's card stays away; a newer receipt brings it back (iOS keeps its upper-case id). */
+        public fun dismissBuyAgain(receipt: Receipt) {
+            viewModelScope.launch {
+                try {
+                    settings.set(AppSetting.BUY_AGAIN_DISMISSED_RECEIPT_ID, receipt.id.toString().uppercase(Locale.ROOT))
+                } catch (_: IOException) {
+                    // Not saved: the card stays, as if the tap was missed.
+                }
+            }
+        }
+
+        /** A nudge's ✕, or its Archive (which then asks for a reason): gone for this session. */
+        public fun dismissNudge(list: ClearList) {
+            dismissedNudges.value += list.id
+        }
+
+        public fun dismissTrip(trip: DetectedTrip) {
+            viewModelScope.launch { cardsStore.dismissTrip(trip.id) }
+        }
+
+        /**
+         * "Create Packing List" (iOS `createPackingList`): the generated list with the person's own emoji for its
+         * items, stored as a new personal list, the trip marked as made into it. Returns the list, to open.
+         */
+        public suspend fun createPackingList(trip: DetectedTrip): ClearList {
+            val remembered = rememberedEmoji.remembered()
+            val (list, items) =
+                PackingListGenerator.generate(trip, ZoneId.systemDefault(), clock.instant()) { name ->
+                    EmojiMemory.customEmoji(name, remembered)
+                }
+            val created = repository.createList(list, items)
+            cardsStore.markTripConverted(trip.id, created.id)
+            return created
+        }
+
+        // Compact's quick add (ViewsHomeView.swift:1530-1603).
+
+        public fun chooseQuickAddList(list: ClearList) {
+            quickAddListId.value = list.id
+        }
+
+        /**
+         * Adds [name] to [list] as the add bar does (iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`):
+         * trimmed, the person's own emoji for it and the catalog's aisle, placed last. False when nothing was added
+         * (a blank name, a view-only or gone list), so the field keeps its text.
+         */
+        public suspend fun quickAdd(
+            name: String,
+            list: ClearList,
+        ): Boolean {
+            if (name.isBlank() || list.isSharedViewer) return false
+            val remembered = rememberedEmoji.remembered()
+            val smart = settings[AppSetting.SMART_SUGGESTIONS]
+            val added =
+                repository.addItems(list) { current, items ->
+                    // Purchase history isn't recorded on Android yet (M7d records what is ticked off, M7e reads it here).
+                    listOfNotNull(ListAdd.newItem(name, current, items, remembered, emptyList(), smart, now = clock.instant()))
+                }
+            return added.isNotEmpty()
+        }
+
         private suspend fun clearOpenRequest() {
             try {
                 settings.set(AppSetting.OPEN_LIST_ID, "")
             } catch (_: IOException) {
                 // Not saved: it isn't opened twice (the pair is seen once), and its expiry tries again.
             }
+        }
+
+        private data class CardInputs(
+            val latestReceipt: Receipt?,
+            val pendingTrips: List<DetectedTrip>,
+            val dismissedReceiptId: String,
+            val travelDetection: Boolean,
+            val dismissedNudges: Set<UUID>,
+        ) {
+            fun resolve(
+                content: HomeContent,
+                now: Instant,
+            ) = HomeCards(
+                buyAgain = HomeTopCards.buyAgain(latestReceipt, dismissedReceiptId, content.primaryWritableList, now),
+                trip = pendingTrips.firstOrNull()?.takeIf { travelDetection },
+                nudges = HomeTopCards.completionNudges(content.lists, content::stats, dismissedNudges, now),
+            )
         }
     }

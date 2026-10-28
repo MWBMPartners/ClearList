@@ -6,6 +6,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
@@ -35,6 +36,7 @@ import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import java.util.UUID
@@ -61,13 +63,19 @@ fun ClearlistAppShell(
                     LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
+                    // The New List sheet comes with M7c; the archive (M7g), Settings and Buy Again (M11) with theirs.
+                    val onNewList = {}
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
-                        // The New List sheet comes with M7c.
-                        onNewList = {},
+                        onNewList = onNewList,
                         home = { openList, tabBar ->
-                            HomeScreen(hiltViewModel<HomeViewModel>(), onOpenList = { openList(it.id) }, tabBar = tabBar)
+                            HomeScreen(
+                                hiltViewModel<HomeViewModel>(),
+                                onOpenList = { openList(it.id) },
+                                onNewList = onNewList,
+                                tabBar = tabBar,
+                            )
                         },
                         listsTab = { homeEntry, openList -> ListsTabEffects(hiltViewModel(homeEntry), openList) },
                     )
@@ -170,14 +178,19 @@ fun MainShell(
     }
 }
 
-/** The style tab bar on a tab's first screen, except in Native, whose system bar is the Scaffold's. */
+/**
+ * The style tab bar (M6b's `StyleTabBar`, iOS `StyleTabBar`) on a tab's first screen, except in Native, whose system
+ * bar is the Scaffold's.
+ */
 @Composable
 private fun StyleTabBarIfDrawn(
     tab: ShellTab,
     onSelect: (ShellTab) -> Unit,
     onNewList: (() -> Unit)?,
 ) {
-    if (!ClearlistTheme.metrics.usesSystemTabBar) StyleTabBarPlaceholder(tab, onSelect, onNewList)
+    if (!ClearlistTheme.metrics.usesSystemTabBar) {
+        StyleTabBar(tab.styleTab, onSelect = { onSelect(ShellTab.of(it)) }, modifier = Modifier.fillMaxWidth(), onNewList = onNewList)
+    }
 }
 
 /** "Couldn't Join List" with its reason and OK (ContentView.swift:198-205). */

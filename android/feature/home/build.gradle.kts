@@ -2,6 +2,7 @@ plugins {
     id("clearlist.android.library")
     id("clearlist.android.compose")
     id("clearlist.android.hilt")
+    id("clearlist.android.roborazzi")
 }
 
 android {
@@ -9,12 +10,13 @@ android {
 }
 
 dependencies {
-    // The list store and repository (ListStore, ListRepository, ListDeleter) and the account it shows.
+    // The list store and repository (ListStore, ListRepository, ListDeleter), the cards' store and the account it shows.
     implementation(project(":core:data"))
-    // Home's sections, counts and the open-list request (HomeContent, OpenListRequest).
+    // Home's sections, counts, row words, cards and the open-list request (HomeContent, HomeRowSummary, OpenListRequest).
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
     implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     testImplementation(libs.robolectric)

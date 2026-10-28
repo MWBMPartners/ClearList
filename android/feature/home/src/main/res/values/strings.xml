@@ -1,32 +1,133 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Home: the Lists screen (ViewsHomeView.swift). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Home: the Lists screen (ViewsHomeView.swift, ViewsComponentsListCard.swift). Counts iOS doesn't pluralise
+        ("2 yours", "13 open", "All 4 items checked off") stay single strings, as on iOS.
+    -->
     <string name="home_title">Lists</string>
+    <!-- Ledger's toolbar title and Tint's header (ViewsHomeView.swift:291, :732). -->
+    <string name="app_brand">Clearlist</string>
     <string name="home_search_prompt">Search lists and items</string>
 
-    <!-- Section titles (ViewsHomeView.swift:813, :827, :841, :850). -->
+    <!-- The toolbar (ViewsHomeView.swift:280, :308, :333). -->
+    <string name="home_archived_lists">Archived lists (%1$d)</string>
+    <string name="home_settings">Settings</string>
+    <string name="new_list_label">New list</string>
+    <!-- Native's button over the tab bar (ViewsHomeView.swift:361). -->
+    <string name="home_new_list_native">New List</string>
+
+    <!-- Section titles (ViewsHomeView.swift:813, :827, :841, :850) and Compact's open count (:814). -->
     <string name="home_section_pinned">Pinned</string>
     <string name="home_section_lists">Lists</string>
     <string name="home_section_all_lists">All lists</string>
     <string name="home_section_templates">Templates</string>
     <string name="home_section_item_matches">Items in Lists</string>
+    <string name="home_open_count" tools:ignore="PluralsCandidate">%1$d open</string>
 
-    <!-- Native's header (ViewsHomeView.swift:706-711): "{n} items to get across {m} lists"; and a template's count (:1184). -->
+    <!--
+        The headers (ViewsHomeView.swift:704-779). Native: "{n} items to get across {m} lists"; Soft: the same with
+        the count set large ("13" then "items to get across 4 lists"); Ledger: "items to get\nacross 4 lists";
+        Tint: "13 things left across 4 lists".
+    -->
     <string name="home_summary">%1$s to get across %2$s</string>
+    <string name="home_ledger_summary">%1$s to get\nacross %2$s</string>
+    <string name="home_tint_summary">%1$s left across %2$s</string>
     <plurals name="home_items">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="home_item_word">
+        <item quantity="one">item</item>
+        <item quantity="other">items</item>
+    </plurals>
+    <plurals name="home_things">
+        <item quantity="one">%d thing</item>
+        <item quantity="other">%d things</item>
     </plurals>
     <plurals name="home_lists">
         <item quantity="one">%d list</item>
         <item quantity="other">%d lists</item>
     </plurals>
+    <string name="home_good_morning">Good morning</string>
+    <string name="home_good_afternoon">Good afternoon</string>
+    <string name="home_good_evening">Good evening</string>
+    <string name="home_good_night">Good night</string>
+    <string name="home_your_lists">Your lists</string>
+
+    <!-- Compact's quick add (ViewsHomeView.swift:1553-1583). -->
+    <string name="home_quick_add">Quick add…</string>
+    <string name="home_quick_add_label">Quick add</string>
+    <string name="home_quick_add_to">Quick add to %1$s</string>
+    <string name="home_quick_add_list">Add to %1$s</string>
+
+    <!-- What a row says (ViewsComponentsListCard.swift:73-271). -->
+    <string name="home_yours" tools:ignore="PluralsCandidate">%1$d yours</string>
+    <string name="home_yours_suffix" tools:ignore="PluralsCandidate">" · %1$d yours"</string>
+    <string name="home_shared">Shared</string>
+    <string name="home_pinned">Pinned</string>
+    <string name="home_to_get_count">%1$d to get</string>
+    <string name="home_ledger_shared">Shared · %1$s</string>
+    <string name="home_nothing_yet">Nothing yet</string>
+    <string name="home_all_done">All done</string>
+    <string name="home_empty_list">Empty</string>
+    <string name="home_verb_to_get">to get</string>
+    <string name="home_verb_to_do">to do</string>
+    <string name="home_verb_left">left</string>
+    <string name="home_with_member">" · with %1$s"</string>
+    <string name="home_shared_suffix">" · shared"</string>
+
+    <!-- Templates (ViewsHomeView.swift:1184-1241). -->
+    <string name="home_use">Use</string>
+    <string name="home_start_from_template_label">Start a list from %1$s</string>
+    <string name="home_start_list">Start List</string>
+    <string name="home_edit_template">Edit Template</string>
+    <string name="home_move_to_lists">Move to Lists</string>
+    <string name="home_delete_template">Delete Template</string>
+
+    <!-- Row actions: swipes and the long-press menu (ViewsHomeView.swift:1057-1165). -->
+    <string name="home_pin">Pin</string>
+    <string name="home_unpin">Unpin</string>
+    <string name="home_lock">Lock</string>
+    <string name="home_unlock">Unlock</string>
+    <string name="home_rename">Rename</string>
+    <string name="home_make_permanent">Make Permanent</string>
+    <string name="home_remove_permanent">Remove Permanent</string>
+    <string name="home_clear_collected_menu">Clear Collected (%1$d)</string>
+    <string name="home_save_copy_as_template">Save Copy as Template</string>
+    <string name="home_move_to_templates">Move to Templates</string>
+    <string name="home_archive">Archive</string>
+    <string name="home_delete">Delete</string>
+
+    <!-- Dialogs (ViewsHomeView.swift:390-441; ViewsComponentsListDeletionUndo.swift:120-127). -->
+    <string name="home_archive_title">Archive \"%1$s\"?</string>
+    <string name="home_archive_message">Choose a reason (optional) — helps you organise your archive.</string>
+    <string name="home_cancel">Cancel</string>
+    <string name="home_rename_title">Rename List</string>
+    <string name="home_list_name">List name</string>
+    <string name="home_save">Save</string>
+    <string name="home_clear_collected_title">Clear collected items from \"%1$s\"?</string>
+    <string name="home_clear_collected_button" tools:ignore="PluralsCandidate">Clear %1$d Collected</string>
+    <string name="home_clear_collected_message">Items you still need stay on the list.</string>
+    <string name="home_couldnt_delete">Couldn\'t Delete List</string>
+    <string name="home_ok">OK</string>
+
+    <!-- The cards (ViewsHomeView.swift:450-615). -->
+    <string name="home_buy_again">Buy Again</string>
+    <string name="home_buy_again_from">From %1$s · %2$s</string>
+    <string name="home_dismiss_buy_again">Dismiss Buy Again</string>
+    <string name="home_trip_detected">Trip to %1$s detected!</string>
+    <string name="home_dismiss_trip">Dismiss trip suggestion</string>
+    <string name="home_create_packing_list">Create Packing List</string>
+    <string name="home_nudge_title">%1$s is done!</string>
+    <string name="home_nudge_message" tools:ignore="PluralsCandidate">All %1$d items checked off. Ready to archive?</string>
+    <string name="home_dismiss">Dismiss</string>
 
     <!-- A search with nothing found (ViewsHomeView.swift:791-793). -->
     <string name="home_no_results_title">No results for \"%1$s\"</string>
     <string name="home_no_results_message">Try a different list name or item.</string>
 
-    <!-- No lists at all (ViewsHomeView.swift:1631-1635). -->
+    <!-- No lists at all (ViewsHomeView.swift:1631-1642). -->
     <string name="home_empty_title">No lists yet</string>
     <string name="home_empty_message">Create your first list to start\norganising your shopping.</string>
+    <string name="home_create_list">Create a list</string>
 </resources>

@@ -4,11 +4,13 @@ import android.content.Context
 import com.mwbm.clearlist.RestoredInstall
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
@@ -116,6 +118,11 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun rememberedEmoji(db: ClearlistDatabase): RememberedEmoji = RoomRememberedEmoji(db)
+
+    /** Home's cards: the newest receipt (Buy Again) and the trips to offer packing lists for. */
+    @Provides
+    @Singleton
+    fun homeCardsStore(db: ClearlistDatabase): HomeCardsStore = RoomHomeCardsStore(db)
 }
 
 /**

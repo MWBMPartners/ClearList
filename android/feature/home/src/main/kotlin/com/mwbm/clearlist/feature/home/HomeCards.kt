@@ -1,0 +1,208 @@
+package com.mwbm.clearlist.feature.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.model.ClearList
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+// The cards above Home's lists (ViewsHomeView.swift:444-626). Each is the style's card, padded 12, inset 16 from the
+// screen's edges. The receipt-detected card comes with the photo scan (M11).
+
+/** `Date.formatted(date: .abbreviated, time: .omitted)`: the medium date in the person's language ("28 Oct 2026"). */
+@Composable
+private fun abbreviatedDate(instant: Instant): String =
+    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(currentLocale()).format(instant.atZone(ZoneId.systemDefault()))
+
+/** The card's frame: [content] padded 12 on the style's card, inset 16 sideways and [vertical] above and below. */
+@Composable
+private fun CardFrame(
+    vertical: Dp,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = vertical)
+            .fillMaxWidth()
+            .homeCard()
+            .padding(12.dp),
+    ) { content() }
+}
+
+/** An ✕ in the tertiary colour; [hit] is its tap target (the nudge's is 44 pt, drawn 10 pt into the card's padding). */
+@Composable
+private fun DismissButton(
+    label: String,
+    hit: Dp,
+    onClick: () -> Unit,
+    overhang: Dp = 0.dp,
+) {
+    Box(
+        Modifier
+            .layout { measurable, constraints ->
+                // iOS `.padding(.vertical, -10)`: the target reaches into the card's padding without making it taller.
+                val placeable = measurable.measure(constraints)
+                val trim = overhang.roundToPx()
+                layout(placeable.width, (placeable.height - 2 * trim).coerceAtLeast(0)) { placeable.place(0, -trim) }
+            }.size(hit)
+            .clip(StyleMetrics.Capsule)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Symbol("xmark", 12f, ClearlistTheme.colors.textTertiary) }
+}
+
+/**
+ * Buy Again (ViewsHomeView.swift:515-556): 🔄, "Buy Again" and "From {store} · {date}"; the card opens Buy Again, its
+ * ✕ ("Dismiss Buy Again") is a sibling so TalkBack reaches both.
+ */
+@Composable
+internal fun BuyAgainCard(
+    receipt: Receipt,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    CardFrame(6.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).clickable(role = Role.Button, onClick = onOpen),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText("🔄", style = appText(24f, colors.text))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(stringResource(R.string.home_buy_again), style = appText(15f, colors.text, FontWeight.SemiBold))
+                    BasicText(
+                        stringResource(R.string.home_buy_again_from, receipt.storeName, abbreviatedDate(receipt.receiptDate)),
+                        style = appText(13f, colors.textSecondary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            DismissButton(stringResource(R.string.home_dismiss_buy_again), 24.dp, onDismiss)
+        }
+    }
+}
+
+/**
+ * A trip found in the calendar (ViewsHomeView.swift:560-616): its emoji, "Trip to {place} detected!", the dates and
+ * kind, an ✕ ("Dismiss trip suggestion") and "Create Packing List" in the call-to-action colour.
+ */
+@Composable
+internal fun TripSuggestionCard(
+    trip: DetectedTrip,
+    onCreatePackingList: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    CardFrame(6.dp) {
+        Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(trip.tripType.emoji, style = appText(28f, colors.text))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    BasicText(
+                        stringResource(R.string.home_trip_detected, trip.destination),
+                        style = appText(15f, colors.text, FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val meta = appText(12f, colors.textSecondary)
+                        BasicText(abbreviatedDate(trip.startDate), style = meta)
+                        BasicText("–", style = meta)
+                        BasicText(abbreviatedDate(trip.endDate), style = meta)
+                        BasicText("·", style = meta)
+                        BasicText(trip.tripType.displayName, style = meta)
+                    }
+                }
+                DismissButton(stringResource(R.string.home_dismiss_trip), 24.dp, onDismiss)
+            }
+            Row(Modifier.padding(top = 10.dp)) {
+                BasicText(
+                    stringResource(R.string.home_create_packing_list),
+                    Modifier
+                        .clip(StyleMetrics.Capsule)
+                        .background(colors.cta, StyleMetrics.Capsule)
+                        .clickable(role = Role.Button, onClick = onCreatePackingList)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = appText(14f, colors.onCta, FontWeight.SemiBold),
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/**
+ * The nudge to archive a finished list (ViewsHomeView.swift:446-499): 🎉, "{name} is done!", "All {n} items checked
+ * off. Ready to archive?", Archive in the list's colour (which asks for a reason), and a 44 pt ✕ ("Dismiss").
+ */
+@Composable
+internal fun CompletionNudgeCard(
+    list: ClearList,
+    totalCount: Int,
+    onArchive: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    CardFrame(4.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText("🎉", style = appText(24f, colors.text))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(
+                    stringResource(R.string.home_nudge_title, list.name),
+                    style = appText(15f, colors.text, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    stringResource(R.string.home_nudge_message, totalCount),
+                    style = appText(13f, colors.textSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicText(
+                stringResource(R.string.home_archive),
+                Modifier
+                    .clip(StyleMetrics.Capsule)
+                    .background(tokens.listColors(list.accentColorHex).base, StyleMetrics.Capsule)
+                    .clickable(role = Role.Button, onClick = onArchive)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                style = appText(12f, tokens.onListColor, FontWeight.SemiBold),
+            )
+            DismissButton(stringResource(R.string.home_dismiss), 44.dp, onDismiss, overhang = 10.dp)
+        }
+    }
+}

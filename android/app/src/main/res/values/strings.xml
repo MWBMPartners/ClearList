@@ -3,10 +3,9 @@
     <!-- iOS product name (Clearlist.xcodeproj, target Clearlist). -->
     <string name="app_name">Clearlist</string>
 
-    <!-- The tabs (ContentView.swift:62, :71; ViewsComponentsStyleKit.swift:20) and New list (:54, :74, :121). -->
+    <!-- The tabs (ContentView.swift:62, :71; ViewsComponentsStyleKit.swift:20). -->
     <string name="tab_lists">Lists</string>
     <string name="tab_analytics">Analytics</string>
-    <string name="new_list">New list</string>
 
     <!-- The sign-in screen (ViewsAuthView.swift:110, :156). -->
     <string name="auth_subtitle">Your smart shopping companion</string>

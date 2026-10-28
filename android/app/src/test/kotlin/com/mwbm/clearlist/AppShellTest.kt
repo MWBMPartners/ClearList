@@ -11,14 +11,20 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -49,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import javax.inject.Inject
 
 /**
@@ -193,6 +200,54 @@ class AppShellTest {
         // Back to Home, which lists it again.
         scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor { homeShows("Groceries") }
+    }
+
+    /**
+     * iOS ClearlistUITests `testSwipeDeletesAListWithUndo`, on the app: swiping a list left reveals Delete, which
+     * deletes it with no question asked; Undo brings it back, and once the Undo bar goes the list stays gone.
+     */
+    @Test
+    fun testSwipeDeletesAListWithUndo() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val undo = "undo-delete"
+        for (pass in listOf("undo", "delete")) {
+            val row = compose.onNodeWithTag("list-Groceries")
+            row.performTouchInput { swipeLeft(startX = right - 10f, endX = right - 10f - 120.dp.toPx()) }
+            compose.waitForIdle()
+            // A short swipe only reveals the buttons, Delete outermost.
+            compose.onNodeWithTag("list-Groceries").performTouchInput { click(centerRight.copy(x = right - 10f)) }
+            waitFor { compose.onAllNodesWithTag(undo).fetchSemanticsNodes().isNotEmpty() && !homeShows("Groceries") }
+            if (pass == "undo") {
+                compose.onNodeWithTag(undo).performClick()
+                waitFor { homeShows("Groceries") }
+            }
+        }
+        // Still there during the 6 s window; deleted once it ends.
+        assertEquals(1, homeLists().size)
+        compose.mainClock.advanceTimeBy(7_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        waitFor { homeLists().isEmpty() }
+        // Home follows the store: the row and the Undo bar are gone.
+        waitFor { compose.onAllNodesWithTag(undo).fetchSemanticsNodes().isEmpty() && !homeShows("Groceries") }
+    }
+
+    /** Part of iOS ClearlistUITests `testArchivedListOpensReadOnlyThenRestoresAndDeletes`: archiving from the long-press menu. */
+    @Test
+    fun `a long press archives a list with a reason, and the archive button appears`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        assertTrue(compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Archive").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Seasonal").performClick()
+        waitFor { !homeShows("Groceries") && homeLists().single().isArchived }
+        assertEquals("Seasonal", homeLists().single().archiveReason)
+        waitFor { compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
