@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 8 to 11 (API 26-30): the same as data_extraction_rules.xml, for Auto
+    Backup and device transfer alike. Keep the two in step.
+-->
+<full-backup-content>
+    <include domain="database" path="clearlist.db" />
+    <include domain="file" path="datastore/clearlist.settings.preferences_pb" />
+</full-backup-content>

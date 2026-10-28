@@ -167,7 +167,7 @@ public class DataStorePreferenceStore private constructor(
         public suspend fun open(
             context: Context,
             scope: CoroutineScope,
-        ): DataStorePreferenceStore = open(File(context.applicationContext.filesDir, "datastore"), scope)
+        ): DataStorePreferenceStore = open(DataStoreFiles.directory(context), scope)
 
         /** Reads every file in [directory] (made if missing); the store is ready when this returns. */
         public suspend fun open(

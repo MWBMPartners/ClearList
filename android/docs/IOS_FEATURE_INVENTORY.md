@@ -999,7 +999,7 @@ App Shortcuts phrases (Siri, all "… in Clearlist"): "Add items to my grocery l
 | Shared list alert prefs | server (`itemsGiven`, `itemsCollected`) | both true | Supabase |
 | Display name | server profile | — | Supabase |
 Internal state keys worth keeping: `clearlist.skippedAuth`, `clearlist.pendingInviteToken`, `clearlist.openListID`, `clearlist.nativeGroceryListID`, `clearlist.buyAgainDismissedReceiptID`, `clearlist.tipShownCount`, `clearlist.shakeLastTrigger`, `clearlist.shakeDismissNoAdd`, `clearlist.pendingItemDelete`, `clearlist.ai.hint.listdetail.dismissed`, `clearlist.ai.hint.analytics.dismissed`, `clearlist.dismissedReceiptPhotos`, `clearlist.lastReceiptDetectionDate`, `clearlist.receiptDismissalCount`, `clearlist.location.requestedAlways`, `clearlist.listAlerts.pending`, `clearlist.listAlerts.deviceToken`, `clearlist.nutritionCacheVersion`.
-→ Jetpack DataStore (Preferences); secrets in Keystore-backed storage.
+→ Jetpack DataStore (Preferences); secrets in Keystore-backed storage. Android: `AppSetting` (`:core:data`) holds every key above with its iOS default and type, and whether it goes into backups; `IosSettingsSourcesTest` checks them against the Swift files (STATUS M5d).
 
 ### 5.24 Export (CSV) and text exports (`app/ServicesExportService.swift`)
 - UTF-8 with BOM, date range (inclusive days), shared via system sheet:

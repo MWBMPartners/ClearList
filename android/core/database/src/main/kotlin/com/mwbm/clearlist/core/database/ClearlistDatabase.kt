@@ -122,14 +122,19 @@ public abstract class ClearlistDatabase : RoomDatabase() {
         /**
          * The app's database file, in write-ahead-log mode, on the platform
          * SQLite. A schema change without its migration fails to open rather
-         * than wiping the user's lists.
+         * than wiping the user's lists. [callbacks] run as Room opens it, after
+         * any migration and before any query (the app's restore check is one).
          */
-        public fun open(context: Context): ClearlistDatabase =
+        public fun open(
+            context: Context,
+            vararg callbacks: RoomDatabase.Callback,
+        ): ClearlistDatabase =
             Room
                 .databaseBuilder(context.applicationContext, ClearlistDatabase::class.java, FILE_NAME)
                 .setDriver(AndroidSQLiteDriver())
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .addMigrations(*ClearlistMigrations.all.toTypedArray())
+                .apply { callbacks.forEach(::addCallback) }
                 .build()
     }
 }

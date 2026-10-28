@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12+ (API 31): what Auto Backup and device-to-device transfer carry.
+    Only what iOS restores through iCloud: the database (personal lists, receipts,
+    cards and the rest; Android adds clearlist.db-wal and -journal itself) and the
+    backed-up settings. Listing what to include leaves everything else out:
+    the sync state (datastore/clearlist.preferences_pb and one clearlist.scope.*
+    file per account: queues, journals, pull cursors, the alert batch, the push
+    token), the device-only settings, and no_backup/ (secrets), which no rule can
+    include. On a restore, RestoredInstall drops the shared lists' copies, which
+    come back from the server after sign-in. Keep in step with backup_rules.xml.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="clearlist.db" />
+        <include domain="file" path="datastore/clearlist.settings.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="clearlist.db" />
+        <include domain="file" path="datastore/clearlist.settings.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>

@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 class EncryptedSessionStoreTest {
@@ -124,5 +125,30 @@ class EncryptedSessionStoreTest {
             assertEquals("raw-token", relaunched.token("Invite-1"))
             relaunched.remove("invite-1")
             assertNull(relaunched.token("INVITE-1"))
+        }
+
+    @Test
+    fun `the Anthropic key is kept trimmed, sealed, and removed when cleared`() =
+        runTest {
+            val keys = EncryptedAnthropicKeyStore(open())
+            assertNull(keys.apiKey)
+            keys.save("  sk-ant-api03-abc\t")
+            assertEquals("sk-ant-api03-abc", keys.apiKey)
+            val relaunched = EncryptedAnthropicKeyStore(relaunch())
+            assertEquals("sk-ant-api03-abc", relaunched.apiKey)
+            // Sealed: the file never holds the key as text.
+            assertFalse("sk-ant-api03-abc" in File(folder.root, EncryptedSecretStore.FILE_NAME).readBytes().decodeToString())
+            // Clearing the field saves nothing, which removes the key (ViewsSettingsView.swift:614-617, :651-653).
+            relaunched.save("   ")
+            assertNull(relaunched.apiKey)
+            assertNull(EncryptedAnthropicKeyStore(relaunch()).apiKey)
+        }
+
+    @Test
+    fun `without secure storage the Anthropic key isn't saved, and saying so`() =
+        runTest {
+            val keys = EncryptedAnthropicKeyStore(open(KeystoreSecretKey))
+            assertTrue(runCatching { keys.save("sk-ant-api03-abc") }.exceptionOrNull() is IOException)
+            assertNull(keys.apiKey)
         }
 }

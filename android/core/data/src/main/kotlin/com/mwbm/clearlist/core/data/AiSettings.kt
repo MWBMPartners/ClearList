@@ -1,47 +1,67 @@
 package com.mwbm.clearlist.core.data
 
-import com.mwbm.clearlist.core.sync.PreferenceStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 
 /**
- * The AI & Automation switches (iOS `AISettings`): a master switch plus one per
- * kind of action. Shortcuts, App Actions and AI exports check these before
- * acting. [store] is null when settings can't be read; everything is then off.
+ * The AI & Automation switches (iOS `AISettings`, `UtilitiesAISettings.swift`):
+ * a master switch plus one per kind of action, stored as [AppSettings].
+ * Shortcuts, App Actions and AI exports check these before acting.
+ * [settings] is null when settings can't be read; everything is then off.
  */
 public class AiSettings(
-    private val store: PreferenceStore?,
+    private val settings: AppSettings?,
 ) {
     public companion object {
-        public const val MASTER_KEY: String = "clearlist.ai.enabled"
-        public const val ADDING_ITEMS_KEY: String = "clearlist.ai.addingItems"
-        public const val READING_LISTS_KEY: String = "clearlist.ai.readingLists"
-        public const val READING_SPENDING_KEY: String = "clearlist.ai.readingSpending"
-        public const val CREATING_LISTS_KEY: String = "clearlist.ai.creatingLists"
-        public const val CHECKING_OFF_KEY: String = "clearlist.ai.checkingOff"
+        public val MASTER: AppSetting<Boolean> = AppSetting.AI_ENABLED
 
-        public val PERMISSION_KEYS: List<String> =
-            listOf(ADDING_ITEMS_KEY, READING_LISTS_KEY, READING_SPENDING_KEY, CREATING_LISTS_KEY, CHECKING_OFF_KEY)
+        /** One switch per kind of action, in Settings' order. */
+        public val PERMISSIONS: List<AppSetting<Boolean>> =
+            listOf(
+                AppSetting.AI_ADDING_ITEMS,
+                AppSetting.AI_READING_LISTS,
+                AppSetting.AI_READING_SPENDING,
+                AppSetting.AI_CREATING_LISTS,
+                AppSetting.AI_CHECKING_OFF,
+            )
+
+        public val MASTER_KEY: String = MASTER.key
+        public val ADDING_ITEMS_KEY: String = AppSetting.AI_ADDING_ITEMS.key
+        public val READING_LISTS_KEY: String = AppSetting.AI_READING_LISTS.key
+        public val READING_SPENDING_KEY: String = AppSetting.AI_READING_SPENDING.key
+        public val CREATING_LISTS_KEY: String = AppSetting.AI_CREATING_LISTS.key
+        public val CHECKING_OFF_KEY: String = AppSetting.AI_CHECKING_OFF.key
+
+        public val PERMISSION_KEYS: List<String> = PERMISSIONS.map { it.key }
     }
 
     /** Off until the user turns it on. */
-    public val isEnabled: Boolean get() = store?.getString(MASTER_KEY) == "true"
+    public val isEnabled: Boolean get() = settings?.get(MASTER) ?: false
 
-    public val canAddItems: Boolean get() = allows(ADDING_ITEMS_KEY)
-    public val canReadLists: Boolean get() = allows(READING_LISTS_KEY)
-    public val canReadSpending: Boolean get() = allows(READING_SPENDING_KEY)
-    public val canCreateLists: Boolean get() = allows(CREATING_LISTS_KEY)
-    public val canCheckOff: Boolean get() = allows(CHECKING_OFF_KEY)
+    public val canAddItems: Boolean get() = allows(AppSetting.AI_ADDING_ITEMS)
+    public val canReadLists: Boolean get() = allows(AppSetting.AI_READING_LISTS)
+    public val canReadSpending: Boolean get() = allows(AppSetting.AI_READING_SPENDING)
+    public val canCreateLists: Boolean get() = allows(AppSetting.AI_CREATING_LISTS)
+    public val canCheckOff: Boolean get() = allows(AppSetting.AI_CHECKING_OFF)
 
     /**
      * Sub-permissions are on (as Settings shows them) until the user turns one
-     * off, so an unset key allows the action; the master switch still gates them all.
+     * off, so an unset switch allows the action; the master switch still gates them all.
      */
-    public fun allows(key: String): Boolean = isEnabled && store?.getString(key) != "false"
+    public fun allows(permission: AppSetting<Boolean>): Boolean = isEnabled && settings?.get(permission) != false
 
-    public fun set(
-        key: String,
+    /** [allows], as it changes. */
+    public fun allowsFlow(permission: AppSetting<Boolean>): Flow<Boolean> {
+        val settings = settings ?: return flowOf(false)
+        return combine(settings.flow(MASTER), settings.flow(permission)) { master, allowed -> master && allowed }
+    }
+
+    public suspend fun set(
+        switch: AppSetting<Boolean>,
         on: Boolean,
     ) {
-        store?.putString(key, on.toString())
+        settings?.set(switch, on)
     }
 
     /** Called first by every AI action: throws why [action] isn't allowed (AI off, or that permission off). */

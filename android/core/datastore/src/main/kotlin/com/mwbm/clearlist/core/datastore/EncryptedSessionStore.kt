@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.datastore
 
+import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
@@ -21,6 +22,21 @@ public class EncryptedSessionStore(
 
     public companion object {
         public const val ACCOUNT: String = "supabaseSession"
+    }
+}
+
+/**
+ * The personal Anthropic key, encrypted on this device (iOS Keychain account
+ * `anthropicAPIKey`). [save] throws `IOException` when it can't be stored, so
+ * Settings never says "Saved" for a key that wasn't.
+ */
+public class EncryptedAnthropicKeyStore(
+    private val secrets: EncryptedSecretStore,
+) : AnthropicKeyStore {
+    override val apiKey: String? get() = secrets.get(AnthropicKeyStore.ACCOUNT)
+
+    override fun save(entered: String) {
+        secrets.set(AnthropicKeyStore.ACCOUNT, AnthropicKeyStore.trimmed(entered))
     }
 }
 

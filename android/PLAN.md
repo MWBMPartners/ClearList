@@ -107,6 +107,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
   - **V1:** stored in Room only, plus the same write-only Supabase backup iOS performs (API_CONTRACT §8), so nothing is lost if the phone is lost.
   - **V2 (owner decision, §10):** restore and two-way sync of personal lists across a user's own devices via Supabase. iOS doesn't do this today (it uses iCloud), so it needs a backend and iOS change first.
 - **Account lifecycle:** account leases and generations; nothing from an old account may touch a new one (SYNC_SPEC §2.12).
+- **Backups:** Auto Backup and device transfer carry `clearlist.db` and the backed-up settings only (what iOS restores through iCloud). Sync state and secrets never leave the device; a restored install drops its shared copies before anything reads them, and they come back from Supabase after sign-in (STATUS M5d).
 - **No companion inbox:** the widget, share target and shortcuts run in the app process and write through repositories. Only Wear OS toggles need the idempotent queue (operation IDs).
 
 ### 2.4 Design system

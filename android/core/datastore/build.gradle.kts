@@ -9,13 +9,15 @@ android {
 }
 
 dependencies {
-    // PreferenceStore (from :core:sync), SessionStore and InviteTokenStore are the interfaces implemented here.
+    // PreferenceStore (from :core:sync), SessionStore, InviteTokenStore, AnthropicKeyStore (:core:network)
+    // and AppSettings (:core:data) are the interfaces implemented here.
     api(project(":core:network"))
+    api(project(":core:data"))
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.datastore)
-    implementation(libs.tink.android)
+    // SecretKeyProvider hands out a Tink Aead, so Tink is part of this module's API.
+    api(libs.tink.android)
     implementation(libs.kotlinx.serialization.json)
-    testImplementation(project(":core:data"))
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

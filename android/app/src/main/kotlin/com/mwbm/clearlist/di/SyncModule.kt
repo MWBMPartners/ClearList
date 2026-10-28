@@ -1,0 +1,99 @@
+package com.mwbm.clearlist.di
+
+import com.mwbm.clearlist.core.data.NutritionCacheStore
+import com.mwbm.clearlist.core.data.NutritionRepository
+import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.SharedListAccountTransitions
+import com.mwbm.clearlist.core.data.SharedListBackend
+import com.mwbm.clearlist.core.data.SharedListStore
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.OpenFoodFactsClient
+import com.mwbm.clearlist.core.network.OutgoingShare
+import com.mwbm.clearlist.core.network.RealtimeClient
+import com.mwbm.clearlist.core.network.SupabaseListAlertsHost
+import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.SupabaseRpc
+import com.mwbm.clearlist.core.sync.ListAlerts
+import com.mwbm.clearlist.core.sync.ListAlertsHost
+import com.mwbm.clearlist.core.sync.PreferenceStore
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import java.time.Clock
+import javax.inject.Provider
+import javax.inject.Singleton
+
+/**
+ * The shared-list engine and the services around it, one per process as on
+ * iOS (`SharedListSyncEngine.shared`, `ListAlerts.shared`, …), all confined to
+ * the main-thread [ApplicationScope]. The engine needs the auth client, whose
+ * account transitions and alert host call back into the engine: those read it
+ * through a [Provider], so it's made once and only when first used.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object SyncModule {
+    @Provides
+    @Singleton
+    fun accountTransitions(
+        @ApplicationScope scope: CoroutineScope,
+        engine: Provider<SharedListSyncEngine>,
+    ): SharedListAccountTransitions = SharedListAccountTransitions(scope) { engine.get() }
+
+    @Provides
+    @Singleton
+    fun sharedListBackend(
+        rest: SupabaseRest,
+        rpc: SupabaseRpc,
+    ): SharedListBackend = SupabaseSharedListBackend(rest, rpc)
+
+    @Provides
+    @Singleton
+    fun listAlertsHost(
+        auth: AuthClient,
+        rpc: SupabaseRpc,
+        engine: Provider<SharedListSyncEngine>,
+    ): ListAlertsHost = SupabaseListAlertsHost(auth, rpc) { listId -> engine.get().hasUnsentItems(listId) }
+
+    /** Android registers FCM tokens as `production` (API_CONTRACT §3.4). */
+    @Provides
+    @Singleton
+    fun listAlerts(
+        prefs: PreferenceStore,
+        host: ListAlertsHost,
+        @ApplicationScope scope: CoroutineScope,
+    ): ListAlerts = ListAlerts(prefs, host, scope)
+
+    @Provides
+    @Singleton
+    fun sharedListSyncEngine(
+        auth: AuthClient,
+        backend: SharedListBackend,
+        store: SharedListStore,
+        prefs: PreferenceStore,
+        @ApplicationScope scope: CoroutineScope,
+        alerts: ListAlerts,
+        realtime: RealtimeClient,
+    ): SharedListSyncEngine = SharedListSyncEngine(auth, backend, store, prefs, scope, alerts, realtime)
+
+    @Provides
+    @Singleton
+    fun nutritionRepository(
+        openFoodFacts: OpenFoodFactsClient,
+        store: NutritionCacheStore,
+        prefs: PreferenceStore,
+        clock: Clock,
+    ): NutritionRepository = NutritionRepository(openFoodFacts::search, store, prefs, clock::instant)
+
+    @Provides
+    @Singleton
+    fun pendingItemDelete(prefs: PreferenceStore): PendingItemDelete = PendingItemDelete(prefs)
+
+    @Provides
+    @Singleton
+    fun outgoingShare(): OutgoingShare = OutgoingShare()
+}
