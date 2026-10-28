@@ -1,6 +1,6 @@
 # ClearList for Android
 
-A native Android version (Kotlin, Jetpack Compose) of ClearList: shared shopping and household lists. It uses the same Supabase backend as the iOS app ([MWBMPartners/ClearList](https://github.com/MWBMPartners/ClearList)), so iPhone and Android users can share one list live.
+A native Android version (Kotlin, Jetpack Compose) of ClearList: shared shopping and household lists. It uses the same Supabase backend as the iOS app, so iPhone and Android users can share one list live. The iOS app and the backend are in this repository too, in [`../ios/`](../ios/) and [`../supabase/`](../supabase/).
 
 - **Plan:** [PLAN.md](PLAN.md)
 - **Progress:** [STATUS.md](STATUS.md)
@@ -11,7 +11,7 @@ A native Android version (Kotlin, Jetpack Compose) of ClearList: shared shopping
 
 ## Build
 
-Requires JDK 21.
+Requires JDK 21. Run these from `android/`.
 
 ```sh
 ./gradlew check                      # JVM modules: model, sync, network… (no Android SDK needed)

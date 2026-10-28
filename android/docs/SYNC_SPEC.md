@@ -9,7 +9,7 @@
 
 ## 0. Source file key
 
-All iOS paths are relative to `Clearlist/Clearlist/` unless they start with `ClearlistTests/` (relative to `Clearlist/`) or `supabase/` (repo root). Citations use `File.swift:line`.
+All iOS paths are relative to `ios/Clearlist/` unless they start with `ClearlistTests/` (relative to `ios/`) or `supabase/` (repo root). Citations use `File.swift:line`.
 
 | Short name | Full path |
 |---|---|

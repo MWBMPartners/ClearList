@@ -1,6 +1,6 @@
 # ClearList Android: working rules
 
-This app must behave exactly like the iOS app in MWBMPartners/ClearList and sync with it through the same Supabase backend. Read PLAN.md first, then the doc for your area:
+This app must behave exactly like the iOS app in `../ios/` and sync with it through the same Supabase backend in `../supabase/`. Read PLAN.md first, then the doc for your area:
 - `docs/API_CONTRACT.md`: what goes over the wire.
 - `docs/SYNC_SPEC.md`: the shared-list algorithm and the iOS tests to port.
 - `docs/IOS_FEATURE_INVENTORY.md`: screens, strings, styles, models.
@@ -30,6 +30,6 @@ This app must behave exactly like the iOS app in MWBMPartners/ClearList and sync
 - testTags match the iOS accessibility identifiers (inventory §6).
 
 ## Workflow
-- Branch `claude/android-app`, with one draft PR to `main`.
+- Work on a branch of this repository, with one draft PR to `main`.
 - Update STATUS.md in every commit that finishes a task.
-- Backend changes belong in MWBMPartners/ClearList (`supabase/`), with PGlite / handler tests there.
+- Backend changes go in `../supabase/`, with PGlite / handler tests there. The iOS app uses the same backend, so check it still matches.

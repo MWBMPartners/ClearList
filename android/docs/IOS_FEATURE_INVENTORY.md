@@ -10,11 +10,11 @@
 
 | Alias | iOS path (relative to repo root) | Contents |
 |---|---|---|
-| `app/` | `Clearlist/Clearlist/` | Main app: Views*, ViewsComponents*, Models*, Services*, Utilities*, AppIntents*, ContentView, ClearlistApp, Fonts/, Assets.xcassets, Info.plist, entitlements |
-| `widget/` | `Clearlist/ClearlistWidget/` | Home-screen widget + Live Activity / Dynamic Island |
-| `share/` | `Clearlist/ClearlistShare/` | Share extension (text/URL import, travel-booking detection) |
-| `watch/` | `Clearlist/ClearlistWatch Watch App/` | Apple Watch companion |
-| docs | `PROJECT.md`, `README.md`, `DEVELOPMENT_LOG.md`, `Clearlist/CLAUDE.md` | Architecture, decisions, conventions |
+| `app/` | `ios/Clearlist/` | Main app: Views*, ViewsComponents*, Models*, Services*, Utilities*, AppIntents*, ContentView, ClearlistApp, Fonts/, Assets.xcassets, Info.plist, entitlements |
+| `widget/` | `ios/ClearlistWidget/` | Home-screen widget + Live Activity / Dynamic Island |
+| `share/` | `ios/ClearlistShare/` | Share extension (text/URL import, travel-booking detection) |
+| `watch/` | `ios/ClearlistWatch Watch App/` | Apple Watch companion |
+| docs | `PROJECT.md`, `README.md`, `DEVELOPMENT_LOG.md`, `ios/CLAUDE.md` | Architecture, decisions, conventions |
 
 Naming conventions used below:
 - iOS SF Symbol names are written in `monospace` (e.g. `cart.badge.plus`). Map them to Material Symbols (see §3.12).

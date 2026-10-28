@@ -1,17 +1,21 @@
-name: CI
+name: Android CI
 
-# Manual by default (PLAN.md §10 D2): Actions minutes on this private repo are
-# billed. Run from Actions → CI → Run workflow, or label a PR `run-ci`.
+# Manual by default (android/PLAN.md §10 D2): Actions minutes on this private
+# repo are billed. Run from Actions → Android CI → Run workflow, or label a PR
+# `run-ci` (only PRs that touch android/ start a run).
 on:
   workflow_dispatch:
   pull_request:
     types: [labeled, synchronize]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +24,9 @@ jobs:
     name: Gradle check
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
     steps:
       - uses: actions/checkout@v5
         with:
@@ -40,5 +47,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-reports
-          path: '**/build/reports/'
+          path: 'android/**/build/reports/'
           retention-days: 14

@@ -11,7 +11,7 @@ The build loop's live checklist (see PLAN.md §7). Tick tasks as they land and k
 | Gradle | wrapper 9.8.2 · Kotlin 2.4.21 · JVM target 17 |
 | Android SDK | ❌ not available: `dl.google.com` blocked by the session network policy (owner decision D1) |
 | Maven Central / Google Maven / Gradle plugin portal | ✅ reachable, but Maven Central answers 429 (rate limit) on cold downloads: rerun with `--max-workers=2` until dependencies are cached |
-| GitHub push to xm987/clearlist-android | ✅ pushed; draft PR from `claude/android-app` into `main` |
+| Repository | ✅ moved into MWBMPartners/ClearList under `android/`, with its history (2026-10-28). xm987/clearlist-android is no longer where work happens |
 
 ## Owner decisions (PLAN.md §10)
 - [ ] D1 allow `dl.google.com` · [ ] D2 CI trigger · [ ] D3 Firebase · [ ] D4 OAuth clients + Services ID · [ ] D5 personal-list sync (default V1) · [ ] D6 font licence · [ ] D7 Play account · [ ] D8 minSdk 26

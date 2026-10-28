@@ -1,13 +1,13 @@
 # ClearList for Android: build plan
 
-**Goal:** a native Android app that is the same product as the iOS ClearList app (MWBMPartners/ClearList). It has the same features, the same look in all five styles, and the same words. It shares the same Supabase backend, so an iPhone user and an Android user can keep one shared list together in real time.
+**Goal:** a native Android app that is the same product as the iOS ClearList app (`ios/` in this repository). It has the same features, the same look in all five styles, and the same words. It shares the same Supabase backend, so an iPhone user and an Android user can keep one shared list together in real time.
 
 **Definition of done:**
 1. Every row in [§6 Parity matrix](#6-parity-matrix) is ✅. Each row ends ❌ only where Android has no equivalent; those are listed in §6.3 with the reason and what replaces it.
 2. The cross-platform acceptance checklist (§8.3) passes on a real iPhone and a real Android phone sharing a list.
 3. Play Store release requirements (§9) are met.
 
-Reference documents in this repo. Read them before touching the matching area:
+Reference documents in this folder. Read them before touching the matching area:
 
 | Doc | What it pins |
 |---|---|
@@ -15,9 +15,9 @@ Reference documents in this repo. Read them before touching the matching area:
 | [docs/SYNC_SPEC.md](docs/SYNC_SPEC.md) | The shared-list sync algorithm (journals, three-way merge, cursors, tombstones) and **every iOS sync test to port 1:1** |
 | [docs/IOS_FEATURE_INVENTORY.md](docs/IOS_FEATURE_INVENTORY.md) | Every screen, control, string, style token, model, enum, setting and platform integration in the iOS app |
 | [STATUS.md](STATUS.md) | Live progress: the task list the build loop works through |
-| [CLAUDE.md](CLAUDE.md) | Conventions for anyone (human or Claude) working in this repo |
+| [CLAUDE.md](CLAUDE.md) | Conventions for anyone (human or Claude) working on the Android app |
 
-The iOS source of truth is `MWBMPartners/ClearList` (`Clearlist/Clearlist/*.swift`, `supabase/`). When this repo's docs and the iOS code disagree, **the iOS code wins**: update the doc in the same change.
+The iOS source of truth is `ios/Clearlist/*.swift` and `supabase/`, in this repository. When the Android docs and the iOS code disagree, **the iOS code wins**: update the doc in the same change.
 
 ---
 
@@ -36,7 +36,7 @@ The iOS source of truth is `MWBMPartners/ClearList` (`Clearlist/Clearlist/*.swif
 ### 2.1 Modules
 
 ```
-clearlist-android/
+android/
 ├─ build-logic/                 Gradle convention plugins (kotlin-jvm, android-library, compose, hilt)
 ├─ core/
 │  ├─ model/        (JVM)       Entities and enums mirroring SwiftData models: ListType, AisleCategory, ItemUnit, roles…
@@ -113,7 +113,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
 
 The five styles are **Native, Ledger, Tint, Soft and Compact**. Each has colour tokens (light and dark), corner radii, chip shape, add-bar shape, header layout, row layout and tab bar. They are encoded once in `:core:designsystem` as `ClearlistTheme(style, darkMode)`, with values copied from `UtilitiesTheme.swift` / `UtilitiesStyle.swift` (IOS_FEATURE_INVENTORY §3).
 
-- **Fonts:** bundle the same font files as iOS (`Clearlist/Clearlist/Fonts/`), after checking their licences permit redistribution on Android.
+- **Fonts:** bundle the same font files as iOS (`ios/Clearlist/Fonts/`), after checking their licences permit redistribution on Android.
 - **Icons:** SF Symbols map to Material Symbols (IOS_FEATURE_INVENTORY §3.12). Where no good match exists, draw a vector that matches the SF glyph's meaning. Apple's SF Symbols licence does not allow shipping SF Symbols on Android.
 - **Motion:** iOS spring(response, damping) maps to Compose `spring(dampingRatio = damping, stiffness = (2π/response)²)`. All durations come from the inventory.
 - **Haptics:** the inventory's light/medium/success/warning table maps to `HapticFeedbackConstants`.
@@ -178,7 +178,7 @@ Each milestone ends with: all tests green, the app runnable, STATUS.md updated, 
 
 ## 5. How the shared-list engine maps
 
-| iOS (`Clearlist/Clearlist/…`) | Android |
+| iOS (`ios/Clearlist/…`) | Android |
 |---|---|
 | `ServicesSharedListItemMerge.swift` (ServerBounds, SyncedItemFields, ItemAttribution) | `:core:common` `ServerBounds`, `:core:sync` `SyncedItemFields`, `ItemAttribution` |
 | `ServicesOfflineItemJournal.swift` | `:core:sync` `OfflineItemJournal`, `SerialItemPushCoordinator` (coroutines + Mutex per item) |
@@ -231,11 +231,11 @@ The loop runs `/loop` in a Claude Code session and works through STATUS.md one t
 2. **Pick** the first unchecked task whose dependencies are done. Without an Android SDK, pick the next **JVM-module** task, or write Android code that can only be compiled later. Mark that code `unverified-build` in STATUS.md and never claim it works.
 3. **Implement** with tests first for logic. For a port of an iOS test, cite the iOS test name in the KDoc.
 4. **Verify:** `./gradlew check` (JVM modules; plus Android modules when an SDK is present). Fix every failure before committing. Never skip, disable or loosen a test to get green.
-5. **Commit** on branch `claude/android-app` with a clear message, then push. Keep one draft PR to `main` and update its checklist. The owner merges.
+5. **Commit** on a branch of this repository with a clear message, then push. Keep one draft PR to `main` and update its checklist. The owner merges.
 6. **Update STATUS.md:** tick the task, add any follow-ups found, set "Next up", and note blockers and owner decisions needed.
 7. **Stop and ask** (end the loop iteration with a question instead of guessing) when:
    - a decision in §10 is needed;
-   - a backend change is needed (it goes to MWBMPartners/ClearList, not here);
+   - a backend change is needed (it goes in `supabase/` and affects the iOS app too);
    - a secret or account is needed;
    - the iOS behaviour is ambiguous.
 8. **Never** put secrets in the repo. That includes the service-role key, the Anthropic key, Firebase admin credentials and signing keys. `google-services.json` is supplied per environment (git-ignored); the build must work without it (FCM disabled).
@@ -255,8 +255,8 @@ The loop runs `/loop` in a Claude Code session and works through STATUS.md one t
 - **Screenshot tests (Roborazzi):** every screen × 5 styles × light/dark, plus font scale 1.0 and 2.0 on key screens.
 - **Contract fixtures:** JSON fixtures of real server rows (captured from staging, or written from API_CONTRACT). Decoding and merging tests run against them.
 
-### 8.2 Backend-side checks (in MWBMPartners/ClearList)
-When Android needs a backend change, add the PGlite / handler tests there, as was done for FCM and Google deletion.
+### 8.2 Backend-side checks (in `supabase/`)
+When Android needs a backend change, add the PGlite / handler tests in `supabase/tests/`, as was done for FCM and Google deletion.
 
 ### 8.3 Cross-platform acceptance checklist (manual, iPhone + Android, staging accounts)
 1. iPhone shares a list; Android joins via the `https://clearl1st.mwbm.io/join` link (App Link opens the app).

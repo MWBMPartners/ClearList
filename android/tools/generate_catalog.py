@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Regenerate core/catalog's data tables from the iOS source.
 
-Usage: tools/generate_catalog.py /path/to/ClearList
+Usage: tools/generate_catalog.py [path/to/ios]
 
-Reads Clearlist/Clearlist/ServicesEmojiService.swift (item catalog),
+Reads ios/Clearlist/ServicesEmojiService.swift (item catalog),
 ServicesSuggestionBankService.swift (bank groups) and
 ViewsComponentsListKinds.swift (checked only: ListKind.kt is hand-shaped,
 its table must match). Order matters: it breaks ties exactly as on iOS.
@@ -13,7 +13,9 @@ import re
 import sys
 from pathlib import Path
 
-ios = Path(sys.argv[1]) / "Clearlist" / "Clearlist"
+# Defaults to this repository's ios/ folder.
+ios_root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "ios"
+ios = ios_root / "Clearlist"
 out = Path(__file__).resolve().parent.parent / "core/catalog/src/main/kotlin/com/mwbm/clearlist/core/catalog"
 CATEGORIES = {
     "produce": "PRODUCE", "meatSeafood": "MEAT_SEAFOOD", "dairy": "DAIRY", "bakery": "BAKERY",
