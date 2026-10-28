@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,25 @@ public interface ListStore {
 
     /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
     public fun householdMeName(): Flow<String?>
+
+    /** Everyone in the household, oldest first (iOS `@Query(sort: \HouseholdMember.createdAt)`): who a list's items can go to. */
+    public fun householdMembers(): Flow<List<HouseholdMember>>
+
+    /**
+     * The copy of list [id] that [scope] sees (iOS `isVisible(in:)`): the personal list, or that account's shared copy,
+     * null while there is none. A list shared in place keeps its id and moves into the account's scope, so a screen
+     * following it by id keeps showing it.
+     */
+    public fun observeList(
+        id: UUID,
+        scope: String,
+    ): Flow<ClearList?>
+
+    /** One copy's items, in their stored order. */
+    public fun observeItems(key: ListKey): Flow<List<ListItem>>
+
+    /** The items of one copy that have a photo (the row's camera badge), without loading any image. */
+    public fun observeItemIdsWithPhotos(key: ListKey): Flow<Set<UUID>>
 
     public suspend fun list(key: ListKey): ClearList?
 

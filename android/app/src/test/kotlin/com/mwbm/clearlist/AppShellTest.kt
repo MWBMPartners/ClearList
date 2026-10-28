@@ -18,10 +18,14 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
@@ -33,6 +37,7 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppStartup
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.dao.ListItemDao
+import com.mwbm.clearlist.core.database.dao.PurchaseHistoryDao
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
@@ -88,6 +93,8 @@ class AppShellTest {
     @Inject lateinit var lists: ClearListDao
 
     @Inject lateinit var items: ListItemDao
+
+    @Inject lateinit var purchases: PurchaseHistoryDao
 
     @Inject lateinit var startup: AppStartup
 
@@ -248,6 +255,28 @@ class AppShellTest {
         waitFor { !homeShows("Groceries") && homeLists().single().isArchived }
         assertEquals("Seasonal", homeLists().single().archiveReason)
         waitFor { compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `an opened list is its own screen, where an item typed in is added and ticking it is stored and bought`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val groceries = homeLists().single()
+        open("clearlist://list?id=${groceries.id}")
+        waitFor { compose.onAllNodesWithText("Your list is empty").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithTag("add-item").performTextInput("Milk")
+        compose.onNodeWithTag("add-item").performImeAction()
+        waitFor { runBlocking { items.items("", groceries.id) }.map { it.name } == listOf("Milk") }
+        waitFor { compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("item-toggle-Milk").performClick()
+        waitFor { runBlocking { items.items("", groceries.id) }.single().isChecked }
+        waitFor { runBlocking { purchases.all() }.map { it.itemName to it.listName } == listOf("milk" to "Groceries") }
+
+        // Back from the list's own button returns to Home.
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor { homeShows("Groceries") }
     }
 
     @Test

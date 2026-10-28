@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.ListDeleterFactory
@@ -7,8 +8,13 @@ import com.mwbm.clearlist.core.data.ListLinkImports
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.Module
 import dagger.Provides
@@ -60,4 +66,21 @@ object ListsModule {
         emoji: RememberedEmoji,
         clock: Clock,
     ): LinkedItemImports = ListLinkImports(store, repository, auth, emoji, clock = clock::instant)
+
+    /** Purchases ticked off on this device (iOS `PurchaseHistory`), recorded as grocery items are ticked. */
+    @Provides
+    @Singleton
+    fun purchaseHistoryStore(db: ClearlistDatabase): PurchaseHistoryStore = RoomPurchaseHistoryStore(db)
+
+    @Provides
+    @Singleton
+    fun purchaseHistoryRecorder(
+        store: PurchaseHistoryStore,
+        clock: Clock,
+    ): PurchaseHistoryRecorder = PurchaseHistoryRecorder(store, clock::instant)
+
+    /** Store routes learned from shopping trips, which order a list's aisles. */
+    @Provides
+    @Singleton
+    fun aisleMemoryStore(db: ClearlistDatabase): AisleMemoryStore = RoomAisleMemoryStore(db)
 }

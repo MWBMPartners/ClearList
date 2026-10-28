@@ -245,4 +245,13 @@ public object ListHeaderText {
             }
         return if (otherNames == null) count else "$count · You and ${others(otherNames)}"
     }
+
+    /** "James is shopping now", "A and B are shopping now", "A and 2 others are shopping now" (iOS `ShoppingNowBanner.text`). */
+    public fun shoppingNow(names: List<String>): String =
+        when (names.size) {
+            0 -> ""
+            1 -> "${names[0]} is shopping now"
+            2 -> "${names[0]} and ${names[1]} are shopping now"
+            else -> "${names[0]} and ${names.size - 1} others are shopping now"
+        }
 }

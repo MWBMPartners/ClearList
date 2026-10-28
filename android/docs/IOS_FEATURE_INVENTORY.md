@@ -298,7 +298,7 @@ Chores celebration: when a person finishes all assigned items on a todo list →
 
 Background behaviours: realtime subscribe on appear/unsubscribe on disappear; shared list asks once for notification permission; loads learned layout and chip pool once.
 
-Per-style screen background: Tint → list wash with a white "sheet" (top radius 28, inset 12) holding items; Native → pure `#FFFFFF`/`#000000`; others → canvas. Row side insets: Native 20, Ledger 24, Tint 16, Soft 36 (card inset 20), Compact 20. Soft rows sit in a rounded card per section.
+Per-style screen background: Tint → list wash with a white "sheet" (top radius 28, inset 12) holding items; Native → pure `#FFFFFF`/`#000000`; others → canvas. Row side insets: Native 20, Ledger 24, Tint 16, Soft 36 (card inset 20), Compact 20. Soft rows sit in a rounded card per section. Section titles are list rows (not sticky headers): 16 above and 4 below the title (Ledger 0), centred in iOS 26's 52 pt minimum plain-list row (measured on the gallery captures: title, Milk and COLLECTED rows 52 pt apart); item rows are their own height (§3.9: 44–52 by style, plus 2 above and below).
 
 ### 2.5 Add item panel, chips and strips (`app/ViewsListDetailView.swift`, `app/ViewsComponentsQuickAddChips.swift`)
 - **Add bar** heights: Native 48, Ledger 52, Compact 52, Tint 54, Soft 56. Shape: capsule (Compact radius 12). Fill: Native `field`; Tint/Soft/Compact `addBar`; Ledger none with a 1pt top rule. Compact 1px separator border. Horizontal padding: Ledger 24, Soft 20, others 16; top 6, bottom 10.

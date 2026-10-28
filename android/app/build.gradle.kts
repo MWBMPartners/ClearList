@@ -25,8 +25,9 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
-    // The Lists tab's first screen.
+    // The Lists tab's first screen, and a list pushed over it.
     implementation(project(":feature:home"))
+    implementation(project(":feature:listdetail"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

@@ -1,0 +1,550 @@
+package com.mwbm.clearlist.feature.listdetail
+
+import android.text.format.DateUtils
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.catalog.ItemEmoji
+import com.mwbm.clearlist.core.catalog.ListIcon
+import com.mwbm.clearlist.core.common.QuantityFormat
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.ItemRow
+import com.mwbm.clearlist.core.designsystem.component.ItemRowText
+import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
+import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
+import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
+import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
+import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.DueText
+import com.mwbm.clearlist.core.featureslogic.ItemSection
+import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.sync.ItemAttribution
+
+/** A row's place in its section, for Soft's cards (iOS `RowPosition`). */
+internal enum class RowPosition {
+    ONLY,
+    FIRST,
+    MIDDLE,
+    LAST,
+    ;
+
+    /** Soft's card piece: rounded where the section's card has its corners. */
+    fun shape(radius: Dp): Shape =
+        when (this) {
+            ONLY -> RoundedCornerShape(radius)
+            FIRST -> RoundedCornerShape(topStart = radius, topEnd = radius)
+            MIDDLE -> RectangleShape
+            LAST -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
+        }
+
+    /** Rows with another below them in the section draw a separator. */
+    val hasRowBelow: Boolean get() = this == FIRST || this == MIDDLE
+
+    companion object {
+        fun of(
+            index: Int,
+            count: Int,
+        ): RowPosition =
+            when {
+                count <= 1 -> ONLY
+                index == 0 -> FIRST
+                index == count - 1 -> LAST
+                else -> MIDDLE
+            }
+    }
+}
+
+/** One row of the item list, in order (iOS's plain `List` rows: titles are rows, not sticky headers). */
+@Immutable
+internal sealed interface ListEntry {
+    val key: Any
+
+    data class FilterEmpty(
+        val kind: ListDetailContent.FilterEmpty,
+    ) : ListEntry {
+        override val key: Any get() = "filter-empty"
+    }
+
+    data class SectionTitle(
+        val category: AisleCategory,
+        val count: Int,
+    ) : ListEntry {
+        override val key: Any get() = "title-${category.raw}"
+    }
+
+    data class Item(
+        val item: ListItem,
+        val position: RowPosition,
+    ) : ListEntry {
+        override val key: Any get() = item.id
+    }
+
+    /** An aisle being reordered: its rows together, so one can be dragged among the others. */
+    data class Reorder(
+        val section: ItemSection,
+    ) : ListEntry {
+        override val key: Any get() = "reorder-${section.category.raw}"
+    }
+
+    data class CollectedTitle(
+        val count: Int,
+    ) : ListEntry {
+        override val key: Any get() = "collected"
+    }
+
+    /** Breathing room above the add bar. */
+    data object BottomSpace : ListEntry {
+        override val key: Any get() = "bottom"
+    }
+
+    companion object {
+        /** The rows iOS's `normalListContent` and `collectedSection` draw (ViewsListDetailView.swift:761-815). */
+        fun of(
+            content: ListDetailContent,
+            collectedExpanded: Boolean,
+            reordering: Boolean,
+        ): List<ListEntry> =
+            buildList {
+                content.filterEmpty?.let { add(FilterEmpty(it)) }
+                for (section in content.sections) {
+                    add(SectionTitle(section.category, section.items.size))
+                    if (reordering) {
+                        add(Reorder(section))
+                    } else {
+                        section.items.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, section.items.size))) }
+                    }
+                }
+                if (content.collected.isNotEmpty()) {
+                    add(CollectedTitle(content.collected.size))
+                    if (collectedExpanded) {
+                        content.collected.forEachIndexed { index, item -> add(Item(item, RowPosition.of(index, content.collected.size))) }
+                    }
+                }
+                add(BottomSpace)
+            }
+    }
+}
+
+/**
+ * The items (iOS `listContent`, ViewsListDetailView.swift:733-896): aisle sections in store order, each titled
+ * with its count, then the collapsible Collected group, on a plain list. Rows are [ItemRow]s: tap the checkbox to
+ * tick (confetti and a haptic), swipe right to collect or restore, long-press for a menu; in edit mode each aisle's
+ * rows drag among themselves.
+ */
+@Composable
+internal fun ItemsList(
+    state: ListDetailState,
+    content: ListDetailContent,
+    entries: List<ListEntry>,
+    actions: ListDetailActions,
+    listState: LazyListState,
+    onRequestClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier.fillMaxSize(), state = listState) {
+        for (entry in entries) {
+            item(entry.key, contentType = entry::class) {
+                val animated = Modifier.animateItem()
+                when (entry) {
+                    is ListEntry.FilterEmpty -> FilterEmptyText(entry.kind)
+                    is ListEntry.SectionTitle ->
+                        TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
+                    is ListEntry.Item -> ItemEntry(entry.item, entry.position, content, state, actions, animated)
+                    is ListEntry.Reorder -> ReorderableSection(entry.section, content, state, actions, animated)
+                    is ListEntry.CollectedTitle ->
+                        TitleChrome(animated) {
+                            CollectedHeader(
+                                entry.count,
+                                state.isCollectedExpanded,
+                                onToggle = { actions.setCollectedExpanded(!state.isCollectedExpanded) },
+                                onClear = onRequestClear.takeIf { content.offersClearInCollected },
+                            )
+                        }
+                    ListEntry.BottomSpace -> Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+/** A section title row (iOS `DetailTitleChrome`): 16 above, 4 below (Ledger 0), centred in a row at least 52 tall. */
+@Composable
+private fun TitleChrome(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val inset = tokens.metrics.listDetail.sectionTitleInset
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = LIST_ROW_MIN_HEIGHT)
+            .padding(start = inset, end = inset, top = 16.dp, bottom = if (tokens.style == ClearlistStyle.LEDGER) 0.dp else 4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { content() }
+}
+
+/**
+ * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:1671-1708): tapping the
+ * title opens or closes the group; Clear asks first ([onClear] null for viewers and templates).
+ */
+@Composable
+internal fun CollectedHeader(
+    count: Int,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    onClear: (() -> Unit)?,
+) {
+    val tokens = ClearlistTheme.tokens
+    val red = tokens.system.red
+    val toggleLabel = stringResource(if (isExpanded) R.string.collected_hide else R.string.collected_show)
+    val value = stringResource(R.string.collected_value, count)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .weight(1f)
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onToggle)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = toggleLabel
+                    stateDescription = value
+                },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StyleSectionTitle(stringResource(R.string.collected_title), Modifier.weight(1f), detail = "$count")
+            Symbol(if (isExpanded) "chevron.up" else "chevron.down", 11f, tokens.colors.textSecondary)
+        }
+        if (onClear != null) {
+            val label = pluralStringResource(R.plurals.collected_clear_label, count, count)
+            BasicText(
+                stringResource(R.string.collected_clear),
+                Modifier
+                    .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
+                    .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onClear)
+                    .semantics { contentDescription = label }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                style = appText(12f, red, FontWeight.SemiBold),
+            )
+        }
+    }
+}
+
+/** "Everything is someone's." / "Nothing here yet. Items added now go to them." */
+@Composable
+private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
+    BasicText(
+        stringResource(if (kind == ListDetailContent.FilterEmpty.NOBODY) R.string.filter_empty_nobody else R.string.filter_empty_person),
+        Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = ClearlistTheme.colors.textSecondary, textAlign = TextAlign.Center),
+    )
+}
+
+/**
+ * One item (iOS `itemRow`, ViewsListDetailView.swift:819-896) in its row chrome: swipe right to collect or restore
+ * (green or blue, a medium haptic), left to delete once the Undo toast exists (M7e), long-press for View Details,
+ * Mark Collected or Uncollected and Delete as far as they exist. A view-only copy offers none of them.
+ */
+@Composable
+private fun ItemEntry(
+    item: ListItem,
+    position: RowPosition,
+    content: ListDetailContent,
+    state: ListDetailState,
+    actions: ListDetailActions,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val system = tokens.system
+    val haptics = rememberClearlistHaptics()
+    val canEdit = content.canEditItems
+    // Edit mode moves rows; the Collected group's rows don't swipe meanwhile either.
+    val swipes = canEdit && !state.isReordering
+    val collect = stringResource(if (item.isChecked) R.string.swipe_restore else R.string.swipe_collect)
+    val toggle = {
+        haptics(ClearlistHaptic.MEDIUM)
+        actions.toggle(item.id)
+    }
+    val leading =
+        if (swipes) {
+            listOf(
+                SwipeAction(
+                    collect,
+                    if (item.isChecked) "arrow.uturn.backward" else "checkmark.circle.fill",
+                    if (item.isChecked) system.blue else system.green,
+                    toggle,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+    val delete = actions.onDeleteItem?.takeIf { canEdit }
+    val deleteLabel = stringResource(R.string.swipe_delete)
+    val trailing = delete?.takeIf { swipes }?.let { listOf(SwipeAction(deleteLabel, "trash", system.red) { it(item) }) }.orEmpty()
+    val menu =
+        buildList {
+            actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
+            if (canEdit) {
+                add(
+                    MenuEntry(
+                        stringResource(if (item.isChecked) R.string.menu_mark_uncollected else R.string.menu_mark_collected),
+                        if (item.isChecked) "circle" else "checkmark.circle",
+                        onClick = toggle,
+                    ),
+                )
+            }
+            delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true) { it(item) }) }
+        }
+    var menuOpen by remember { mutableStateOf(false) }
+    val open = actions.onOpenItem
+    Box(modifier) {
+        SwipeActionsRow(
+            Modifier.longPressMenu(menu.isNotEmpty()) { menuOpen = true },
+            leading = leading,
+            trailing = trailing,
+            onClick = open?.let { { it(item) } },
+            onClickLabel = open?.let { stringResource(R.string.row_details, item.name) },
+        ) {
+            RowChrome(
+                position,
+                content,
+                state,
+                item,
+            ) { ItemRowFor(item, content, state, onToggle = { if (canEdit) actions.toggle(item.id) }) }
+        }
+        ContextMenu(menuOpen, onDismiss = { menuOpen = false }, entries = menu)
+    }
+}
+
+/** The design system's [ItemRow] for [item]: its emoji, amount, photo badge, second line, Compact's meta and the glow. */
+@Composable
+internal fun ItemRowFor(
+    item: ListItem,
+    content: ListDetailContent,
+    state: ListDetailState,
+    onToggle: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    val style = ClearlistTheme.style
+    val list = content.list
+    val now = LocalNow.current()
+    val assignee = content.assignee(item)
+    val locale = LocalConfiguration.current.locales[0]
+    val due = item.dueDate
+    val relative =
+        DateUtils
+            .getRelativeTimeSpanString(
+                item.createdAt.toEpochMilli(),
+                now.toEpochMilli(),
+                DateUtils.MINUTE_IN_MILLIS,
+                DateUtils.FORMAT_ABBREV_RELATIVE,
+            ).toString()
+    ItemRow(
+        name = item.name,
+        isChecked = item.isChecked,
+        listColorHex = list.accentColorHex,
+        onToggle = onToggle,
+        emoji = ItemEmoji.shown(item.emoji, item.name, state.rememberedEmoji),
+        quantityText = QuantityFormat.text(item.quantity, item.unit, locale),
+        hasPhoto = item.id in state.itemIdsWithPhotos,
+        secondLine =
+            ItemSecondLine.of(
+                style,
+                item.isChecked,
+                assignee = assignee,
+                dueText = due?.let { DueText.text(it, now, locale = locale) },
+                isOverdue = due != null && due < now,
+                notes = item.notes,
+                recipeSource = item.recipeSource,
+                checkedBy = item.checkedBy,
+                isShared = list.isSharedRemotely,
+                addedText = ItemAttribution.addedText(relative, item.addedBy, list.isSharedRemotely),
+            ),
+        compactMeta = ItemRowText.compactMeta(list.isSharedRemotely, item.isChecked, item.addedBy, item.createdAt, now),
+        isMine = assignee?.isMe == true,
+        isNewFromCollaborator = item.id in state.recentlyChanged,
+        assignControl = trailing,
+    )
+}
+
+/**
+ * An item row's insets, background and separators (iOS `DetailRowChrome`, ViewsListDetailView.swift:1740-1770):
+ * hairlines in Native, Ledger and Tint from the name to the trailing edge, a card per section in Soft with 1 dp lines
+ * across, none in Compact. The background keeps a swiped row's buttons behind it.
+ */
+@Composable
+internal fun RowChrome(
+    position: RowPosition,
+    content: ListDetailContent,
+    state: ListDetailState,
+    item: ListItem,
+    row: @Composable () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val metrics = tokens.metrics
+    val side = metrics.listDetail.rowSideInset
+    val separator = colors.separator
+    val card = metrics.listDetail.groupedCardInset
+    if (card != null) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = card)
+                .background(colors.surface, position.shape(metrics.cardRadius))
+                .padding(horizontal = side - card)
+                .drawBehind {
+                    if (position.hasRowBelow) drawRect(separator, Offset(0f, size.height - 1.dp.toPx()), size.copy(height = 1.dp.toPx()))
+                },
+        ) { row() }
+        return
+    }
+    // The separator starts where the name does: after the checkbox, and the emoji if one shows.
+    val measurer = rememberTextMeasurer()
+    val emoji = ItemEmoji.shown(item.emoji, item.name, state.rememberedEmoji)
+    val emojiStyle = AppFont.app(metrics.itemRow.emojiSize)
+    val emojiWidth = emoji?.let { measurer.measure(it, emojiStyle).size.width } ?: 0
+    val background = rowsBackground(content.list)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(background)
+            .padding(horizontal = side)
+            .drawBehind {
+                if (metrics.listDetail.rowSeparators && position.hasRowBelow) {
+                    val gap = metrics.itemRow.spacing.toPx()
+                    val start = metrics.checkbox.hitWidth.toPx() + gap + if (emoji != null) emojiWidth + gap else 0f
+                    val hairline = HAIRLINE.toPx()
+                    drawRect(separator, Offset(start, size.height - hairline), size.copy(width = size.width - start, height = hairline))
+                }
+            },
+    ) { row() }
+}
+
+/**
+ * An aisle in edit mode (iOS `.onMove` in `EditMode.active`): its rows with a grip at the trailing edge; dragging
+ * one moves it among the aisle's others, and dropping it reorders the aisle ([ListDetailActions.reorder] with the
+ * ids as shown, as iOS's `ListViewSafety.reorder` takes them). TalkBack offers Move Up and Move Down on each grip.
+ */
+@Composable
+private fun ReorderableSection(
+    section: ItemSection,
+    content: ListDetailContent,
+    state: ListDetailState,
+    actions: ListDetailActions,
+    modifier: Modifier = Modifier,
+) {
+    ReorderColumn(
+        ids = section.items.map { it.id },
+        onMove = { shown, from, to -> actions.reorder(section.category, shown, from, to) },
+        modifier = modifier,
+    ) { index, position, handle ->
+        val item = section.items[index]
+        RowChrome(RowPosition.of(position, section.items.size), content, state, item) {
+            ItemRowFor(item, content, state, onToggle = { actions.toggle(item.id) }) { handle(item.name) }
+        }
+    }
+}
+
+/**
+ * The empty list (iOS `emptyState`, ViewsListDetailView.swift:694-718): the list kind's symbol bobbing, "Your list is
+ * empty", "Tap below to start adding items" and an arrow down to the add bar.
+ */
+@Composable
+internal fun EmptyState(
+    content: ListDetailContent,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+) {
+    val colors = ClearlistTheme.colors
+    val accent = listAccent(content.list)
+    val bob =
+        if (animate) {
+            val transition = rememberInfiniteTransition(label = "empty list")
+            transition.animateFloat(
+                0f,
+                -8f,
+                infiniteRepeatable(tween(ClearlistDurations.EMPTY_LIST_BOB, easing = ClearlistEasing.EaseInOut), RepeatMode.Reverse),
+                label = "bob",
+            )
+        } else {
+            null
+        }
+    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Symbol(
+                ListIcon.symbol(content.list.emoji, content.list.listType),
+                56f,
+                accent,
+                Modifier.graphicsLayer { translationY = (bob?.value ?: 0f) * density },
+            )
+            BasicText(stringResource(R.string.empty_title), style = appText(22f, colors.text, FontWeight.Bold))
+            BasicText(stringResource(R.string.empty_message), style = appText(15f, colors.textSecondary).copy(textAlign = TextAlign.Center))
+            Symbol("arrow.down", 22f, accent)
+        }
+        Spacer(Modifier.weight(2f))
+    }
+}
+
+/**
+ * iOS 26's minimum plain-list row height, which section titles take (measured on the references: the Groceries
+ * capture's "DAIRY & EGGS", Milk and "COLLECTED" rows sit 52 pt apart).
+ */
+internal val LIST_ROW_MIN_HEIGHT = 52.dp
+
+/** UIKit's separator: one pixel at 3×. */
+private val HAIRLINE = (1f / 3f).dp
