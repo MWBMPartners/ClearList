@@ -2,6 +2,9 @@ plugins {
     id("clearlist.android.application")
     id("clearlist.android.compose")
     id("clearlist.android.hilt")
+    id("clearlist.android.roborazzi")
+    // Navigation's type-safe routes are @Serializable.
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -25,6 +28,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    // The shell: two tabs with their own back stacks, view models from Hilt, foreground and background (iOS scenePhase).
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.process)
+    testImplementation(libs.androidx.lifecycle.runtime.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

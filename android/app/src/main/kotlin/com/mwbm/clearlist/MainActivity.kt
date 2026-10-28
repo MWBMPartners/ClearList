@@ -1,40 +1,54 @@
 package com.mwbm.clearlist
 
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import androidx.activity.viewModels
+import com.mwbm.clearlist.shell.ClearlistAppShell
+import com.mwbm.clearlist.shell.ShellViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
-/** The single Activity. Until the app shell lands (M5e) it shows only the app name, in the default (Native) style. */
+/**
+ * The single Activity: the app shell, and the links that open the app (iOS `onOpenURL` and universal links,
+ * ClearlistApp.swift:194-205, ContentView.swift:192-197): `clearlist://…` and the App Link
+ * `https://clearl1st.mwbm.io/join`. It is `singleTop`, so a link opened while the app runs reaches this Activity
+ * (`onNewIntent`) rather than starting a second one.
+ */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val shell: ShellViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // A link handled before a configuration change isn't handled again.
+        if (savedInstanceState == null) openLink(intent)
         setContent {
-            ClearlistTheme {
-                Box(
-                    Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas).safeDrawingPadding(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        stringResource(R.string.app_name),
-                        style = AppFont.app(AppTextStyle.BODY).copy(color = ClearlistTheme.colors.text),
-                    )
-                }
-            }
+            ClearlistAppShell(shell, onDarkModeChanged = ::drawSystemBars)
         }
+    }
+
+    /**
+     * A link while the app runs. Public so tests can deliver one as the system does. The launch intent is kept
+     * (no `setIntent`): links are handled as they arrive, never again after the Activity is recreated.
+     */
+    public override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openLink(intent)
+    }
+
+    private fun openLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        intent.dataString?.let(shell::openLink)
+    }
+
+    /** System bar icons follow the app's Light & Dark choice, not only the system's (iOS `preferredColorScheme`). */
+    private fun drawSystemBars(dark: Boolean) {
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     }
 }

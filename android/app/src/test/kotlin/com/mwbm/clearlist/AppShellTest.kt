@@ -1,0 +1,229 @@
+package com.mwbm.clearlist
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.AppStartup
+import com.mwbm.clearlist.core.database.dao.ClearListDao
+import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTokens
+import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.shell.NEW_LIST_TAG
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import javax.inject.Inject
+
+/**
+ * The app as launched, on the app's Hilt graph (only the Keystore key is replaced): the sign-in gate, links that
+ * open the app (ClearlistApp.swift:185-205, ContentView.swift:661-766), the start-up pipeline when the tabs appear,
+ * and the theme following Settings.
+ */
+@HiltAndroidTest
+@Config(application = HiltTestApplication::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@RunWith(AndroidJUnit4::class)
+class AppShellTest {
+    @get:Rule(order = 0)
+    val hilt = HiltAndroidRule(this)
+
+    /** Closes the Activity once the Compose test has ended. */
+    @get:Rule(order = 1)
+    val activity =
+        object : ExternalResource() {
+            override fun after() {
+                scenario?.close()
+            }
+        }
+
+    @get:Rule(order = 2)
+    val compose = createEmptyComposeRule()
+
+    @Inject lateinit var settings: AppSettings
+
+    @Inject lateinit var lists: ClearListDao
+
+    @Inject lateinit var startup: AppStartup
+
+    @Inject lateinit var auth: AuthClient
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    @Before
+    fun inject() {
+        hilt.inject()
+    }
+
+    private fun launch(link: String? = null) {
+        val intent = Intent(context, MainActivity::class.java)
+        if (link != null) {
+            intent.action = Intent.ACTION_VIEW
+            intent.data = Uri.parse(link)
+        }
+        scenario = ActivityScenario.launch(intent)
+        compose.waitForIdle()
+    }
+
+    /** A link arriving while the app runs (singleTop: onNewIntent). */
+    private fun open(link: String) {
+        scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+        compose.waitForIdle()
+    }
+
+    private fun localOnly() = runBlocking { settings.set(AppSetting.SKIPPED_AUTH, true) }
+
+    /** Waits for [condition], running the main looper meanwhile: saved settings and Room results resume there. */
+    private fun waitFor(condition: () -> Boolean) =
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            condition()
+        }
+
+    private fun newListShown() = compose.onAllNodesWithTag(NEW_LIST_TAG).fetchSemanticsNodes().isNotEmpty()
+
+    private fun isTab(title: String) = hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    private fun tab(title: String) = compose.onNode(isTab(title))
+
+    private fun homeLists() = runBlocking { lists.allLists().map { it.toDomain() } }
+
+    @Test
+    fun `signed out, the app opens on the sign-in screen, and continuing without signing in opens the tabs`() {
+        launch()
+        compose.onNodeWithText("Clearlist").assertIsDisplayed()
+        compose.onNodeWithText("Your smart shopping companion").assertIsDisplayed()
+        // The start-up pipeline waits for the tabs, as iOS's waits for ContentView.
+        assertTrue(homeLists().isEmpty())
+        compose.onNodeWithText("Continue without signing in").performClick()
+        compose.waitForIdle()
+        assertTrue(settings[AppSetting.SKIPPED_AUTH])
+        tab("Lists").assertIsSelected()
+        waitFor { homeLists().isNotEmpty() }
+    }
+
+    @Test
+    fun `a join opened on the sign-in screen is kept quietly for after sign-in`() {
+        launch("clearlist://joinList?token=test")
+        waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "test" }
+        compose.onNodeWithText("Couldn't Join List").assertDoesNotExist()
+        compose.onNodeWithText("Continue without signing in").assertIsDisplayed()
+    }
+
+    @Test
+    fun `using the app without an account, a join waits for sign-in and says so`() {
+        localOnly()
+        launch("https://clearl1st.mwbm.io/join?token=abc123")
+        waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "abc123" }
+        compose.onNodeWithText("Couldn't Join List").assertIsDisplayed()
+        compose
+            .onNodeWithText("Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically.")
+            .assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Couldn't Join List").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a widget link while the app runs brings the Lists tab forward and asks Home for the list`() {
+        localOnly()
+        launch()
+        tab("Analytics").performClick()
+        compose.waitForIdle()
+        tab("Analytics").assertIsSelected()
+        open("clearlist://list?id=0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E")
+        waitFor { settings[AppSetting.OPEN_LIST_ID] == "0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E" }
+        waitFor { compose.onAllNodes(isTab("Lists") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+        tab("Lists").assertIsSelected()
+    }
+
+    @Test
+    fun `the start-up pipeline seeds Groceries once, however often it runs`() {
+        localOnly()
+        launch()
+        waitFor { homeLists().isNotEmpty() }
+        val starter = homeLists().single()
+        assertEquals("Groceries", starter.name)
+        waitFor { settings[AppSetting.NATIVE_GROCERY_LIST_ID].isNotEmpty() }
+        assertEquals(starter.id.toString().uppercase(), settings[AppSetting.NATIVE_GROCERY_LIST_ID])
+        // The launch ran once for this account; coming back to the foreground decides nothing new.
+        compose.runOnIdle { assertNull(startup.launch(auth.accountLease, isActive = true)) }
+        val foreground = compose.runOnIdle { checkNotNull(startup.foreground()) }
+        waitFor { foreground.isCompleted }
+        assertEquals(listOf(starter.id), homeLists().map { it.id })
+    }
+
+    @Test
+    fun `the style and Light and Dark follow Settings as they change`() {
+        localOnly()
+        runBlocking {
+            settings.set(AppSetting.APP_STYLE, AppStyle.LEDGER)
+            settings.set(AppSetting.COLOR_SCHEME, AppColorScheme.LIGHT)
+        }
+        launch()
+        waitFor { homeLists().isNotEmpty() && newListShown() }
+        compose.onNodeWithTag(NEW_LIST_TAG).assertIsDisplayed()
+        assertEquals(canvas(ClearlistStyle.LEDGER, dark = false), topLeftPixel())
+
+        runBlocking { settings.set(AppSetting.COLOR_SCHEME, AppColorScheme.DARK) }
+        waitFor { topLeftPixel() == canvas(ClearlistStyle.LEDGER, dark = true) }
+
+        runBlocking { settings.set(AppSetting.APP_STYLE, AppStyle.SOFT) }
+        waitFor { topLeftPixel() == canvas(ClearlistStyle.SOFT, dark = true) }
+        // Same screen, other bar: Soft's New list is the round plus.
+        compose.onNodeWithTag(NEW_LIST_TAG).assertIsDisplayed()
+        tab("Lists").assertIsSelected()
+    }
+
+    private fun canvas(
+        style: ClearlistStyle,
+        dark: Boolean,
+    ): Int =
+        ClearlistTokens
+            .of(style, dark)
+            .colors.canvas
+            .toArgb()
+
+    private fun topLeftPixel(): Int {
+        val image = compose.onRoot().captureToImage()
+        val pixels = IntArray(1)
+        image.readPixels(pixels, startX = 2, startY = 2, width = 1, height = 1)
+        return pixels.single()
+    }
+}

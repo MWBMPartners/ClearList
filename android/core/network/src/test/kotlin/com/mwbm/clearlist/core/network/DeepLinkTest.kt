@@ -1,0 +1,63 @@
+package com.mwbm.clearlist.core.network
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** The links iOS `ContentView.handleDeepLink` routes (ContentView.swift:661-817), read as iOS reads them. */
+class DeepLinkTest {
+    @Test
+    fun `invites from the site and the custom scheme are joins`() {
+        assertEquals(DeepLink.Join("abc123"), DeepLink.parse("clearlist://joinList?token=abc123"))
+        assertEquals(DeepLink.Join("abc123"), DeepLink.parse("https://clearl1st.mwbm.io/join?token=abc123"))
+        assertEquals(DeepLink.Join("abc"), DeepLink.parse("https://clearl1st.mwbm.io/join/extra?token=abc"))
+        // A join link without a token is nothing at all.
+        assertNull(DeepLink.parse("clearlist://joinList"))
+        assertNull(DeepLink.parse("https://clearl1st.mwbm.io/join"))
+        assertNull(DeepLink.parse("https://clearl1st.mwbm.io/get"))
+    }
+
+    @Test
+    fun `a widget tap opens its list, by the id as the link spells it`() {
+        val id = "0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E"
+        assertEquals(DeepLink.OpenList(id), DeepLink.parse("clearlist://list?id=$id"))
+        assertEquals(DeepLink.OpenList("not-a-uuid"), DeepLink.parse("CLEARLIST://LIST?id=not-a-uuid"))
+        assertNull(DeepLink.parse("clearlist://list"))
+        assertNull(DeepLink.parse("clearlist://list?id="))
+        assertNull(DeepLink.parse("clearlist://list?ID=x"))
+    }
+
+    @Test
+    fun `added items are split on commas, trimmed of spaces and tabs, blanks dropped`() {
+        assertEquals(
+            DeepLink.AddItems("L1", listOf("Milk", "Eggs", "Ice cream"), "Pancakes"),
+            DeepLink.parse("clearlist://addItems?listId=L1&items=Milk,%20Eggs%09,,%20,Ice%20cream&recipe=Pancakes"),
+        )
+        // Line breaks aren't trimmed (Swift `.whitespaces`), and an empty recipe is none.
+        assertEquals(DeepLink.AddItems("L1", listOf("Tea\n"), null), DeepLink.parse("clearlist://additems?listId=L1&items=Tea%0A&recipe="))
+        // Only commas and blanks: still a link, with nothing to add (iOS still marks the list updated).
+        assertEquals(DeepLink.AddItems("L1", emptyList(), null), DeepLink.parse("clearlist://addItems?listId=L1&items=,%20"))
+        assertNull(DeepLink.parse("clearlist://addItems?listId=L1"))
+        assertNull(DeepLink.parse("clearlist://addItems?items=Milk"))
+        assertNull(DeepLink.parse("clearlist://addItems?listId=&items=Milk"))
+    }
+
+    @Test
+    fun `query values decode as URLComponents does`() {
+        // Plus stays a plus, the last of a repeated name wins, a bare name is an empty value.
+        assertEquals(DeepLink.Recipe("a+b c"), DeepLink.parse("clearlist://recipe?code=a+b%20c"))
+        assertEquals(DeepLink.Recipe("second"), DeepLink.parse("clearlist://recipe?code=first&code=second"))
+        assertNull(DeepLink.parse("clearlist://recipe?code=first&code"))
+        assertEquals(DeepLink.Recipe("🍝"), DeepLink.parse("clearlist://recipe?code=%F0%9F%8D%9D"))
+        assertNull(DeepLink.parse("clearlist://recipe?code=%zz"))
+    }
+
+    @Test
+    fun `other links are not routes`() {
+        assertNull(DeepLink.parse("clearlist://settings"))
+        assertNull(DeepLink.parse("clearlist:list?id=x"))
+        assertNull(DeepLink.parse("https://example.com/list?id=x"))
+        assertNull(DeepLink.parse("not a link"))
+        assertNull(DeepLink.parse(""))
+    }
+}

@@ -18,6 +18,10 @@ public interface TrackedBasketDao {
     @Upsert
     public suspend fun upsertItems(items: List<TrackedBasketItemEntity>)
 
+    /** Every tracked item (the launch's product-key rebuild). */
+    @Query("SELECT * FROM tracked_basket_items")
+    public suspend fun allItems(): List<TrackedBasketItemEntity>
+
     @Query("DELETE FROM tracked_basket_items WHERE basketId = :basketId")
     public suspend fun deleteItems(basketId: UUID): Int
 
