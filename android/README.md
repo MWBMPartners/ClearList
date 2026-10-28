@@ -16,6 +16,9 @@ Requires JDK 21. Run these from `android/`.
 ```sh
 ./gradlew check                      # JVM modules: model, sync, network… (no Android SDK needed)
 ./gradlew :app:assembleDebug         # needs an Android SDK (local.properties sdk.dir or ANDROID_HOME)
+./gradlew recordRoborazziDebug -Proborazzi.test.verify=false   # re-record screenshots after a deliberate visual change
 ```
+
+With an SDK, `check` also compares every screenshot test with its image in `src/test/screenshots/` and fails on any difference.
 
 Android modules are included automatically when an SDK is found, or when `-Pclearlist.android=true` is passed.

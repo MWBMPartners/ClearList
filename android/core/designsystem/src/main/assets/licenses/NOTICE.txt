@@ -1,0 +1,35 @@
+Clearlist for Android: third-party fonts and icons
+
+FONTS (res/font), the same files the iOS app bundles, unmodified. Each is licensed under the SIL Open Font
+License, Version 1.1; the full licence text for each family is in licenses/fonts/.
+
+  DM Sans (Regular, Medium, SemiBold, Bold)
+    Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+    licenses/fonts/OFL-DMSans.txt
+  Figtree (Regular, Medium, SemiBold, Bold)
+    Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+    licenses/fonts/OFL-Figtree.txt
+  IBM Plex Sans (Light, Regular, Medium, SemiBold)
+    Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+    licenses/fonts/OFL-IBMPlexSans.txt
+  IBM Plex Mono (Light, Regular, Medium)
+    Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+    licenses/fonts/OFL-IBMPlexMono.txt
+  JetBrains Mono (Regular, Medium)
+    Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+    licenses/fonts/OFL-JetBrainsMono.txt
+  Manrope (Regular, Medium, SemiBold, Bold)
+    Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+    licenses/fonts/OFL-Manrope.txt
+
+ICONS (res/drawable/ic_sym_*.xml)
+
+  Material Symbols (Rounded, weight 400), Copyright Google LLC, licensed under the Apache License, Version 2.0
+  (licenses/material-symbols/LICENSE.txt). Taken from the npm package @material-symbols/svg-400 0.48.2, which
+  republishes Google's SVGs (https://github.com/google/material-design-icons), and converted to Android vector
+  drawables by tools/generate_icons.py. Some drawables combine a Material Symbol with Material's ring or disc
+  (for example a pound sign in a circle); ic_sym_teddy_bear.xml is drawn for this app.
+
+APP ICON
+
+  The launcher icon is the Clearlist iOS app icon, the app owner's own artwork.

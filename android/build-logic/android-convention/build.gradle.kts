@@ -10,6 +10,7 @@ dependencies {
     implementation(libs.ksp.gradle.plugin)
     implementation(libs.hilt.gradle.plugin)
     implementation(libs.room.gradle.plugin)
+    implementation(libs.roborazzi.gradle.plugin)
     implementation(libs.ktlint.gradle.plugin)
 }
 
@@ -34,6 +35,10 @@ gradlePlugin {
         register("androidRoom") {
             id = "clearlist.android.room"
             implementationClass = "AndroidRoomConventionPlugin"
+        }
+        register("androidRoborazzi") {
+            id = "clearlist.android.roborazzi"
+            implementationClass = "AndroidRoborazziConventionPlugin"
         }
     }
 }

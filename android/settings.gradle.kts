@@ -51,6 +51,7 @@ if (androidSdkAvailable) {
     include(
         ":core:database",
         ":core:datastore",
+        ":core:designsystem",
         ":app",
     )
 }
