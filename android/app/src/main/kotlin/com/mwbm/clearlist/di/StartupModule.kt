@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppStartup
 import com.mwbm.clearlist.core.data.InviteRedemption
+import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -70,14 +71,15 @@ object StartupModule {
         @ApplicationScope scope: CoroutineScope,
     ): InviteRedemption = InviteRedemption(auth, settings, engine, scope)
 
-    /** Adding items from a link and recipe imports come with the list screens (M7) and recipes (M12). */
+    /** Items from a link go into their list ([ListsModule]); recipe imports come with recipes (M12). */
     @Provides
     @Singleton
     fun appLinkRouter(
         settings: AppSettings,
         outgoingShare: OutgoingShare,
         invites: InviteRedemption,
-    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites)
+        imports: LinkedItemImports,
+    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites, imports)
 
     @Provides
     @ProcessLifecycle

@@ -7,7 +7,6 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
-import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -16,11 +15,9 @@ import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.startup.AppSession
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -70,7 +67,6 @@ sealed interface Gate {
  * The app shell's state (iOS `ClearlistApp` and `ContentView`): the theme from Settings, the gate, links that open
  * the app, the join alert, and the start-up pipeline once the tabs appear.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ShellViewModel
     @Inject
@@ -80,7 +76,6 @@ class ShellViewModel
         private val router: AppLinkRouter,
         private val invites: InviteRedemption,
         private val session: AppSession,
-        lists: ClearListDao,
     ) : ViewModel() {
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
@@ -90,18 +85,6 @@ class ShellViewModel
         val gate: StateFlow<Gate> =
             combine(auth.account, settings.flow(AppSetting.SKIPPED_AUTH), Gate::of)
                 .stateIn(viewModelScope, SharingStarted.Eagerly, Gate.of(auth.account.value, settings[AppSetting.SKIPPED_AUTH]))
-
-        /**
-         * Whether Home has any list or template for this account (iOS `HomeSections.hasAnyLists`): the style tab bar
-         * offers New list only then. Moves to Home's own view model when Home draws its bottom bar (M7).
-         */
-        val hasAnyLists: StateFlow<Boolean> =
-            auth.account
-                .flatMapLatest { account ->
-                    combine(lists.observeHomeLists(account.lease.scope), lists.observeTemplates(account.lease.scope)) { home, templates ->
-                        home.isNotEmpty() || templates.isNotEmpty()
-                    }
-                }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
         /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:188-191). */
         val openListId: StateFlow<String> =

@@ -23,6 +23,10 @@ public interface HouseholdMemberDao {
     @Query("SELECT * FROM household_members WHERE isCurrentUser = 1 ORDER BY createdAt, id")
     public suspend fun currentUsers(): List<HouseholdMemberEntity>
 
+    /** The same, as it changes: Home counts the items given to the first one's name (iOS `HomeView.householdMe`). */
+    @Query("SELECT * FROM household_members WHERE isCurrentUser = 1 ORDER BY createdAt, id")
+    public fun observeCurrentUsers(): Flow<List<HouseholdMemberEntity>>
+
     @Query("DELETE FROM household_members WHERE id = :id")
     public suspend fun delete(id: UUID): Int
 }

@@ -40,7 +40,12 @@ class ShellScreenshotTest {
     fun shell() {
         compose.setContent {
             ClearlistTheme(style = style, darkMode = dark) {
-                MainShell(rememberNavController(), hasAnyLists = true, openListId = "", onNewList = {})
+                MainShell(rememberNavController(), openListId = "", onNewList = {}, home = {
+                    _,
+                    tabBar,
+                    ->
+                    HomePlaceholder { tabBar(true) }
+                })
             }
         }
         for (each in ClearlistStyle.entries) {

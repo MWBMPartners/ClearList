@@ -32,7 +32,7 @@ import com.mwbm.clearlist.core.designsystem.type.FontDesign
 // The screens the shell hosts, empty until their milestones draw them. Each tab's first screen carries the style tab
 // bar, as iOS draws it on the tab's root (ContentView.swift:64-69, ViewsHomeView.swift:355-384); pushed screens don't.
 
-/** The Lists tab's first screen: Home, drawn in M7 (iOS `HomeView`). */
+/** Home's stand-in where the shell is shown on its own (its tests); the app shows `:feature:home`'s `HomeScreen`. */
 @Composable
 fun HomePlaceholder(tabBar: @Composable () -> Unit) = TabRoot(tabBar)
 

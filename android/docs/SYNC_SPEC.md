@@ -299,6 +299,8 @@ Each hook applies only if the list is shared and visible to the current account.
 - `schedulePush` writes the journal entry right away. It records the current fields with baseline `sentFields ?? serverFields` and enqueues the upsert (`:853-862`).
 - `scheduleFlush` runs a single shared task that sleeps **400 ms**, then `flushPendingPushes` calls `pushItem` or `pushListMetadata` for every pending id (`:864-887`). The debounce does not restart: the first scheduled call fixes the flush time and later calls join it.
 
+**Android has no save observer.** `ListRepository` (`:core:data`) makes every screen's local write and then calls the hook iOS would reach: the hot paths above where iOS calls them (`itemAdded`, `itemToggled`, `pushItem` for a chip's quantity bump, `itemWillBeDeleted` before the local delete), `itemEdited` where iOS relies on the observer (any other item edit, each item a reorder moves, a link's items: `ContentView.handleAddItemsLink` only inserts them), and `listEdited` after every list write (the observer records every saved list; an unchanged one sends nothing). A shared list's deletion goes through `deleteList` (§6.4), never item tombstones (STATUS M7a).
+
 **`pushItem(item, listID)`** (`:693-705`):
 
 1. `fields = outgoingFields(item)`, which first fits the item within server bounds.

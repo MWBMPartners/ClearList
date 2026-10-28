@@ -2,6 +2,7 @@ package com.mwbm.clearlist.shell
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -28,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.UUID
 import kotlin.reflect.KClass
 
 /** The two tabs (iOS ContentView's TabView): their own back stacks, back, the tab bars per style, New list. */
@@ -43,15 +46,24 @@ class ShellNavigationTest {
     private var openListId by mutableStateOf("")
     private var newListTaps = 0
 
+    /** What the Lists tab's effects were last given: Home's entry, and how to open a list. */
+    private var listsTab: Pair<NavBackStackEntry, (UUID) -> Unit>? = null
+
     private fun show(initial: ClearlistStyle = ClearlistStyle.NATIVE) {
         style = initial
         compose.setContent {
             ClearlistTheme(style = style, darkMode = false) {
                 MainShell(
                     navController = rememberNavController().also { nav = it },
-                    hasAnyLists = hasAnyLists,
                     openListId = openListId,
                     onNewList = { newListTaps++ },
+                    home = { _, tabBar -> HomePlaceholder { tabBar(hasAnyLists) } },
+                    listsTab = { home, openList ->
+                        DisposableEffect(home) {
+                            listsTab = home to openList
+                            onDispose { listsTab = null }
+                        }
+                    },
                 )
             }
         }
@@ -217,11 +229,44 @@ class ShellNavigationTest {
     }
 
     @Test
+    fun `Home's effects run while the Lists tab shows, and a list it opens replaces one already open`() {
+        show()
+        compose.waitForIdle()
+        val (home, openList) = checkNotNull(listsTab)
+        assertTrue(home.destination.hasRoute(HomeRoute::class))
+
+        val first = UUID.randomUUID()
+        compose.runOnIdle { openList(first) }
+        compose.waitForIdle()
+        assertTrue(on(ListRoute::class))
+        assertEquals(first.toString(), nav.currentBackStackEntry?.arguments?.getString("listId"))
+        // Still running under a pushed list.
+        assertEquals(home, listsTab?.first)
+
+        val second = UUID.randomUUID()
+        compose.runOnIdle { openList(second) }
+        compose.waitForIdle()
+        assertEquals(second.toString(), nav.currentBackStackEntry?.arguments?.getString("listId"))
+        back()
+        compose.waitForIdle()
+        assertTrue(on(HomeRoute::class))
+
+        tab("Analytics").performClick()
+        compose.waitForIdle()
+        assertEquals(null, listsTab)
+        tab("Lists").performClick()
+        compose.waitForIdle()
+        assertTrue(listsTab?.first?.destination?.hasRoute(HomeRoute::class) == true)
+    }
+
+    @Test
     fun `both tabs' screens survive the Activity being recreated`() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
-                MainShell(rememberNavController().also { nav = it }, hasAnyLists = true, openListId = "", onNewList = {})
+                MainShell(rememberNavController().also { nav = it }, openListId = "", onNewList = {}, home = { _, tabBar ->
+                    HomePlaceholder { tabBar(true) }
+                })
             }
         }
         push(ListRoute("L1"))

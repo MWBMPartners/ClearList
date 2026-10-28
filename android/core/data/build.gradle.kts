@@ -8,9 +8,9 @@ plugins {
 dependencies {
     api(project(":core:sync"))
     api(project(":core:network"))
+    // The rules the repositories write by (add, reorder, emoji memory).
+    implementation(project(":core:features-logic"))
     testImplementation(libs.kotlinx.coroutines.test)
-    // IosSettingsSourcesTest names the keys other modules own by their own constants.
-    testImplementation(project(":core:features-logic"))
 }
 
 // IosSettingsSourcesTest reads the iOS app's Swift files (this repository's ios/), so a key iOS adds fails it here.

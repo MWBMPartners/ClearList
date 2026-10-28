@@ -19,7 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -30,6 +35,9 @@ import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.feature.home.HomeScreen
+import com.mwbm.clearlist.feature.home.HomeViewModel
+import java.util.UUID
 
 /**
  * The whole app (iOS `ClearlistApp`'s window): the chosen style and Light & Dark, then the sign-in screen or the
@@ -51,15 +59,17 @@ fun ClearlistAppShell(
             is Gate.Main ->
                 key(current.lease.generation) {
                     LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }
-                    val hasAnyLists by viewModel.hasAnyLists.collectAsStateWithLifecycle()
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                     MainShell(
                         navController = rememberNavController(),
-                        hasAnyLists = hasAnyLists,
                         openListId = openListId,
-                        // The New List sheet comes with Home (M7).
+                        // The New List sheet comes with M7c.
                         onNewList = {},
+                        home = { openList, tabBar ->
+                            HomeScreen(hiltViewModel<HomeViewModel>(), onOpenList = { openList(it.id) }, tabBar = tabBar)
+                        },
+                        listsTab = { homeEntry, openList -> ListsTabEffects(hiltViewModel(homeEntry), openList) },
                     )
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                 }
@@ -68,18 +78,46 @@ fun ClearlistAppShell(
 }
 
 /**
+ * What runs while the Lists tab shows, whichever of its screens is on top: Home opens the lists it is asked to
+ * (`clearlist.openListID`, ViewsHomeView.swift:243-256), and leaving the foreground ends a delete's Undo window
+ * (ViewsComponentsListDeletionUndo.swift:116-118) so the deletion can't outlive the app.
+ */
+@Composable
+private fun ListsTabEffects(
+    home: HomeViewModel,
+    openList: (UUID) -> Unit,
+) {
+    val open by rememberUpdatedState(openList)
+    LaunchedEffect(home) { home.openRequests.collect { open(it) } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP, ProcessLifecycleOwner.get()) { home.commitDelete() }
+}
+
+/**
+ * Pushes a list on the Lists tab, over Home: a list already open there is replaced, as iOS gives each opened list
+ * a new identity (ViewsHomeView.swift:237-242).
+ */
+fun NavHostController.openList(id: UUID) {
+    navigate(ListRoute(id.toString())) { popUpTo<HomeRoute>() }
+}
+
+/**
  * The two tabs, each with its own back stack (iOS `ContentView`'s `TabView`, ContentView.swift:57-73). Native keeps
  * the system tab bar on every screen; the other styles draw their own on each tab's first screen only. Changing
  * style changes only the bar: both tabs keep their screens. A list Home is asked to open ([openListId]) brings the
  * Lists tab forward (ContentView.swift:188-191).
+ *
+ * [home] draws the Lists tab's first screen, given how to open a list and the style tab bar to draw, which it tells
+ * whether there are lists (New list shows only then). [listsTab] runs while the Lists tab shows, with Home's back
+ * stack entry (Home's view model lives there).
  */
 @Composable
 fun MainShell(
     navController: NavHostController,
-    hasAnyLists: Boolean,
     openListId: String,
     onNewList: () -> Unit,
     modifier: Modifier = Modifier,
+    home: @Composable (openList: (UUID) -> Unit, tabBar: @Composable (hasAnyLists: Boolean) -> Unit) -> Unit,
+    listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
 ) {
     val usesSystemTabBar = ClearlistTheme.metrics.usesSystemTabBar
     val backStack by navController.currentBackStackEntryAsState()
@@ -87,9 +125,14 @@ fun MainShell(
     LaunchedEffect(openListId) { if (openListId.isNotEmpty()) ShellTab.LISTS.select(navController) }
 
     // Read inside the destinations, so the graph itself never changes and no back stack is reset.
-    val lists by rememberUpdatedState(hasAnyLists)
+    val homeScreen by rememberUpdatedState(home)
     val newList by rememberUpdatedState(onNewList)
     val select = remember(navController) { { tab: ShellTab -> tab.select(navController) } }
+    val openList = remember(navController) { { id: UUID -> navController.openList(id) } }
+    if (selected == ShellTab.LISTS) {
+        val homeEntry = remember(backStack) { runCatching { navController.getBackStackEntry<HomeRoute>() }.getOrNull() }
+        homeEntry?.let { listsTab(it, openList) }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -109,11 +152,11 @@ fun MainShell(
         ) {
             navigation<ListsTab>(startDestination = HomeRoute) {
                 composable<HomeRoute> {
-                    // ViewsHomeView.swift:381-382: New list once there are lists, except in Compact (it's in the list).
-                    val offersNewList = lists && ClearlistTheme.style != ClearlistStyle.COMPACT
-                    HomePlaceholder(tabBar = {
+                    homeScreen(openList) { hasAnyLists ->
+                        // ViewsHomeView.swift:381-382: New list once there are lists, except in Compact (it's in the list).
+                        val offersNewList = hasAnyLists && ClearlistTheme.style != ClearlistStyle.COMPACT
                         StyleTabBarIfDrawn(ShellTab.LISTS, select, onNewList = { newList() }.takeIf { offersNewList })
-                    })
+                    }
                 }
                 composable<ListRoute> { ListPlaceholder() }
             }

@@ -46,6 +46,11 @@ public interface ReceiptDao {
     @Query("SELECT * FROM receipts ORDER BY receiptDate DESC")
     public fun observeReceipts(): Flow<List<ReceiptWithItems>>
 
+    /** Only the newest receipt: the one that can drive Home's Buy Again card (iOS `HomeView.latestReceiptDescriptor`). */
+    @Transaction
+    @Query("SELECT * FROM receipts ORDER BY receiptDate DESC LIMIT 1")
+    public fun observeLatestReceipt(): Flow<ReceiptWithItems?>
+
     /** Receipts dated in `[from, to)`, newest first. */
     @Transaction
     @Query("SELECT * FROM receipts WHERE receiptDate >= :from AND receiptDate < :to ORDER BY receiptDate DESC")

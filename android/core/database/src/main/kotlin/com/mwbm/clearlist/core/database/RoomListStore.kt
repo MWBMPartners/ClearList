@@ -1,0 +1,108 @@
+package com.mwbm.clearlist.core.database
+
+import androidx.room3.withWriteTransaction
+import com.mwbm.clearlist.core.data.ListRows
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.storageScope
+import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.EmojiMemory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+
+/**
+ * The screens' [ListStore] on Room. A [ListKey] is a row key: the list's id and its account scope, or
+ * [PERSONAL_SCOPE] for a personal list. Reads that a screen shows are `Flow`s over the DAOs' queries; every edit is
+ * one write transaction, so a pull applied meanwhile waits for it rather than being overwritten.
+ */
+public class RoomListStore(
+    private val db: ClearlistDatabase,
+) : ListStore {
+    private val listDao = db.clearListDao()
+    private val itemDao = db.listItemDao()
+    private val householdDao = db.householdMemberDao()
+
+    private val ListKey.storage: String get() = accountScope ?: PERSONAL_SCOPE
+
+    override fun activeLists(scope: String): Flow<List<ClearList>> =
+        listDao.observeHomeLists(scope).map { rows -> rows.map { it.toDomain() } }
+
+    override fun templates(scope: String): Flow<List<ClearList>> =
+        listDao.observeTemplates(scope).map { rows -> rows.map { it.toDomain() } }
+
+    override fun archivedLists(scope: String): Flow<List<ClearList>> =
+        listDao.observeArchivedLists(scope).map { rows -> rows.map { it.toDomain() } }
+
+    override fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>> =
+        itemDao.observeVisibleItems(scope).map { rows ->
+            rows.groupBy({ ListKey(it.listId, it.accountScope.takeUnless { scope -> scope == PERSONAL_SCOPE }) }, { it.toDomain() })
+        }
+
+    override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }
+
+    override suspend fun list(key: ListKey): ClearList? = listDao.list(key.storage, key.id)?.toDomain()
+
+    override suspend fun copies(id: UUID): List<ClearList> = listDao.copies(id).map { it.toDomain() }
+
+    override suspend fun items(key: ListKey): List<ListItem> = itemDao.items(key.storage, key.id).map { it.toDomain() }
+
+    override suspend fun insertList(
+        list: ClearList,
+        items: List<ListItem>,
+    ) {
+        db.withWriteTransaction {
+            listDao.upsert(list.toEntity())
+            itemDao.upsertAll(items.map { it.toEntity(list.id, list.storageScope) })
+        }
+    }
+
+    override suspend fun <T> edit(
+        key: ListKey,
+        change: suspend ListRows.(list: ClearList) -> T,
+    ): T? =
+        db.withWriteTransaction {
+            val list = listDao.list(key.storage, key.id)?.toDomain() ?: return@withWriteTransaction null
+            Rows(key).change(list)
+        }
+
+    /** One copy's rows: items are read and written only within that copy. */
+    private inner class Rows(
+        private val key: ListKey,
+    ) : ListRows {
+        private val scope = key.storage
+
+        override suspend fun items(): List<ListItem> = itemDao.items(scope, key.id).map { it.toDomain() }
+
+        override suspend fun item(id: UUID): ListItem? = itemDao.item(scope, id)?.takeIf { it.listId == key.id }?.toDomain()
+
+        override suspend fun saveList(list: ClearList) {
+            require(list.key == key) { "An edit saves only the list it is editing" }
+            listDao.upsert(list.toEntity())
+        }
+
+        override suspend fun saveItem(item: ListItem) {
+            itemDao.upsert(item.toEntity(key.id, scope))
+        }
+
+        override suspend fun deleteItem(id: UUID) {
+            if (itemDao.item(scope, id)?.listId == key.id) itemDao.delete(scope, id)
+        }
+
+        override suspend fun deleteList() {
+            listDao.delete(scope, key.id)
+        }
+    }
+}
+
+/** The person's emoji per item name, read from the stored mappings (iOS `RememberedEmoji.reload`). */
+public class RoomRememberedEmoji(
+    private val db: ClearlistDatabase,
+) : RememberedEmoji {
+    override suspend fun remembered(): Map<String, String> = EmojiMemory.remembered(db.customEmojiMappingDao().all().map { it.toDomain() })
+}

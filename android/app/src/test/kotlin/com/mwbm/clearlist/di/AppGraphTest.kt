@@ -4,8 +4,15 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.RestoredInstall
 import com.mwbm.clearlist.core.data.AiSettings
+import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
+import com.mwbm.clearlist.core.data.LinkedItemImports
+import com.mwbm.clearlist.core.data.ListDeleterFactory
+import com.mwbm.clearlist.core.data.ListLinkImports
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PendingItemDelete
@@ -15,6 +22,7 @@ import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.dao.ClearListDao
@@ -52,6 +60,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -138,6 +147,20 @@ class AppGraphTest {
 
     @Inject lateinit var pendingItemDelete: PendingItemDelete
 
+    @Inject lateinit var listStore: ListStore
+
+    @Inject lateinit var repository: ListRepository
+
+    @Inject lateinit var repositoryAgain: Provider<ListRepository>
+
+    @Inject lateinit var listDeleters: ListDeleterFactory
+
+    @Inject lateinit var itemDeleteUndos: ItemDeleteUndoFactory
+
+    @Inject lateinit var router: AppLinkRouter
+
+    @Inject lateinit var linkedItemImports: LinkedItemImports
+
     @Inject lateinit var restoredInstall: RestoredInstall
 
     @Inject lateinit var clock: Clock
@@ -172,6 +195,16 @@ class AppGraphTest {
         assertEquals("guest", auth.accountScope)
         assertFalse(engine.hasUnsentItems(UUID.randomUUID()))
         assertFalse(realtime.isConnected)
+    }
+
+    @Test
+    fun `the screens write lists and items through one repository over Room, links included`() {
+        assertTrue(listStore is RoomListStore)
+        assertSame(repository, repositoryAgain.get())
+        assertTrue(linkedItemImports is ListLinkImports)
+        assertNotNull(listDeleters)
+        assertNotNull(itemDeleteUndos)
+        assertNotNull(router)
     }
 
     @Test

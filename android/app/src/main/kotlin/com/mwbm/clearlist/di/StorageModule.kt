@@ -4,10 +4,14 @@ import android.content.Context
 import com.mwbm.clearlist.RestoredInstall
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NutritionCacheStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
+import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.dao.AisleMemoryDao
 import com.mwbm.clearlist.core.database.dao.AppliedInboxOperationDao
@@ -103,6 +107,15 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun nutritionCacheStore(db: ClearlistDatabase): NutritionCacheStore = RoomNutritionCacheStore(db)
+
+    /** The lists and items the screens show and write (through `ListRepository`). */
+    @Provides
+    @Singleton
+    fun listStore(db: ClearlistDatabase): ListStore = RoomListStore(db)
+
+    @Provides
+    @Singleton
+    fun rememberedEmoji(db: ClearlistDatabase): RememberedEmoji = RoomRememberedEmoji(db)
 }
 
 /**

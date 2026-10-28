@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home: the Lists screen (ViewsHomeView.swift). -->
+    <string name="home_title">Lists</string>
+    <string name="home_search_prompt">Search lists and items</string>
+
+    <!-- Section titles (ViewsHomeView.swift:813, :827, :841, :850). -->
+    <string name="home_section_pinned">Pinned</string>
+    <string name="home_section_lists">Lists</string>
+    <string name="home_section_all_lists">All lists</string>
+    <string name="home_section_templates">Templates</string>
+    <string name="home_section_item_matches">Items in Lists</string>
+
+    <!-- Native's header (ViewsHomeView.swift:706-711): "{n} items to get across {m} lists"; and a template's count (:1184). -->
+    <string name="home_summary">%1$s to get across %2$s</string>
+    <plurals name="home_items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="home_lists">
+        <item quantity="one">%d list</item>
+        <item quantity="other">%d lists</item>
+    </plurals>
+
+    <!-- A search with nothing found (ViewsHomeView.swift:791-793). -->
+    <string name="home_no_results_title">No results for \"%1$s\"</string>
+    <string name="home_no_results_message">Try a different list name or item.</string>
+
+    <!-- No lists at all (ViewsHomeView.swift:1631-1635). -->
+    <string name="home_empty_title">No lists yet</string>
+    <string name="home_empty_message">Create your first list to start\norganising your shopping.</string>
+</resources>

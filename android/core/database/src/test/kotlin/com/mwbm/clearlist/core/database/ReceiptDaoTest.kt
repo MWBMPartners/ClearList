@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.database.Fixtures.LARGE_MONEY
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.UNICODE_NAME
 import com.mwbm.clearlist.core.database.Fixtures.id
+import com.mwbm.clearlist.core.database.entity.ReceiptEntity
 import com.mwbm.clearlist.core.database.entity.ReceiptWithItems
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toDomain
@@ -157,5 +158,28 @@ class ReceiptDaoTest : DatabaseTest() {
             assertEquals(1, receipts.reassignHouseholdMember(from = id(8), to = id(9)))
 
             assertEquals(id(9), receipts.receipt(id(1))?.receipt?.householdMemberId)
+        }
+
+    /** iOS Cycle2HomeTests `buyAgainFetchesOnlyTheNewestReceipt`: Home reads one receipt, the newest, however many there are. */
+    @Test
+    fun `buy again fetches only the newest receipt`() =
+        runTest {
+            for (day in 0 until 200) {
+                receipts.save(
+                    ReceiptEntity(
+                        id = id(1_000 + day),
+                        storeName = "Store $day",
+                        receiptDate = T0.minusSeconds(day * 86_400L),
+                        total = 10.0,
+                    ),
+                    emptyList(),
+                )
+            }
+            receipts.observeLatestReceipt().test {
+                assertEquals("Store 0", awaitItem()?.receipt?.storeName)
+                receipts.save(ReceiptEntity(id = id(999), storeName = "Newer", receiptDate = T0.plusSeconds(60), total = 1.0), emptyList())
+                assertEquals("Newer", awaitItem()?.receipt?.storeName)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 }

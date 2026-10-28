@@ -49,8 +49,11 @@ public data class ClearList(
     val reminderWeekday: Int? = null,
     val reminderDate: Instant? = null,
 ) {
-    /** Viewer and revoked copies never write (iOS `isSharedViewer`). */
-    val isSharedViewer: Boolean get() = shareRole?.isReadOnly == true
+    /** Viewer and revoked shared copies never write (iOS `isSharedViewer`: shared, and a viewer or revoked role). */
+    val isSharedViewer: Boolean get() = isSharedRemotely && shareRole?.isReadOnly == true
+
+    /** Which stored copy this is: its id and its account (ModelsList.swift `sharedAccountScope`). */
+    val key: ListKey get() = ListKey(id, sharedAccountScope)
 
     /** Personal lists are always visible; a shared copy only to its account (iOS `isVisible(in:)`). */
     public fun isVisible(scope: String): Boolean = !isSharedRemotely || (scope != GUEST_SCOPE && sharedAccountScope == scope)
@@ -65,6 +68,15 @@ public data class ClearList(
         public val archiveReasons: List<String> = listOf("Completed", "Seasonal", "On Hold", "Replaced")
     }
 }
+
+/**
+ * One stored copy of a list: its id and the account whose shared copy it is, or null for a personal list. A device
+ * can hold two accounts' copies of one shared list (SYNC_SPEC §1.2), so an id alone doesn't say which rows to write.
+ */
+public data class ListKey(
+    val id: UUID,
+    val accountScope: String?,
+)
 
 /** How often a list resets itself (iOS `RecurrenceFrequency`, stored as Int). */
 public enum class RecurrenceFrequency(

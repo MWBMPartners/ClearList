@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppStartup
 import com.mwbm.clearlist.core.database.dao.ClearListDao
+import com.mwbm.clearlist.core.database.dao.ListItemDao
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
@@ -78,6 +79,8 @@ class AppShellTest {
     @Inject lateinit var settings: AppSettings
 
     @Inject lateinit var lists: ClearListDao
+
+    @Inject lateinit var items: ListItemDao
 
     @Inject lateinit var startup: AppStartup
 
@@ -171,6 +174,40 @@ class AppShellTest {
         waitFor { settings[AppSetting.OPEN_LIST_ID] == "0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E" }
         waitFor { compose.onAllNodes(isTab("Lists") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
         tab("Lists").assertIsSelected()
+    }
+
+    private fun homeShows(name: String) = compose.onAllNodesWithTag("list-$name").fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `Home shows the seeded Groceries, and a widget link opens it over Home`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val groceries = homeLists().single()
+
+        // Widgets write iOS's upper-case ids.
+        open("clearlist://list?id=${groceries.id.toString().uppercase()}")
+        waitFor { settings[AppSetting.OPEN_LIST_ID].isEmpty() && !homeShows("Groceries") }
+        tab("Lists").assertIsSelected()
+
+        // Back to Home, which lists it again.
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor { homeShows("Groceries") }
+    }
+
+    @Test
+    fun `a link's items go into their list`() {
+        localOnly()
+        launch()
+        waitFor { homeLists().isNotEmpty() }
+        val groceries = homeLists().single()
+        open("clearlist://addItems?listId=${groceries.id.toString().uppercase()}&items=Milk,%20Eggs%20,,Bread&recipe=Pancakes")
+        waitFor { runBlocking { items.items("", groceries.id) }.size == 3 }
+        val added = runBlocking { items.items("", groceries.id) }
+        assertEquals(listOf("Milk", "Eggs", "Bread"), added.map { it.name })
+        assertTrue(added.all { it.recipeSource == "Pancakes" })
+        // Nothing opens: the app stays on Home.
+        assertTrue(homeShows("Groceries"))
     }
 
     @Test

@@ -52,6 +52,7 @@ if (androidSdkAvailable) {
         ":core:database",
         ":core:datastore",
         ":core:designsystem",
+        ":feature:home",
         ":app",
     )
 }
