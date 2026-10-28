@@ -12,12 +12,44 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!--
+            singleTop: a link opened while the app runs comes to it (onNewIntent) rather than to a second copy. Other
+            apps open links in a new task, which brings the app's own task forward with this Activity on top.
+            (Not singleTask: ActivityScenario, which the app's tests drive it with, can't finish a singleTask Activity.)
+        -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!--
+                The app's own links (iOS CFBundleURLSchemes "clearlist", Info.plist): joinList, list, addItems and
+                recipe. Android matches hosts case-sensitively, so every host comes here and the app reads it as iOS
+                does, ignoring case (DeepLink.parse).
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="clearlist" />
+            </intent-filter>
+            <!--
+                Invite links as App Links (iOS applinks:clearl1st.mwbm.io, Clearlist.entitlements): /join and /join/….
+                Verification needs https://clearl1st.mwbm.io/.well-known/assetlinks.json with the signing certificate's
+                SHA-256 (PLAN §3, an owner step). Until it is published such links open in the browser, unless the
+                person allows the app's supported links in its settings.
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="clearl1st.mwbm.io" />
+                <data android:path="/join" />
+                <data android:pathPrefix="/join/" />
             </intent-filter>
         </activity>
     </application>

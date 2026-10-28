@@ -5,6 +5,7 @@ import androidx.room3.Query
 import androidx.room3.Upsert
 import com.mwbm.clearlist.core.database.entity.ClearListEntity
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -41,6 +42,18 @@ public interface ClearListDao {
     /** Every list on the device, personal and shared (the personal backup picks its own). */
     @Query("SELECT * FROM lists")
     public suspend fun allLists(): List<ClearListEntity>
+
+    /** How many lists the device holds of any kind (the starter Groceries goes only into an empty store). */
+    @Query("SELECT COUNT(*) FROM lists")
+    public suspend fun count(): Int
+
+    /** Sets only a list's completion date, so an edit saved meanwhile is kept (launch's completion pass). */
+    @Query("UPDATE lists SET completedAt = :completedAt WHERE accountScope = :accountScope AND id = :id")
+    public suspend fun setCompletedAt(
+        accountScope: String,
+        id: UUID,
+        completedAt: Instant?,
+    ): Int
 
     /** Home (iOS `HomeView`): neither archived nor a template, pinned first, then most recently updated. */
     @Query(

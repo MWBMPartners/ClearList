@@ -19,6 +19,10 @@ public interface ReceiptDao {
     @Upsert
     public suspend fun upsertItems(items: List<ReceiptItemEntity>)
 
+    /** Every receipt line (the launch's product-key rebuild). */
+    @Query("SELECT * FROM receipt_items")
+    public suspend fun allItems(): List<ReceiptItemEntity>
+
     @Query("DELETE FROM receipt_items WHERE receiptId = :receiptId")
     public suspend fun deleteItems(receiptId: UUID): Int
 

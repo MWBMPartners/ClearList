@@ -131,7 +131,7 @@ Presentation key: **Push** = navigation push; **Sheet** = bottom sheet (iOS dete
 Join flow: display-name prompt (once per account if no name) → `SharedListSyncEngine.joinList(token)` → open list. Outgoing invite links are temporarily "suppressed" so the share sheet echo doesn't self-join (`OutgoingShare`).
 
 Android equivalents:
-- `<intent-filter>` with `scheme="clearlist"` hosts `list`, `addItems`, `recipe`, `joinList`.
+- `<intent-filter>` with `scheme="clearlist"` and no host: Android matches hosts case-sensitively, while iOS lowercases them (`list`, `addItems`, `recipe`, `joinList` in any case), so the app reads the host itself (`DeepLink.parse`, M5e).
 - Android App Links: `https://clearl1st.mwbm.io/join` with `autoVerify="true"`; requires `/.well-known/assetlinks.json` on the web host (iOS uses AASA in `web/`).
 - Notification taps: `PendingIntent` with `listID` extra → navigate.
 - Single "open list request" state (DataStore/StateFlow) consumed by Lists screen, with 30 s expiry.

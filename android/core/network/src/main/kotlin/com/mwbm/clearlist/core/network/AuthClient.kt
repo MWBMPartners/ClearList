@@ -11,8 +11,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
@@ -67,6 +70,17 @@ public interface AccountTransitions {
 }
 
 /**
+ * Who the app is working for: the account's lease, and whether anyone is
+ * signed in (iOS `SupabaseManager.accountLease`, `isAuthenticated`). A new
+ * lease is a new account generation (iOS `accountGeneration`): the app shell
+ * rebuilds its screens for it.
+ */
+public data class AccountState(
+    val lease: AccountLease,
+    val isAuthenticated: Boolean,
+)
+
+/**
  * Sign-in, the session and its refresh (iOS `SupabaseManager`, API_CONTRACT
  * §1). Confine it to one dispatcher, as iOS keeps it on the main actor.
  *
@@ -101,6 +115,7 @@ public class AuthClient(
     private var refreshJob: Deferred<SupabaseSession>? = null
     private var proactiveRefresh: Job? = null
     private val refreshes = MutableSharedFlow<SupabaseSession>(extraBufferCapacity = 8)
+    private val accountState = MutableStateFlow(AccountState(gate.lease, session != null))
 
     /** The name the identity provider shared at this sign-in (Apple: first authorisation only); the name prompt offers it. */
     public var providedName: String? = null
@@ -121,6 +136,13 @@ public class AuthClient(
     public val currentAccessToken: String? get() = session?.accessToken
     public val accountScope: String get() = gate.lease.scope
     public val accountLease: AccountLease get() = gate.lease
+
+    /**
+     * The account now, then each change: signing in, signing out (also when a
+     * refresh is refused) and account deletion. Published once the change is
+     * complete, so [isAuthenticated] and [accountLease] already agree with it.
+     */
+    public val account: StateFlow<AccountState> get() = accountState.asStateFlow()
 
     /** Every new session, from sign-in or refresh. Realtime pushes the new JWT to its channels (API_CONTRACT §4.4). */
     public val sessionRefreshed: SharedFlow<SupabaseSession> get() = refreshes.asSharedFlow()
@@ -155,6 +177,7 @@ public class AuthClient(
         saveAuthState(PersistedAuthState.SIGNED_OUT)
         commitTransition(GUEST_SCOPE)
         session = null
+        publishAccount()
     }
 
     /** A current access token, refreshed first when it expires within 60 s. */
@@ -262,6 +285,7 @@ public class AuthClient(
                 pendingDeletion = null
                 commitTransition(GUEST_SCOPE)
                 session = null
+                publishAccount()
             },
         )
     }
@@ -375,8 +399,14 @@ public class AuthClient(
         saveAuthState(PersistedAuthState(fresh, pendingDeletion))
         if (changesAccount) commitTransition(fresh.scope)
         session = fresh
+        publishAccount()
         refreshes.tryEmit(fresh)
         scheduleProactiveRefresh(fresh)
+    }
+
+    /** A refresh of the same account changes neither, so it publishes nothing. */
+    private fun publishAccount() {
+        accountState.value = AccountState(gate.lease, session != null)
     }
 
     private fun commitTransition(scope: String) {

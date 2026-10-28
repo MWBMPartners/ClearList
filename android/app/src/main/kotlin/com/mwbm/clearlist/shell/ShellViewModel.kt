@@ -1,0 +1,138 @@
+package com.mwbm.clearlist.shell
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.data.AppLinkRouter
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.InviteRedemption
+import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.database.dao.ClearListDao
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.network.AccountLease
+import com.mwbm.clearlist.core.network.AccountState
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.startup.AppSession
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.IOException
+import javax.inject.Inject
+
+/** The design system's style for a saved style: the same choice, matched by its iOS raw value. */
+fun AppStyle.clearlistStyle(): ClearlistStyle = ClearlistStyle.fromRaw(raw)
+
+/** Settings ▸ Appearance: the style, and Light & Dark (iOS `appStyled()` and `preferredColorScheme`, ClearlistApp.swift:85-91). */
+data class ThemeChoice(
+    val style: ClearlistStyle,
+    val colorScheme: AppColorScheme,
+) {
+    /** Dark when chosen, or when following a system that is dark. */
+    fun isDark(systemIsDark: Boolean): Boolean =
+        when (colorScheme) {
+            AppColorScheme.SYSTEM -> systemIsDark
+            AppColorScheme.LIGHT -> false
+            AppColorScheme.DARK -> true
+        }
+
+    companion object {
+        fun of(settings: AppSettings): ThemeChoice =
+            ThemeChoice(settings[AppSetting.APP_STYLE].clearlistStyle(), settings[AppSetting.COLOR_SCHEME])
+    }
+}
+
+/** What the app opens on (ClearlistApp.swift:185-210). */
+sealed interface Gate {
+    /** Nobody signed in, and local-only use not chosen: the sign-in screen (iOS `AuthView(isAppGate: true)`). */
+    data object SignIn : Gate
+
+    /** The tabs, for one account generation: a new [lease] rebuilds them (iOS `.id(accountGeneration)`). */
+    data class Main(
+        val lease: AccountLease,
+    ) : Gate
+
+    companion object {
+        fun of(
+            account: AccountState,
+            skippedAuth: Boolean,
+        ): Gate = if (account.isAuthenticated || skippedAuth) Main(account.lease) else SignIn
+    }
+}
+
+/**
+ * The app shell's state (iOS `ClearlistApp` and `ContentView`): the theme from Settings, the gate, links that open
+ * the app, the join alert, and the start-up pipeline once the tabs appear.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class ShellViewModel
+    @Inject
+    constructor(
+        private val settings: AppSettings,
+        private val auth: AuthClient,
+        private val router: AppLinkRouter,
+        private val invites: InviteRedemption,
+        private val session: AppSession,
+        lists: ClearListDao,
+    ) : ViewModel() {
+        val theme: StateFlow<ThemeChoice> =
+            combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
+                ThemeChoice(style.clearlistStyle(), scheme)
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeChoice.of(settings))
+
+        val gate: StateFlow<Gate> =
+            combine(auth.account, settings.flow(AppSetting.SKIPPED_AUTH), Gate::of)
+                .stateIn(viewModelScope, SharingStarted.Eagerly, Gate.of(auth.account.value, settings[AppSetting.SKIPPED_AUTH]))
+
+        /**
+         * Whether Home has any list or template for this account (iOS `HomeSections.hasAnyLists`): the style tab bar
+         * offers New list only then. Moves to Home's own view model when Home draws its bottom bar (M7).
+         */
+        val hasAnyLists: StateFlow<Boolean> =
+            auth.account
+                .flatMapLatest { account ->
+                    combine(lists.observeHomeLists(account.lease.scope), lists.observeTemplates(account.lease.scope)) { home, templates ->
+                        home.isNotEmpty() || templates.isNotEmpty()
+                    }
+                }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /** A list Home is asked to open (`clearlist.openListID`): the Lists tab comes forward for it (ContentView.swift:188-191). */
+        val openListId: StateFlow<String> =
+            settings.flow(AppSetting.OPEN_LIST_ID).stateIn(viewModelScope, SharingStarted.Eagerly, settings[AppSetting.OPEN_LIST_ID])
+
+        val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
+
+        /** A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): routed by what is showing. */
+        fun openLink(link: String) {
+            val onSignIn = gate.value == Gate.SignIn
+            saving { if (onSignIn) router.openOnSignIn(link) else router.open(link) }
+        }
+
+        /** "Continue without signing in" (ViewsAuthView.swift:153-155). */
+        fun continueWithoutSigningIn() {
+            saving { settings.set(AppSetting.SKIPPED_AUTH, true) }
+        }
+
+        fun dismissJoinNotice() = invites.dismissNotice()
+
+        /** The tabs appeared for [lease]: the start-up pipeline runs for it (iOS ContentView's `.task`). */
+        fun mainShown(lease: AccountLease) = session.mainShown(lease)
+
+        /** A setting that can't be written keeps its old value; the screen stays as it is (iOS can't fail here). */
+        private fun saving(write: suspend () -> Unit) {
+            viewModelScope.launch {
+                try {
+                    write()
+                } catch (_: IOException) {
+                    // Nothing changed, so there is nothing to undo.
+                }
+            }
+        }
+    }

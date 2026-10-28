@@ -37,6 +37,10 @@ public interface NutritionCacheDao {
     @Query("SELECT EXISTS(SELECT 1 FROM nutrition_cache WHERE id = :id)")
     public suspend fun contains(id: UUID): Boolean
 
+    /** Every cached row (the launch's product-key rebuild). */
+    @Query("SELECT * FROM nutrition_cache")
+    public suspend fun allRows(): List<NutritionCacheEntity>
+
     @Query("DELETE FROM nutrition_cache")
     public suspend fun deleteAll()
 }
