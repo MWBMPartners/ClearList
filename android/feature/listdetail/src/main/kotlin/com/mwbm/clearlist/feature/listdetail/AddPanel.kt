@@ -52,6 +52,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AddItemBar
+import com.mwbm.clearlist.core.designsystem.component.MessageToast
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.QuickAddChipsRow
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
@@ -92,6 +93,7 @@ internal class AddBarInput(
 internal fun BottomBar(
     content: ListDetailContent,
     pendingDelete: ListItem?,
+    templateToast: String?,
     panel: AddPanelState,
     input: AddBarInput,
     actions: ListDetailActions,
@@ -109,6 +111,7 @@ internal fun BottomBar(
         val startShopping = actions.onStartShopping?.takeIf { content.offersStartShopping }
         if (startShopping != null) StartShopping(content, startShopping)
         if (content.isReadOnly) {
+            TemplateToast(templateToast)
             HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
             Row(
                 Modifier
@@ -147,6 +150,7 @@ internal fun BottomBar(
             val item = Latest(pendingDelete) ?: return@ToastVisibility
             UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
+        TemplateToast(templateToast)
         AddItemBar(
             input.text,
             input.onTextChange,
@@ -364,3 +368,12 @@ private const val STRIP_MILLIS = 180
 
 /** UIKit's `Divider`: one pixel at 3×. */
 private val HAIRLINE = (1f / 3f).dp
+
+/** "Saved {name} as a template" just above the add bar, or the viewer's footer (iOS `templateToast`, :1233-1243). */
+@Composable
+private fun TemplateToast(name: String?) {
+    ToastVisibility(name != null) {
+        val shown = Latest(name) ?: return@ToastVisibility
+        MessageToast(stringResource(R.string.template_saved, shown), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    }
+}

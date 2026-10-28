@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The emoji picker's own theme (a View, so it reads platform attributes): its category names and icons in the
+      grey of the iOS 26 emoji keyboard's (measured on docs/ios-reference/components/emoji-native-*.png), the
+      chosen category in the text colour, light and dark whatever the app's window theme is.
+    -->
+    <style name="ClearlistEmojiPicker" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:textColorPrimary">#8A8A8E</item>
+        <item name="android:colorControlNormal">#8A8A8E</item>
+        <item name="android:colorAccent">#000000</item>
+    </style>
+
+    <style name="ClearlistEmojiPicker.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:textColorPrimary">#8E8E93</item>
+        <item name="android:colorControlNormal">#8E8E93</item>
+        <item name="android:colorAccent">#FFFFFF</item>
+    </style>
+</resources>

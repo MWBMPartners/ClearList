@@ -44,6 +44,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -447,6 +448,7 @@ class ListRepositoryTest {
             assertNull(app.repository.rename(viewing, "Mine"))
             assertNull(app.repository.setPermanent(viewing, true))
             assertFalse(app.repository.deleteItem(viewing, milk.id))
+            assertFalse(app.repository.setPhoto(viewing, milk.id, byteArrayOf(1, 2)))
             assertEquals(0, app.repository.clearCollected(viewing))
             assertNotNull(app.repository.setPinned(viewing, true))
             assertNotNull(app.repository.archive(viewing, null))
@@ -456,6 +458,29 @@ class ListRepositoryTest {
             assertTrue(backend.calls.isEmpty())
             assertEquals(listOf("Milk"), app.items(viewing).map { it.name })
             assertTrue(app.list(viewing)!!.isPinned)
+            assertNull(app.store.observePhoto(viewing.key, milk.id).first())
+        }
+
+    @Test
+    fun `an item's photo is kept on this device only, replaced, removed, and only for an item of that copy`() =
+        runTest {
+            val app = start { put(shared, milk) }
+
+            assertTrue(app.repository.setPhoto(shared, milk.id, byteArrayOf(1, 2, 3)))
+            assertArrayEquals(byteArrayOf(1, 2, 3), app.store.observePhoto(shared.key, milk.id).first())
+            assertTrue(app.repository.setPhoto(shared, milk.id, byteArrayOf(4)))
+            assertArrayEquals(byteArrayOf(4), app.store.observePhoto(shared.key, milk.id).first())
+            // Not an item of this list.
+            assertFalse(app.repository.setPhoto(shared, eggs.id, byteArrayOf(5)))
+            assertNull(app.store.observePhoto(shared.key, eggs.id).first())
+
+            assertTrue(app.repository.setPhoto(shared, milk.id, null))
+            assertNull(app.store.observePhoto(shared.key, milk.id).first())
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE + SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            // Photos aren't synced: nothing was sent, and the list didn't move on Home.
+            assertTrue(backend.calls.isEmpty())
+            assertEquals(T0, app.list(shared)?.updatedAt)
         }
 
     @Test

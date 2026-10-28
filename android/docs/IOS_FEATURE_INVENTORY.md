@@ -337,7 +337,7 @@ Per-style screen background: Tint → list wash with a white "sheet" (top radius
 ### 2.7 EmojiPickerSheet — "Emoji" (`app/ViewsComponentsEmojiPicker.swift`, `app/UtilitiesEmojiKeyboard.swift`)
 - Medium detent. 96×96 preview tile (field, radius 24) with emoji 60 or `face.smiling`. Text "Pick any emoji from the keyboard. Clearlist uses it for this item from now on." "Remove Emoji" (destructive) when one is set. A hidden text field forces the **system emoji keyboard**; first emoji typed is picked and the sheet closes.
 - The choice is remembered per item name (`CustomEmojiMapping`) and applied to future items with that name.
-- Android: no API to force the emoji keyboard; use `androidx.emoji2:emoji2-emojipicker` `EmojiPickerView` (has search) in the bottom sheet.
+- Android: no API to force the emoji keyboard; use `androidx.emoji2:emoji2-emojipicker` `EmojiPickerView` in the bottom sheet, where the keyboard sits on iOS. It has categories, recently used and skin tones but **no search** (1.7.0, the latest stable; the iOS keyboard has "Search Emoji"). iOS asks for the medium detent, but the keyboard raises the sheet near the top (docs/ios-reference/components/emoji-*.png); Android draws it at large.
 
 ### 2.8 Shopping mode (solo/combined) (`app/ViewsShoppingModeView.swift`, `app/ViewsCombinedShoppingModeView.swift`, `app/ViewsComponentsSwipeableRow.swift`)
 - Full-screen. Keeps screen awake if Settings "Keep Screen On" (default on).

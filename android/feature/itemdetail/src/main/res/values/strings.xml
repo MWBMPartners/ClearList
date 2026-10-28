@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Item Details (ViewsItemDetailSheet.swift), verbatim. -->
+    <string name="item_title">Item Details</string>
+    <string name="item_done">Done</string>
+
+    <!-- Header (:198-234): the emoji tile reads "Add Emoji" or "Change Emoji", with the emoji or "None". -->
+    <string name="item_add_emoji">Add Emoji</string>
+    <string name="item_change_emoji">Change Emoji</string>
+    <string name="item_emoji_none">None</string>
+    <string name="item_name_placeholder">Item name</string>
+
+    <!-- Photo (:238-293). -->
+    <string name="item_add_photo">Add Photo</string>
+    <string name="item_remove_photo">Remove Photo</string>
+
+    <!-- Details (:378-494). -->
+    <string name="item_details">Details</string>
+    <string name="item_quantity">Quantity</string>
+    <string name="item_decrease_quantity">Decrease Quantity</string>
+    <string name="item_increase_quantity">Increase Quantity</string>
+    <string name="item_unit">Unit</string>
+    <string name="item_category">Category</string>
+    <!-- Quoted, so the two spaces iOS puts between them stay two. -->
+    <string name="item_category_option">"%1$s  %2$s"</string>
+    <string name="item_estimated_price">Estimated Price</string>
+    <string name="item_price_placeholder">0.00</string>
+
+    <!-- Purchase Intelligence (:498-522). -->
+    <string name="item_purchase_intelligence">Purchase Intelligence</string>
+    <string name="item_avg_price">Avg. Price</string>
+    <string name="item_price_range">Price Range</string>
+    <string name="item_price_range_value">%1$s – %2$s</string>
+    <string name="item_times_purchased">Times Purchased</string>
+    <string name="item_total_spend">Total Spend</string>
+    <string name="item_cheapest_at">Cheapest At</string>
+    <string name="item_buy_every">Buy Every</string>
+
+    <!-- Notes and Info (:537-570). -->
+    <string name="item_notes">Notes</string>
+    <string name="item_notes_placeholder">Add a note…</string>
+    <string name="item_info">Info</string>
+    <string name="item_created">Created</string>
+    <string name="item_collected">Collected</string>
+    <string name="item_added_by">Added by</string>
+
+    <!-- Delete (:149-161, 586-596). -->
+    <string name="item_delete">Delete Item</string>
+    <string name="item_delete_title">Delete \"%1$s\"?</string>
+    <string name="item_cancel">Cancel</string>
+
+    <!-- The emoji sheet (ViewsComponentsEmojiPicker.swift). -->
+    <string name="emoji_title">Emoji</string>
+    <string name="emoji_message">Pick any emoji from the keyboard. Clearlist uses it for this item from now on.</string>
+    <string name="emoji_remove">Remove Emoji</string>
+</resources>

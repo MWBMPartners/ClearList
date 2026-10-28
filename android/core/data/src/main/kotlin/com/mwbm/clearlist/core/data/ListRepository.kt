@@ -278,6 +278,25 @@ public class ListRepository(
     }
 
     /**
+     * Gives an item its photo, or takes it away with null (Item Details' Add Photo and Remove Photo). The engine has
+     * nothing to send: a photo stays on this device (iOS `photoData` isn't one of the `SyncedItemFields`, so its save
+     * observer's push of the item sends no change). False when nothing was written: the item or its list has gone, or
+     * the list is view-only.
+     */
+    public suspend fun setPhoto(
+        list: ClearList,
+        itemId: UUID,
+        photo: ByteArray?,
+    ): Boolean {
+        if (!isMine(list)) return false
+        return store.edit(list.key) { current ->
+            if (current.isSharedViewer || item(itemId) == null) return@edit false
+            if (photo != null) savePhoto(itemId, photo) else deletePhoto(itemId)
+            true
+        } ?: false
+    }
+
+    /**
      * Drag to reorder within an aisle (iOS `ListViewSafety.reorder`): the ids the person saw move, reconciled with
      * the items as stored now ([ListDetail.reorder]). Returns the items whose place changed.
      */

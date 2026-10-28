@@ -40,6 +40,12 @@ androidx-test-runner = "1.7.0"
 androidx-test-espresso = "3.7.0"
 # Screenshot tests on Robolectric: pinned 2026-10-28 (latest stable in the Maven metadata, released 2026-10-22).
 roborazzi = "1.77.0"
+# Item Details (M7f), pinned 2026-10-28, latest stable in the Maven metadata: the Jetpack emoji picker (1.7.0,
+# 2026-09-23; Android can't open the emoji keyboard as iOS does), Coil for the item's photo (3.6.3, 2026-09-18) and
+# AndroidX ExifInterface to turn a picked photo upright (1.4.2, 2025-12-03; the platform one has old security bugs).
+emoji2 = "1.7.0"
+coil = "3.6.3"
+androidx-exifinterface = "1.4.2"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -98,6 +104,9 @@ roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = 
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
 roborazzi-gradle-plugin = { module = "io.github.takahirom.roborazzi:roborazzi-gradle-plugin", version.ref = "roborazzi" }
+androidx-emoji2-emojipicker = { module = "androidx.emoji2:emoji2-emojipicker", version.ref = "emoji2" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidx-exifinterface" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

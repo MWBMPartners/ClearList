@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.AddBarPaste
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

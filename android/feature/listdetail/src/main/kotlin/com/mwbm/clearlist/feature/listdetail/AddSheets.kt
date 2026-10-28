@@ -28,8 +28,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +44,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,7 +55,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
@@ -68,8 +62,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
-import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetLayout
-import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -91,36 +84,9 @@ internal sealed interface AddSheet {
 }
 
 /**
- * Where the add panel's sheets show: a [ClearlistBottomSheet] window in the app. Tests and screenshots draw them in
- * place over the screen instead ([inPlaceSheetWindow]): Robolectric never lets a text field in a dialog window settle.
+ * A large sheet (iOS's `.sheet` with no detents) that slides away before [onDismiss] runs, from its own buttons too.
+ * It shows in the design system's [LocalSheetWindow]: a [ClearlistBottomSheet] in the app, in place in tests.
  */
-internal fun interface SheetWindow {
-    @Composable
-    fun Show(
-        state: ClearlistSheetState,
-        onDismiss: () -> Unit,
-        content: @Composable BoxScope.() -> Unit,
-    )
-}
-
-private val DialogSheetWindow =
-    SheetWindow { state, onDismiss, content -> ClearlistBottomSheet(onDismiss, state = state, content = content) }
-
-/** The sheet drawn where it's composed, sliding up below a [topInset] standing in for the status bar. */
-internal fun inPlaceSheetWindow(topInset: Dp = 0.dp): SheetWindow =
-    SheetWindow { state, onDismiss, content ->
-        val inset = with(LocalDensity.current) { topInset.toPx() }
-        // A frame first, so the layout has measured the window the sheet slides up in.
-        LaunchedEffect(state) {
-            withFrameNanos {}
-            state.animateTo(state.currentDetent)
-        }
-        ClearlistSheetLayout(state, onDismiss, topInset = inset, content = content)
-    }
-
-internal val LocalSheetWindow: ProvidableCompositionLocal<SheetWindow> = staticCompositionLocalOf { DialogSheetWindow }
-
-/** A large sheet (iOS's `.sheet` with no detents) that slides away before [onDismiss] runs, from its own buttons too. */
 @Composable
 private fun LargeSheet(
     onDismiss: () -> Unit,
@@ -134,7 +100,7 @@ private fun LargeSheet(
             onDismiss()
         }
     }
-    LocalSheetWindow.current.Show(state, onDismiss) { content(close) }
+    LocalSheetWindow.current.Show(state, onDismiss, showsGrabber = false, ClearlistTheme.colors.canvas) { content(close) }
 }
 
 /**

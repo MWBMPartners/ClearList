@@ -22,6 +22,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.SuggestionBank
+import com.mwbm.clearlist.core.designsystem.component.SheetWindow
+import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
 import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
@@ -260,9 +262,9 @@ fun PhoneFrame(
  * covers the status bar), under [PhoneFrame]'s 62 dp band, slid up to their detent.
  */
 internal val PopupSheetWindow: SheetWindow =
-    SheetWindow { state, onDismiss, content ->
+    SheetWindow { state, onDismiss, showsGrabber, containerColor, content ->
         Popup(WindowOrigin, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
-            Box(Modifier.fillMaxSize()) { inPlaceSheetWindow(62.dp).Show(state, onDismiss, content) }
+            Box(Modifier.fillMaxSize()) { inPlaceSheetWindow(62.dp).Show(state, onDismiss, showsGrabber, containerColor, content) }
         }
     }
 

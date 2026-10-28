@@ -1,0 +1,314 @@
+package com.mwbm.clearlist.feature.itemdetail
+
+import android.net.Uri
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.catalog.ItemEmoji
+import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.CustomEmojiStore
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
+import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.featureslogic.Analytics
+import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
+import com.mwbm.clearlist.core.featureslogic.ItemDetail
+import com.mwbm.clearlist.core.featureslogic.ItemStats
+import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AuthClient
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Clock
+import java.time.Instant
+import java.util.Locale
+import java.util.UUID
+
+/** An item's photo: a JPEG, compared by its bytes. */
+@Immutable
+public class ItemPhotoImage(
+    public val jpeg: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean = other is ItemPhotoImage && jpeg.contentEquals(other.jpeg)
+
+    override fun hashCode(): Int = jpeg.contentHashCode()
+}
+
+/** What Item Details draws (iOS `ItemDetailSheet`'s item and `@State`). */
+public data class ItemDetailState(
+    /** False until the list and its items have been read once. */
+    val loaded: Boolean,
+    val list: ClearList?,
+    /** The item as stored now; null before it's read and once it has gone. */
+    val item: ListItem?,
+    /** The item, or its list, was deleted (here or by someone else): the sheet closes (iOS `dismiss()`). */
+    val isGone: Boolean,
+    val photo: ItemPhotoImage?,
+    /** The emoji the person chose per item name: only those show (`ItemEmoji.shown`). */
+    val rememberedEmoji: Map<String, String>,
+    /** Purchase Intelligence from the receipts on this device, worked out once as the sheet opens; null hides it. */
+    val stats: ItemStats?,
+    /** Settings ▸ Currency: the price field's symbol and Purchase Intelligence's amounts. */
+    val currencyCode: String,
+) {
+    /** iOS `isReadOnly`: a view-only shared copy (or nothing to edit) shows its details but changes nothing. */
+    val isReadOnly: Boolean get() = item == null || list == null || list.isSharedViewer
+
+    /** The item's emoji as it shows: one someone chose, else none (iOS `ItemEmoji.shown(for:)`). */
+    val shownEmoji: String? get() = item?.let { ItemEmoji.shown(it.emoji, it.name, rememberedEmoji) }
+
+    public companion object {
+        public val LOADING: ItemDetailState =
+            ItemDetailState(
+                loaded = false,
+                list = null,
+                item = null,
+                isGone = false,
+                photo = null,
+                rememberedEmoji = emptyMap(),
+                stats = null,
+                currencyCode = CurrencyFormat.DEFAULT_CODE,
+            )
+    }
+}
+
+/** The list and the item as last read. */
+private data class Read(
+    val list: ClearList?,
+    val item: ListItem?,
+)
+
+/**
+ * Item Details (iOS `ItemDetailSheet`, ViewsItemDetailSheet.swift) for item [itemId] of the list [listId] names, as
+ * this account sees it: its name, emoji (remembered for the name), amount and unit, aisle, price, notes and photo,
+ * Purchase Intelligence and the info rows, and deleting it. Every change goes through [ListRepository], which tells
+ * the sync engine, and only a list the person can edit takes them (a viewer's copy is read-only). One per sheet: it
+ * goes when the sheet closes.
+ *
+ * Writes run in order on a scope of their own that closing the sheet doesn't cancel, so a change made just before
+ * Done (or a photo still being encoded) is still saved, as iOS edits the model in place.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel(assistedFactory = ItemDetailViewModel.Factory::class)
+public class ItemDetailViewModel
+    @AssistedInject
+    constructor(
+        @Assisted("list") private val listId: UUID,
+        @Assisted("item") private val itemId: UUID,
+        private val store: ListStore,
+        private val repository: ListRepository,
+        auth: AuthClient,
+        settings: AppSettings,
+        rememberedEmoji: RememberedEmoji,
+        private val customEmoji: CustomEmojiStore,
+        private val receipts: ReceiptSuggestionStore,
+        private val photoEncoder: ItemPhotoEncoder,
+        private val clock: Clock,
+    ) : ViewModel() {
+        @AssistedFactory
+        public interface Factory {
+            public fun create(
+                @Assisted("list") listId: UUID,
+                @Assisted("item") itemId: UUID,
+            ): ItemDetailViewModel
+        }
+
+        private val scope: String = auth.account.value.lease.scope
+        private val read = MutableStateFlow<Read?>(null)
+        private val photo = MutableStateFlow<ItemPhotoImage?>(null)
+        private val remembered = MutableStateFlow<Map<String, String>>(emptyMap())
+        private val stats = MutableStateFlow<ItemStats?>(null)
+
+        /** The name as the sheet opened (iOS `originalName`): an emptied name is put back on closing. */
+        private var originalName: String? = null
+
+        /** The name last typed, which may not be stored yet. */
+        private var typedName: String? = null
+
+        private val writes = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val writeOrder = Mutex()
+
+        init {
+            val list = store.observeList(listId, scope)
+            viewModelScope.launch {
+                list
+                    .flatMapLatest { current ->
+                        current?.let {
+                            store.observeItems(it.key).map { items ->
+                                Read(current, items.firstOrNull { item -> item.id == itemId })
+                            }
+                        }
+                            ?: flowOf(Read(null, null))
+                    }.collect { read.value = it }
+            }
+            viewModelScope.launch {
+                list
+                    .map { it?.key }
+                    .distinctUntilChanged()
+                    .flatMapLatest { key -> key?.let { store.observePhoto(it, itemId) } ?: flowOf(null) }
+                    .collect { jpeg -> photo.value = jpeg?.let(::ItemPhotoImage) }
+            }
+            viewModelScope.launch { rememberedEmoji.observe().collect { remembered.value = it } }
+            // Once, as iOS's `onAppear` and `.task` do: the name to restore, and Purchase Intelligence.
+            viewModelScope.launch {
+                val item = read.filterNotNull().first().item ?: return@launch
+                originalName = item.name
+                val all = receipts.receiptsBetween(Instant.EPOCH, ServerBounds.instant(ServerBounds.LATEST_EPOCH_SECOND))
+                stats.value = Analytics.itemStats(all, ProductName.canonical(item.name), AnalyticsCalendar(clock.zone))
+            }
+        }
+
+        public val state: StateFlow<ItemDetailState> =
+            combine(read, photo, remembered, stats, settings.flow(AppSetting.CURRENCY_CODE)) { current, image, emoji, figures, currency ->
+                ItemDetailState(
+                    loaded = current != null,
+                    list = current?.list,
+                    item = current?.item,
+                    isGone = current != null && (current.list == null || current.item == null),
+                    photo = image.takeIf { current?.item != null },
+                    rememberedEmoji = emoji,
+                    stats = figures,
+                    currencyCode = currency,
+                )
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
+
+        /** The list and item when they can be changed: shown, and not a viewer's copy. */
+        private fun editable(): Pair<ClearList, ListItem>? {
+            val current = state.value
+            if (current.isReadOnly) return null
+            return checkNotNull(current.list) to checkNotNull(current.item)
+        }
+
+        /** Runs [write] after the writes before it, to the end, even once the sheet has gone. */
+        private fun write(write: suspend () -> Unit) {
+            writes.launch { writeOrder.withLock { write() } }
+        }
+
+        private fun edit(change: (ListItem) -> ListItem) {
+            val (list, _) = editable() ?: return
+            write { repository.editItem(list, itemId, change) }
+        }
+
+        // Header
+
+        /** The name field (iOS `TextField("Item name")`): stored as typed; an emptied one is put back on closing. */
+        public fun setName(name: String) {
+            if (editable() == null) return
+            typedName = name
+            edit { it.copy(name = name) }
+        }
+
+        /**
+         * Picks the item's emoji (iOS `chosenEmojiBinding`): remembered for the item's name at once, so the same
+         * item gets it when added again, and set on the item; an empty one is forgotten and taken off.
+         */
+        public fun setEmoji(emoji: String) {
+            val (list, item) = editable() ?: return
+            val name = ItemDetail.emojiName(typedName ?: item.name, originalName)
+            write {
+                if (emoji.isEmpty()) customEmoji.remove(name) else customEmoji.save(name, emoji)
+                repository.editItem(list, itemId) { it.copy(emoji = emoji) }
+            }
+        }
+
+        /** "Remove Emoji". */
+        public fun removeEmoji(): Unit = setEmoji("")
+
+        // Photo
+
+        /** A photo picked from the library: made upright, at most 1600 px and a megabyte, then kept (iOS `ImagePickerView`). */
+        public fun addPhoto(uri: Uri) {
+            if (editable() == null) return
+            writes.launch {
+                // Encoded meanwhile, the other edits go ahead; then stored in turn.
+                val jpeg = photoEncoder.encode(uri) ?: return@launch
+                writeOrder.withLock {
+                    // The item may have gone, or the list become view-only, while it was encoded.
+                    val (list, _) = editable() ?: return@withLock
+                    repository.setPhoto(list, itemId, jpeg)
+                }
+            }
+        }
+
+        /** ✕ on the photo: "Remove Photo". */
+        public fun removePhoto() {
+            val (list, _) = editable() ?: return
+            write { repository.setPhoto(list, itemId, null) }
+        }
+
+        // Details
+
+        /** Plus: one more, or half a kilogram, pound or litre more. */
+        public fun increaseQuantity(): Unit = edit { it.copy(quantity = ItemDetail.increased(it.quantity, it.unit)) }
+
+        /** Minus: one less (half for kg, lb, L), never below nothing; nothing at nothing. */
+        public fun decreaseQuantity() {
+            val (_, item) = editable() ?: return
+            if (!ItemDetail.canDecrease(item.quantity)) return
+            edit { if (ItemDetail.canDecrease(it.quantity)) it.copy(quantity = ItemDetail.decreased(it.quantity, it.unit)) else it }
+        }
+
+        public fun setUnit(unit: String): Unit = edit { it.copy(unit = unit) }
+
+        public fun setCategory(category: AisleCategory): Unit = edit { it.copy(category = category) }
+
+        /**
+         * The price field changed (iOS `onChange(of: priceString)`): emptied, no price; a number of zero or more in
+         * the locale's way of writing it, that price; anything else changes nothing.
+         */
+        public fun setPriceText(
+            text: String,
+            locale: Locale = Locale.getDefault(),
+        ) {
+            when (val change = ItemDetail.priceEdit(text, locale)) {
+                ItemDetail.PriceEdit.Clear -> edit { it.copy(estimatedPrice = null) }
+                is ItemDetail.PriceEdit.Set -> edit { it.copy(estimatedPrice = change.price) }
+                null -> Unit
+            }
+        }
+
+        /** The notes field: emptied, the item has no notes. */
+        public fun setNotes(notes: String): Unit = edit { it.copy(notes = ItemDetail.notes(notes)) }
+
+        // Delete and closing
+
+        /** "Delete Item", confirmed: sent as a deletion first on a shared list, then gone here (no Undo, as on iOS). */
+        public fun delete() {
+            val (list, _) = editable() ?: return
+            write { repository.deleteItem(list, itemId) }
+        }
+
+        /** The sheet closed (iOS `onDisappear`): a name left empty is put back as it was. */
+        public fun dismissed() {
+            val (_, item) = editable() ?: return
+            val restored = ItemDetail.restoredName(typedName ?: item.name, originalName) ?: return
+            typedName = restored
+            edit { it.copy(name = restored) }
+        }
+    }

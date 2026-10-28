@@ -1,0 +1,145 @@
+package com.mwbm.clearlist.feature.itemdetail
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Item Details in each style, light and dark, with the iOS style gallery's item, for review beside the iOS captures
+ * in docs/ios-reference/components (`item-…` at the medium detent, `emoji-…` with the emoji sheet up):
+ * src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for pixel. The list behind the sheet
+ * is only its background here (the list screen is `:feature:listdetail`'s).
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class ItemDetailScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    /** iOS `item-<style>-<mode>.png`: "The play that goes wrong", no emoji yet, at the medium detent. */
+    @Test
+    fun item() =
+        compose.captureItem("item", style, dark) {
+            ItemDetailSheet(ItemGallery.state(ItemGallery.loml, ItemGallery.play), ItemDetailActions(), {})
+        }
+
+    /** iOS `emoji-<style>-<mode>.png`: the emoji sheet over it, the Jetpack picker where iOS shows its emoji keyboard. */
+    @Test
+    fun emoji() =
+        compose.captureItem("emoji", style, dark) {
+            ItemDetailSheet(ItemGallery.state(ItemGallery.loml, ItemGallery.play), ItemDetailActions(), {}, initialEmojiPicker = true)
+        }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
+ * The sheet's other states in each style, light: raised to large with everything filled in (an emoji, amount,
+ * price, notes, Purchase Intelligence, who added and collected it), a photo, a view-only copy, and the delete
+ * confirmation. The iOS gallery doesn't seed these, so there is no iOS capture of them.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class ItemDetailStatesScreenshotTest(
+    private val style: ClearlistStyle,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val cheese =
+        ItemGallery.state(
+            ItemGallery.groceries,
+            ItemGallery.cheese,
+            remembered = mapOf("cheddar cheese" to "🧀"),
+            stats = ItemGallery.cheeseStats,
+        )
+
+    /** Large: every section, scrolled to the top. */
+    @Test
+    fun large() =
+        compose.captureItem("item-large", style, dark = false) {
+            ItemDetailSheet(cheese, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
+        }
+
+    /** The photo, 200 tall with ✕, at the medium detent. */
+    @Test
+    fun photo() =
+        compose.captureItem("photo", style, dark = false) {
+            ItemDetailSheet(cheese.copy(photo = ItemGallery.photo()), ItemDetailActions(), {})
+        }
+
+    /** A view-only copy's item: nothing to change, no Delete Item. */
+    @Test
+    fun viewer() =
+        compose.captureItem("viewer", style, dark = false) {
+            val viewer = ItemGallery.groceries.copy(shareRole = com.mwbm.clearlist.core.model.ShareRole.VIEWER)
+            ItemDetailSheet(cheese.copy(list = viewer), ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
+        }
+
+    /** Delete Item tapped: `Delete "Cheddar Cheese"?`. */
+    @Test
+    fun delete() =
+        compose.captureItem("delete", style, dark = false) {
+            ItemDetailSheet(cheese, ItemDetailActions(), {}, initialDetent = SheetDetent.Large, initialDeleteConfirm = true)
+        }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.map { arrayOf<Any>(it) }
+    }
+}
+
+/**
+ * Draws [sheet] in [style] over a list's background under a phone's status bar, at the gallery's fixed time and in
+ * London, and captures the whole window to src/test/screenshots/[screen]/<style>-<mode>.png.
+ */
+@OptIn(ExperimentalRoborazziApi::class)
+private fun ComposeContentTestRule.captureItem(
+    screen: String,
+    style: ClearlistStyle,
+    dark: Boolean,
+    sheet: @Composable () -> Unit,
+) {
+    setContentForCapture {
+        ClearlistTheme(style = style, darkMode = dark) {
+            val loader = ItemGallery.immediateLoader(LocalContext.current)
+            CompositionLocalProvider(
+                LocalSheetWindow provides inPlaceSheetWindow(62.dp),
+                LocalItemDetailZone provides ItemGallery.ZONE,
+                LocalPhotoImageLoader provides loader,
+            ) {
+                Behind(ClearlistTheme.colors.canvas) { Box(Modifier.fillMaxSize()) { sheet() } }
+            }
+        }
+    }
+    captureScreenRoboImage("src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png")
+}

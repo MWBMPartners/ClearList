@@ -29,6 +29,8 @@ dependencies {
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))
     implementation(project(":feature:newlist"))
+    // Item Details, a sheet over the list (its view model and photo encoder join the graph).
+    implementation(project(":feature:itemdetail"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
