@@ -73,8 +73,8 @@ class ListDetailScreenTest {
             clearCollected = { calls += "clear" },
             saveBudget = { calls += "budget $it" },
             removeBudget = { calls += "remove budget" },
-            addItem = {
-                calls += "add $it"
+            addItem = { name, _, _ ->
+                calls += "add $name"
                 added
             },
         )

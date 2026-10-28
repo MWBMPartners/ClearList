@@ -225,10 +225,11 @@ public fun ClearlistBottomSheet(
 
 /**
  * The dim and the sheet at [state]'s place, filling the space it's given: what [ClearlistBottomSheet] shows in its
- * window, and what screenshots draw directly.
+ * window, and what screenshots and Robolectric tests draw directly, in place or in a popup (Robolectric never lets a
+ * text field in a dialog window settle). [topInset] is the status bar's height in pixels.
  */
 @Composable
-internal fun ClearlistSheetLayout(
+public fun ClearlistSheetLayout(
     state: ClearlistSheetState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,

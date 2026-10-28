@@ -9,17 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
@@ -60,15 +55,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.catalog.QuickAddChip
+import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
-import com.mwbm.clearlist.core.designsystem.component.AddItemBar
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
@@ -82,8 +82,8 @@ import java.util.UUID
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: sharing (M8), shopping mode
- * (M10), Item Details (M7f), deleting an item with Undo (M7e), starting a list from a template (M7g) and the Event
- * sheet (M9).
+ * (M10), Item Details (M7f), starting a list from a template (M7g) and the Event sheet (M9). The add bar's voice,
+ * text-scan and barcode buttons show as iOS always shows them; they do nothing until M12 and M11 pass them in.
  */
 @Immutable
 public class ListDetailActions(
@@ -96,33 +96,50 @@ public class ListDetailActions(
     public val clearCollected: () -> Unit = {},
     public val saveBudget: (text: String) -> Unit = {},
     public val removeBudget: () -> Unit = {},
-    /** Adds a typed item; false when nothing was added (the text is then kept). */
-    public val addItem: (name: String) -> Boolean = { false },
+    /**
+     * Adds from the panel: the typed text, an autocomplete suggestion (with its aisle) or the usual amount; false
+     * when nothing was added (the text is then kept).
+     */
+    public val addItem: (name: String, category: AisleCategory?, amount: AmountDefault?) -> Boolean = { _, _, _ -> false },
+    /** The add bar's text changed from the first to the second; a multi-item paste returns its names for Bulk Add. */
+    public val typed: (old: String, new: String) -> List<String>? = { _, _ -> null },
+    public val addReceiptVariant: (name: String) -> Boolean = { false },
+    public val addBoughtTogether: (BoughtTogether.Suggestion) -> Boolean = { false },
+    public val dismissBoughtTogether: () -> Unit = {},
+    public val quickAdd: (QuickAddChip) -> Unit = {},
+    public val addFromBank: (SuggestionBankItem) -> Unit = {},
+    public val addBulk: (names: List<String>) -> Unit = {},
+    /** Swipe left or the menu's Delete, with the four-second Undo; false when nothing was deleted. */
+    public val onDeleteItem: ((ListItem) -> Boolean)? = null,
+    public val undoDelete: () -> Unit = {},
     public val onShare: (() -> Unit)? = null,
     public val onStartShopping: (() -> Unit)? = null,
     public val onOpenItem: ((ListItem) -> Unit)? = null,
-    public val onDeleteItem: ((ListItem) -> Unit)? = null,
     public val onStartFromTemplate: (() -> Unit)? = null,
     public val onOpenEvent: (() -> Unit)? = null,
+    public val onVoiceInput: (() -> Unit)? = null,
+    public val onScanText: (() -> Unit)? = null,
+    public val onScanBarcode: (() -> Unit)? = null,
 )
 
 /**
  * A list's screen (iOS `ListDetailView`), on its view model: shown, a shared list holds its realtime channel; once
- * the list has gone (deleted, left, or another device removed it) the screen closes with [onBack]. [chips] is the
- * Quick Add strip above the add bar, which M7e brings.
+ * the list has gone (deleted, left, or another device removed it) the screen closes with [onBack]. Leaving it, or
+ * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
  */
 @Composable
 public fun ListDetailScreen(
     viewModel: ListDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    chips: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val panel by viewModel.addPanel.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.shown()
         onDispose { viewModel.hidden() }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.commitPendingDelete() }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
     val actions =
@@ -138,22 +155,38 @@ public fun ListDetailScreen(
                 saveBudget = { viewModel.saveBudget(it) },
                 removeBudget = viewModel::removeBudget,
                 addItem = viewModel::addItem,
+                typed = viewModel::typed,
+                addReceiptVariant = viewModel::addReceiptVariant,
+                addBoughtTogether = viewModel::addBoughtTogether,
+                dismissBoughtTogether = viewModel::dismissBoughtTogether,
+                quickAdd = viewModel::quickAdd,
+                addFromBank = viewModel::addFromBank,
+                addBulk = viewModel::addBulk,
+                onDeleteItem = viewModel::deleteItem,
+                undoDelete = viewModel::undoDelete,
             )
         }
-    ListDetailScreen(state, actions, modifier, addedItems = viewModel.addedItems, chips = chips)
+    ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
 }
 
-/** The screen for [state]: the toolbar, the style's header and banners, the items, and the add bar or viewer footer. */
+/**
+ * The screen for [state] and its add [panel]: the toolbar, the style's header and banners, the items, and the add
+ * panel or viewer footer, with the panel's sheets over it. The `initial…` arguments open things at once for
+ * screenshots.
+ */
 @Composable
 internal fun ListDetailScreen(
     state: ListDetailState,
     actions: ListDetailActions,
     modifier: Modifier = Modifier,
+    panel: AddPanelState = AddPanelState(),
     addedItems: Flow<UUID> = emptyFlow(),
-    chips: (@Composable () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     initialMenuOpen: Boolean = false,
     initialSortMenuOpen: Boolean = false,
+    initialText: String = "",
+    initialFocus: Boolean = false,
+    initialSheet: AddSheet? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -164,70 +197,112 @@ internal fun ListDetailScreen(
     val haptics = rememberClearlistHaptics()
     var askingBudget by remember { mutableStateOf(false) }
     var askingClear by remember { mutableStateOf(false) }
-    var text by rememberSaveable { mutableStateOf("") }
+    var sheet by remember { mutableStateOf(initialSheet) }
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    if (initialFocus) LaunchedEffect(Unit) { focusRequester.requestFocus() }
     val entries =
         remember(content, state.isCollectedExpanded, state.isReordering) {
             ListEntry.of(content, state.isCollectedExpanded, state.isReordering)
         }
     ScrollToAdded(addedItems, entries, listState)
 
-    val tint = tokens.metrics.listDetail.background == ListDetailBackground.LIST_WASH
-    Column(modifier.fillMaxSize().background(screenBackground(content.list)).statusBarsPadding()) {
-        TopBar(
-            content,
-            state.isReordering,
-            state.currencyCode,
-            actions,
-            onSetBudget = { askingBudget = true },
-            onClearCollected = { askingClear = true },
-            initialMenuOpen = initialMenuOpen,
-            initialSortMenuOpen = initialSortMenuOpen,
+    // Every change of the text goes to the panel; a paste of several items opens Bulk Add instead.
+    val setText: (String) -> Unit = { new ->
+        val old = text
+        text = new
+        actions.typed(old, new)?.let { names ->
+            text = ""
+            sheet = AddSheet.Bulk(names)
+        }
+    }
+    // Added: the text clears and the keyboard stays up for the next item (iOS `add`).
+    val added = {
+        haptics(ClearlistHaptic.SUCCESS)
+        setText("")
+        focusRequester.requestFocus()
+    }
+    val input =
+        AddBarInput(
+            text = text,
+            focused = focused,
+            focusRequester = focusRequester,
+            onTextChange = setText,
+            onFocusChange = { focused = it },
+            onAdd = { name, category, amount -> if (actions.addItem(name, category, amount)) added() },
+            onAddReceiptVariant = { if (actions.addReceiptVariant(it)) added() },
+            onAddBoughtTogether = { if (actions.addBoughtTogether(it)) haptics(ClearlistHaptic.SUCCESS) },
+            onMore = { sheet = AddSheet.More },
         )
-        ListDetailHeader(content, actions.onShare)
-        if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
-        content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
-        content.shoppingNowText?.let { ShoppingNowBanner(it) }
-        if (content.showsEventCard) EventCard(content.list, actions.onOpenEvent)
-        // The people filter bar comes with who's getting what (M9).
-        val body: @Composable (Modifier) -> Unit = { bodyModifier ->
-            if (content.isEmpty) {
-                EmptyState(content, bodyModifier)
-            } else {
-                ItemsList(state, content, entries, actions, listState, onRequestClear = { askingClear = true }, modifier = bodyModifier)
-            }
-        }
-        val bottom: @Composable () -> Unit = {
-            BottomBar(
+
+    val tint = tokens.metrics.listDetail.background == ListDetailBackground.LIST_WASH
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(screenBackground(content.list)).statusBarsPadding()) {
+            TopBar(
                 content,
-                text,
-                onTextChange = { text = it },
-                onSubmit = {
-                    if (actions.addItem(text)) {
-                        haptics(ClearlistHaptic.SUCCESS)
-                        text = ""
-                    }
-                },
+                state.isReordering,
+                state.currencyCode,
                 actions,
-                chips,
+                onSetBudget = { askingBudget = true },
+                onClearCollected = { askingClear = true },
+                initialMenuOpen = initialMenuOpen,
+                initialSortMenuOpen = initialSortMenuOpen,
             )
-        }
-        if (tint) {
-            // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
-            // the add bar (iOS `TintSheet`).
-            val sheet = RoundedCornerShape(topStart = ListDetailMetrics.TintSheetRadius, topEnd = ListDetailMetrics.TintSheetRadius)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(horizontal = ListDetailMetrics.TintSheetInset)
-                    .clip(sheet)
-                    .background(tokens.colors.surface, sheet),
-            ) {
-                body(Modifier.weight(1f).padding(top = 8.dp))
+            ListDetailHeader(content, actions.onShare)
+            if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
+            content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
+            content.shoppingNowText?.let { ShoppingNowBanner(it) }
+            if (content.showsEventCard) EventCard(content.list, actions.onOpenEvent)
+            // The people filter bar comes with who's getting what (M9).
+            val body: @Composable (Modifier) -> Unit = { bodyModifier ->
+                if (content.isEmpty) {
+                    EmptyState(content, bodyModifier)
+                } else {
+                    ItemsList(state, content, entries, actions, listState, onRequestClear = { askingClear = true }, modifier = bodyModifier)
+                }
+            }
+            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, panel, input, actions) }
+            if (tint) {
+                // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
+                // the add bar (iOS `TintSheet`).
+                val sheet = RoundedCornerShape(topStart = ListDetailMetrics.TintSheetRadius, topEnd = ListDetailMetrics.TintSheetRadius)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = ListDetailMetrics.TintSheetInset)
+                        .clip(sheet)
+                        .background(tokens.colors.surface, sheet),
+                ) {
+                    body(Modifier.weight(1f).padding(top = 8.dp))
+                    bottom()
+                }
+            } else {
+                body(Modifier.weight(1f))
                 bottom()
             }
-        } else {
-            body(Modifier.weight(1f))
-            bottom()
+        }
+        val accent = listAccent(content.list)
+        when (val open = sheet) {
+            AddSheet.More ->
+                QuickAddMoreSheet(
+                    content.list.listType,
+                    panel.moreSections,
+                    accent,
+                    onAdd = actions.addFromBank,
+                    onDismiss = { sheet = null },
+                )
+            is AddSheet.Bulk ->
+                BulkAddSheet(
+                    open,
+                    accent,
+                    onAdd = { names ->
+                        actions.addBulk(names)
+                        haptics(ClearlistHaptic.SUCCESS)
+                    },
+                    onDismiss = { sheet = null },
+                )
+            null -> Unit
         }
     }
 
@@ -482,78 +557,13 @@ private fun GlassButton(
 
 /** iOS 26's toolbar glass as a flat surface: a soft shadow on light screens, a faint rim on dark ones. */
 @Composable
-private fun Modifier.glass(shape: Shape): Modifier {
+internal fun Modifier.glass(shape: Shape): Modifier {
     val tokens = ClearlistTheme.tokens
     return if (tokens.darkMode) {
         background(tokens.colors.field, shape).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
     } else {
         shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
             .background(Color.White, shape)
-    }
-}
-
-/**
- * The foot of the screen (iOS `bottomBar`, ViewsListDetailView.swift:1100-1187): Start Shopping on a grocery list
- * with something to get (once shopping mode exists, M10), the Quick Add chips (M7e), and the add bar, or for a
- * view-only copy "View only — ask the owner for edit access".
- */
-@Composable
-private fun BottomBar(
-    content: ListDetailContent,
-    text: String,
-    onTextChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    actions: ListDetailActions,
-    chips: (@Composable () -> Unit)?,
-) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    val list = content.list
-    val background = rowsBackground(list)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(background)
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-    ) {
-        val startShopping = actions.onStartShopping?.takeIf { content.offersStartShopping }
-        if (startShopping != null) {
-            val listColors = tokens.listColors(list.accentColorHex)
-            val color =
-                when (tokens.style) {
-                    ClearlistStyle.TINT -> listColors.ink
-                    ClearlistStyle.LEDGER -> colors.text
-                    else -> listColors.base
-                }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = startShopping)
-                    .padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Symbol("cart", 15f, color)
-                BasicText(stringResource(R.string.start_shopping), style = appText(15f, color, FontWeight.SemiBold))
-            }
-        }
-        if (!content.isReadOnly) chips?.invoke()
-        if (content.isReadOnly) {
-            HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 14.dp)
-                    .semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Symbol("eye", 13f, colors.textSecondary)
-                BasicText(stringResource(R.string.viewer_footer), style = appText(13f, colors.textSecondary, FontWeight.Medium))
-            }
-        } else {
-            AddItemBar(text, onTextChange, onSubmit, list.accentColorHex)
-        }
     }
 }
 

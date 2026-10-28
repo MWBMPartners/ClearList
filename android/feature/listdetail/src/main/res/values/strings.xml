@@ -72,6 +72,22 @@
     <string name="start_shopping">Start Shopping</string>
     <string name="viewer_footer">View only — ask the owner for edit access</string>
 
+    <!-- The add panel's strips (ViewsListDetailView.swift:2566, 2615, 2646, 2695). -->
+    <string name="receipt_variants_title">From receipts:</string>
+    <string name="bought_together_title">Often with %1$s:</string>
+    <string name="bought_together_dismiss">Dismiss suggestions</string>
+    <string name="quantity_suggestion">You usually buy %1$s — tap to use</string>
+
+    <!-- Quick Add's More sheet (ViewsComponentsQuickAddChips.swift:180-181, 221). -->
+    <string name="more_title">All %1$s Items</string>
+    <string name="more_search">Search items…</string>
+    <string name="more_seasonal">Seasonal</string>
+
+    <!-- Bulk Add (ViewsListDetailView.swift:2763, 2772, 2778). -->
+    <string name="bulk_title">Bulk Add</string>
+    <string name="bulk_header">DETECTED ITEMS</string>
+    <string name="bulk_add">Add %1$d</string>
+
     <!-- Set Budget (ViewsListDetailView.swift:399-420). -->
     <string name="budget_alert_title">Set Budget</string>
     <string name="budget_alert_field">Budget (e.g. 80.00)</string>

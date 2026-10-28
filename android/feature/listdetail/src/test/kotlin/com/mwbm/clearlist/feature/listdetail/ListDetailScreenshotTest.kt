@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
- * captures in docs/ios-reference/components (`list-…`, `grocery-…`): src/test/screenshots/<screen>/<style>-<mode>.png.
+ * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`): src/test/screenshots/<screen>/<style>-<mode>.png.
  * `check` compares them pixel for pixel. More aisles has no iOS capture (the gallery doesn't seed it).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -34,19 +34,25 @@ class ListDetailScreenshotTest(
     private fun capture(
         screen: String,
         state: ListDetailState,
-    ) = compose.captureListScreen(screen, style, dark, state)
+        panel: AddPanelState = Gallery.panel(checkNotNull(state.content).list, checkNotNull(state.content).items),
+        sheet: AddSheet? = null,
+    ) = compose.captureListScreen(screen, style, dark, state, panel = panel, sheet = sheet)
 
-    /** iOS `list-<style>-<mode>.png`: "Things to do with the LOML". */
+    /** iOS `list-<style>-<mode>.png`: "Things to do with the LOML", with the chores chips. */
     @Test
     fun list() = capture("list", Gallery.state(Gallery.loml, Gallery.lomlItems))
 
-    /** iOS `grocery-<style>-<mode>.png`: Groceries with Milk to get and three collected. */
+    /** iOS `grocery-<style>-<mode>.png`: Groceries with Milk to get and three collected, and October's chips. */
     @Test
     fun grocery() = capture("grocery", Gallery.state(Gallery.groceries, Gallery.groceryItems))
 
     /** A bigger shop: five aisles in the default store order, amounts, two collected. */
     @Test
     fun groceryAisles() = capture("grocery-aisles", Gallery.state(Gallery.groceries, Gallery.bigShopItems))
+
+    /** iOS `more-<style>-<mode>.png`: Groceries' Quick Add More sheet, large, over the list. */
+    @Test
+    fun more() = capture("more", Gallery.state(Gallery.groceries, Gallery.groceryItems), sheet = AddSheet.More)
 
     companion object {
         @JvmStatic
@@ -57,7 +63,8 @@ class ListDetailScreenshotTest(
 
 /**
  * The screen's other states in each style, light: the Collected group open, a budget, a view-only shared copy, the
- * sort menu, edit mode and an empty list. The iOS gallery doesn't seed these, so there is no iOS capture of them.
+ * sort menu, edit mode, an empty list, and the add panel typing, with frequently bought together, an item's Undo
+ * and Bulk Add. The iOS gallery doesn't seed these, so there is no iOS capture of them.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -72,7 +79,10 @@ class ListDetailStatesScreenshotTest(
         screen: String,
         state: ListDetailState,
         sortMenu: Boolean = false,
-    ) = compose.captureListScreen(screen, style, dark = false, state, sortMenu)
+        panel: AddPanelState = Gallery.panel(checkNotNull(state.content).list, checkNotNull(state.content).items),
+        text: String = "",
+        sheet: AddSheet? = null,
+    ) = compose.captureListScreen(screen, style, dark = false, state, sortMenu, panel, text, sheet)
 
     /** The Collected group open, most recently collected first, with Clear. */
     @Test
@@ -102,6 +112,33 @@ class ListDetailStatesScreenshotTest(
     @Test
     fun empty() = capture("empty", Gallery.state(Gallery.loml, emptyList()))
 
+    /** "Bana" typed, focused: autocomplete, "You usually buy 6 — tap to use" and "From receipts:"; no chips. */
+    @Test
+    fun autocomplete() =
+        capture("autocomplete", Gallery.state(Gallery.groceries, Gallery.groceryItems), panel = Gallery.typingPanel(), text = "Bana")
+
+    /** Just after Pasta was added: "Often with Pasta:" above the add bar. */
+    @Test
+    fun boughtTogether() =
+        capture("bought-together", Gallery.state(Gallery.groceries, Gallery.groceryItems), panel = Gallery.boughtTogetherPanel())
+
+    /** Milk swiped away: gone from the list, with "Milk deleted · Undo" above the add bar. */
+    @Test
+    fun undo() =
+        capture(
+            "undo",
+            Gallery.state(Gallery.groceries, Gallery.groceryItems.drop(1), pendingDelete = Gallery.groceryItems.first()),
+        )
+
+    /** A pasted list in Bulk Add, one item left out. */
+    @Test
+    fun bulkAdd() =
+        capture(
+            "bulk-add",
+            Gallery.state(Gallery.groceries, Gallery.groceryItems),
+            sheet = AddSheet.Bulk(Gallery.pasted, chosen = listOf(true, true, false, true)),
+        )
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
@@ -110,9 +147,9 @@ class ListDetailStatesScreenshotTest(
 }
 
 /**
- * Draws the screen for [state] in [style] under a phone's status bar, at the gallery's fixed time, and captures it to
- * src/test/screenshots/[screen]/<style>-<mode>.png. With the sort menu open, the menu is a popup window of its own,
- * so the capture takes the whole screen.
+ * Draws the screen for [state] and [panel] in [style] under a phone's status bar, at the gallery's fixed time, and
+ * captures it to src/test/screenshots/[screen]/<style>-<mode>.png. [text] is typed into the focused add bar. With
+ * the sort menu or a sheet open, that is a window of its own, so the capture takes the whole screen.
  */
 @OptIn(ExperimentalRoborazziApi::class)
 private fun ComposeContentTestRule.captureListScreen(
@@ -121,18 +158,30 @@ private fun ComposeContentTestRule.captureListScreen(
     dark: Boolean,
     state: ListDetailState,
     sortMenu: Boolean = false,
+    panel: AddPanelState = AddPanelState(),
+    text: String = "",
+    sheet: AddSheet? = null,
 ) {
     setContentForCapture {
         ClearlistTheme(style = style, darkMode = dark) {
-            CompositionLocalProvider(LocalNow provides { Gallery.NOW }) {
+            CompositionLocalProvider(LocalNow provides { Gallery.NOW }, LocalSheetWindow provides PopupSheetWindow) {
                 PhoneFrame(checkNotNull(state.content).list) {
-                    ListDetailScreen(state, ListDetailActions(), initialMenuOpen = sortMenu, initialSortMenuOpen = sortMenu)
+                    ListDetailScreen(
+                        state,
+                        ListDetailActions(),
+                        panel = panel,
+                        initialMenuOpen = sortMenu,
+                        initialSortMenuOpen = sortMenu,
+                        initialText = text,
+                        initialFocus = text.isNotEmpty(),
+                        initialSheet = sheet,
+                    )
                 }
             }
         }
     }
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu) captureScreenRoboImage(path) else onRoot().captureRoboImage(path)
+    if (sortMenu || sheet != null) captureScreenRoboImage(path) else onRoot().captureRoboImage(path)
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */

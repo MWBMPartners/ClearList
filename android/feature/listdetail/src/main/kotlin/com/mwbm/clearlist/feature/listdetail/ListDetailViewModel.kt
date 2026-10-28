@@ -2,33 +2,49 @@ package com.mwbm.clearlist.feature.listdetail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.catalog.ItemCatalog
+import com.mwbm.clearlist.core.catalog.QuickAddChip
+import com.mwbm.clearlist.core.catalog.SuggestionBank
+import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
+import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.featureslogic.AddBarPaste
+import com.mwbm.clearlist.core.featureslogic.AddPanel
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,6 +59,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.util.Locale
@@ -68,6 +85,8 @@ public data class ListDetailState(
     val currencyCode: String,
     /** The emoji the person chose per item name (iOS `RememberedEmoji`): only those show on rows (`ItemEmoji.shown`). */
     val rememberedEmoji: Map<String, String>,
+    /** The item deleted in the last four seconds: hidden from [content], with "{name} deleted · Undo" above the add bar. */
+    val pendingDelete: ListItem? = null,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -84,6 +103,31 @@ public data class ListDetailState(
             )
     }
 }
+
+/**
+ * The add panel at the foot of the screen (iOS `AddItemPanel`'s `@State`, the Quick Add strip and the strips above
+ * the add bar). Only the foot reads it, so typing redraws the panel, never the list above it.
+ */
+public data class AddPanelState(
+    /** The Quick Add chips showing: at most eight, none already on the list or tapped earlier on this screen. */
+    val chips: List<QuickAddChip> = emptyList(),
+    /** Chips tapped in the last 0.75 s, by name: they show a tick, then retire. */
+    val tappedChips: Set<String> = emptySet(),
+    /** Autocomplete for the text typed: up to five catalog items. */
+    val suggestions: List<ItemCatalog.Suggestion> = emptyList(),
+    /** The typed item's remembered emoji, which replaces the bar's plus; "" when there is none. */
+    val liveEmoji: String = "",
+    /** "You usually buy …": the typed item's usual amount from purchase history. */
+    val quantitySuggestion: AmountDefault? = null,
+    /** "From receipts:": receipt names containing the text (grocery lists, three characters or more). */
+    val receiptVariants: List<String> = emptyList(),
+    /** Frequently bought together, after an add on a grocery list, until the next item is typed. */
+    val boughtTogether: AddPanel.BoughtTogetherOffer? = null,
+    /** The More sheet's sections: "Your Items", "Seasonal", then the bank in aisle order. */
+    val moreSections: List<SuggestionBank.Section> = emptyList(),
+    /** Settings ▸ Smart Quantity Suggestions: off, no usual amount is offered or used. */
+    val smartSuggestions: Boolean = true,
+)
 
 /** The screen's own choices (iOS `@State`): sort, person filter, the Collected group, edit mode. */
 private data class Choices(
@@ -105,11 +149,31 @@ private data class People(
     val shoppers: List<String>,
 )
 
+/** The list and its rows as read, with the item waiting out its Undo window. */
+private data class Read(
+    val stored: Stored?,
+    val items: List<ListItem>,
+    val photos: Set<UUID>,
+    val pending: ListItem?,
+)
+
+/** The add panel's own state, before the chips are worked out. */
+private data class Panel(
+    val tapped: Set<String> = emptySet(),
+    val suggestions: List<ItemCatalog.Suggestion> = emptyList(),
+    val liveEmoji: String = "",
+    val quantity: AmountDefault? = null,
+    val variants: List<String> = emptyList(),
+    val boughtTogether: AddPanel.BoughtTogetherOffer? = null,
+)
+
 /**
  * A list's screen (iOS `ListDetailView`): the list [listId] names as this account sees it, with its items in aisle
  * sections in the store's learned order, sorting, the Collected group, budget, the people on a shared list and who's
- * shopping; ticking (with purchase history on grocery lists), reordering within an aisle, Clear Collected, the budget
- * and a simple add, every write through [ListRepository]. While shown, a shared list holds its realtime channel
+ * shopping; ticking (with purchase history on grocery lists), reordering within an aisle, Clear Collected and the
+ * budget; the add panel (autocomplete, the usual amount, receipt names, frequently bought together, the Quick Add
+ * chips and the More sheet, Bulk Add for a paste, learning "Your Items"); and deleting an item with a four-second
+ * Undo. Every write goes through [ListRepository]. While shown, a shared list holds its realtime channel
  * ([shown]/[hidden], iOS `onAppear`/`onDisappear`). One per account generation, as the shell rebuilds its tabs.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -118,7 +182,7 @@ public class ListDetailViewModel
     @AssistedInject
     constructor(
         @Assisted private val listId: UUID,
-        store: ListStore,
+        private val store: ListStore,
         private val repository: ListRepository,
         private val engine: SharedListSyncEngine,
         auth: AuthClient,
@@ -127,6 +191,9 @@ public class ListDetailViewModel
         private val purchases: PurchaseHistoryStore,
         private val recorder: PurchaseHistoryRecorder,
         private val aisleMemory: AisleMemoryStore,
+        private val customItems: UserCustomItemStore,
+        private val receipts: ReceiptSuggestionStore,
+        itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
     ) : ViewModel() {
         @AssistedFactory
@@ -146,6 +213,20 @@ public class ListDetailViewModel
         private val photos = MutableStateFlow<Set<UUID>>(emptySet())
         private val remembered = MutableStateFlow<Map<String, String>>(emptyMap())
 
+        /** The chips loaded once for this screen, and the ones retired since (lowercased). */
+        private val chipPool = MutableStateFlow<List<QuickAddChip>>(emptyList())
+        private val usedChips = MutableStateFlow<Set<String>>(emptySet())
+        private val panel = MutableStateFlow(Panel())
+
+        /** The pause before the stores are asked about the text typed (iOS `lookupTask`). */
+        private var lookup: Job? = null
+
+        /**
+         * Item deletion with Undo (iOS `deleteWithUndo`): available while the list and the item are still here; the
+         * deletion itself runs on the app's scope, so it finishes if the screen goes.
+         */
+        private val undo = itemDeleteUndos.create(viewModelScope, { currentList }, { items.value })
+
         /** Set while this screen holds the list's realtime channel. */
         private var subscribedListId: UUID? = null
         private var isShown = false
@@ -160,11 +241,23 @@ public class ListDetailViewModel
                 key.flatMapLatest { it?.let(store::observeItemIdsWithPhotos) ?: flowOf(emptySet()) }.collect { photos.value = it }
             }
             viewModelScope.launch { remembered.value = rememberedEmoji.remembered() }
-            // The learned route loads once per screen, as iOS's `.task` does.
+            // The learned route and the chip pool load once per screen, as iOS's `.task` does.
             viewModelScope.launch {
                 val first = list.filterNotNull().first().list ?: return@launch
                 learned.value = aisleMemory.learnedLayout(ShoppingTrip.storeName(first, null))
                 if (isShown) subscribe(first)
+            }
+            viewModelScope.launch {
+                val first = list.filterNotNull().first().list ?: return@launch
+                val history = if (first.listType == ListType.GROCERY) purchases.all() else emptyList()
+                chipPool.value =
+                    AddPanel.chipPool(first.listType, store.items(first.key), customItems.forListType(first.listType), history, month())
+            }
+            // A pending item a collaborator deleted first: the toast goes (iOS's didSave check), nothing more to do.
+            viewModelScope.launch {
+                combine(items, undo.pending) { rows, pending -> pending?.takeIf { p -> rows.none { it.id == p.id } } }
+                    .filterNotNull()
+                    .collect { undo.commit() }
             }
         }
 
@@ -179,20 +272,21 @@ public class ListDetailViewModel
 
         public val state: StateFlow<ListDetailState> =
             combine(
-                combine(list, items, photos, ::Triple),
+                combine(list, items, photos, undo.pending, ::Read),
                 choices,
                 learned,
                 people,
                 combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, ::Triple),
-            ) { (read, rows, withPhotos), chosen, route, everyone, (changed, currency, emoji) ->
-                val current = read?.list
+            ) { read, chosen, route, everyone, (changed, currency, emoji) ->
+                val current = read.stored?.list
+                val pending = read.pending
                 ListDetailState(
-                    loaded = read != null,
+                    loaded = read.stored != null,
                     content =
                         current?.let {
                             ListDetailContent.of(
                                 it,
-                                rows,
+                                read.items.filter { item -> item.id != pending?.id },
                                 chosen.sortOrder,
                                 chosen.filter,
                                 route,
@@ -203,20 +297,57 @@ public class ListDetailViewModel
                                 everyone.shoppers,
                             )
                         },
-                    isGone = read != null && current == null,
+                    isGone = read.stored != null && current == null,
                     isCollectedExpanded = chosen.isCollectedExpanded,
                     isReordering = chosen.isReordering && chosen.sortOrder == ItemSortOrder.CATEGORY && current?.isSharedViewer == false,
                     recentlyChanged = changed,
-                    itemIdsWithPhotos = withPhotos,
+                    itemIdsWithPhotos = read.photos,
                     currencyCode = currency,
                     rememberedEmoji = emoji,
+                    pendingDelete = pending,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 
-        /** Each item the add bar adds, so the list can scroll it into view (iOS `lastAddedID`). */
+        /** The items as the person sees them: all of the list's but the one waiting out its Undo window. */
+        private val shownItems =
+            combine(items, undo.pending) { rows, pending -> if (pending == null) rows else rows.filter { it.id != pending.id } }
+
+        private val moreSections =
+            list
+                .map { it?.list?.listType }
+                .distinctUntilChanged()
+                .flatMapLatest { type ->
+                    type?.let { customItems.observeForListType(it).map { learned -> SuggestionBank.allItems(type, learned, month()) } }
+                        ?: flowOf(emptyList())
+                }
+
+        public val addPanel: StateFlow<AddPanelState> =
+            combine(
+                panel,
+                combine(chipPool, shownItems, usedChips, AddPanel::visibleChips),
+                moreSections,
+                settings.flow(AppSetting.SMART_SUGGESTIONS),
+            ) { typed, chips, sections, smart ->
+                AddPanelState(
+                    chips = chips,
+                    tappedChips = typed.tapped,
+                    suggestions = typed.suggestions,
+                    liveEmoji = typed.liveEmoji,
+                    quantitySuggestion = typed.quantity,
+                    receiptVariants = typed.variants,
+                    boughtTogether = typed.boughtTogether,
+                    moreSections = sections,
+                    smartSuggestions = smart,
+                )
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, AddPanelState())
+
+        /** Each item the add panel adds, so the list can scroll it into view (iOS `lastAddedID`). */
         public val addedItems: SharedFlow<UUID> = added.asSharedFlow()
 
         private val currentList: ClearList? get() = list.value?.list
+
+        /** This month in the person's calendar (iOS `Calendar.current.component(.month, from: .now)`). */
+        private fun month(): Int = clock.instant().atZone(clock.zone).monthValue
 
         // Showing (iOS onAppear / onDisappear)
 
@@ -226,9 +357,11 @@ public class ListDetailViewModel
             currentList?.let(::subscribe)
         }
 
-        /** The screen has gone (pushed over or closed): release the channel. */
+        /** The screen has gone (pushed over or closed): a waiting delete goes ahead, and the channel is released. */
         public fun hidden() {
             isShown = false
+            undo.commit()
+            lookup?.cancel()
             subscribedListId?.let(engine::unsubscribe)
             subscribedListId = null
         }
@@ -292,10 +425,14 @@ public class ListDetailViewModel
             viewModelScope.launch { repository.reorder(list, category, renderedIds, setOf(from), to) }
         }
 
-        /** Clear Collected: every ticked item goes (not on a template or a viewer's copy), and the group closes. */
+        /**
+         * Clear Collected: every ticked item goes (not on a template or a viewer's copy), and the group closes. A
+         * deleted item waiting out its Undo window is deleted first (iOS `clearCollected`).
+         */
         public fun clearCollected() {
             val content = state.value.content ?: return
             if (!content.offersClearInCollected) return
+            undo.commit()
             choices.value = choices.value.copy(isCollectedExpanded = false)
             viewModelScope.launch { repository.clearCollected(content.list) }
         }
@@ -317,28 +454,211 @@ public class ListDetailViewModel
             viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
         }
 
+        // Adding (iOS `insertItem`, `addItem`, `addOrIncrement`)
+
+        /** The list as the screen shows it, when items can be added to it. */
+        private fun writableContent(): ListDetailContent? = state.value.content?.takeIf { !it.isReadOnly }
+
+        /** Added while looking at one person's items: it's theirs too (iOS `activeFilter`). */
+        private fun filteredPerson(content: ListDetailContent): AssignablePerson? =
+            (content.filter as? PersonFilter.Person)?.let { filter -> content.people.firstOrNull { it.id == filter.key } }
+
         /**
-         * Adds a typed item (iOS `insertItem`): the person's remembered emoji for the name, the catalog's aisle, the
-         * remembered amount when Smart Quantity Suggestions is on, placed last, and given to the person the list is
-         * filtered to. False, adding nothing, for a blank name or a view-only list. The add panel's suggestions,
-         * chips, paste detection and learning "Your Items" come with M7e.
+         * The one way the screen inserts an item (iOS `insertItem`): the person's remembered emoji for the name, the
+         * given aisle else the catalog's, the given amount else the remembered one (with Smart Quantity Suggestions
+         * on), placed last, and given to the person the list is filtered to. Only the add panel's own adds [learns]
+         * the name for "Your Items"; chips, the More sheet, Bulk Add and frequently bought together don't.
          */
-        public fun addItem(name: String): Boolean {
-            val content = state.value.content ?: return false
-            if (name.isBlank() || content.isReadOnly) return false
-            val person = (content.filter as? PersonFilter.Person)?.let { filter -> content.people.firstOrNull { it.id == filter.key } }
+        private suspend fun insert(
+            content: ListDetailContent,
+            name: String,
+            category: AisleCategory? = null,
+            amount: AmountDefault? = null,
+            learns: Boolean = false,
+        ): ListItem? {
+            val emoji = rememberedEmoji.remembered().also { remembered.value = it }
+            val history = purchases.records(name)
+            val smart = settings[AppSetting.SMART_SUGGESTIONS]
+            val now = clock.instant()
+            val person = filteredPerson(content)
+            val item =
+                repository
+                    .addItems(content.list) { current, stored ->
+                        listOfNotNull(ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now))
+                    }.firstOrNull() ?: return null
+            added.tryEmit(item.id)
+            if (learns) customItems.learn(item.name, item.emoji, item.category, content.list.listType, now)
+            return item
+        }
+
+        /**
+         * An add from the panel (iOS `AddItemPanel.onAdd`): the typed text, an autocomplete suggestion with its
+         * aisle, the usual amount or a receipt name. It learns the name for "Your Items" and, on a grocery list,
+         * offers what's often bought with it. False, adding nothing, for a blank name or a view-only list (the text
+         * is then kept).
+         */
+        public fun addItem(
+            name: String,
+            category: AisleCategory? = null,
+            amount: AmountDefault? = null,
+        ): Boolean {
+            val content = writableContent() ?: return false
+            if (name.isBlank()) return false
             viewModelScope.launch {
-                val emoji = rememberedEmoji.remembered().also { remembered.value = it }
-                val history = purchases.records(name)
-                val smart = settings[AppSetting.SMART_SUGGESTIONS]
-                val now = clock.instant()
-                val item =
-                    repository
-                        .addItems(content.list) { current, stored ->
-                            listOfNotNull(ListAdd.newItem(name, current, stored, emoji, history, smart, person = person, now = now))
-                        }.firstOrNull() ?: return@launch
-                added.tryEmit(item.id)
+                val item = insert(content, name, category, amount, learns = true) ?: return@launch
+                offerBoughtTogether(content.list, item)
             }
             return true
+        }
+
+        /** A "From receipts:" name: added like typed text, and the strip goes. */
+        public fun addReceiptVariant(name: String): Boolean = addItem(name).also { panel.update { it.copy(variants = emptyList()) } }
+
+        /** After an add on a grocery list (iOS `addItem`): items often on the same receipts, unless already on the list. */
+        private suspend fun offerBoughtTogether(
+            list: ClearList,
+            item: ListItem,
+        ) {
+            if (list.listType != ListType.GROCERY) return
+            val now = clock.instant()
+            val zone = clock.zone
+            val start = now.atZone(zone).minusDays(AddPanel.BOUGHT_TOGETHER_LOOKBACK_DAYS).toInstant()
+            val pending = undo.pending.value?.id
+            val names = store.items(list.key).filter { it.id != pending }.map { it.name }
+            val suggestions = BoughtTogether.afterAdding(item.name, names, receipts.receiptsBetween(start, now), now, zone)
+            panel.update { it.copy(boughtTogether = AddPanel.offerAfterAdding(it.boughtTogether, item.name, suggestions)) }
+        }
+
+        /** A frequently-bought-together chip: it leaves the strip and is added, which may offer the next ones. */
+        public fun addBoughtTogether(suggestion: BoughtTogether.Suggestion): Boolean {
+            val content = writableContent() ?: return false
+            panel.update { it.copy(boughtTogether = AddPanel.offerWithout(it.boughtTogether, suggestion)) }
+            viewModelScope.launch {
+                val item = insert(content, suggestion.name) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /** ✕ on the strip. */
+        public fun dismissBoughtTogether() {
+            panel.update { it.copy(boughtTogether = null) }
+        }
+
+        /**
+         * A chip or a More row (iOS `addOrIncrement`): one more of the item still to get with that name, else a new
+         * item in the chip's aisle. A collected one is left alone.
+         */
+        private fun addOrIncrement(
+            content: ListDetailContent,
+            name: String,
+            category: AisleCategory,
+        ) {
+            viewModelScope.launch {
+                val pending = undo.pending.value?.id
+                val existing = ListAdd.incrementTarget(name, items.value.filter { it.id != pending })
+                if (existing != null) repository.bump(content.list, existing.id) else insert(content, name, category)
+            }
+        }
+
+        /**
+         * A Quick Add chip (iOS `quickAdd(chip:)`): adds or bumps it, ticks it for 0.75 s, then retires it so the
+         * next chip slides in. A second tap while it's ticked does nothing.
+         */
+        public fun quickAdd(chip: QuickAddChip) {
+            val content = writableContent() ?: return
+            if (chip.name in panel.value.tapped) return
+            addOrIncrement(content, chip.name, chip.category)
+            panel.update { it.copy(tapped = it.tapped + chip.name) }
+            viewModelScope.launch {
+                delay(AddPanel.CHIP_RETIRE_DELAY)
+                panel.update { it.copy(tapped = it.tapped - chip.name) }
+                usedChips.update { it + chip.name.lowercase() }
+            }
+        }
+
+        /** A row of the More sheet (iOS `quickAddFromBank`). */
+        public fun addFromBank(item: SuggestionBankItem) {
+            val content = writableContent() ?: return
+            addOrIncrement(content, item.name, item.category)
+        }
+
+        /** Bulk Add's "Add N" (iOS `processBulkAdd`): each name chosen, in order. */
+        public fun addBulk(names: List<String>) {
+            val content = writableContent() ?: return
+            viewModelScope.launch { for (name in names) insert(content, name) }
+        }
+
+        // Typing (iOS `AddItemPanel.textChanged`)
+
+        /**
+         * The add bar's text went from [old] to [new]. A paste of several items (two or more lines, or three or more
+         * comma-separated parts, arriving in one go) returns their names: the screen clears the bar and opens Bulk
+         * Add. Otherwise the panel offers autocomplete and the remembered emoji at once, and after a pause the usual
+         * amount and, on grocery lists, receipt names. Any text sends frequently bought together away.
+         */
+        public fun typed(
+            old: String,
+            new: String,
+        ): List<String>? {
+            lookup?.cancel()
+            val content = state.value.content
+            if (new.isNotEmpty()) panel.update { it.copy(boughtTogether = null) }
+            val typing = content?.let { AddPanel.typing(new, it.list.listType, remembered.value) }
+            if (typing == null) {
+                panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                return null
+            }
+            AddBarPaste.items(old, new)?.let { pasted ->
+                // The bar is cleared, so the panel shows what it does for no text.
+                panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                return pasted
+            }
+            panel.update {
+                it.copy(
+                    suggestions = typing.suggestions,
+                    liveEmoji = typing.liveEmoji,
+                    // The hint belongs to the text it was looked up for: a stale one would add the wrong amount.
+                    quantity = null,
+                    variants = if (typing.wantsReceiptVariants) it.variants else emptyList(),
+                )
+            }
+            val term = typing.term
+            val wantsQuantity = settings[AppSetting.SMART_SUGGESTIONS]
+            lookup =
+                viewModelScope.launch {
+                    delay(AddPanel.LOOKUP_DELAY)
+                    if (wantsQuantity) {
+                        val usual = PurchaseHistory.resolvedDefaults(term, purchases.records(term))
+                        if (usual != null && usual.quantity.isFinite() && usual.quantity > 0) panel.update { it.copy(quantity = usual) }
+                    }
+                    if (!typing.wantsReceiptVariants) return@launch
+                    delay(AddPanel.RECEIPT_VARIANTS_DELAY)
+                    val lines = receipts.linesContaining(AddPanel.receiptVariantKey(term), AddPanel.RECEIPT_VARIANTS_FETCH_LIMIT)
+                    panel.update { it.copy(variants = AddPanel.receiptVariants(term, lines)) }
+                }
+            return null
+        }
+
+        // Deleting with Undo (iOS `deleteWithUndo`, `undoDelete`, `commitPendingDelete`)
+
+        /**
+         * Swipe left or the menu's Delete: the row goes at once and "{name} deleted · Undo" shows for four seconds,
+         * after which (or when another item is deleted, the screen goes or the app leaves the foreground) the item is
+         * deleted for real; if the app dies first, the next launch finishes it. False on a view-only list.
+         */
+        public fun deleteItem(item: ListItem): Boolean {
+            val content = state.value.content ?: return false
+            return undo.delete(item, listIsReadOnly = content.isReadOnly)
+        }
+
+        /** Undo: the item shows again, unless it or its list went meanwhile. */
+        public fun undoDelete() {
+            undo.undo()
+        }
+
+        /** Ends a waiting delete's window now (the app is leaving the foreground). */
+        public fun commitPendingDelete() {
+            undo.commit()
         }
     }

@@ -10,11 +10,15 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
+import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
+import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
+import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.Module
 import dagger.Provides
@@ -83,4 +87,14 @@ object ListsModule {
     @Provides
     @Singleton
     fun aisleMemoryStore(db: ClearlistDatabase): AisleMemoryStore = RoomAisleMemoryStore(db)
+
+    /** The items a person typed that the bank doesn't know, learned for the Quick Add chips and "Your Items". */
+    @Provides
+    @Singleton
+    fun userCustomItemStore(db: ClearlistDatabase): UserCustomItemStore = RoomUserCustomItemStore(db)
+
+    /** The receipts the add panel suggests from: "From receipts:" and frequently bought together. */
+    @Provides
+    @Singleton
+    fun receiptSuggestionStore(db: ClearlistDatabase): ReceiptSuggestionStore = RoomReceiptSuggestionStore(db)
 }

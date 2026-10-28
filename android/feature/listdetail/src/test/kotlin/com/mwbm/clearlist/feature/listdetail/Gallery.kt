@@ -2,6 +2,7 @@ package com.mwbm.clearlist.feature.listdetail
 
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +12,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.mwbm.clearlist.core.catalog.ItemCatalog
+import com.mwbm.clearlist.core.catalog.SuggestionBank
+import com.mwbm.clearlist.core.featureslogic.AddPanel
+import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
@@ -157,6 +170,40 @@ object Gallery {
         )
     val viewerItems: List<ListItem> = lomlItems.take(4).map { it.copy(addedBy = "Aleesha") }
 
+    /** The iOS references were captured in October: its seasonal chips (Pumpkin, Sweets, Toffee Apples). */
+    const val MONTH: Int = 10
+
+    /** The add panel for [list] and [items] with nothing learned or bought yet, as the iOS gallery has it. */
+    fun panel(
+        list: ClearList,
+        items: List<ListItem>,
+    ): AddPanelState =
+        AddPanelState(
+            chips = AddPanel.visibleChips(AddPanel.chipPool(list.listType, items, emptyList(), emptyList(), MONTH), items, emptySet()),
+            moreSections = SuggestionBank.allItems(list.listType, month = MONTH),
+        )
+
+    /** Groceries with "Bana" typed: autocomplete, the usual six, and two receipt names. */
+    fun typingPanel(): AddPanelState =
+        panel(groceries, groceryItems).copy(
+            suggestions = ItemCatalog.suggestions("Bana"),
+            quantitySuggestion = AmountDefault(6.0, "each"),
+            receiptVariants = listOf("Bananas Loose", "Fairtrade Bananas 5pk"),
+        )
+
+    /** Groceries just after Pasta was added: what's often bought with it. */
+    fun boughtTogetherPanel(): AddPanelState =
+        panel(groceries, groceryItems).copy(
+            boughtTogether =
+                AddPanel.BoughtTogetherOffer(
+                    "Pasta",
+                    listOf("Parmesan", "Basil", "Passata").map { BoughtTogether.Suggestion(it, it.lowercase(), "", 3, 0.75) },
+                ),
+        )
+
+    /** What a paste of a recipe's shopping brought to Bulk Add. */
+    val pasted: List<String> = listOf("chopped tomatoes", "Basil", "mozzarella", "Garlic bread")
+
     /** The screen's state for [list] and [items], as the view model builds it. */
     fun state(
         list: ClearList,
@@ -166,8 +213,10 @@ object Gallery {
         members: List<ListMember> = emptyList(),
         reordering: Boolean = false,
         shoppers: List<String> = emptyList(),
+        pendingDelete: ListItem? = null,
     ): ListDetailState =
         ListDetailState(
+            pendingDelete = pendingDelete,
             loaded = true,
             content =
                 ListDetailContent.of(
@@ -204,6 +253,27 @@ fun PhoneFrame(
         Spacer(Modifier.fillMaxWidth().height(62.dp))
         content()
     }
+}
+
+/**
+ * The add panel's sheets as the screenshots draw them: in a popup over the whole window (as the app's sheet window
+ * covers the status bar), under [PhoneFrame]'s 62 dp band, slid up to their detent.
+ */
+internal val PopupSheetWindow: SheetWindow =
+    SheetWindow { state, onDismiss, content ->
+        Popup(WindowOrigin, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+            Box(Modifier.fillMaxSize()) { inPlaceSheetWindow(62.dp).Show(state, onDismiss, content) }
+        }
+    }
+
+/** A popup at the window's top left, whatever it's anchored to. */
+private object WindowOrigin : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset = IntOffset.Zero
 }
 
 /**

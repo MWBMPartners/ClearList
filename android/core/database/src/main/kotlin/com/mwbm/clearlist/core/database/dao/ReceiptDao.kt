@@ -23,6 +23,16 @@ public interface ReceiptDao {
     @Query("SELECT * FROM receipt_items")
     public suspend fun allItems(): List<ReceiptItemEntity>
 
+    /**
+     * Up to [limit] lines whose product key contains [key], in the order stored (the add bar's "From receipts:";
+     * `instr` matches case-sensitively, as iOS's `contains` does, with no `LIKE` wildcards).
+     */
+    @Query("SELECT * FROM receipt_items WHERE instr(normalizedName, :key) > 0 LIMIT :limit")
+    public suspend fun itemsContaining(
+        key: String,
+        limit: Int,
+    ): List<ReceiptItemEntity>
+
     @Query("DELETE FROM receipt_items WHERE receiptId = :receiptId")
     public suspend fun deleteItems(receiptId: UUID): Int
 

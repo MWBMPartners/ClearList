@@ -295,8 +295,8 @@ private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
 
 /**
  * One item (iOS `itemRow`, ViewsListDetailView.swift:819-896) in its row chrome: swipe right to collect or restore
- * (green or blue, a medium haptic), left to delete once the Undo toast exists (M7e), long-press for View Details,
- * Mark Collected or Uncollected and Delete as far as they exist. A view-only copy offers none of them.
+ * (green or blue, a medium haptic), left to delete with the Undo toast (red, a warning haptic), long-press for View
+ * Details (M7f), Mark Collected or Uncollected and Delete. A view-only copy offers none of them.
  */
 @Composable
 private fun ItemEntry(
@@ -331,9 +331,13 @@ private fun ItemEntry(
         } else {
             emptyList()
         }
-    val delete = actions.onDeleteItem?.takeIf { canEdit }
+    // Deleting goes at once, with the warning haptic and the Undo toast (iOS `deleteWithUndo`).
+    val delete =
+        actions.onDeleteItem?.takeIf { canEdit }?.let { onDelete ->
+            { if (onDelete(item)) haptics(ClearlistHaptic.WARNING) }
+        }
     val deleteLabel = stringResource(R.string.swipe_delete)
-    val trailing = delete?.takeIf { swipes }?.let { listOf(SwipeAction(deleteLabel, "trash", system.red) { it(item) }) }.orEmpty()
+    val trailing = delete?.takeIf { swipes }?.let { listOf(SwipeAction(deleteLabel, "trash", system.red, it)) }.orEmpty()
     val menu =
         buildList {
             actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
@@ -346,7 +350,7 @@ private fun ItemEntry(
                     ),
                 )
             }
-            delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true) { it(item) }) }
+            delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true, onClick = it)) }
         }
     var menuOpen by remember { mutableStateOf(false) }
     val open = actions.onOpenItem

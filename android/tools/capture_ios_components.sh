@@ -12,8 +12,9 @@
 #   shopping Groceries in Shopping Mode (the swipe-to-confirm rows)
 #   event    the Event sheet at its medium detent ([.medium, .large])
 #   newlist  the New List sheet at its 0.68 detent ([.fraction(0.68), .large])
+#   more     Groceries' Quick Add More sheet (large, the search field at the foot)
 #
-# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all five screens)
+# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all six screens)
 set -euo pipefail
 
 android="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,7 +24,7 @@ trap 'rm -rf "$work"' EXIT
 udid="${1:-$(xcrun simctl list devices available | sed -n 's/^ *iPhone 17 Pro (\([0-9A-F-]*\)).*/\1/p' | head -1)}"
 shift || true
 screens=("$@")
-[ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist)
+[ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more)
 out="$android/docs/ios-reference/components"
 mkdir -p "$out"
 

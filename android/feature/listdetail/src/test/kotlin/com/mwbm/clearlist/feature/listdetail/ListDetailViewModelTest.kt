@@ -1,72 +1,32 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import android.content.Context
-import androidx.room3.Room
-import androidx.sqlite.driver.AndroidSQLiteDriver
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
 import com.mwbm.clearlist.core.data.AppSetting
-import com.mwbm.clearlist.core.data.FakeBackend
-import com.mwbm.clearlist.core.data.InMemoryAppSettings
-import com.mwbm.clearlist.core.data.ListRepository
-import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
-import com.mwbm.clearlist.core.data.SharedListSyncEngine
-import com.mwbm.clearlist.core.database.ClearlistDatabase
-import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
-import com.mwbm.clearlist.core.database.RoomListStore
-import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
-import com.mwbm.clearlist.core.database.RoomRememberedEmoji
-import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
-import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.model.AisleCategory
-import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
-import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.CoopChannel
-import com.mwbm.clearlist.core.network.HttpResponse
-import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.ListShareMember
-import com.mwbm.clearlist.core.network.RealtimeClient
-import com.mwbm.clearlist.core.network.RealtimeSocket
-import com.mwbm.clearlist.core.network.RealtimeSocketFactory
-import com.mwbm.clearlist.core.network.SupabaseConfig
-import com.mwbm.clearlist.core.network.SupabaseSession
-import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
-import java.time.Instant
-import java.time.ZoneOffset
 import java.util.Locale
-import java.util.UUID
 
 /**
  * The list screen's view model over the real Room store, repository and sync engine (against the engine's scripted
@@ -76,124 +36,7 @@ import java.util.UUID
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
-class ListDetailViewModelTest {
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val backend = FakeBackend()
-    private val settings = InMemoryAppSettings()
-    private val opened = mutableListOf<ClearlistDatabase>()
-    private val t0: Instant = Instant.parse("2026-10-28T09:00:00Z")
-    private val now: Instant = t0.plusSeconds(3_600)
-    private val account = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
-    private val sent = mutableListOf<String>()
-
-    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
-
-    private val groceries =
-        ClearList(id = id(1), name = "Groceries", listType = ListType.GROCERY, accentColorHex = "#34C759", createdAt = t0, updatedAt = t0)
-    private val milk = ListItem(id = id(10), name = "Milk", category = AisleCategory.DAIRY, sortOrder = 0, createdAt = t0)
-    private val bread = ListItem(id = id(11), name = "Sourdough", category = AisleCategory.BAKERY, sortOrder = 1, createdAt = t0)
-    private val apples = ListItem(id = id(12), name = "Apples", category = AisleCategory.PRODUCE, sortOrder = 2, createdAt = t0)
-    private val eggs =
-        ListItem(
-            id = id(13),
-            name = "Eggs",
-            category = AisleCategory.DAIRY,
-            sortOrder = 3,
-            isChecked = true,
-            checkedAt = t0,
-            createdAt = t0,
-        )
-    private val shared =
-        groceries.copy(id = id(2), name = "Party", isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.EDITOR)
-
-    private class Screen(
-        val vm: ListDetailViewModel,
-        val store: RoomListStore,
-        val db: ClearlistDatabase,
-        val repository: ListRepository,
-    ) {
-        val content: ListDetailContent get() = checkNotNull(vm.state.value.content)
-
-        fun names(): List<List<String>> = content.sections.map { section -> section.items.map { it.name } }
-    }
-
-    private class Socket(
-        val sent: MutableList<String>,
-    ) : RealtimeSocket {
-        override fun send(text: String): Boolean {
-            sent += text
-            return true
-        }
-
-        override fun close(code: Int) = Unit
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-        opened.forEach { it.close() }
-    }
-
-    /** The screen for [list] over what [seed] stored, signed in; Room, the engine and the view model on the test scheduler. */
-    private suspend fun TestScope.screen(
-        list: ClearList = groceries,
-        seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {},
-    ): Screen {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val db =
-            Room
-                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
-                .setDriver(AndroidSQLiteDriver())
-                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
-                .build()
-                .also { opened += it }
-        val store = RoomListStore(db)
-        db.seed(store)
-        val auth =
-            AuthClient(
-                SupabaseConfig("https://example.invalid", "anon"),
-                HttpTransport { _, _ -> HttpResponse(500, "") },
-                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, account.uppercase())),
-                backgroundScope,
-            )
-        val realtime =
-            RealtimeClient(backgroundScope, RealtimeSocketFactory { _, _, _ -> Socket(sent) }, "https://example.invalid", "anon") {
-                auth.currentAccessToken
-            }
-        val engine =
-            SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, realtime = realtime)
-        backend.offline = true
-        engine.configure()
-        runCurrent()
-        backend.offline = false
-        engine.loadMyDisplayName()
-        backend.calls.clear()
-        val repository = ListRepository(store, engine, auth, clock = { now })
-        val purchases = RoomPurchaseHistoryStore(db)
-        val vm =
-            ListDetailViewModel(
-                list.id,
-                store,
-                repository,
-                engine,
-                auth,
-                settings,
-                RoomRememberedEmoji(db),
-                purchases,
-                PurchaseHistoryRecorder(purchases) { now },
-                RoomAisleMemoryStore(db),
-                Clock.fixed(now, ZoneOffset.UTC),
-            )
-        runCurrent()
-        return Screen(vm, store, db, repository)
-    }
-
-    private fun joins(topic: String) =
-        sent
-            .map { Json.parseToJsonElement(it).jsonObject }
-            .filter { it.getValue("topic").jsonPrimitive.content == topic }
-            .map { it.getValue("event").jsonPrimitive.content }
-
+class ListDetailViewModelTest : ViewModelTestBase() {
     @Test
     fun `aisles follow the store's learned route, then the default order, with collected items apart`() =
         runTest {
