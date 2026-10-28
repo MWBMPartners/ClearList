@@ -16,12 +16,16 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
-/** An in-memory [SharedListStore]: one copy per list id, scoped like Room's (scope, id) keys. */
-internal class InMemoryStore : SharedListStore {
-    val lists = LinkedHashMap<UUID, ClearList>()
-    val items = LinkedHashMap<UUID, Pair<UUID, ListItem>>()
+/**
+ * An in-memory [SharedListStore]: one copy per list id. Calls for a scope
+ * reach a list only when it's visible to that scope, as Room's
+ * `(scope, id)` keys do.
+ */
+public class InMemoryStore : SharedListStore {
+    public val lists: LinkedHashMap<UUID, ClearList> = LinkedHashMap()
+    public val items: LinkedHashMap<UUID, Pair<UUID, ListItem>> = LinkedHashMap()
 
-    fun put(
+    public fun put(
         list: ClearList,
         vararg listItems: ListItem,
     ) {
@@ -29,7 +33,12 @@ internal class InMemoryStore : SharedListStore {
         listItems.forEach { items[it.id] = list.id to it }
     }
 
-    fun item(id: UUID): ListItem? = items[id]?.second
+    public fun item(id: UUID): ListItem? = items[id]?.second
+
+    private fun visible(
+        listId: UUID,
+        scope: String,
+    ): Boolean = lists[listId]?.isVisible(scope) == true
 
     override suspend fun list(
         listId: UUID,
@@ -40,7 +49,10 @@ internal class InMemoryStore : SharedListStore {
 
     override suspend fun sharedLists(scope: String): List<ClearList> = lists.values.filter { it.isSharedRemotely && it.isVisible(scope) }
 
-    override suspend fun items(listId: UUID): List<ListItem> = items.values.filter { it.first == listId }.map { it.second }
+    override suspend fun items(
+        listId: UUID,
+        scope: String,
+    ): List<ListItem> = if (visible(listId, scope)) items.values.filter { it.first == listId }.map { it.second } else emptyList()
 
     override suspend fun item(
         itemId: UUID,
@@ -54,71 +66,84 @@ internal class InMemoryStore : SharedListStore {
     override suspend fun saveItem(
         listId: UUID,
         item: ListItem,
+        scope: String,
     ) {
-        items[item.id] = listId to item
+        if (visible(listId, scope)) items[item.id] = listId to item
     }
 
     override suspend fun saveList(list: ClearList) {
         lists[list.id] = list
     }
 
-    override suspend fun deleteItem(itemId: UUID) {
-        items.remove(itemId)
+    override suspend fun deleteItem(
+        itemId: UUID,
+        scope: String,
+    ) {
+        val listId = items[itemId]?.first ?: return
+        if (visible(listId, scope)) items.remove(itemId)
     }
 
-    override suspend fun deleteList(listId: UUID) {
+    override suspend fun deleteList(
+        listId: UUID,
+        scope: String,
+    ) {
+        if (!visible(listId, scope)) return
         lists.remove(listId)
         items.values.removeAll { it.first == listId }
     }
 
-    override suspend fun replaceList(
-        oldListId: UUID,
-        list: ClearList,
-        items: List<ListItem>,
+    override suspend fun rekeyList(
+        listId: UUID,
+        scope: String,
+        detached: ClearList,
     ) {
-        deleteList(oldListId)
-        put(list, *items.toTypedArray())
+        if (!visible(listId, scope)) return
+        val moved = items(listId, scope).map { it.copy(id = UUID.randomUUID()) }
+        deleteList(listId, scope)
+        put(detached, *moved.toTypedArray())
     }
 
     override suspend fun setAddedBy(
         itemId: UUID,
         name: String,
+        scope: String,
     ) {
-        items[itemId]?.let { (listId, item) -> items[itemId] = listId to item.copy(addedBy = name) }
+        val (listId, item) = items[itemId] ?: return
+        if (visible(listId, scope)) items[itemId] = listId to item.copy(addedBy = name)
     }
 }
 
-internal data class Logged(
+public data class Logged(
     val action: ActivityAction,
     val itemName: String?,
     val targetName: String? = null,
 )
 
 /** A scripted server: records every call in order; can go offline or hold a call until released. */
-internal class FakeBackend : SharedListBackend {
-    val calls = mutableListOf<String>()
-    val upserted = mutableListOf<JsonObject>()
-    val patches = mutableListOf<Pair<UUID, JsonObject>>()
-    val metadataPatches = mutableListOf<Pair<UUID, JsonObject>>()
-    val activity = mutableListOf<Logged>()
-    var offline = false
-    var patchMatches = true
-    var deleteMatches = true
-    var itemIsLive: Boolean? = null
-    var displayName: String? = "Sam"
-    var members: List<ListShareMember> = emptyList()
-    var myShares: List<ListShareMember> = emptyList()
+public class FakeBackend : SharedListBackend {
+    public val calls: MutableList<String> = mutableListOf()
+    public val upserted: MutableList<JsonObject> = mutableListOf()
+    public val patches: MutableList<Pair<UUID, JsonObject>> = mutableListOf()
+    public val metadataPatches: MutableList<Pair<UUID, JsonObject>> = mutableListOf()
+    public val activity: MutableList<Logged> = mutableListOf()
+    public var offline: Boolean = false
+    public var patchMatches: Boolean = true
+    public var deleteMatches: Boolean = true
+    public var itemIsLive: Boolean? = null
+    public var displayName: String? = "Sam"
+    public var members: List<ListShareMember> = emptyList()
+    public var myShares: List<ListShareMember> = emptyList()
 
     /** Server list rows by id; a missing id reads as no access. */
-    val remoteLists = HashMap<UUID, RemoteList>()
+    public val remoteLists: HashMap<UUID, RemoteList> = HashMap()
 
     /** Server item rows by list, in (updated_at, id) order. */
-    val remoteItems = HashMap<UUID, List<RemoteListItem>>()
-    val pulls = mutableListOf<Pair<UUID, Instant?>>()
-    var pullFails = false
+    public val remoteItems: HashMap<UUID, List<RemoteListItem>> = HashMap()
+    public val pulls: MutableList<Pair<UUID, Instant?>> = mutableListOf()
+    public var pullFails: Boolean = false
 
     /** Holds the next upsert until completed. */
-    var upsertGate: CompletableDeferred<Unit>? = null
+    public var upsertGate: CompletableDeferred<Unit>? = null
 
     private fun reachable() {
         if (offline) throw IOException("offline")
@@ -211,7 +236,7 @@ internal class FakeBackend : SharedListBackend {
         activity += Logged(action, itemName, targetName)
     }
 
-    var activityRows: List<ListActivityRow> = emptyList()
+    public var activityRows: List<ListActivityRow> = emptyList()
 
     override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> {
         reachable()
@@ -219,11 +244,11 @@ internal class FakeBackend : SharedListBackend {
         return activityRows
     }
 
-    val listRows = mutableListOf<JsonObject>()
-    val owners = mutableListOf<Pair<UUID, String?>>()
-    var failAt: String? = null
-    var acceptResult = AcceptInviteResult(error = "This invite link is not valid")
-    var invite = ShareInvite("inv-1", "", "editor", "2026-11-03T12:00:00+00:00")
+    public val listRows: MutableList<JsonObject> = mutableListOf()
+    public val owners: MutableList<Pair<UUID, String?>> = mutableListOf()
+    public var failAt: String? = null
+    public var acceptResult: AcceptInviteResult = AcceptInviteResult(error = "This invite link is not valid")
+    public var invite: ShareInvite = ShareInvite("inv-1", "", "editor", "2026-11-03T12:00:00+00:00")
 
     private fun step(name: String) {
         reachable()
@@ -302,5 +327,5 @@ internal class FakeBackend : SharedListBackend {
         return displayName
     }
 
-    fun requests() = calls.filter { it != "upsert-started" }
+    public fun requests(): List<String> = calls.filter { it != "upsert-started" }
 }

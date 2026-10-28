@@ -206,7 +206,7 @@ public class SharedListSyncEngine(
         for (list in store.sharedLists(scope)) {
             if (list.sharedAccountScope == scope) {
                 forgetList(list.id)
-                store.deleteList(list.id)
+                store.deleteList(list.id, scope)
             }
         }
         queuedDeletes.clear()
@@ -433,7 +433,7 @@ public class SharedListSyncEngine(
         val alerts = alerts ?: return
         if (list.isSharedViewer) return
         if (baseline != null && fields.isChecked && !baseline.isChecked) {
-            launch { alerts.itemCollected(list.id, store.items(list.id).all { it.isChecked }) }
+            launch { alerts.itemCollected(list.id, store.items(list.id, list.copyScope).all { it.isChecked }) }
         }
         val me = myUserId
         val to = fields.assigneeId
@@ -480,13 +480,15 @@ public class SharedListSyncEngine(
         val body =
             if (isInsert) {
                 val (attributed, row) = ItemAttribution.firstPushRow(stored.item, list.id, myUserId, cachedDisplayName)
-                if (attributed.addedBy != stored.item.addedBy) attributed.addedBy?.let { store.setAddedBy(itemId, it) }
+                if (attributed.addedBy != stored.item.addedBy) attributed.addedBy?.let { store.setAddedBy(itemId, it, list.copyScope) }
                 row
             } else {
                 SupabaseRows.item(stored.item, list.id, myUserId)
             }
         val fullBody = JsonObject(body + entry.fields.fullBodyFields())
         val baseline = entry.baseline
+        // The journal entry this request sends must be on disk before it leaves.
+        prefs.flush()
         if (baseline == null) {
             backend.upsertListItemRows(listOf(fullBody))
         } else {
@@ -511,6 +513,7 @@ public class SharedListSyncEngine(
                 }
                 try {
                     val patch = entry.fields.changes(entry.baseline)
+                    prefs.flush()
                     if (patch.isNotEmpty()) backend.patchListMetadataRow(listId, patch)
                 } catch (e: CancellationException) {
                     throw e
@@ -577,13 +580,13 @@ public class SharedListSyncEngine(
             loadMyDisplayName()
             list = requireList(listId).copy(backupAccountScope = accountScope).fitServerBounds()
             store.saveList(list)
-            val items = store.items(listId).map { it.fitServerBounds() }
-            items.forEach { store.saveItem(listId, it) }
+            val items = store.items(listId, list.copyScope).map { it.fitServerBounds() }
+            items.forEach { store.saveItem(listId, it, list.copyScope) }
             // Attributed to the sharer once, like any first upload.
             val outbound =
                 items.map { item ->
                     val (attributed, row) = ItemAttribution.firstPushRow(item, listId, uid, cachedDisplayName)
-                    if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it) }
+                    if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it, list.copyScope) }
                     Triple(item.id, SyncedItemFields.from(attributed), row)
                 }
             val sentMetadata = SyncedListMetadata.from(list)
@@ -695,7 +698,7 @@ public class SharedListSyncEngine(
             backend.leaveSharedList(listId, cachedDisplayName)
             requireList(listId)
             forgetList(listId)
-            store.deleteList(listId)
+            store.deleteList(listId, accountScope)
         }
 
     /**
@@ -724,7 +727,8 @@ public class SharedListSyncEngine(
                     shareRole = null,
                     shareOwnerId = null,
                 )
-            store.replaceList(listId, detached, store.items(listId).map { it.copy(id = UUID.randomUUID()) })
+            // Its items get new ids too, and keep their photos and the list's recipes.
+            store.rekeyList(listId, list.copyScope, detached)
             detached.id
         }
 
@@ -740,7 +744,7 @@ public class SharedListSyncEngine(
         when (list.shareRole) {
             ShareRole.REVOKED -> {
                 forgetList(listId)
-                store.deleteList(listId)
+                store.deleteList(listId, list.copyScope)
             }
             ShareRole.OWNER -> {
                 val detachedId = stopSharing(listId)
@@ -752,7 +756,7 @@ public class SharedListSyncEngine(
                 } catch (_: Exception) {
                     // Nobody can reach it any more; it only costs storage.
                 }
-                store.deleteList(detachedId)
+                store.deleteList(detachedId, accountScope)
             }
             else -> leaveList(listId)
         }
@@ -1077,7 +1081,7 @@ public class SharedListSyncEngine(
             // A first pull: anything local the server doesn't know (made offline or before sharing) is pushed.
             if (lastSync == null && !current.isSharedViewer) {
                 val remoteIds = remoteItems.mapNotNullTo(HashSet()) { runCatching { UUID.fromString(it.id) }.getOrNull() }
-                for (item in store.items(listId)) {
+                for (item in store.items(listId, current.copyScope)) {
                     if (item.id in remoteIds) continue
                     // A complete pull without the row: any baseline is a seeded assumption, and the push must be an insert.
                     if (itemPushCoordinator.sentFields[item.id] == null) {
@@ -1117,7 +1121,7 @@ public class SharedListSyncEngine(
             itemJournal.removeItem(itemId)
             queuedUpsertItemIds.remove(key)
             queueWriter.request()
-            if (existing != null) store.deleteItem(itemId)
+            if (existing != null) store.deleteItem(itemId, list.copyScope)
             return
         }
 
@@ -1138,7 +1142,7 @@ public class SharedListSyncEngine(
                 existing == null -> incoming
                 else -> incoming.merging(local, serverFields[itemId])
             }
-        store.saveItem(list.id, merged.applyTo(received))
+        store.saveItem(list.id, merged.applyTo(received), list.copyScope)
         serverFields[itemId] = incoming
         itemJournal.remember(incoming, itemId, list.id)
         queueWriter.request()
@@ -1208,6 +1212,7 @@ public class SharedListSyncEngine(
             itemPushCoordinator.waitUntilIdle(UUID.fromString(delete.itemID))
             if (!isCurrentOperation() || delete !in queuedDeletes) return
             try {
+                prefs.flush()
                 if (backend.softDeleteListItem(UUID.fromString(delete.itemID))) {
                     acknowledgeDelete(delete)
                 } else {
@@ -1381,7 +1386,7 @@ public class SharedListSyncEngine(
             val existing = store.item(itemId, accountScope)
             if (existing != null && existing.listId != listId) continue
             val item = existing?.item ?: ListItem(id = itemId, name = entry.fields.name)
-            store.saveItem(listId, entry.fields.applyTo(item))
+            store.saveItem(listId, entry.fields.applyTo(item), list.copyScope)
             entry.baseline?.let { serverFields[itemId] = it } ?: serverFields.remove(itemId)
             if (key !in queuedUpsertItemIds) queuedUpsertItemIds += key
         }
@@ -1409,7 +1414,7 @@ public class SharedListSyncEngine(
         if (list.shareRole == ShareRole.REVOKED) return
         listMetadataJournal.seedMissingBaseline(SyncedListMetadata.from(list), list.id)
         var requiresFullPull = false
-        for (item in store.items(list.id)) {
+        for (item in store.items(list.id, list.copyScope)) {
             val key = item.id.toString()
             val fields = SyncedItemFields.from(item)
             val pending = key in queuedUpsertItemIds || queuedDeletes.any { it.itemID == key }
@@ -1428,7 +1433,7 @@ public class SharedListSyncEngine(
         listMetadataJournal.removeList(listId)
         pullCursor.restart(listId)
         queuedDeletes.removeAll { it.listID == list }
-        val items = store.items(listId)
+        val items = store.items(listId, accountScope)
         val queued = items.map { it.id.toString() }.toSet() + itemJournal.entries.filterValues { it.listId == list }.keys
         queuedUpsertItemIds.removeAll { it in queued }
         items.forEach { serverFields.remove(it.id) }
@@ -1438,6 +1443,13 @@ public class SharedListSyncEngine(
 
     /** A list the engine syncs for this account. */
     private fun syncs(list: ClearList): Boolean = list.isSharedRemotely && list.isVisible(accountScope)
+
+    /**
+     * The account whose copy this list is (this account for a personal list):
+     * writes based on a list read earlier go back to that same copy, never to
+     * another account's copy of the same id.
+     */
+    private val ClearList.copyScope: String get() = sharedAccountScope ?: accountScope
 
     /** Work for the configured account, launched with its lease so it goes inert after an account change. */
     private fun launch(work: suspend () -> Unit) {

@@ -51,6 +51,14 @@ public interface ListItemDao {
         name: String,
     ): Int
 
+    /** Gives an item a new id (Stop Sharing); its photo follows. Returns the rows changed (0 or 1). */
+    @Query("UPDATE list_items SET id = :toId WHERE accountScope = :accountScope AND id = :fromId")
+    public suspend fun rekey(
+        accountScope: String,
+        fromId: UUID,
+        toId: UUID,
+    ): Int
+
     /** Deletes an item and its photo. */
     @Query("DELETE FROM list_items WHERE accountScope = :accountScope AND id = :id")
     public suspend fun delete(

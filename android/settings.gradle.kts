@@ -16,8 +16,12 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google.*")
                 includeGroupByRegex("androidx.*")
-                // ZXing is published to Maven Central only.
+                // Published to Maven Central only: ZXing, and Tink with its dependencies.
                 excludeGroup("com.google.zxing")
+                excludeGroup("com.google.crypto.tink")
+                excludeGroup("com.google.code.gson")
+                excludeGroup("com.google.code.findbugs")
+                excludeGroup("com.google.errorprone")
             }
         }
         mavenCentral()
@@ -46,6 +50,7 @@ val androidSdkAvailable = providers.gradleProperty("clearlist.android").orNull =
 if (androidSdkAvailable) {
     include(
         ":core:database",
+        ":core:datastore",
         ":core:designsystem",
         ":app",
     )

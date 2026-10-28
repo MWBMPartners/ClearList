@@ -76,6 +76,18 @@ public interface ClearListDao {
         toScope: String,
     ): Int
 
+    /**
+     * Gives a list a new key (Stop Sharing's personal copy); its items, photos
+     * and recipes follow. Returns the rows changed (0 or 1).
+     */
+    @Query("UPDATE lists SET accountScope = :toScope, id = :toId WHERE accountScope = :fromScope AND id = :fromId")
+    public suspend fun rekey(
+        fromScope: String,
+        fromId: UUID,
+        toScope: String,
+        toId: UUID,
+    ): Int
+
     /** Deletes a list with its items, photos and recipes. */
     @Query("DELETE FROM lists WHERE accountScope = :accountScope AND id = :id")
     public suspend fun delete(
