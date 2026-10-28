@@ -7,12 +7,14 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NutritionCacheStore
+import com.mwbm.clearlist.core.data.RecentReceipts
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
+import com.mwbm.clearlist.core.database.RoomRecentReceipts
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
 import com.mwbm.clearlist.core.database.dao.AisleMemoryDao
@@ -123,6 +125,11 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun homeCardsStore(db: ClearlistDatabase): HomeCardsStore = RoomHomeCardsStore(db)
+
+    /** The newest receipts, for New List's suggested budget. */
+    @Provides
+    @Singleton
+    fun recentReceipts(db: ClearlistDatabase): RecentReceipts = RoomRecentReceipts(db)
 }
 
 /**

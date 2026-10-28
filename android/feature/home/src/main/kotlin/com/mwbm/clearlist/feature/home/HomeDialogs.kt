@@ -41,6 +41,7 @@ import com.mwbm.clearlist.core.model.ClearList
 
 internal const val DIALOG_TAG: String = "home-dialog"
 internal const val RENAME_FIELD_TAG: String = "rename-list-name"
+internal const val TEMPLATE_NAME_FIELD_TAG: String = "template-start-name"
 
 /**
  * Where Home's prompts are shown: a dialog window in the app. Tests draw them in place instead (Robolectric never
@@ -148,6 +149,39 @@ internal fun RenameDialog(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave(text) }),
             modifier = Modifier.fillMaxWidth().testTag(RENAME_FIELD_TAG),
+        )
+    }
+}
+
+/**
+ * "Start from Template" (iOS `StartFromTemplateAlert`, ViewsHomeView.swift:1433-1460): "Creates a new list with
+ * every item from {template}, ready to tick off.", a "List name" field holding the template's name, Cancel and
+ * Start. [templateName] is read when the prompt opens, so it still reads right if sync removes the template.
+ */
+@Composable
+internal fun StartFromTemplateDialog(
+    templateName: String,
+    onStart: (name: String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var text by remember { mutableStateOf(templateName) }
+    Prompt(
+        stringResource(R.string.home_start_from_template_title),
+        onCancel,
+        buttons = {
+            PromptButton(stringResource(R.string.home_cancel), onCancel)
+            PromptButton(stringResource(R.string.home_start), { onStart(text) }, bold = true)
+        },
+    ) {
+        Message(stringResource(R.string.home_start_from_template_message, templateName))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.home_list_name)) },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onStart(text) }),
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().testTag(TEMPLATE_NAME_FIELD_TAG),
         )
     }
 }

@@ -15,6 +15,10 @@
     <string name="menu_reorder">Reorder Items</string>
     <string name="menu_set_budget">Set Budget</string>
     <string name="menu_edit_budget">Edit Budget</string>
+    <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
+    <string name="menu_start_from_template">Start List from Template</string>
+    <string name="menu_save_as_template">Save Copy as Template</string>
+    <string name="template_saved">Saved %1$s as a template</string>
 
     <!-- Header (ViewsListDetailView.swift:1838, 1863, 1869, 1886, 1891, 1923). -->
     <string name="header_with">With %1$s</string>

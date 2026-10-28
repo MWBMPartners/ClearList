@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import android.net.Uri
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -55,6 +56,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -211,8 +213,15 @@ class ItemDetailSheetTest {
         emoji.performClick()
         compose.waitForIdle()
         val picker = checkNotNull(findView(checkNotNull(view).rootView) { it is EmojiPickerView })
-        // The first emoji in the grid (the smileys, as nothing was used yet).
-        val cell = checkNotNull(findView(picker) { it.javaClass.simpleName == "EmojiView" && it.isShown })
+
+        // The first emoji in the grid (the smileys, as nothing was used yet), once the picker has loaded its emoji
+        // off the main thread and laid out its grid.
+        fun cell() = findView(picker) { it.javaClass.simpleName == "EmojiView" && it.isShown }
+        compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            cell() != null
+        }
+        val cell = checkNotNull(cell())
         compose.runOnUiThread { cell.performClick() }
         compose.waitForIdle()
         assertEquals(1, calls.size)

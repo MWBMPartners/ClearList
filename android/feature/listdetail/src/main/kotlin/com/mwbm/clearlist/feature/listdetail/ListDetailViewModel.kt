@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
 import com.mwbm.clearlist.core.featureslogic.AddBarPaste
 import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
@@ -36,6 +37,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.assisted.Assisted
@@ -87,6 +89,8 @@ public data class ListDetailState(
     val rememberedEmoji: Map<String, String>,
     /** The item deleted in the last four seconds: hidden from [content], with "{name} deleted · Undo" above the add bar. */
     val pendingDelete: ListItem? = null,
+    /** The list just saved as a template (Save Copy as Template): "Saved {name} as a template" shows for 2.5 s. */
+    val templateToast: String? = null,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -137,6 +141,14 @@ private data class Choices(
     val isReordering: Boolean = false,
 )
 
+/** What the screen shows as it changes, besides the list itself. */
+private data class Live(
+    val recentlyChanged: Set<UUID>,
+    val currencyCode: String,
+    val rememberedEmoji: Map<String, String>,
+    val templateToast: String?,
+)
+
 /** The list as last read: [list] null once it has gone (or was never here). */
 private data class Stored(
     val list: ClearList?,
@@ -153,6 +165,8 @@ private data class People(
 private data class Read(
     val stored: Stored?,
     val items: List<ListItem>,
+    /** The copy [items] were read for: until they are, the list isn't shown (it would read as empty). */
+    val itemsKey: ListKey?,
     val photos: Set<UUID>,
     val pending: ListItem?,
 )
@@ -206,10 +220,13 @@ public class ListDetailViewModel
         private val choices = MutableStateFlow(Choices())
         private val learned = MutableStateFlow<LearnedStoreLayout?>(null)
         private val added = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
+        private val templateToast = MutableStateFlow<String?>(null)
+        private var templateToastTimer: Job? = null
 
         /** Null until read. */
         private val list = MutableStateFlow<Stored?>(null)
         private val items = MutableStateFlow<List<ListItem>>(emptyList())
+        private val itemsKey = MutableStateFlow<ListKey?>(null)
         private val photos = MutableStateFlow<Set<UUID>>(emptySet())
         private val remembered = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -235,7 +252,15 @@ public class ListDetailViewModel
             viewModelScope.launch { store.observeList(listId, scope).collect { list.value = Stored(it) } }
             val key = list.map { it?.list?.key }.distinctUntilChanged()
             viewModelScope.launch {
-                key.flatMapLatest { it?.let(store::observeItems) ?: flowOf(emptyList()) }.collect { items.value = it }
+                key
+                    .flatMapLatest { copy ->
+                        copy?.let { store.observeItems(it).map { rows -> copy to rows } }
+                            ?: flowOf(null to emptyList())
+                    }.collect { (copy, rows) ->
+                        // The rows first: the screen waits for the key, so it never shows one copy's rows as another's.
+                        items.value = rows
+                        itemsKey.value = copy
+                    }
             }
             viewModelScope.launch {
                 key.flatMapLatest { it?.let(store::observeItemIdsWithPhotos) ?: flowOf(emptySet()) }.collect { photos.value = it }
@@ -273,18 +298,21 @@ public class ListDetailViewModel
 
         public val state: StateFlow<ListDetailState> =
             combine(
-                combine(list, items, photos, undo.pending, ::Read),
+                combine(list, items, itemsKey, photos, undo.pending, ::Read),
                 choices,
                 learned,
                 people,
-                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, ::Triple),
-            ) { read, chosen, route, everyone, (changed, currency, emoji) ->
+                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, templateToast, ::Live),
+            ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
                 val pending = read.pending
+                // A list whose items haven't been read yet isn't drawn: it would flash "empty", with a template's Start
+                // List off, before its items arrive.
+                val itemsRead = current != null && read.itemsKey == current.key
                 ListDetailState(
-                    loaded = read.stored != null,
+                    loaded = read.stored != null && (current == null || itemsRead),
                     content =
-                        current?.let {
+                        current?.takeIf { itemsRead }?.let {
                             ListDetailContent.of(
                                 it,
                                 read.items.filter { item -> item.id != pending?.id },
@@ -301,11 +329,12 @@ public class ListDetailViewModel
                     isGone = read.stored != null && current == null,
                     isCollectedExpanded = chosen.isCollectedExpanded,
                     isReordering = chosen.isReordering && chosen.sortOrder == ItemSortOrder.CATEGORY && current?.isSharedViewer == false,
-                    recentlyChanged = changed,
+                    recentlyChanged = live.recentlyChanged,
                     itemIdsWithPhotos = read.photos,
-                    currencyCode = currency,
-                    rememberedEmoji = emoji,
+                    currencyCode = live.currencyCode,
+                    rememberedEmoji = live.rememberedEmoji,
                     pendingDelete = pending,
+                    templateToast = live.templateToast,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 
@@ -453,6 +482,29 @@ public class ListDetailViewModel
         private fun setBudget(budget: Double?) {
             val list = currentList?.takeIf { !it.isSharedViewer } ?: return
             viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
+        }
+
+        // Templates (iOS `moreMenu`'s last section, ViewsListDetailView.swift:1038-1050)
+
+        /**
+         * "Save Copy as Template" (iOS `ListTemplates.saveAsTemplate`): a new template copied from the list and its
+         * items, then "Saved {name} as a template" for 2.5 s, a newer one restarting the wait (iOS
+         * `showTemplateToast`). Not on a template or an empty list, which the menu doesn't offer it for; a view-only
+         * copy can be saved, as on iOS.
+         */
+        public fun saveCopyAsTemplate() {
+            val content = state.value.content ?: return
+            if (content.list.isTemplate || content.isEmpty) return
+            viewModelScope.launch {
+                repository.saveAsTemplate(content.list) ?: return@launch
+                templateToast.value = content.list.name
+                templateToastTimer?.cancel()
+                templateToastTimer =
+                    viewModelScope.launch {
+                        delay(MESSAGE_TOAST_MILLIS)
+                        templateToast.value = null
+                    }
+            }
         }
 
         // Adding (iOS `insertItem`, `addItem`, `addOrIncrement`)

@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -124,6 +125,8 @@ abstract class ViewModelTestBase {
     /** The screen for [list] over what [seed] stored, signed in; Room, the engine and the view model on the test scheduler. */
     protected suspend fun TestScope.screen(
         list: ClearList = groceries,
+        /** What the view model reads through, if not the Room store itself (to hold a read back, say). */
+        reads: (RoomListStore) -> ListStore = { it },
         seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {},
     ): Screen {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -160,7 +163,7 @@ abstract class ViewModelTestBase {
         val vm =
             ListDetailViewModel(
                 list.id,
-                store,
+                reads(store),
                 repository,
                 engine,
                 auth,

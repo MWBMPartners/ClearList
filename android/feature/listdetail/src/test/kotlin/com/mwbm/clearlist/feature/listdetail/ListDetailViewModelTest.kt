@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
@@ -10,12 +11,16 @@ import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.CoopChannel
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.sync.RemoteList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -357,5 +362,104 @@ class ListDetailViewModelTest : ViewModelTestBase() {
             assertTrue(missing.vm.state.value.loaded)
             assertTrue(missing.vm.state.value.isGone)
             advanceTimeBy(1)
+        }
+
+    @Test
+    fun `Save Copy as Template makes an unticked template of the list and says so for two and a half seconds`() =
+        runTest {
+            val screen = screen { it.insertList(groceries, listOf(milk, bread, eggs)) }
+
+            screen.vm.saveCopyAsTemplate()
+            runCurrent()
+
+            val template =
+                screen.store
+                    .templates(screen.auth.accountScope)
+                    .first()
+                    .single()
+            assertEquals("Groceries", template.name)
+            assertTrue(template.isTemplate)
+            val copied = screen.store.items(template.key)
+            assertEquals(listOf("Milk", "Sourdough", "Eggs"), copied.map { it.name })
+            assertTrue(copied.none { it.isChecked })
+            // The list itself stays as it was, Eggs still collected.
+            assertTrue(
+                screen.store
+                    .items(groceries.key)
+                    .single { it.name == "Eggs" }
+                    .isChecked,
+            )
+            assertEquals("Groceries", screen.vm.state.value.templateToast)
+
+            // A second save restarts the toast's wait.
+            advanceTimeBy(2_000)
+            screen.vm.saveCopyAsTemplate()
+            runCurrent()
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals("Groceries", screen.vm.state.value.templateToast)
+            advanceTimeBy(600)
+            runCurrent()
+            assertNull(screen.vm.state.value.templateToast)
+            assertEquals(
+                2,
+                screen.store
+                    .templates(screen.auth.accountScope)
+                    .first()
+                    .size,
+            )
+        }
+
+    @Test
+    fun `a template, or an empty list, is not saved as a template`() =
+        runTest {
+            val template = groceries.copy(id = id(3), name = "Weekly", isTemplate = true)
+            val empty = groceries.copy(id = id(4), name = "Nothing yet")
+            val fromTemplate =
+                screen(template) {
+                    it.insertList(template, listOf(milk))
+                    it.insertList(empty)
+                }
+            fromTemplate.vm.saveCopyAsTemplate()
+            runCurrent()
+            assertEquals(
+                listOf("Weekly"),
+                fromTemplate.store
+                    .templates(fromTemplate.auth.accountScope)
+                    .first()
+                    .map { it.name },
+            )
+            assertNull(fromTemplate.vm.state.value.templateToast)
+
+            val fromEmpty = screen(empty) { it.insertList(empty) }
+            fromEmpty.vm.saveCopyAsTemplate()
+            runCurrent()
+            assertTrue(
+                fromEmpty.store
+                    .templates(fromEmpty.auth.accountScope)
+                    .first()
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `a list shows only once its items are read, never as empty before they arrive`() =
+        runTest {
+            val template = groceries.copy(isTemplate = true)
+            val screen =
+                screen(template, reads = { room ->
+                    object : ListStore by room {
+                        override fun observeItems(key: ListKey) = room.observeItems(key).onStart { delay(1_000) }
+                    }
+                }) { it.insertList(template, listOf(milk)) }
+
+            // The list has been read, its items not yet: nothing to draw (not "empty", nor a Start List that's off).
+            assertFalse(screen.vm.state.value.loaded)
+            assertNull(screen.vm.state.value.content)
+            advanceTimeBy(1_001)
+            runCurrent()
+            assertTrue(screen.vm.state.value.loaded)
+            assertEquals(listOf("Milk"), screen.content.items.map { it.name })
+            assertFalse(screen.content.isEmpty)
         }
 }

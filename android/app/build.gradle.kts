@@ -25,9 +25,10 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
-    // The Lists tab's first screen, and a list pushed over it.
+    // The Lists tab's first screen, a list pushed over it, and the New List sheet.
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))
+    implementation(project(":feature:newlist"))
     // Item Details, a sheet over the list (its view model and photo encoder join the graph).
     implementation(project(":feature:itemdetail"))
     implementation(libs.kotlinx.coroutines.android)

@@ -54,6 +54,7 @@ if (androidSdkAvailable) {
         ":core:designsystem",
         ":feature:home",
         ":feature:listdetail",
+        ":feature:newlist",
         ":feature:itemdetail",
         ":app",
     )

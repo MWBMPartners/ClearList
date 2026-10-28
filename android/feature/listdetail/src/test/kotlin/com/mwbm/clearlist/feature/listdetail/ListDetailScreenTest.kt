@@ -14,6 +14,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -145,6 +147,53 @@ class ListDetailScreenTest {
         compose.onNodeWithText("View Details").performClick()
         assertEquals(listOf("Milk", "Milk"), opened)
         assertTrue(calls.isEmpty())
+    }
+
+    private fun showWith(
+        initial: ListDetailState,
+        with: ListDetailActions,
+    ) {
+        state = initial
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) { ListDetailScreen(state, with) }
+            }
+        }
+    }
+
+    private val templateActions =
+        ListDetailActions(onStartFromTemplate = { calls += "start" }, onSaveCopyAsTemplate = { calls += "copy" })
+
+    @Test
+    fun `on a template, More offers Start List from Template, off while the template is empty`() {
+        showWith(Gallery.state(Gallery.groceries.copy(isTemplate = true), Gallery.groceryItems), templateActions)
+        compose.onNodeWithContentDescription("More options").performClick()
+        assertTrue(compose.onAllNodesWithText("Save Copy as Template").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Start List from Template").assertIsEnabled().performClick()
+        assertEquals(listOf("start"), calls)
+
+        state = Gallery.state(Gallery.groceries.copy(isTemplate = true), emptyList())
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Start List from Template").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `on a list with items, More offers Save Copy as Template, and the copy shows its toast`() {
+        showWith(Gallery.state(Gallery.groceries, Gallery.groceryItems), templateActions)
+        compose.onNodeWithContentDescription("More options").performClick()
+        assertTrue(compose.onAllNodesWithText("Start List from Template").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Save Copy as Template").performClick()
+        assertEquals(listOf("copy"), calls)
+
+        state = state.copy(templateToast = "Groceries")
+        compose.onNodeWithText("Saved Groceries as a template").assertIsDisplayed()
+
+        // A view-only copy shows it too, above its footer; an empty list offers no copy.
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers).copy(templateToast = "Things")
+        compose.onNodeWithText("Saved Things as a template").assertIsDisplayed()
+        state = Gallery.state(Gallery.groceries, emptyList())
+        compose.onNodeWithContentDescription("More options").performClick()
+        assertTrue(compose.onAllNodesWithText("Save Copy as Template").fetchSemanticsNodes().isEmpty())
     }
 
     @Test

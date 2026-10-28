@@ -120,6 +120,8 @@ public class ListDetailActions(
     public val onStartShopping: (() -> Unit)? = null,
     public val onOpenItem: ((ListItem) -> Unit)? = null,
     public val onStartFromTemplate: (() -> Unit)? = null,
+    /** More's "Save Copy as Template", with its toast. */
+    public val onSaveCopyAsTemplate: (() -> Unit)? = null,
     public val onOpenEvent: (() -> Unit)? = null,
     public val onVoiceInput: (() -> Unit)? = null,
     public val onScanText: (() -> Unit)? = null,
@@ -129,15 +131,17 @@ public class ListDetailActions(
 /**
  * A list's screen (iOS `ListDetailView`), on its view model: shown, a shared list holds its realtime channel; once
  * the list has gone (deleted, left, or another device removed it) the screen closes with [onBack]. Leaving it, or
- * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`). A row's
- * tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail] by
- * default.
+ * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
+ * [onStartFromTemplate] is a template banner's Start List (the caller asks for a name and opens the new list). A
+ * row's tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail]
+ * by default.
  */
 @Composable
 public fun ListDetailScreen(
     viewModel: ListDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartFromTemplate: (() -> Unit)? = null,
     itemDetail: @Composable (listId: UUID, itemId: UUID, onDismiss: () -> Unit) -> Unit = { listId, itemId, onDismiss ->
         ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss)
     },
@@ -176,6 +180,8 @@ public fun ListDetailScreen(
                 onDeleteItem = viewModel::deleteItem,
                 undoDelete = viewModel::undoDelete,
                 onOpenItem = { detailItemId = it.id.toString() },
+                onStartFromTemplate = onStartFromTemplate,
+                onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
@@ -279,7 +285,7 @@ internal fun ListDetailScreen(
                     ItemsList(state, content, entries, actions, listState, onRequestClear = { askingClear = true }, modifier = bodyModifier)
                 }
             }
-            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, panel, input, actions) }
+            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.templateToast, panel, input, actions) }
             if (tint) {
                 // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
                 // the add bar (iOS `TintSheet`).
@@ -460,9 +466,9 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget. Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders,
- * Event Details, Share Out, Take Turns, Clear Who's Getting What, the template entries, Activity and Mute Alerts
- * come with their milestones.
+ * Sort By and Reorder Items, Set or Edit Budget, and Start List from Template (a template) or Save Copy as Template.
+ * Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders, Event Details, Share Out, Take Turns, Clear Who's
+ * Getting What, Activity and Mute Alerts come with their milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -477,6 +483,7 @@ private fun MoreMenu(
 ) {
     var open by remember { mutableStateOf(initialMenuOpen) }
     var sorting by remember { mutableStateOf(initialSortMenuOpen) }
+    val haptics = rememberClearlistHaptics()
     val currency = CurrencyFormat.symbolName(currencyCode)
     val sortTitle = stringResource(R.string.menu_sort_by)
     val entries =
@@ -510,6 +517,29 @@ private fun MoreMenu(
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
+                }
+                // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
+                val startFromTemplate = actions.onStartFromTemplate
+                val saveCopy = actions.onSaveCopyAsTemplate
+                if (content.list.isTemplate) {
+                    if (startFromTemplate != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_start_from_template),
+                                "plus.square.on.square",
+                                divided = true,
+                                enabled = !content.isEmpty,
+                                onClick = startFromTemplate,
+                            ),
+                        )
+                    }
+                } else if (saveCopy != null && !content.isEmpty) {
+                    add(
+                        MenuEntry(stringResource(R.string.menu_save_as_template), "doc.on.doc", divided = true) {
+                            haptics(ClearlistHaptic.SUCCESS)
+                            saveCopy()
+                        },
+                    )
                 }
             }
         }

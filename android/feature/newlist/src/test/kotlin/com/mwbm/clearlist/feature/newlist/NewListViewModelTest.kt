@@ -1,0 +1,359 @@
+package com.mwbm.clearlist.feature.newlist
+
+import android.content.Context
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.InMemoryAppSettings
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomRecentReceipts
+import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.entity.itemEntities
+import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.UUID
+
+/**
+ * New List's view model over the real Room store, repository and sync engine (against the engine's scripted
+ * server): Settings' defaults, the kind following the name, templates, the suggested budget from stored receipts,
+ * and Create making the list to open.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class NewListViewModelTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val backend = FakeBackend()
+    private val settings = InMemoryAppSettings()
+    private val opened = mutableListOf<ClearlistDatabase>()
+    private val t0: Instant = Instant.parse("2026-10-28T09:00:00Z")
+    private val now: Instant = t0.plusSeconds(3_600)
+
+    private val clock =
+        object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+
+            override fun withZone(zone: ZoneId?): Clock = this
+
+            override fun instant(): Instant = now
+        }
+
+    private val accountA = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
+    private val accountB = "a0b1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d"
+
+    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+
+    private fun kind(id: String): ListKind = ListKind.all.first { it.id == id }
+
+    private val party =
+        ClearList(
+            id = id(1),
+            name = "Party basics",
+            emoji = "🎉",
+            listType = ListType.GENERAL,
+            isTemplate = true,
+            accentColorHex = "#AF52DE",
+        )
+    private val weekly =
+        ClearList(id = id(2), name = "Weekly", emoji = "🛒", listType = ListType.GROCERY, isTemplate = true, budget = 60.0, createdAt = t0)
+    private val theirs =
+        ClearList(
+            id = id(3),
+            name = "Another account's",
+            isTemplate = true,
+            isSharedRemotely = true,
+            sharedAccountScope = accountB,
+            shareRole = ShareRole.EDITOR,
+        )
+    private val milk = ListItem(id = id(10), name = "Milk", sortOrder = 0, isChecked = true, checkedAt = t0, createdAt = t0)
+    private val bread = ListItem(id = id(11), name = "Bread", sortOrder = 1, createdAt = t0)
+
+    private class Sheet(
+        val vm: NewListViewModel,
+        val store: RoomListStore,
+        val db: ClearlistDatabase,
+    )
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        opened.forEach { it.close() }
+    }
+
+    /** The sheet's view model for [accountA] over what [seed] stored, presented once; everything runs on the test scheduler. */
+    private suspend fun TestScope.sheet(
+        receipts: List<Receipt> = emptyList(),
+        seed: suspend RoomListStore.() -> Unit = {},
+    ): Sheet {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
+                .setDriver(AndroidSQLiteDriver())
+                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
+                .build()
+                .also { opened += it }
+        val store = RoomListStore(db)
+        store.seed()
+        for (receipt in receipts) db.receiptDao().save(receipt.toEntity(), receipt.itemEntities())
+        val auth =
+            AuthClient(
+                SupabaseConfig("https://example.invalid", "anon"),
+                HttpTransport { _, _ -> HttpResponse(500, "") },
+                InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, accountA.uppercase())),
+                backgroundScope,
+            )
+        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope)
+        backend.offline = true
+        engine.configure()
+        val repository = ListRepository(store, engine, auth, clock = { now })
+        val vm = NewListViewModel(store, auth, settings, repository, RoomRecentReceipts(db), clock)
+        vm.present("first")
+        runCurrent()
+        return Sheet(vm, store, db)
+    }
+
+    private val Sheet.state get() = vm.state.value
+    private val Sheet.form get() = vm.state.value.form
+
+    private fun receipt(
+        n: Int,
+        total: Double,
+        minutesAgo: Long,
+    ) = Receipt(id = id(100 + n), storeName = "Shop $n", receiptDate = now.minusSeconds(minutesAgo * 60), total = total, createdAt = now)
+
+    @Test
+    fun `the sheet opens on Settings' default list type, in its kind's colour or Settings' accent`() =
+        runTest {
+            val sheet = sheet()
+            assertEquals("groceries", sheet.form.kind?.id)
+            assertEquals("#34C759", sheet.form.colorHex)
+            assertEquals("", sheet.form.name)
+            assertFalse(sheet.form.canCreate)
+            assertEquals("GBP", sheet.state.currencyCode)
+
+            settings.set(AppSetting.DEFAULT_LIST_TYPE, ListType.PACKING)
+            settings.set(AppSetting.DEFAULT_ACCENT_HEX, "#FF2D55")
+            settings.set(AppSetting.CURRENCY_CODE, "EUR")
+            sheet.vm.typeName("Left over")
+            runCurrent()
+            // The same presentation (the screen recreated) keeps what was typed …
+            sheet.vm.present("first")
+            runCurrent()
+            assertEquals("Left over", sheet.form.name)
+            // … a new one starts afresh with the defaults as they are now.
+            sheet.vm.present("second")
+            runCurrent()
+            assertEquals("", sheet.form.name)
+            assertEquals("packing", sheet.form.kind?.id)
+            assertEquals("#FF2D55", sheet.form.colorHex)
+            assertEquals("#FF2D55", sheet.form.typing("Wedding").colorHex)
+            assertEquals("EUR", sheet.state.currencyCode)
+        }
+
+    @Test
+    fun `typing a name suggests its kind until one is picked`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.typeName("Sam's wedding")
+            runCurrent()
+            assertEquals("wedding", sheet.form.kind?.id)
+            assertEquals("#FF2D55", sheet.form.colorHex)
+            sheet.vm.pickKind(kind("funeral"))
+            runCurrent()
+            sheet.vm.typeName("Sam's wedding party")
+            runCurrent()
+            assertEquals("funeral", sheet.form.kind?.id)
+            sheet.vm.pickColor("#2DD4BF")
+            runCurrent()
+            sheet.vm.pickKind(kind("camping"))
+            runCurrent()
+            assertEquals("#2DD4BF", sheet.form.colorHex)
+        }
+
+    @Test
+    fun `templates are this account's, by name, each with its item count`() =
+        runTest {
+            val sheet =
+                sheet {
+                    insertList(weekly, listOf(milk, bread))
+                    insertList(party)
+                    insertList(theirs)
+                    insertList(ClearList(id = id(4), name = "Archived", isTemplate = true, isArchived = true))
+                    insertList(ClearList(id = id(5), name = "A list", listType = ListType.GROCERY))
+                }
+            assertEquals(listOf("Party basics" to 0, "Weekly" to 2), sheet.state.templates.map { it.list.name to it.itemCount })
+            assertNull(sheet.state.chosenTemplate)
+        }
+
+    @Test
+    fun `budget suggestion ignores malformed totals`() =
+        runTest {
+            // Round2ShoppingTests budgetSuggestionIgnoresMalformedTotals: ∞, 40 and 50 suggest 45.
+            val sheet = sheet(receipts = listOf(receipt(1, Double.POSITIVE_INFINITY, 0), receipt(2, 40.0, 1), receipt(3, 50.0, 2)))
+            assertEquals(45.0, sheet.state.suggestedBudget)
+            assertTrue(sheet.state.showsSuggestedBudget)
+            sheet.vm.useSuggestedBudget()
+            runCurrent()
+            assertEquals("45.00", sheet.form.budgetText)
+            assertFalse(sheet.state.showsSuggestedBudget)
+        }
+
+    @Test
+    fun `the suggested budget averages only the newest five receipts, and needs two`() =
+        runTest {
+            val six = listOf(500.0, 40.0, 50.0, 46.0, 41.0, 48.0).mapIndexed { index, total -> receipt(index, total, 60L * (6 - index)) }
+            // The 500 is the oldest of six, so it isn't counted: (40 + 50 + 46 + 41 + 48) / 5 = 45.
+            assertEquals(45.0, sheet(receipts = six).state.suggestedBudget)
+            val one = sheet(receipts = listOf(receipt(1, 80.0, 0)))
+            assertNull(one.state.suggestedBudget)
+            assertFalse(one.state.showsSuggestedBudget)
+            one.vm.useSuggestedBudget()
+            runCurrent()
+            assertEquals("", one.form.budgetText)
+        }
+
+    @Test
+    fun `Create makes a personal list of the chosen kind, colour and budget, to open`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.typeName("  Camping weekend ")
+            runCurrent()
+            sheet.vm.typeBudget("120")
+            runCurrent()
+            val created = sheet.vm.create()
+            assertNotNull(created)
+            runCurrent()
+
+            val stored = sheet.store.list(created!!.key)!!
+            assertEquals("Camping weekend", stored.name)
+            assertEquals("🏕️", stored.emoji)
+            assertEquals(ListType.PACKING, stored.listType)
+            assertEquals("#34C759", stored.accentColorHex)
+            assertEquals(120.0, stored.budget)
+            assertFalse(stored.isSharedRemotely)
+            assertEquals(accountA, stored.backupAccountScope)
+            assertEquals(now, stored.createdAt)
+            assertEquals(
+                listOf(created.id),
+                sheet.store
+                    .activeLists(accountA)
+                    .first()
+                    .map { it.id },
+            )
+            assertTrue(sheet.store.items(created.key).isEmpty())
+            // Personal lists tell the server nothing.
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `Create from a template copies its items unticked and reads Create with n Items`() =
+        runTest {
+            val sheet = sheet { insertList(weekly, listOf(bread, milk)) }
+            sheet.vm.chooseTemplate(weekly)
+            runCurrent()
+            assertEquals(2, sheet.state.chosenTemplate?.itemCount)
+            assertEquals("60.00", sheet.form.budgetText)
+            sheet.vm.typeName("Weekly shop")
+            runCurrent()
+
+            val created = sheet.vm.create()!!
+            runCurrent()
+            assertEquals("Weekly shop", created.name)
+            assertEquals(60.0, created.budget)
+            assertFalse(created.isTemplate)
+            val items = sheet.store.items(created.key).sortedBy { it.sortOrder }
+            assertEquals(listOf("Milk", "Bread"), items.map { it.name })
+            assertTrue(items.none { it.isChecked })
+            // The template keeps its own.
+            assertEquals(2, sheet.store.items(weekly.key).size)
+            assertTrue(sheet.store.list(weekly.key)!!.isTemplate)
+        }
+
+    @Test
+    fun `a template sync deletes is forgotten, and Create then makes a plain list`() =
+        runTest {
+            val sheet = sheet { insertList(weekly, listOf(milk)) }
+            sheet.vm.chooseTemplate(weekly)
+            runCurrent()
+            assertNotNull(sheet.state.chosenTemplate)
+            sheet.store.edit(weekly.key) { deleteList() }
+            runCurrent()
+
+            assertNull(sheet.state.chosenTemplate)
+            assertNull(sheet.form.template)
+            // What it filled in stays.
+            assertEquals("Weekly", sheet.form.name)
+            val created = sheet.vm.create()!!
+            runCurrent()
+            assertTrue(sheet.store.items(created.key).isEmpty())
+        }
+
+    @Test
+    fun `a blank name creates nothing, and Create tapped twice creates once`() =
+        runTest {
+            val sheet = sheet()
+            sheet.vm.typeName("   ")
+            runCurrent()
+            assertNull(sheet.vm.create())
+            sheet.vm.typeName("Tea")
+            runCurrent()
+            val first = async { sheet.vm.create() }
+            val second = async { sheet.vm.create() }
+            runCurrent()
+            assertNotNull(first.await())
+            assertNull(second.await())
+            assertEquals(
+                1,
+                sheet.store
+                    .activeLists(accountA)
+                    .first()
+                    .size,
+            )
+            // The next time the sheet opens, Create works again.
+            sheet.vm.present("second")
+            runCurrent()
+            sheet.vm.typeName("Coffee")
+            runCurrent()
+            assertNotNull(sheet.vm.create())
+        }
+}
