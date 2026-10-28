@@ -51,6 +51,11 @@ public interface ReceiptDao {
     @Query("SELECT * FROM receipts ORDER BY receiptDate DESC LIMIT 1")
     public fun observeLatestReceipt(): Flow<ReceiptWithItems?>
 
+    /** The [limit] newest receipts (New List's suggested budget, iOS `AnalyticsService.suggestedBudget`). */
+    @Transaction
+    @Query("SELECT * FROM receipts ORDER BY receiptDate DESC LIMIT :limit")
+    public suspend fun newestReceipts(limit: Int): List<ReceiptWithItems>
+
     /** Receipts dated in `[from, to)`, newest first. */
     @Transaction
     @Query("SELECT * FROM receipts WHERE receiptDate >= :from AND receiptDate < :to ORDER BY receiptDate DESC")

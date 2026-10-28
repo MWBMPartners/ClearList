@@ -63,6 +63,22 @@ public class ListRepository(
         return personal
     }
 
+    /**
+     * A new personal list started from [template] (New List's template chips; iOS `ListTemplates.startList`): [make]
+     * gets the template and its items as stored now and builds the list and its items, which are then created as
+     * [createList] does. Null, with nothing created, when the template has gone (sync deleted it; iOS
+     * `dropDeletedTemplate`), isn't this account's, or [make] builds nothing.
+     */
+    public suspend fun startList(
+        template: ClearList,
+        make: (template: ClearList, items: List<ListItem>) -> Pair<ClearList, List<ListItem>>?,
+    ): ClearList? {
+        if (!isMine(template)) return null
+        val current = store.list(template.key) ?: return null
+        val (list, items) = make(current, store.items(current.key)) ?: return null
+        return createList(list, items)
+    }
+
     /** "Rename List": trimmed of spaces and tabs; a blank name changes nothing. Not on a view-only copy. */
     public suspend fun rename(
         list: ClearList,

@@ -243,6 +243,7 @@ Background tasks on Home: calendar scan for trips (if enabled and access granted
 - Footer: divider + full-width accent button "Create List" (`plus`) or "Create with N Items" (`plus.square.on.square`) when a template is chosen; disabled (systemFill, 50% opacity) until name non-empty. ID `create-list`.
 - Defaults: type from Settings "Default List Type" (default grocery); colour from Settings "Default Accent Color" (else kind colour; colour follows kind until user picks a swatch).
 - On create: dismiss and push the new list.
+- Drawn (measured on the iOS 26.2 simulator, `docs/ios-reference/components/newlist-*`): the sheet fills with the system background (white; #1C1C1E in dark) in every style, not the style's canvas; Cancel is iOS 26's glass capsule (44 tall, 16 in, 16 below the sheet's top) and the title the style's 17 semibold in the system label colour; the form starts 98 below the sheet's top; the kind grid fills column by column (`LazyHGrid`), so the top row reads Groceries, To-do, Date ideas, Birthday, Wedding…; the footer's divider is UIKit's `separator`.
 
 ### 2.4 ListDetailView (`app/ViewsListDetailView.swift`)
 

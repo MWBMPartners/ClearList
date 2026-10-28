@@ -1,0 +1,177 @@
+package com.mwbm.clearlist.feature.newlist
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.RecentReceipts
+import com.mwbm.clearlist.core.featureslogic.Analytics
+import com.mwbm.clearlist.core.featureslogic.LocalizedStandardOrder
+import com.mwbm.clearlist.core.featureslogic.NewListForm
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.network.AuthClient
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.util.Locale
+import javax.inject.Inject
+
+/** A template the sheet offers, with how many items it starts a list with (iOS `template.totalCount`). */
+public data class NewListTemplate(
+    val list: ClearList,
+    val itemCount: Int,
+)
+
+/** What the New List sheet draws (iOS `NewListSheet`). */
+public data class NewListState(
+    val form: NewListForm,
+    /** This account's templates, by name as iOS's query sorts them; the section shows only when there are some. */
+    val templates: List<NewListTemplate> = emptyList(),
+    /** The suggested budget from recent receipts, or none (fewer than two). */
+    val suggestedBudget: Double? = null,
+    /** The ISO 4217 code amounts are shown in (Settings ▸ Currency). */
+    val currencyCode: String = "GBP",
+) {
+    /** The chosen template while it still exists (iOS `chosenTemplate`): the button reads "Create with n Items". */
+    val chosenTemplate: NewListTemplate? get() = form.template?.let { key -> templates.firstOrNull { it.list.key == key } }
+
+    /** The "✨ Suggested" pill shows while the budget field is empty. */
+    val showsSuggestedBudget: Boolean get() = suggestedBudget != null && form.budgetText.isEmpty()
+}
+
+/**
+ * The New List sheet (iOS `NewListSheet`): its form, this account's templates, Settings' defaults, the suggested
+ * budget, and Create, which makes the list through [ListRepository] for the caller to open. One per account
+ * generation (it lives with Home); [present] starts a fresh form each time the sheet opens, as iOS makes a new
+ * sheet with its defaults read then.
+ */
+@HiltViewModel
+public class NewListViewModel
+    @Inject
+    constructor(
+        store: ListStore,
+        auth: AuthClient,
+        private val settings: AppSettings,
+        private val repository: ListRepository,
+        private val receipts: RecentReceipts,
+        private val clock: Clock,
+    ) : ViewModel() {
+        private val scope: String = auth.account.value.lease.scope
+        private val form = MutableStateFlow(startingForm())
+        private val suggestedBudget = MutableStateFlow<Double?>(null)
+        private var presentation: String? = null
+        private var suggesting: Job? = null
+        private var creating = false
+
+        private val templates: StateFlow<List<NewListTemplate>> =
+            combine(store.templates(scope), store.visibleItems(scope)) { templates, items ->
+                val names = LocalizedStandardOrder(Locale.getDefault())
+                templates
+                    .filter { it.isTemplate && !it.isArchived && it.isVisible(scope) }
+                    .sortedWith(compareBy<ClearList, String>(names) { it.name }.thenBy { it.id.toString().uppercase() })
+                    .map { NewListTemplate(it, items[it.key].orEmpty().size) }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+        public val state: StateFlow<NewListState> =
+            combine(form, templates, suggestedBudget, settings.flow(AppSetting.CURRENCY_CODE), ::NewListState)
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.Eagerly,
+                    NewListState(form.value, currencyCode = settings[AppSetting.CURRENCY_CODE]),
+                )
+
+        init {
+            // A chosen template that sync deletes is forgotten (iOS `dropDeletedTemplate` on each save).
+            viewModelScope.launch {
+                templates.collect { shown ->
+                    val keys = shown.map { it.list.key }.toSet()
+                    form.update { current ->
+                        if (current.template == null ||
+                            current.template in keys
+                        ) {
+                            current
+                        } else {
+                            current.withoutTemplate()
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * The sheet opened, as presentation [id]: a fresh form from Settings' Default List Type and Default Accent
+         * Color, and the suggested budget worked out from the newest receipts (iOS `init` and `onAppear`). The same
+         * [id] again (the screen recreated) keeps what was typed.
+         */
+        public fun present(id: String) {
+            if (id == presentation) return
+            presentation = id
+            creating = false
+            form.value = startingForm()
+            suggestedBudget.value = null
+            suggesting?.cancel()
+            suggesting =
+                viewModelScope.launch {
+                    suggestedBudget.value = Analytics.suggestedBudget(receipts.newest(SUGGESTION_RECEIPTS), SUGGESTION_RECEIPTS)
+                }
+        }
+
+        public fun typeName(text: String): Unit = form.update { it.typing(text) }
+
+        public fun pickKind(kind: ListKind): Unit = form.update { it.picking(kind) }
+
+        public fun pickColor(hex: String): Unit = form.update { it.pickingColor(hex) }
+
+        public fun chooseTemplate(template: ClearList): Unit = form.update { it.choosing(template) }
+
+        public fun typeBudget(text: String): Unit = form.update { it.withBudgetText(text) }
+
+        /** The "✨ Suggested" pill. */
+        public fun useSuggestedBudget() {
+            val amount = suggestedBudget.value ?: return
+            form.update { it.usingSuggestedBudget(amount) }
+        }
+
+        /**
+         * Create (iOS `createList`): the list as the form describes it, started from the chosen template when there
+         * is one, stored as a new personal list. Returns it, to open; null when nothing was made: a blank name, a
+         * create already under way, or a template sync deleted meanwhile (it's forgotten, and the button reads
+         * "Create List" again).
+         */
+        public suspend fun create(): ClearList? {
+            val current = form.value
+            if (!current.canCreate || creating) return null
+            creating = true
+            val now = clock.instant()
+            val template = current.template?.let { key -> templates.value.firstOrNull { it.list.key == key }?.list }
+            val created =
+                when {
+                    current.template == null -> current.newList(null, emptyList(), now)?.let { (list, _) -> repository.createList(list) }
+                    template == null -> null
+                    else -> repository.startList(template) { stored, items -> current.newList(stored, items, now) }
+                }
+            if (created == null) {
+                creating = false
+                if (current.template != null) form.update { it.withoutTemplate() }
+            }
+            return created
+        }
+
+        private fun startingForm(): NewListForm =
+            NewListForm.start(settings[AppSetting.DEFAULT_LIST_TYPE], settings[AppSetting.DEFAULT_ACCENT_HEX])
+
+        private companion object {
+            /** iOS `suggestedBudget(sampleCount: 5)`. */
+            const val SUGGESTION_RECEIPTS = 5
+        }
+    }

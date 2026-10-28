@@ -16,8 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -43,6 +46,8 @@ import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
+import com.mwbm.clearlist.feature.newlist.NewListSheet
+import com.mwbm.clearlist.feature.newlist.NewListViewModel
 import java.util.UUID
 
 /**
@@ -67,8 +72,11 @@ fun ClearlistAppShell(
                     LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
-                    // The New List sheet comes with M7c; the archive (M7g), Settings and Buy Again (M11) with theirs.
-                    val onNewList = {}
+                    // The New List sheet while it shows: a new presentation each time it opens (iOS
+                    // `showNewListSheet`), kept across Activity recreation. The archive (M7g), Settings and Buy Again
+                    // (M11) come with theirs.
+                    var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
+                    val onNewList = { newListPresentation = UUID.randomUUID().toString() }
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
@@ -92,7 +100,18 @@ fun ClearlistAppShell(
                                     )
                             }
                         },
-                        listsTab = { homeEntry, openList -> ListsTabEffects(hiltViewModel(homeEntry), openList) },
+                        listsTab = { homeEntry, openList ->
+                            ListsTabEffects(hiltViewModel(homeEntry), openList)
+                            // Over whatever the Lists tab shows, so it can slide away over the list it opens.
+                            newListPresentation?.let { presentation ->
+                                NewListSheet(
+                                    hiltViewModel<NewListViewModel>(homeEntry),
+                                    presentation,
+                                    onOpenList = { openList(it.id) },
+                                    onDismiss = { newListPresentation = null },
+                                )
+                            }
+                        },
                     )
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                 }
