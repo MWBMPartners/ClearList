@@ -88,7 +88,7 @@ public object PersonalBackup {
             store
                 .allLists()
                 .filter { isBackedUp(it, lease.scope) }
-                .map { Snapshot.of(it, store.items(it.id), userId) }
+                .map { Snapshot.of(it, store.items(it.id, lease.scope), userId) }
         val key = ledgerKey(lease.scope)
         val uploaded = readLedger(prefs.getString(key))
         upload(snapshots, uploaded, uploader)

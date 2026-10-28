@@ -81,7 +81,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
 | DI | Hilt (KSP) | Standard, testable |
 | Navigation | Navigation Compose (type-safe routes) | Two tabs with independent back stacks, deep links |
 | Local DB | Room (KSP), WAL | Mirrors SwiftData models; Flow queries |
-| Prefs | DataStore Preferences; Tink-encrypted for the Anthropic key | iOS Keychain/UserDefaults equivalents |
+| Prefs | DataStore Preferences, a file per account scope for sync state; secrets (session, invite tokens, the Anthropic key) sealed by Tink with a key in the Android Keystore, outside backups | iOS Keychain/UserDefaults equivalents |
 | Network | **Own thin client on Ktor (OkHttp engine) + kotlinx.serialization**, not supabase-kt | API_CONTRACT needs exact Prefer headers, keyset paging, raw timestamp strings and explicit nulls. iOS also hand-rolls this. A thin client is fully testable with MockWebServer. |
 | Realtime | Own Phoenix v1 client on OkHttp WebSocket | Same reason; must reproduce join_ref handling, heartbeat and backoff exactly (SYNC_SPEC §2.7) |
 | Background | WorkManager (sync flush, periodic refresh, receipt scan, widget refresh); AlarmManager for exact reminders | |

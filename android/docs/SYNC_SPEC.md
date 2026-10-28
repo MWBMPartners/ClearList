@@ -316,6 +316,7 @@ Each hook applies only if the list is shared and visible to the current account.
 - `persistQueues()` (synchronous) is used **right before network I/O or a reset**. `schedulePersist()` (coalesced) is used for bookkeeping such as pull results and acknowledgements (`:1405-1414`).
 - A superseded account operation writes nothing (`:1406`, `:1419`).
 - In Kotlin: post to the main `Handler` (or a single-thread dispatcher). For the "now" path, use `SharedPreferences.commit()` or a synchronous DataStore write.
+- **Android does the "now" path this way:** `DataStorePreferenceStore` applies every write in memory at once and saves it in the background, and the engine awaits `PreferenceStore.flush()` before each item, delete and metadata request. So the journal entry is on disk before its request leaves, without blocking the main thread on disk I/O; if it can't be saved, nothing is sent (`EngineOverRoomTest`).
 
 ### 2.10 Reconcile (pull)
 

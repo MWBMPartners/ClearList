@@ -1,0 +1,229 @@
+package com.mwbm.clearlist.core.database
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.StoredItem
+import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
+import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_B
+import com.mwbm.clearlist.core.database.Fixtures.T0
+import com.mwbm.clearlist.core.database.Fixtures.id
+import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
+import com.mwbm.clearlist.core.database.entity.RecipeEntity
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ShareRole
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+/** The engine's store on Room: what a scope can reach, sharing in place, and Stop Sharing's re-keying. */
+@RunWith(AndroidJUnit4::class)
+class RoomSharedListStoreTest : DatabaseTest() {
+    private val store by lazy { RoomSharedListStore(db) }
+    private val listId = id(1)
+    private val personal = ClearList(id = id(2), name = "Mine", createdAt = T0, updatedAt = T0)
+
+    private fun shared(
+        scope: String,
+        name: String = "Shared",
+        role: ShareRole = ShareRole.EDITOR,
+    ) = ClearList(
+        id = listId,
+        name = name,
+        isSharedRemotely = true,
+        sharedAccountScope = scope,
+        shareRole = role,
+        createdAt = T0,
+        updatedAt = T0,
+    )
+
+    private fun item(
+        n: Int,
+        name: String,
+    ) = ListItem(id = id(100 + n), name = name, sortOrder = n, createdAt = T0)
+
+    private suspend fun put(
+        list: ClearList,
+        vararg items: ListItem,
+    ) {
+        store.saveList(list)
+        val scope = list.sharedAccountScope ?: ACCOUNT_A
+        items.forEach { store.saveItem(list.id, it, scope) }
+    }
+
+    private fun photo(
+        scope: String,
+        itemId: UUID,
+        byte: Int,
+    ) = ListItemPhotoEntity(scope, itemId, ByteArray(64) { byte.toByte() })
+
+    @Test
+    fun `each account reaches its own copy of a shared list and never the other's`() =
+        runTest {
+            val milkA = item(1, "Milk (A)")
+            val milkB = milkA.copy(name = "Milk (B)")
+            put(shared(ACCOUNT_A, "A's copy"), milkA)
+            put(shared(ACCOUNT_B, "B's copy"), milkB)
+
+            assertEquals("A's copy", store.list(listId, ACCOUNT_A)?.name)
+            assertEquals("B's copy", store.list(listId, ACCOUNT_B)?.name)
+            assertEquals(listOf("Milk (A)"), store.items(listId, ACCOUNT_A).map { it.name })
+            assertEquals(StoredItem(milkB, listId), store.item(milkA.id, ACCOUNT_B))
+
+            // Writes for B change only B's rows.
+            store.saveItem(listId, milkB.copy(quantity = 3.0), ACCOUNT_B)
+            store.setAddedBy(milkA.id, "Jo", ACCOUNT_B)
+            assertEquals(1.0, store.item(milkA.id, ACCOUNT_A)?.item?.quantity)
+            assertNull(store.item(milkA.id, ACCOUNT_A)?.item?.addedBy)
+            assertEquals("Jo", store.item(milkA.id, ACCOUNT_B)?.item?.addedBy)
+            store.deleteItem(milkA.id, ACCOUNT_B)
+            assertNull(store.item(milkA.id, ACCOUNT_B))
+            assertNotNull(store.item(milkA.id, ACCOUNT_A))
+            store.deleteList(listId, ACCOUNT_B)
+            assertNull(store.list(listId, ACCOUNT_B))
+            assertEquals("A's copy", store.list(listId, ACCOUNT_A)?.name)
+            assertEquals(1, store.items(listId, ACCOUNT_A).size)
+        }
+
+    @Test
+    fun `personal lists are everyone's, shared copies only their account's, and a guest sees no shared copy`() =
+        runTest {
+            val tea = item(1, "Tea")
+            put(personal, tea)
+            put(shared(ACCOUNT_A))
+
+            assertEquals("Mine", store.list(personal.id, ACCOUNT_B)?.name)
+            assertEquals("Mine", store.list(personal.id, ClearList.GUEST_SCOPE)?.name)
+            assertEquals(listOf("Tea"), store.items(personal.id, ACCOUNT_B).map { it.name })
+            assertNull(store.list(listId, ClearList.GUEST_SCOPE))
+            assertNull(store.list(listId, ACCOUNT_B))
+            assertTrue(store.items(listId, ACCOUNT_B).isEmpty())
+            // An item of a personal list is never a shared item (iOS `fetchItem`).
+            assertNull(store.item(tea.id, ACCOUNT_A))
+            assertEquals(listOf(listId), store.sharedLists(ACCOUNT_A).map { it.id })
+            assertTrue(store.sharedLists(ClearList.GUEST_SCOPE).isEmpty())
+            assertEquals(setOf(personal.id, listId), store.allLists().map { it.id }.toSet())
+        }
+
+    @Test
+    fun `nothing is saved onto a list that has gone`() =
+        runTest {
+            store.saveItem(listId, item(1, "Milk"), ACCOUNT_A)
+            assertTrue(store.items(listId, ACCOUNT_A).isEmpty())
+            put(shared(ACCOUNT_A))
+            store.deleteList(listId, ACCOUNT_A)
+            store.saveItem(listId, item(1, "Milk"), ACCOUNT_A)
+            assertNull(store.item(item(1, "Milk").id, ACCOUNT_A))
+        }
+
+    @Test
+    fun `recording who added an item changes nothing else`() =
+        runTest {
+            val milk = item(1, "Milk").copy(quantity = 2.0, notes = "Oat")
+            put(shared(ACCOUNT_A), milk)
+            store.setAddedBy(milk.id, "Sam", ACCOUNT_A)
+            assertEquals(milk.copy(addedBy = "Sam"), store.item(milk.id, ACCOUNT_A)?.item)
+        }
+
+    @Test
+    fun `sharing a personal list in place takes its items, photos and recipes into the account's scope`() =
+        runTest {
+            val milk = item(1, "Milk")
+            val list = personal.copy(id = listId)
+            put(list, milk)
+            db.listItemDao().upsertPhoto(photo(PERSONAL_SCOPE, milk.id, 7))
+            db.recipeDao().upsert(RecipeEntity(id = id(50), name = "Pancakes", listAccountScope = PERSONAL_SCOPE, listId = listId))
+
+            store.saveList(list.copy(isSharedRemotely = true, sharedAccountScope = ACCOUNT_A, shareRole = ShareRole.OWNER))
+
+            assertNull(db.clearListDao().list(PERSONAL_SCOPE, listId))
+            assertEquals(ShareRole.OWNER, store.list(listId, ACCOUNT_A)?.shareRole)
+            assertEquals(StoredItem(milk, listId), store.item(milk.id, ACCOUNT_A))
+            assertEquals(photo(ACCOUNT_A, milk.id, 7), db.listItemDao().photo(ACCOUNT_A, milk.id))
+            assertEquals(ACCOUNT_A, db.recipeDao().recipe(id(50))?.listAccountScope)
+            // Another account sees neither the list nor a personal copy of it.
+            assertNull(store.list(listId, ACCOUNT_B))
+        }
+
+    @Test
+    fun `stop sharing gives the list and its items new ids and loses no photo or recipe`() =
+        runTest {
+            val milk = item(1, "Milk").copy(addedBy = "Jo", notes = "Oat")
+            val eggs = item(2, "Eggs")
+            val bread = item(3, "Bread")
+            put(shared(ACCOUNT_A, role = ShareRole.OWNER), milk, eggs, bread)
+            // B's copy of the same list must not be touched.
+            put(shared(ACCOUNT_B), milk)
+            db.listItemDao().upsertPhoto(photo(ACCOUNT_A, milk.id, 1))
+            db.listItemDao().upsertPhoto(photo(ACCOUNT_A, eggs.id, 2))
+            db.listItemDao().upsertPhoto(photo(ACCOUNT_B, milk.id, 9))
+            db.recipeDao().upsert(RecipeEntity(id = id(50), name = "Pancakes", listAccountScope = ACCOUNT_A, listId = listId))
+            db.recipeDao().upsert(RecipeEntity(id = id(51), name = "Omelette", listAccountScope = ACCOUNT_A, listId = listId))
+            val detached =
+                store.list(listId, ACCOUNT_A)!!.copy(
+                    id = id(9),
+                    isSharedRemotely = false,
+                    sharedAccountScope = null,
+                    shareRole = null,
+                    shareOwnerId = null,
+                )
+
+            store.rekeyList(listId, ACCOUNT_A, detached)
+
+            assertNull(store.list(listId, ACCOUNT_A))
+            assertEquals(detached, store.list(detached.id, ACCOUNT_A))
+            val items = store.items(detached.id, ACCOUNT_A)
+            assertEquals(listOf("Milk", "Eggs", "Bread"), items.map { it.name })
+            assertTrue(items.none { it.id in setOf(milk.id, eggs.id, bread.id) })
+            // Every field but the id is kept.
+            assertEquals(milk, items[0].copy(id = milk.id))
+            // Each photo moved with its item.
+            assertEquals(photo(PERSONAL_SCOPE, items[0].id, 1), db.listItemDao().photo(PERSONAL_SCOPE, items[0].id))
+            assertEquals(photo(PERSONAL_SCOPE, items[1].id, 2), db.listItemDao().photo(PERSONAL_SCOPE, items[1].id))
+            assertNull(db.listItemDao().photo(PERSONAL_SCOPE, items[2].id))
+            assertNull(db.listItemDao().photo(ACCOUNT_A, milk.id))
+            // Both recipes now belong to the personal copy.
+            listOf(id(50), id(51)).forEach {
+                val recipe = db.recipeDao().recipe(it)
+                assertEquals(PERSONAL_SCOPE, recipe?.listAccountScope)
+                assertEquals(detached.id, recipe?.listId)
+            }
+            // B's copy is as it was.
+            assertEquals(listOf(milk), store.items(listId, ACCOUNT_B))
+            assertEquals(photo(ACCOUNT_B, milk.id, 9), db.listItemDao().photo(ACCOUNT_B, milk.id))
+        }
+
+    @Test
+    fun `a stop sharing that fails half way changes nothing`() =
+        runTest {
+            val milk = item(1, "Milk")
+            put(shared(ACCOUNT_A, role = ShareRole.OWNER), milk)
+            db.listItemDao().upsertPhoto(photo(ACCOUNT_A, milk.id, 1))
+            // The new id is taken, so the list's re-key fails after its items were re-keyed.
+            put(personal)
+            val detached = shared(ACCOUNT_A).copy(id = personal.id, isSharedRemotely = false, sharedAccountScope = null, shareRole = null)
+
+            val failure = failureOf { store.rekeyList(listId, ACCOUNT_A, detached) }
+
+            assertNotNull(failure)
+            assertEquals(listOf(milk), store.items(listId, ACCOUNT_A))
+            assertEquals(photo(ACCOUNT_A, milk.id, 1), db.listItemDao().photo(ACCOUNT_A, milk.id))
+            assertEquals("Mine", store.list(personal.id, ACCOUNT_A)?.name)
+        }
+
+    @Test
+    fun `stop sharing reaches only the caller's copy`() =
+        runTest {
+            put(shared(ACCOUNT_B), item(1, "Milk"))
+            store.rekeyList(listId, ACCOUNT_A, personal.copy(id = id(9)))
+            assertNull(store.list(id(9), ACCOUNT_A))
+            assertNotEquals(null, store.list(listId, ACCOUNT_B))
+            assertEquals(1, store.items(listId, ACCOUNT_B).size)
+        }
+}
