@@ -79,9 +79,10 @@ public sealed interface DeepLink {
             return params
         }
 
+        // The charset by name: Android has `decode(String, Charset)` only from API 33 (`:compat:lint` checks).
         private fun decode(text: String): String? =
             try {
-                URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8)
+                URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8.name())
             } catch (_: IllegalArgumentException) {
                 null
             }

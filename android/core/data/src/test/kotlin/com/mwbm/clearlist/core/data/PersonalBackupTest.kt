@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import java.time.Instant
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -145,6 +147,33 @@ class PersonalBackupTest {
             PersonalBackup.upload(snapshots(3, itemsEach = 300), mutableMapOf(), uploader)
             assertEquals(listOf("lists:3", "items:400", "items:400", "items:100"), order)
         }
+
+    /**
+     * The whole fingerprint pipeline on fixed rows: JSON (numbers by `Double.toString`), UTF-8, SHA-256 and Base64.
+     * `:compat:device` runs this on ART, whose number printing, digest and encoder must agree with the JDK's. A
+     * deliberate change to the rows changes the value.
+     */
+    @Test
+    fun `a fingerprint is the same on every platform`() {
+        val at = Instant.parse("2026-10-28T09:30:00Z")
+        val list =
+            ClearList(
+                id = UUID.fromString("6F9619FF-8B86-D011-B42D-00C04FC964FF"),
+                name = "Crème brûlée 👨‍👩‍👧",
+                createdAt = at,
+                updatedAt = at,
+            )
+        val item =
+            ListItem(
+                id = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+                name = "Jalapeño",
+                emoji = "🌶️",
+                quantity = 1.5,
+                estimatedPrice = 2.675,
+                createdAt = at,
+            )
+        assertEquals("B9UiFcA9Y9ppT/RGf0QwvTekt4bF4/9wYoOLWDKh/wY=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+    }
 
     @Test
     fun `a fingerprint ignores item order and changes with any field`() {

@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.catalog.UnicodeRegex
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -70,7 +71,9 @@ public object RecipeImport {
         return uri.scheme?.lowercase() == "https" && uri.host?.let(::isPublicHost) == true
     }
 
-    private val jsonLd = Regex("""<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>""", RegexOption.IGNORE_CASE)
+    // ICU's classes, as iOS's NSRegularExpression reads them and Android's regex does (UnicodeRegex).
+    private val jsonLd =
+        UnicodeRegex.compile("""<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>""", ignoreCase = true)
 
     /** The page's JSON-LD blocks, trimmed, empty ones skipped. */
     public fun extractJsonLd(html: String): List<String> =
@@ -149,22 +152,28 @@ public object RecipeImport {
         return steps.mapNotNull { it["text"]?.string() ?: it["name"]?.string() }
     }
 
+    private val hoursPart = UnicodeRegex.compile("""(\d+)H""")
+    private val minutesPart = UnicodeRegex.compile("""(\d+)M""")
+
+    /** Swift's `Int(_:)`: ASCII digits only, though ICU's `\d` also matches "٣" (Kotlin's `toInt` would read it). */
+    private fun String.asciiInt(): Int? = takeIf { text -> text.all { it in '0'..'9' } }?.toIntOrNull()
+
     /** ISO 8601 times ("PT30M", "PT1H15M") as "30m", "1h 15m"; anything not starting "PT" unchanged; null for none. */
     public fun formatIsoDuration(iso: String?): String? {
         if (iso == null || !iso.startsWith("PT")) return iso
         val rest = iso.drop(2)
         val hours =
-            Regex("""(\d+)H""")
+            hoursPart
                 .find(rest)
                 ?.groupValues
                 ?.get(1)
-                ?.toIntOrNull() ?: 0
+                ?.asciiInt() ?: 0
         val minutes =
-            Regex("""(\d+)M""")
+            minutesPart
                 .find(rest)
                 ?.groupValues
                 ?.get(1)
-                ?.toIntOrNull() ?: 0
+                ?.asciiInt() ?: 0
         return when {
             hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
             hours > 0 -> "${hours}h"

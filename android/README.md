@@ -16,9 +16,10 @@ Requires JDK 21. Run these from `android/`.
 ```sh
 ./gradlew check                      # JVM modules: model, sync, network… (no Android SDK needed)
 ./gradlew :app:assembleDebug         # needs an Android SDK (local.properties sdk.dir or ANDROID_HOME)
+./gradlew connectedDebugAndroidTest  # with a device or emulator: the JVM modules' tests on ART (:compat:device), Keystore tests
 ./gradlew recordRoborazziDebug -Proborazzi.test.verify=false   # re-record screenshots after a deliberate visual change
 ```
 
-With an SDK, `check` also compares every screenshot test with its image in `src/test/screenshots/` and fails on any difference.
+With an SDK, `check` also compares every screenshot test with its image in `src/test/screenshots/` and fails on any difference, and runs Android lint over the JVM modules' sources at the app's minSdk (`:compat:lint`).
 
 Android modules are included automatically when an SDK is found, or when `-Pclearlist.android=true` is passed.

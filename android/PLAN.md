@@ -64,6 +64,9 @@ android/
 │  auth, home, newlist, listdetail, itemdetail, shopping, sharing, event, schedule, archive,
 │  receipts, analytics, settings, loyalty, household, stores, recipes, travel, export
 ├─ app/                         Single Activity, NavHost, Hilt app, deep links/App Links, start-up pipeline
+├─ compat/                      (Android, never shipped) the JVM modules as the app runs them on ART:
+│  lint                         their sources compiled once more as an Android library at minSdk 26, for Android lint
+│  device                       their test classes on a device or emulator (`connectedDebugAndroidTest`)
 ├─ widget/                      Glance widget (small/medium/large) + config activity
 ├─ wear/                        Wear OS companion (later milestone)
 └─ docs/
@@ -251,6 +254,7 @@ The loop runs `/loop` in a Claude Code session and works through STATUS.md one t
   - API request-shape tests with MockWebServer: exact path, query, headers and JSON, including explicit nulls and absent keys;
   - realtime frame tests;
   - parsers, generators, analytics maths.
+- **The JVM tests on ART** (`:compat:device`, `connectedDebugAndroidTest` on a device or emulator): the same test classes, so the JVM modules behave on Android as on the JDK. `:compat:lint` lints their sources at minSdk 26.
 - **Robolectric:** Room DAOs and migrations; DataStore; WorkManager workers; notification building.
 - **Compose UI tests:** flows from the inventory, using the same testTags as the iOS accessibility identifiers (inventory §6).
 - **Screenshot tests (Roborazzi):** every screen × 5 styles × light/dark, plus font scale 1.0 and 2.0 on key screens.

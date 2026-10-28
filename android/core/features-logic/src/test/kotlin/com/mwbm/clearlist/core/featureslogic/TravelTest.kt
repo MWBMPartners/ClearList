@@ -370,6 +370,18 @@ class TravelTest {
         assertNull(RecipeImport.formatIsoDuration(null))
     }
 
+    /**
+     * iOS reads the parts with ICU's `\d` and then Swift's `Int`, which takes ASCII digits only: "٢" is found but
+     * isn't a number. Android's regex is ICU too, and Kotlin's `toInt` would read "٢" as 2, so the JDK (ASCII `\d`)
+     * and ART gave different answers before (`:compat:device` runs this on ART).
+     */
+    @Test
+    fun `duration parts in other digits are found but not read, as on iOS`() {
+        assertNull(RecipeImport.formatIsoDuration("PT٢H"))
+        assertEquals("15m", RecipeImport.formatIsoDuration("PT١H15M"))
+        assertEquals("1h 30m", RecipeImport.formatIsoDuration("PT1H30M"))
+    }
+
     @Test
     fun `json-ld blocks are found in a page`() {
         val html =
@@ -386,6 +398,8 @@ class TravelTest {
         assertEquals(2, RecipeImport.extractJsonLd(html).size)
         assertEquals("Soup", RecipeImport.parsePage(html, "https://x")?.name)
         assertNull(RecipeImport.parsePage("<html></html>", "https://x"))
+        // ICU's `\s`, as on iOS and Android, takes a no-break space around the `=` too.
+        assertEquals(listOf("{}"), RecipeImport.extractJsonLd("<script type\u00A0=\u00A0\"application/ld+json\">{}</script>"))
     }
 
     @Test

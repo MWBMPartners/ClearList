@@ -92,7 +92,7 @@ public object CurrencyFormat {
                 minimumFractionDigits = fractionDigits
                 maximumFractionDigits = fractionDigits
                 roundingMode = RoundingMode.HALF_EVEN
-            }.format(value)
+            }.format(asWritten(value))
 
     /** "£1.50", "¥150": the currency's usual decimals (iOS `asCurrency`). */
     public fun asCurrency(
@@ -126,3 +126,11 @@ public object CurrencyFormat {
             null
         }
 }
+
+/**
+ * [value] as the decimal it's written as (its shortest form, `Double.toString`), for a NumberFormat to round. ICU,
+ * which formats numbers on Android and on iOS, rounds that decimal, so 2.675 shows "2.68"; the JDK's DecimalFormat
+ * would round the binary value 2.67499… to "2.67". A BigDecimal reads the same on both. Zero (whose sign a
+ * BigDecimal drops) and non-finite values stay doubles.
+ */
+internal fun asWritten(value: Double): Number = if (value.isFinite() && value != 0.0) BigDecimal(value.toString()) else value

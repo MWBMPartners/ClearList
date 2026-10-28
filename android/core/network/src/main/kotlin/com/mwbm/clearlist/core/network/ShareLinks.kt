@@ -41,7 +41,8 @@ public object ShareLinks {
                 ?.map { it.substringBefore('=') to it.substringAfter('=', "") }
                 ?.firstOrNull { it.first == "token" }
                 ?.second
-                ?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8) }
+                // The charset by name: Android has `decode(String, Charset)` only from API 33.
+                ?.let { URLDecoder.decode(it.replace("+", "%2B"), Charsets.UTF_8.name()) }
                 ?.takeIf { it.isNotEmpty() }
                 ?: return null
         if (scheme == "clearlist" && host == "joinlist") return token

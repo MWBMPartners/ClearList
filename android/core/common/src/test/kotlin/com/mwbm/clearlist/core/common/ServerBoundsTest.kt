@@ -31,6 +31,33 @@ class ServerBoundsTest {
         assertEquals("a".repeat(999), ServerBounds.text("a".repeat(999) + "é", 1000))
     }
 
+    /**
+     * Clusters every Unicode version since 9 agrees on, so the JDK's BreakIterator and Android's (ICU) cut alike
+     * (`:compat:device` runs this on ART): flags, a tag-sequence flag, skin tones, ZWJ sequences, Hangul jamo and
+     * CRLF. Newer rules do differ: Unicode 15.1 keeps Indic conjuncts such as "क्ष" whole, which ICU on recent
+     * Android does and the JDK 21 tests run on doesn't.
+     */
+    @Test
+    fun `stable grapheme clusters are never split on any platform`() {
+        val cases =
+            listOf(
+                "🇬🇧" to 2,
+                "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F" to 7,
+                "👍🏽" to 2,
+                "🏳️‍🌈" to 4,
+                "🧑🏽‍🚀" to 4,
+                "\u1100\u1161\u11A8" to 3,
+                "\r\n" to 2,
+                "a\u0308\u0301" to 3,
+            )
+        for ((cluster, scalars) in cases) {
+            val name = cluster.codePoints().toArray().joinToString(" ") { it.toString(16) }
+            assertEquals(cluster.repeat(2), ServerBounds.text(cluster.repeat(3), scalars * 3 - 1), name)
+            assertEquals("", ServerBounds.text(cluster, scalars - 1), name)
+            assertEquals("x", ServerBounds.text("x$cluster", scalars), name)
+        }
+    }
+
     /** The clamps behind iOS `ServerBoundsClampTests` (the item-level versions are ported with SyncedItemFields in M3). */
     @Test
     fun `quantities and amounts are finite and within the server's columns`() {
