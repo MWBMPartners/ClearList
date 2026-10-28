@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.MutatePriority
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -57,12 +59,14 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.R
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -94,6 +98,9 @@ public class ClearlistSheetState internal constructor(
 
     /** False until the sheet has slid up once (a sheet made already shown, for a screenshot, starts true). */
     private var presented = presented
+
+    /** True from [hide] until the sheet slides to a detent again. */
+    private var hiding = false
     private val mutex = MutatorMutex()
 
     /** Where the sheet's top would rest now: [top], or its detent's place before the first frame. */
@@ -103,10 +110,13 @@ public class ClearlistSheetState internal constructor(
     internal fun attach(geometry: SheetGeometry) {
         val resized = this.geometry != null && this.geometry != geometry
         this.geometry = geometry
-        if (top.isNaN()) {
-            top = topFor(geometry)
-        } else if (resized) {
-            top = geometry.top(currentDetent)
+        when {
+            top.isNaN() -> top = topFor(geometry)
+            !resized || hiding -> Unit
+            // Not shown yet: it waits below the window to slide up.
+            !presented -> top = geometry.height
+            // The detents moved: a resting sheet moves with them; a sliding one heads for their new place (animateTop).
+            else -> top = geometry.top(currentDetent)
         }
     }
 
@@ -114,15 +124,17 @@ public class ClearlistSheetState internal constructor(
     public suspend fun animateTo(detent: SheetDetent) {
         require(detent in detents) { "$detent isn't one of $detents" }
         currentDetent = detent
-        val geometry = geometry ?: return
+        if (geometry == null) return
         presented = true
-        animateTop(geometry.top(detent))
+        hiding = false
+        animateTop { it.top(detent) }
     }
 
     /** Slides the sheet below the window; the caller then stops showing it. */
     public suspend fun hide() {
-        val geometry = geometry ?: return
-        animateTop(geometry.height)
+        if (geometry == null) return
+        hiding = true
+        animateTop { it.height }
     }
 
     /**
@@ -160,15 +172,30 @@ public class ClearlistSheetState internal constructor(
         return false
     }
 
-    private suspend fun animateTop(target: Float) =
+    /**
+     * Slides the top from where it is to [target], read from the latest geometry on every frame: a dialog window learns
+     * the status bar's inset a frame or two after it opens, while its sheet is already sliding up, and the slide must
+     * end below the inset, not where it was first aimed (on the API 37 emulator large sheets came to rest under the
+     * status bar, out of reach of a tap).
+     */
+    private suspend fun animateTop(target: (SheetGeometry) -> Float) =
         mutex.mutate {
-            animate(top, target, animationSpec = SheetSpring) { value, _ -> top = value }
-            top = target
+            val start = top
+            val distance = geometry?.let { abs(target(it) - start) } ?: 0f
+            animate(0f, 1f, animationSpec = sheetSpring(distance)) { progress, _ ->
+                geometry?.let { top = start + (target(it) - start) * progress }
+            }
+            geometry?.let { top = target(it) }
         }
 
     internal companion object {
-        /** Critically damped, half a second. UIKit doesn't publish its sheet spring, so this is chosen, not measured. */
-        val SheetSpring: SpringSpec<Float> = ClearlistMotion.iosSpring(0.5, 1.0)
+        /**
+         * Critically damped, half a second, over a slide's progress from 0 to 1, settling within 0.01 px of the
+         * target as the same spring over pixels does. UIKit doesn't publish its sheet spring, so this is chosen, not
+         * measured.
+         */
+        fun sheetSpring(distance: Float): SpringSpec<Float> =
+            ClearlistMotion.iosSpring(0.5, 1.0, visibilityThreshold = Spring.DefaultDisplacementThreshold / distance.coerceAtLeast(1f))
     }
 }
 
@@ -225,11 +252,24 @@ public fun ClearlistBottomSheet(
                 decorFitsSystemWindows = false,
             ),
     ) {
-        // The sheet draws its own dim and slides itself: no window dim or animation on top.
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(window) {
-            window?.setDimAmount(0f)
-            window?.setWindowAnimations(0)
+        // The sheet draws its own dim and slides itself: no window dim or animation on top. Set as the first
+        // composition is applied, before the window's first frame: set a frame later, the platform's 60% dim
+        // flashed over the screen as each sheet opened.
+        val view = LocalView.current
+        val window = (view.parent as? DialogWindowProvider)?.window
+        // The status bar's icons over the sheet follow the theme, as the Activity's do: dark over a light screen's
+        // dim, light in dark mode (the dialog window's own default drew light icons over a light sheet).
+        val darkMode = ClearlistTheme.tokens.darkMode
+        DisposableEffect(window, darkMode) {
+            window?.let {
+                it.setDimAmount(0f)
+                it.setWindowAnimations(0)
+                WindowCompat.getInsetsController(it, view).apply {
+                    isAppearanceLightStatusBars = !darkMode
+                    isAppearanceLightNavigationBars = !darkMode
+                }
+            }
+            onDispose {}
         }
         val density = LocalDensity.current
         val topInset = WindowInsets.statusBars.getTop(density).toFloat()

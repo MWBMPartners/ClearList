@@ -11,8 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +25,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +42,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,6 +87,8 @@ public fun AddItemBar(
     val bar = tokens.metrics.addBar
     val ledger = tokens.style == ClearlistStyle.LEDGER
     val listColors = tokens.listColors(listColorHex)
+    var focused by remember { mutableStateOf(false) }
+    EndEditingWithTheKeyboard(focused)
     Row(
         modifier
             .fillMaxWidth()
@@ -119,7 +129,10 @@ public fun AddItemBar(
                 .padding(start = 6.dp)
                 .testTag("add-item")
                 .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
-                .onFocusChanged { onFocusChange(it.isFocused) },
+                .onFocusChanged {
+                    focused = it.isFocused
+                    onFocusChange(it.isFocused)
+                },
             textStyle = bar.text.style(colors.text),
             singleLine = true,
             cursorBrush = SolidColor(colors.accent),
@@ -233,5 +246,30 @@ private fun MicButton(
             },
             scales = false,
         )
+    }
+}
+
+/**
+ * Ends editing once the keyboard that came up for the focused field goes away, as iOS ends editing with its keyboard.
+ * Android's Back and the keyboard's own hide key close the keyboard but leave the field focused, which kept the Quick
+ * Add chips (shown while the bar isn't focused) away for the rest of the visit. Focus with no keyboard (a hardware
+ * one, or before it has come up) stays.
+ */
+@Composable
+private fun EndEditingWithTheKeyboard(focused: Boolean) {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboardUp by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val focusManager = LocalFocusManager.current
+    var keyboardSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(focused, keyboardUp) {
+        when {
+            !focused -> keyboardSeen = false
+            keyboardUp -> keyboardSeen = true
+            keyboardSeen -> {
+                keyboardSeen = false
+                focusManager.clearFocus()
+            }
+        }
     }
 }

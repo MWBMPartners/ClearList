@@ -18,4 +18,6 @@ dependencies {
     api(libs.androidx.compose.foundation)
     // A base for stock components only, coloured from the tokens; Dynamic Color stays off.
     api(libs.androidx.compose.material3)
+    // A sheet's dialog window draws the status bar's icons for the theme (WindowCompat).
+    implementation(libs.androidx.core.ktx)
 }
