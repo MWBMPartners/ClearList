@@ -1,0 +1,1189 @@
+# Clearlist shared-list sync specification (iOS reference, for the Kotlin port)
+
+> Target path in the Android repo: `docs/SYNC_SPEC.md`
+> Reference implementation: the iOS app "Clearlist" at commit `dc33df7` ("prepare the shared backend for the Android app").
+> This document describes how the iOS client actually behaves, not how its comments say it behaves. When the two differ, the code wins and the difference is called out.
+> Requirement words: **MUST** means the rule is needed for the two clients to work together or converge. **SHOULD** means local behaviour that the iOS tests pin and that Android should match.
+
+---
+
+## 0. Source file key
+
+All iOS paths are relative to `ios/Clearlist/` unless they start with `ClearlistTests/` (relative to `ios/`) or `supabase/` (repo root). Citations use `File.swift:line`.
+
+| Short name | Full path |
+|---|---|
+| `ServicesSharedListSyncEngine.swift` | the engine: share, join, push, pull, realtime, queues, dedup, cursor |
+| `ServicesOfflineItemJournal.swift` | item journal and the per-item serial push coordinator |
+| `ServicesListMetadataJournal.swift` | `SyncedListMetadata` and `ListMetadataJournal` |
+| `ServicesSharedListItemMerge.swift` | `ServerBounds`, `SyncedItemFields` (three-way merge), `ItemAttribution` |
+| `ServicesRealtimeClient.swift` | Phoenix/Supabase Realtime v2 client |
+| `ServicesSupabaseManager.swift` | REST calls, row shapes, timestamps, auth/session, errors |
+| `ServicesAccountLifecycle.swift` | account leases, request gate, account-data migration, deletion |
+| `ServicesListAlerts.swift` | push-alert batching and `list-notify` calls |
+| `ServicesListAssignments.swift` | assignee identity |
+| `UtilitiesListViewSafety.swift` | duplicate-row rendering, pending-delete commit, reorder |
+| `ContentView.swift` | launch, foreground and background pipeline, join deep links |
+| `ViewsHomeView.swift` (`ListDeletion`, line 1374) and `ViewsComponentsListDeletionUndo.swift` (`ListDeleter`) | list deletion flow |
+| `ModelsList.swift`, `ModelsListItem.swift`, `ModelsEnums.swift` | local models and enum raw values |
+
+---
+
+## 1. Source of truth, identifiers, timestamps
+
+### 1.1 Model
+
+- **Supabase is the shared source of truth** for shared lists. Each device keeps a full local working copy: SwiftData on iOS, Room or similar on Android. The UI reads and writes only the local copy; sync runs in both directions in the background (`ServicesSharedListSyncEngine.swift:10-36`).
+- A list is "shared" when the local flag `isSharedRemotely == true`. Lists that aren't shared are personal. When a user is signed in, iOS also backs up personal lists to the same `grocery_lists`/`list_items` tables (`SupabaseSyncService`). That path only writes lists where `isEligibleForBackup` is true, meaning not shared and owned by this account (`ModelsList.swift:83-85`). It is not part of this spec.
+- **Conflict model (the code, not the header comment).** The header says "last-writer-wins per row (server updated_at order)" (`ServicesSharedListSyncEngine.swift:32-33`). The real behaviour is a **field-level three-way merge**:
+  - A field the local user changed since the last known server value (the *baseline*) keeps the local value.
+  - Every other field takes the server value.
+  - Writes are field-level PATCHes, so two members editing different fields of the same item never overwrite each other.
+  - When both edit the same field, the PATCH that reaches the server last wins.
+  - The client never compares timestamps to decide a merge (§4).
+- Server-side stamping (`supabase/migrations/20260926182918_account_deletion_lifecycle.sql:101-123`, `001_clearlist_schema.sql:41-47`):
+  - `updated_at = now()` on every UPDATE (trigger `set_updated_at`).
+  - `last_modified_by = auth.uid()` on INSERT and UPDATE (trigger `clearlist_stamp_modified`).
+  - `user_id` is frozen on UPDATE.
+  - `list_items.version` is incremented on UPDATE.
+  - `list_items.last_modified_at = now()`.
+  - `list_items.added_by` is frozen after insert. On insert, the server overwrites it with the inserter's profile display name and only falls back to the value the client sent if the profile has none (`20261014120000_list_item_attribution.sql:8-24`).
+  - **Clients never send** `updated_at`, `last_modified_by`, `created_at`, `version` or `deleted_at` in item upsert bodies (`ServicesSupabaseManager.swift:411-423`; test `SupabaseRowsTests.itemRowsHaveIdenticalKeys…`).
+
+### 1.2 Identifiers
+
+- Lists and items are UUIDs that the client creates. The local id **is** the server primary key (`grocery_lists.id`, `list_items.id`).
+- **Case:**
+  - iOS sends `UUID.uuidString`, which is **UPPERCASE**, in JSON bodies and REST filters (`ServicesSupabaseManager.swift:393`, `:417-418`, `:1082`, `:1129`).
+  - Postgres `uuid` accepts either case and always returns lowercase.
+  - Realtime topics, realtime filters, `list-notify` bodies, the RSVP and mute RPCs, and the keyset paging cursor use **lowercase** (`ServicesSharedListSyncEngine.swift:309`, `ServicesSupabaseManager.swift:806-807`, `:1147`).
+  - **Android MUST:**
+    - Parse every id into `java.util.UUID` before comparing.
+    - Send lowercase. Kotlin's `UUID.toString()` already produces lowercase, which is equivalent.
+    - Lowercase every value before putting it in a realtime topic or filter, or in `list-notify` bodies.
+- **User ids:**
+  - The account scope is `session.userId.lowercased()` (`ServicesSupabaseManager.swift:1452`). Without a session it is `"guest"`.
+  - Assignee ids are stored and sent **lowercased** (`ServicesSharedListItemMerge.swift:132`, `:153`; `ServicesListAssignments.swift:58`).
+  - The echo check compares `last_modified_by == myUserId` as strings (`ServicesSharedListSyncEngine.swift:895`, `:907`). Both sides come from the server in lowercase. Android MUST lowercase both sides.
+- **The same remote id can exist once per account scope.** A device can hold account A's copy and account B's copy of the same shared list (`ClearlistTests/AccountLifecycleTests.swift:73`). Android's local key SHOULD be `(accountScope, id)`, or Android must otherwise guarantee that per-account copies never collide.
+- When the owner stops sharing, the detached personal copy and all of its items get **fresh UUIDs** (`ServicesSharedListSyncEngine.swift:546-547`).
+
+### 1.3 Timestamps
+
+| Use | Format and precision | Ref |
+|---|---|---|
+| Pull cursor (`lastSync`) | The server `updated_at` of the newest row applied by a *completed* pull, kept as an instant. Only server clock values are used. | `ServicesSharedListSyncEngine.swift:1187-1194` |
+| `updated_at=gt.` filter | `SupabaseTimestamp.string(from:)`: ISO-8601 **UTC with `Z` and no fractional seconds**, for example `2026-06-11T10:36:00Z`. The fraction is dropped, which gives a ≤1 s overlap. It never contains `+`, so it is query-string safe. | `ServicesSupabaseManager.swift:455-458`, `:1131`; `TimestampParsingTests.swift:46` |
+| Keyset page cursor | The server's raw `updated_at` string, with microseconds and offset kept. It is quoted and percent-encoded. | `ServicesSupabaseManager.swift:1141-1150` |
+| `checked_at`, `due_at`, `event_at` | Whole seconds since epoch (`Int`), sent as a `Z` string. Clamped to `[0, 253402300799]`. A non-finite value becomes `nil`. | `ServicesSharedListItemMerge.swift:33-53`, `:110-117` |
+| Full-pull window `fullPullUntil` | **Local** clock. The only local-clock value in sync. | `ServicesSharedListSyncEngine.swift:1074`, `:1888-1894` |
+
+**Parsing must accept every form below and reject garbage** (`ServicesSupabaseManager.swift:447-453`; `TimestampParsingTests.swift`):
+
+- `…T10:36:00.123456+00:00`
+- `…T10:36:00+00:00`
+- `…T10:36:00Z`
+- `…T10:36:00.123Z`
+- non-UTC offsets, compared as the same instant
+- Sub-second ordering must survive parsing.
+
+In Kotlin, `OffsetDateTime.parse(s, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()` covers all of these.
+
+---
+
+## 2. Lifecycle
+
+### 2.1 Engine state (per account scope)
+
+| State | Persisted? | Purpose | Ref |
+|---|---|---|---|
+| `sharedListIDs` | derived | Lists being synced: shared, visible to this account, and `shareRole != "revoked"` | `ServicesSharedListSyncEngine.swift:182`, `:1520-1533` |
+| `subscribedLists` and `ListSubscriberCounts` | no | Open realtime channels, ref-counted per presenting screen | `ServicesSharedListSyncEngine.swift:179-181`, `:1725-1747` |
+| `serverFields[itemID]` | via `itemJournal.acknowledged` | Last item field values the server is known to hold (baseline) | `ServicesSharedListSyncEngine.swift:190` |
+| `lastAppliedRemoteHash[itemID]` | no | Stops a remotely applied change being pushed back as an echo | `ServicesSharedListSyncEngine.swift:187`, `:1631-1648` |
+| `remotelyDeletedIDs` | no | Item deletes the engine itself caused; the save observer must not tombstone them | `ServicesSharedListSyncEngine.swift:192` |
+| `identifierIndex` | no | Local row handle → (itemID, listID), used to resolve deletes | `ServicesSharedListSyncEngine.swift:194` |
+| `queuedDeletes` | yes, key `clearlist.coopQueue.<scope>.deletes` | Pending item tombstones `[{itemID, listID}]` | `ServicesSharedListSyncEngine.swift:202-215` |
+| `queuedUpsertItemIDs` | yes, key `.upserts` (`[String]`) | Item ids with unsent edits, in order | `ServicesSharedListSyncEngine.swift:207`, `:216` |
+| `itemJournal` (`OfflineItemJournal`) | yes, key `.itemJournal` | Pending edits with their baselines, acknowledged baselines, deletions | `ServicesOfflineItemJournal.swift:5-109` |
+| `listMetadataJournal` | yes, key `.listMetadata` | Pending list metadata edits with baselines, acknowledged | `ServicesListMetadataJournal.swift:84-153` |
+| Pull cursor | yes, keys `clearlist.sharedSync.<scope>.<LISTID>` and `….fullPullUntil` | Delta position and forced-full-pull window | `ServicesSharedListSyncEngine.swift:1875-1913` |
+| `ListAlerts.Pending` | yes, key `clearlist.listAlerts.pending` | Push-alert batches | `ServicesListAlerts.swift:45-72`, `:99` |
+
+Android may name these keys however it likes. They are local only. The **semantics** must match.
+
+### 2.2 App launch (configure)
+
+`ContentView.task` (`ContentView.swift:78-114`) runs, in order:
+
+1. Account-data migration.
+2. `SharedListSyncEngine.configure(context)` (`:91`).
+3. Personal backup (`syncAll`), only when the scene is active.
+4. Redeem any invite token captured before sign-in (`:109`).
+5. `ListAlerts.enable(prompting:false)` (`:112`).
+6. `ListAlerts.reportNow()` (`:113`).
+
+`configure` (`ServicesSharedListSyncEngine.swift:231-265`) is idempotent: it returns at once if it has already run. It does the following:
+
+1. Configures realtime with the project URL, the anon key, and a token provider that returns the current access JWT.
+2. Sets `realtime.onReconnected` to run `refreshIfNeeded → reconcileAllShared → flushQueues` (`:241-248`).
+3. Observes session refreshes and, on each, calls `realtime.refreshAccessToken()` (`:249-253`).
+4. `loadQueues()`, described in §3.4.
+5. Registers the local-DB save observer (§2.9).
+6. `rebuildSharedListCache()`, which also seeds missing baselines (§4.5).
+7. If signed in, launches `loadMyDisplayName → reconcileAllShared → flushQueues`.
+
+**Configure does not open realtime channels.** Channels open only when a screen presents a list (§2.6), or after share or join.
+
+### 2.3 Foreground and background
+
+**Becoming active** (`ContentView.swift:123-146`): the app calls `handleScenePhaseActive()` (`ServicesSharedListSyncEngine.swift:268-276`), which runs `refreshIfNeeded() → realtime.refreshAccessToken() → reconcileAllShared() → flushQueues()`. The same call runs when a pending account deletion clears (`ContentView.swift:119-122`).
+
+**Leaving active** (`ContentView.swift:147-155`):
+
+- `modelContext.save()` runs. This triggers the save observer, which schedules pushes with a 400 ms debounce.
+- `ListAlerts.reportNow()` runs inside a background task.
+- `ListDeleter.commit()` runs on `.background`, so any list waiting in its Undo window is deleted (`ViewsComponentsListDeletionUndo.swift:116-118`).
+- iOS does not explicitly unsubscribe channels on background. The OS suspends the socket. On return, the failure is detected and the client reconnects (§2.7), and the foreground reconcile catches up anyway.
+
+Android SHOULD do the same: on `ON_START` (process foreground), run refresh → reconcile all → flush. On `ON_STOP`, flush pending debounced pushes and report alerts. Use WorkManager for work that must finish.
+
+### 2.4 Owner shares a list (bootstrap upload)
+
+`shareList(list, inviteRole = "editor")` (`ServicesSharedListSyncEngine.swift:370-438`):
+
+1. Requires sign-in. The list must belong to this account's backup scope or be unassigned (`:378-381`).
+2. `loadMyDisplayName()`.
+3. Bring the list and every item within `ServerBounds` (§7.2). Save locally.
+4. **Upsert the list row:** `POST /rest/v1/grocery_lists` with `Prefer: resolution=merge-duplicates,return=minimal`. The body is `SupabaseRows.list(list, userID)` (`ServicesSupabaseManager.swift:391-409`).
+5. Set the metadata baseline: `listMetadataJournal.receive(sent, local:)`, then persist (`:393-394`).
+6. **Owner membership** via `bootstrapOwnerMembership` (`ServicesSupabaseManager.swift:910-932`):
+   - Plain `POST /rest/v1/list_shares` with `{list_id, user_id, role:"owner", display_name?}`.
+   - **HTTP 409 means the row already exists and is treated as success.** Do not use upsert or ignore-duplicates; RLS rejects those.
+   - If a display name exists, `PATCH list_shares?list_id=eq.X&user_id=eq.ME` with `{display_name}`.
+7. **Upsert all items in one request** (`POST /rest/v1/list_items` with merge-duplicates). Each row comes from `ItemAttribution.firstPushRow`, which stamps `added_by` (§8.1).
+8. For each item: `serverFields[id] = fields` and `itemJournal.remember(fields)`. Persist.
+9. Mark the local copy:
+   - `isSharedRemotely = true`
+   - `sharedAccountScope = scope`
+   - `shareRole = "owner"`
+   - `shareOwnerId = uid`
+   - add to `sharedListIDs`
+10. `openChannel`, which also runs a full pull (§2.6).
+11. **Create the invite** (`ServicesSupabaseManager.swift:942-967`):
+    - `POST /rest/v1/share_invites` with `Prefer: return=representation`.
+    - Body: `{list_id, invited_by, role, token, expires_at: now+7d}`.
+    - `token` is 32 lowercase hex characters (128-bit CSPRNG), generated by the client (`:937-939`).
+    - The server stores only a hash. The raw token is kept in the device keychain under `inviteToken.<inviteId lowercased>`.
+    - Link: `https://clearl1st.mwbm.io/join?token=<token>`.
+12. **Failure after step 6:** if anything fails once the server row and owner membership exist, the local copy is still marked shared, saved, and its channel opened, so it is not left as a "personal" list that the backup would write twice. Then the error is rethrown (`:423-436`).
+
+### 2.5 Join with an invite
+
+Deep links (`ShareAndCycleTests.swift:33`):
+
+- `https://clearl1st.mwbm.io/join?token=…`
+- `clearlist://joinList?token=…`
+
+If the user isn't signed in, the token is stashed and redeemed after sign-in (`ContentView.swift:683-724`).
+
+`joinList(token)` (`ServicesSharedListSyncEngine.swift:457-500`):
+
+1. `loadMyDisplayName()`.
+2. Call `POST /rest/v1/rpc/accept_invite` with `{p_token}`. The result is `{success, error, role, list_id, list_name, list_emoji, list_type, accent_color_hex, budget, owner_id}` (`ServicesSupabaseManager.swift:263-284`, `:991-998`).
+3. `success != true`, or no `list_id`, means failure:
+   - The error string `"Account unavailable"` is shown as the friendly account-deletion message.
+   - Otherwise the server's error is shown, or "Couldn't join this list."
+4. Find the local list by id for the current account. If none exists, create it:
+   - `name = list_name ?? "Shared List"`
+   - emoji from `list_emoji`, or the list type's default emoji when null
+   - `listType = list_type ?? general`
+   - `accentColorHex ?? "#007AFF"`
+5. `activateSharedCopy(list, role ?? "editor", owner_id, metadata)`, where the metadata is the server's name, emoji, colour and budget (`:1129-1143`):
+   - Set shared, scope, role, owner. `isArchived = false`, `archiveReason = nil`.
+   - **Apply the server metadata over the local copy, then `listMetadataJournal.adopt(...)`.** The server copy becomes both the state and the baseline, and any unsent local metadata edit is discarded, so the autosave that follows has nothing to PATCH (tests in `StaleSharedMetadataTests`).
+   - `seedMissingBaselines(list)`, `pullCursor.restart(list)` (forcing a full pull), persist.
+6. `openChannel(list)`, which does the full pull. Return the list id for navigation.
+
+The server's `accept_invite` writes the `"joined"` activity row (`supabase/migrations/20260927100300_accept_invite_requires_sharing_owner.sql:130`). The client does not.
+
+### 2.6 Realtime subscribe and unsubscribe (ref-counted)
+
+- `subscribe(list)` adds a reference count, then calls `openChannel` (`ServicesSharedListSyncEngine.swift:284-287`).
+- `unsubscribe(listID)` closes the channel when `ListSubscriberCounts.remove` returns true (`:291-294`, `:1735-1742`).
+- **Ref-counting rules** (`ListSubscriberCountsTests`):
+  - Every subscribe must be balanced by exactly one unsubscribe.
+  - The channel closes only when the last presenter leaves.
+  - Removing an uncounted list returns `true`, so a channel opened by share or join with no presenter is closed by the next screen that leaves.
+  - `forget(list)` drops only that list's counts.
+- Presenters are: the list detail screen (`ViewsListDetailView.swift:492/499`), shopping mode (`ViewsShoppingModeView.swift:226/239`) and combined shopping mode (`ViewsCombinedShoppingModeView.swift:103/117`).
+
+`openChannel(list)` (`:296-345`):
+
+- **Guards:** signed in, no pending account deletion, `isSharedRemotely`, visible to this account, `shareRole != "revoked"`.
+- If the list is newly added to `sharedListIDs`, seed missing baselines. Index its items.
+- If the channel is already joined, just launch `reconcile(list)`.
+- Otherwise join topic **`realtime:coop:<listid-lowercase>`** with these postgres bindings (schema `public`):
+
+  | event | table | filter |
+  |---|---|---|
+  | `*` | `list_items` | `list_id=eq.<id>` |
+  | `*` | `grocery_lists` | `id=eq.<id>` |
+  | `INSERT` | `list_activity` | `list_id=eq.<id>` |
+  | `*` | `list_shares` | `list_id=eq.<id>` |
+
+- Presence: key = my user id. Payload `{name: myName, shopping: Bool, user_id}` (`:1232-1236`).
+- Then launch `reconcile → refreshMembers → refreshActivity → flushQueues` (`:339-344`).
+
+`closeChannel` sends `phx_leave` and clears presence and shoppers for the list (`:347-352`). When no channels remain, the socket disconnects (`ServicesRealtimeClient.swift:212-224`).
+
+**Shopping presence:** `setShopping(Bool, listID)` re-tracks presence with `shopping` set (`ServicesSharedListSyncEngine.swift:1224-1230`). Other members see the names of every member whose payload has `shopping == true` and whose `user_id != me` (`:316-325`).
+
+### 2.7 Realtime client protocol, reconnect and backoff
+
+Protocol: `ServicesRealtimeClient.swift:16-24`.
+
+- **Socket:** `wss://<project>/realtime/v1/websocket?apikey=<anon>&vsn=1.0.0`.
+- **Frames:** JSON `{topic, event, payload, ref, join_ref?}`.
+- **Join** (`:246-272`): `phx_join` with
+  - `payload = {config:{broadcast:{self:false, ack:false}, postgres_changes:[bindings], presence:{key}}, access_token}`
+  - `ref == join_ref ==` a fresh counter value.
+- After the join is acknowledged (`phx_reply` with `status:"ok"` and `ref == joinRef`), send a presence `track` (`:274-286`, `:373-389`). A reply that isn't ok schedules a rejoin.
+- **Heartbeat:** topic `phoenix`, event `heartbeat`, every **25 s**. If the previous heartbeat is still unanswered at the next tick, the socket is treated as dead and the failure path runs (`:311-333`).
+- **Stale frames:** frames tagged with a superseded join are dropped by `belongsToCurrentJoin` (`:427-433`):
+  - If `join_ref` is present, it must equal the current join ref.
+  - If not, for `phx_close`/`phx_error` only, `ref` must equal the current join ref.
+  - Every other frame is kept.
+- **`phx_error` and `phx_close`:** mark the channel unjoined and schedule a rejoin with the channel's own backoff counter (`:415-417`, `:470-481`).
+- **Socket failure** (receive error, send error on the current socket, or missed heartbeat): close, set `awaitingRejoin = true`, schedule a reconnect (`:448-467`).
+- **Backoff** (`:484-486`): `min(30, 2^attempt)` seconds, which gives **1, 2, 4, 8, 16, 30, 30…**. The attempt counter is capped at 64. The socket counter and each channel's rejoin counter **reset only when a join is acknowledged** (`:383-384`).
+- **`onReconnected`** fires on the first acknowledged join after a socket drop, or on any acknowledged join of a channel that had to rejoin (`:381-389`). The engine then runs `refreshIfNeeded → reconcileAllShared → flushQueues`. **This is what catches up on events missed while the stream was down.**
+- **Token refresh** (`:228-242`): for joined channels, send `{event:"access_token", payload:{access_token}}`. Unjoined channels are rejoined. This runs after every session refresh and on foreground.
+- **Manual `disconnect()`** suppresses reconnects (`:157-162`).
+- **Events with invalid JSON values are dropped.** A frame that can't be serialised is never sent (`:288-293`).
+
+### 2.8 Session and token
+
+`ServicesSupabaseManager.swift`:
+
+- Every REST call uses `validToken()`. If the access token expires within **60 s**, it refreshes first (`:1403-1413`).
+- **Proactive refresh** runs 120 s before expiry. The delay is clamped to `[30 s, 86 400 s]`, and a non-finite delay becomes 30 s (`:1466-1477`).
+- **Refresh is coalesced:** one in-flight refresh is shared by all callers, because Supabase rotates refresh tokens. It is retried **once immediately** on `URLError` other than cancelled. A second network failure keeps the session (`:604-650`; `RefreshRetryTests`).
+- A refresh answered with **HTTP 400 or 401 signs the user out**, but only if the refresh token is still the current one (`:631-635`).
+- Every request adds the headers `apikey: <anon>` and `Authorization: Bearer <jwt>`, plus `Content-Type: application/json` and an optional `Prefer` header.
+- Any non-2xx response throws `httpError(status, message)`, where `message` is the body's `message ?? error ?? msg` or `"HTTP <code>"` (`:1289-1319`). Timeout is 30 s.
+
+### 2.9 Outbound paths, debounce and write coalescing
+
+There are two outbound paths (`ServicesSharedListSyncEngine.swift:16-23`).
+
+**1. Hot paths (immediate push).** The UI calls these right after a mutation:
+
+| Hook | Effect | Ref |
+|---|---|---|
+| `itemAdded` | `pushItem` + activity `"added"` | `:622-629` |
+| `itemToggled` | `pushItem` + activity `"checked"` or `"unchecked"` | `:632-639` |
+| `itemAssigned` | `pushItem` + activity `"claimed"`, `"assigned"` (with `target_name`) or `"unassigned"` | `:642-653` |
+| `itemsAssigned` | one push each, no activity (Share Out and Take Turns) | `:657-660` |
+| `itemWillBeDeleted` | must run **before** the local delete; see §6.1 | `:665-690` |
+
+Each hook applies only if the list is shared and visible to the current account.
+
+**2. Save observer (safety net).**
+
+- Every local save of the engine's own context is observed. Saves from other contexts are ignored (`:1656-1706`; `SharedListSaveObserverTests`).
+- `handleDidSave` (`:808-851`):
+  - **Items:** index each. Skip if the list is a viewer copy, or if `lastAppliedRemoteHash[id] == contentHash(item)`, which means the change came from remote. Otherwise `schedulePush(id)`.
+  - **Lists:** if the list is not a viewer copy, `listMetadataJournal.record(outgoingMetadata(list))`. If that leaves a pending entry, schedule a list push.
+  - **Deleted rows:** see §6.1.
+- `schedulePush` writes the journal entry right away. It records the current fields with baseline `sentFields ?? serverFields` and enqueues the upsert (`:853-862`).
+- `scheduleFlush` runs a single shared task that sleeps **400 ms**, then `flushPendingPushes` calls `pushItem` or `pushListMetadata` for every pending id (`:864-887`). The debounce does not restart: the first scheduled call fixes the flush time and later calls join it.
+
+**`pushItem(item, listID)`** (`:693-705`):
+
+1. `fields = outgoingFields(item)`, which first fits the item within server bounds.
+2. `baseline = coordinator.sentFields[id] ?? serverFields[id]`.
+3. `noteAlerts(...)` (§8.3).
+4. `itemJournal.record(...)`, `enqueueUpsert`, `persistQueues()`. **The write must reach disk before any I/O.**
+5. Launch `sendQueuedItem(id)`.
+
+**`contentHash` covers** (`:1631-1648`): name, emoji, quantity, unit, category, isChecked, checkedBy, notes, estimatedPrice, sortOrder, recipeSource, assignedTo, assignedToUserID, and dueDate in whole seconds. (`checkedAt` is not in the hash. Android may include it; this is local only.)
+
+**Journal write coalescing** (`CoalescedWrite`, `:1918-1941`):
+
+- `request()` coalesces any number of requests into one write on the next main-loop turn.
+- `now()` writes at once and absorbs a pending request.
+- `persistQueues()` (synchronous) is used **right before network I/O or a reset**. `schedulePersist()` (coalesced) is used for bookkeeping such as pull results and acknowledgements (`:1405-1414`).
+- A superseded account operation writes nothing (`:1406`, `:1419`).
+- In Kotlin: post to the main `Handler` (or a single-thread dispatcher). For the "now" path, use `SharedPreferences.commit()` or a synchronous DataStore write.
+
+### 2.10 Reconcile (pull)
+
+**`reconcileAllShared()`** (`:1045-1059`) runs inside a `CoalescingRunner` (`:1752-1782`):
+
+- Only one pass runs at a time.
+- Callers that arrive mid-pass wait for it, and **exactly one** trailing pass follows.
+- `cancel()` detaches the in-flight pass without blocking the next one (`CoalescingRunnerTests`).
+
+Each pass:
+
+1. **`importRemoteSharedLists()`** (`:1082-1120`). `GET list_shares?user_id=eq.ME&select=*`. For each membership:
+   - If a local non-revoked list with that id exists and is shared, `setShareRole(share.role)` and continue.
+   - Otherwise `GET grocery_lists?id=eq.X`. Skip the row if it is missing or `deleted_at != null`.
+   - A local **revoked** copy is re-activated with `activateSharedCopy`.
+   - Otherwise create a local list: id, name, emoji, list_type, accent, `budget = ServerBounds.amount(budget)`. Then `activateSharedCopy`.
+2. `removeCloudKitDuplicates()`, described in §7.1.
+3. `rebuildSharedListCache()`.
+4. `reconcile(listID)` for each list in `sharedListIDs`, **one after another**.
+
+**`reconcile(listID)`** (`:1156-1215`):
+
+1. Guards: signed in, the list exists, is shared and is visible. Then `lastSync = cursor.lastSync`, `since = cursor.pullStart(now)`.
+2. Fetch the list: `GET /rest/v1/grocery_lists?id=eq.<id>&select=*`. Tombstoned rows are returned too.
+   - Row present: `applyRemoteList`, described in §5.3.
+   - **Row absent (RLS hides it) and role is not owner:** `handleRevocation` and stop.
+3. If the role is now `"revoked"` or the list is no longer in `sharedListIDs`, stop.
+4. Fetch items: `fetchRemoteListItems(list, since)`, which **includes tombstones** and collects **all pages before returning**. Each page is:
+
+   ```
+   GET /rest/v1/list_items?list_id=eq.<id>&select=*&order=updated_at.asc,id.asc&limit=500
+        [&updated_at=gt.<since as whole-second Z>]
+        [&or=<percent-encoded keyset filter>]
+   ```
+
+   - Keyset filter: `(updated_at.gt."<rawStamp>",and(updated_at.eq."<rawStamp>",id.gt.<lowercase id>))`. Strip `"` and `\` from the stamp. Keep only hex and `-` in the id. Percent-encode everything outside the RFC 3986 unreserved set (`ServicesSupabaseManager.swift:1141-1150`, `:879-885`).
+   - **Page size 500**, below PostgREST's default `max_rows` of 1000. **A page shorter than 500 is the last one.** An exact multiple ends with one empty page (`:1102`, `:1113-1126`).
+   - If the next cursor equals the previous one (the server ignored the cursor), fail with an error. The cap is 2000 pages. **Nothing is applied from a partial pull.**
+5. Re-check that the list is still live. Then apply each row with `applyRemoteItem(remote, pulse:false)` (§4.4) and track the newest parsed `updated_at`.
+6. **Cursor rule:** advance only to a server timestamp this pull actually received (`if newest != lastSync`). An empty first pull leaves `lastSync == nil`, so the next pull is also full (`:1184-1194`). **Realtime events never advance the cursor** (`:896-897`).
+7. **First pull** (`lastSync == nil`, not merely `since == nil`), and the user is not a viewer: every local item whose id is not among the remote rows is pushed with `pushItem`. If no request for it is in flight, drop its seeded baseline first (`serverFields` and `itemJournal.forgetBaseline`), so the push is a **full insert** (`:1196-1209`).
+8. Any error is swallowed. Realtime, reconnect or foreground will retry (`:1210-1212`).
+
+**Cursor windows (`SharedPullCursor`, `:1875-1913`; `SharedPullCursorTests`):**
+
+- `pullStart(now)` returns nil (full pull) while `fullPullUntil > now`. Once the window has passed it is **deleted**, and the result is `lastSync`.
+- `restart` deletes `lastSync` only. `forget` deletes both `lastSync` and the window.
+- The window does not destroy `lastSync`.
+
+**Overlap windows in practice:**
+
+- The `gt.` filter truncates to whole seconds, so rows in the cursor's own second are fetched again. This is harmless because applying the current row state is idempotent.
+- After any dedup that touched a list, a 3600 s forced-full-pull window applies (`:1074`).
+- Android MAY use a wider overlap safely. It MUST NOT use a narrower one, for example by sending microseconds with `gt`, without proving that no row is skipped.
+
+**Full pull is triggered** when there is no cursor: a new share or join, `activateSharedCopy`, `resetSyncState`, a viewer's attempted delete, seeding baselines, or `forgetList`.
+
+### 2.11 Members, roles and activity
+
+**`refreshMembers(list)`** (`:1242-1265`) calls `GET list_shares?list_id=eq.X&order=joined_at.asc&select=*`:
+
+- If my own row exists and its role differs and is one of owner, editor or viewer, call `setShareRole`.
+- **If my row is missing and I am not the owner, call `handleRevocation`.**
+- Triggers: `openChannel`, every `list_shares` realtime event, `resolveUnappliedDelete`, and after `removeMember` or `updateRole`.
+- `list_shares` DELETE events under RLS carry only the primary key and reach every list's channel. React only if `old_record.id` (lowercased) is a member row already known for this list (`:918-926`). The server sets `REPLICA IDENTITY FULL` on `list_shares` (`20260611111837_cooperative_lists_hardening.sql:432-436`).
+
+**`setShareRole(role)`** (`:1148-1153`):
+
+- **Downgrade** (could edit before, now a viewer): `resetSyncState`. Drop unsent edits, queued deletes, baselines and the cursor, so a full pull overwrites the local copy.
+- **Promotion** (couldn't edit, now can, and the list is synced): `seedMissingBaselines`.
+
+**Activity feed:**
+
+- `GET list_activity?list_id=eq.X&order=created_at.desc&limit=50&select=*`.
+- Realtime INSERTs are prepended and the feed is capped at 50 (`:911-916`, `:1267-1276`).
+- Recognised actions: `added`, `checked`, `unchecked`, `deleted`, `claimed`, `assigned` (uses `target_name`, default "someone"), `unassigned`, `joined`, `left`. Unknown actions are ignored (`:1278-1299`).
+
+### 2.12 Account lifecycle (leases)
+
+`ServicesAccountLifecycle.swift:4-51`; `ServicesSharedListSyncEngine.swift:88-175`.
+
+- Each sign-in creates an `AccountLease{scope, generation}`. Signing out and back into the same account creates a **new generation**.
+- Every async operation captures the lease. It must re-validate after each `await` and before touching models. A response from an old lease is discarded, and an old operation can never send a request with a new account's token (`AccountLifecycleTests`).
+- **On account transition** (`resetForAccountTransition`, `:117-142`):
+  - The queues are persisted first, under the **old** scope.
+  - Then every in-memory structure, channel, observer and task is dropped.
+  - Unsent work survives on disk and resumes the next time that same account signs in.
+- **Pending account deletion** (`hasPendingAccountDeletion`): `suspendNetworking()` (`:102-111`), and every launched operation becomes a no-op (`:171`).
+- **When deletion completes,** `removeDeletedAccountData(scope)` (`:144-163`):
+  - Deletes every local shared list of that scope.
+  - Clears the queues.
+  - Removes every preference key with the prefixes `clearlist.coopQueue.<scope>.`, `clearlist.sharedSync.<scope>.` and `clearlist.backup.<scope>.`.
+- **Lookups are scoped** (`fetchList` `:1498-1506`, `fetchItem` `:1508-1516`):
+  - A list resolves to the shared copy in the current scope first, then to a personal copy in the current backup scope.
+  - An item resolves only inside a shared list of the current scope.
+  - `isVisible(in scope) = !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)` (`ModelsList.swift:79-81`).
+
+---
+
+## 3. Offline journal (items)
+
+### 3.1 Contents
+
+`ServicesOfflineItemJournal.swift:5-30`. The journal is JSON-encoded. It has three maps, each keyed by the item id string:
+
+| Map | Value | Meaning |
+|---|---|---|
+| `entries[itemId]` | `{listID, fields: SyncedItemFields, baseline: SyncedItemFields?, revision: UUID}` | An unsent local edit, the last server-known state (nil means the server has never seen the item, so it is an insert), and a revision id |
+| `acknowledged[itemId]` | `{listID, fields}` | The last state known to be on the server. This is the durable form of `serverFields`. |
+| `deletions[itemId]` | `listID` | A durable tombstone waiting to be sent |
+
+Decoding is tolerant: missing keys decode as empty (`legacyJournalWithoutAcknowledgedKeyStillDecodes`).
+
+### 3.2 Operations and invariants
+
+| Operation | Rule | Ref |
+|---|---|---|
+| `record(item, list, fields, baseline)` | No-op if a deletion is recorded. Otherwise set the entry with `baseline ?? acknowledged.fields` and a **new revision** (always replaced, no dedup). | `:33-40` |
+| `merge(remote, item)` | Only if an entry exists. `merged = entry.baseline != nil ? remote.merging(localEdits: entry.fields, since: entry.baseline) : entry.fields` (**a pending insert keeps its local fields**). Then `entry.fields = merged`, `entry.baseline = remote`, new revision. | `:42-51` |
+| `remember(fields)` | Sets `acknowledged`, unless a deletion is recorded. | `:53-56` |
+| `seedMissingBaseline(local, hasLegacyPendingEdit)` | Only when there is no acknowledged state, no entry, no deletion and no legacy pending edit. Sets `acknowledged = local` and returns true. | `:62-69` |
+| `forgetBaseline` | Removes `acknowledged`, so the next push is a full insert. | `:73-75` |
+| `acknowledge(item, sent)` | No-op if no entry exists (for example after a deletion). Set `acknowledged = sent.fields`. If the entry's revision equals `sent.revision`, remove the entry. **Otherwise rebase: `entry.baseline = sent.fields`.** The next PATCH is relative to the request that actually completed, which is how a reversal (A→B→A) is still sent. | `:77-88` |
+| `remove(item)` | Drops the entry and acknowledged state. | `:90-93` |
+| `recordDeletion(item, list)` | `remove` + `deletions[item] = list`. | `:95-98` |
+| `acknowledgeDeletion` | Removes the deletion. | `:100-102` |
+| `remove(listID)` | Drops everything for that list. | `:104-108` |
+
+### 3.3 Send path, serialisation and idempotency
+
+**`SerialItemPushCoordinator`** (`ServicesOfflineItemJournal.swift:114-141`):
+
+- At most **one request in flight per item**. A second `flush` for the same item returns at once, and its durable entry is picked up by the active loop.
+- The loop: `while let entry = next() { sentFields[id] = entry.fields; try await send(entry); acknowledge(entry) }`. It returns on the first error, and the entry stays durable.
+- When the loop finishes, it clears `sentFields[id]` and resumes everything waiting in `waitUntilIdle(id)`.
+- **A delete for an item waits until any in-flight insert or patch has finished** (`ServicesSharedListSyncEngine.swift:1326-1328`). Otherwise a zero-row PATCH could be acknowledged before a late insert recreates the item.
+
+**`sendQueuedItem(id)`** (`ServicesSharedListSyncEngine.swift:729-764`), for each entry:
+
+1. `isInsert = entry.baseline == nil`. For an insert with no display name loaded yet, load it first.
+2. The item must exist and belong to `entry.listID`. The list must be shared, visible and not a viewer copy. **Otherwise throw:** the entry stays, and `flushQueues` later drops or resets it.
+3. Build the body:
+   - Insert: `ItemAttribution.firstPushRow`.
+   - Update: `SupabaseRows.item`.
+   - Then **overwrite every synced column with `entry.fields.fullBodyFields`**, so the full body describes the captured revision even if the live model has changed since.
+4. **`send(out, baseline)`** (`:1610-1628`):
+   - No baseline: `POST /rest/v1/list_items` with `Prefer: resolution=merge-duplicates,return=minimal` and the full body (upsert). Then `serverFields = fields`.
+   - Baseline present: `patch = fields.changes(since: baseline)`. **If the patch is empty, send nothing** (the entry is still acknowledged).
+   - Otherwise `PATCH /rest/v1/list_items?id=eq.<id>&deleted_at=is.null&select=id` with `Prefer: return=representation`. Matched means the response array is not empty.
+   - **If zero rows matched, fall back to the full-body upsert.** This covers an item that was never inserted, or one tombstoned by someone else. The upsert body has no `deleted_at`, so it **cannot revive** a tombstoned row (§6.4).
+   - Then `serverFields = fields`.
+5. **On acknowledge:** `itemJournal.acknowledge`. If the entry is gone, remove the id from `queuedUpsertItemIDs`. If the live item still equals the sent fields, set `lastAppliedRemoteHash` so the save observer doesn't push it again. `schedulePersist`.
+
+**Idempotency:**
+
+- Upserts use merge-duplicates.
+- PATCHes set absolute values.
+- A repeated tombstone PATCH re-stamps `deleted_at`, which is harmless.
+- Activity rows are **not** idempotent and are **not** retried (best effort).
+
+### 3.4 Durability and replay
+
+**`loadQueues()` at configure** (`ServicesSharedListSyncEngine.swift:1436-1481`):
+
+1. **Metadata journal:** decode it. For each pending entry whose list is shared and visible, **apply `entry.fields` to the local list**. The journal wins over the local DB at startup.
+2. Decode the deletes and upserts.
+3. **Item journal:**
+   - Every `deletions[id]` is re-enqueued as a queued delete, and the id is removed from upserts.
+   - Every `acknowledged[id]` becomes `serverFields[id]`.
+   - Every entry whose id is not being deleted and whose list is shared and visible: if the local item exists and belongs to the same list, apply `entry.fields` to it. **If the item doesn't exist locally, recreate it** with `id = itemId`, `name = fields.name`, apply the fields and attach it to the list. Then `serverFields[id] = entry.baseline` and enqueue the upsert.
+
+**`flushQueues()` replay order** (`:1362-1400`) runs on configure, on foreground, on reconnect, and after `openChannel`:
+
+1. **List metadata:** `sendListMetadata` for every pending list.
+2. **Queued deletes,** in insertion order.
+3. **Queued upserts,** in insertion order:
+   - If the item is missing, or its list is no longer shared or visible, drop the id and its journal entry.
+   - If the list is a viewer copy, `resetSyncState(list)`.
+   - If there is no journal entry (legacy id-only queue), record one from the live item with baseline `serverFields`, then persist.
+   - Then `sendQueuedItem`.
+
+**Retry policy:** there is no timer-based retry for REST writes. A failed write stays durable and is retried on the next trigger: configure, foreground, realtime reconnect, `openChannel`, or the next edit of that item or list. Android SHOULD use the same triggers. It MAY add WorkManager with network constraints, provided the per-item serialisation (§3.3) is kept.
+
+### 3.5 Conflict handling during replay
+
+- A replayed entry carries its **own baseline**, so only fields the user actually changed offline are PATCHed.
+- If a remote change arrives before replay, `itemJournal.merge` rebases the entry onto the remote state and the next PATCH contains only the local edits (§4.4).
+- Fields edited on both sides: **local wins** on this device's next PATCH, and the server then holds whichever PATCH arrived last.
+- If the item was tombstoned remotely while the edit was pending, the tombstone wins: the entry is dropped and the local item deleted (§4.4).
+
+---
+
+## 4. Item three-way merge
+
+### 4.1 Replicated fields (`SyncedItemFields`)
+
+`ServicesSharedListItemMerge.swift:98-135`.
+
+| Field | Column | Local source | Normalisation (local → fields) | Merge group |
+|---|---|---|---|---|
+| name | `name` | `name` | as-is (fitted to 1000 before push) | own |
+| emoji | `emoji` | `emoji` | as-is | own |
+| quantity | `quantity` (double) | `quantity` | `ServerBounds.quantity`: non-finite → 1, clamp to [0, 100000] | own |
+| unit | `unit` | `unit` | as-is | own |
+| category | `category` | `category.rawValue` | — | own |
+| isChecked | `is_checked` | | | **check group** |
+| checkedBy | `checked_by` | display name, or `nil` | | **check group** |
+| checkedAt | `checked_at` | Date | whole epoch seconds, clamped | **check group** |
+| sortOrder | `sort_order` (int) | | | own |
+| notes | `notes` | | fitted to 10 000 | own |
+| price | `price` | `estimatedPrice` | `ServerBounds.amount`: non-finite → nil, clamp to [0, 99 999 999.99] | own |
+| recipeSource | `recipe_source` | | | own |
+| assigneeID | `assignee_id` | `assignedToUserID` | **lowercased** | **assignee group** |
+| assigneeName | `assignee_name` | `assignedTo` | fitted to 200 | **assignee group** |
+| dueAt | `due_at` | `dueDate` | whole epoch seconds, clamped | own |
+
+`AisleCategory` raw values (`ModelsEnums.swift:46-59`): `produce`, `meatSeafood`, `dairy`, `bakery`, `cannedPantry`, `frozen`, `beverages`, `snacks`, `spicesCondiments`, `household`, `cleaning`, `healthPharmacy`, `other`.
+
+`ListType` raw values (`ModelsEnums.swift:14-19`): `grocery`, `todo`, `packing`, `gift`, `general`.
+
+**Not replicated:**
+
+- `addedBy`: insert only (§8.1).
+- `createdAt`: taken from the server on a remote insert (§8.1).
+- `photoData`, `isRecurring`, `recurringInterval`, extension toggle state.
+- The `source` column is always `"manual"`.
+
+### 4.2 Remote → fields
+
+`init(_ remote:, fallback:)`, `ServicesSharedListItemMerge.swift:140-156`:
+
+- `emoji`: a remote null or empty value **keeps the local emoji**.
+- `category`: a remote raw value unknown to this app version **keeps the local category**.
+- `quantity`, `price`: clamped as above, since other clients and the web can store values outside the app's range (`ServerBoundsClampTests`).
+- `checked_at`, `due_at`: parsed, then whole seconds, then clamped. `1900-01-01` becomes 0.
+- `assignee_id`: lowercased.
+- `name`, `unit`, `notes`, `recipe_source`, `checked_by`, `assignee_name`: as-is.
+
+### 4.3 Merge rule
+
+`merging(localEdits:since:)`, `ServicesSharedListItemMerge.swift:160-187`:
+
+```
+result = remote
+if base == nil: return remote            // no ancestor: remote wins outright
+for f in [name, emoji, quantity, unit, category, sortOrder, notes, price, recipeSource, dueAt]:
+    if local.f != base.f: result.f = local.f
+if local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt:
+    result.(isChecked, checkedBy, checkedAt) = local.(isChecked, checkedBy, checkedAt)   // travel together
+if local.assigneeID != base.assigneeID || local.assigneeName != base.assigneeName:
+    result.(assigneeID, assigneeName) = local.(assigneeID, assigneeName)                // one choice
+```
+
+- **Tie-break:** for a field changed on both sides, the **local** value is kept locally and PATCHed. The server's final value is whichever write it applied last.
+- **Equality:** compare normalised values. Timestamps are whole seconds, so sub-second differences are not edits (`subSecondTimestampDifferencesAreNotEdits`). NaN can't appear, because quantity and price are sanitised before comparison (`JournalNumberSanitisingTests`).
+
+**PATCH body** (`changes(since:)`, `ServicesSharedListItemMerge.swift:212-239`):
+
+- Include only the columns that differ. A cleared optional is sent as **JSON `null`**.
+- Check group: if any of the three differ, send `is_checked`, `checked_by` (or null) and `checked_at` (a `Z` string or null).
+- Assignee group: if either differs, send both `assignee_id` and `assignee_name` (or null).
+- `due_at`: a `Z` string or null.
+
+**Full body** (`fullBodyFields`, `:192-210`):
+
+- Always: `name, emoji, quantity, unit, category, is_checked, sort_order, notes|null, price|null, recipe_source|null, checked_by|null, checked_at|null`.
+- **`assignee_id` and `assignee_name` only if either is set.**
+- **`due_at` only if set**, because older servers lack these columns.
+
+`SupabaseRows.item` (`ServicesSupabaseManager.swift:415-423`) adds `id`, `list_id`, `source:"manual"`, `added_by|null` and `user_id` when known. **Every item row in a bulk upsert must have the same set of keys** (`itemRowsHaveIdenticalKeysSoABulkUpsertKeepsEveryColumn`), because PostgREST bulk inserts take the union of keys.
+
+**apply(to:)** (`:241-260`):
+
+- Write only the fields that differ.
+- Category is applied only if it is a known raw value.
+- `checkedAt` is replaced when the seconds differ, or when the local date isn't representable.
+
+### 4.4 Applying a remote item row
+
+`applyRemoteItem`, `ServicesSharedListSyncEngine.swift:947-1014`, in this order:
+
+1. **A local delete waiting to be sent wins.** If `queuedDeletes` contains the id, ignore the remote row.
+2. **Tombstone** (`deleted_at != null`): drop `serverFields`, the journal entry and the queued upsert. If the item exists locally, mark it in `remotelyDeletedIDs`, unindex it, remove it from the list and delete it. **The tombstone beats any unsent local edit.**
+3. Find the existing item. If none, create `ListItem(id, name)` attached to this list.
+4. `ItemAttribution.receive(remote, isNew)` (§8.1).
+5. `incoming = SyncedItemFields(remote, fallback: item)`. `hasUnsentEdits = isQueued || (serverFields != nil && live != serverFields)`.
+6. Compute `merged`:
+   - **A journal entry exists:** `pending = itemJournal.merge(incoming)`. Then `merged = pending.merging(localEdits: live, since: serverFields[id])`, which also folds in edits made after the last outbound snapshot. Then `itemJournal.record(merged, baseline: incoming)`.
+   - **Else if queued and `serverFields == nil`** (legacy queue with no ancestor): `merged = live`. A queued edit is never thrown away.
+   - **Else:** a new item gets `incoming`. An existing one gets `incoming.merging(localEdits: live, since: serverFields[id])`. With no baseline, the remote value wins.
+7. `merged.apply(item)`. `serverFields[id] = incoming`. `itemJournal.remember(incoming)`. `schedulePersist`.
+8. **Only if there were no unsent edits:** `lastAppliedRemoteHash[id] = hash(item)`, so the save observer doesn't echo it. If there were unsent edits, the item stays dirty and the next save pushes the merged local fields against the new baseline.
+9. Realtime-applied rows (`pulse:true`) highlight for 3 s. This is UI only.
+
+### 4.5 Baseline storage and seeding
+
+Baselines live in `serverFields` in memory and are persisted as `itemJournal.acknowledged`. Each journal entry also carries its own `baseline`.
+
+**`seedMissingBaselines(list)`** (`ServicesSharedListSyncEngine.swift:1541-1558`):
+
+- Runs for lists newly tracked in `rebuildSharedListCache`, on `openChannel` (first insert), on `activateSharedCopy`, and on promotion.
+- Skipped for revoked lists.
+- Metadata: `seedMissingBaseline(local)`.
+- For each item with no acknowledged state, no entry, no deletion and no legacy pending id: `acknowledged = serverFields = current local`. If any item was seeded, **restart the cursor to force a full pull**.
+- **Why:**
+  - Without a baseline, the next edit would send every field and revert collaborators' changes.
+  - With a seeded baseline, only later edits are sent, and the full pull then takes the server's value for every field not edited since.
+  - If the full pull doesn't return the item, its seeded baseline is dropped and it is pushed as an insert (§2.10 step 7).
+
+### 4.6 Tombstones and resurrection
+
+- Item deletes are **soft deletes**: `PATCH list_items?id=eq.X&select=id` with `{deleted_at: now}` (§6.1).
+- **Resurrection is impossible by design:**
+  - Full upsert bodies never include `deleted_at` (`ServicesSupabaseManager.swift:411-414`).
+  - PATCHes are filtered by `deleted_at=is.null`.
+  - The client never writes `deleted_at = null`.
+  - **Android MUST NOT** send `deleted_at` in any item upsert or PATCH except the tombstone itself, and MUST NOT clear it.
+- After a tombstone, the id is dead. Re-adding "the same" item creates a new UUID.
+- Undo of an item delete never needs to resurrect anything:
+  - The tombstone is only sent when the undo window ends. `PendingItemDelete` survives a crash (`ContentView.swift:261-267`).
+  - `ListViewSafety.commitPendingDelete` calls the hook only while the list still exists (`UtilitiesListViewSafety.swift:35-40`).
+
+---
+
+## 5. List metadata journal
+
+### 5.1 Fields (`SyncedListMetadata`)
+
+`ServicesListMetadataJournal.swift:3-31`.
+
+| Field | Column | Normalisation |
+|---|---|---|
+| name | `name` | fitted to 1000 before push |
+| emoji | `emoji` | as-is |
+| accentColorHex | `accent_color_hex` | as-is |
+| budget | `budget` | `ServerBounds.amount` (non-finite → nil; clamp to [0, 99 999 999.99]) |
+| eventAt | `event_at` | whole epoch seconds |
+| eventPlace | `event_place` | fitted to 200 locally. **Remote values are not re-bounded on receive.** |
+
+**Not synced as shared metadata:**
+
+- `list_type`: set at creation only.
+- `is_pinned`, `is_archived`: personal. They appear in `SupabaseRows.list` only when `shareRole == nil` or `"owner"`, are never PATCHed, and are never applied from remote (`ServicesSupabaseManager.swift:401-404`; `ServicesSharedListSyncEngine.swift:1028`).
+- `is_permanent`, recurrence, reminder, completion dates.
+
+There are no merge groups: every field merges on its own.
+
+### 5.2 Rules
+
+- **`merging(local, baseline)`** (`:46-56`): **no baseline means the server copy wins outright.** Without a baseline, nothing proves a local value is an edit rather than a stale copy, such as a list rejoined after revocation or one that arrived through iCloud. Otherwise, take the server value for each field and keep the local value where `local != baseline`.
+- **`changes(since:)`** (`:58-72`):
+  - `name`, `emoji`, `accent_color_hex`: sent if they differ, or always when there is no baseline.
+  - `budget`: always sent when there is no baseline, otherwise if it differs. A nil budget is sent as **JSON `null`** (`clearingBudgetWritesExplicitNull`).
+  - `event_at` and `event_place`: sent if they differ **and** (a baseline exists **or** the value is non-nil). An unset event is never in a first push; clearing one sends `null`.
+- **`ListMetadataJournal`** (`:84-153`):
+  - `record(fields)`:
+    - No-op if `fields == acknowledged` and nothing is pending. This means an unchanged pull creates no outbound echo.
+    - No-op if the pending entry already has these exact fields.
+    - Otherwise `pending = {fields, baseline: acknowledged, revision: new}`. **A reversal is kept** while an older version may be in flight; its acknowledgment rebases it.
+  - `receive(remote, local)`:
+    - `merged = pending ? remote.merging(local, pending.baseline) : acknowledged ? remote.merging(local, acknowledged) : remote`.
+    - Then `acknowledged = remote`, drop pending, `record(merged)`.
+    - Note that `local` is the **live** list state.
+  - `adopt(remote)`: `acknowledged = remote`, drop pending. Used on join and rejoin.
+  - `seedMissingBaseline(local)`: only when there is neither acknowledged state nor a pending entry.
+  - `acknowledge(entry)`: `acknowledged = entry.fields`. Same revision → remove the entry. Otherwise rebase `pending.baseline = entry.fields`.
+  - `remove(list)`.
+
+### 5.3 Send and apply
+
+**`pushListMetadata`** (`ServicesSharedListSyncEngine.swift:766-772`): skipped for viewer copies. Otherwise record, persist, launch `sendListMetadata`.
+
+**`sendListMetadata`** (`:774-797`):
+
+- One flight per list.
+- Loop while a pending entry exists. The list must be shared and visible. **A viewer copy resets its sync state and stops**, so it never retries forever.
+- `patch = fields.changes(since: baseline)`. If the patch is not empty:
+  - `PATCH /rest/v1/grocery_lists?id=eq.X&deleted_at=is.null&select=id` with `Prefer: return=representation`.
+  - **Zero rows is treated as HTTP 403 "This shared list is no longer editable."** (`ServicesSupabaseManager.swift:1190-1198`).
+- Acknowledge, then `schedulePersist`.
+- On error, return and keep the entry for foreground or reconnect.
+
+**`applyRemoteList`** (`ServicesSharedListSyncEngine.swift:1016-1029`):
+
+- `deleted_at != null` and the role is not owner: `handleRevocation`. The owner ignores it.
+- Otherwise `merged = listMetadataJournal.receive(SyncedListMetadata(remote), local: SyncedListMetadata(list))`, apply it, and `schedulePersist`.
+- **Echo:** a realtime `grocery_lists` event with `last_modified_by == me` is ignored **unconditionally** (`:903-907`). An older approach that keyed on in-flight flags was racy.
+
+---
+
+## 6. Deletion and access-loss semantics
+
+### 6.1 Item delete
+
+**`itemWillBeDeleted(item, from:)`** must be called **before** the local delete (`ServicesSharedListSyncEngine.swift:665-690`):
+
+- **Viewer copy:** no tombstone and no feed entry. Unindex the item, add it to `remotelyDeletedIDs`, and `pullCursor.restart(list)`, so the next full pull restores the item to the read-only copy.
+- **Otherwise:**
+  1. Unindex, mark in `remotelyDeletedIDs`, `itemJournal.remove`, drop the queued upsert.
+  2. `enqueueDelete`: journal deletion + `queuedDeletes` append (no duplicates), drop the pending push, drop `serverFields` (`:1303-1311`).
+  3. `persistQueues()`.
+  4. Launch: `logActivity("deleted", name, emoji)`, then `sendQueuedDelete`.
+
+**Save-observer delete pass** (`:827-850`). For each deleted local row in `identifierIndex`:
+
+- Skip if the delete was caused remotely (`remotelyDeletedIDs`).
+- Skip if the list is not in `sharedListIDs`.
+- Skip if the list can no longer be fetched (the whole list was deleted).
+- **Deleting a whole list never tombstones its items.**
+- A viewer copy restarts its cursor and is skipped.
+- Otherwise enqueue a delete. Persist **once** for the whole save, then send the deletes.
+
+**`sendQueuedDelete`** (`:1319-1339`):
+
+1. One flight per item id. Wait until the item's push coordinator is idle.
+2. If the delete is still queued: `PATCH /rest/v1/list_items?id=eq.X&select=id` with `{deleted_at: now Z}` and `Prefer: return=representation` (`ServicesSupabaseManager.swift:1156-1165`).
+3. Rows returned: acknowledge (remove from queue and from journal deletions).
+4. **No rows** (`resolveUnappliedDelete`, `:1346-1354`):
+   - `GET list_items?id=eq.X&select=deleted_at`.
+   - No row is readable (never uploaded, or access lost), or it is already deleted: acknowledge.
+   - **A live row exists that we couldn't change:** keep the tombstone and `refreshMembers`. A demotion then resets the state, and the full pull restores the item.
+5. Network error: keep the delete for retry.
+
+### 6.2 Member leaves
+
+`leaveList` (`:504-518`; `ServicesSupabaseManager.swift:1036-1043`):
+
+1. `logActivity("left")` **first**. Once the membership row is gone, RLS refuses the insert.
+2. `DELETE /rest/v1/list_shares?list_id=eq.X&user_id=eq.ME`.
+3. `forgetList(list)`: close the channel whatever the ref count, drop members, activity and every sync state, and forget the cursor (`:1570-1592`).
+4. **Delete the local copy.** Because the list was dropped from `sharedListIDs` first, no item tombstones are sent.
+
+### 6.3 Owner stops sharing
+
+`stopSharing` (`:522-550`; `ServicesSupabaseManager.swift:1049-1052`):
+
+1. `DELETE /rest/v1/share_invites?list_id=eq.X`, **then** `DELETE /rest/v1/list_shares?list_id=eq.X`. If the invite delete fails, nothing else happens, so an unused link can't outlive Stop Sharing.
+2. Any failure other than cancellation throws `stopSharingFailed`, and nothing changes locally. The user can retry.
+3. On success:
+   - `forgetList`.
+   - `isSharedRemotely = false`, `sharedAccountScope = nil`, `shareRole = nil`, `shareOwnerId = nil`.
+   - **Give the list and every item new UUIDs.** It is now a personal list and the personal backup may upload it under its new id.
+4. The server row and its items stay in place under the old id until a delete removes them.
+
+**What members see:**
+
+- Their membership disappears: a `list_shares` DELETE event leads to `refreshMembers`, which finds their row missing.
+- `reconcile` also stops seeing the list row.
+- Both paths call `handleRevocation`, described in §6.5.
+
+### 6.4 Owner deletes the list
+
+`deleteList` (`:556-574`), called through `ListDeletion.delete` (`ViewsHomeView.swift:1374-1399`) after the 6 s Undo window of `ListDeleter` (`ViewsComponentsListDeletionUndo.swift:16-88`):
+
+- **Personal list:** deleted locally at once.
+- **Shared list, role `"revoked"`:** `forgetList` and delete locally. **No request is made.**
+- **Role `"owner"`:**
+  1. Remember the old id. `stopSharing(list)`, which re-ids the local copy.
+  2. Best effort: `softDeleteList(oldID)`. `PATCH grocery_lists?id=eq.OLD` with `{deleted_at: now}`, then `PATCH list_items?list_id=eq.OLD&deleted_at=is.null` with the same body, both with `Prefer: return=minimal` (`ServicesSupabaseManager.swift:714-720`). Errors are ignored.
+  3. Delete the local copy.
+- **Editor or viewer:** `leaveList`.
+- **On failure** (for example offline), the list stays and reappears with the message "“Name” is still on this device. …". Undo messages: "Deleted “X”", "Deleted “X” and stopped sharing", "Left “X”", and "Deleted “X”" for a revoked copy (`ListDeleter.message`, `ViewsComponentsListDeletionUndo.swift:83-87`).
+- **Permanent lists can't be deleted.** Only one Undo is pending at a time; a new delete commits the previous one. Going to the background commits.
+
+### 6.5 Revoked access and handleRevocation
+
+Triggers:
+
+- The list row is invisible during reconcile and we are not the owner.
+- `grocery_lists.deleted_at` is set and we are not the owner.
+- Our own membership row is missing in `refreshMembers`.
+
+`handleRevocation` (`ServicesSharedListSyncEngine.swift:1033-1039`):
+
+- `forgetList`, then `shareRole = "revoked"`, `isArchived = true`.
+- **Items are kept** as an archived, read-only copy under the original account scope.
+- `isSharedViewer` returns true for both `viewer` and `revoked` (`ModelsList.swift:318-320`), so nothing is ever pushed from this copy.
+- Revoked lists are excluded from `sharedListIDs` and never open a channel.
+
+**Rejoin:** if `fetchMyShares` later returns this list again, or the user accepts a new invite, `activateSharedCopy` un-archives the copy, adopts the server metadata, and forces a full pull.
+
+### 6.6 Role demotion
+
+Covered in §2.11: a downgrade to viewer drops every unsent edit and queued delete for that list and re-pulls everything.
+
+---
+
+## 7. Dedup, server bounds and errors
+
+### 7.1 SharedCopyDeduplicator (CloudKit duplicates)
+
+`ServicesSharedListSyncEngine.swift:1789-1869`.
+
+On iOS, CloudKit mirrors every row while each of the user's devices also inserts shared rows under the same Supabase id, so a list or item can exist twice locally. **Android has no CloudKit.** If the Android local DB enforces a unique `(scope, id)` key, it doesn't need this pass. Port it only if Android ever adds a second replication layer, such as a backup restore that merges.
+
+For reference, the rules (`SharedCopyDeduplicatorTests`, `AttributionDedupTests`):
+
+- **Scope:** only shared lists of the current account scope. Personal lists and other accounts' copies are left alone.
+- **Survivor choice** must be identical on every device. Earliest wins by:
+  - Lists: `(createdAt ms floor, updatedAt ms floor, name)`.
+  - Items: `(createdAt ms floor, name, sortOrder)`.
+  - Milliseconds are floored because CloudKit keeps millisecond precision. NaN dates sort first.
+- The survivor takes the state the engine was maintaining: metadata, role, owner and archive flags for lists; synced fields for items.
+- Duplicate lists hand their items and recipes to the survivor. `isPinned` is ORed.
+- Duplicate items with the same id inside a list are deleted.
+- Deleted duplicates are unindexed, so **no server tombstone** is ever queued for them.
+- Every list touched gets a 1 h forced-full-pull window, which re-inserts anything lost when two devices each deleted the other's copy.
+- Separately, the UI renders each id only once (`ListViewSafety.uniqueByID`, `UtilitiesListViewSafety.swift:27-30`).
+
+### 7.2 ServerBounds (exact numbers)
+
+Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migrations/20260927100200_bound_shared_text_and_activity_names.sql`.
+
+| Bound | Value | Applied to |
+|---|---|---|
+| `nameLength` | **1000** Unicode scalars | `list_items.name`, `grocery_lists.name`, `list_activity.item_name` |
+| `notesLength` | **10 000** | `list_items.notes` |
+| `displayNameLength` | **200** | `assignee_name`, `event_place`, `added_by`, `list_activity.user_name` and `target_name`, `list_shares.display_name`, profile `display_name` |
+| `maxAmount` | **99 999 999.99** (numeric(10,2)) | `price`, `budget`. Clamp to `[0, max]`; non-finite → null |
+| quantity | `[0, 100 000]`, non-finite → **1** | `quantity` |
+| `latestEpochSecond` | **253 402 300 799** (9999-12-31T23:59:59Z) | `checked_at`, `due_at`, `event_at`. Range `[0, latest]`; non-finite → nil |
+| set_display_name | **1–60** scalars after trimming | `rpc/set_display_name`. The error text is "Your name must be 1 to 60 characters long." (`ServicesSupabaseManager.swift:1228-1254`) |
+
+**Text cutting** (`ServerBounds.text`):
+
+- Count **Unicode scalars**, which is what Postgres `char_length` counts.
+- Cut at a **grapheme-cluster boundary**, so an emoji is never split. `"a"×998 + 👨‍👩‍👧` cut at 1000 gives `"a"×998`.
+- In Kotlin: iterate with `BreakIterator.getCharacterInstance()` and sum `codePointCount` per cluster.
+
+**`fitServerBounds`:**
+
+- Items: name, notes, quantity, price, assignee name (`:72-84`).
+- Lists: name, budget, event place (`:88-96`).
+- It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`) and before sharing. Local and server values therefore match, and a push can never be rejected and retried forever.
+
+**JSON:** a body containing NaN or ±∞ fails as an ordinary encoding error rather than crashing (`ServicesSupabaseManager.swift:1280-1286`; `RequestBodyEncodingTests`). kotlinx.serialization rejects these by default; keep `allowSpecialFloatingPointValues = false`.
+
+### 7.3 Error handling
+
+| Case | Behaviour | Ref |
+|---|---|---|
+| Item push or PATCH fails | Loop stops; entry stays durable; retried on the next trigger | `ServicesOfflineItemJournal.swift:133-139` |
+| Item PATCH matches 0 rows | Fall back to the full upsert | `ServicesSharedListSyncEngine.swift:1621-1624` |
+| Metadata PATCH matches 0 rows | Thrown as 403 "no longer editable"; entry kept; a demotion via `refreshMembers` or a reset clears it | `ServicesSupabaseManager.swift:1195-1197` |
+| Delete matches 0 rows | Resolved through `fetchRemoteItemIsLive` (§6.1) | |
+| 409 on owner membership insert | Success (already exists) | `ServicesSupabaseManager.swift:921-923` |
+| 400 or 401 on token refresh | Sign out | `ServicesSupabaseManager.swift:631-635` |
+| 401 or 403 on REST | Thrown; no automatic retry; the next trigger retries after `validToken` refresh | |
+| 403 `"Account unavailable"` | Message "Account deletion is in progress, so this account can't do that. Your personal data remains available." Other errors read `"Supabase error <code>: <message>"` | `ServicesSupabaseManager.swift:477-493`; `Cycle3CollabTests` |
+| Join RPC `error: "Account unavailable"` | Same friendly message | `ServicesSharedListSyncEngine.swift:469-472` |
+| Pull error (network or paging) | Swallowed; nothing applied; the cursor doesn't move | `ServicesSharedListSyncEngine.swift:1210-1212` |
+| Stop sharing fails | `stopSharingFailed`; local state unchanged | `ServicesSharedListSyncEngine.swift:529-537` |
+| Pending account deletion | All sync networking suspended | `ServicesSharedListSyncEngine.swift:102-111`, `:171` |
+| Model deleted or re-ided while a request is suspended | Check after each await with `SharedListModelLifetime.require(list, id)`; on mismatch the operation is cancelled | `ServicesSharedListSyncEngine.swift:357-362`, `:1717-1722` |
+
+---
+
+## 8. Attribution, activity and push alerts
+
+### 8.1 Attribution
+
+**`last_modified_by`** is stamped only by the server, from the JWT. Clients use it **only** for echo suppression on realtime `list_items` and `grocery_lists` events (`ServicesSharedListSyncEngine.swift:895`, `:907`). `list-notify` also uses it to decide which items "the actor" changed (`20261027120000_android_push_devices.sql:99`, `:122`). **So a client's pushes must have landed before it calls `list-notify`** (§8.3).
+
+> **Interop note for Android.** Realtime echo suppression is by *user*, not by device. An edit the same account makes on the iPhone reaches that account's Android device only through a delta pull: on subscribe, foreground or reconnect. iOS has the same gap between its own devices and fills it with CloudKit. Android MAY schedule a debounced `reconcile(list)` when it receives an own-user event whose fields differ from the local copy. This is safe, because pulls are idempotent.
+
+**`checked_by`** is set when an item is checked:
+
+- In-app: to `myName`, which is the cached display name or **`"Someone"`** if none has loaded (`ViewsListDetailView.swift:1394`, `ViewsShoppingModeView.swift:332`).
+- From widgets and companions: to `myDisplayNameIfLoaded`, which may be nil (`ClearlistTests/Cycle1CompanionTests.swift:59`).
+- Unchecking clears `checked_by` and `checked_at` (`ModelsListItem.swift:95-104`).
+- Personal lists never record `checked_by`.
+
+**`added_by`** (`ItemAttribution`, `ServicesSharedListItemMerge.swift:266-310`):
+
+- **First push only:** if the local `addedBy` is nil and a real display name is loaded (trimmed, non-empty, cut to 200), set it and send it.
+- Never send the "Someone" placeholder. Never re-attribute an existing value.
+- Personal backups never stamp `added_by`.
+- The server overwrites it on insert with the profile name and freezes it.
+
+**Receiving a remote row:**
+
+- A remote `added_by` fills only a **missing** local value.
+- For a **newly inserted local copy**, `createdAt = server created_at floored to the second + this device's own sub-second fraction`. Every member then reads the same "Added …" time, and a user's devices still order their copies differently, so dedup never ties.
+- Updates never move `createdAt`.
+- An unparsable `created_at` keeps the local time.
+
+**Row subtitle:** "Added <relative> by <name>" only on shared lists with a non-blank name. Otherwise "Added <relative>".
+
+### 8.2 Activity log writes
+
+`POST /rest/v1/list_activity` with `Prefer: return=minimal` (`ServicesSupabaseManager.swift:1055-1068`):
+
+- Body: `{list_id, user_id, user_name: bound200(displayName ?? "Someone"), action, item_name?: bound1000, item_emoji?, target_name?: bound200}`.
+- Best effort: errors are ignored and the write is never retried.
+
+| Action | When | Ref |
+|---|---|---|
+| `added` | `itemAdded` | `ServicesSharedListSyncEngine.swift:628` |
+| `checked` / `unchecked` | `itemToggled` | `:635-638` |
+| `claimed` | `itemAssigned` and the assignee is me (user id, case-insensitive) | `:645-651` |
+| `assigned` (+ `target_name`) | `itemAssigned` to someone else | |
+| `unassigned` | `itemAssigned` with no assignee | |
+| `deleted` | `itemWillBeDeleted` (editors only), before the tombstone is sent | `:687` |
+| `left` | `leaveSharedList`, before the membership DELETE | `ServicesSupabaseManager.swift:1038` |
+| `joined` | written by the server's `accept_invite` | migration |
+
+Bulk assignment (`itemsAssigned`) writes no feed entries.
+
+### 8.3 Push-notification batching (`list-notify`)
+
+**Device registration** (`ServicesSupabaseManager.swift:761-769`):
+
+- `rpc/clearlist_register_push_device` with `{p_token, p_environment: "production"|"sandbox"}`.
+- **Android adds `p_platform: "fcm"`.** FCM tokens are kept exactly as given and must match `[A-Za-z0-9_:-]{32,1024}`. APNs tokens are lowercase hex (`20261027120000_android_push_devices.sql:20-48`).
+- Sign-out: `rpc/clearlist_unregister_push_device {p_token}`. Before it, report everything still waiting, with a 5 s cap (`ServicesListAlerts.swift:160-173`).
+- Preferences: `rpc/clearlist_notification_prefs` and `rpc/clearlist_set_notification_prefs {p_items_given, p_items_collected}`, shape `{itemsGiven, itemsCollected}`.
+- Mute: `rpc/clearlist_set_list_muted {p_list (lowercase), p_muted}`.
+
+**What triggers a batch** (`noteAlerts`, `ServicesSharedListSyncEngine.swift:709-722`). It is evaluated in every `pushItem`, against `baseline = sentFields ?? serverFields`, and skipped on viewer copies:
+
+- **collected:** `baseline != nil && fields.isChecked && !baseline.isChecked`. `listIsDone = all items checked`.
+- **given:** `fields.assigneeID != nil && fields.assigneeID != baseline?.assigneeID && fields.assigneeID != me`. This fires on an insert too.
+- **noted:** `baseline != nil && fields.notes != baseline.notes && fields.assigneeID != nil && fields.assigneeID != me` and the notes aren't blank.
+
+**Batching** (`ServicesListAlerts.swift:33-41`, `:178-199`, `:245-284`):
+
+- Timers are per `(kind, list)` and **restart** on every new event (debounce).
+- `collected`: **90 s**, or **5 s** when the list is complete.
+- `given` and `noted`: **20 s**, with the item ids accumulated per list.
+- Pending batches are persisted per account scope. A different signed-in scope discards them. A signed-out user collects nothing.
+
+**Report** (`:255-284`):
+
+1. If `hasUnsentItems(list)` is true, meaning any queued upsert for that list exists (`ServicesSharedListSyncEngine.swift:725-727`), reschedule in **10 s**. The server counts items by `last_modified_by`, so edits must have landed first.
+2. Then `POST <supabase>/functions/v1/list-notify` with `Bearer` auth, a 20 s timeout, and body `{"listId": "<lowercase>", "kind": "collected"|"given"|"noted"|"shopping", "itemIds"?: ["<lowercase>", …]}`. `itemIds` is omitted when empty, which is always the case for collected and shopping (`ServicesSupabaseManager.swift:805-809`).
+
+**Outcome** (`ServicesListAlerts.swift:86-96`):
+
+| Reply | Outcome | Action |
+|---|---|---|
+| 2xx | `done` | Remove the sent items or the collected flag |
+| 429 | `retry(after: clamp(retryAfter ?? 60, 1…600) + 1)` | Reschedule |
+| 400, 401, 403, 404, 503 | `drop` | Remove |
+| other statuses, network error | `keep` | Retry on the next launch or background |
+
+Cancellation leaves the batch untouched.
+
+**Self-cancelling timer (iOS, suspected bug).** `report` starts with `timers[key]?.cancel()` (`ServicesListAlerts.swift:256`). When a timer fires, that handle is the task running the report, so the report cancels itself before it calls `notifyList`. `URLSession` then most likely fails with `URLError.cancelled`. That is not a `CancellationError`, so the outcome is `keep`, and the batch goes out only at the next `reportNow` (leaving the foreground or relaunching). Android removes the fired timer from the map before reporting, so the debounce times above hold. This has not been confirmed on a device. If it is confirmed, the iOS fix is the same one-line change.
+
+**`reportNow`** runs on launch and on leaving the foreground, and reports everything that is waiting.
+
+**`shopping`:** sent at once when the user taps "Tell everyone you're shopping". `done` or `retry` counts as told (`ServicesListAlerts.swift:202-210`; `ViewsShoppingModeView.swift:130-146`). It is not batched.
+
+The server answers 403 when the caller isn't a member who can edit, 429 with `{retryAfter}`, 503 when push isn't configured, and `{sent:0}` when there is nothing to send (`supabase/functions/list-notify/handler.ts:159-173`).
+
+---
+
+## 9. Test invariants to port 1:1
+
+Each row gives the test name (`ClearlistTests/<file>:<line>`) and the rule it pins. Where a test drives a UI or iOS-only component, port the **rule** to the equivalent Android unit.
+
+### 9.1 OfflineItemJournalTests.swift
+
+| Test | Rule |
+|---|---|
+| `queuedEditSurvivesRestartAndMergesUnrelatedRemoteChange` (:7) | The journal round-trips through JSON. After a remote rename merges into a pending quantity edit, the result has both, `baseline == remote`, the next PATCH holds only `quantity`, and acknowledging the same revision empties the entries. |
+| `olderRequestCannotAcknowledgeANewerEdit` (:28) | Acknowledging an older revision keeps the newer entry's fields. |
+| `pendingInsertWithoutBaselineKeepsItsLocalFields` (:40) | `merge` on an entry with no baseline returns the local fields (local quantity 3 beats remote 1). |
+| `acknowledgedBaselineSurvivesRestartBeforeANewOfflineEdit` (:51) | After an ack and a restart, a new `record(baseline: nil)` uses the acknowledged state as its baseline, so the merge keeps the remote rename plus the local quantity, and the PATCH holds only `quantity`. |
+| `legacyJournalWithoutAcknowledgedKeyStillDecodes` (:73) | `{"entries":{}}` decodes with empty `acknowledged`. |
+| `upgradeSeedsOnlyRowsWithoutPendingEditsBeforeOfflineChanges` (:79) | `seedMissingBaseline` returns false and seeds nothing when a legacy pending edit exists. Otherwise it seeds, and later edits merge against the seed. |
+| `deletingAPendingEditPersistsATombstoneInsteadOfRestoringTheItem` (:99) | After `recordDeletion`, a late `acknowledge` of the old insert neither restores the entry nor sets `acknowledged`. The tombstone persists through JSON until `acknowledgeDeletion`. |
+| `serialSenderSendsAReversalAfterTheSuspendedRequestCompletes` (:117) | One request per item. An edit queued while a request is suspended (baseline = `sentFields`) doesn't start a second request. When the first finishes, the reversal is sent (requests `[2, 1]`), the server ends at 1, and the journal is empty with `acknowledged.quantity == 1`. |
+| `deletionWaitsForAnInFlightInsertBeforeRemovingItsTombstone` (:156) | `waitUntilIdle` blocks the delete until the insert completes. The operation order is `["insert", "delete"]` and the server finally has no item. |
+
+### 9.2 ListMetadataJournalTests.swift
+
+| Test | Rule |
+|---|---|
+| `offlineRenameSurvivesRestartWithoutOverwritingRemoteBudget` (:7) | An offline rename survives restart. A remote budget change merges in. The pending PATCH holds only `name`. Acknowledging clears it. |
+| `clearingBudgetWritesExplicitNull` (:27) | Clearing the budget gives the patch `{budget: null}` and nothing else. |
+| `acknowledgementOfOlderRequestRetainsAReversal` (:37) | rename → revert while the rename is in flight → acknowledging the rename leaves a pending entry whose patch is `name = original`. Acknowledging that clears it. |
+| `unchangedRemotePullDoesNotCreateAnOutboundEcho` (:53) | `record(fields)` equal to acknowledged with nothing pending leaves nothing pending. |
+
+### 9.3 Cycle1SyncEngineTests.swift
+
+| Suite / Test | Rule |
+|---|---|
+| ServerBoundsClamp `nonFiniteOrOutOfRangeQuantitiesAreClampedBeforeReachingTheItem` (:30) | Remote quantity: NaN or ±∞ → 1; −3 → 0; 250 000 → 100 000; 2.5 and 0 unchanged. Applied to the item. |
+| `pricesMustBeFiniteAndNonNegative` (:42) | Remote price: NaN or ∞ → nil; −4 → 0; 3.49 unchanged; nil → nil. |
+| `decodedRowsOutsideTheAppsRangeAreClamped` (:52) | A decoded row with quantity 999999.99 gives 100 000. Price −2.5 gives 0. Null emoji is accepted. |
+| `remoteBudgetIsClampedWhenMergedIntoTheList` (:64) | Budget: ∞ or NaN → nil, −20 → 0. `receive` with no baseline applies nil and leaves nothing pending. |
+| RequestBodyEncoding `nonFiniteNumbersFailAsAnEncodingErrorInsteadOfRaising` (:83) | NaN or ±∞ anywhere in a body throws an encoding error. |
+| `validBodiesRoundTrip` (:89) | Doubles, JSON null and booleans survive encoding. |
+| ListSubscriberCounts `channelClosesOnlyWhenTheLastPresenterLeaves` (:100) | add, add, remove → false; remove → true; add, remove → true. |
+| `releasingAChannelNoPresenterCountedClosesIt` (:113) | Removing an uncounted list returns true. |
+| `forgettingAListDropsOnlyThatListsPresenters` (:121) | `forget(A)`: remove A → true; remove B → false, then true. |
+| CoalescingRunner `overlappingTriggersShareOnePassPlusOneTrailingPass` (:147) | Three overlapping runs give exactly 2 passes. A later run gives a 3rd. |
+| `cancelDetachesTheInFlightPassWithoutBlockingTheNextOne` (:171) | After `cancel()`, a new run executes immediately. The stale pass's waiters don't trigger extra passes. |
+| SharedListDeletePass `deletingTheWholeListDeliversItsItemsWithTheListAlreadyGone` (:223) | When a whole list is deleted, the save notification lists every item as deleted and the parent list can't be fetched. The engine relies on this to skip tombstones. |
+| `deletingOneItemLeavesItsListFetchableSoTheTombstoneIsSent` (:242) | A single item delete leaves the list fetchable, so a tombstone is sent. |
+| SharedCopyDeduplicator `duplicateListsMergeIntoTheEarliestWithItemsReparentedAndDeduped` (:302) | The earliest list survives whatever the insertion order. Items are reparented and deduplicated (the earliest item survives). Pinned is ORed. `touchedListIDs` is set. |
+| `removedDuplicatesAreNeverTombstoneCandidates` (:326) | The deleted rows equal those reported; none remain in the delete index; there is no cascade. |
+| `survivorTakesTheStateTheEngineWasMaintaining` (:353) | The survivor takes the maintained copy's metadata, role, archive flag and item fields. |
+| `personalListsAndOtherAccountsCopiesAreLeftAlone` (:382) | Only shared copies in the current scope are deduplicated. |
+| `survivorOrderIgnoresSubMillisecondDifferencesAndBreaksTiesByContent` (:400) | Within the same millisecond the name decides. An earlier second wins. |
+| SharedPullCursor `aForcedListPullsInFullUntilTheWindowEndsWithoutLosingItsCursor` (:414) | Key `clearlist.sharedSync.<scope>.<LISTID>`. Inside the window `pullStart == nil`; other lists are unaffected; `lastSync` is kept. After the window, `pullStart == lastSync` and the window is cleared. `forget` clears both. |
+| JournalNumberSanitising `nonFiniteLocalValuesCannotStopTheJournalPersisting` (:447) | A local NaN quantity becomes 1 and ∞ price becomes nil. Fields equal themselves. Journals encode. A −∞ budget becomes nil. |
+
+### 9.4 Round2SyncTests.swift
+
+| Test | Rule |
+|---|---|
+| `nonFiniteAndHugeDatesConvertWithoutTrapping` (:19) | `epochSeconds`: NaN or ±∞ → nil; 1e300 → 253402300799; −1e300 or distantPast → 0; floors fractions. `date(epochSeconds:)` clamps both ends. |
+| `everySyncPathSurvivesAnAbsurdCheckedAt` (:34) | For an absurd `checkedAt`, the full body, PATCH and row encode; applying gives a finite date; the round trip is stable. |
+| `aRemoteCheckedAtOutsideTheRangeIsClamped` (:54) | Remote `1900-01-01` gives `checkedAt == 0`. |
+| StaleSharedMetadata `aStaleCopyRecordedWithoutBaselineLosesToTheServer` (:75) | Record with no baseline, then `receive(server)` gives the server copy with nothing pending. `merging(baseline: nil)` returns the server copy. |
+| `adoptingTheServersCopyLeavesTheActivationSaveNothingToSend` (:87) | After `adopt`, the activation autosave records nothing. A later rename's PATCH is `["name"]` only. |
+| `adoptionDiscardsAStaleUnsentEdit` (:101) | `adopt` drops a pending edit. A later identical `receive` leaves nothing pending. |
+| `aSeededBaselineSendsOnlyRealEditsAndTakesTheServerForTheRest` (:113) | A seed doesn't replace an existing baseline. Edit emoji → PATCH `["emoji"]`. `receive(server)` takes the server's name, colour and budget and keeps the local emoji pending. |
+| `aSeedNeverOverridesAPendingEdit` (:134) | A pending entry blocks seeding. |
+| PagedPull `everyRowArrivesOnceAcrossPagesEvenWhenTimestampsTie` (:175) | 1203 rows with hundreds of tied µs timestamps and a server cap of 1000: every row arrives exactly once, in order, in 3 requests; page size < 1000. |
+| `anExactMultipleEndsWithOneEmptyPage` (:196) | 1000 rows at page size 500 take 3 requests. |
+| `aServerIgnoringTheCursorFailsInsteadOfLoopingOrApplyingAPartialPull` (:204) | A repeated page throws after 2 calls. |
+| `theKeysetFilterKeepsMicrosecondsAndIsQuerySafe` (:216) | The exact filter string (see §2.10), with the id lowercased and no raw `+ " & ,`. `queryValue("ab+c&limit=1") == "ab%2Bc%26limit%3D1"`. |
+| RefreshRetry `aLostResponseIsRetriedOnceImmediately` (:232) | A network loss gives 1 retry. |
+| `refusalsAndCancellationAreNotRetried` (:243) | An HTTP 400 or a cancellation is not retried. |
+| `aSecondNetworkFailureKeepsTheSessionForLater` (:256) | Two attempts, then the error is thrown and the session is kept. |
+| DisplayNameValidation `namesOutsideTheServersLimitGetAPlainExplanation` (:272) | Trimmed 1–60 scalars. A 13-emoji family string fails. The exact error text is pinned. |
+| CollaborationListIdentity `aCreatedInviteAlreadyFetchedIsNotListedTwice` (:297) | The invite list is deduplicated by id (share sheet). |
+
+### 9.5 Cycle2SyncTests.swift
+
+| Test | Rule |
+|---|---|
+| ServerBounds `textIsCutByServerCharactersWithoutSplittingAnEmoji` (:16) | Counts scalars and cuts at a grapheme boundary (examples in §7.2). |
+| `modelsAreBroughtWithinTheServersColumns` (:27) | Item name → 1000, notes → 10 000, price 1e12 → max, NaN quantity → 1. List name → 1000, budget −5 → 0. Values already in range are unchanged. |
+| SupabaseRows `listRowCoversBothFormerShapesAndKeepsPinAndArchivePersonal` (:51) | Personal row keys exactly `id, name, emoji, list_type, accent_color_hex, is_permanent, budget, is_pinned, is_archived, user_id`. Budget nil is sent as null. No `updated_at`. A member's (editor's) row has no pin, archive or `user_id`. |
+| `itemRowsHaveIdenticalKeysSoABulkUpsertKeepsEveryColumn` (:69) | Bare and full item rows have the same keys. The required key set is pinned. No `updated_at` or `deleted_at`. Nulls are explicit. |
+| PersonalBackup ×4 (:123, :138, :153, :169) | Personal-backup request economy: fingerprints, one bulk request per table, offline stops after 1 request, per-list fallback on a rejected batch. Port only if Android implements the personal backup. |
+| CoalescedWrite `aPullsWorthOfRequestsIsOneWrite` (:192) | 200 `request()` calls give 0 writes until the next loop turn, then 1. |
+| `anImmediateWriteAbsorbsThePendingRequest` (:201) | `request` + `now` gives 1 write with no extra write later. |
+
+### 9.6 SyncMergeAndMoneyTests.swift
+
+| Test | Rule |
+|---|---|
+| `withoutABaseTheRemoteVersionWins` (:22) | `merging(since: nil)` returns the remote copy. |
+| `localEditsSurviveAnUnrelatedRemoteChange` (:28) | Remote rename + local quantity → both kept. |
+| `checkedStateTravelsWithWhoAndWhen` (:38) | Local check, who and when are kept as a group; the remote notes are kept. |
+| `patchContainsOnlyChangedColumns` (:55) | Only `quantity` and `price`. |
+| `clearingAFieldSendsNull` (:65) | Clearing notes sends `null`. |
+| `checkingSendsAllThreeCheckColumns` (:71) | `is_checked`, `checked_by`, `checked_at` (a string). |
+| `subSecondTimestampDifferencesAreNotEdits` (:80) | A 0.4 s difference compares equal and gives an empty patch. |
+| `applyWritesMergedValuesToTheItem` (:88) | `apply` makes `SyncedItemFields(item) == target`. |
+| PendingItemDelete `recordAndClear` (:117) | The crash-safe pending item-delete marker. |
+| SaveObserver `mixedEntityInsertsAndUpdatesRouteItemsAndListsWithoutForcedCasts` (:137) | Items and lists are routed separately; other entities are ignored. |
+| `anotherContextsSaveCannotScheduleTheConfiguredContextsModels` (:172) | Only saves from the engine's own context are observed, including forged notifications. |
+| `stoppingOrReleasingObserverEndsActualSaveDelivery` (:203) | `stop` is idempotent; releasing the observer unsubscribes it. |
+| `deletedIdentifiersRemainAvailableWithoutResolvingDeletedModels` (:243) | Deleted ids are reported without being resolved; an id that is both updated and deleted counts as deleted only. |
+| ModelLifetime `requestResumptionRejectsADeletedRetainedList` (:289) | After an await, a deleted list fails with cancellation. |
+| `requestResumptionRejectsARepurposedPersonalCopyButAllowsLiveEdits` (:310) | A rename is fine; a re-id (after unsharing) cancels. |
+
+### 9.7 FeatureAttributionTests.swift
+
+| Test | Rule |
+|---|---|
+| `anInsertIsAttributedToTheAdderOnce` (:36) | `added_by` is the trimmed name. A retry under another name doesn't change it. |
+| `anExistingAttributionIsNeverReplaced` (:47) | An existing `addedBy` is kept. |
+| `withoutARealNameNothingIsStoredNotEvenThePlaceholder` (:55) | nil, empty or whitespace → `added_by: null`. Never "Someone". |
+| `longNamesAreBoundedToTheServerLimit` (:71) | Cut to 200. |
+| `personalBackupsNeverStampAndRowsKeepOneShape` (:77) | Backup rows don't stamp `added_by` and all have the same keys. |
+| `rowsDecodeWithAndWithoutTheAttributionColumns` (:100) | `added_by` and `created_at` are optional. |
+| `aRemoteInsertTakesTheNameAndTheServersCreationTime` (:114) | `createdAt` = server second + local fraction. |
+| `anUnparsableOrMissingCreationTimeKeepsTheLocalOne` (:126) | Missing or invalid `created_at` keeps the local value. |
+| `updatesOnlyFillAMissingNameAndNeverMoveTheCreationTime` (:136) | A blank name is ignored. The first real name is kept. `createdAt` is unchanged on updates. |
+| `theServersExactTimeAloneWouldTieTwoDevicesCopies` (:163) | Identical timestamps tie, which is why the local fraction is added. |
+| `everyDeviceKeepsTheSameCopyOfARemoteInsert` (:171) | Every device keeps the same survivor (the earliest fraction). |
+| `theAddersOwnCopyStillWinsOverARemoteCopy` (:199) | A local creation before the server stamp wins. |
+| `sharedListsNameWhoAddedTheItem` / `sharedItemsWithoutANameShowOnlyTheTime` / `personalListsNeverShowAName` (:213, :217, :222) | Subtitle wording. |
+| `onlyASignedInUserWithoutANameIsAskedAndOnlyOnce` (:231) | Display-name prompt gate. |
+
+### 9.8 CollaborationExtrasTests.swift and ListAssignmentsTests.swift
+
+| Test | Rule |
+|---|---|
+| `dueDatesSyncAsAWholeSecondAndOnlyOnceSet` (CollaborationExtrasTests:31) | `due_at` is absent from the full body when unset; whole seconds; patch `null` on clear; a remote rename keeps the local due date. |
+| `eventDetailsSyncWithTheListAndStayOutOfFirstPushesUntilSet` (:51) | `event_at` and `event_place` are absent from a first push when unset; included when set; `null` on clear. |
+| `remoteRowsCarryDueDatesEventsAndMutes` (:68) | Decodes `due_at`, `event_at`, `event_place`, `alerts_muted`; older servers send nil. |
+| `noteBatchesRemoveOnlyWhatWasSent` (:184) | `Pending.remove` subtracts only the items that were sent. |
+| `assigningWritesNameAndAccountAndIdentityIgnoresCase` (ListAssignmentsTests:96) | The name is trimmed; the user id is lowercased; the key is `u:<id>` or else `n:<lowercased name>`. |
+| `assigneeSyncsAsOneFieldAndOnlyWhenSet` (:203) | Assignee columns are absent when unset; both are patched together; both are null on clear; a remote rename and a local assign both survive. |
+| `remoteRowsReadTheAssigneeAndOlderServersSendNone` (:232) | `assignee_id` is lowercased on read; it is optional. |
+
+### 9.9 ListAlertsTests.swift
+
+| Test | Rule |
+|---|---|
+| `repliesDecideWhetherABatchIsDoneRetriedDroppedOrKept` (:22) | The outcome table in §8.3, with exact retry values 43, 61, 2 and 601. |
+| `deviceTokensAreLowercaseHex` (:36) | APNs hex (Android: FCM tokens kept verbatim). |
+| `waitingBatchesSurviveARelaunch` (:41) | Pending batches persist; corrupt or missing data means nothing is waiting. |
+| `signedOutDevicesCollectNothing` (:59) | No batching without a session. |
+| `prefsDecodeTheServersShape` (:66) | `{itemsGiven, itemsCollected}`; default both true. |
+
+### 9.10 TimestampParsingTests.swift
+
+| Test | Rule |
+|---|---|
+| `parsesPostgresMicrosecondOffsetForm` (:17) | `.123456+00:00` |
+| `parsesSecondsOnlyOffsetForm` (:23) | `+00:00` |
+| `parsesZuluForms` (:27) | `Z` and `.123Z` |
+| `parsesNonUTCOffset` (:32) | `11:00+01:00` equals `10:00+00:00`. |
+| `rejectsGarbageAndNil` (:39) | nil, empty, `"not a date"` and `2026-13-45T99:99:99Z` all give nil. |
+| `emittedStringsAreQuerySafeAndRoundTrip` (:46) | Emitted strings have no `+`, end with `Z`, and round-trip whole seconds. |
+| `microsecondOrderingIsPreservedAcrossParses` (:59) | `.1` < `.9` |
+
+### 9.11 Cycle1RealtimeTests.swift (RealtimeJoinRefTests)
+
+| Test | Rule |
+|---|---|
+| `framesTaggedWithASupersededJoinAreStale` (:7) | A non-matching `join_ref` is dropped. |
+| `v1LifecycleEventsWithoutJoinRefAreMatchedByRef` (:13) | Without `join_ref`, `phx_close`/`phx_error` must match `ref`; a nil `ref` is kept. |
+| `v1DataFramesAndOtherRepliesAreKept` (:20) | Data frames and other replies without `join_ref` are kept. |
+| `backoffDoublesThenCapsAtThirtySeconds` (:26) | `[1, 2, 4, 8, 16, 30, 30]`; attempt 5000 gives 30. |
+
+### 9.12 AccountLifecycleTests.swift
+
+| Test | Rule |
+|---|---|
+| `suspendedAccountAResponseCannotReconcileIntoAccountB` (:22) | A response arriving after an account switch is discarded with cancellation. |
+| `staleBatchCannotSendItsNextRequestWithANewAccountsCredentials` (:40) | An operation under an old lease can't send requests. |
+| `signingOutAndBackIntoSameAccountRejectsOldRefresh` (:58) | A new generation for the same scope invalidates old requests. |
+| `sameRemoteIDsRemainSeparateAcrossSavedAccountCopies` (:73) | Per-scope copies of the same id coexist; visibility and backup-eligibility rules. |
+| `deletionRetryRestoresExactProofAndBearerWithoutCurrentSession` (:101), `inboxReceiptSharesTransactionAndSurvivesReload` (:116), `deletionCleanupFailureRetainsDurableProofAndSession` (:129), `deletionSecureStorageFailureCanRetryWithoutLosingProof` (:147), `concurrentDeletionCannotReplaceProofDuringTokenRefresh` (:169) | Account-deletion durability. Port if Android implements deletion. |
+
+### 9.13 Deletion, safety and errors
+
+| Test | Rule |
+|---|---|
+| `deletingHidesTheListUntilUndoOrTheWindowEnds` (Cycle1HomeTests:122) | A list is hidden during the Undo window; Undo restores it; one Undo at a time (a second delete commits the first); `commit` deletes. |
+| `permanentListsAreNeverDeleted` (:154) | Permanent lists are never deleted. |
+| `undoMessageSaysWhatHappensToASharedList` (:167) | Exact messages for personal, owner, editor and revoked lists. |
+| `retainedEditorRejectsDeletedModelsBeforeAndAfterSave` (ListViewSafetyTests:14) | Deleted models are unavailable before and after the save. |
+| `undoOrphanRemainsUsableUntilActuallyDeleted` (:35) | An item removed from its list is still usable until it is actually deleted. |
+| `reorderUsesRenderedIDsAfterRemoteRemovalAndCheckoff` (:52) | Reorder moves the ids the user saw, then reconciles with current membership; `sortOrder` becomes 0..n per category. |
+| `invalidDragOffsetsAndViewerMovesDoNotChangeOrder` (:80) | Invalid offsets don't reorder; **viewers can't reorder**. |
+| `accountUnavailableReadsAsPlainLanguage` (Cycle3CollabTests:10), `otherFailuresKeepTheirStatusAndServerMessage` (:16), `lifecycleRefusalsShowTheirGuidanceButServerConflictsKeepContext` (:24) | Error message mapping (§7.3). |
+| `listInviteUsesTheClearlistSite` (ShareAndCycleTests:15), `joinTokenAcceptsTheSiteAndTheCustomScheme` (:33), `anOutgoingShareDoesNotComeBackAsAJoin` (:24) | Invite link formats; an outgoing share doesn't come back as a join. |
+| `companionCheckOffOnASharedListIsAttributedLikeAnInAppCheck` (Cycle1CompanionTests:59) | Widget or companion check sets `checked_by` to the loaded name; uncheck clears it; personal lists never set it. |
+
+---
+
+## 10. Interop checklist (summary of the MUSTs)
+
+1. **Echo suppression:**
+   - Ignore realtime `list_items` and `grocery_lists` events with `last_modified_by == me` (lowercased).
+   - Never push state that came from a remote apply (content-hash or equivalent).
+2. **Item writes:**
+   - Full upsert (`POST`, `resolution=merge-duplicates`) only when there is no baseline.
+   - Otherwise a field PATCH with `deleted_at=is.null&select=id`, `return=representation`, and a fallback to the full upsert when 0 rows match.
+   - Never send `deleted_at` (except the tombstone), `updated_at`, `created_at` or `last_modified_by`.
+3. **Merge groups:** `(is_checked, checked_by, checked_at)` and `(assignee_id, assignee_name)` are always sent together. Every other column is sent independently.
+4. **Optional columns** `assignee_*`, `due_at`, `event_*` are left out of full rows and first pushes until set. Clearing sends JSON `null`.
+5. **Time values** are whole-second UTC `Z` strings. The delta filter is `updated_at=gt.<floor-second Z>`. Paging uses keyset `(updated_at, id)` with the raw server stamp, page size 500, and all pages are collected before applying.
+6. **Cursor:** advance only to the max server `updated_at` of a completed pull. Never advance from realtime. An empty first pull stays full.
+7. **No baseline means the server wins** for both item and list metadata. Seed baselines from the local copy for shared rows that have none, then force a full pull.
+8. **Tombstones** beat unsent edits. Pending local deletes beat remote edits. There is no resurrection.
+9. **Viewer and revoked copies** never write. A demotion drops unsent work and re-pulls.
+10. **Deleting or leaving a whole list never tombstones its items.** An owner deleting a list first stops sharing, then soft-deletes the old id.
+11. **Bounds:** 1000 / 10 000 / 200 scalars (grapheme-safe), amounts in `[0, 99 999 999.99]`, quantity `[0, 100 000]` (non-finite → 1), dates in `[0, 253 402 300 799]`. Fit locally before snapshotting. Reject NaN when encoding JSON.
+12. **Attribution:** `added_by` only on insert, only a real name. `list-notify` only after that list's queued item writes have landed. Lowercase ids in `list-notify`. Android registers its device with `p_platform: "fcm"`.

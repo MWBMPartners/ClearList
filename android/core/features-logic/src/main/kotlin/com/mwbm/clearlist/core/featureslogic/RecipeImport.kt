@@ -1,0 +1,183 @@
+package com.mwbm.clearlist.core.featureslogic
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+
+/** A recipe read from a page's Schema.org JSON-LD (iOS `ParsedRecipe`). */
+public data class ParsedRecipe(
+    val name: String,
+    val imageUrl: String?,
+    val servings: String?,
+    val prepTime: String?,
+    val cookTime: String?,
+    val ingredients: List<String>,
+    val instructions: List<String>,
+    val sourceUrl: String,
+)
+
+/**
+ * The pure half of recipe import (iOS `RecipeImportService`): which hosts may
+ * be fetched, finding JSON-LD blocks in a page, and reading a Recipe from them.
+ * The fetch itself (https only, redirects re-checked, 5 MB cap) lives with the
+ * network code.
+ */
+public object RecipeImport {
+    /** Largest page buffered or parsed. */
+    public const val MAX_RESPONSE_BYTES: Int = 5 * 1024 * 1024
+
+    public const val NOT_VALID_URL: String = "The URL is not valid."
+    public const val NO_RECIPE_FOUND: String = "No recipe data found on this page."
+    public const val PARSING_FAILED: String = "Could not parse the recipe data."
+
+    /**
+     * Rejects loopback, link-local (including the cloud metadata address) and
+     * private IPv4/IPv6 hosts, so a pasted URL or a redirect can't reach the
+     * device's network (SSRF).
+     */
+    public fun isPublicHost(host: String): Boolean {
+        val h = host.lowercase()
+        if (h.isEmpty() || h == "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return false
+        if (':' in h) {
+            val blocked = h == "::1" || listOf("fe8", "fe9", "fea", "feb", "fc", "fd").any { h.startsWith(it) }
+            return !blocked
+        }
+        val parts = h.split(".")
+        if (parts.size == 4) {
+            val octets = parts.mapNotNull { it.toIntOrNull() }
+            if (octets.size == 4 && octets.all { it in 0..255 }) {
+                val (a, b) = octets
+                if (a == 10 ||
+                    a == 127 ||
+                    a == 0 ||
+                    (a == 169 && b == 254) ||
+                    (a == 192 && b == 168) ||
+                    (a == 172 && b in 16..31)
+                ) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /** Whether [url] may be fetched: https to a public host. */
+    public fun isFetchable(url: String): Boolean {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+        return uri.scheme?.lowercase() == "https" && uri.host?.let(::isPublicHost) == true
+    }
+
+    private val jsonLd = Regex("""<script[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>""", RegexOption.IGNORE_CASE)
+
+    /** The page's JSON-LD blocks, trimmed, empty ones skipped. */
+    public fun extractJsonLd(html: String): List<String> =
+        jsonLd
+            .findAll(html)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+
+    /** The first Recipe on a page, or null. */
+    public fun parsePage(
+        html: String,
+        sourceUrl: String,
+    ): ParsedRecipe? = extractJsonLd(html).firstNotNullOfOrNull { parseRecipeFromJsonLd(it, sourceUrl) }
+
+    /** The first Recipe in a JSON-LD block: a Recipe object, an array of objects, or either with the Recipe in `@graph`. */
+    public fun parseRecipeFromJsonLd(
+        json: String,
+        sourceUrl: String,
+    ): ParsedRecipe? {
+        val root = runCatching { Json.parseToJsonElement(json) }.getOrNull() ?: return null
+        val objects =
+            when (root) {
+                is JsonObject -> listOf(root)
+                is JsonArray -> root.objectsOrNull() ?: emptyList()
+                else -> emptyList()
+            }
+        for (obj in objects) {
+            val candidates = listOf(obj) + ((obj["@graph"] as? JsonArray)?.objectsOrNull() ?: emptyList())
+            candidates.firstNotNullOfOrNull { recipe(it, sourceUrl) }?.let { return it }
+        }
+        return null
+    }
+
+    private fun recipe(
+        obj: JsonObject,
+        sourceUrl: String,
+    ): ParsedRecipe? {
+        val type = obj["@type"] ?: return null
+        val isRecipe = type.string() == "Recipe" || (type as? JsonArray)?.stringsOrNull()?.contains("Recipe") == true
+        if (!isRecipe) return null
+        val name = obj["name"]?.string() ?: return null
+        val ingredients = (obj["recipeIngredient"] as? JsonArray)?.stringsOrNull().orEmpty()
+        if (ingredients.isEmpty()) return null
+        return ParsedRecipe(
+            name = name,
+            imageUrl = image(obj["image"]),
+            servings = servings(obj["recipeYield"]),
+            prepTime = formatIsoDuration(obj["prepTime"]?.string()),
+            cookTime = formatIsoDuration(obj["cookTime"]?.string()),
+            ingredients = ingredients,
+            instructions = instructions(obj["recipeInstructions"]),
+            sourceUrl = sourceUrl,
+        )
+    }
+
+    private fun image(value: JsonElement?): String? {
+        value?.string()?.let { return it }
+        (value as? JsonObject)?.let { return it["url"]?.string() }
+        val first = (value as? JsonArray)?.firstOrNull() ?: return null
+        return first.string() ?: (first as? JsonObject)?.get("url")?.string()
+    }
+
+    /** iOS reads a string, the first of a list of strings, or a whole number. */
+    private fun servings(value: JsonElement?): String? {
+        value?.string()?.let { return it }
+        (value as? JsonArray)?.stringsOrNull()?.let { return it.firstOrNull() }
+        val number = (value as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull ?: return null
+        return if (number % 1.0 == 0.0 && number >= Long.MIN_VALUE && number < Long.MAX_VALUE) number.toLong().toString() else null
+    }
+
+    private fun instructions(value: JsonElement?): List<String> {
+        (value as? JsonArray)?.stringsOrNull()?.let { return it }
+        value?.string()?.let { return listOf(it) }
+        val steps = (value as? JsonArray)?.objectsOrNull() ?: return emptyList()
+        return steps.mapNotNull { it["text"]?.string() ?: it["name"]?.string() }
+    }
+
+    /** ISO 8601 times ("PT30M", "PT1H15M") as "30m", "1h 15m"; anything not starting "PT" unchanged; null for none. */
+    public fun formatIsoDuration(iso: String?): String? {
+        if (iso == null || !iso.startsWith("PT")) return iso
+        val rest = iso.drop(2)
+        val hours =
+            Regex("""(\d+)H""")
+                .find(rest)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull() ?: 0
+        val minutes =
+            Regex("""(\d+)M""")
+                .find(rest)
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull() ?: 0
+        return when {
+            hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
+            hours > 0 -> "${hours}h"
+            minutes > 0 -> "${minutes}m"
+            else -> null
+        }
+    }
+
+    private fun JsonElement.string(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    /** Every element a string (Swift's `as? [String]`), else null. */
+    private fun JsonArray.stringsOrNull(): List<String>? = map { it.string() ?: return null }
+
+    /** Every element an object (Swift's `as? [[String: Any]]`), else null. */
+    private fun JsonArray.objectsOrNull(): List<JsonObject>? = map { it as? JsonObject ?: return null }
+}

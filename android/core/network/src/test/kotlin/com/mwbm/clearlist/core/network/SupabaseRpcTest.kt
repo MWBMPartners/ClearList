@@ -1,0 +1,258 @@
+package com.mwbm.clearlist.core.network
+
+import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.PushPlatform
+import com.mwbm.clearlist.core.model.RsvpStatus
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
+import com.mwbm.clearlist.core.sync.ListAlerts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** RPC and Edge function requests (API_CONTRACT §3), over real HTTP. */
+class SupabaseRpcTest {
+    private val server = MockWebServer()
+    private val scope = CoroutineScope(Job())
+    private val list: UUID = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000AAAA")
+    private val listId = "0e8d2c4a-0000-4000-8000-00000000aaaa"
+    private val now = Instant.parse("2026-10-27T12:34:56Z")
+    private lateinit var config: SupabaseConfig
+    private lateinit var rpc: SupabaseRpc
+
+    @BeforeTest
+    fun start() {
+        server.start()
+        config = SupabaseConfig(server.url("/").toString().trimEnd('/'), "anon-key")
+        rpc = rpc(SupabaseSession("access-1", "refresh-1", now.epochSecond + 3600, "user-a"))
+    }
+
+    @AfterTest
+    fun stop() {
+        scope.cancel()
+        server.close()
+    }
+
+    private fun rpc(session: SupabaseSession?): SupabaseRpc {
+        val auth = AuthClient(config, OkHttpTransport(), InMemorySessionStore(session), scope, clock = { now })
+        return SupabaseRpc(config, auth, SupabaseRest(config, auth, InMemoryInviteTokenStore(), clock = { now }))
+    }
+
+    private fun reply(
+        body: String = "",
+        code: Int = 200,
+    ) = server.enqueue(
+        MockResponse
+            .Builder()
+            .code(code)
+            .body(body)
+            .build(),
+    )
+
+    private fun take(): RecordedRequest = server.takeRequest(5, TimeUnit.SECONDS)!!
+
+    private fun RecordedRequest.json(): JsonElement = Json.parseToJsonElement(body!!.utf8())
+
+    private fun json(text: String) = Json.parseToJsonElement(text)
+
+    private fun RecordedRequest.assertRpc(
+        name: String,
+        body: String,
+    ) {
+        assertEquals("POST", method)
+        assertEquals("/rest/v1/rpc/$name", target)
+        assertEquals("anon-key", headers["apikey"])
+        assertEquals("Bearer access-1", headers["Authorization"])
+        assertNull(headers["Prefer"])
+        assertEquals(json(body), json())
+    }
+
+    private fun RecordedRequest.assertFunction(
+        name: String,
+        body: String,
+    ) {
+        assertEquals("POST", method)
+        assertEquals("/functions/v1/$name", target)
+        assertEquals("Bearer access-1", headers["Authorization"])
+        assertTrue(headers["Content-Type"]!!.startsWith("application/json"))
+        assertNull(headers["apikey"])
+        assertEquals(json(body), json())
+    }
+
+    @Test
+    fun `accepting an invite reads success, already-member and refusals`() =
+        runBlocking<Unit> {
+            reply(
+                """{"success":true,"already_member":false,"role":"editor","list_id":"$listId","list_name":"Party","list_emoji":"🎉",""" +
+                    """"list_type":"party","accent_color_hex":"#FF2D55","budget":null,"owner_id":"user-b"}""",
+            )
+            reply("""{"error":"This invite has expired"}""")
+            reply("""{"success":true,"list_id":"not-a-uuid"}""")
+            val joined = rpc.acceptInvite("0123456789abcdef0123456789abcdef")
+            assertEquals(list, joined.joinedListId)
+            assertEquals("Party", joined.listName)
+            take().assertRpc("accept_invite", """{"p_token":"0123456789abcdef0123456789abcdef"}""")
+            val expired = rpc.acceptInvite("t")
+            assertEquals("This invite has expired", expired.error)
+            assertNull(expired.joinedListId)
+            assertNull(rpc.acceptInvite("t").joinedListId)
+        }
+
+    @Test
+    fun `push devices register as FCM and unregister by token`() =
+        runBlocking<Unit> {
+            repeat(3) { reply() }
+            rpc.registerPushDevice("fcm:Token_1-abc", "production", PushPlatform.FCM)
+            rpc.registerPushDevice("00ab", "sandbox", PushPlatform.APNS)
+            rpc.unregisterPushDevice("fcm:Token_1-abc")
+            take().assertRpc(
+                "clearlist_register_push_device",
+                """{"p_token":"fcm:Token_1-abc","p_environment":"production","p_platform":"fcm"}""",
+            )
+            take().assertRpc("clearlist_register_push_device", """{"p_token":"00ab","p_environment":"sandbox"}""")
+            take().assertRpc("clearlist_unregister_push_device", """{"p_token":"fcm:Token_1-abc"}""")
+        }
+
+    @Test
+    fun `alert preferences, mute and RSVPs`() =
+        runBlocking<Unit> {
+            reply("""{"itemsGiven":true,"itemsCollected":false}""")
+            reply("""{"itemsGiven":false,"itemsCollected":false}""")
+            reply("true")
+            reply("false")
+            reply()
+            reply()
+            assertEquals(ListAlertPrefs(itemsGiven = true, itemsCollected = false), rpc.fetchListAlertPrefs())
+            assertEquals(ListAlertPrefs(false, false), rpc.setListAlertPrefs(ListAlertPrefs(false, false)))
+            assertTrue(rpc.setListMuted(list, true))
+            assertEquals(false, rpc.setListMuted(list, false))
+            rpc.setRsvp(list, RsvpStatus.NOT_GOING)
+            rpc.setRsvp(list, null)
+            take().assertRpc("clearlist_notification_prefs", "{}")
+            take().assertRpc("clearlist_set_notification_prefs", """{"p_items_given":false,"p_items_collected":false}""")
+            take().assertRpc("clearlist_set_list_muted", """{"p_list":"$listId","p_muted":true}""")
+            take()
+            take().assertRpc("clearlist_set_rsvp", """{"p_list":"$listId","p_status":"not_going"}""")
+            take().assertRpc("clearlist_set_rsvp", """{"p_list":"$listId","p_status":null}""")
+        }
+
+    @Test
+    fun `RPC refusals carry the server's message`() =
+        runBlocking<Unit> {
+            reply("""{"code":"42501","message":"Not a member of this list"}""", code = 403)
+            val error = assertFailsWith<SupabaseError.Http> { rpc.setRsvp(list, RsvpStatus.GOING) }
+            assertEquals(403, error.status)
+            assertEquals("Not a member of this list", error.serverMessage)
+        }
+
+    @Test
+    fun `list-notify gets lowercase ids, only when there are some, and its raw reply comes back`() =
+        runBlocking<Unit> {
+            val milk = UUID.fromString("0E8D2C4A-0000-4000-8000-00000000CCCC")
+            reply("""{"sent":2}""")
+            reply("""{"error":"Too soon","retryAfter":42}""", code = 429)
+            assertEquals(HttpResponse(200, """{"sent":2}"""), rpc.notifyList(list, ListAlertKind.COLLECTED, emptyList()))
+            val tooSoon = rpc.notifyList(list, ListAlertKind.GIVEN, listOf(milk))
+            assertEquals(429, tooSoon.status)
+            assertEquals(ListAlerts.Outcome.Retry(43), ListAlerts.outcome(tooSoon.status, tooSoon.body))
+            take().assertFunction("list-notify", """{"listId":"$listId","kind":"collected"}""")
+            take().assertFunction(
+                "list-notify",
+                """{"listId":"$listId","kind":"given","itemIds":["0e8d2c4a-0000-4000-8000-00000000cccc"]}""",
+            )
+        }
+
+    @Test
+    fun `the alerts host connects ListAlerts to list-notify`() =
+        runBlocking<Unit> {
+            val session = SupabaseSession("access-1", "r", now.epochSecond + 3600, "user-a")
+            val auth = AuthClient(config, OkHttpTransport(), InMemorySessionStore(session), scope, clock = { now })
+            val rpc = SupabaseRpc(config, auth, SupabaseRest(config, auth, InMemoryInviteTokenStore(), clock = { now }))
+            val alerts = ListAlerts(InMemoryPreferenceStore(), SupabaseListAlertsHost(auth, rpc) { false }, scope)
+            reply("""{"sent":3}""")
+            reply("""{"error":"Push notifications aren't set up yet","code":"push_unconfigured"}""", code = 503)
+            assertEquals(ListAlerts.Outcome.Done, alerts.tellShopping(list))
+            assertEquals(ListAlerts.Outcome.Drop, alerts.tellShopping(list))
+            take().assertFunction("list-notify", """{"listId":"$listId","kind":"shopping"}""")
+        }
+
+    @Test
+    fun `receipts go to parse-receipt and the allowance comes back`() =
+        runBlocking<Unit> {
+            reply(
+                """{"receipt":{"storeName":"Tesco","total":1.5,"items":[{"name":"Milk","normalizedName":"milk","quantity":1,""" +
+                    """"unitPrice":1.5,"totalPrice":1.5,"confidence":0.9}]},"freeScansRemaining":3,"freeScansPerMonth":4,""" +
+                    """"resetsAt":"2026-11-01T00:00:00Z"}""",
+            )
+            reply("""{"error":"You've used your 4 free AI scans this month.","code":"scan_limit","freeScansRemaining":0}""", code = 402)
+            val response = rpc.parseReceipt("/9j/AAAA")
+            assertEquals(
+                "Milk",
+                response.receipt.items
+                    .single()
+                    .name,
+            )
+            assertEquals(ScanBalance(3, 4, Instant.parse("2026-11-01T00:00:00Z")), response.balance)
+            take().assertFunction("parse-receipt", """{"imageBase64":"/9j/AAAA","mimeType":"image/jpeg"}""")
+            assertFailsWith<ScanLimitError> { rpc.parseReceipt("/9j/AAAA") }
+        }
+
+    @Test
+    fun `the scan balance RPC sends an empty object`() =
+        runBlocking<Unit> {
+            reply("""[{"freeScansRemaining":2}]""")
+            assertEquals(ScanBalance(2, 4, null), rpc.fetchScanBalance())
+            take().assertRpc("clearlist_scan_balance", "{}")
+        }
+
+    @Test
+    fun `recipes read with the session, or the anon key when signed out`() =
+        runBlocking<Unit> {
+            val recipe =
+                """[{"id":"r1","title":"Pancakes","servings":4,"share_code":"AB12+CD3","author_id":"u","save_count":0,"import_count":2}]"""
+            reply(recipe)
+            reply(
+                """[{"id":"i1","name":"Flour","normalized_name":"flour","grocery_category":"bakery","is_optional":false,"sort_order":0}]""",
+            )
+            reply(recipe)
+            assertEquals("Pancakes", rpc.fetchRecipe("AB12+CD3").title)
+            assertEquals("flour", rpc.fetchIngredients("r1").single().normalizedName)
+            rpc(null).fetchRecipe("AB12+CD3")
+            take().apply {
+                assertEquals("GET", method)
+                assertEquals("/rest/v1/recipes?share_code=eq.AB12%2BCD3&select=*", target)
+                assertEquals("anon-key", headers["apikey"])
+                assertEquals("application/json", headers["Accept"])
+                assertEquals("Bearer access-1", headers["Authorization"])
+            }
+            assertEquals("/rest/v1/recipe_ingredients?recipe_id=eq.r1&order=sort_order.asc&select=*", take().target)
+            assertEquals("Bearer anon-key", take().headers["Authorization"])
+        }
+
+    @Test
+    fun `a missing recipe and a failed read are errors`() =
+        runBlocking<Unit> {
+            reply("[]")
+            reply(code = 500)
+            assertEquals(404, assertFailsWith<SupabaseError.Http> { rpc.fetchRecipe("ZZZZ9999") }.status)
+            val failed = assertFailsWith<SupabaseError.Http> { rpc.fetchRecipe("ZZZZ9999") }
+            assertEquals("Recipe fetch failed", failed.serverMessage)
+            assertFailsWith<SupabaseError.InvalidUrl> { rpc.fetchRecipe("") }
+        }
+}
