@@ -2,24 +2,26 @@
 
 Clearlist is a local-first shopping and household-list app for iPhone, with an Apple Watch companion, widgets, Siri shortcuts, and a share extension. It supports shared shopping lists, reusable templates, receipt capture, purchase history, and spending insights.
 
-## Build and test
+This repository holds both apps and what they share: the iPhone app in `ios/`, the Android app in `android/` (in early development, see [its README](android/README.md)), and the Supabase backend, website and project docs at the top level.
 
-Open `Clearlist/Clearlist.xcodeproj` in Xcode. The iPhone app requires iOS 26.2 or later; this review uses Xcode 26.6. There are no third-party Swift package dependencies.
+## Build and test (iOS)
+
+Open `ios/Clearlist.xcodeproj` in Xcode. The iPhone app requires iOS 26.2 or later; this review uses Xcode 26.6. There are no third-party Swift package dependencies.
 
 For a simulator build:
 
 ```sh
-xcodebuild -project Clearlist/Clearlist.xcodeproj \
+xcodebuild -project ios/Clearlist.xcodeproj \
   -scheme Clearlist -destination 'generic/platform=iOS Simulator' \
 build CODE_SIGNING_ALLOWED=NO
 ```
 
-Run the same Apple checks used in CI with `bash scripts/check.sh`. It selects an available iPhone running iOS 26.2 or newer, runs the unit and core UI tests, and builds iOS Release and the Watch app. Simulator tests use ad-hoc signing to preserve App Group entitlements; no paid signing identity is required. Each test has a 180-second execution timeout. Set `SIMULATOR_UDID` to choose a specific simulator and `CHECK_OUTPUT_DIR` to choose where logs and result bundles are retained. The GitHub workflow uses macOS 26 with Xcode 26.6 and does not deploy or sign releases.
+Run the same Apple checks used in CI with `bash ios/scripts/check.sh`. It selects an available iPhone running iOS 26.2 or newer, runs the unit and core UI tests, and builds iOS Release and the Watch app. Simulator tests use ad-hoc signing to preserve App Group entitlements; no paid signing identity is required. Each test has a 180-second execution timeout. Set `SIMULATOR_UDID` to choose a specific simulator and `CHECK_OUTPUT_DIR` to choose where logs and result bundles are retained. The GitHub workflow uses macOS 26 with Xcode 26.6 and does not deploy or sign releases.
 
 Find an available iPhone simulator using `xcrun simctl list devices available`, then run the shared unit/UI test scheme with its UUID:
 
 ```sh
-xcodebuild -project Clearlist/Clearlist.xcodeproj \
+xcodebuild -project ios/Clearlist.xcodeproj \
   -scheme Clearlist -destination 'platform=iOS Simulator,id=<SIMULATOR_UUID>' \
   -parallel-testing-enabled NO \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
@@ -30,7 +32,7 @@ xcodebuild -project Clearlist/Clearlist.xcodeproj \
 Use `-only-testing:ClearlistTests` for the model/service suite. The Watch target can be built independently:
 
 ```sh
-xcodebuild -project Clearlist/Clearlist.xcodeproj \
+xcodebuild -project ios/Clearlist.xcodeproj \
   -scheme 'ClearlistWatch Watch App' \
   -destination 'generic/platform=watchOS Simulator' \
   build CODE_SIGNING_ALLOWED=NO
@@ -56,7 +58,7 @@ Account-scoped collaboration preserves personal device/iCloud data across sign-o
 ```sh
 npm ci --prefix supabase/tests --ignore-scripts
 node --test proxy/*.test.mjs supabase/tests/*.test.mjs
-bash scripts/check-inbox.sh
+bash ios/scripts/check-inbox.sh
 npm ci --prefix web --ignore-scripts
 npm test --prefix web
 npm run build --prefix web
@@ -70,15 +72,17 @@ See [PROJECT.md](PROJECT.md) for architecture and scope, [VERIFICATION.md](VERIF
 
 | Path | Purpose |
 | --- | --- |
-| `Clearlist/Clearlist/` | Main app, SwiftData models, views, services, App Intents |
-| `Clearlist/ClearlistTests/` | Swift Testing regression suite |
-| `Clearlist/ClearlistUITests/` | XCTest end-to-end tests |
-| `Clearlist/ClearlistWidget/` | Widgets and Live Activities |
-| `Clearlist/ClearlistShare/` | Incoming share extension |
-| `Clearlist/ClearlistWatch Watch App/` | Watch companion |
-| `supabase/` | Database migrations and edge functions |
+| `ios/Clearlist/` | Main app, SwiftData models, views, services, App Intents |
+| `ios/ClearlistTests/` | Swift Testing regression suite |
+| `ios/ClearlistUITests/` | XCTest end-to-end tests |
+| `ios/ClearlistWidget/` | Widgets and Live Activities |
+| `ios/ClearlistShare/` | Incoming share extension |
+| `ios/ClearlistWatch Watch App/` | Watch companion |
+| `ios/scripts/` | Apple checks run by CI |
+| `android/` | Android app (in early development) |
+| `supabase/` | Database migrations and edge functions, shared by both apps |
 | `proxy/` | Retired receipt proxy and regressions |
 | `web/` | Public website, invitation handoff and guarded deployment |
 | `supabase/bootstrap/` | Recovered authoritative schema and guarded fresh restore |
 
-Follow `Clearlist/CLAUDE.md` for platform-safe SwiftUI conventions. Keep credentials and local tooling configuration out of commits.
+Follow `ios/CLAUDE.md` for platform-safe SwiftUI conventions. Keep credentials and local tooling configuration out of commits.

@@ -4,9 +4,9 @@
 # XCODE_JOBS defaults to 2 to keep compiler memory use predictable.
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$repo_root"
-check_output="${CHECK_OUTPUT_DIR:-$repo_root/build/check-$(date +%Y%m%d-%H%M%S)-$$}"
+ios_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ios_root"
+check_output="${CHECK_OUTPUT_DIR:-$ios_root/build/check-$(date +%Y%m%d-%H%M%S)-$$}"
 mkdir -p "$check_output"
 check_output="$(cd "$check_output" && pwd)"
 xcodebuild -version > "$check_output/xcode-version.log"
@@ -57,7 +57,7 @@ run_check() {
 }
 
 run_check ios-tests xcodebuild \
-    -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
     -destination "platform=iOS Simulator,id=$selected_simulator" \
     -destination-timeout 120 -parallel-testing-enabled NO \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
@@ -68,14 +68,14 @@ run_check ios-tests xcodebuild \
     test CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES
 
 run_check ios-release xcodebuild \
-    -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme Clearlist \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme Clearlist \
     -configuration Release -destination 'generic/platform=iOS' \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/ios-release.xcresult" \
     build CODE_SIGNING_ALLOWED=NO
 
 run_check watch-build xcodebuild \
-    -jobs "${XCODE_JOBS:-2}" -project Clearlist/Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
+    -jobs "${XCODE_JOBS:-2}" -project Clearlist.xcodeproj -scheme 'ClearlistWatch Watch App' \
     -destination 'generic/platform=watchOS Simulator' \
     -derivedDataPath "$check_output/DerivedData" \
     -resultBundlePath "$check_output/watch-build.xcresult" \
