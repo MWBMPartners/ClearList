@@ -262,6 +262,125 @@ class AppShellTest {
         waitFor { compose.onAllNodesWithContentDescription("Archived lists (1)").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /**
+     * iOS ClearlistUITests `testArchivedListOpensReadOnlyThenRestoresAndDeletes`, on the app: a list with Milk is
+     * archived as Seasonal from its long-press menu, opened from the Archive read-only (Milk listed as not collected,
+     * nothing to type into or tick), then restored; archived again, opened and deleted, which asks nothing and offers
+     * Undo; each time the view returns to the archive. Once the Undo window ends the list is gone for good.
+     */
+    @Test
+    fun testArchivedListOpensReadOnlyThenRestoresAndDeletes() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val groceries = homeLists().single()
+        open("clearlist://list?id=${groceries.id}")
+        waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("add-item").performTextInput("Milk")
+        compose.onNodeWithTag("add-item").performImeAction()
+        waitFor { compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor { homeShows("Groceries") }
+
+        val row = "archived-Groceries"
+        for (action in listOf("Restore", "Delete")) {
+            compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
+            compose.waitForIdle()
+            compose.onNodeWithText("Archive").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Seasonal").performClick()
+            waitFor { !homeShows("Groceries") }
+
+            compose.onNodeWithContentDescription("Archived lists (1)").performClick()
+            waitFor { compose.onAllNodesWithTag(row).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(row).performClick()
+
+            // Read-only: the item is listed with its state, with no way to edit it.
+            waitFor { compose.onAllNodesWithContentDescription("Milk").fetchSemanticsNodes().isNotEmpty() }
+            val milk = compose.onNodeWithContentDescription("Milk").fetchSemanticsNode()
+            assertEquals("Not collected", milk.config[SemanticsProperties.StateDescription])
+            assertTrue(compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isEmpty())
+            assertTrue(compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isEmpty())
+
+            if (action ==
+                "Restore"
+            ) {
+                compose.onNodeWithText("Restore").performClick()
+            } else {
+                compose.onNodeWithContentDescription("Delete").performClick()
+            }
+            waitFor {
+                compose.onAllNodesWithText("Archive").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithTag(row).fetchSemanticsNodes().isEmpty()
+            }
+            // Deleting asks nothing: it goes at once and offers Undo.
+            if (action == "Delete") waitFor { compose.onAllNodesWithTag("undo-delete").fetchSemanticsNodes().isNotEmpty() }
+            if (action == "Restore") {
+                waitFor { !homeLists().single().isArchived }
+                assertNull(homeLists().single().completedAt)
+            }
+            compose.onNodeWithText("Done").performClick()
+            waitFor { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isEmpty() }
+            if (action == "Restore") waitFor { homeShows("Groceries") }
+        }
+        assertTrue(!homeShows("Groceries"))
+        compose.mainClock.advanceTimeBy(7_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        waitFor { homeLists().isEmpty() }
+        assertTrue(!homeShows("Groceries"))
+    }
+
+    /**
+     * Templates end to end: Move to Templates turns Groceries (with Milk ticked) into a template, unticked; tapping
+     * it asks for a name and starts a list that opens; the template's own screen starts another from its banner; and
+     * Move to Lists brings it back.
+     */
+    @Test
+    fun `a list becomes a template, and lists start from it on Home and on its own screen`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val groceries = homeLists().single()
+        open("clearlist://list?id=${groceries.id}")
+        waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("add-item").performTextInput("Milk")
+        compose.onNodeWithTag("add-item").performImeAction()
+        waitFor { compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("item-toggle-Milk").performClick()
+        waitFor { runBlocking { items.items("", groceries.id) }.single().isChecked }
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor { homeShows("Groceries") }
+
+        // Both apply: under "Template".
+        compose.onNodeWithTag("list-Groceries").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Template").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Move to Templates").performClick()
+        waitFor { homeLists().single().isTemplate }
+        assertTrue(runBlocking { items.items("", groceries.id) }.none { it.isChecked })
+        waitFor { compose.onAllNodesWithContentDescription("Start a list from Groceries").fetchSemanticsNodes().isNotEmpty() }
+
+        // Tapping the template asks for a name; Start makes the list and opens it.
+        compose.onNodeWithContentDescription("Start a list from Groceries").performClick()
+        waitFor { compose.onAllNodesWithText("Start from Template").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Start").performClick()
+        waitFor { homeLists().size == 2 }
+        val started = homeLists().single { !it.isTemplate }
+        assertEquals("Groceries", started.name)
+        assertEquals(listOf("Milk"), runBlocking { items.items("", started.id) }.map { it.name })
+        waitFor { compose.onAllNodesWithTag("item-toggle-Milk").fetchSemanticsNodes().isNotEmpty() }
+
+        // The template's own screen: its banner's Start List.
+        open("clearlist://list?id=${groceries.id}")
+        waitFor { compose.onAllNodesWithText("Start List").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Start List").performClick()
+        waitFor { compose.onAllNodesWithText("Start from Template").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Start").performClick()
+        waitFor { homeLists().size == 3 }
+        assertTrue(homeLists().single { it.id == groceries.id }.isTemplate)
+    }
+
     @Test
     fun `an opened list is its own screen, where an item typed in is added and ticking it is stored and bought`() {
         localOnly()

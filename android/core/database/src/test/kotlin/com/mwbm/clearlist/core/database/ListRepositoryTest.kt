@@ -548,6 +548,178 @@ class ListRepositoryTest {
             )
         }
 
+    @Test
+    fun `a copy saved as a template is a new personal template with every item unticked, and the list stays`() =
+        runTest {
+            val ticked = milk.copy(isChecked = true, checkedBy = "Sam", checkedAt = T0)
+            val list = personal.copy(isPinned = true, budget = 45.0)
+            val app = start { put(list, ticked, eggs) }
+
+            val template = app.repository.saveAsTemplate(list)!!
+
+            assertTrue(template.isTemplate)
+            assertFalse(template.isPinned)
+            assertEquals("Groceries", template.name)
+            assertEquals(45.0, template.budget)
+            assertEquals(ACCOUNT_A, template.backupAccountScope)
+            val copies = app.items(template).sortedBy { it.sortOrder }
+            assertEquals(listOf("Milk", "Eggs"), copies.map { it.name })
+            assertTrue(copies.none { it.isChecked || it.checkedBy != null || it.id == milk.id || it.id == eggs.id })
+            // The list is as it was.
+            assertEquals(list, app.list(list))
+            assertEquals(listOf(ticked, eggs), app.items(list).sortedBy { it.sortOrder })
+            assertEquals(
+                "Groceries",
+                app.store
+                    .templates(ACCOUNT_A)
+                    .first()
+                    .single()
+                    .name,
+            )
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `a shared list's copy as a template is the person's own, even from a view-only copy, and nothing is sent`() =
+        runTest {
+            val viewing = shared.copy(shareRole = ShareRole.VIEWER)
+            val app = start { put(viewing, milk.copy(isChecked = true)) }
+
+            val template = app.repository.saveAsTemplate(viewing)!!
+
+            assertFalse(template.isSharedRemotely)
+            assertNull(template.sharedAccountScope)
+            assertNull(template.shareRole)
+            assertEquals(ACCOUNT_A, template.backupAccountScope)
+            assertEquals(listOf(false), app.items(template).map { it.isChecked })
+            assertEquals(listOf(true), app.items(viewing).map { it.isChecked })
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertTrue(backend.calls.isEmpty())
+            // Gone, or another account's copy: nothing is made.
+            assertNull(app.repository.saveAsTemplate(personal))
+            assertNull(app.repository.saveAsTemplate(viewing.copy(sharedAccountScope = ACCOUNT_B)))
+            assertEquals(
+                1,
+                app.store
+                    .templates(ACCOUNT_A)
+                    .first()
+                    .size,
+            )
+        }
+
+    @Test
+    fun `moving a list to templates unticks it, unpins and unlocks it, and it can move back`() =
+        runTest {
+            val list = personal.copy(isPinned = true, isPermanent = true, completedAt = T0)
+            val ticked = milk.copy(isChecked = true, checkedBy = "Sam", checkedAt = T0)
+            val app = start { put(list, ticked, eggs) }
+
+            val template = app.repository.moveToTemplates(list)!!
+
+            assertEquals(list.id, template.id)
+            val stored = app.list(list)!!
+            assertTrue(stored.isTemplate)
+            assertFalse(stored.isPinned || stored.isPermanent)
+            assertNull(stored.completedAt)
+            assertEquals(now, stored.updatedAt)
+            val items = app.items(list).sortedBy { it.sortOrder }
+            assertEquals(listOf(milk.id, eggs.id), items.map { it.id })
+            assertTrue(items.none { it.isChecked || it.checkedBy != null || it.checkedAt != null })
+            assertTrue(
+                app.store
+                    .activeLists(ACCOUNT_A)
+                    .first()
+                    .isEmpty(),
+            )
+            assertEquals(
+                listOf(list.id),
+                app.store
+                    .templates(ACCOUNT_A)
+                    .first()
+                    .map { it.id },
+            )
+            // Already a template: nothing more to do.
+            assertNull(app.repository.moveToTemplates(stored))
+
+            now = now.plusSeconds(60)
+            val back = app.repository.moveToLists(stored)!!
+            assertFalse(back.isTemplate)
+            assertFalse(app.list(list)!!.isTemplate)
+            assertEquals(now, app.list(list)!!.updatedAt)
+            assertEquals(
+                listOf(list.id),
+                app.store
+                    .activeLists(ACCOUNT_A)
+                    .first()
+                    .map { it.id },
+            )
+            // An everyday list isn't "moved to lists".
+            assertNull(app.repository.moveToLists(back))
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `a shared list never moves to templates, so its members keep it`() =
+        runTest {
+            val owned = shared.copy(shareRole = ShareRole.OWNER)
+            val ticked = milk.copy(isChecked = true, checkedBy = "Sam", checkedAt = T0)
+            val app = start { put(owned, ticked) }
+
+            assertNull(app.repository.moveToTemplates(owned))
+            assertNull(app.repository.moveToTemplates(owned.copy(shareRole = ShareRole.VIEWER)))
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+
+            assertFalse(app.list(owned)!!.isTemplate)
+            assertEquals(listOf(ticked), app.items(owned))
+            assertEquals(T0, app.list(owned)!!.updatedAt)
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `restoring an archived shared copy stays on this device, and a revoked copy comes back read-only`() =
+        runTest {
+            val archived = shared.copy(isArchived = true, archiveReason = "Seasonal", completedAt = T0)
+            val revoked = shared.copy(id = id(6), name = "Left", shareRole = ShareRole.REVOKED, isArchived = true)
+            val app =
+                start {
+                    put(archived, milk)
+                    put(revoked, eggs)
+                }
+
+            assertFalse(app.repository.restoreFromArchive(archived)!!.isArchived)
+            val back = app.repository.restoreFromArchive(revoked)!!
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+
+            assertTrue(backend.metadataPatches.isEmpty())
+            assertTrue(backend.calls.isEmpty())
+            assertNull(app.list(archived)!!.completedAt)
+            assertFalse(back.isArchived)
+            assertTrue(back.isSharedViewer)
+            // A revoked copy still takes no edits.
+            assertNull(app.repository.rename(back, "Mine"))
+            assertEquals(
+                setOf("Party", "Left"),
+                app.store
+                    .activeLists(ACCOUNT_A)
+                    .first()
+                    .map { it.name }
+                    .toSet(),
+            )
+            assertTrue(
+                app.store
+                    .archivedLists(ACCOUNT_A)
+                    .first()
+                    .isEmpty(),
+            )
+        }
+
     // Ported iOS tests
 
     /** iOS ModelLogicTests `addAndRemoveItemMaintainMembershipAndTimestamp`. */

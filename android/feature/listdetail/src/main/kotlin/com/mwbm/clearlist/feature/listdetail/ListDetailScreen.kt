@@ -126,12 +126,14 @@ public class ListDetailActions(
  * A list's screen (iOS `ListDetailView`), on its view model: shown, a shared list holds its realtime channel; once
  * the list has gone (deleted, left, or another device removed it) the screen closes with [onBack]. Leaving it, or
  * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
+ * [onStartFromTemplate] is a template banner's Start List (the caller asks for a name and opens the new list).
  */
 @Composable
 public fun ListDetailScreen(
     viewModel: ListDetailViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartFromTemplate: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val panel by viewModel.addPanel.collectAsStateWithLifecycle()
@@ -164,6 +166,7 @@ public fun ListDetailScreen(
                 addBulk = viewModel::addBulk,
                 onDeleteItem = viewModel::deleteItem,
                 undoDelete = viewModel::undoDelete,
+                onStartFromTemplate = onStartFromTemplate,
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)

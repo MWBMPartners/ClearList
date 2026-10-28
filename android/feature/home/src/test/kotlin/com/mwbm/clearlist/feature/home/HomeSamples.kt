@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
+import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.HomeContent
 import com.mwbm.clearlist.core.featureslogic.StyleGallery
 import com.mwbm.clearlist.core.model.ClearList
@@ -56,7 +57,16 @@ internal object HomeSamples {
         val archived = seed.lists.filter { it.isArchived }
         val items = (seed.lists + templates).associate { it.key to seed.items[it.id].orEmpty() }
         val content = HomeContent.of(active, templates, archived, items, scope, hidden, query, null, null, Locale.UK)
-        return HomeState(true, content, query, pending, deleteError = null, cards = cards, now = now)
+        return HomeState(
+            true,
+            content,
+            query,
+            pending,
+            deleteError = null,
+            cards = cards,
+            now = now,
+            archive = ArchiveContent.of(archived, items, scope, hidden),
+        )
     }
 
     /** A template beside the gallery's lists: "Weekly basics" (grocery, green) with two items. */
@@ -99,6 +109,8 @@ internal fun HomeFrame(
     state: HomeState,
     actions: HomeActions = HomeActions(),
     iPhoneSafeArea: Boolean = true,
+    archiveShown: Boolean = false,
+    onArchiveClosed: () -> Unit = {},
 ) {
     val canvas = ClearlistTheme.colors.canvas
     Column(Modifier.fillMaxSize().background(canvas)) {
@@ -118,6 +130,8 @@ internal fun HomeFrame(
                 )
             },
             Modifier.weight(1f),
+            archiveShown = archiveShown,
+            onArchiveClosed = onArchiveClosed,
         )
         if (ClearlistTheme.metrics.usesSystemTabBar) StyleTabBar(ClearlistTab.LISTS, onSelect = {})
         if (iPhoneSafeArea) Spacer(Modifier.height(34.dp))

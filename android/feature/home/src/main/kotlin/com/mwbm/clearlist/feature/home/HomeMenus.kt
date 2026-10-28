@@ -5,11 +5,16 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.model.ClearList
 
 /** The tag of a row's menu, for tests. */
@@ -18,8 +23,9 @@ internal const val ROW_MENU_TAG: String = "home-row-menu"
 /**
  * A list's long-press menu (iOS `HomeView.listMenu`, ViewsHomeView.swift:1101-1165): Rename (not on a view-only
  * copy), Pin or Unpin, Make or Remove Permanent (not view-only), Clear Collected (n) when something is collected on
- * a list that can be changed; then the template entries (M7g; shown flat when only one applies); then, unless the
- * list is permanent, Archive and Delete. Destructive entries are red, as iOS draws them.
+ * a list that can be changed; then Save Copy as Template (a list with items) and Move to Templates (not a shared
+ * list), under "Template" when both apply; then, unless the list is permanent, Archive and Delete. Destructive
+ * entries are red, as iOS draws them.
  */
 @Composable
 internal fun ListMenu(
@@ -32,10 +38,19 @@ internal fun ListMenu(
 ) {
     val red = ClearlistTheme.tokens.system.red
     val collected = state.content.stats(list).checkedCount
+    // The "Template" submenu, open in place of the menu (as SwiftUI opens a nested Menu).
+    var showingTemplates by remember(expanded) { mutableStateOf(false) }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.testTag(ROW_MENU_TAG)) {
         fun run(action: () -> Unit) {
             onDismiss()
             action()
+        }
+        if (showingTemplates) {
+            MenuEntry(stringResource(R.string.home_template_menu), "chevron.up") { showingTemplates = false }
+            HorizontalDivider()
+            actions.onSaveCopyAsTemplate?.let { copy -> SaveCopyEntry { run { copy(list) } } }
+            actions.onMoveToTemplates?.let { move -> MoveToTemplatesEntry { run { move(list) } } }
+            return@DropdownMenu
         }
         if (!list.isSharedViewer) {
             MenuEntry(stringResource(R.string.home_rename), "pencil") { run { requests.rename(list) } }
@@ -55,13 +70,20 @@ internal fun ListMenu(
                 run { requests.clearCollected(list) }
             }
         }
-        // Copy (the list stays) or convert (the list becomes the template), each only where it applies (M7g).
+        // Copy (the list stays) or convert (the list becomes the template), each only where it applies; grouped
+        // under "Template" only when both do, so a lone action stays one tap.
         val copy = actions.onSaveCopyAsTemplate?.takeIf { state.content.stats(list).totalCount > 0 }
-        val move = actions.onMoveToTemplates?.takeIf { !list.isSharedRemotely }
+        val move = actions.onMoveToTemplates?.takeIf { ListTemplates.canMoveToTemplates(list) }
         if (copy != null || move != null) {
             HorizontalDivider()
-            copy?.let { MenuEntry(stringResource(R.string.home_save_copy_as_template), "doc.on.doc") { run { it(list) } } }
-            move?.let { MenuEntry(stringResource(R.string.home_move_to_templates), "rectangle.stack.badge.plus") { run { it(list) } } }
+            when {
+                copy != null && move != null ->
+                    MenuEntry(stringResource(R.string.home_template_menu), "square.on.square", trailingSymbol = "chevron.right") {
+                        showingTemplates = true
+                    }
+                copy != null -> SaveCopyEntry { run { copy(list) } }
+                move != null -> MoveToTemplatesEntry { run { move(list) } }
+            }
         }
         if (!list.isPermanent) {
             HorizontalDivider()
@@ -72,8 +94,8 @@ internal fun ListMenu(
 }
 
 /**
- * A template's long-press menu (ViewsHomeView.swift:1213-1243): Start List (M7g), Edit Template (opens it), Rename,
- * Move to Lists (M7g), then Delete Template.
+ * A template's long-press menu (ViewsHomeView.swift:1213-1243): Start List ("Start from Template"), Edit Template
+ * (opens it), Rename, Move to Lists, then Delete Template.
  */
 @Composable
 internal fun TemplateMenu(
@@ -89,8 +111,8 @@ internal fun TemplateMenu(
             onDismiss()
             action()
         }
-        actions.onStartFromTemplate?.let { start ->
-            MenuEntry(stringResource(R.string.home_start_list), "plus.square.on.square") { run { start(template) } }
+        if (actions.onStartFromTemplate != null) {
+            MenuEntry(stringResource(R.string.home_start_list), "plus.square.on.square") { run { requests.startFromTemplate(template) } }
         }
         MenuEntry(stringResource(R.string.home_edit_template), "pencil") { run { actions.onOpenList(template) } }
         MenuEntry(stringResource(R.string.home_rename), "character.cursor.ibeam") { run { requests.rename(template) } }
@@ -103,16 +125,28 @@ internal fun TemplateMenu(
 }
 
 @Composable
+private fun SaveCopyEntry(onClick: () -> Unit) =
+    MenuEntry(stringResource(R.string.home_save_copy_as_template), "doc.on.doc", onClick = onClick)
+
+@Composable
+private fun MoveToTemplatesEntry(onClick: () -> Unit) =
+    MenuEntry(stringResource(R.string.home_move_to_templates), "rectangle.stack.badge.plus", onClick = onClick)
+
+/** An entry with its icon at the trailing edge, as iOS draws menus; a submenu's shows a chevron there instead. */
+@Composable
 private fun MenuEntry(
     title: String,
     symbol: String,
     tint: Color? = null,
+    trailingSymbol: String? = null,
     onClick: () -> Unit,
 ) {
     val color = tint ?: ClearlistTheme.colors.text
     DropdownMenuItem(
         text = { Text(title, color = color) },
         onClick = onClick,
-        trailingIcon = { Symbol(symbol, 17f, color) },
+        trailingIcon = {
+            if (trailingSymbol != null) Symbol(trailingSymbol, 13f, ClearlistTheme.colors.textSecondary) else Symbol(symbol, 17f, color)
+        },
     )
 }

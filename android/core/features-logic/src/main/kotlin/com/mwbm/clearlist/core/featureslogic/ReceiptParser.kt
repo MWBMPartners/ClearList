@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.catalog.UnicodeRegex
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import kotlinx.serialization.json.JsonArray
@@ -17,14 +18,13 @@ import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 import java.time.temporal.ChronoField
 import java.util.Locale
-import java.util.regex.Pattern
 import kotlinx.serialization.json.Json as KotlinJson
 
 /** A regex with ICU's (iOS `NSRegularExpression`) Unicode classes: `\\s`, `\\d` and `\\b` cover all of Unicode. */
 internal fun icu(
     pattern: String,
     ignoreCase: Boolean = false,
-): Regex = Pattern.compile(pattern, Pattern.UNICODE_CHARACTER_CLASS or (if (ignoreCase) Pattern.CASE_INSENSITIVE else 0)).toRegex()
+): Regex = UnicodeRegex.compile(pattern, ignoreCase)
 
 /** One recognised text line and the OCR engine's confidence in it (0–1). */
 public data class OcrLine(

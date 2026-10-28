@@ -17,6 +17,8 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
+    // Back leaves an archived list's read-only view before it closes the Archive sheet.
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     testImplementation(libs.robolectric)

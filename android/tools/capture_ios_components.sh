@@ -13,8 +13,9 @@
 #   event    the Event sheet at its medium detent ([.medium, .large])
 #   newlist  the New List sheet at its 0.68 detent ([.fraction(0.68), .large])
 #   more     Groceries' Quick Add More sheet (large, the search field at the foot)
+#   archive  the Archive sheet at its medium detent ([.medium, .large]) with the gallery's archived Weekend away
 #
-# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all six screens)
+# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all seven screens)
 set -euo pipefail
 
 android="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,7 +25,7 @@ trap 'rm -rf "$work"' EXIT
 udid="${1:-$(xcrun simctl list devices available | sed -n 's/^ *iPhone 17 Pro (\([0-9A-F-]*\)).*/\1/p' | head -1)}"
 shift || true
 screens=("$@")
-[ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more)
+[ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more archive)
 out="$android/docs/ios-reference/components"
 mkdir -p "$out"
 

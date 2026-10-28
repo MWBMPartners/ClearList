@@ -37,6 +37,46 @@ public object ListTemplates {
             )
         return list to ListDetail.orderedItems(items).map { PermanentListCycle.copyOf(it, now = now) }
     }
+
+    /**
+     * A template copied from [list] (iOS `saveAsTemplate(_:in:)`, Home's and the list screen's "Save Copy as
+     * Template"): its name, emoji, type, colour and budget, and a copy of each of its [items] in the list's order,
+     * every one unticked, who does what kept. The list is left as it is.
+     */
+    public fun saveAsTemplate(
+        list: ClearList,
+        items: List<ListItem>,
+        now: Instant = Instant.now(),
+    ): Pair<ClearList, List<ListItem>> {
+        val template =
+            ClearList(
+                name = list.name,
+                emoji = list.emoji,
+                listType = list.listType,
+                accentColorHex = list.accentColorHex,
+                isTemplate = true,
+                budget = list.budget,
+                createdAt = now,
+                updatedAt = now,
+            )
+        return template to ListDetail.orderedItems(items).map { PermanentListCycle.copyOf(it, now = now) }
+    }
+
+    /**
+     * "Move to Templates" (iOS `HomeView.markAsTemplate`): the list itself becomes a template, unpinned, no longer
+     * permanent or complete, and every ticked item of [items] is unticked (returned are only the items that change).
+     */
+    public fun movedToTemplates(
+        list: ClearList,
+        items: List<ListItem>,
+        now: Instant = Instant.now(),
+    ): Pair<ClearList, List<ListItem>> {
+        val template = list.copy(isTemplate = true, isPinned = false, isPermanent = false, completedAt = null)
+        return template to items.filter { it.isChecked }.map { it.withChecked(false, by = null, at = now) }
+    }
+
+    /** "Move to Templates" is for the person's own lists: never a shared one, whose members would lose it (ViewsHomeView.swift:1138). */
+    public fun canMoveToTemplates(list: ClearList): Boolean = !list.isSharedRemotely && !list.isTemplate && !list.isArchived
 }
 
 /**

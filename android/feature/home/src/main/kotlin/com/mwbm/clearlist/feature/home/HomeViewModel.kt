@@ -2,6 +2,8 @@ package com.mwbm.clearlist.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.HomeCardsStore
@@ -11,17 +13,21 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.HomeContent
 import com.mwbm.clearlist.core.featureslogic.HomeListSections
 import com.mwbm.clearlist.core.featureslogic.HomeRowSummary
 import com.mwbm.clearlist.core.featureslogic.HomeTopCards
+import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.PackingListGenerator
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -91,6 +97,10 @@ public data class HomeState(
     val quickAddListId: UUID? = null,
     /** When the screen was last worked out (iOS reads the clock as it draws): ages ("1 hr ago"), Soft's greeting. */
     val now: Instant = Instant.EPOCH,
+    /** The Archive sheet's lists, less any waiting out a delete (iOS passes Home's archive query and deleter). */
+    val archive: ArchiveContent = ArchiveContent.EMPTY,
+    /** Settings ▸ Currency, for the archived lists' estimates and prices. */
+    val currencyCode: String = CurrencyFormat.DEFAULT_CODE,
 ) {
     /** "No results for …" replaces the lists while the search box isn't empty and nothing matched. */
     val showsNoResults: Boolean get() = HomeListSections.showsNoResults(query, content.sections)
@@ -124,6 +134,7 @@ public class HomeViewModel
         private val cardsStore: HomeCardsStore,
         engine: SharedListSyncEngine,
         private val rememberedEmoji: RememberedEmoji,
+        private val aisleMemory: AisleMemoryStore,
         private val clock: Clock,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
@@ -152,6 +163,7 @@ public class HomeViewModel
             val lists: StoredLists?,
             val content: HomeContent,
             val query: String,
+            val archive: ArchiveContent,
         )
 
         private val shown: Flow<Shown> =
@@ -171,7 +183,8 @@ public class HomeViewModel
                             Locale.getDefault(),
                         )
                     } ?: HomeContent.EMPTY
-                Shown(lists, content, text)
+                val archive = lists?.let { ArchiveContent.of(it.archived, it.items, scope, deletion.hiddenIds) } ?: ArchiveContent.EMPTY
+                Shown(lists, content, text, archive)
             }
 
         private val cardInputs: Flow<CardInputs> =
@@ -191,8 +204,11 @@ public class HomeViewModel
                 }
             }
 
+        private val screenChoices: Flow<Pair<UUID?, String>> =
+            combine(quickAddListId, settings.flow(AppSetting.CURRENCY_CODE), ::Pair)
+
         public val state: StateFlow<HomeState> =
-            combine(shown, deleter.state, cardInputs, members, quickAddListId) { home, deletion, cards, others, target ->
+            combine(shown, deleter.state, cardInputs, members, screenChoices) { home, deletion, cards, others, (target, currency) ->
                 // Read at each change, as iOS reads the clock as it draws: ages, the nudges' half hour, the greeting.
                 val now = clock.instant()
                 HomeState(
@@ -205,6 +221,8 @@ public class HomeViewModel
                     otherMembers = others,
                     quickAddListId = target,
                     now = now,
+                    archive = home.archive,
+                    currencyCode = currency,
                 )
             }.stateIn(
                 viewModelScope,
@@ -284,6 +302,53 @@ public class HomeViewModel
         public fun commitDelete(): Unit = deleter.commit()
 
         public fun dismissDeleteError(): Unit = deleter.dismissError()
+
+        // The archive (iOS `ArchivedListsView`, ViewsArchivedListsView.swift): delete is [delete], Home's deleter.
+
+        /** Restore (the row's pill, a swipe right or the read-only view): an open list again, no "done" nudge. */
+        public fun restore(list: ClearList) {
+            viewModelScope.launch { repository.restoreFromArchive(list) }
+        }
+
+        /**
+         * The route learned for [list]'s store, which orders the read-only view's aisles as the list's own screen does
+         * (iOS `ShoppingTrip.learnedLayout(for:in:)`).
+         */
+        public suspend fun learnedLayout(list: ClearList): LearnedStoreLayout? =
+            aisleMemory.learnedLayout(ShoppingTrip.storeName(list, null))
+
+        /** The emoji the person chose per item name: only those show on the read-only view's rows (iOS `ItemEmoji.shown`). */
+        public suspend fun rememberedEmoji(): Map<String, String> = rememberedEmoji.remembered()
+
+        // Templates (ViewsHomeView.swift:1010-1024, 1167-1262, 1401-1460).
+
+        /**
+         * "Start from Template" → Start (iOS `TemplateStartRequest.start`): a new list copied from [template] as stored
+         * now, named [name] (a blank one keeps the template's), every item unticked. Returns it, to open; null, with
+         * nothing made, when the template went while the prompt was up.
+         */
+        public suspend fun startFromTemplate(
+            template: ClearList,
+            name: String,
+        ): ClearList? = repository.startList(template) { stored, items -> ListTemplates.startList(stored, items, name, clock.instant()) }
+
+        /** The template [id] names, as stored now (the list screen's Start List prompt names it). */
+        public fun template(id: UUID): ClearList? = stored.value?.templates?.firstOrNull { it.id == id }
+
+        /** "Save Copy as Template": the list stays, a template copied from it appears under Templates. */
+        public fun saveCopyAsTemplate(list: ClearList) {
+            viewModelScope.launch { repository.saveAsTemplate(list) }
+        }
+
+        /** "Move to Templates": the list itself becomes a template (not a shared list). */
+        public fun moveToTemplates(list: ClearList) {
+            viewModelScope.launch { repository.moveToTemplates(list) }
+        }
+
+        /** A template's "Move to Lists". */
+        public fun moveToLists(template: ClearList) {
+            viewModelScope.launch { repository.moveToLists(template) }
+        }
 
         // The cards.
 

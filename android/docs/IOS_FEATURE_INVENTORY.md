@@ -392,7 +392,7 @@ States:
 - Android: "Open in Maps" → `geo:0,0?q=<place>` intent.
 
 ### 2.14 ArchivedListsView — "Archive" and ArchivedListDetailView
-- Header "N ARCHIVED LISTS". Row: icon tile 48 radius 11 (colour 10%), name, "N items" · reason badge (colour 8% capsule), "Archived 3 days ago"; "Restore" pill. Swipe right Restore (green, `arrow.uturn.left`), swipe left Delete (red; 6 s undo). ID `archived-{name}`.
+- Sheet (detents medium/large) with Done (cancellation, iOS 26 glass capsule) and the large title "Archive"; the list draws on the style's canvas (`styledList`), measured in `docs/ios-reference/components/archive-*`. Header "N ARCHIVED LISTS" ("1 ARCHIVED LIST" for one; ViewsArchivedListsView.swift:76). Row: icon tile 48 radius 11 (colour 10%), name, "N items" · reason badge (colour 8% capsule), "Archived 3 days ago"; "Restore" pill. Swipe right Restore (green, `arrow.uturn.left`), swipe left Delete (red; 6 s undo). ID `archived-{name}`.
 - Empty: `archivebox` 52 thin, "Nothing archived", "Swipe left on a list and tap Archive to store it here."
 - Detail (read-only): summary "5 items · 3 collected · £12.40 estimated"; reason badge + "Archived {date}"; items grouped by aisle (rows on category colour 5% bg radius 12, emoji, name, "2 L · £1.50", trailing circle/check). Toolbar: Delete (trash) + "Restore". Pops automatically when the list leaves the archive.
 

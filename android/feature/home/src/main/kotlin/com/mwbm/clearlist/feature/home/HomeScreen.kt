@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,7 @@ import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
+import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.launch
@@ -38,7 +41,7 @@ import java.util.UUID
 
 /**
  * Everything the Lists screen can ask for. The view model answers most; the shell answers what opens elsewhere (a
- * list, New List, the archive, Settings, Buy Again). The template entries are M7g's: null hides them.
+ * list, New List, Settings, Buy Again). A null template entry hides it.
  */
 internal data class HomeActions(
     val onSearch: (String) -> Unit = {},
@@ -61,18 +64,25 @@ internal data class HomeActions(
     val onCreatePackingList: suspend (DetectedTrip) -> ClearList? = { null },
     val onChooseQuickAddList: (ClearList) -> Unit = {},
     val onQuickAdd: suspend (String, ClearList) -> Boolean = { _, _ -> false },
-    val onStartFromTemplate: ((ClearList) -> Unit)? = null,
+    /** "Start from Template" → Start: the new list from the template and the name typed, to open; null if the template went. */
+    val onStartFromTemplate: (suspend (ClearList, String) -> ClearList?)? = null,
     val onSaveCopyAsTemplate: ((ClearList) -> Unit)? = null,
     val onMoveToTemplates: ((ClearList) -> Unit)? = null,
     val onMoveToLists: ((ClearList) -> Unit)? = null,
+    // The archive (delete is [onDelete], undo [onUndoDelete]).
+    val onRestore: (ClearList) -> Unit = {},
+    /** The route learned for an archived list's store, which orders its read-only view. */
+    val learnedLayout: suspend (ClearList) -> LearnedStoreLayout? = { null },
+    /** The emoji the person chose per item name: only those show on the read-only view's rows. */
+    val rememberedEmoji: suspend () -> Map<String, String> = { emptyMap() },
 )
 
 /**
  * The Lists screen in the current style (iOS `HomeView`, ViewsHomeView.swift): the toolbar, search, the cards above
- * the lists, the lists themselves with every row action, the dialogs those actions open, the Undo bar after a
- * delete, and at the foot Native's New List button or the style's tab bar ([tabBar], told whether there are lists:
- * New list shows only then). [onShowArchive] and [onShowSettings] open the archive (M7g) and Settings; [onBuyAgain]
- * opens Buy Again for a receipt (M11).
+ * the lists, the lists and templates themselves with every row action, the dialogs those actions open, the Undo bar
+ * after a delete, the Archive sheet, and at the foot Native's New List button or the style's tab bar ([tabBar], told
+ * whether there are lists: New list shows only then). [onOpenList] opens a list (also one just started from a
+ * template); [onShowSettings] opens Settings (M12) and [onBuyAgain] Buy Again for a receipt (M11).
  */
 @Composable
 public fun HomeScreen(
@@ -81,18 +91,19 @@ public fun HomeScreen(
     onNewList: () -> Unit,
     tabBar: @Composable (hasAnyLists: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onShowArchive: () -> Unit = {},
     onShowSettings: () -> Unit = {},
     onBuyAgain: (Receipt) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // iOS `showArchive`; kept across Activity recreation.
+    var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowArchive, onShowSettings, onBuyAgain) {
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
                 onNewList = onNewList,
-                onShowArchive = onShowArchive,
+                onShowArchive = { archiveShown = true },
                 onShowSettings = onShowSettings,
                 onTogglePin = viewModel::togglePin,
                 onTogglePermanent = viewModel::togglePermanent,
@@ -109,9 +120,59 @@ public fun HomeScreen(
                 onCreatePackingList = viewModel::createPackingList,
                 onChooseQuickAddList = viewModel::chooseQuickAddList,
                 onQuickAdd = viewModel::quickAdd,
+                onStartFromTemplate = viewModel::startFromTemplate,
+                onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+                onMoveToTemplates = viewModel::moveToTemplates,
+                onMoveToLists = viewModel::moveToLists,
+                onRestore = viewModel::restore,
+                learnedLayout = viewModel::learnedLayout,
+                rememberedEmoji = viewModel::rememberedEmoji,
             )
         }
-    HomeScreen(state, actions, tabBar, modifier)
+    HomeScreen(state, actions, tabBar, modifier, archiveShown = archiveShown, onArchiveClosed = { archiveShown = false })
+}
+
+/**
+ * "Start from Template" for template [templateId] over whatever shows (the template's own screen's Start List, iOS
+ * `startFromTemplateAlert` on `ListDetailView`): Start makes the list from the template as stored now and hands it
+ * to [onStarted] to open, with the success haptic; Cancel, or a template sync has removed, ends it ([onDismiss]).
+ */
+@Composable
+public fun StartFromTemplatePrompt(
+    viewModel: HomeViewModel,
+    templateId: UUID,
+    onStarted: (ClearList) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val haptics = rememberClearlistHaptics()
+    var starting by remember { mutableStateOf(false) }
+    // Waits for Home's lists, then reads the template once (iOS `TemplateStartRequest.templateName`): the prompt never
+    // reads a template that has gone.
+    if (!state.loaded) return
+    val template = remember(viewModel, templateId) { viewModel.template(templateId) }
+    if (template == null) {
+        LaunchedEffect(templateId) { onDismiss() }
+        return
+    }
+    // While the list is made the prompt has gone but stays composed, so the work isn't cancelled with it.
+    if (starting) return
+    StartFromTemplateDialog(
+        template.name,
+        onStart = { name ->
+            starting = true
+            scope.launch {
+                val started = viewModel.startFromTemplate(template, name)
+                if (started != null) {
+                    haptics(ClearlistHaptic.SUCCESS)
+                    onStarted(started)
+                }
+                onDismiss()
+            }
+        },
+        onCancel = onDismiss,
+    )
 }
 
 /** A prompt a row action opened (ViewsHomeView.swift:386-442). */
@@ -130,14 +191,24 @@ private sealed interface HomeDialog {
         override val list: ClearList,
         val count: Int,
     ) : HomeDialog
+
+    data class StartFromTemplate(
+        override val list: ClearList,
+    ) : HomeDialog
 }
 
+/**
+ * Home for [state]; [archiveShown] shows the Archive sheet over it ([onArchiveClosed] once it has gone), which then
+ * holds the Undo bar (iOS `listDeletionUndo(deleter, frontmost: !showArchive)`).
+ */
 @Composable
 internal fun HomeScreen(
     state: HomeState,
     actions: HomeActions,
     tabBar: @Composable (hasAnyLists: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    archiveShown: Boolean = false,
+    onArchiveClosed: () -> Unit = {},
 ) {
     val tokens = ClearlistTheme.tokens
     val style = tokens.style
@@ -160,9 +231,13 @@ internal fun HomeScreen(
                 override fun clearCollected(list: ClearList) {
                     dialog = HomeDialog.ClearCollected(list, state.content.stats(list).checkedCount)
                 }
+
+                override fun startFromTemplate(template: ClearList) {
+                    if (actions.onStartFromTemplate != null) dialog = HomeDialog.StartFromTemplate(template)
+                }
             }
         }
-    // Deleting plays the medium haptic (iOS `ListDeleter.delete`).
+    // Deleting plays the medium haptic (iOS `ListDeleter.delete`); Move to Templates the light one (iOS `markAsTemplate`).
     val rowActions =
         remember(actions) {
             actions.copy(
@@ -170,74 +245,99 @@ internal fun HomeScreen(
                     if (!list.isPermanent) haptics(ClearlistHaptic.MEDIUM)
                     actions.onDelete(list)
                 },
+                onMoveToTemplates =
+                    actions.onMoveToTemplates?.let { move ->
+                        { list: ClearList ->
+                            haptics(ClearlistHaptic.LIGHT)
+                            move(list)
+                        }
+                    },
             )
         }
     val quickAdd = QuickAddState(state.quickAddLists, state.quickAddTarget, actions.onChooseQuickAddList, actions.onQuickAdd)
 
-    Column(modifier.fillMaxSize().background(tokens.colors.canvas)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.fillMaxSize()) {
-                HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings)
-                if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
-                HomeSearchField(state.query, actions.onSearch)
-                TopCards(
-                    state,
-                    rowActions,
-                    requests,
-                    onOpened = actions.onOpenList,
-                    haptic = { haptics(ClearlistHaptic.SUCCESS) },
-                    scope = scope,
-                )
-                when {
-                    !state.loaded -> Unit
-                    !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
-                    state.showsNoResults -> HomeNoResults(state.query, Modifier.weight(1f))
-                    else -> HomeListContent(state, rowActions, appeared, requests, quickAdd, Modifier.weight(1f))
+    // One box: the prompts and the Archive sheet, when drawn in place (tests, screenshots), lie over the screen.
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(tokens.colors.canvas)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize()) {
+                    HomeTopBar(content.archivedCount, actions.onNewList, actions.onShowArchive, actions.onShowSettings)
+                    if (style == ClearlistStyle.NATIVE) NativeLargeTitle() else Spacer(Modifier.height(SEARCH_TOP_GAP))
+                    HomeSearchField(state.query, actions.onSearch)
+                    TopCards(
+                        state,
+                        rowActions,
+                        requests,
+                        onOpened = actions.onOpenList,
+                        haptic = { haptics(ClearlistHaptic.SUCCESS) },
+                        scope = scope,
+                    )
+                    when {
+                        !state.loaded -> Unit
+                        !content.hasAnyLists -> HomeEmptyState(actions.onNewList, Modifier.weight(1f))
+                        state.showsNoResults -> HomeNoResults(state.query, Modifier.weight(1f))
+                        else -> HomeListContent(state, rowActions, appeared, requests, quickAdd, Modifier.weight(1f))
+                    }
                 }
+                UndoBarHost(state.pendingDelete.takeIf { !archiveShown }, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
             }
-            UndoBarHost(state.pendingDelete, actions.onUndoDelete, Modifier.align(Alignment.BottomCenter))
+            if (tokens.metrics.usesSystemTabBar) {
+                if (content.hasAnyLists) NativeNewListButton(actions.onNewList)
+            } else {
+                tabBar(content.hasAnyLists)
+            }
         }
-        if (tokens.metrics.usesSystemTabBar) {
-            if (content.hasAnyLists) NativeNewListButton(actions.onNewList)
-        } else {
-            tabBar(content.hasAnyLists)
-        }
-    }
 
-    when (val shown = dialog) {
-        is HomeDialog.Archive ->
-            ArchiveReasonDialog(
-                shown.list.name,
-                onChoose = { reason ->
-                    dialog = null
-                    haptics(ClearlistHaptic.LIGHT)
-                    actions.onArchive(shown.list, reason)
-                },
-                onCancel = { dialog = null },
-            )
-        is HomeDialog.Rename ->
-            RenameDialog(
-                shown.list.name,
-                onSave = { name ->
-                    dialog = null
-                    actions.onRename(shown.list, name)
-                },
-                onCancel = { dialog = null },
-            )
-        is HomeDialog.ClearCollected ->
-            ClearCollectedDialog(
-                shown.list.name,
-                shown.count,
-                onClear = {
-                    dialog = null
-                    actions.onClearCollected(shown.list)
-                    haptics(ClearlistHaptic.SUCCESS)
-                },
-                onCancel = { dialog = null },
-            )
-        null -> Unit
+        when (val shown = dialog) {
+            is HomeDialog.Archive ->
+                ArchiveReasonDialog(
+                    shown.list.name,
+                    onChoose = { reason ->
+                        dialog = null
+                        haptics(ClearlistHaptic.LIGHT)
+                        actions.onArchive(shown.list, reason)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.Rename ->
+                RenameDialog(
+                    shown.list.name,
+                    onSave = { name ->
+                        dialog = null
+                        actions.onRename(shown.list, name)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.ClearCollected ->
+                ClearCollectedDialog(
+                    shown.list.name,
+                    shown.count,
+                    onClear = {
+                        dialog = null
+                        actions.onClearCollected(shown.list)
+                        haptics(ClearlistHaptic.SUCCESS)
+                    },
+                    onCancel = { dialog = null },
+                )
+            is HomeDialog.StartFromTemplate ->
+                StartFromTemplateDialog(
+                    shown.list.name,
+                    onStart = { name ->
+                        dialog = null
+                        val start = actions.onStartFromTemplate ?: return@StartFromTemplateDialog
+                        scope.launch {
+                            val started = start(shown.list, name) ?: return@launch
+                            haptics(ClearlistHaptic.SUCCESS)
+                            actions.onOpenList(started)
+                        }
+                    },
+                    onCancel = { dialog = null },
+                )
+            null -> Unit
+        }
+        if (archiveShown) ArchiveSheet(state, actions, onDismiss = onArchiveClosed)
+        state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
     }
-    state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
 }
 
 /** Receipt detected (M11), Buy Again, the trip suggestion and up to two completion nudges, each sliding in from the top. */

@@ -435,38 +435,162 @@ class HomeScreenTest {
         compose.onNode(hasContentDescription("Pinned") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
     }
 
-    @Test
-    fun `a template row starts a list, deletes with Undo, and offers its menu`() {
-        val (lists, template) = HomeSamples.withTemplate()
-        state = HomeSamples.state(seed = lists, templates = listOf(template))
-        val starts = mutableListOf<String>()
-        val withTemplates = actions.copy(onStartFromTemplate = { starts += it.name })
+    private fun showWith(withActions: HomeActions) {
         compose.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
                 CompositionLocalProvider(LocalPromptWindow provides PromptWindow { _, content -> content() }) {
-                    HomeFrame(state, withTemplates, iPhoneSafeArea = false)
+                    HomeFrame(state, withActions, iPhoneSafeArea = false)
                 }
             }
         }
+        compose.waitForIdle()
+    }
+
+    /** Home's template actions, recorded with the rest, and starting a list that opens as [startedName]. */
+    private fun templateActions(startedName: String = "Saturday shop") =
+        actions.copy(
+            onStartFromTemplate = { template, name ->
+                asked += "start:${template.name}:$name"
+                ClearList(name = startedName)
+            },
+            onSaveCopyAsTemplate = record("saveCopy"),
+            onMoveToTemplates = record("moveToTemplates"),
+            onMoveToLists = record("moveToLists"),
+        )
+
+    @Test
+    fun `tapping a template asks for a name, then starts the list and opens it`() {
+        // iOS Cycle3ListUXTests promptStartsWithTheTemplateNameAndUsesTheTypedOne, the prompt's half.
+        val (lists, template) = HomeSamples.withTemplate()
+        state = HomeSamples.state(seed = lists, templates = listOf(template))
+        showWith(templateActions())
         val row = compose.onNodeWithContentDescription("Start a list from Weekly basics")
-        row.assertExists()
         assertTrue(shows("2 items"))
         assertTrue(shows("Use"))
+
         row.performClick()
-        assertEquals(listOf("Weekly basics"), starts)
+        compose.onNodeWithText("Start from Template").assertIsDisplayed()
+        compose.onNodeWithText("Creates a new list with every item from Weekly basics, ready to tick off.").assertIsDisplayed()
+        compose.onNodeWithTag(TEMPLATE_NAME_FIELD_TAG).assertTextEquals("Weekly basics")
+        compose.onNodeWithTag(TEMPLATE_NAME_FIELD_TAG).performTextReplacement("Saturday shop")
+        compose.onNodeWithText("Start").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("start:Weekly basics:Saturday shop", "open:Saturday shop"), asked)
+        assertTrue(compose.onAllNodesWithTag(DIALOG_TAG).fetchSemanticsNodes().isEmpty())
+
+        // Cancel starts nothing.
+        asked.clear()
+        row.performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `a template the prompt can't start any more opens nothing`() {
+        val (lists, template) = HomeSamples.withTemplate()
+        state = HomeSamples.state(seed = lists, templates = listOf(template))
+        showWith(
+            actions.copy(onStartFromTemplate = { t, name ->
+                asked += "start:${t.name}:$name"
+                null
+            }),
+        )
+        compose.onNodeWithContentDescription("Start a list from Weekly basics").performClick()
+        compose.onNodeWithText("Start").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("start:Weekly basics:Weekly basics"), asked)
+    }
+
+    @Test
+    fun `a template row deletes with Undo, and its menu starts, edits, moves and deletes it`() {
+        val (lists, template) = HomeSamples.withTemplate()
+        state = HomeSamples.state(seed = lists, templates = listOf(template))
+        showWith(templateActions())
+        val row = compose.onNodeWithContentDescription("Start a list from Weekly basics")
         val delete = row.fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
         assertEquals("Delete", delete.label)
         compose.runOnIdle { delete.action() }
         assertEquals("delete:Weekly basics", asked.last())
 
+        fun menu(entry: String) {
+            row.performTouchInput { longClick() }
+            compose.waitForIdle()
+            compose.onNode(hasText(entry) and hasAnyAncestorTag(ROW_MENU_TAG)).performClick()
+            compose.waitForIdle()
+        }
         row.performTouchInput { longClick() }
         compose.waitForIdle()
-        for (entry in listOf("Start List", "Edit Template", "Rename", "Delete Template")) {
+        for (entry in listOf("Start List", "Edit Template", "Rename", "Move to Lists", "Delete Template")) {
             compose.onNode(hasText(entry) and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
         }
         compose.onNodeWithText("Edit Template").performClick()
         compose.waitForIdle()
         assertEquals("open:Weekly basics", asked.last())
+        menu("Move to Lists")
+        assertEquals("moveToLists:Weekly basics", asked.last())
+        menu("Delete Template")
+        assertEquals("delete:Weekly basics", asked.last())
+        menu("Start List")
+        compose.onNodeWithText("Start from Template").assertIsDisplayed()
+        compose.onNodeWithText("Start").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("start:Weekly basics:Weekly basics", "open:Saturday shop"), asked.takeLast(2))
+    }
+
+    @Test
+    fun `a list's menu offers its template entries, under Template only when both apply`() {
+        val lists = seed
+        val shared =
+            lists.lists.first { it.name == "Example" }.copy(
+                isSharedRemotely = true,
+                sharedAccountScope = ACCOUNT,
+                shareRole = ShareRole.EDITOR,
+            )
+        state = HomeSamples.state(seed = lists.copy(lists = lists.lists.map { if (it.id == shared.id) shared else it }), scope = ACCOUNT)
+        showWith(templateActions())
+
+        fun menuEntries(name: String): List<String> {
+            row(name).performTouchInput { longClick() }
+            compose.waitForIdle()
+            val entries =
+                compose
+                    .onAllNodes(hasAnyAncestorTag(ROW_MENU_TAG) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+                    .fetchSemanticsNodes()
+                    .map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+            return entries
+        }
+
+        // A personal list with items: both, under "Template".
+        val groceries = menuEntries("Groceries")
+        assertTrue(groceries.toString(), "Template" in groceries)
+        assertTrue("Save Copy as Template" !in groceries && "Move to Templates" !in groceries)
+        compose.onNodeWithText("Template").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Move to Templates") and hasAnyAncestorTag(ROW_MENU_TAG)).assertExists()
+        compose.onNodeWithText("Save Copy as Template").performClick()
+        compose.waitForIdle()
+        assertEquals("saveCopy:Groceries", asked.last())
+
+        // The submenu again, this time moving it.
+        row("Groceries").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Template").performClick()
+        compose.onNodeWithText("Move to Templates").performClick()
+        compose.waitForIdle()
+        assertEquals("moveToTemplates:Groceries", asked.last())
+
+        // Nothing on it: only Move to Templates, shown flat.
+        val packing = menuEntries("Generic packing")
+        assertTrue(packing.toString(), "Move to Templates" in packing && "Template" !in packing && "Save Copy as Template" !in packing)
+        compose.onNodeWithText("Move to Templates").performClick()
+        compose.waitForIdle()
+        assertEquals("moveToTemplates:Generic packing", asked.last())
+
+        // A shared list with items: only a copy, as moving it would take it from its members.
+        val sharedEntries = menuEntries("Example")
+        assertTrue(sharedEntries.toString(), "Save Copy as Template" in sharedEntries && "Move to Templates" !in sharedEntries)
+        assertTrue("Template" !in sharedEntries)
     }
 }
 

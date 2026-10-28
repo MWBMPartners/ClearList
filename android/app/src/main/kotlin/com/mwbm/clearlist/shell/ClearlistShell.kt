@@ -44,6 +44,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
+import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
@@ -73,10 +74,12 @@ fun ClearlistAppShell(
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                     // The New List sheet while it shows: a new presentation each time it opens (iOS
-                    // `showNewListSheet`), kept across Activity recreation. The archive (M7g), Settings and Buy Again
-                    // (M11) come with theirs.
+                    // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet; Settings
+                    // (M12) and Buy Again (M11) come with theirs.
                     var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
                     val onNewList = { newListPresentation = UUID.randomUUID().toString() }
+                    // The template whose screen asked to start a list from it (its banner's Start List).
+                    var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
@@ -97,11 +100,22 @@ fun ClearlistAppShell(
                                     ListDetailScreen(
                                         hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
                                         onBack = onBack,
+                                        onStartFromTemplate = { templateStartId = listId.toString() },
                                     )
                             }
                         },
                         listsTab = { homeEntry, openList ->
                             ListsTabEffects(hiltViewModel(homeEntry), openList)
+                            // "Start from Template" over the template's screen; Start opens the new list in its place
+                            // (iOS sets `openListID`, ViewsListDetailView.swift:421).
+                            templateStartId?.let(Ids::parse)?.let { templateId ->
+                                StartFromTemplatePrompt(
+                                    hiltViewModel<HomeViewModel>(homeEntry),
+                                    templateId,
+                                    onStarted = { openList(it.id) },
+                                    onDismiss = { templateStartId = null },
+                                )
+                            }
                             // Over whatever the Lists tab shows, so it can slide away over the list it opens.
                             newListPresentation?.let { presentation ->
                                 NewListSheet(

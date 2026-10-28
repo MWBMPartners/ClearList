@@ -63,13 +63,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** The prompts a row's actions open (the screen shows them): the archive reason, Rename List, Clear Collected. */
+/** The prompts a row's actions open (the screen shows them): the archive reason, Rename List, Clear Collected, Start from Template. */
 internal interface HomeRequests {
     fun archive(list: ClearList)
 
     fun rename(list: ClearList)
 
     fun clearCollected(list: ClearList)
+
+    fun startFromTemplate(template: ClearList)
 }
 
 /**
@@ -499,7 +501,7 @@ private fun TemplateRow(
                 .clip(chrome.shape)
                 .semantics { contentDescription = label },
             trailing = listOf(SwipeAction(stringResource(R.string.home_delete), "trash", tokens.system.red) { actions.onDelete(template) }),
-            onClick = { actions.onStartFromTemplate?.invoke(template) },
+            onClick = { requests.startFromTemplate(template) },
             onLongClick = { menuOpen = true },
             interactionSource = source,
         ) {

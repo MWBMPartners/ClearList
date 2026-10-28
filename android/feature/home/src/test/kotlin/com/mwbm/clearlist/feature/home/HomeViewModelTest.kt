@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
+import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.OpenTotals
 import com.mwbm.clearlist.core.featureslogic.Receipt
@@ -158,6 +160,7 @@ class HomeViewModelTest {
                 RoomHomeCardsStore(db),
                 engine,
                 RoomRememberedEmoji(db),
+                RoomAisleMemoryStore(db),
                 clock,
             )
         runCurrent()
@@ -596,5 +599,213 @@ class HomeViewModelTest {
                     ?.name,
             )
             assertFalse(home.vm.quickAdd("   ", party))
+        }
+
+    // The archive (iOS ArchivedListsView, fed by Home's archive query and deleter)
+
+    @Test
+    fun `the archive shows this account's archived lists newest first, and restores one as an open list`() =
+        runTest {
+            val finished = done.copy(completedAt = t0, archiveReason = "Completed")
+            val older = done.copy(id = id(20), name = "Christmas", updatedAt = t0.minusSeconds(86_400), archiveReason = "Seasonal")
+            val notOurs = theirs.copy(id = id(21), name = "Their archive", isArchived = true)
+            val home =
+                home {
+                    insertList(finished, listOf(milk, eggs))
+                    insertList(older)
+                    insertList(notOurs)
+                    insertList(party)
+                }
+            val archive = home.vm.state.value.archive
+            assertEquals(listOf("Done", "Christmas"), archive.entries.map { it.list.name })
+            assertEquals(2, archive.entry(finished.key)?.stats?.totalCount)
+            assertEquals(1, archive.entry(finished.key)?.stats?.checkedCount)
+            assertEquals(home.content.archivedCount, archive.entries.size)
+
+            home.vm.restore(archive.entries.first().list)
+            runCurrent()
+
+            assertEquals(
+                listOf("Christmas"),
+                home.vm.state.value.archive.entries
+                    .map { it.list.name },
+            )
+            val restored = home.store.list(finished.key)!!
+            assertFalse(restored.isArchived)
+            assertNull(restored.completedAt)
+            assertEquals(now, restored.updatedAt)
+            // Back on Home, at the top as the most recently updated, with no "done, archive it?" nudge.
+            assertEquals(
+                "Done",
+                home.content.sections.regular
+                    .first()
+                    .name,
+            )
+            assertTrue(
+                home.vm.state.value.cards.nudges
+                    .isEmpty(),
+            )
+            assertEquals(1, home.content.archivedCount)
+        }
+
+    @Test
+    fun `deleting from the archive hides the list at once, Undo brings it back, and the window's end deletes it`() =
+        runTest {
+            val home = home { insertList(done, listOf(milk)) }
+            val archived =
+                home.vm.state.value.archive.entries
+                    .single()
+                    .list
+
+            home.vm.delete(archived)
+            runCurrent()
+            assertTrue(home.vm.state.value.archive.isEmpty)
+            assertEquals(0, home.content.archivedCount)
+            assertEquals(
+                "Deleted “Done”",
+                home.vm.state.value.pendingDelete
+                    ?.message,
+            )
+
+            home.vm.undoDelete()
+            runCurrent()
+            assertEquals(
+                listOf("Done"),
+                home.vm.state.value.archive.entries
+                    .map { it.list.name },
+            )
+            assertNull(home.vm.state.value.pendingDelete)
+
+            home.vm.delete(archived)
+            advanceTimeBy(6.seconds)
+            runCurrent()
+            assertNull(home.store.list(done.key))
+            assertTrue(home.store.items(done.key).isEmpty())
+            assertTrue(home.vm.state.value.archive.isEmpty)
+            assertNull(home.vm.state.value.pendingDelete)
+        }
+
+    @Test
+    fun `an archived list's view reads the route learned for its store, and the person's emoji`() =
+        runTest {
+            val home =
+                home { db ->
+                    insertList(done, listOf(milk))
+                    db.aisleMemoryDao().upsertLayout(
+                        LearnedStoreLayout(
+                            "done",
+                            listOf(AisleCategory.DAIRY.raw, AisleCategory.BAKERY.raw),
+                            confidence = 0.9,
+                            tripCount = 3,
+                            lastUpdatedAt = t0,
+                        ).toEntity(),
+                    )
+                    db.customEmojiMappingDao().upsert(
+                        CustomEmojiMapping(itemName = EmojiMemory.key("Milk"), emoji = "🥛", updatedAt = t0).toEntity(),
+                    )
+                }
+            assertEquals(listOf(AisleCategory.DAIRY, AisleCategory.BAKERY), home.vm.learnedLayout(done)?.aisleOrder)
+            assertNull(home.vm.learnedLayout(party))
+            assertEquals("🥛", home.vm.rememberedEmoji()[EmojiMemory.key("Milk")])
+        }
+
+    // Templates (ViewsHomeView.swift: template rows and menus, Start from Template)
+
+    @Test
+    fun `a template starts a list with the typed name, or its own for a blank one, and stays as it was`() =
+        runTest {
+            // iOS Cycle3ListUXTests promptStartsWithTheTemplateNameAndUsesTheTypedOne and blankNameKeepsTheTemplateName.
+            val template = basics.copy(name = "Weekly Basics", emoji = "🧺", listType = ListType.GROCERY)
+            val ticked = milk.copy(isChecked = true, checkedBy = "Sam", checkedAt = t0)
+            val unticked = eggs.copy(isChecked = false)
+            val home = home { insertList(template, listOf(ticked, unticked)) }
+            val shown = home.vm.template(template.id)!!
+            assertEquals("Weekly Basics", shown.name)
+
+            val started = home.vm.startFromTemplate(shown, "  Saturday Shop \n")!!
+            runCurrent()
+            assertEquals("Saturday Shop", started.name)
+            assertFalse(started.isTemplate)
+            assertEquals(ListType.GROCERY, started.listType)
+            val items = home.store.items(started.key)
+            assertEquals(listOf("Eggs", "Milk"), items.map { it.name }.sorted())
+            assertTrue(items.none { it.isChecked || it.checkedBy != null })
+            // The template itself is untouched.
+            assertTrue(home.store.list(template.key)!!.isTemplate)
+            assertEquals(listOf(ticked, unticked), home.store.items(template.key).sortedBy { it.sortOrder })
+            assertEquals(listOf("Saturday Shop"), home.names(home.content.lists))
+            assertEquals(listOf("Weekly Basics"), home.names(home.content.sections.templates))
+
+            assertEquals("Weekly Basics", home.vm.startFromTemplate(shown, "   ")?.name)
+        }
+
+    @Test
+    fun `a template deleted while the prompt is up starts nothing`() =
+        runTest {
+            // iOS Cycle3ListUXTests templateDeletedWhilePromptIsUpStartsNothing.
+            val home = home { insertList(basics, listOf(milk)) }
+            val shown = home.vm.template(basics.id)!!
+            home.store.edit(basics.key) { deleteList() }
+            runCurrent()
+
+            assertNull(home.vm.startFromTemplate(shown, "Weekend"))
+            runCurrent()
+            assertEquals("Basics", shown.name)
+            assertNull(home.vm.template(basics.id))
+            assertFalse(home.content.hasAnyLists)
+        }
+
+    @Test
+    fun `Save Copy, Move to Templates and Move to Lists show on Home as stored, and a shared list never becomes a template`() =
+        runTest {
+            val pinnedParty = party.copy(isPinned = true, isPermanent = true)
+            val home =
+                home {
+                    insertList(pinnedParty, listOf(milk, eggs))
+                    insertList(ours, listOf(milk.copy(id = id(12))))
+                }
+
+            home.vm.saveCopyAsTemplate(pinnedParty)
+            runCurrent()
+            val copy =
+                home.content.sections.templates
+                    .single()
+            assertEquals("Party", copy.name)
+            assertEquals(2, home.content.stats(copy).totalCount)
+            assertEquals(0, home.content.stats(copy).checkedCount)
+            assertEquals(listOf("Party"), home.names(home.content.sections.pinned))
+
+            home.vm.moveToTemplates(pinnedParty)
+            runCurrent()
+            assertTrue(
+                home.content.sections.pinned
+                    .isEmpty(),
+            )
+            assertEquals(listOf("Party", "Party"), home.names(home.content.sections.templates))
+            val moved = home.store.list(pinnedParty.key)!!
+            assertTrue(moved.isTemplate && !moved.isPinned && !moved.isPermanent)
+            assertTrue(home.store.items(pinnedParty.key).none { it.isChecked })
+
+            home.vm.moveToLists(moved)
+            runCurrent()
+            assertEquals(listOf("Party", "Ours"), home.names(home.content.sections.regular))
+            assertEquals(1, home.content.sections.templates.size)
+
+            // A shared list stays where it is (its members would lose it).
+            home.vm.moveToTemplates(ours)
+            runCurrent()
+            assertFalse(home.store.list(ours.key)!!.isTemplate)
+            assertTrue(
+                home.content.sections.regular
+                    .any { it.id == ours.id },
+            )
+            // Its copy is the person's own template.
+            home.vm.saveCopyAsTemplate(ours)
+            runCurrent()
+            val sharedCopy =
+                home.content.sections.templates
+                    .first { it.id != copy.id }
+            assertFalse(sharedCopy.isSharedRemotely)
+            assertEquals(accountA, sharedCopy.backupAccountScope)
         }
 }

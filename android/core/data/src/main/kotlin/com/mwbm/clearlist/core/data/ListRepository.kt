@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListDetail
+import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -119,6 +120,42 @@ public class ListRepository(
     /** Back from the archive, an open list again: no "done, archive it?" nudge (iOS `restoreFromArchive`). */
     public suspend fun restoreFromArchive(list: ClearList): ClearList? =
         writeList(list, editable = false) { it.copy(isArchived = false, completedAt = null) }
+
+    /**
+     * "Save Copy as Template" (iOS `ListTemplates.saveAsTemplate`): a new personal template copied from [list] and its
+     * items as stored now, every item unticked; the list itself stays as it is. A view-only copy can be saved too, as
+     * on iOS: the template is the person's own. Null when the list has gone or isn't this account's.
+     */
+    public suspend fun saveAsTemplate(list: ClearList): ClearList? {
+        if (!isMine(list)) return null
+        val current = store.list(list.key) ?: return null
+        val (template, items) = ListTemplates.saveAsTemplate(current, store.items(current.key), clock())
+        return createList(template, items)
+    }
+
+    /**
+     * "Move to Templates" (iOS `HomeView.markAsTemplate`): the list itself becomes a template, unpinned, no longer
+     * permanent or complete, every ticked item unticked. Never a shared list, whose members would lose it
+     * ([ListTemplates.canMoveToTemplates]), so nothing here reaches the server.
+     */
+    public suspend fun moveToTemplates(list: ClearList): ClearList? {
+        if (!isMine(list)) return null
+        val now = clock()
+        val (written, unticked) =
+            store.edit(list.key) { current ->
+                if (!ListTemplates.canMoveToTemplates(current)) return@edit null
+                val (template, changed) = ListTemplates.movedToTemplates(current, items(), now)
+                changed.forEach { saveItem(it) }
+                template.copy(updatedAt = now).also { saveList(it) } to changed
+            } ?: return null
+        unticked.forEach { engine.itemEdited(it, written) }
+        engine.listEdited(written)
+        return written
+    }
+
+    /** "Move to Lists": a template becomes an everyday list again (ViewsHomeView.swift:1229-1236). Not on a view-only copy. */
+    public suspend fun moveToLists(template: ClearList): ClearList? =
+        writeList(template, editable = true) { if (it.isTemplate) it.copy(isTemplate = false) else null }
 
     /**
      * Deletes a list (iOS `ListDeletion.delete`; [ListDeleter] calls this when its Undo window ends). A personal

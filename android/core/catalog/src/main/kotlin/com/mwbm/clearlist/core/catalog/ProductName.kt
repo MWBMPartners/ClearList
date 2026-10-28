@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.core.catalog
 
 import java.text.Normalizer
-import java.util.regex.Pattern
 
 /**
  * Cross-store product keys (iOS `ProductName`, `ServicesProductNaming.swift`).
@@ -264,7 +263,7 @@ public object ProductName {
     private fun phrases(list: List<String>): List<List<String>> = list.map { it.split(" ") }.sortedByDescending { it.size }
 
     private fun rewrites(rules: List<Pair<String, String>>): List<Pair<Regex, String>> =
-        rules.map { (pattern, template) -> Pattern.compile(pattern, Pattern.UNICODE_CHARACTER_CLASS).toRegex() to template }
+        rules.map { (pattern, template) -> UnicodeRegex.compile(pattern) to template }
 
     private fun applying(
         rules: List<Pair<Regex, String>>,
