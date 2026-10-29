@@ -292,11 +292,16 @@ public class ListRepository(
      * Collects ([checked]) or uncollects an item only if it isn't already (shopping mode's swipes; iOS `checkItem` and
      * `uncheckItem` guard on the item's state), so a tick a collaborator made meanwhile is never undone. Sent and
      * attributed as [toggle] sends it. Null when nothing changed.
+     *
+     * With [signedOnPersonalLists] a tick on a personal list is signed with the user's name too: combined shopping
+     * signs every list's ticks (iOS hands `myName` to every source, ViewsCombinedShoppingModeView.swift:207,
+     * ModelsCombinedSession.swift:91-99), so the list's row reads "Collected by Sam" afterwards.
      */
     public suspend fun setChecked(
         list: ClearList,
         itemId: UUID,
         checked: Boolean,
+        signedOnPersonalLists: Boolean = false,
     ): ListItem? {
         if (!isMine(list)) return null
         val name = engine.myName
@@ -304,7 +309,8 @@ public class ListRepository(
             store.edit(list.key) { current ->
                 if (current.isSharedViewer) return@edit null
                 val item = item(itemId)?.takeIf { it.isChecked != checked } ?: return@edit null
-                val changed = item.withChecked(checked, if (current.isSharedRemotely) name else null, clock())
+                val signed = current.isSharedRemotely || signedOnPersonalLists
+                val changed = item.withChecked(checked, if (signed) name else null, clock())
                 saveItem(changed)
                 current.copy(updatedAt = clock()).also { saveList(it) } to changed
             } ?: return null

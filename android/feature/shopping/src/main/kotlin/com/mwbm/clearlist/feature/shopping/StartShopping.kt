@@ -1,9 +1,11 @@
 package com.mwbm.clearlist.feature.shopping
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,15 +34,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
@@ -57,16 +64,19 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
-import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
- * Start Shopping on a list's screen (iOS `showCombineSheet`, then `showShoppingMode`, ViewsListDetailView.swift:437-451):
- * the Start Shopping sheet for the list [listId], then, once its solo button is tapped, solo shopping mode over
- * everything for [filter]'s items. Cancel, or shopping mode closing, ends it ([onDismiss]). What's shown survives the
- * Activity being recreated (a rotation): the view models live as long as this showing does, not just its screen.
+ * Start Shopping on a list's screen (iOS `showCombineSheet`, then `showShoppingMode` or `combinedSession`,
+ * ViewsListDetailView.swift:437-451): the Start Shopping sheet for the list [listId]; then, once its solo button is
+ * tapped, solo shopping mode over everything for [filter]'s items, or once Start Combined is, combined shopping mode
+ * over the lists chosen (everyone's items, as iOS's session takes them). Cancel, or shopping mode closing, ends it
+ * ([onDismiss]). What's shown survives the Activity being recreated (a rotation): the view models live as long as
+ * this showing does, not just its screen.
  */
 @Composable
 public fun StartShopping(
@@ -76,7 +86,8 @@ public fun StartShopping(
 ) {
     // One showing: its view models are kept under this id until it ends.
     val showing = rememberSaveable { UUID.randomUUID().toString() }
-    var shopping by rememberSaveable { mutableStateOf(false) }
+    // Null while the sheet shows; SOLO once solo shopping starts; else the combined lists' ids, the current one first.
+    var shopping by rememberSaveable { mutableStateOf<String?>(null) }
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Start Shopping needs a ViewModelStoreOwner" }
     val stores = remember(parent) { ShowingStores.of(parent) }
     val end = {
@@ -84,18 +95,36 @@ public fun StartShopping(
         onDismiss()
     }
     val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
-    if (!shopping) {
-        val viewModel =
-            hiltViewModel<StartShoppingViewModel, StartShoppingViewModel.Factory>(owner, key = "start/$listId") { it.create(listId) }
-        StartShoppingSheet(viewModel, onStartSolo = { shopping = true }, onDismiss = end)
-    } else {
-        val viewModel =
-            hiltViewModel<ShoppingModeViewModel, ShoppingModeViewModel.Factory>(owner, key = "shopping/$listId") {
-                it.create(listId, filter)
-            }
-        ShoppingModeScreen(viewModel, onClose = end)
+    when (val mode = shopping) {
+        null -> {
+            val viewModel =
+                hiltViewModel<StartShoppingViewModel, StartShoppingViewModel.Factory>(owner, key = "start/$listId") { it.create(listId) }
+            StartShoppingSheet(
+                viewModel,
+                onStartSolo = { shopping = SOLO },
+                onStartCombined = { ids -> shopping = ids.joinToString(",") },
+                onDismiss = end,
+            )
+        }
+        SOLO -> {
+            val viewModel =
+                hiltViewModel<ShoppingModeViewModel, ShoppingModeViewModel.Factory>(owner, key = "shopping/$listId") {
+                    it.create(listId, filter)
+                }
+            ShoppingModeScreen(viewModel, onClose = end)
+        }
+        else -> {
+            val ids = remember(mode) { mode.split(",").map(UUID::fromString) }
+            val viewModel =
+                hiltViewModel<CombinedShoppingViewModel, CombinedShoppingViewModel.Factory>(owner, key = "combined/$mode") {
+                    it.create(ids)
+                }
+            CombinedShoppingModeScreen(viewModel, onClose = end)
+        }
     }
 }
+
+private const val SOLO = "solo"
 
 /**
  * The view model stores of the showings under way, kept in the screen's own store (a navigation entry's), so they
@@ -141,46 +170,70 @@ internal class ShowingStores : ViewModel() {
     }
 }
 
+/** Where the sheet goes once it has slid away. */
+private sealed interface SheetExit {
+    data object Dismiss : SheetExit
+
+    data object Solo : SheetExit
+
+    data class Combined(
+        val listIds: List<UUID>,
+    ) : SheetExit
+}
+
 /**
- * The Start Shopping sheet (iOS `CombineShoppingSheet`) at the medium and large detents with a grabber: Cancel, the
- * current list (locked, ticked) under "Current List", and "Start Shopping (n items)" in the style's brand colour
- * (`start-shopping-solo`), which slides the sheet away and starts solo shopping ([onStartSolo]). The list going
- * closes it.
+ * The Start Shopping sheet (iOS `CombineShoppingSheet`) at the medium and large detents with a grabber: Cancel; the
+ * current list (locked, ticked) under "Current List"; the other grocery lists to shop with it under "Combine With",
+ * each ticked or not with a tap ([StartShoppingViewModel.toggle]), and the merge rule under them; with two or more
+ * chosen, "Summary" (Lists, Total items). At the foot, "Start Combined (n items)" in the style's brand colour once two
+ * or more are chosen ([onStartCombined] with their ids, the current list first), and the solo start
+ * (`start-shopping-solo`): "Start Shopping (n items)" in the brand colour, or "Just {name}" once combining
+ * ([onStartSolo]). The sheet slides away before either starts. The list going closes it.
  */
 @Composable
 public fun StartShoppingSheet(
     viewModel: StartShoppingViewModel,
     onStartSolo: () -> Unit,
+    onStartCombined: (listIds: List<UUID>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    StartShoppingSheet(state, onStartSolo, onDismiss)
+    StartShoppingSheet(state, onStartSolo, onStartCombined, viewModel::toggle, onDismiss)
 }
 
 @Composable
 internal fun StartShoppingSheet(
     state: StartShoppingState,
     onStartSolo: () -> Unit,
+    onStartCombined: (listIds: List<UUID>) -> Unit,
+    onToggle: (listId: UUID) -> Unit,
     onDismiss: () -> Unit,
+    /** Where the sheet opens: medium, as iOS opens it (large for screenshots of the whole sheet). */
+    initialDetent: SheetDetent = SheetDetent.Medium,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
-    val sheet = rememberClearlistSheetState(DETENTS, SheetDetent.Medium)
+    val sheet = rememberClearlistSheetState(DETENTS, initialDetent)
     val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
-    val started by rememberUpdatedState(onStartSolo)
+    val startedSolo by rememberUpdatedState(onStartSolo)
+    val startedCombined by rememberUpdatedState(onStartCombined)
     var closed by remember { mutableStateOf(false) }
     // Slides away, then hands over: to shopping mode, or back to the list.
-    val close: (solo: Boolean) -> Unit = { solo ->
+    val close: (SheetExit) -> Unit = { exit ->
         if (!closed) {
             closed = true
             scope.launch {
                 sheet.hide()
-                if (solo) started() else dismissed()
+                when (exit) {
+                    SheetExit.Dismiss -> dismissed()
+                    SheetExit.Solo -> startedSolo()
+                    is SheetExit.Combined -> startedCombined(exit.listIds)
+                }
             }
         }
     }
-    LaunchedEffect(state.isGone) { if (state.isGone) close(false) }
+    LaunchedEffect(state.isGone) { if (state.isGone) close(SheetExit.Dismiss) }
     LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = true, containerColor = colors.canvas) {
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
@@ -188,32 +241,71 @@ internal fun StartShoppingSheet(
                 stringResource(R.string.start_shopping_title),
                 BAR_HEIGHT,
                 BAR_CENTRE,
-                leading = { SheetButton(stringResource(R.string.start_shopping_cancel), colors.text, FontWeight.Normal) { close(false) } },
+                leading = {
+                    SheetButton(stringResource(R.string.start_shopping_cancel), colors.text, FontWeight.Normal) { close(SheetExit.Dismiss) }
+                },
             )
             val list = state.list
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (list != null) {
-                    BasicText(
-                        stringResource(R.string.start_shopping_current_list),
-                        Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 9.dp).semantics { heading() },
-                        style = appText(17f, colors.text),
-                    )
-                    CurrentListRow(list, state.uncheckedCount)
+                    // iOS 26 spaces a list a little more once the sheet is docked at its large detent: a section's title
+                    // further from its card, and two-line rows taller (combine-two-large-*.png against combine-two-*).
+                    val docked = sheet.currentDetent == SheetDetent.Large
+                    val rowPadding = if (docked) ROW_VERTICAL_PADDING_LARGE else ROW_VERTICAL_PADDING
+                    SectionTitle(stringResource(R.string.start_shopping_current_list), top = 12.dp, docked)
+                    Card { ListChoiceRow(ShoppingChoice(list, state.uncheckedCount), selected = true, locked = true, rowPadding) {} }
+                    if (state.combinable.isNotEmpty()) {
+                        SectionTitle(stringResource(R.string.start_shopping_combine_with), top = SECTION_GAP, docked)
+                        Card {
+                            state.combinable.forEachIndexed { index, choice ->
+                                if (index > 0) CardSeparator(ROW_SEPARATOR_INSET)
+                                ListChoiceRow(choice, selected = choice.list.id in state.selectedIds, locked = false, rowPadding) {
+                                    onToggle(choice.list.id)
+                                }
+                            }
+                        }
+                        BasicText(
+                            stringResource(R.string.start_shopping_combine_footer),
+                            Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = FOOTER_TOP),
+                            style = bodyLines(colors.text),
+                        )
+                    }
+                    if (state.isCombining) SummarySection(state, afterFooter = state.combinable.isNotEmpty(), docked)
+                    Spacer(Modifier.height(12.dp))
                 }
             }
-            // The foot (iOS `safeAreaInset(edge: .bottom)`): a divider and the solo start, on the canvas.
+            // The foot (iOS `safeAreaInset(edge: .bottom)`): a divider, Start Combined and the solo start, on the canvas.
             Column(
                 Modifier.fillMaxWidth().background(colors.canvas).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.separator))
-                AccentButton(
-                    pluralStringResource(R.plurals.start_shopping_solo, state.uncheckedCount, state.uncheckedCount),
-                    onClick = { if (state.canStartSolo) close(true) },
-                    modifier = Modifier.testTag("start-shopping-solo"),
-                    color = tokens.brand,
-                    enabled = state.canStartSolo,
-                )
+                if (state.isCombining) {
+                    AccentButton(
+                        pluralStringResource(R.plurals.start_shopping_combined, state.totalUnchecked, state.totalUnchecked),
+                        onClick = { if (state.canStartCombined) close(SheetExit.Combined(state.selectedLists.map { it.list.id })) },
+                        color = tokens.brand,
+                        enabled = state.canStartCombined,
+                    )
+                    // "Just Groceries": a plain button in the secondary colour, half strength when it can't start.
+                    BasicText(
+                        stringResource(R.string.start_shopping_just, list?.name.orEmpty()),
+                        Modifier
+                            .alpha(if (state.canStartSolo) 1f else DISABLED_ALPHA)
+                            .clickable(enabled = state.canStartSolo, role = Role.Button) { close(SheetExit.Solo) }
+                            .testTag("start-shopping-solo"),
+                        style = appText(15f, colors.textSecondary, FontWeight.Medium),
+                    )
+                } else {
+                    AccentButton(
+                        pluralStringResource(R.plurals.start_shopping_solo, state.uncheckedCount, state.uncheckedCount),
+                        onClick = { if (state.canStartSolo) close(SheetExit.Solo) },
+                        modifier = Modifier.testTag("start-shopping-solo"),
+                        color = tokens.brand,
+                        enabled = state.canStartSolo,
+                    )
+                }
             }
             if (inPlace !=
                 null
@@ -227,31 +319,78 @@ internal fun StartShoppingSheet(
 }
 
 /**
- * The current list on the sheet (iOS `listRow(primaryList, locked: true)`): its icon on a 36 tile of its wash, its
- * name (15 semibold) and "{n} items", and the ticked circle in its colour. It's locked, which iOS draws at half
- * strength (a disabled button). The other lists' rows, unticked in systemGray3 until chosen, come with combining
- * (M10b).
+ * A section's title (an inset-grouped list's header, in the app's body font), [top] below what's above it and a
+ * little further from its card when the sheet is [docked] at its large detent.
  */
 @Composable
-private fun CurrentListRow(
-    list: ClearList,
-    uncheckedCount: Int,
+private fun SectionTitle(
+    title: String,
+    top: Dp,
+    docked: Boolean,
 ) {
+    BasicText(
+        title,
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 32.dp, end = 32.dp, top = top, bottom = if (docked) TITLE_BOTTOM_LARGE else TITLE_BOTTOM)
+            .semantics { heading() },
+        style = appText(AppTextStyle.BODY, ClearlistTheme.colors.text, FontWeight.Normal),
+    )
+}
+
+/** An inset-grouped section's card: iOS 26's rounded corners on the style's surface (Tint's field). */
+@Composable
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
     val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
-    val listColors = tokens.listColors(list.accentColorHex)
-    val selected = stringResource(R.string.start_shopping_selected)
-    val card = if (tokens.style == ClearlistStyle.TINT) colors.field else colors.surface
-    Row(
+    val card = if (tokens.style == ClearlistStyle.TINT) tokens.colors.field else tokens.colors.surface
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(CARD_RADIUS))
-            .background(card)
+            .background(card),
+        content = content,
+    )
+}
+
+/** The line between a card's rows, from the leading edge of their text. */
+@Composable
+private fun CardSeparator(inset: Dp) {
+    Box(
+        Modifier
+            .padding(start = inset)
+            .fillMaxWidth()
+            .height(0.5.dp)
+            .background(ClearlistTheme.colors.separator),
+    )
+}
+
+/**
+ * A list on the sheet (iOS `listRow`): its icon on a 36 tile of its wash, its name (15 semibold) and "{n} items", and
+ * the circle on the right: ticked in its colour when chosen, an empty systemGray3 ring when not. A tap chooses it or
+ * not; the current list is [locked], which iOS draws at half strength (a disabled button).
+ */
+@Composable
+private fun ListChoiceRow(
+    choice: ShoppingChoice,
+    selected: Boolean,
+    locked: Boolean,
+    verticalPadding: Dp,
+    onTap: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val list = choice.list
+    val listColors = tokens.listColors(list.accentColorHex)
+    val value = stringResource(if (selected) R.string.start_shopping_selected else R.string.start_shopping_not_selected)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !locked, role = Role.Button, onClick = onTap)
             .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = ROW_VERTICAL_PADDING)
-            .semantics(mergeDescendants = true) { stateDescription = selected }
-            .alpha(LOCKED_ALPHA),
+            .padding(horizontal = 16.dp, vertical = verticalPadding)
+            .semantics(mergeDescendants = true) { stateDescription = value }
+            .alpha(if (locked) DISABLED_ALPHA else 1f),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -262,13 +401,61 @@ private fun CurrentListRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(list.name, style = appText(15f, colors.text, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(
-                pluralStringResource(R.plurals.start_shopping_list_items, uncheckedCount, uncheckedCount),
+                pluralStringResource(R.plurals.start_shopping_list_items, choice.uncheckedCount, choice.uncheckedCount),
                 style = appText(13f, colors.textSecondary),
             )
         }
-        Symbol("checkmark.circle.fill", 22f, listColors.base)
+        Symbol(if (selected) "checkmark.circle.fill" else "circle", 22f, if (selected) listColors.base else systemGray3())
     }
 }
+
+/** "Summary" with two or more lists chosen (iOS `Section("Summary")`): how many lists, and how much there is to get. */
+@Composable
+private fun SummarySection(
+    state: StartShoppingState,
+    afterFooter: Boolean,
+    docked: Boolean,
+) {
+    SectionTitle(stringResource(R.string.start_shopping_summary), top = if (afterFooter) SUMMARY_AFTER_FOOTER else SECTION_GAP, docked)
+    Card {
+        SummaryRow(stringResource(R.string.start_shopping_summary_lists), state.selectedLists.size)
+        CardSeparator(16.dp)
+        SummaryRow(stringResource(R.string.start_shopping_summary_total), state.totalUnchecked)
+    }
+}
+
+@Composable
+private fun SummaryRow(
+    label: String,
+    value: Int,
+) {
+    val colors = ClearlistTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(label, Modifier.weight(1f), style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Normal))
+        BasicText("$value", style = appText(AppTextStyle.BODY, colors.text, FontWeight.SemiBold))
+    }
+}
+
+/** The app's body text (the sheet's titles, footer and rows take it from the app's root), on iOS's line spacing. */
+@Composable
+private fun bodyLines(color: Color): TextStyle {
+    val style = appText(AppTextStyle.BODY, color, FontWeight.Normal)
+    return style.copy(lineHeight = (style.fontSize.value * BODY_LINE_SPACING).sp)
+}
+
+/** SF Pro's body: 22 pt lines for 17 pt text. */
+private const val BODY_LINE_SPACING = 22f / 17f
+
+/** UIKit's `systemGray3`, the unticked ring. */
+@Composable
+private fun systemGray3(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF48484A) else Color(0xFFC7C7CC)
 
 private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
@@ -276,9 +463,20 @@ private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 private val BAR_HEIGHT = 66.dp
 private val BAR_CENTRE = 37.dp
 
-/** iOS 26's inset-grouped card corners, and a two-line row's padding (70 tall, combine-*.png). */
+/** iOS 26's inset-grouped card corners, and a two-line row's padding: 70 tall at the medium detent (combine-*.png), 74 at the large one (combine-two-large-*.png). */
 private val CARD_RADIUS = 26.dp
 private val ROW_VERTICAL_PADDING = 17.dp
+private val ROW_VERTICAL_PADDING_LARGE = 18.75.dp
+
+/** A list row's separator starts at its text: the card's 16, the 36 tile and the 12 between them. */
+private val ROW_SEPARATOR_INSET = 64.dp
+
+/** Between a card and the next section's title, and from a card to its footer (combine-two-large-*.png). */
+private val SECTION_GAP = 28.dp
+private val TITLE_BOTTOM = 9.dp
+private val TITLE_BOTTOM_LARGE = 10.75.dp
+private val FOOTER_TOP = 8.dp
+private val SUMMARY_AFTER_FOOTER = 15.dp
 
 /** A disabled button's label, as iOS draws the locked current list. */
-private const val LOCKED_ALPHA = 0.5f
+private const val DISABLED_ALPHA = 0.5f

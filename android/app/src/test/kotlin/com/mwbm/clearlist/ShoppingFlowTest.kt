@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,6 +33,7 @@ import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -56,7 +59,8 @@ import javax.inject.Inject
 
 /**
  * Start Shopping on the app's Hilt graph: from a list's screen, the Start Shopping sheet, its solo start, shopping
- * mode over everything, collecting there, Done Shopping and Finish, and back to the list.
+ * mode over everything, collecting there, Done Shopping and Finish, and back to the list; and its combined start
+ * over a second grocery list.
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -197,6 +201,70 @@ class ShoppingFlowTest {
         waitFor { !shoppingShows() }
         // An everyday list keeps what was collected (a permanent one would be archived and cleared).
         assertEquals(2, runBlocking { items.items("", listId) }.size)
+    }
+
+    /**
+     * Combined shopping on the app's graph: with a second grocery list, Party (Bread and Crisps), the sheet offers it
+     * under Combine With; chosen, Start Combined opens one shop over both, Bread merged; collecting it there ticks
+     * and buys it on both lists; Done Shopping's summary says "From 2 lists" and Finish goes back to the list.
+     */
+    @Test
+    fun `Start Shopping combines another grocery list, and collecting a merged row ticks it on both`() {
+        runBlocking { settings.set(AppSetting.SKIPPED_AUTH, true) }
+        launch()
+        val listId = milkAndBread()
+        val party = ClearList(name = "Party", listType = ListType.GROCERY, emoji = "🎉", accentColorHex = "#AF52DE")
+        val now = Instant.now()
+        runBlocking {
+            lists.upsert(party.toEntity())
+            items.upsertAll(
+                listOf(
+                    ListItem(name = "Bread", category = AisleCategory.BAKERY, sortOrder = 0, createdAt = now),
+                    ListItem(name = "Crisps", category = AisleCategory.SNACKS, sortOrder = 1, createdAt = now),
+                ).map { it.toEntity(party.id, "") },
+            )
+        }
+        open("clearlist://list?id=$listId")
+
+        waitFor { shows("Start Shopping") }
+        compose.onNode(hasText("Start Shopping") and hasClickAction()).performClick()
+        waitFor { compose.onAllNodes(hasText("Party") and hasText("2 items")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Combine With").assertExists()
+        // The phone's medium detent leaves Party below the fold: scrolled to first, as a person would.
+        compose.onNode(hasText("Party") and hasText("2 items") and hasClickAction()).performScrollTo().performClick()
+        waitFor { shows("Start Combined (3 items)") }
+        compose.onNodeWithTag("start-shopping-solo").assertTextEquals("Just Groceries")
+        compose.onNodeWithText("Start Combined (3 items)").performClick()
+        waitFor { shoppingShows() && compose.onAllNodes(hasText("2 lists combined", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("0 of 2 items").assertExists()
+        compose.onNodeWithText("Groceries, Party").assertExists()
+
+        val collect =
+            compose
+                .onNode(
+                    hasText("Bread") and hasAnyAncestor(isDialog()) and
+                        SemanticsMatcher("can Collect") { node ->
+                            node.config
+                                .getOrNull(SemanticsActions.CustomActions)
+                                .orEmpty()
+                                .any { it.label == "Collect" }
+                        },
+                ).fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .first { it.label == "Collect" }
+        compose.runOnUiThread { collect.action() }
+        waitFor { shows("1 of 2 items") }
+        waitFor {
+            runBlocking { items.items("", listId) + items.items("", party.id) }.filter { it.name == "Bread" }.all { it.isChecked }
+        }
+        waitFor { runBlocking { purchases.all() }.count { it.itemName == "bread" } == 2 }
+
+        compose.onNodeWithText("Done Shopping").performClick()
+        waitFor { shows("Shopping Complete!") }
+        compose.onNodeWithText("From 2 lists").assertExists()
+        compose.onNodeWithText("Finish").performClick()
+        waitFor { !shoppingShows() }
+        compose.onNodeWithTag("add-item").assertExists()
     }
 
     /** The shopping step of iOS StylesAndKindsUITests `testEveryStyleRunsTheCoreListFlow`: shopping mode in every style. */

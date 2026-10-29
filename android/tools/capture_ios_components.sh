@@ -25,6 +25,13 @@
 #   shopping-basket   shopping mode with prices, a budget, notes, amounts, Milk's chosen 🥛, a confident learned route
 #                     and Show Collected open (the basket total, "Sorted by your usual path"); run it last, as it
 #                     leaves the prices in the simulator's store
+# Combined shopping: CLEARLIST_IOS_PATCH=tools/ios_gallery_combined.patch adds a second grocery list, Party (Milk,
+# Crisps, Lemonade), for these (start from an app with no data, e.g. `xcrun simctl uninstall <udid> com.mwbm.Clearlist`,
+# and capture combine-two first: the combined screens collect Crisps):
+#   combine-two        the Start Shopping sheet with Party under Combine With, chosen (Start Combined, "Just Groceries")
+#   combine-two-large  the same at the large detent: the merge rule and the Summary in view
+#   combined           combined shopping mode over Groceries and Party, Milk merged, Crisps collected
+#   combined-summary   its summary after Done Shopping ("Shopping Complete!", "From 2 lists")
 #
 # The sheet's signed-in states need sample data the gallery doesn't have: CLEARLIST_IOS_PATCH=tools/ios_gallery_sharing.patch
 # adds them to the debug gallery (`#if DEBUG` / `StyleGallery.screen` only), patching a copy of ios/, never ios/ itself:

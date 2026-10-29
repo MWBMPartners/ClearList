@@ -188,12 +188,20 @@ abstract class ShoppingTestBase {
             )
     }
 
-    /** Shopping mode for [list] (showing [filter]'s items) over what [seed] stored; nothing shown yet. */
-    protected suspend fun TestScope.shop(
-        list: ClearList = groceries,
-        filter: PersonFilter = PersonFilter.Everyone,
-        seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {},
-    ): Shop {
+    /** The Room store, repository and real sync engine (signed in as Sam) a shopping view model runs over. */
+    protected class World(
+        val store: RoomListStore,
+        val db: ClearlistDatabase,
+        val repository: ListRepository,
+        val engine: SharedListSyncEngine,
+        val purchases: RoomPurchaseHistoryStore,
+        val routes: RoomAisleMemoryStore,
+        val auth: AuthClient,
+        val alerts: ListAlerts,
+    )
+
+    /** The store holding what [seed] stored, and the engine configured over it; nothing shown yet. */
+    protected suspend fun TestScope.world(seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {}): World {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val db =
             Room
@@ -231,27 +239,63 @@ abstract class ShoppingTestBase {
         engine.loadMyDisplayName()
         backend.calls.clear()
         val repository = ListRepository(store, engine, auth, clock = { now })
-        val purchases = RoomPurchaseHistoryStore(db)
-        val routes = RoomAisleMemoryStore(db)
+        return World(store, db, repository, engine, RoomPurchaseHistoryStore(db), RoomAisleMemoryStore(db), auth, alerts)
+    }
+
+    /** Shopping mode for [list] (showing [filter]'s items) over what [seed] stored; nothing shown yet. */
+    protected suspend fun TestScope.shop(
+        list: ClearList = groceries,
+        filter: PersonFilter = PersonFilter.Everyone,
+        seed: suspend ClearlistDatabase.(RoomListStore) -> Unit = {},
+    ): Shop {
+        val world = world(seed)
         val make = {
             ShoppingModeViewModel(
                 list.id,
                 filter,
-                store,
-                repository,
-                engine,
-                auth,
+                world.store,
+                world.repository,
+                world.engine,
+                world.auth,
                 settings,
-                RoomRememberedEmoji(db),
-                PurchaseHistoryRecorder(purchases) { now },
-                routes,
-                alerts,
+                RoomRememberedEmoji(world.db),
+                PurchaseHistoryRecorder(world.purchases) { now },
+                world.routes,
+                world.alerts,
                 Clock.fixed(now, ZoneOffset.UTC),
             )
         }
         val vm = make()
         runCurrent()
-        return Shop(vm, store, db, repository, engine, purchases, routes, auth, make)
+        return Shop(vm, world.store, world.db, world.repository, world.engine, world.purchases, world.routes, world.auth, make)
+    }
+
+    /** Combined shopping mode over [lists] (the current one first), in [world]; nothing shown yet. */
+    protected fun TestScope.combinedShop(
+        world: World,
+        lists: List<ClearList>,
+    ): CombinedShoppingViewModel {
+        val vm =
+            CombinedShoppingViewModel(
+                lists.map { it.id },
+                world.store,
+                world.repository,
+                world.engine,
+                world.auth,
+                settings,
+                RoomRememberedEmoji(world.db),
+                PurchaseHistoryRecorder(world.purchases) { now },
+                world.routes,
+                Clock.fixed(now, ZoneOffset.UTC),
+            )
+        runCurrent()
+        return vm
+    }
+
+    /** The server sends [text] over the realtime socket. */
+    protected fun TestScope.receive(text: String) {
+        checkNotNull(deliver)(text)
+        runCurrent()
     }
 
     /** The server accepts the channel's join, as Supabase does, so presence goes out. */

@@ -11,8 +11,12 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.core.featureslogic.CombinedShoppingContent
+import com.mwbm.clearlist.core.featureslogic.CombinedShoppingSession
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import com.mwbm.clearlist.core.featureslogic.ShoppingModeContent
+import com.mwbm.clearlist.core.featureslogic.ShoppingSnapshot
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -20,6 +24,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -119,6 +124,73 @@ object ShoppingSamples {
         list: ClearList = groceries,
         items: List<ListItem> = ShoppingSamples.items,
     ): StartShoppingState = StartShoppingState(loaded = true, list = list, items = items, isGone = false)
+
+    /** What tools/ios_gallery_combined.patch adds: a second grocery list, Party, with Milk, Crisps and Lemonade. */
+    val party =
+        ClearList(
+            id = id(2),
+            name = "Party",
+            listType = ListType.GROCERY,
+            emoji = "🎉",
+            accentColorHex = "#AF52DE",
+            createdAt = NOW,
+            updatedAt = NOW.minusSeconds(30 * 60),
+        )
+
+    val partyItems: List<ListItem> =
+        listOf("Milk" to AisleCategory.DAIRY, "Crisps" to AisleCategory.SNACKS, "Lemonade" to AisleCategory.BEVERAGES).mapIndexed {
+            index,
+            (name, category),
+            ->
+            ListItem(
+                id = id(20 + index),
+                name = name,
+                category = category,
+                sortOrder = index,
+                createdAt =
+                    NOW.minusSeconds(
+                        (30L + 3 - index) * 60,
+                    ),
+            )
+        }
+
+    /** iOS `combine-two-*`: Groceries' sheet with Party under Combine With, chosen. */
+    fun combineState(
+        selected: Boolean = true,
+        combinable: List<ShoppingChoice> = listOf(ShoppingChoice(party, partyItems.size)),
+    ): StartShoppingState =
+        startState().copy(
+            combinable = combinable,
+            selectedIds = setOf(groceries.id) + if (selected) combinable.map { it.list.id } else emptyList(),
+        )
+
+    /**
+     * iOS `combined-*`: Groceries and Party shopped together, Crisps collected during the shop (Groceries' Sourdough,
+     * Bananas and Eggs were collected before it, so they're not part of it).
+     */
+    fun combinedState(
+        lists: List<Pair<ClearList, List<ListItem>>> = listOf(groceries to items, party to partyItems),
+        collect: List<String> = listOf("Crisps"),
+        summary: Boolean = false,
+        flashing: Set<String> = emptySet(),
+    ): CombinedShoppingState {
+        var snapshot = ShoppingSnapshot(lists.map { it.first }, lists.associate { (list, rows) -> list.id to rows })
+        val session = CombinedShoppingSession(snapshot.lists, snapshot.items)
+        for (name in collect) {
+            val row = session.allItems(snapshot).first { it.name == name }
+            val ticked = session.check(row, snapshot, "Sam", NOW).associateBy { it.id }
+            snapshot = snapshot.copy(items = snapshot.items.mapValues { (_, rows) -> rows.map { ticked[it.id] ?: it } })
+        }
+        return CombinedShoppingState(
+            loaded = true,
+            content = CombinedShoppingContent.of(session, snapshot, flashing = flashing, locale = Locale.UK),
+            isGone = false,
+            showsSummary = summary,
+            isFinished = false,
+            keepScreenOn = true,
+            rememberedEmoji = emptyMap(),
+        )
+    }
 }
 
 /** Shopping mode drawn in place over an iPhone 17 Pro's screen: 62 dp for its status bar, 34 for its home indicator. */

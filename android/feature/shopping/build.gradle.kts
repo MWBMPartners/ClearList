@@ -36,7 +36,15 @@ dependencies {
 val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
 tasks.withType<Test>().configureEach {
     inputs
-        .files(fileTree(iosSources) { include("ViewsShoppingModeView.swift", "ViewsCombineShoppingSheet.swift") })
-        .withPropertyName("iosSources")
+        .files(
+            fileTree(iosSources) {
+                include(
+                    "ViewsShoppingModeView.swift",
+                    "ViewsCombineShoppingSheet.swift",
+                    "ViewsCombinedShoppingModeView.swift",
+                    "ModelsCombinedSession.swift",
+                )
+            },
+        ).withPropertyName("iosSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }

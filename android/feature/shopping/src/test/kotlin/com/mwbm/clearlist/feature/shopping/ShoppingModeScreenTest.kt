@@ -234,7 +234,15 @@ class ShoppingModeScreenTest {
     private fun showSheet(initial: StartShoppingState) {
         compose.setContent {
             ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
-                Phone { StartShoppingSheet(initial, onStartSolo = { calls += "solo" }, onDismiss = { calls += "dismissed" }) }
+                Phone {
+                    StartShoppingSheet(
+                        initial,
+                        onStartSolo = { calls += "solo" },
+                        onStartCombined = { calls += "combined" },
+                        onToggle = { calls += "toggle" },
+                        onDismiss = { calls += "dismissed" },
+                    )
+                }
             }
         }
         settle()

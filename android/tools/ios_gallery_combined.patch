@@ -1,0 +1,110 @@
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -30,6 +30,7 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        defer { if ["combine-two", "combine-two-large", "combined", "combined-summary"].contains(screen) { addPartyList(in: context) } }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -83,11 +84,30 @@
+         try? context.save()
+     }
+ 
++    /// A second grocery list to shop with Groceries (`combine-two`, `combine-two-large`, `combined`, `combined-summary`):
++    /// Milk (merged with Groceries' Milk), Crisps and Lemonade; added once.
++    static func addPartyList(in context: ModelContext) {
++        let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
++        guard !existing.contains(where: { $0.name == "Party" }) else { return }
++        let party = ClearList(name: "Party", emoji: "🎉", listType: .grocery, accentColorHex: "#AF52DE", isPinned: false)
++        AccountDataMigration.bindNewPersonalList(party)
++        context.insert(party)
++        for (index, item) in [("Milk", AisleCategory.dairy), ("Crisps", .snacks), ("Lemonade", .beverages)].enumerated() {
++            let row = ListItem(name: item.0, emoji: "", category: item.1, sortOrder: index)
++            row.createdAt = Date(timeIntervalSinceNow: -(30 + Double(3 - index)) * 60)
++            row.list = party
++            context.insert(row)
++        }
++        party.updatedAt = Date(timeIntervalSinceNow: -30 * 60)
++        try? context.save()
++    }
++
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+-        case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "grocery", "shopping", "more", "combine", "recipe",
++             "combine-two", "combine-two-large", "combined", "combined-summary": return groceriesName
+         default: return nil
+         }
+     }
+diff --git a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift
++++ b/ios/Clearlist/ViewsListDetailView.swift
+@@ -298,7 +298,16 @@
+             case "event": showEventSheet = true
+             case "shareout": showShareOut = true
+             case "more": showQuickAddMore = true
+-            case "combine": showCombineSheet = true
++            case "combine", "combine-two", "combine-two-large": showCombineSheet = true
++            case "combined", "combined-summary":
++                let lists = (try? modelContext.fetch(FetchDescriptor<ClearList>())) ?? []
++                if let party = lists.first(where: { $0.name == "Party" }) {
++                    // Crisps collected during the shop (unticked again first, so it joins on every launch).
++                    for item in party.items where item.name == "Crisps" && item.isChecked { item.toggleChecked() }
++                    let session = CombinedShoppingSession(lists: [list, party])
++                    if let crisps = session.allItems.first(where: { $0.name == "Crisps" }) { session.checkItem(crisps) }
++                    combinedSession = session
++                }
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
+             default: break
+diff --git a/ios/Clearlist/ViewsCombineShoppingSheet.swift b/ios/Clearlist/ViewsCombineShoppingSheet.swift
+--- a/ios/Clearlist/ViewsCombineShoppingSheet.swift
++++ b/ios/Clearlist/ViewsCombineShoppingSheet.swift
+@@ -20,6 +20,9 @@
+     ) private var allLists: [ClearList]
+ 
+     @State private var selectedIDs: Set<UUID>
++    #if DEBUG
++    @State private var galleryDetent: PresentationDetent = StyleGallery.screen == "combine-two-large" ? .large : .medium
++    #endif
+ 
+     let primaryList: ClearList
+     let onStartSolo: () -> Void
+@@ -167,8 +170,19 @@
+                 .background(Theme.current.canvas)
+             }
+         }
++        #if DEBUG
++        .presentationDetents([.medium, .large], selection: $galleryDetent)
++        #else
+         .presentationDetents([.medium, .large])
++        #endif
+         .presentationDragIndicator(.visible)
++        #if DEBUG
++        .task {
++            if StyleGallery.screen == "combine-two" || StyleGallery.screen == "combine-two-large" {
++                selectedIDs.formUnion(combinableLists.map(\.id))
++            }
++        }
++        #endif
+     }
+ 
+     private func listRow(_ list: ClearList, locked: Bool) -> some View {
+diff --git a/ios/Clearlist/ViewsCombinedShoppingModeView.swift b/ios/Clearlist/ViewsCombinedShoppingModeView.swift
+--- a/ios/Clearlist/ViewsCombinedShoppingModeView.swift
++++ b/ios/Clearlist/ViewsCombinedShoppingModeView.swift
+@@ -126,6 +126,9 @@
+                 if let primary = session.sourceLists.first {
+                     learnedLayout = ShoppingTrip.learnedLayout(for: primary, in: modelContext)
+                 }
++                #if DEBUG
++                if StyleGallery.screen == "combined-summary" { showSummary = true }
++                #endif
+             }
+ 
+             if showSummary {
