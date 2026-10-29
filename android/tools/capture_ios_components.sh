@@ -17,8 +17,17 @@
 #   item     Item Details on the LOML list's first item, at its medium detent ([.medium, .large])
 #   emoji    the Emoji sheet over it, with the system emoji keyboard up
 #   signin   the sign-in screen the app opens on when nobody is signed in (`-clearlist.skippedAuth NO`, no gallery)
+#   share    the LOML list's Share List sheet signed out ("Sign in to share lists"), saved as share-signin-*
 #
-# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all ten screens)
+# The sheet's signed-in states need sample data the gallery doesn't have: CLEARLIST_IOS_PATCH=tools/ios_gallery_sharing.patch
+# adds them to the debug gallery (`#if DEBUG` / `StyleGallery.screen` only), patching a copy of ios/, never ios/ itself:
+#   share-new          the Share List sheet signed in, the list not shared yet (role picker, Share This List)
+#   name               the display-name prompt ("What should others call you?") over it, as Share This List opens it
+#   share-owner        the shared list's sheet as its owner: two invite links, three members (one online), recent activity
+#   share-owner-large  the same at the large detent
+#   share-member       the same as an editor member: members, recent activity and Leave List, no invite links
+#
+# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
 set -euo pipefail
 
@@ -32,6 +41,13 @@ screens=("$@")
 [ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more archive item emoji signin)
 out="$android/docs/ios-reference/components"
 mkdir -p "$out"
+if [ -n "${CLEARLIST_IOS_PATCH:-}" ]; then
+  # Patched in a copy, so the checkout's ios/ (and anything uncommitted in it) is never touched.
+  patch_file="$(cd "$(dirname "$CLEARLIST_IOS_PATCH")" && pwd)/$(basename "$CLEARLIST_IOS_PATCH")"
+  cp -R "$ios" "$work/ios"
+  patch -p2 -s -d "$work/ios" < "$patch_file"
+  ios="$work/ios"
+fi
 
 xcodebuild -jobs 2 -project "$ios/Clearlist.xcodeproj" -scheme Clearlist -configuration Debug \
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$work/dd" build \
@@ -53,17 +69,20 @@ for screen in "${screens[@]}"; do
       fi
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
-      sleep 7
-      xcrun simctl io "$udid" screenshot "$work/$screen-$style-$mode.png" > /dev/null 2>&1
+      # The name prompt opens over the share sheet, a second presentation.
+      if [ "$screen" = name ]; then sleep 10; else sleep 7; fi
+      name="$screen"
+      [ "$screen" = share ] && name=share-signin
+      xcrun simctl io "$udid" screenshot "$work/$name-$style-$mode.png" > /dev/null 2>&1
       # 1000 px tall, 256 colours: small enough to keep in git.
-      python3 - "$work/$screen-$style-$mode.png" "$out/$screen-$style-$mode.png" <<'PY'
+      python3 - "$work/$name-$style-$mode.png" "$out/$name-$style-$mode.png" <<'PY'
 import sys
 from PIL import Image
 image = Image.open(sys.argv[1]).convert("RGB")
 image.thumbnail((1000, 1000))
 image.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(sys.argv[2], optimize=True)
 PY
-      echo "$screen-$style-$mode.png"
+      echo "$name-$style-$mode.png"
     done
   done
 done

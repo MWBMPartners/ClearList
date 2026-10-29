@@ -25,13 +25,13 @@ public sealed interface JoinNotice {
 
 /**
  * Asks for a display name, when one is needed, before a join (iOS `displayNamePrompt(before:)`,
- * ViewsComponentsDisplayNamePrompt.swift:51-95). The prompt sheet is the sharing UI's (M8).
+ * ViewsComponentsDisplayNamePrompt.swift:51-95): the app's [DisplayNamePrompter], whose sheet the shell shows.
  */
 public fun interface DisplayNameGate {
     public suspend fun beforeJoining(join: suspend () -> Unit)
 
     public companion object {
-        /** Until the prompt exists: the join runs at once, as iOS runs it when no prompt is needed. */
+        /** No prompt: the join runs at once, as iOS runs it when no prompt is needed. */
         public val NONE: DisplayNameGate = DisplayNameGate { join -> join() }
     }
 }

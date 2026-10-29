@@ -439,6 +439,51 @@ class ComponentBehaviourTest {
     }
 
     @Test
+    fun `a sheet that can't grow rises above a keyboard by its height, never past the status bar`() {
+        // iOS moves a `[.medium]` sheet (the name prompt) up over the keyboard; one with a large detent grows instead.
+        var lift by mutableStateOf(0f)
+        show {
+            val state = rememberClearlistSheetState(listOf(SheetDetent.Medium))
+            LaunchedEffect(Unit) { state.show() }
+            Box(Modifier.testTag("window").size(360.dp, 700.dp)) {
+                ClearlistSheetLayout(state, onDismiss = {}, topInset = 40f, lift = lift) {
+                    Box(Modifier.testTag("content").fillMaxSize())
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val medium = SheetGeometry(window.height, 40f).top(SheetDetent.Medium)
+
+        fun top() =
+            compose
+                .onNodeWithTag("content")
+                .fetchSemanticsNode()
+                .boundsInRoot.top - window.top
+        val height =
+            compose
+                .onNodeWithTag("content")
+                .fetchSemanticsNode()
+                .boundsInRoot.height
+        assertEquals(medium, top(), 1f)
+        lift = 100f
+        compose.waitForIdle()
+        assertEquals(medium - 100f, top(), 1f)
+        assertEquals(
+            "it keeps its height",
+            height,
+            compose
+                .onNodeWithTag("content")
+                .fetchSemanticsNode()
+                .boundsInRoot.height,
+            1f,
+        )
+        lift = window.height
+        compose.waitForIdle()
+        assertEquals(40f, top(), 1f)
+    }
+
+    @Test
     fun `a sheet's window has no dim of its own and the theme's status bar icons from its first frame`() {
         // On the API 37 emulator the platform's 60% dim flashed for a frame as each sheet opened, and the dialog window
         // kept light (white) status bar icons over a light sheet's dim; iOS keeps them dark in light mode and light in

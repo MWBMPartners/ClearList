@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AcceptInviteResult
+import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
@@ -323,8 +324,38 @@ public class FakeBackend : SharedListBackend {
     }
 
     override suspend fun fetchMyDisplayName(): String? {
+        fetchNameGate?.let {
+            fetchNameGate = null
+            it.await()
+        }
         reachable()
+        nameFetches++
+        if (failAt == "fetchName") throw IOException("fetchName failed")
         return displayName
+    }
+
+    /** Profile name reads (kept out of [calls], which tests compare whole). */
+    public var nameFetches: Int = 0
+
+    /** Holds the next profile name read until completed. */
+    public var fetchNameGate: CompletableDeferred<Unit>? = null
+
+    /** Names saved with `set_display_name`, as validated. */
+    public val savedNames: MutableList<String> = mutableListOf()
+
+    /** Holds the next name save until completed. */
+    public var setNameGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun setDisplayName(name: String): String {
+        val trimmed = DisplayNames.validated(name)
+        setNameGate?.let {
+            setNameGate = null
+            it.await()
+        }
+        step("setName")
+        savedNames += trimmed
+        displayName = trimmed
+        return trimmed
     }
 
     public fun requests(): List<String> = calls.filter { it != "upsert-started" }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.SignInFlow
@@ -78,6 +79,8 @@ class ShellViewModel
         private val invites: InviteRedemption,
         private val session: AppSession,
         private val signIn: SignInFlow,
+        /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
+        val joinNamePrompter: DisplayNamePrompter,
     ) : ViewModel() {
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->

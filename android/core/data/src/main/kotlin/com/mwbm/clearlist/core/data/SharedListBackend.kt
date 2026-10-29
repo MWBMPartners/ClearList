@@ -61,6 +61,9 @@ public interface SharedListBackend {
 
     public suspend fun fetchMyDisplayName(): String?
 
+    /** Validates and saves the name (`set_display_name`); returns it trimmed. */
+    public suspend fun setDisplayName(name: String): String
+
     public suspend fun fetchActivity(listId: UUID): List<ListActivityRow>
 
     public suspend fun upsertListRows(rows: List<JsonObject>)
@@ -146,6 +149,8 @@ public class SupabaseSharedListBackend(
     ): Unit = rest.logActivity(listId, action, displayName, itemName, itemEmoji, targetName)
 
     override suspend fun fetchMyDisplayName(): String? = rest.fetchMyDisplayName()
+
+    override suspend fun setDisplayName(name: String): String = rest.setDisplayName(name)
 
     override suspend fun fetchActivity(listId: UUID): List<ListActivityRow> = rest.fetchActivity(listId)
 

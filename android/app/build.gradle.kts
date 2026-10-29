@@ -55,6 +55,8 @@ dependencies {
     implementation(project(":feature:itemdetail"))
     // The sign-in screen the app opens on, and its sheet.
     implementation(project(":feature:auth"))
+    // The name prompt before a join.
+    implementation(project(":feature:sharing"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

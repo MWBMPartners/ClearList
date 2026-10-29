@@ -239,7 +239,7 @@ public fun ClearlistBottomSheet(
     LocalSheetsInPlace.current?.let { inPlace ->
         LaunchedEffect(Unit) { state.show() }
         val topInset = with(LocalDensity.current) { inPlace.topInset.toPx() }
-        ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content)
+        ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content = content)
         return
     }
     Dialog(
@@ -273,15 +273,19 @@ public fun ClearlistBottomSheet(
         }
         val density = LocalDensity.current
         val topInset = WindowInsets.statusBars.getTop(density).toFloat()
-        val keyboard = WindowInsets.ime.getBottom(density) > 0
+        val keyboardHeight = WindowInsets.ime.getBottom(density)
+        val keyboard = keyboardHeight > 0
         LaunchedEffect(Unit) { state.show() }
         LaunchedEffect(keyboard) {
             if (keyboard && SheetDetent.Large in state.detents) state.animateTo(SheetDetent.Large)
         }
+        // A sheet that can't grow to large (the name prompt's `[.medium]`) rises above the keyboard instead, as iOS
+        // moves it, keeping its height.
+        val lift = if (SheetDetent.Large in state.detents) 0f else keyboardHeight.toFloat()
         // The dialog is a composition of its own: its testTags reach UI Automator as resource ids too, as the
         // Activity's do (inventory §6).
         Box(Modifier.semantics { testTagsAsResourceId = true }) {
-            ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, content)
+            ClearlistSheetLayout(state, dismiss, modifier, showsGrabber, containerColor, topInset, lift = lift, content = content)
         }
     }
 }
@@ -304,7 +308,8 @@ public val LocalSheetsInPlace: ProvidableCompositionLocal<SheetsInPlace?> = stat
 /**
  * The dim and the sheet at [state]'s place, filling the space it's given: what [ClearlistBottomSheet] shows in its
  * window, and what screenshots and Robolectric tests draw directly, in place or in a popup (Robolectric never lets a
- * text field in a dialog window settle). [topInset] is the status bar's height in pixels.
+ * text field in a dialog window settle). [topInset] is the status bar's height in pixels; [lift] raises the sheet by
+ * that many pixels (a keyboard's height under a sheet with no large detent), never above [topInset].
  */
 @Composable
 public fun ClearlistSheetLayout(
@@ -314,6 +319,7 @@ public fun ClearlistSheetLayout(
     showsGrabber: Boolean = state.detents.size > 1,
     containerColor: Color = ClearlistTheme.colors.canvas,
     topInset: Float = 0f,
+    lift: Float = 0f,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -361,7 +367,9 @@ public fun ClearlistSheetLayout(
                     val height = (geometry.height - minOf(top, lowest)).roundToInt() - insetPx
                     val width = constraints.maxWidth - 2 * insetPx
                     val placeable = measurable.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, top.roundToInt()) }
+                    // Raised by [lift] (a keyboard under a sheet that can't grow), never above the status bar.
+                    val shown = if (lift > 0f) maxOf(top - lift, topInset) else top
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, shown.roundToInt()) }
                 }.clip(shape)
                 .background(containerColor, shape)
                 .draggable(

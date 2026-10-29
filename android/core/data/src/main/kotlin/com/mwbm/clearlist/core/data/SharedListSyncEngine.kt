@@ -297,18 +297,36 @@ public class SharedListSyncEngine(
         activityByList.value = emptyMap()
     }
 
-    public suspend fun loadMyDisplayName(): String? {
+    public suspend fun loadMyDisplayName(): String? =
+        try {
+            fetchMyDisplayName()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
+    /**
+     * The profile's display name, null when it has none. Throws when it couldn't be read, so "no name" is never
+     * guessed from a failed request (iOS `fetchMyDisplayName`); once read, the name is kept for presence, the feed
+     * and attribution.
+     */
+    public suspend fun fetchMyDisplayName(): String? {
         cachedDisplayName?.let { return it }
-        val name =
-            try {
-                backend.fetchMyDisplayName()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
+        val name = backend.fetchMyDisplayName()
         if (isCurrentOperation()) cachedDisplayName = name
         return name
+    }
+
+    /**
+     * Sets the display name on the profile and every membership row (iOS `setDisplayName`, `set_display_name`):
+     * trimmed, 1 to 60 characters, else [com.mwbm.clearlist.core.network.SupabaseError.InvalidInput] with the rule
+     * before any request. The saved name is used from now on. Returns it.
+     */
+    public suspend fun setDisplayName(name: String): String {
+        val saved = backend.setDisplayName(name)
+        if (isCurrentOperation()) cachedDisplayName = saved
+        return saved
     }
 
     // Outbound (hot paths). Call each right after the local write.

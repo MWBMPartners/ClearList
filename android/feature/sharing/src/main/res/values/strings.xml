@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The display-name prompt before sharing or joining (ViewsComponentsDisplayNamePrompt.swift:108-151). -->
+    <string name="name_prompt_title">What should others call you?</string>
+    <string name="name_prompt_message">People you share lists with see it under the items you add, like “Added 2 min ago by Sam”. You can change it in Settings.</string>
+    <string name="name_prompt_field">Your name</string>
+    <string name="name_prompt_cancel">Cancel</string>
+    <string name="name_prompt_save">Save</string>
+</resources>

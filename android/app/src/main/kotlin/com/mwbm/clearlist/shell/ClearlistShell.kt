@@ -50,6 +50,7 @@ import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
+import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
 import java.util.UUID
 
 /**
@@ -129,6 +130,7 @@ fun ClearlistAppShell(
                         },
                     )
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
+                    DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }
         }
     }

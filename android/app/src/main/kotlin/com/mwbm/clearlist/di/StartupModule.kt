@@ -6,6 +6,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.mwbm.clearlist.core.data.AppLinkRouter
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppStartup
+import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.PendingItemDelete
@@ -32,7 +33,8 @@ import javax.inject.Singleton
 annotation class ProcessLifecycle
 
 /**
- * The app shell's services: the start-up pipeline and its steps, invites and links that open the app. One of each
+ * The app shell's services: the start-up pipeline and its steps, invites (with the name prompt before a join) and links
+ * that open the app. One of each
  * per process, on the main-thread [ApplicationScope] the engine is confined to.
  */
 @Module
@@ -62,6 +64,16 @@ object StartupModule {
             auth.accountLease
         }
 
+    /** The name prompt before a join from an invite (ContentView.swift:77, :700); the shell shows it. */
+    @Provides
+    @Singleton
+    fun joinNamePrompter(
+        auth: AuthClient,
+        engine: SharedListSyncEngine,
+        prefs: PreferenceStore,
+        @ApplicationScope scope: CoroutineScope,
+    ): DisplayNamePrompter = DisplayNamePrompter(auth, engine, prefs, scope)
+
     @Provides
     @Singleton
     fun inviteRedemption(
@@ -69,7 +81,8 @@ object StartupModule {
         settings: AppSettings,
         engine: SharedListSyncEngine,
         @ApplicationScope scope: CoroutineScope,
-    ): InviteRedemption = InviteRedemption(auth, settings, engine, scope)
+        namePrompter: DisplayNamePrompter,
+    ): InviteRedemption = InviteRedemption(auth, settings, engine, scope, namePrompter)
 
     /** Items from a link go into their list ([ListsModule]); recipe imports come with recipes (M12). */
     @Provides
