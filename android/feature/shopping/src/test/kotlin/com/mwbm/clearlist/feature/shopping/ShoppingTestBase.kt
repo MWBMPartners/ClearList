@@ -5,10 +5,12 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeShoppingNotices
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -69,6 +71,10 @@ abstract class ShoppingTestBase {
     protected val backend: FakeBackend = FakeBackend()
     protected val settings: InMemoryAppSettings = InMemoryAppSettings()
     protected val alertsHost: AlertsHost = AlertsHost()
+
+    /** The ongoing notification's notices, and the service shopping mode drives them through. */
+    protected val notices: FakeShoppingNotices = FakeShoppingNotices()
+    protected val activities: ShoppingActivityService by lazy { ShoppingActivityService(notices) { account } }
     private val opened = mutableListOf<ClearlistDatabase>()
     protected val t0: Instant = Instant.parse("2026-10-28T18:00:00Z")
     protected val now: Instant = Instant.parse("2026-10-28T18:30:00Z")
@@ -263,6 +269,7 @@ abstract class ShoppingTestBase {
                 world.routes,
                 world.alerts,
                 Clock.fixed(now, ZoneOffset.UTC),
+                activities,
             )
         }
         val vm = make()
@@ -287,6 +294,7 @@ abstract class ShoppingTestBase {
                 PurchaseHistoryRecorder(world.purchases) { now },
                 world.routes,
                 Clock.fixed(now, ZoneOffset.UTC),
+                activities,
             )
         runCurrent()
         return vm

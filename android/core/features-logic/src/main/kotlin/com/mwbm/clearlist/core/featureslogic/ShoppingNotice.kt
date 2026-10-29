@@ -1,0 +1,168 @@
+package com.mwbm.clearlist.core.featureslogic
+
+import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.model.ClearList
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * The start of solo shopping's notification (iOS `ShoppingActivityService.start(for:)`): the list as it is now, with
+ * [totalItems] on it (iOS `list.totalCount`; the rows shopping shows then count instead, [ShoppingLiveState.totalItems]).
+ */
+public fun ShoppingLiveStart.Companion.solo(
+    list: ClearList,
+    totalItems: Int,
+): ShoppingLiveStart =
+    ShoppingLiveStart(
+        listId = list.id.toString().uppercase(),
+        listName = list.name,
+        listEmoji = list.emoji,
+        totalItems = totalItems,
+        accentColorHex = list.accentColorHex,
+        mode = ShoppingMode.SOLO,
+    )
+
+/** The start of combined shopping's notification (iOS `startCombined`): the session's name, emoji, size and colour. */
+public fun ShoppingLiveStart.Companion.combined(
+    session: CombinedShoppingSession,
+    snapshot: ShoppingSnapshot,
+): ShoppingLiveStart =
+    ShoppingLiveStart(
+        // iOS gives a combined activity an id of its own: it's no one list.
+        listId = UUID.randomUUID().toString().uppercase(),
+        listName = session.displayName(snapshot),
+        listEmoji = session.displayEmoji(snapshot),
+        totalItems = session.totalCount(snapshot),
+        accentColorHex = session.accentColorHex(snapshot),
+        mode = ShoppingMode.COMBINED,
+    )
+
+/** A receipt scan's notification (iOS `startReceiptScan`), named by [scanId]. */
+public fun ShoppingLiveStart.Companion.receiptScan(scanId: String): ShoppingLiveStart =
+    ShoppingLiveStart(
+        listId = scanId,
+        listName = "Scanning Receipt",
+        listEmoji = "🧾",
+        totalItems = 0,
+        accentColorHex = "#007AFF",
+        mode = ShoppingMode.RECEIPT_SCAN,
+    )
+
+/**
+ * What the ongoing shopping notification says (iOS `ShoppingLockScreenView` and the Dynamic Island,
+ * ShoppingActivityWidget.swift): shopping leads with the next item to pick up ("Next: Mango"), then "3 of 12 items ·
+ * 🍎 Produce", "Aisle 1/5" and the basket's "~£8.40"; its status-bar chip has the count (iOS's compact count) or
+ * "Done"; up to three rows of the current aisle can be ticked from it, as from iOS's expanded island. A receipt scan
+ * reads "Scanning Receipt", the shop's name or "Detecting items…", and "N items found".
+ */
+public data class ShoppingNotice(
+    /** The small line above (iOS's secondary 12 pt line): "Shopping · Groceries", "Combined Shopping · …". */
+    val header: String,
+    /** The main line: "Next: Mango", "All collected", the list's name; a scan's shop or "Detecting items…". */
+    val headline: String,
+    /** "3 of 12 items · 🍎 Produce"; "N items found" while scanning, null before any is counted. */
+    val detail: String?,
+    /** "Aisle 1/5 · ~£8.40", whichever iOS shows; null for neither. */
+    val extra: String?,
+    /** In iOS's ring: the next item's emoji, ✅ once all is collected, else the list's (🧾 while scanning). */
+    val emoji: String,
+    /** The list's colour, for the ring and the bar. */
+    val accentColorHex: String,
+    /** The status-bar chip (iOS's compact trailing): "3/12", "Done", or a scan's item count. */
+    val chip: String,
+    val progress: Int,
+    val progressMax: Int,
+    /** A scan has no end to measure against (iOS draws its bar without progress). */
+    val indeterminate: Boolean,
+    /** The rows it can tick (iOS's expanded island: up to three, the next one highlighted). */
+    val rows: List<Row>,
+    /** What TalkBack says for it (iOS's headline label). */
+    val accessibilityLabel: String,
+) {
+    /** One tappable row: a tap ticks it, or unticks it once collected (iOS `ToggleItemIntent` with `!isChecked`). */
+    public data class Row(
+        val item: LiveItem,
+        val isNext: Boolean,
+    ) {
+        /** "○ 🥭 Mango", "✓ 🍌 Bananas": iOS draws `circle` or `checkmark.circle.fill`, the emoji and the name. */
+        public val label: String
+            get() = listOf(if (item.isChecked) "✓" else "○", item.emoji.trim(), item.name).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+    public companion object {
+        /** The rows the expanded island shows at most (iOS `islandRows(limit: 3)`). */
+        public const val ROWS: Int = 3
+
+        /**
+         * The notification for [start] in [state]. The basket's estimate is in [currencyCode] (Settings ▸ Currency),
+         * written for [locale].
+         */
+        public fun of(
+            start: ShoppingLiveStart,
+            state: ShoppingLiveState,
+            currencyCode: String,
+            locale: Locale = Locale.getDefault(),
+        ): ShoppingNotice =
+            if (start.mode ==
+                ShoppingMode.RECEIPT_SCAN
+            ) {
+                scan(start, state)
+            } else {
+                shopping(start, state, currencyCode, locale)
+            }
+
+        private fun shopping(
+            start: ShoppingLiveStart,
+            state: ShoppingLiveState,
+            currencyCode: String,
+            locale: Locale,
+        ): ShoppingNotice {
+            val shown = ShoppingPresentation(start, state)
+            val kind = if (start.mode == ShoppingMode.COMBINED) "Combined Shopping" else "Shopping"
+            val next = state.nextItemIndex
+            val aisles = state.aisleProgress?.let { done -> state.totalAisles?.let { "Aisle $done/$it" } }
+            val estimate = state.estimatedTotal?.takeIf { it > 0 }?.let { "~" + CurrencyFormat.asCurrency(it, currencyCode, locale) }
+            return ShoppingNotice(
+                header = "$kind · ${start.listName}",
+                headline = shown.headline,
+                detail = "${shown.collected} of ${shown.total} items" + state.currentAisle?.let { " · $it" }.orEmpty(),
+                extra = listOfNotNull(aisles, estimate).joinToString(" · ").ifEmpty { null },
+                emoji = shown.emoji,
+                accentColorHex = start.accentColorHex,
+                chip =
+                    when {
+                        shown.nextItem == null && shown.isComplete -> "Done"
+                        else -> shown.countText
+                    },
+                progress = shown.collected,
+                progressMax = shown.total,
+                indeterminate = false,
+                rows = state.islandRows(ROWS).map { (index, item) -> Row(item, isNext = index == next) },
+                accessibilityLabel = shown.accessibilityLabel,
+            )
+        }
+
+        private fun scan(
+            start: ShoppingLiveStart,
+            state: ShoppingLiveState,
+        ): ShoppingNotice {
+            val found = state.scanItemsFound
+            return ShoppingNotice(
+                header = start.listName,
+                headline = state.scanStoreName ?: "Detecting items…",
+                detail = found?.let { "$it items found" },
+                extra = null,
+                emoji = start.listEmoji,
+                accentColorHex = start.accentColorHex,
+                chip = "${found ?: 0}",
+                progress = 0,
+                progressMax = 0,
+                indeterminate = true,
+                rows = emptyList(),
+                accessibilityLabel =
+                    listOfNotNull(start.listName, state.scanStoreName ?: "Detecting items…", found?.let { "$it items found" })
+                        .joinToString(", "),
+            )
+        }
+    }
+}

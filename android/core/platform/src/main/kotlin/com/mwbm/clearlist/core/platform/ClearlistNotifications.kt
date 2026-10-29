@@ -33,13 +33,17 @@ public object ClearlistNotifications {
     /** Pushes about a shared list ("James collected 5 items", "Sam gave you …"); `list-notify` names it (PLAN §3). */
     public const val SHARED_LISTS: String = "shared_lists"
 
+    /** A shopping trip's or a receipt scan's ongoing notification (iOS's Live Activity, [AndroidShoppingNotices]). */
+    public const val SHOPPING: String = "shopping"
+
     /** One notification id per kind; each notice's own id is its tag. */
     private const val DUE_NOTIFICATION: Int = 1
     private const val SHARED_LIST_NOTIFICATION: Int = 2
 
     /**
      * Creates the channels (again is harmless). iOS presents its notices as a banner with a sound, so they're high
-     * importance: Android's heads-up.
+     * importance: Android's heads-up. A Live Activity makes no sound and never drops down as a banner: the shopping
+     * channel is default importance (a Live Update can't be promoted from a minimum one) with no sound or vibration.
      */
     public fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -49,6 +53,10 @@ public object ClearlistNotifications {
                 NotificationChannel(REMINDERS, context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(DUE_ITEMS, context.getString(R.string.channel_due_items), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(SHARED_LISTS, context.getString(R.string.channel_shared_lists), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(SHOPPING, context.getString(R.string.channel_shopping), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
             ),
         )
     }
@@ -158,8 +166,8 @@ public object ClearlistNotifications {
                     ?.let(::setComponent)
             }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    /** The app as its launcher icon opens it, for a notice about no list in particular. */
-    private fun openApp(context: Context): PendingIntent? =
+    /** The app as its launcher icon opens it, for a notice about no list in particular (and the shopping notification). */
+    internal fun openApp(context: Context): PendingIntent? =
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
             PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

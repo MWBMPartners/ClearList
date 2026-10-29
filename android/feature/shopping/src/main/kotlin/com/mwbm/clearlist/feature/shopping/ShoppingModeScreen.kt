@@ -79,6 +79,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.AskForNotifications
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -108,6 +109,10 @@ public class ShoppingModeActions(
  * shows, a shared list shows this user shopping and the screen stays awake if Settings ▸ Keep Screen On says so
  * (iOS `isIdleTimerDisabled`). The ✕, Finish, or the list going close it ([onClose], once it has slid away); Back
  * closes it too, or with the summary up, goes back to the shop.
+ *
+ * The trip shows as an ongoing notification (iOS's Live Activity): the first time shopping mode shows, Android 13+
+ * asks once for permission to post it, as the app asks only once ([AskForNotifications]); without it shopping goes
+ * on with no notification.
  */
 @Composable
 public fun ShoppingModeScreen(
@@ -120,6 +125,7 @@ public fun ShoppingModeScreen(
         viewModel.shown()
         onDispose { viewModel.hidden() }
     }
+    AskForNotifications(ask = true)
     val cover = rememberCoverState()
     val scope = rememberCoroutineScope()
     val closed by rememberUpdatedState(onClose)

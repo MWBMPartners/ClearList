@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.SharedListAccountTransitions
 import com.mwbm.clearlist.core.data.SharedListBackend
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.InviteTokenStore
@@ -44,7 +45,8 @@ object SyncModule {
     fun accountTransitions(
         @ApplicationScope scope: CoroutineScope,
         engine: Provider<SharedListSyncEngine>,
-    ): SharedListAccountTransitions = SharedListAccountTransitions(scope) { engine.get() }
+        shoppingActivities: Provider<ShoppingActivityService>,
+    ): SharedListAccountTransitions = SharedListAccountTransitions(scope, { shoppingActivities.get() }) { engine.get() }
 
     @Provides
     @Singleton

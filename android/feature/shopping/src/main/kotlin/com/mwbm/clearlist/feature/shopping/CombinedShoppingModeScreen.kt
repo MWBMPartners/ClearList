@@ -50,6 +50,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CombinedItem
 import com.mwbm.clearlist.core.featureslogic.CombinedShoppingContent
+import com.mwbm.clearlist.core.platform.AskForNotifications
 import kotlinx.coroutines.launch
 
 /** What combined shopping mode's controls do. */
@@ -72,6 +73,10 @@ public class CombinedShoppingActions(
  * while it shows, every shared list's channel is held and the screen stays awake if Settings ▸ Keep Screen On says
  * so. The ✕, Finish, or every list going close it ([onClose], once it has slid away); Back closes it too, or with the
  * summary up, goes back to the shop.
+ *
+ * The trip shows as an ongoing notification (iOS's Live Activity): the first time shopping mode shows, Android 13+
+ * asks once for permission to post it, as the app asks only once ([AskForNotifications]); without it shopping goes
+ * on with no notification.
  */
 @Composable
 public fun CombinedShoppingModeScreen(
@@ -83,6 +88,7 @@ public fun CombinedShoppingModeScreen(
         viewModel.shown()
         onDispose { viewModel.hidden() }
     }
+    AskForNotifications(ask = true)
     val cover = rememberCoverState()
     val scope = rememberCoroutineScope()
     val closed by rememberUpdatedState(onClose)

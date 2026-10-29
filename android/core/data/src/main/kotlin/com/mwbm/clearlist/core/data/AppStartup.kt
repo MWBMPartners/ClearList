@@ -13,6 +13,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * decides when each runs and in which order; the app implements them over Room, the engine and the backend.
  */
 public interface StartupSteps {
+    /**
+     * The first time this process is in the foreground, ends a shopping notification an earlier process left (iOS
+     * `endStaleLiveActivitiesOnce`, ContentView.swift:80, :126, :218-226). Not at launch while in the background: a tap
+     * on the notification can start the app just to take it.
+     */
+    public fun endStaleShoppingNotice()
+
     /** The shared-list engine: queues, realtime, then a reconcile and flush (ContentView.swift:89-91). */
     public suspend fun configureSync()
 
@@ -67,8 +74,9 @@ public interface StartupSteps {
  * local steps never interleave: Room suspends where SwiftData doesn't, so two archive passes could otherwise
  * archive one trip twice.
  *
- * iOS steps with no Android counterpart are left out: ending stale Live Activities (the ongoing shopping
- * notification comes with M10), reloading the remembered-emoji cache (screens read Room), the debug style gallery,
+ * Ending stale Live Activities (the ongoing shopping notification) runs first, outside the pipelines, whenever the app
+ * is active, as iOS's does. iOS steps with no Android counterpart are left out: reloading the remembered-emoji cache
+ * (screens read Room), the debug style gallery,
  * account-data migration and the App Group inbox and its markers (pre-scope iOS data; Android's widget and share
  * target write in-process), the Keychain move of the old API key, and republishing widget and Watch snapshots (M13).
  * iOS's `NotificationService.reconcile` re-arms reminders in the foreground; [launch] does too, as alarms don't
@@ -97,6 +105,7 @@ public class AppStartup(
         lease: AccountLease,
         isActive: Boolean,
     ): Job? {
+        if (isActive) steps.endStaleShoppingNotice()
         if (launchedFor == lease) return null
         launchedFor = lease
         starterSettled = false
@@ -128,6 +137,7 @@ public class AppStartup(
     /** The app came to the foreground (ContentView.swift:125-146). Null before the main screens have appeared. */
     public fun foreground(): Job? {
         val lease = launchedFor ?: return null
+        steps.endStaleShoppingNotice()
         return scope.launch {
             val completed =
                 serial.withLock {

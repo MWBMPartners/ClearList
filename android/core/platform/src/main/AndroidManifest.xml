@@ -9,6 +9,11 @@
         is used (AlarmManagerDueReminderAlarms). Not USE_EXACT_ALARM, which Play keeps for alarm-clock and calendar apps.
     -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!--
+        Android 16+: the shopping notification may be promoted to a Live Update (iOS's Live Activity, PLAN §6.3), with
+        its status-bar chip. A normal permission; the person can still turn Live Updates off for the app.
+    -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application>
         <!-- A due reminder's alarm going off: it posts the notice (only this app's alarms reach it). -->

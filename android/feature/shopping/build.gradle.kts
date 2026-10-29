@@ -16,6 +16,8 @@ dependencies {
     // What the screen shows (ShoppingModeContent), the route (ShoppingItemOrdering) and Finish's rules (ShoppingTrip).
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
+    // The trip's ongoing notification asks once for permission to post (AskForNotifications).
+    implementation(project(":core:platform"))
     // The summary's Scan Receipt: the receipt scanner for the list, then Finish.
     implementation(project(":feature:receipts"))
     implementation(libs.androidx.compose.foundation)

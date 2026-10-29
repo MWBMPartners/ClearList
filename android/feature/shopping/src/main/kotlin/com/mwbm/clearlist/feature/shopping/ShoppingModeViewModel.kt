@@ -11,15 +11,18 @@ import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.ShoppingTripFinisher
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
 import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingModeContent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.featureslogic.afterCollecting
+import com.mwbm.clearlist.core.featureslogic.solo
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -120,8 +123,9 @@ private data class Read(
  * archives and clears a permanent list ([ShoppingTripFinisher]). Every write goes through [ListRepository]. One per
  * showing of shopping mode.
  *
- * [liveState] is what the ongoing notification shows (M10c draws it): the screen's state while shopping, none while
- * the summary is up.
+ * [liveState] is what the ongoing notification shows ([ShoppingActivityService]): started once shopping mode shows,
+ * following the shop, ended at Done (its last count stays a few seconds) and again by Keep Shopping, and ended at
+ * once when shopping mode goes without Done, as iOS drives its Live Activity.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = ShoppingModeViewModel.Factory::class)
@@ -140,6 +144,7 @@ public class ShoppingModeViewModel
         aisleMemory: AisleMemoryStore,
         private val alerts: ListAlerts,
         private val clock: Clock,
+        activities: ShoppingActivityService,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -240,6 +245,16 @@ public class ShoppingModeViewModel
                 }.distinctUntilChanged()
                 .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+        /** The ongoing notification, from the list as shopping mode first shows it (iOS `start(for: list)`). */
+        private val trip =
+            TripActivity(activities) {
+                state.value.content?.let { ShoppingLiveStart.solo(it.list, totalItems = it.totalCount) }
+            }
+
+        init {
+            viewModelScope.launch { liveState.collect(trip::changed) }
+        }
+
         private val currentList: ClearList? get() = list.value
 
         // Showing (iOS onAppear / onDisappear)
@@ -248,11 +263,13 @@ public class ShoppingModeViewModel
         public fun shown() {
             isShown = true
             currentList?.let(::subscribe)
+            trip.shown()
         }
 
         /** Shopping mode has gone: the list no longer shows this user shopping, and the channel is released. */
         public fun hidden() {
             isShown = false
+            trip.hidden()
             subscribedListId?.let {
                 engine.setShopping(false, it)
                 engine.unsubscribe(it)
@@ -330,11 +347,15 @@ public class ShoppingModeViewModel
         /** Done Shopping: the summary over the list as it is now (iOS `onDone`). A list that has gone closes instead. */
         public fun done() {
             val list = currentList ?: return
-            session.update { it.copy(summary = ShoppingSummary.of(list, items.value)) }
+            val summary = ShoppingSummary.of(list, items.value)
+            // The notification keeps the whole list's count for a few seconds (iOS `end(checkedCount:total:)`).
+            trip.done(summary.collectedCount, summary.totalCount)
+            session.update { it.copy(summary = summary) }
         }
 
-        /** Keep Shopping (or a tap on the dim): back to the shop. */
+        /** Keep Shopping (or a tap on the dim): back to the shop, and the notification starts again. */
         public fun keepShopping() {
+            trip.keepShopping()
             session.update { it.copy(summary = null) }
         }
 

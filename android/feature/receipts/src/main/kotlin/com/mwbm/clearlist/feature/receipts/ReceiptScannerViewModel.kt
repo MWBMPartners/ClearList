@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.ReceiptScanner
 import com.mwbm.clearlist.core.data.ScanAllowance
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
 import com.mwbm.clearlist.core.network.ScanBalance
 import dagger.Binds
@@ -68,9 +69,13 @@ public class ReceiptScannerViewModel
         private val scanner: ReceiptScanner,
         private val allowance: ScanAllowance,
         private val images: ReceiptImages,
+        private val activities: ShoppingActivityService,
     ) : ViewModel() {
         private val scan = MutableStateFlow(ReceiptScannerState())
         private var processing: Job? = null
+
+        /** The read under way's token for its ongoing notification (iOS `scanID`). */
+        private var scanId: String? = null
 
         public val state: StateFlow<ReceiptScannerState> =
             combine(scan, allowance.balance) { current, balance -> current.copy(allowance = balance) }
@@ -100,11 +105,17 @@ public class ReceiptScannerViewModel
 
         private suspend fun read(photo: Bitmap) {
             scan.value = ReceiptScannerState(phase = ScanPhase.PROCESSING, photo = photo, usingAi = scanner.usesAi)
+            // "Scanning Receipt" shows as an ongoing notification while it reads (iOS `startReceiptScan`).
+            endScanActivity()
+            val token = activities.startReceiptScan().also { scanId = it }
+            // A newer photo ends it before starting its own, and closing ends it ([close]).
             val parsed =
                 scanner.read(images.photo(photo)) { message ->
                     // A non-blocking note while the on-device read runs.
                     scan.update { it.copy(aiFallbackMessage = message, usingAi = false) }
                 }
+            activities.updateReceiptScan(parsed.items.size, parsed.storeName, token)
+            endScanActivity()
             scan.update {
                 it.copy(
                     phase = if (parsed.items.isEmpty()) ScanPhase.NO_ITEMS else ScanPhase.REVIEW,
@@ -128,6 +139,18 @@ public class ReceiptScannerViewModel
         public fun close() {
             processing?.cancel()
             processing = null
+            endScanActivity()
+        }
+
+        /** Ends this scanner's receipt-scan notification, never a shopping trip's (iOS `endScanActivity`). */
+        private fun endScanActivity() {
+            val token = scanId ?: return
+            scanId = null
+            activities.endReceiptScan(token)
+        }
+
+        override fun onCleared() {
+            endScanActivity()
         }
     }
 

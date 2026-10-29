@@ -6,6 +6,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.FakeShoppingNotices
+import com.mwbm.clearlist.core.data.ShoppingActivityService
+import com.mwbm.clearlist.core.data.ShoppingNotices
+import com.mwbm.clearlist.core.featureslogic.ShoppingLiveStart
+import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
+import com.mwbm.clearlist.core.featureslogic.ShoppingMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +43,8 @@ class ReceiptScannerViewModelTest {
     private val authScope = CoroutineScope(Job())
     private val store = ViewModelStore()
     private val images = FakeImages()
+    private val notices = FakeShoppingNotices()
+    private val activities = ShoppingActivityService(notices) { "user" }
     private val photo = ReceiptSamples.receiptPhoto()
 
     @After
@@ -55,7 +63,7 @@ class ReceiptScannerViewModelTest {
         val viewModel =
             ViewModelProvider.create(
                 store,
-                viewModelFactory { initializer { ReceiptScannerViewModel(graph.scanner, graph.allowance, images) } },
+                viewModelFactory { initializer { ReceiptScannerViewModel(graph.scanner, graph.allowance, images, activities) } },
             )[
                 "scanner",
                 ReceiptScannerViewModel::class,
@@ -263,5 +271,64 @@ class ReceiptScannerViewModelTest {
             assertEquals(ScanPhase.PROCESSING, vm.state.value.phase)
             assertNull(vm.state.value.parsed)
             assertEquals(0, images.recognised)
+        }
+
+    // The receipt-scan notification (iOS's receipt-scan Live Activity, ViewsReceiptScannerView.swift:227-279)
+
+    @Test
+    fun `reading a photo shows Scanning Receipt as a notification, gone once it's read`() =
+        runTest {
+            val (graph, vm) = scanner()
+            val hold = CompletableDeferred<Unit>()
+            graph.server.reply("/functions/v1/parse-receipt", 200, ReceiptSamples.edgeReceipt, hold)
+            vm.process(photo)
+            runCurrent()
+            val scanning = checkNotNull(notices.receiptScan)
+            assertEquals("Scanning Receipt", scanning.start.listName)
+            assertEquals(0, scanning.state.scanItemsFound)
+            hold.complete(Unit)
+            runCurrent()
+            assertNull(notices.receiptScan)
+            // What it read reached it just before it went (iOS updates, then ends at once).
+            val read = notices.history.last { it.kind == ShoppingNotices.Kind.RECEIPT_SCAN }.state
+            assertEquals(2 to "Tesco", read.scanItemsFound to read.scanStoreName)
+        }
+
+    @Test
+    fun `a new photo starts a notification of its own, and closing takes it away`() =
+        runTest {
+            val (graph, vm) = scanner()
+            val first = CompletableDeferred<Unit>()
+            val second = CompletableDeferred<Unit>()
+            graph.server.reply("/functions/v1/parse-receipt", 200, ReceiptSamples.edgeReceipt, first)
+            graph.server.reply("/functions/v1/parse-receipt", 200, ReceiptSamples.edgeReceipt, second)
+            vm.process(photo)
+            runCurrent()
+            val firstScan = checkNotNull(notices.receiptScan).start.listId
+            vm.process(ReceiptSamples.receiptPhoto())
+            runCurrent()
+            val secondScan = checkNotNull(notices.receiptScan).start.listId
+            assertTrue(firstScan != secondScan)
+            // The first read finishing late touches nothing of the second's.
+            first.complete(Unit)
+            runCurrent()
+            assertEquals(secondScan, notices.receiptScan?.start?.listId)
+            vm.close()
+            assertNull(notices.receiptScan)
+            second.complete(Unit)
+            runCurrent()
+            assertNull(notices.receiptScan)
+        }
+
+    @Test
+    fun `a scan never touches a shopping trip's notification`() =
+        runTest {
+            val (_, vm) = scanner()
+            val trip = ShoppingLiveStart("LIST", "Groceries", "🛒", 2, "#34C759", ShoppingMode.SOLO)
+            activities.start(trip, ShoppingLiveState(checkedCount = 1, totalItems = 2))
+            vm.process(photo)
+            runCurrent()
+            vm.close()
+            assertEquals(trip, notices.shopping?.start)
         }
 }

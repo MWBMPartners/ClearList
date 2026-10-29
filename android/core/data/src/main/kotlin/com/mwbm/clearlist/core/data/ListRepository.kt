@@ -1,10 +1,13 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.CompanionToggle
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
+import com.mwbm.clearlist.core.featureslogic.ToggleRequest
 import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -24,7 +27,8 @@ import java.util.UUID
  * - an item added: [SharedListSyncEngine.itemAdded], sent at once with "added" in the feed. Items a link adds go
  *   through [SharedListSyncEngine.itemEdited] instead: sent after the 400 ms pause, no feed entry, as only iOS's save
  *   observer sends them;
- * - ticked or unticked: [SharedListSyncEngine.itemToggled];
+ * - ticked or unticked: [SharedListSyncEngine.itemToggled]; from the shopping notification's rows,
+ *   [SharedListSyncEngine.itemEdited], as only iOS's save observer sends a queued toggle;
  * - a chip bumping an item's quantity: [SharedListSyncEngine.pushItem];
  * - an item given to someone, or to nobody: [SharedListSyncEngine.itemAssigned], sent at once with the feed's
  *   `claimed`, `assigned` or `unassigned`; several at once (Share Out, Take Turns, Clear): [SharedListSyncEngine.itemsAssigned];
@@ -360,6 +364,35 @@ public class ListRepository(
             engine.itemToggled(item, written)
             engine.listEdited(written)
             item
+        }
+
+    /**
+     * A tap on the shopping notification's row (iOS `ExtensionItemMutation.apply` on a queued `ToggleQueueItem`, which
+     * `ContentView.processToggleQueue` runs, ServicesExtensionItemMutation.swift): the item takes the tap's state,
+     * ticked at the moment of the tap and, on a shared list, signed with the user's name once it has loaded, and the
+     * list is marked updated. On a shared list it goes as iOS's save observer sends such a change: after the pause, with
+     * nothing in the list's feed ([SharedListSyncEngine.itemEdited]). Returns the item before and after; null when
+     * nothing applies (another list's item, a view-only copy, gone).
+     */
+    public suspend fun applyCompanionToggle(
+        list: ClearList,
+        toggle: ToggleRequest,
+    ): Pair<ListItem, ListItem>? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val itemId = Ids.parse(toggle.itemId) ?: return@localEdit null
+            val name = engine.myDisplayNameIfLoaded
+            val (written, change) =
+                store.edit(list.key) { current ->
+                    val item = item(itemId) ?: return@edit null
+                    val (updated, touched) = CompanionToggle.apply(toggle, item, current, name, clock()) ?: return@edit null
+                    val changed = updated.asStored(current)
+                    saveItem(changed)
+                    touched.asStored().also { saveList(it) } to (item to changed)
+                } ?: return@localEdit null
+            engine.itemEdited(change.second, written)
+            engine.listEdited(written)
+            change
         }
 
     /** One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. */

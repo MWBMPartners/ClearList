@@ -291,7 +291,10 @@ public data class ShoppingLiveStart(
     val totalItems: Int,
     val accentColorHex: String,
     val mode: ShoppingMode,
-)
+) {
+    /** The starts iOS's `ShoppingActivityService` makes: `solo`, `combined` and `receiptScan` (ShoppingNotice.kt). */
+    public companion object
+}
 
 /** What changes as items are ticked (iOS `ShoppingActivityAttributes.ContentState`). */
 public data class ShoppingLiveState(

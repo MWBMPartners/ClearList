@@ -20,6 +20,8 @@ class AppSessionTest {
     private class Steps : StartupSteps {
         val ran = mutableListOf<String>()
 
+        override fun endStaleShoppingNotice() = Unit
+
         override suspend fun configureSync() {
             ran += "launch"
         }

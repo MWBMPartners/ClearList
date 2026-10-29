@@ -19,6 +19,13 @@ class AppStartupTest {
         var holdSeed: CompletableDeferred<Unit>? = null
         var failing: String? = null
 
+        /** When the stale shopping notice was ended, by how many steps had run then. */
+        val staleEnds = mutableListOf<Int>()
+
+        override fun endStaleShoppingNotice() {
+            staleEnds += ran.size
+        }
+
         private fun record(step: String) {
             ran += step
             if (failing == step) throw IOException("$step failed")
@@ -105,6 +112,25 @@ class AppStartupTest {
             startup.launch(current, isActive = true)
             runCurrent()
             assertEquals(launchSteps, steps.ran)
+        }
+
+    @Test
+    fun `a stale shopping notice is ended first whenever the app is active, not at a launch in the background`() =
+        runTest {
+            val startup = AppStartup(steps, this) { current }
+            startup.launch(current, isActive = false)
+            runCurrent()
+            assertEquals(emptyList(), steps.staleEnds)
+            startup.foreground()
+            runCurrent()
+            // Before the foreground's own steps (iOS ends them before anything else, ContentView.swift:80, :126).
+            assertEquals(listOf(launchSteps.size - 1), steps.staleEnds)
+            steps.ran.clear()
+            steps.staleEnds.clear()
+            current = AccountLease("user-b")
+            startup.launch(current, isActive = true)
+            runCurrent()
+            assertEquals(listOf(0), steps.staleEnds)
         }
 
     @Test

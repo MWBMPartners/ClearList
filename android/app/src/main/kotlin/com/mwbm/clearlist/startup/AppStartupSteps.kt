@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.data.PersonalBackup
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.data.StartupSteps
 import com.mwbm.clearlist.core.database.RoomStartupMaintenance
 import com.mwbm.clearlist.core.network.AccountOperation
@@ -35,8 +36,11 @@ class AppStartupSteps
         private val alerts: ListAlerts,
         private val dueReminders: DueReminders,
         private val push: PushRegistration,
+        private val shoppingActivities: ShoppingActivityService,
         @param:ApplicationScope private val scope: CoroutineScope,
     ) : StartupSteps {
+        override fun endStaleShoppingNotice() = shoppingActivities.endStaleOnce()
+
         override suspend fun configureSync() = engine.configure()
 
         override suspend fun seedOrSettleStarterList(): Boolean = maintenance.seedOrSettleStarterList()

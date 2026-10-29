@@ -83,6 +83,10 @@
             Re-arms due reminders when Android loses or moves them: a reboot, a new time zone or clock time, an update,
             exact alarms allowed. These broadcasts still reach a manifest receiver on Android 8+.
         -->
+        <!-- A tap on a row of the shopping notification (iOS ToggleItemIntent): only this app's notification reaches it. -->
+        <receiver
+            android:name=".startup.ShoppingTapReceiver"
+            android:exported="false" />
         <receiver
             android:name=".startup.RearmRemindersReceiver"
             android:exported="false">
