@@ -114,6 +114,8 @@ public class SettingsActions(
     public val saveKey: () -> Unit = {},
     /** Receipt AI ▸ the field's clear button: empties it and removes the saved key. */
     public val clearKey: () -> Unit = {},
+    /** Credits ▸ a library's licence named only by its terms' address: the browser. */
+    public val openLink: (String) -> Unit = {},
 )
 
 /**
@@ -146,6 +148,25 @@ private class SheetViewModelStoreOwner(
 internal enum class SettingsPage {
     MAIN,
     CURRENCY,
+
+    /** About ▸ Credits. */
+    CREDITS,
+
+    /** Credits ▸ Open-Source Libraries (Android's own). */
+    LIBRARIES,
+
+    /** A licence's text, from Credits or a library. */
+    LICENSE,
+    ;
+
+    /** The stack that shows this page: from Settings, through Credits for its own pages. */
+    val stack: List<SettingsPage>
+        get() =
+            when (this) {
+                MAIN -> listOf(MAIN)
+                CURRENCY, CREDITS -> listOf(MAIN, this)
+                LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
+            }
 }
 
 /**
@@ -222,6 +243,7 @@ public fun SettingsSheet(
                 editKey = viewModel::editKey,
                 saveKey = viewModel::saveKey,
                 clearKey = viewModel::clearKey,
+                openLink = { url -> context.open(Intent(Intent.ACTION_VIEW, url.toUri())) },
                 turnOnNotifications = {
                     // iOS prompts while undetermined, else opens the app's settings (ViewsComponentsListAlertsSection.swift:21-31).
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && prompt != null && !prompt.hasAsked) {
@@ -241,8 +263,8 @@ public fun SettingsSheet(
 }
 
 /**
- * The sheet showing [state]. [version] is About ▸ Version's "1.0 (1)". [initialPage], [scroll] and [currencyList] open it
- * as screenshots need it.
+ * The sheet showing [state]. [version] is About ▸ Version's "1.0 (1)". [initialPage] (with [initialLicense] for a
+ * licence's page), [scroll] and [currencyList] open it as screenshots need it.
  */
 @Composable
 internal fun SettingsSheet(
@@ -256,8 +278,13 @@ internal fun SettingsSheet(
     scroll: ScrollState = rememberScrollState(),
     currencyList: LazyListState = rememberLazyListState(),
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
+    initialLicense: CreditsLicense? = null,
 ) {
-    var page by rememberSaveable { mutableStateOf(initialPage) }
+    // The navigation stack, and the licence its licence page shows.
+    var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
+    var license by rememberSaveable { mutableStateOf(initialLicense?.key) }
+    val push: (SettingsPage) -> Unit = { pages = pages + it }
+    val pop: () -> Unit = { pages = pages.dropLast(1) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
@@ -273,18 +300,18 @@ internal fun SettingsSheet(
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberClearlistHaptics()
     ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState, containerColor = ClearlistTheme.colors.canvas) {
-        BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+        BackHandler(enabled = pages.size > 1) { pop() }
         AnimatedContent(
-            targetState = page,
+            targetState = pages,
             transitionSpec = {
                 // A push from the trailing edge, as a navigation stack does; back slides the other way.
-                val forward = targetState != SettingsPage.MAIN
+                val forward = targetState.size > initialState.size
                 slideInHorizontally(tween(PUSH_MILLIS)) { if (forward) it else -it / 3 } togetherWith
                     slideOutHorizontally(tween(PUSH_MILLIS)) { if (forward) -it / 3 else it }
             },
             label = "settings push",
-        ) { shown ->
-            when (shown) {
+        ) { stack ->
+            when (stack.last()) {
                 SettingsPage.MAIN ->
                     SettingsContent(
                         state,
@@ -295,8 +322,9 @@ internal fun SettingsSheet(
                         onDone = close,
                         onCurrency = {
                             query = ""
-                            page = SettingsPage.CURRENCY
+                            push(SettingsPage.CURRENCY)
                         },
+                        onCredits = { push(SettingsPage.CREDITS) },
                         onSignOut = { confirmingSignOut = true },
                         onResetRoute = { resetting = it.storeName },
                         onClearHistory = { confirmingClear = true },
@@ -308,11 +336,33 @@ internal fun SettingsSheet(
                         onQueryChange = { query = it },
                         onSelect = { code ->
                             actions.setCurrency(code)
-                            page = SettingsPage.MAIN
+                            pop()
                         },
-                        onBack = { page = SettingsPage.MAIN },
+                        onBack = pop,
                         listState = currencyList,
                     )
+                SettingsPage.CREDITS ->
+                    CreditsPage(
+                        onBack = pop,
+                        onOpen = { opened ->
+                            license = opened.key
+                            push(SettingsPage.LICENSE)
+                        },
+                        onLibraries = { push(SettingsPage.LIBRARIES) },
+                    )
+                SettingsPage.LIBRARIES ->
+                    LibrariesPage(
+                        rememberLibraries(),
+                        onBack = pop,
+                        onOpen = { opened ->
+                            license = opened.key
+                            push(SettingsPage.LICENSE)
+                        },
+                    )
+                SettingsPage.LICENSE ->
+                    license?.let(CreditsLicense::of)?.let { shown ->
+                        LicensePage(shown, rememberLibraries(), onBack = pop, onOpenLink = actions.openLink)
+                    }
             }
         }
     }
@@ -377,12 +427,25 @@ private fun SettingsContent(
     onSignOut: () -> Unit,
     onResetRoute: (LearnedRoutes.Row) -> Unit,
     onClearHistory: () -> Unit,
+    onCredits: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, trailing = { SheetButton(stringResource(R.string.settings_done), onClick = onDone) })
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
-            FormSections(settingsSections(state, actions, version, notificationAccess, onCurrency, onSignOut, onResetRoute, onClearHistory))
+            FormSections(
+                settingsSections(
+                    state,
+                    actions,
+                    version,
+                    notificationAccess,
+                    onCurrency,
+                    onSignOut,
+                    onResetRoute,
+                    onClearHistory,
+                    onCredits,
+                ),
+            )
             Spacer(Modifier.height(footInset() + 32.dp))
         }
     }

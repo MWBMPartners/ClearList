@@ -138,6 +138,26 @@
     <string name="settings_get_app">Get ClearList</string>
     <string name="settings_send_feedback">Send Feedback</string>
 
+    <!--
+        Credits (:863-889). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
+        SwiftData, Material Symbols for SF Symbols, ML Kit for Vision. The typefaces word for word.
+    -->
+    <string name="credits_title">Credits</string>
+    <string name="credits_built_with">Clearlist is built with Jetpack Compose and Room.</string>
+    <string name="credits_icons">Icons from Material Symbols by Google, under the Apache License 2.0.</string>
+    <string name="credits_ocr">OCR powered by ML Kit text recognition.</string>
+    <string name="credits_typefaces">Typefaces</string>
+    <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
+    <string name="credits_figtree">Figtree by Erik Kennedy (Tint).</string>
+    <string name="credits_dm_sans">DM Sans by Colophon Foundry (Soft).</string>
+    <string name="credits_manrope">Manrope by Mikhail Sharanda and JetBrains Mono by JetBrains (Compact).</string>
+    <string name="credits_ofl">All under the SIL Open Font License 1.1, included with the app.</string>
+    <!-- Android only: the licences' texts (iOS bundles the typefaces' without a screen) and the libraries Android ships. -->
+    <string name="credits_licenses">Licenses</string>
+    <string name="credits_libraries">Open-Source Libraries</string>
+    <!-- A library's caption: %1$s its version, %2$s its licences. -->
+    <string name="credits_library_caption">%1$s · %2$s</string>
+
     <!-- The Currency picker (ViewsCurrencyPickerView.swift:53-120). -->
     <string name="currency_title">Currency</string>
     <string name="currency_search">Search currencies</string>

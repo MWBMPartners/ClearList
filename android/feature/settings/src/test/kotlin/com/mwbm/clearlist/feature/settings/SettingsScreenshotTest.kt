@@ -3,10 +3,13 @@ package com.mwbm.clearlist.feature.settings
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -141,6 +144,13 @@ class SettingsScreenshotTest(
         capture("currency")
     }
 
+    /** iOS `settings-credits-*`: About ▸ Credits pushed (Android's Licenses section below iOS's two). */
+    @Test
+    fun credits() {
+        compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.opened(style, dark), page = SettingsPage.CREDITS) }
+        capture("settings-credits")
+    }
+
     private fun density(): Float =
         compose
             .onRoot()
@@ -166,7 +176,8 @@ class SettingsScreenshotTest(
 /**
  * Settings' other states in each style (light): signed in (no iOS reference: the gallery has no account), the
  * Currency picker scrolled to All Currencies (currency-all), a search for "yen" (currency-search, where iOS also shows
- * its keyboard), and the Default List Type menu open (settings-type).
+ * its keyboard), the Default List Type menu open (settings-type), and Credits' own pages, Open-Source Libraries and a
+ * library's licence (credits-libraries, credits-license; iOS ships no libraries, so it has neither).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -203,6 +214,34 @@ class SettingsStatesScreenshotTest(
             SettingsFrame(SettingsSamples.opened(style, dark = false), page = SettingsPage.CURRENCY, query = "yen")
         }
         capture("currency-search")
+    }
+
+    /** Credits ▸ Open-Source Libraries (Android's own, so no iOS reference), over a few of the report's libraries. */
+    @Test
+    fun libraries() {
+        compose.showSettings(style, dark = false) {
+            CompositionLocalProvider(LocalCreditsAssets provides CreditsSamples.ASSETS) {
+                SettingsFrame(SettingsSamples.opened(style, dark = false), page = SettingsPage.LIBRARIES)
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(libraryTag("org.slf4j:slf4j-api")).fetchSemanticsNodes().isNotEmpty() }
+        capture("credits-libraries")
+    }
+
+    /** A library's licence page: Camera Core's coordinates, its two licences, libyuv's notice and the Apache text. */
+    @Test
+    fun libraryLicense() {
+        compose.showSettings(style, dark = false) {
+            CompositionLocalProvider(LocalCreditsAssets provides CreditsSamples.ASSETS) {
+                SettingsFrame(
+                    SettingsSamples.opened(style, dark = false),
+                    page = SettingsPage.LICENSE,
+                    license = CreditsLicense.Library("androidx.camera:camera-core"),
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(CreditsSamples.LIBYUV).fetchSemanticsNodes().isNotEmpty() }
+        capture("credits-license")
     }
 
     /** The Default List Type menu open over the form, as iOS's settings-type capture has it (a window of its own). */

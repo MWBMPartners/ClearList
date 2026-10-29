@@ -44,7 +44,7 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
  * build isn't drawn until they do: Features ▸ Loyalty Cards, Household and Store Locations, AI & Automation ▸ AI
- * Shortcuts Pack, About ▸ Credits, and Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
+ * Shortcuts Pack, and Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
  * shows as iOS shows it without calendar access: off. [onResetRoute] and [onClearHistory] ask before they act.
  */
 @Composable
@@ -57,6 +57,7 @@ internal fun settingsSections(
     onSignOut: () -> Unit,
     onResetRoute: (LearnedRoutes.Row) -> Unit = {},
     onClearHistory: () -> Unit = {},
+    onCredits: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, actions, onSignOut),
@@ -70,7 +71,7 @@ internal fun settingsSections(
         travelSection(state, actions),
         listsSection(state, actions),
         dataSection(state.data, actions, onClearHistory),
-        aboutSection(version, actions),
+        aboutSection(version, actions, onCredits),
     )
 
 /** A switch row bound to [setting]. */
@@ -398,12 +399,13 @@ private fun listsSection(
         ),
     )
 
-// About (:828-861): Credits comes with the licences.
+// About (:828-861).
 
 @Composable
 private fun aboutSection(
     version: String,
     actions: SettingsActions,
+    onCredits: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_about),
@@ -414,6 +416,8 @@ private fun aboutSection(
             },
             { position -> ActionRow(position, stringResource(R.string.settings_get_app), actions.getApp, symbol = "arrow.down.app") },
             { position -> ActionRow(position, stringResource(R.string.settings_send_feedback), actions.sendFeedback, symbol = "envelope") },
+            // iOS `NavigationLink("Credits")`: no icon, the push's chevron.
+            { position -> ActionRow(position, stringResource(R.string.credits_title), onCredits, chevron = true) },
         ),
     )
 

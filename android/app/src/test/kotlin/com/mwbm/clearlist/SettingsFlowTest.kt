@@ -97,7 +97,10 @@ class SettingsFlowTest {
             condition()
         }
 
-    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun shows(
+        text: String,
+        substring: Boolean = false,
+    ) = compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     private fun settingsShown() = compose.onAllNodes(hasText("Settings") and isHeading()).fetchSemanticsNodes().isNotEmpty()
 
@@ -172,5 +175,24 @@ class SettingsFlowTest {
         compose.onNodeWithText("Close").performClick()
         waitFor { !shows("Export Data") }
         assertTrue(settingsShown())
+    }
+
+    /**
+     * M12d: About ▸ Credits ▸ Open-Source Libraries lists the libraries from the report the build bundled, and a
+     * library's page shows its coordinates, its licence and the bundled text.
+     */
+    @Test
+    fun `Credits lists the app's own libraries from the bundled report, each with its licence`() {
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitFor { settingsShown() }
+        compose.onNodeWithText("Credits").performScrollTo().performClick()
+        waitFor { shows("Clearlist is built with Jetpack Compose and Room.") }
+        compose.onNodeWithText("Open-Source Libraries").performScrollTo().performClick()
+        waitFor { shows("Activity") }
+        compose.onNodeWithText("Activity").performClick()
+        waitFor { shows("androidx.activity:activity") }
+        compose.onNodeWithText("Apache License 2.0").assertExists()
+        waitFor { shows("TERMS AND CONDITIONS FOR USE", substring = true) }
     }
 }

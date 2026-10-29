@@ -119,6 +119,7 @@ internal fun SettingsFrame(
     currencyList: LazyListState = LazyListState(),
     onDismiss: () -> Unit = {},
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
+    license: CreditsLicense? = null,
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -132,6 +133,7 @@ internal fun SettingsFrame(
                 scroll = scroll,
                 currencyList = currencyList,
                 notificationAccess = notificationAccess,
+                initialLicense = license,
             )
         }
     }
