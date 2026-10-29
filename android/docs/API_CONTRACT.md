@@ -500,6 +500,9 @@ See §1.4.
 
 ### 3.4 Push device registration
 
+> The three-argument function (`20261027120000_android_push_devices`) and `list-notify`'s FCM sender (`fcm.ts`) are in
+> ClearList PR #3 (branch `claude/trusting-carson-0rj9kp`), not on `main` as of 2026-10-29; `docs/PUSH_SETUP.md` §0.
+
 - **`clearlist_register_push_device(p_token text, p_environment text, p_platform text DEFAULT 'apns') → void`** (`20261027120000:22-50`; the iOS 2-argument call resolves to this one).
   - iOS sends `{"p_token":"<64+ lowercase hex>","p_environment":"sandbox"|"production"}` (`ServicesSupabaseManager.swift:761-764`). `sandbox` is used for DEBUG builds, `production` otherwise (`ServicesListAlerts.swift:145-151`). The hex is computed by `ServicesListAlerts.swift:140-142`.
   - **Android must send** `{"p_token":"<FCM registration token, unchanged>","p_environment":"production","p_platform":"fcm"}`. `p_environment` is required and must be `production` or `sandbox` even for FCM.

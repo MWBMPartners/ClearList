@@ -17,6 +17,8 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.platform.NotificationAccess
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 
 /** Settings as the iOS style gallery opens it: nobody signed in, every setting at its default. */
@@ -45,6 +47,16 @@ internal object SettingsSamples {
         dark: Boolean,
     ): SettingsState = opened(style, dark).copy(account = AccountRows(isSignedIn = true, nameDraft = "Sam", savedName = "Sam"))
 
+    /**
+     * tools/ios_gallery_alerts.patch's Settings (`-ClearlistGallery settings-alerts`): Shared List Alerts shown though
+     * nobody is signed in, as the gallery forces it on, "Items given to me" on and "Items others collect" off.
+     */
+    fun alerts(
+        style: ClearlistStyle,
+        dark: Boolean,
+        rows: AlertRows = AlertRows(isShown = true, prefs = ListAlertPrefs(itemsGiven = true, itemsCollected = false), loaded = true),
+    ): SettingsState = opened(style, dark).copy(alerts = rows)
+
     /** The app's version as the iOS references show theirs, so the rows line up (the build number differs). */
     const val VERSION: String = "1.0 (1)"
 }
@@ -62,6 +74,7 @@ internal fun SettingsFrame(
     scroll: ScrollState = ScrollState(0),
     currencyList: LazyListState = LazyListState(),
     onDismiss: () -> Unit = {},
+    notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -74,6 +87,7 @@ internal fun SettingsFrame(
                 initialQuery = query,
                 scroll = scroll,
                 currencyList = currencyList,
+                notificationAccess = notificationAccess,
             )
         }
     }

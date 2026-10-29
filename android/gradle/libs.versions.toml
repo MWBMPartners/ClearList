@@ -60,6 +60,10 @@ androidx-browser = "1.10.0"
 # model bundled (16.0.1, 2024-08-07), on the device as iOS's Vision is.
 camerax = "1.6.2"
 mlkit-text-recognition = "16.0.1"
+# FCM push (M9g), pinned 2026-10-29: the Firebase BoM 35.0.0 (2026-10-07; firebase-messaging 26.0.0), and the Google
+# services plugin 4.5.0 (2026-06-16), which the app applies only when a google-services.json is supplied (D3).
+firebase-bom = "35.0.0"
+google-services = "4.5.0"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -131,6 +135,9 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-text-recognition" }
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+google-services-plugin = { module = "com.google.gms:google-services", version.ref = "google-services" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

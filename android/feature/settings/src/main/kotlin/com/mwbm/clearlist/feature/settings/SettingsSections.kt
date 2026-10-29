@@ -35,13 +35,14 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
+import com.mwbm.clearlist.core.platform.NotificationAccess
 
 /** "Find Receipts in Photos" (iOS `auto-detect-receipts`, inventory §6). */
 public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
 /**
- * The form, in iOS's order (ViewsSettingsView.swift:113-128). What later tasks build isn't drawn until they do:
- * Shared List Alerts (M9g), Learned Shopping Routes and Data (M12b), Features ▸ Loyalty Cards, Household and Store
+ * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
+ * build isn't drawn until they do: Learned Shopping Routes and Data (M12b), Features ▸ Loyalty Cards, Household and Store
  * Locations, Receipt AI, AI & Automation ▸ AI Shortcuts Pack, About ▸ Credits, and Account's deletion, backup and
  * recovery rows. Travel ▸ Scan Calendar Now shows as iOS shows it without calendar access: off.
  */
@@ -50,11 +51,13 @@ internal fun settingsSections(
     state: SettingsState,
     actions: SettingsActions,
     version: String,
+    notificationAccess: NotificationAccess,
     onCurrency: () -> Unit,
     onSignOut: () -> Unit,
 ): List<FormSection> =
-    listOf(
+    listOfNotNull(
         accountSection(state.account, actions, onSignOut),
+        alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         featuresSection(state, actions),
@@ -181,6 +184,58 @@ private fun DisplayNameRow(
                 )
         }
     }
+}
+
+// Shared List Alerts (ViewsComponentsListAlertsSection.swift)
+
+/**
+ * Which batched alerts this account gets (iOS `ListAlertsSection`): "Turn On Notifications" while Android hasn't asked
+ * yet, or "Turn On Notifications in Settings" once they're refused or off; the two switches, off until the account's
+ * choices are read; and in red why they couldn't be read or saved. The header is iOS's `Label` with `bell.badge`.
+ */
+@Composable
+private fun alertsSection(
+    rows: AlertRows,
+    access: NotificationAccess,
+    actions: SettingsActions,
+): FormSection {
+    val turnOn =
+        when (access) {
+            NotificationAccess.ALLOWED -> null
+            NotificationAccess.NOT_ASKED -> stringResource(R.string.settings_alerts_turn_on)
+            NotificationAccess.REFUSED -> stringResource(R.string.settings_alerts_turn_on_in_settings)
+        }
+    val given = stringResource(R.string.settings_alerts_given)
+    val collected = stringResource(R.string.settings_alerts_collected)
+    val failure =
+        when {
+            rows.loadFailed -> stringResource(R.string.settings_alerts_unavailable)
+            rows.saveFailed -> stringResource(R.string.settings_alerts_save_failed)
+            else -> null
+        }
+    return FormSection(
+        stringResource(R.string.settings_alerts),
+        listOfNotNull(
+            turnOn?.let { title ->
+                { position: RowPosition -> ActionRow(position, title, actions.turnOnNotifications, symbol = "bell.slash") }
+            },
+            { position: RowPosition ->
+                ToggleRow(position, given, rows.prefs.itemsGiven, actions.setItemsGiven, enabled = rows.loaded)
+            },
+            { position: RowPosition ->
+                ToggleRow(position, collected, rows.prefs.itemsCollected, actions.setItemsCollected, enabled = rows.loaded)
+            },
+            failure?.let { message ->
+                { position: RowPosition ->
+                    FormRow(position, vertical = 12.dp) {
+                        BasicText(message, style = textStyle(AppTextStyle.CAPTION, ClearlistTheme.tokens.system.red))
+                    }
+                }
+            },
+        ),
+        headerSymbol = "bell.badge",
+        footer = stringResource(R.string.settings_alerts_footer),
+    )
 }
 
 // Appearance (:373-417)

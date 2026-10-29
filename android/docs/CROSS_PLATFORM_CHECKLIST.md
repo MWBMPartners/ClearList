@@ -276,6 +276,26 @@ both phones.
 **Look:** `grocery_lists.event_at` (whole seconds, `Z`) and `event_place`; `list_rsvps` rows for A and I; Remove sends
 `null` for both columns.
 
+## 14. Pushes both ways, Shared List Alerts and Mute (M9g; PLAN §8.3 items 11, 12 and 14; needs D3)
+
+Set up D3 first (`docs/PUSH_SETUP.md`: ClearList PR #3's backend, the Firebase project, `android/app/google-services.json`
+before building, the FCM secrets on Supabase). Both phones allow notifications; Android's Settings ▸ Shared List
+Alerts shows no "Turn On Notifications" row. Lock each phone after its step unless the step says otherwise.
+
+1. On "Cross 11", iPhone: give Bread to A.
+2. Android: tick Milk and Eggs, then wait.
+3. Android: Settings ▸ Shared List Alerts ▸ **Items given to me** off. iPhone: give Eggs to A.
+4. Android: turn **Items given to me** back on. Then Android: Cross 11 ▸ More ▸ **Mute Alerts**. iPhone: give Milk to A.
+5. Android: More ▸ **Unmute Alerts**; open Cross 11 and keep it on screen. iPhone: give Eggs to nobody, then to A.
+6. Tap the alert from step 1 (or any) in Android's notification shade; then Android Settings ▸ **Sign Out**.
+
+**Expect:** about twenty seconds after step 1 the Android phone shows "{list emoji} Cross 11" / "I gave you Bread" on
+the Shared lists channel. About ninety seconds after step 2's last tick the iPhone shows "A collected Milk and Eggs"
+(five seconds if that finished the list). Step 3 and step 4 send Android nothing. Step 5's alert shows while the app is
+open, as a heads-up banner. Step 6's tap opens Cross 11; after Sign Out, a give to A reaches no Android phone.
+**Look:** `clearlist_push_devices` has A's `fcm` row from sign-in until step 6; `clearlist_notification_prefs` for A
+after step 3; `list_shares.alerts_muted` for A during step 4; the Edge Function logs for each send and skip.
+
 ## Results
 
 | # | Date | iOS build | Android build | Result | Notes |
@@ -293,5 +313,6 @@ both phones.
 | 11 | | | | | |
 | 13 | | | | | |
 | 13c | | | | | |
+| 14 | | | | | |
 
 Record anything that differs from **Expect** in STATUS.md under M8 with the phone, the step and what was seen.

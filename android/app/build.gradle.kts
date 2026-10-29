@@ -23,6 +23,18 @@ fun signInSetting(name: String): String {
     return "\"" + value.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
 
+/**
+ * Push (owner decision D3, docs/PUSH_SETUP.md): with a google-services.json in this folder (git-ignored, supplied per
+ * environment) the Google services plugin turns it into Firebase's settings and the app registers for FCM; without one
+ * the plugin isn't applied, Firebase never starts, and the app runs with shared-list alerts off, as before.
+ */
+val pushConfigured =
+    layout.projectDirectory
+        .file("google-services.json")
+        .asFile
+        .exists()
+if (pushConfigured) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "com.mwbm.clearlist"
     defaultConfig {
@@ -35,6 +47,8 @@ android {
         // ID Supabase's Apple provider signs in with on the web.
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", signInSetting("clearlist.googleWebClientId"))
         buildConfigField("String", "APPLE_SERVICES_ID", signInSetting("clearlist.appleServicesId"))
+        // D3: a google-services.json was supplied, so Firebase is configured and FCM can hand over a token.
+        buildConfigField("boolean", "PUSH_CONFIGURED", pushConfigured.toString())
     }
     buildFeatures.buildConfig = true
     // Run only by NetworkGuardRobolectricTest, which expects them to fail.
@@ -76,6 +90,9 @@ dependencies {
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
+    // Shared-list alerts through FCM (M9g): always compiled in, started only with a google-services.json (D3).
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     testImplementation(libs.androidx.lifecycle.runtime.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

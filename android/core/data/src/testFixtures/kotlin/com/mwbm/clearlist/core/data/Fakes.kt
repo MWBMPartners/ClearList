@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.CompletableDeferred
@@ -412,4 +413,32 @@ public class FakeBackend : SharedListBackend {
     }
 
     public fun requests(): List<String> = calls.filter { it != "upsert-started" }
+}
+
+/** The account's Shared List Alerts choices on the server, as a test scripts them. */
+public class FakeListAlertPrefsStore(
+    public var prefs: ListAlertPrefs = ListAlertPrefs.DEFAULT,
+) : ListAlertPrefsStore {
+    public var failLoad: Boolean = false
+    public var failSave: Boolean = false
+    public val saved: MutableList<ListAlertPrefs> = mutableListOf()
+
+    /** Holds the next save until completed. */
+    public var saveGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun load(): ListAlertPrefs {
+        if (failLoad) throw IOException("offline")
+        return prefs
+    }
+
+    override suspend fun save(prefs: ListAlertPrefs): ListAlertPrefs {
+        saveGate?.let {
+            saveGate = null
+            it.await()
+        }
+        if (failSave) throw IOException("offline")
+        saved += prefs
+        this.prefs = prefs
+        return prefs
+    }
 }

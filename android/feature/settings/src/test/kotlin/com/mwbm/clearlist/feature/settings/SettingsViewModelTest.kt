@@ -8,9 +8,13 @@ import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeListAlertPrefsStore
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
+import com.mwbm.clearlist.core.data.PushMessaging
+import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
+import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStoreFiles
@@ -29,6 +33,7 @@ import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.ListAlerts
 import com.mwbm.clearlist.core.sync.ListAlertsHost
 import com.mwbm.clearlist.core.sync.NotifyReply
@@ -79,6 +84,17 @@ class SettingsViewModelTest {
     private val user = "6F1C2B9E-0A4D-4C55-9B1E-2F3A4B5C6D7E"
     private val unregistered = mutableListOf<String>()
 
+    /** The account's Shared List Alerts choices on the server, and the tokens registered for alerts. */
+    private val prefs = FakeListAlertPrefsStore(ListAlertPrefs(itemsGiven = true, itemsCollected = false))
+    private val registered = mutableListOf<String>()
+    private var notificationsAllowed = false
+    private val messaging =
+        object : PushMessaging {
+            override val isAvailable = true
+
+            override suspend fun token() = "fcm-token-1"
+        }
+
     @After
     fun tearDown() {
         Dispatchers.resetMain()
@@ -125,7 +141,9 @@ class SettingsViewModelTest {
                     token: String,
                     environment: String,
                     platform: PushPlatform,
-                ) = Unit
+                ) {
+                    registered += token
+                }
 
                 override suspend fun unregisterPushDevice(token: String) {
                     unregistered += token
@@ -137,7 +155,13 @@ class SettingsViewModelTest {
         val engine = SharedListSyncEngine(auth, backend, InMemoryStore(), InMemoryPreferenceStore(), backgroundScope)
         engine.configure()
         runCurrent()
-        val vm = SettingsViewModel(store, SettingsAccount(auth, engine, alerts, backgroundScope))
+        val push = PushRegistration(messaging, alerts) { notificationsAllowed }
+        val vm =
+            SettingsViewModel(
+                store,
+                SettingsAccount(auth, engine, alerts, backgroundScope),
+                SharedListAlertsSettings(prefs, push, backgroundScope),
+            )
         runCurrent()
         return Screen(vm, store, auth, alerts)
     }
@@ -437,5 +461,59 @@ class SettingsViewModelTest {
             eventually { screen.account.error != null }
             assertTrue(screen.auth.isAuthenticated)
             assertTrue(screen.account.error!!.startsWith("Account deletion is in progress."))
+        }
+
+    // Shared List Alerts (ViewsComponentsListAlertsSection.swift)
+
+    @Test
+    fun `Shared List Alerts shows only signed in, its switches off until the account's choices are read`() =
+        runTest {
+            // One DataStore per file: the later screens keep their settings in memory.
+            assertFalse(screen().state.alerts.isShown)
+            val signedIn = screen(signedIn = true, settings = InMemoryAppSettings())
+            val alerts = signedIn.state.alerts
+            assertTrue(alerts.isShown && alerts.loaded)
+            assertEquals(ListAlertPrefs(itemsGiven = true, itemsCollected = false), alerts.prefs)
+
+            prefs.failLoad = true
+            val unavailable = screen(signedIn = true, settings = InMemoryAppSettings()).state.alerts
+            assertTrue(unavailable.isShown && unavailable.loadFailed && !unavailable.loaded)
+            // Until they're read, the switches change nothing.
+            screen(signedIn = true, settings = InMemoryAppSettings()).vm.setItemsGiven(false)
+            runCurrent()
+            assertTrue(prefs.saved.isEmpty())
+        }
+
+    @Test
+    fun `a switch shows at once and is saved, and a save that fails puts it back and says so`() =
+        runTest {
+            val screen = screen(signedIn = true)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            prefs.saveGate = gate
+            screen.vm.setItemsCollected(true)
+            assertTrue(screen.state.alerts.prefs.itemsCollected)
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(ListAlertPrefs(itemsGiven = true, itemsCollected = true)), prefs.saved)
+            assertFalse(screen.state.alerts.saveFailed)
+
+            prefs.failSave = true
+            screen.vm.setItemsGiven(false)
+            runCurrent()
+            assertEquals(ListAlertPrefs(itemsGiven = true, itemsCollected = true), screen.state.alerts.prefs)
+            assertTrue(screen.state.alerts.saveFailed)
+        }
+
+    @Test
+    fun `notifications turned on register this device for the account's alerts`() =
+        runTest {
+            val screen = screen(signedIn = true)
+            screen.vm.notificationsAllowed()
+            runCurrent()
+            assertTrue(registered.isEmpty())
+            notificationsAllowed = true
+            screen.vm.notificationsAllowed()
+            runCurrent()
+            assertEquals(listOf("fcm-token-1"), registered)
         }
 }

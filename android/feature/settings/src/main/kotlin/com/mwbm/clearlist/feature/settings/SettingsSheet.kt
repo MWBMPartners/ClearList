@@ -1,8 +1,10 @@
 package com.mwbm.clearlist.feature.settings
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +48,7 @@ import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.mwbm.clearlist.core.data.AppSetting
@@ -58,6 +61,9 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.ShareLinks
+import com.mwbm.clearlist.core.platform.ClearlistNotifications
+import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
+import com.mwbm.clearlist.core.platform.NotificationAccess
 import com.mwbm.clearlist.feature.auth.SignInSheet
 import kotlinx.coroutines.launch
 
@@ -82,6 +88,12 @@ public class SettingsActions(
     public val getApp: () -> Unit = {},
     /** About ▸ Send Feedback: an email to feedback@clearlist.app. */
     public val sendFeedback: () -> Unit = {},
+    /** Shared List Alerts ▸ "Items given to me". */
+    public val setItemsGiven: (Boolean) -> Unit = {},
+    /** Shared List Alerts ▸ "Items others collect". */
+    public val setItemsCollected: (Boolean) -> Unit = {},
+    /** "Turn On Notifications": Android asks (13+); "… in Settings": Android's notification settings for the app. */
+    public val turnOnNotifications: () -> Unit = {},
 )
 
 /**
@@ -131,6 +143,24 @@ public fun SettingsSheet(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val message = stringResource(R.string.settings_share_app_message)
+    // Where notifications stand, read again each time Settings comes back (from Android's settings, say): allowed
+    // there, this device registers for alerts as iOS's `enable` does once they're authorised.
+    val prompt = LocalNotificationPrompt.current
+    var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true)) }
+    val readAccess = {
+        val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true)
+        if (now == NotificationAccess.ALLOWED && access != NotificationAccess.ALLOWED) viewModel.notificationsAllowed()
+        access = now
+    }
+    LifecycleResumeEffect(Unit) {
+        readAccess()
+        onPauseOrDispose {}
+    }
+    val askToPost =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            prompt?.answered(allowed)
+            access = ClearlistNotifications.access(context, prompt?.hasAsked ?: true)
+        }
     val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     var signingIn by rememberSaveable { mutableStateOf(false) }
     val actions =
@@ -153,9 +183,20 @@ public fun SettingsSheet(
                 },
                 getApp = { context.open(Intent(Intent.ACTION_VIEW, ShareLinks.APP.toUri())) },
                 sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, FEEDBACK_MAIL.toUri())) },
+                setItemsGiven = viewModel::setItemsGiven,
+                setItemsCollected = viewModel::setItemsCollected,
+                turnOnNotifications = {
+                    // iOS prompts while undetermined, else opens the app's settings (ViewsComponentsListAlertsSection.swift:21-31).
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && prompt != null && !prompt.hasAsked) {
+                        prompt.asking()
+                        askToPost.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        context.open(ClearlistNotifications.settingsIntent(context))
+                    }
+                },
             )
         }
-    SettingsSheet(state, actions, appVersion(), onDismiss)
+    SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access)
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
 }
@@ -175,6 +216,7 @@ internal fun SettingsSheet(
     initialQuery: String = "",
     scroll: ScrollState = rememberScrollState(),
     currencyList: LazyListState = rememberLazyListState(),
+    notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
@@ -205,6 +247,7 @@ internal fun SettingsSheet(
                         state,
                         actions,
                         version,
+                        notificationAccess,
                         scroll,
                         onDone = close,
                         onCurrency = {
@@ -251,6 +294,7 @@ private fun SettingsContent(
     state: SettingsState,
     actions: SettingsActions,
     version: String,
+    notificationAccess: NotificationAccess,
     scroll: ScrollState,
     onDone: () -> Unit,
     onCurrency: () -> Unit,
@@ -260,7 +304,7 @@ private fun SettingsContent(
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, trailing = { SheetButton(stringResource(R.string.settings_done), onClick = onDone) })
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
-            FormSections(settingsSections(state, actions, version, onCurrency, onSignOut))
+            FormSections(settingsSections(state, actions, version, notificationAccess, onCurrency, onSignOut))
             Spacer(Modifier.height(footInset() + 32.dp))
         }
     }

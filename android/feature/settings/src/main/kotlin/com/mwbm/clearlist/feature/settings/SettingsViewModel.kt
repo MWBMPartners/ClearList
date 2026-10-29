@@ -8,11 +8,14 @@ import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.SettingsAccount
+import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +44,7 @@ public data class SettingsState(
     /** Each switch Settings shows, on or off. */
     val switches: Map<AppSetting<Boolean>, Boolean> = SettingsViewModel.SWITCHES.associateWith { it.default },
     val account: AccountRows = AccountRows(),
+    val alerts: AlertRows = AlertRows(),
 ) {
     public fun isOn(switch: AppSetting<Boolean>): Boolean = switches[switch] ?: switch.default
 
@@ -75,6 +79,20 @@ public data class AccountRows(
 }
 
 /**
+ * Settings ▸ Shared List Alerts (iOS `ListAlertsSection`, ViewsComponentsListAlertsSection.swift): shown signed in
+ * (ViewsSettingsView.swift:115), its two switches off until the account's choices have been read, and whether the read
+ * or the last save failed.
+ */
+@Immutable
+public data class AlertRows(
+    val isShown: Boolean = false,
+    val prefs: ListAlertPrefs = ListAlertPrefs.DEFAULT,
+    val loaded: Boolean = false,
+    val loadFailed: Boolean = false,
+    val saveFailed: Boolean = false,
+)
+
+/**
  * Settings' view model (iOS `SettingsView`): each row writes its setting the moment it changes, as `@AppStorage`
  * does, and every screen reading that setting follows at once (a new style restyles the app while Settings is still
  * open). A write finishes even if Settings closes as it's made. The account's name and Sign Out go through
@@ -86,6 +104,7 @@ public class SettingsViewModel
     constructor(
         private val settings: AppSettings,
         private val account: SettingsAccount,
+        private val alerts: SharedListAlertsSettings,
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -131,6 +150,8 @@ public class SettingsViewModel
                                 ),
                         )
                     }
+                    mutableState.update { it.copy(alerts = AlertRows(isShown = signedIn)) }
+                    if (signedIn) viewModelScope.launch { loadAlerts() }
                     // iOS `.task`: the profile's name, into the field unless something was typed meanwhile.
                     if (signedIn) {
                         val name = account.loadDisplayName()
@@ -217,6 +238,49 @@ public class SettingsViewModel
                 mutableState.update { it.copy(account = it.account.copy(error = error)) }
             }
         }
+
+        /** Shared List Alerts' `.task`: the account's choices from the server; the switches stay off if they can't be read. */
+        private suspend fun loadAlerts() {
+            val prefs =
+                try {
+                    alerts.load()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    mutableState.update { it.copy(alerts = it.alerts.copy(loadFailed = true)) }
+                    return
+                }
+            mutableState.update { it.copy(alerts = it.alerts.copy(prefs = prefs, loaded = true)) }
+        }
+
+        /** "Items given to me". */
+        public fun setItemsGiven(on: Boolean): Unit = setAlertPrefs { it.copy(itemsGiven = on) }
+
+        /** "Items others collect". */
+        public fun setItemsCollected(on: Boolean): Unit = setAlertPrefs { it.copy(itemsCollected = on) }
+
+        /**
+         * A switch changed (iOS `binding(_:)`): shown at once and saved; the server's answer then shows, or if it
+         * couldn't be saved, the choices as they were with "Couldn't save that." The save finishes even if Settings goes.
+         */
+        private fun setAlertPrefs(change: (ListAlertPrefs) -> ListAlertPrefs) {
+            val rows = state.value.alerts
+            if (!rows.loaded) return
+            val previous = rows.prefs
+            val wanted = change(previous)
+            if (wanted == previous) return
+            mutableState.update { it.copy(alerts = it.alerts.copy(prefs = wanted)) }
+            val saving = alerts.save(wanted)
+            viewModelScope.launch {
+                val saved = saving.await()
+                mutableState.update {
+                    it.copy(alerts = it.alerts.copy(prefs = saved ?: previous, saveFailed = saved == null))
+                }
+            }
+        }
+
+        /** Notifications are allowed now: this device registers for the account's alerts (iOS `enable(prompting: true)`). */
+        public fun notificationsAllowed(): Unit = alerts.notificationsAllowed()
 
         /** iOS writes `@AppStorage` at once; a write that can't reach the disk leaves the old value, which the row shows again. */
         private fun <T> write(

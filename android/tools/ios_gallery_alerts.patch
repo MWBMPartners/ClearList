@@ -1,0 +1,60 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 15:12:23
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 16:04:41
+@@ -92,4 +92,12 @@
+         }
+     }
+ }
++
++/// The Shared List Alerts gallery (`-ClearlistGallery settings-alerts`), for reference screenshots only: Settings with
++/// its Shared List Alerts section as a signed-in account sees it (nobody is signed in, so the section is forced on and
++/// its preferences are the gallery's, not the server's): "Items given to me" on, "Items others collect" off.
++enum AlertsGallery {
++    static var isOn: Bool { StyleGallery.screen == "settings-alerts" }
++    static let prefs = ListAlertPrefs(itemsGiven: true, itemsCollected: false)
++}
+ #endif
+diff -ru a/ios/Clearlist/ViewsComponentsListAlertsSection.swift b/ios/Clearlist/ViewsComponentsListAlertsSection.swift
+--- a/ios/Clearlist/ViewsComponentsListAlertsSection.swift	2026-10-29 15:12:23
++++ b/ios/Clearlist/ViewsComponentsListAlertsSection.swift	2026-10-29 16:04:41
+@@ -51,6 +51,13 @@
+         }
+         .task {
+             await loadPermission()
++            #if DEBUG
++            if AlertsGallery.isOn {
++                prefs = AlertsGallery.prefs
++                loaded = true
++                return
++            }
++            #endif
+             do {
+                 prefs = try await SupabaseManager.shared.fetchListAlertPrefs()
+                 loaded = true
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 15:12:23
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 16:04:41
+@@ -199,7 +199,7 @@
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
+-            case "settings": showSettings = true
++            case "settings", "settings-alerts": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+             case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 15:12:23
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 16:04:41
+@@ -112,7 +112,11 @@
+             Form {
+                 Group {
+                     accountSection
++                    #if DEBUG
++                    if supabase.isAuthenticated || AlertsGallery.isOn { ListAlertsSection() }
++                    #else
+                     if supabase.isAuthenticated { ListAlertsSection() }
++                    #endif
+                     appearanceSection
+                     shoppingSection
+                     learnedLayoutsSection

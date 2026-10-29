@@ -153,6 +153,8 @@ public class DueReminders(
  */
 public class NotificationPrompt(
     private val prefs: PreferenceStore,
+    /** Notifications were just allowed (iOS `enable(prompting: true)` registering once permission is given). */
+    private val onAllowed: () -> Unit = {},
 ) {
     public companion object {
         public const val KEY: String = "clearlist.notifications.asked"
@@ -164,5 +166,10 @@ public class NotificationPrompt(
     /** The app is asking now. */
     public fun asking() {
         prefs.putString(KEY, "1")
+    }
+
+    /** The person answered; allowed, this device registers for shared-list alerts ([PushRegistration.enable]). */
+    public fun answered(allowed: Boolean) {
+        if (allowed) onAllowed()
     }
 }

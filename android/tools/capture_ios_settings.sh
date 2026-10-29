@@ -17,6 +17,12 @@
 #   currency-all    the same after a swipe up: All Currencies
 #   currency-search "yen" typed into the search field
 #
+# Shared List Alerts shows only signed in, which this capture's gallery never is: tools/ios_gallery_alerts.patch forces
+# it on in a copy of `git archive HEAD ios` (its preferences the gallery's: "Items given to me" on, "Items others
+# collect" off; notifications not asked for yet, so "Turn On Notifications" shows), and `-ClearlistGallery
+# settings-alerts` opens Settings as `settings` does. Captured as the components' screens are (tools/
+# capture_ios_components.sh's loop, launch arguments only), into docs/ios-reference/settings/settings-alerts-*.
+#
 # Usage: tools/capture_ios_settings.sh [simulator UDID]   (default: an iPhone 17 Pro simulator of its own, made for
 #   the run and deleted after it). CAPTURE_STYLES=native,tint CAPTURE_MODES=dark narrow the styles and modes.
 set -euo pipefail
