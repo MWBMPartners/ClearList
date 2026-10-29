@@ -17,9 +17,12 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -41,6 +44,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import org.junit.Assert.assertEquals
@@ -83,9 +87,13 @@ class ListDetailScreenTest {
                 calls += "add $name"
                 added
             },
+            setFilter = { calls += "filter $it" },
+            assign = { id, person -> calls += "assign ${name(id)} ${person?.name}" },
+            assignToSomeoneElse = { id, person -> calls += "someone else ${name(id)} $person" },
+            clearAssignments = { calls += "clear assignments" },
         )
 
-    private val everything = Gallery.groceryItems + Gallery.lomlItems + Gallery.bigShopItems
+    private val everything = Gallery.groceryItems + Gallery.lomlItems + Gallery.bigShopItems + Gallery.exampleItems
 
     private fun name(id: UUID): String = everything.first { it.id == id }.name
 
@@ -538,5 +546,171 @@ class ListDetailScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("Your list is empty").assertIsDisplayed()
         compose.onNodeWithText("Tap below to start adding items").assertIsDisplayed()
+    }
+
+    // Who's getting what (M9a)
+
+    private val example = Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household)
+
+    /** An entry of the open menu (a popup), not the row or chip with the same name behind it. */
+    private fun menuEntry(title: String) = compose.onNode(hasText(title) and hasAnyAncestor(isPopup()))
+
+    private fun menuEntries(vararg titles: String) = titles.forEach { menuEntry(it).assertIsDisplayed() }
+
+    private fun noMenuEntry(title: String) =
+        assertTrue(compose.onAllNodes(hasText(title) and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
+
+    private fun dialogButton(title: String) = compose.onNode(hasText(title) and hasAnyAncestor(isDialog()))
+
+    @Test
+    fun `an open item's person button reads whose it is and gives it to whoever is picked`() {
+        show(example)
+
+        val empty = compose.onNodeWithTag("assign-Balloons")
+        empty.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Who's getting Balloons")))
+        empty.assert(SemanticsMatcher("its hint") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Choose who's getting it" })
+        compose
+            .onNodeWithTag("assign-Order the cake")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Order the cake: Sam")))
+        compose
+            .onNodeWithTag("assign-Book the hall")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Book the hall: You")))
+        // A collected item has none.
+        assertTrue(compose.onAllNodesWithTag("assign-Send invites").fetchSemanticsNodes().isEmpty())
+
+        empty.performClick()
+        menuEntries("I'll Get It", "Give To", "Sam", "Jo", "Someone Else…")
+        // Nobody has it, so there's no Nobody.
+        noMenuEntry("Nobody")
+        menuEntry("Sam").performClick()
+        assertEquals(listOf("assign Balloons Sam"), calls)
+
+        compose.onNodeWithTag("assign-Book the hall").performClick()
+        // Already the user's: no I'll Get It, and Nobody takes it back.
+        noMenuEntry("I'll Get It")
+        menuEntry("Nobody").performClick()
+        assertEquals("assign Book the hall null", calls.last())
+    }
+
+    @Test
+    fun `a to-do list offers I'll Do It`() {
+        show(
+            Gallery.state(
+                Gallery.example.copy(listType = com.mwbm.clearlist.core.model.ListType.TODO),
+                Gallery.exampleItems,
+                household = Gallery.household,
+            ),
+        )
+        compose.onNodeWithTag("assign-Balloons").performClick()
+        menuEntry("I'll Do It").performClick()
+        assertEquals(listOf("assign Balloons You"), calls)
+    }
+
+    /** On Robolectric's default screen, as the budget alert's test: there a dialog with a text field lets Compose go idle. */
+    @Test
+    @Config(qualifiers = ROBOLECTRIC_DEFAULT_SCREEN)
+    fun `Someone Else asks for a name, and the item goes to them`() {
+        show(example)
+
+        // The first aisle's item, as the short screen shows only it.
+        compose.onNodeWithTag("assign-Order the cake").performClick()
+        menuEntry("Someone Else…").performClick()
+        compose.onNodeWithText("Someone Else").assertIsDisplayed()
+        compose.onNodeWithText("For someone without Clearlist, like a child. Everyone on the list sees the name.").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Kim")
+        dialogButton("Add").performClick()
+
+        assertEquals(listOf("someone else Order the cake Kim"), calls)
+        assertTrue(compose.onAllNodesWithText("Someone Else").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a long press offers Who's Getting It, with the same choices`() {
+        show(example)
+
+        row("Balloons").performTouchInput { longClick() }
+        menuEntry("Who's Getting It").performClick()
+        menuEntries("I'll Get It", "Sam", "Jo", "Someone Else…")
+        menuEntry("Jo").performClick()
+        assertEquals(listOf("assign Balloons Jo"), calls)
+    }
+
+    @Test
+    fun `the people filter bar reads each chip, picks its filter, and picking it again shows everyone`() {
+        show(example)
+
+        compose.onNodeWithTag("people-filter").assertIsDisplayed()
+        val everyone = compose.onNodeWithContentDescription("Everyone, 3")
+        everyone.assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        compose.onNodeWithContentDescription("You, 0/1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sam, 0/1").performClick()
+        assertEquals(listOf("filter Person(key=n:sam)"), calls)
+
+        state = Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household, filter = PersonFilter.Person("n:sam"))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Sam, 0/1").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        compose.onNodeWithContentDescription("Sam, 0/1").performClick()
+        assertEquals("filter Everyone", calls.last())
+        compose.onNodeWithContentDescription("Up for Grabs, 1").performClick()
+        assertEquals("filter Nobody", calls.last())
+    }
+
+    @Test
+    fun `on a to-do list each done job is a star and whoever has done most wears the crown`() {
+        show(
+            Gallery.state(
+                Gallery.example.copy(listType = com.mwbm.clearlist.core.model.ListType.TODO),
+                Gallery.exampleItems,
+                household = Gallery.household,
+            ),
+        )
+
+        compose.onNodeWithText("👑 Jo").assertIsDisplayed()
+        compose.onNodeWithText("⭐️1/1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Leader, Jo, stars 1/1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sam, stars 0/1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `More offers Clear Who's Getting What once anything is someone's, and asks first`() {
+        show(Gallery.state(Gallery.example, Gallery.exampleItems.map { it.copy(assignedTo = null) }, household = Gallery.household))
+        compose.onNodeWithContentDescription("More options").performClick()
+        noMenuEntry("Clear Who's Getting What")
+        assertTrue(compose.onAllNodesWithTag("people-filter").fetchSemanticsNodes().isEmpty())
+        menuEntry("Sort By").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Clear Who's Getting What asks first, then clears`() {
+        show(example)
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        menuEntry("Clear Who's Getting What").performClick()
+        compose.onNodeWithText("Clear Who's Getting What?").assertIsDisplayed()
+        compose.onNodeWithText("Every item goes back to nobody. Items stay on the list.").assertIsDisplayed()
+        assertTrue(calls.isEmpty())
+        dialogButton("Clear").performClick()
+        assertEquals(listOf("clear assignments"), calls)
+    }
+
+    @Test
+    fun `nobody to give items to on a personal list, or a view-only copy, shows no person buttons`() {
+        show(Gallery.state(Gallery.groceries, Gallery.groceryItems))
+        assertTrue(compose.onAllNodesWithTag("assign-Milk").fetchSemanticsNodes().isEmpty())
+
+        state =
+            Gallery.state(
+                Gallery.viewerCopy,
+                Gallery.viewerItems.map {
+                    it.copy(assignedTo = "Aleesha", assignedToUserId = "aleesha")
+                },
+                members = Gallery.viewerMembers,
+            )
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag("assign-Thailand").fetchSemanticsNodes().isEmpty())
+        // The viewer still sees whose each item is, and can filter by them.
+        compose.onNodeWithTag("people-filter").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        noMenuEntry("Clear Who's Getting What")
     }
 }

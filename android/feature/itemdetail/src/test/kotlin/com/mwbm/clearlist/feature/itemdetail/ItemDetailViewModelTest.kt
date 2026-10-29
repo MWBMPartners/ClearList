@@ -4,17 +4,22 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
+import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.ListShareMember
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -530,5 +535,73 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             settings.set(AppSetting.CURRENCY_CODE, "EUR")
             val sheet = sheet()
             assertEquals("EUR", sheet.state.currencyCode)
+        }
+
+    // Who's getting it (M9a; iOS `canAssign ? everyone : []`, ViewsListDetailView.swift:424-427)
+
+    @Test
+    fun `a shared list's item can go to its members and the household, and goes at once with its feed entry`() =
+        runTest {
+            backend.members =
+                listOf(
+                    ListShareMember("row-me", shared.id.toString(), account, "editor", "Xavi"),
+                    ListShareMember("row-jo", shared.id.toString(), "jo-id", "owner", "Jo"),
+                )
+            val sheet =
+                sheet(shared) {
+                    householdMemberDao().upsert(HouseholdMember(name = "Grandma", colorHex = "#FFCC00", createdAt = t0).toEntity())
+                }
+            sheet.engine.refreshMembers(shared.id)
+            runCurrent()
+
+            assertEquals(listOf("Xavi", "Jo", "Grandma"), sheet.state.people.map { it.name })
+            assertTrue(
+                sheet.state.people
+                    .first()
+                    .isMe,
+            )
+
+            sheet.vm.assign(sheet.state.people.single { it.name == "Jo" })
+            runCurrent()
+            assertEquals("Jo", sheet.stored()?.assignedTo)
+            assertEquals("jo-id", sheet.stored()?.assignedToUserId)
+            val patch = backend.patches.single().second
+            assertEquals(setOf("assignee_id", "assignee_name"), patch.keys)
+            assertEquals(Logged(ActivityAction.ASSIGNED, "Milk", "Jo"), backend.activity.last())
+
+            sheet.vm.assign(null)
+            runCurrent()
+            assertNull(sheet.stored()?.assignedTo)
+            assertEquals(JsonNull, backend.patches.last().second["assignee_name"])
+        }
+
+    @Test
+    fun `with nobody to give it to, on a personal list, a template or a view-only copy, nothing is offered or changed`() =
+        runTest {
+            val personal = sheet()
+            assertTrue(personal.state.people.isEmpty())
+            personal.vm.assign(AssignablePerson("You", null, "#5856D6", isMe = true))
+            runCurrent()
+            assertNull(personal.stored()?.assignedTo)
+
+            val template = sheet(groceries.copy(id = id(4), isTemplate = true))
+            assertTrue(template.state.people.isEmpty())
+            val viewOnly = sheet(viewer)
+            assertTrue(viewOnly.state.people.isEmpty())
+        }
+
+    @Test
+    fun `a personal list's item goes to the household once there's someone besides the user`() =
+        runTest {
+            val sheet =
+                sheet {
+                    householdMemberDao().upsert(HouseholdMember(id = id(90), name = "Sam", colorHex = "#FF6B6B", createdAt = t0).toEntity())
+                }
+            assertEquals(listOf("You", "Sam"), sheet.state.people.map { it.name })
+
+            sheet.vm.assign(sheet.state.people.last())
+            runCurrent()
+            assertEquals("Sam", sheet.stored()?.assignedTo)
+            assertTrue(backend.requests().isEmpty())
         }
 }

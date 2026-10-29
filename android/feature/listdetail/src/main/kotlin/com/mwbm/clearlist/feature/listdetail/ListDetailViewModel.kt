@@ -30,6 +30,7 @@ import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
+import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
@@ -596,6 +597,40 @@ public class ListDetailViewModel
                     }
                 showToast(ListToast(answer))
             }
+        }
+
+        // Who's getting what (iOS `assign`, `applyAssignments` and the alerts, ViewsListDetailView.swift:316-342, 1467-1493)
+
+        /** Gives an item to [person], or to nobody with null (the row's person button and its long-press menu). */
+        public fun assign(
+            itemId: UUID,
+            person: AssignablePerson?,
+        ) {
+            val list = writableContent()?.list ?: return
+            viewModelScope.launch { repository.assign(list, itemId, person) }
+        }
+
+        /**
+         * "Add" in the Someone Else alert (iOS `ListAssignments.addPerson`): the person of that name (ignoring case) if
+         * the list has one, else a new household member in the first colour nobody has; then the item is theirs.
+         * Nothing for a blank name.
+         */
+        public fun assignToSomeoneElse(
+            itemId: UUID,
+            name: String,
+        ) {
+            val content = writableContent() ?: return
+            val added = ListAssignments.addPerson(name, content.people) ?: return
+            viewModelScope.launch {
+                added.newMember?.let { store.saveHouseholdMember(it.copy(createdAt = clock.instant())) }
+                repository.assign(content.list, itemId, added.person)
+            }
+        }
+
+        /** "Clear" in "Clear Who's Getting What?": every item goes back to nobody; the items stay. Not on a template. */
+        public fun clearAssignments() {
+            val content = writableContent()?.takeIf { it.offersClearAssignments } ?: return
+            viewModelScope.launch { repository.assignAll(content.list, content.items.associate { it.id to null }) }
         }
 
         // Adding (iOS `insertItem`, `addItem`, `addOrIncrement`)

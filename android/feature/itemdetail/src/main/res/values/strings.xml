@@ -16,6 +16,10 @@
 
     <!-- Details (:378-494). -->
     <string name="item_details">Details</string>
+    <!-- "Who's getting it" (ViewsItemDetailSheet.swift:334-375) -->
+    <string name="item_whos_getting_it">Who\'s getting it</string>
+    <string name="item_nobody_yet">Nobody yet</string>
+    <string name="item_assign_nobody">Nobody</string>
     <string name="item_quantity">Quantity</string>
     <string name="item_decrease_quantity">Decrease Quantity</string>
     <string name="item_increase_quantity">Increase Quantity</string>

@@ -67,6 +67,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.DueText
 import com.mwbm.clearlist.core.featureslogic.ItemSection
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
@@ -194,6 +195,7 @@ internal fun ItemsList(
     listState: LazyListState,
     onRequestClear: () -> Unit,
     modifier: Modifier = Modifier,
+    onSomeoneElse: (ListItem) -> Unit = {},
 ) {
     LazyColumn(modifier.fillMaxSize(), state = listState) {
         for (entry in entries) {
@@ -203,7 +205,7 @@ internal fun ItemsList(
                     is ListEntry.FilterEmpty -> FilterEmptyText(entry.kind)
                     is ListEntry.SectionTitle ->
                         TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
-                    is ListEntry.Item -> ItemEntry(entry.item, entry.position, content, state, actions, animated)
+                    is ListEntry.Item -> ItemEntry(entry.item, entry.position, content, state, actions, onSomeoneElse, animated)
                     is ListEntry.Reorder -> ReorderableSection(entry.section, content, state, actions, animated)
                     is ListEntry.CollectedTitle ->
                         TitleChrome(animated) {
@@ -296,7 +298,8 @@ private fun FilterEmptyText(kind: ListDetailContent.FilterEmpty) {
 /**
  * One item (iOS `itemRow`, ViewsListDetailView.swift:819-896) in its row chrome: swipe right to collect or restore
  * (green or blue, a medium haptic), left to delete with the Undo toast (red, a warning haptic), long-press for View
- * Details (M7f), Mark Collected or Uncollected and Delete. A view-only copy offers none of them.
+ * Details (M7f), Mark Collected or Uncollected, Who's Getting It (its own menu, as iOS's submenu) and Delete; an open
+ * item's person button where items can be given out ([AssignButton]). A view-only copy offers none of them.
  */
 @Composable
 private fun ItemEntry(
@@ -305,6 +308,7 @@ private fun ItemEntry(
     content: ListDetailContent,
     state: ListDetailState,
     actions: ListDetailActions,
+    onSomeoneElse: (ListItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -338,19 +342,41 @@ private fun ItemEntry(
         }
     val deleteLabel = stringResource(R.string.swipe_delete)
     val trailing = delete?.takeIf { swipes }?.let { listOf(SwipeAction(deleteLabel, "trash", system.red, it)) }.orEmpty()
+    // Giving it out plays the light haptic (iOS `assign`).
+    val assign: (AssignablePerson?) -> Unit = { person ->
+        haptics(ClearlistHaptic.LIGHT)
+        actions.assign(item.id, person)
+    }
+    val someoneElse = { onSomeoneElse(item) }
+    val whosGettingIt = stringResource(R.string.menu_whos_getting_it)
+    var assigning by remember { mutableStateOf(false) }
+    val assignMenu =
+        if (assigning &&
+            canEdit &&
+            content.roster.offersAssigning
+        ) {
+            assignEntries(item, content, assign, someoneElse)
+        } else {
+            emptyList()
+        }
     val menu =
-        buildList {
-            actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
-            if (canEdit) {
-                add(
-                    MenuEntry(
-                        stringResource(if (item.isChecked) R.string.menu_mark_uncollected else R.string.menu_mark_collected),
-                        if (item.isChecked) "circle" else "checkmark.circle",
-                        onClick = toggle,
-                    ),
-                )
+        if (assignMenu.isNotEmpty()) {
+            listOf(MenuEntry(whosGettingIt, "chevron.up") { assigning = false }) + assignMenu
+        } else {
+            buildList {
+                actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
+                if (canEdit) {
+                    add(
+                        MenuEntry(
+                            stringResource(if (item.isChecked) R.string.menu_mark_uncollected else R.string.menu_mark_collected),
+                            if (item.isChecked) "circle" else "checkmark.circle",
+                            onClick = toggle,
+                        ),
+                    )
+                    if (content.roster.offersAssigning) add(MenuEntry(whosGettingIt, "person.crop.circle") { assigning = true })
+                }
+                delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true, onClick = it)) }
             }
-            delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true, onClick = it)) }
         }
     var menuOpen by remember { mutableStateOf(false) }
     val open = actions.onOpenItem
@@ -367,9 +393,21 @@ private fun ItemEntry(
                 content,
                 state,
                 item,
-            ) { ItemRowFor(item, content, state, onToggle = { if (canEdit) actions.toggle(item.id) }) }
+            ) {
+                ItemRowFor(item, content, state, onToggle = { if (canEdit) actions.toggle(item.id) }) {
+                    if (canEdit && content.roster.showsControls && !item.isChecked) AssignButton(item, content, assign, someoneElse)
+                }
+            }
         }
-        ContextMenu(menuOpen, onDismiss = { menuOpen = false }, entries = menu)
+        ContextMenu(
+            menuOpen,
+            onDismiss = {
+                menuOpen = false
+                assigning = false
+            },
+            entries = menu,
+            closesOnPick = { entry -> entry.title != whosGettingIt },
+        )
     }
 }
 

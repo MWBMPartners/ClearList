@@ -15,12 +15,17 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.featureslogic.Analytics
 import com.mwbm.clearlist.core.featureslogic.AnalyticsCalendar
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ItemStats
+import com.mwbm.clearlist.core.featureslogic.ListAssignments
+import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.assisted.Assisted
@@ -75,6 +80,11 @@ public data class ItemDetailState(
     val stats: ItemStats?,
     /** Settings ▸ Currency: the price field's symbol and Purchase Intelligence's amounts. */
     val currencyCode: String,
+    /**
+     * Who the item can be given to, the user first ("Who's getting it"); empty, and the row hidden, where items
+     * aren't given out: a view-only copy, a template, or a personal list with nobody but the user (iOS `canAssign`).
+     */
+    val people: List<AssignablePerson> = emptyList(),
 ) {
     /** iOS `isReadOnly`: a view-only shared copy (or nothing to edit) shows its details but changes nothing. */
     val isReadOnly: Boolean get() = item == null || list == null || list.isSharedViewer
@@ -97,10 +107,17 @@ public data class ItemDetailState(
     }
 }
 
-/** The list and the item as last read. */
+/** The list and the item as last read, with the list's items (who they're given to counts among its people). */
 private data class Read(
     val list: ClearList?,
     val item: ListItem?,
+    val items: List<ListItem> = emptyList(),
+)
+
+/** Who could have the list's items, as the stores and the engine know them. */
+private data class People(
+    val household: List<HouseholdMember>,
+    val members: List<ListMember>,
 )
 
 /**
@@ -122,6 +139,7 @@ public class ItemDetailViewModel
         @Assisted("item") private val itemId: UUID,
         private val store: ListStore,
         private val repository: ListRepository,
+        private val engine: SharedListSyncEngine,
         auth: AuthClient,
         settings: AppSettings,
         rememberedEmoji: RememberedEmoji,
@@ -138,6 +156,7 @@ public class ItemDetailViewModel
         }
 
         private val scope: String = auth.account.value.lease.scope
+        private val myUserId: String? = auth.currentUserId
         private val read = MutableStateFlow<Read?>(null)
         private val photo = MutableStateFlow<ItemPhotoImage?>(null)
         private val remembered = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -159,7 +178,7 @@ public class ItemDetailViewModel
                     .flatMapLatest { current ->
                         current?.let {
                             store.observeItems(it.key).map { items ->
-                                Read(current, items.firstOrNull { item -> item.id == itemId })
+                                Read(current, items.firstOrNull { item -> item.id == itemId }, items)
                             }
                         }
                             ?: flowOf(Read(null, null))
@@ -183,8 +202,19 @@ public class ItemDetailViewModel
             }
         }
 
+        private val people =
+            combine(store.householdMembers(), engine.members) { household, members ->
+                People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
+            }
+
         public val state: StateFlow<ItemDetailState> =
-            combine(read, photo, remembered, stats, settings.flow(AppSetting.CURRENCY_CODE)) { current, image, emoji, figures, currency ->
+            combine(
+                read,
+                photo,
+                remembered,
+                combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
+                people,
+            ) { current, image, emoji, (figures, currency), everyone ->
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
@@ -194,8 +224,21 @@ public class ItemDetailViewModel
                     rememberedEmoji = emoji,
                     stats = figures,
                     currencyCode = currency,
+                    people = current?.list?.let { list -> assignable(list, current.items, everyone) }.orEmpty(),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
+
+        /** iOS `canAssign ? everyone : []` (ViewsListDetailView.swift:424-427). */
+        private fun assignable(
+            list: ClearList,
+            items: List<ListItem>,
+            everyone: People,
+        ): List<AssignablePerson> {
+            if (list.isSharedViewer || list.isTemplate) return emptyList()
+            val members = everyone.members.takeIf { list.isSharedRemotely }.orEmpty()
+            val people = ListAssignments.people(list, items, members, everyone.household, myUserId, engine.myDisplayNameIfLoaded)
+            return people.takeIf { ListAssignments.offersAssigning(list, it) }.orEmpty()
+        }
 
         /** The list and item when they can be changed: shown, and not a viewer's copy. */
         private fun editable(): Pair<ClearList, ListItem>? {
@@ -294,6 +337,13 @@ public class ItemDetailViewModel
 
         /** The notes field: emptied, the item has no notes. */
         public fun setNotes(notes: String): Unit = edit { it.copy(notes = ItemDetail.notes(notes)) }
+
+        /** "Who's getting it": the item goes to [person], or to nobody with null (iOS `onAssign`). */
+        public fun assign(person: AssignablePerson?) {
+            val (list, _) = editable() ?: return
+            if (state.value.people.isEmpty()) return
+            write { repository.assign(list, itemId, person) }
+        }
 
         // Delete and closing
 

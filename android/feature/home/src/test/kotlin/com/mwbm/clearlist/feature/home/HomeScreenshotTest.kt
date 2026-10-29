@@ -53,6 +53,13 @@ class HomeScreenshotTest(
         compose.onRoot().captureRoboImage("src/test/screenshots/home/lists-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
+    /** iOS `assign-home-<style>-<mode>.png` (tools/ios_gallery_assign.patch): the Example list's "1 yours". */
+    @Test
+    fun assignHome() {
+        compose.showHome(style, dark, HomeSamples.state(seed = HomeSamples.assigned()))
+        compose.onRoot().captureRoboImage("src/test/screenshots/home/assign-home-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")

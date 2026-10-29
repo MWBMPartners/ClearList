@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -87,6 +88,7 @@ class ItemDetailSheetTest {
             setCategory = { calls += "category ${it.raw}" },
             setPriceText = { calls += "price $it" },
             setNotes = { calls += "notes $it" },
+            assign = { calls += "assign ${it?.name}" },
             delete = { calls += "delete" },
             dismissed = { calls += "dismissed" },
         )
@@ -370,6 +372,49 @@ class ItemDetailSheetTest {
         compose.waitForIdle()
         assertEquals(listOf("dismissed"), calls)
         assertEquals(1, closed)
+    }
+
+    // Who's getting it (M9a)
+
+    private fun menuItem(text: String) = compose.onNode(hasText(text) and hasAnyAncestor(isPopup()))
+
+    @Test
+    fun `Who's getting it is item-assignee, reads whose it is, and gives it to whoever is picked`() {
+        state = ItemGallery.state(ItemGallery.example, ItemGallery.cake, people = ItemGallery.household)
+        show()
+
+        val row = compose.onNodeWithTag("item-assignee")
+        row.performScrollTo().assert(hasRole(Role.DropdownList)).assertIsEnabled()
+        // The label, then the menu reading whose it is (iOS's two elements).
+        compose.onNodeWithText("Who's getting it").assertIsDisplayed()
+        row.assert(hasText("Sam"))
+        row.performClick()
+        menuItem("You").assertIsDisplayed()
+        menuItem("Jo").assertIsDisplayed()
+        menuItem("Sam").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        menuItem("Nobody").performClick()
+        assertEquals(listOf("assign null"), calls)
+
+        row.performClick()
+        menuItem("Jo").performClick()
+        assertEquals("assign Jo", calls.last())
+    }
+
+    @Test
+    fun `nobody yet offers everyone but Nobody, and no one to give it to hides the row`() {
+        state = ItemGallery.state(ItemGallery.example, ItemGallery.cake.copy(assignedTo = null), people = ItemGallery.household)
+        show()
+        compose.onNodeWithTag("item-assignee").performScrollTo()
+        compose.onNodeWithText("Nobody yet", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("item-assignee").performClick()
+        menuItem("You").performClick()
+        assertEquals(listOf("assign You"), calls)
+        compose.onNodeWithTag("item-assignee").performClick()
+        assertTrue(compose.onAllNodes(hasText("Nobody") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isEmpty())
+
+        state = ItemGallery.state(ItemGallery.example, ItemGallery.cake)
+        compose.waitForIdle()
+        gone("Who's getting it")
     }
 
     @Test

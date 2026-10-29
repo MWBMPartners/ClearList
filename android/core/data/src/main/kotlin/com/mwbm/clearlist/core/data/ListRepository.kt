@@ -1,9 +1,11 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
+import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -24,6 +26,8 @@ import java.util.UUID
  *   observer sends them;
  * - ticked or unticked: [SharedListSyncEngine.itemToggled];
  * - a chip bumping an item's quantity: [SharedListSyncEngine.pushItem];
+ * - an item given to someone, or to nobody: [SharedListSyncEngine.itemAssigned], sent at once with the feed's
+ *   `claimed`, `assigned` or `unassigned`; several at once (Share Out, Take Turns, Clear): [SharedListSyncEngine.itemsAssigned];
  * - any other edit of an item, and each item a reorder moves: [SharedListSyncEngine.itemEdited];
  * - an item deleted, and each item Clear Collected removes: [SharedListSyncEngine.itemWillBeDeleted], before the
  *   local delete;
@@ -349,6 +353,53 @@ public class ListRepository(
         val (written, item) = writeItem(list, itemId, touchesList = false) { _, item -> change(item) } ?: return null
         engine.itemEdited(item, written)
         return item
+    }
+
+    // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1467-1493)
+
+    /**
+     * Gives an item to [person], or to nobody with null (the row's person button, its long-press menu, Item Details'
+     * "Who's getting it"; iOS `assign`), and updates the list. On a shared list the item goes at once with `claimed`,
+     * `assigned` (and the name) or `unassigned` in its feed, and a member it's given to is told after the `given` pause
+     * ([SharedListSyncEngine.itemAssigned]). Not on a view-only copy.
+     */
+    public suspend fun assign(
+        list: ClearList,
+        itemId: UUID,
+        person: AssignablePerson?,
+    ): ListItem? {
+        val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> item.assigned(person) } ?: return null
+        engine.itemAssigned(item, written)
+        engine.listEdited(written)
+        return item
+    }
+
+    /**
+     * Gives several items out at once (Share Out, Take Turns, "Clear Who's Getting What"; iOS `applyAssignments`): each
+     * item [plan] names goes to its person, or to nobody with null. Only the items it changes are written, each sent
+     * with no feed entry ([SharedListSyncEngine.itemsAssigned]), and the list is updated only if one changed. Returns
+     * them. Not on a view-only copy.
+     */
+    public suspend fun assignAll(
+        list: ClearList,
+        plan: Map<UUID, AssignablePerson?>,
+    ): List<ListItem> {
+        if (!isMine(list)) return emptyList()
+        val (written, changed) =
+            store.edit(list.key) { current ->
+                if (current.isSharedViewer) return@edit null
+                val changed =
+                    ListDetail.uniqueById(items()).filter { it.id in plan }.mapNotNull { item ->
+                        item.assigned(plan.getValue(item.id)).asStored(current).takeIf { it != item }
+                    }
+                changed.forEach { saveItem(it) }
+                val written = if (changed.isEmpty()) current else current.copy(updatedAt = clock()).asStored().also { saveList(it) }
+                written to changed
+            } ?: return emptyList()
+        if (changed.isEmpty()) return changed
+        engine.itemsAssigned(changed, written)
+        engine.listEdited(written)
+        return changed
     }
 
     /**

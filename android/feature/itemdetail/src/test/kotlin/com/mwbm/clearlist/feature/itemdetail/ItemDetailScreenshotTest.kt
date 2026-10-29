@@ -25,7 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Item Details in each style, light and dark, with the iOS style gallery's item, for review beside the iOS captures
- * in docs/ios-reference/components (`item-…` at the medium detent, `emoji-…` with the emoji sheet up):
+ * in docs/ios-reference/components (`item-…` at the medium detent, `emoji-…` with the emoji sheet up, `assign-item-…`
+ * from tools/ios_gallery_assign.patch):
  * src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for pixel. The list behind the sheet
  * is only its background here (the list screen is `:feature:listdetail`'s).
  */
@@ -51,6 +52,20 @@ class ItemDetailScreenshotTest(
     fun emoji() =
         compose.captureItem("emoji", style, dark) {
             ItemDetailSheet(ItemGallery.state(ItemGallery.loml, ItemGallery.play), ItemDetailActions(), {}, initialEmojiPicker = true)
+        }
+
+    /**
+     * iOS `assign-item-<style>-<mode>.png` (tools/ios_gallery_assign.patch): Item Details on the Example list's "Order
+     * the cake", Sam's, with "Who's getting it" at the top of Details.
+     */
+    @Test
+    fun assignItem() =
+        compose.captureItem("assign-item", style, dark) {
+            ItemDetailSheet(
+                ItemGallery.state(ItemGallery.example, ItemGallery.cake, people = ItemGallery.household),
+                ItemDetailActions(),
+                {},
+            )
         }
 
     companion object {

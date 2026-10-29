@@ -57,6 +57,12 @@ public data class ListDetailContent(
     /** The people filter bar, once anything is given to someone. */
     val showsPeopleFilter: Boolean get() = items.any { it.assigneeKey != null }
 
+    /** More ▸ "Clear Who's Getting What": once anything is someone's, for someone who can give items out. */
+    val offersClearAssignments: Boolean get() = !isReadOnly && !list.isTemplate && showsPeopleFilter
+
+    /** The people filter bar's chips. */
+    val peopleFilterChips: List<PeopleFilterChip> get() = PeopleFilterChip.of(people, items, isChores = list.listType == ListType.TODO)
+
     /** What replaces an empty filtered list, or null (ViewsListDetailView.swift:765-773). */
     val filterEmpty: FilterEmpty? get() =
         when {

@@ -142,6 +142,7 @@ abstract class ItemDetailTestBase {
                 itemId,
                 store,
                 repository,
+                engine,
                 auth,
                 settings,
                 RoomRememberedEmoji(db),

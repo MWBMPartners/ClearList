@@ -90,12 +90,17 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemDetail
 import com.mwbm.clearlist.core.featureslogic.ItemStats
+import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
@@ -117,6 +122,8 @@ internal class ItemDetailActions(
     val setCategory: (AisleCategory) -> Unit = {},
     val setPriceText: (String) -> Unit = {},
     val setNotes: (String) -> Unit = {},
+    /** "Who's getting it": the item to someone, or to nobody with null. */
+    val assign: (AssignablePerson?) -> Unit = {},
     val delete: () -> Unit = {},
     /** The sheet has closed (iOS `onDisappear`). */
     val dismissed: () -> Unit = {},
@@ -149,6 +156,7 @@ public fun ItemDetailSheet(
                 setCategory = viewModel::setCategory,
                 setPriceText = { viewModel.setPriceText(it) },
                 setNotes = viewModel::setNotes,
+                assign = viewModel::assign,
                 delete = viewModel::delete,
                 dismissed = viewModel::dismissed,
             )
@@ -258,7 +266,7 @@ private fun ItemDetailContent(
     ) {
         Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName)
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
-        DetailsSection(item, state.currencyCode, accent, readOnly, locale, actions)
+        DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
         state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
         NotesSection(item.notes, readOnly, actions.setNotes)
         InfoSection(item, locale)
@@ -442,6 +450,7 @@ private fun PhotoImage(
 @Composable
 private fun DetailsSection(
     item: ListItem,
+    people: List<AssignablePerson>,
     currencyCode: String,
     accent: Color,
     readOnly: Boolean,
@@ -451,6 +460,8 @@ private fun DetailsSection(
     val labels = systemLabels()
     Section(stringResource(R.string.item_details)) {
         Card(Arrangement.spacedBy(12.dp)) {
+            // No line under it, as iOS draws none before Quantity's.
+            if (people.isNotEmpty()) AssigneeRow(item, people, readOnly, actions.assign)
             QuantityRow(item, accent, readOnly, locale, actions)
             Divider()
             val units = ItemDetail.unitOptions(item.unit)
@@ -476,6 +487,80 @@ private fun DetailsSection(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(CurrencyFormat.symbol(currencyCode, locale), style = systemText(labels.secondary))
                     PriceField(item.estimatedPrice, readOnly, locale, actions.setPriceText)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * "Who's getting it" (iOS `assigneeRow`, ViewsItemDetailSheet.swift:334-375): whose it is, their 22 avatar and name
+ * ("You" for the user's own), or "Nobody yet", with ⌃⌄; a tap opens everyone, a tick on whoever has it, and Nobody
+ * once it's someone's. Off on a view-only copy.
+ */
+@Composable
+private fun AssigneeRow(
+    item: ListItem,
+    people: List<AssignablePerson>,
+    readOnly: Boolean,
+    onAssign: (AssignablePerson?) -> Unit,
+) {
+    val labels = systemLabels()
+    val tokens = ClearlistTheme.tokens
+    val haptics = rememberClearlistHaptics()
+    val current = item.assigneeKey?.let { key -> people.firstOrNull { it.id == key } }
+    var open by remember { mutableStateOf(false) }
+    val pick: (AssignablePerson?) -> Unit = { person ->
+        open = false
+        // Giving it out plays the light haptic (iOS `assign`).
+        haptics(ClearlistHaptic.LIGHT)
+        onAssign(person)
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RowLabel(stringResource(R.string.item_whos_getting_it))
+        Spacer(Modifier.weight(1f))
+        Box {
+            Row(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("item-assignee")
+                    .clickable(enabled = !readOnly, interactionSource = null, indication = null, role = Role.DropdownList) { open = true },
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (current != null) {
+                    PersonAvatar(current, 22.dp)
+                    BasicText(current.displayName, style = appText(15f, labels.primary, FontWeight.Medium), maxLines = 1)
+                } else {
+                    BasicText(
+                        stringResource(R.string.item_nobody_yet),
+                        style = appText(15f, labels.secondary, FontWeight.Medium),
+                        maxLines = 1,
+                    )
+                }
+                Symbol("chevron.up.chevron.down", 11f, labels.secondary)
+            }
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = tokens.colors.surface,
+            ) {
+                people.forEach { person ->
+                    DropdownMenuItem(
+                        text = { BasicText(person.displayName, style = systemText(tokens.colors.text), maxLines = 1) },
+                        onClick = { pick(person) },
+                        trailingIcon = if (current?.id == person.id) ({ Symbol("checkmark", 17f, tokens.colors.text) }) else null,
+                        modifier = Modifier.semantics { selected = current?.id == person.id },
+                    )
+                }
+                if (current != null) {
+                    val red = tokens.system.red
+                    DropdownMenuItem(
+                        text = { BasicText(stringResource(R.string.item_assign_nobody), style = systemText(red), maxLines = 1) },
+                        onClick = { pick(null) },
+                        trailingIcon = { Symbol("person.slash", 17f, red) },
+                    )
                 }
             }
         }

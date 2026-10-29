@@ -53,6 +53,8 @@ public class RoomListStore(
 
     override fun householdMembers(): Flow<List<HouseholdMember>> = householdDao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
+    override suspend fun saveHouseholdMember(member: HouseholdMember): Unit = householdDao.upsert(member.toEntity())
+
     override fun observeList(
         id: UUID,
         scope: String,

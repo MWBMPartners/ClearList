@@ -206,6 +206,22 @@ order by updated_at desc;
 Expect `998` ending in `aaaaaa` for the first string and `1000` ending in the emoji for the second, the same for the
 row each phone created.
 
+## 11. Who's getting what, both ways (M9a; the push needs M9g and D3)
+
+1. Share a new list "Cross 11" from the iPhone with "Milk" and "Bread" on it, and join it on Android (as item 1).
+2. iPhone: Milk's person button (the dashed circle) → **Give To** → A (Android's account).
+3. Android: Bread's person button → **I'll Get It**; then Milk's → **Nobody**; then long-press Bread → **Who's
+   Getting It** → **Someone Else…** → "Grandma" → **Add**.
+
+**Expect:** after step 2 Android shows Milk's avatar and "Yours" under it, the people filter bar ("Everyone 2", A,
+"Up for Grabs 1") and "1 yours" on Home's row. After step 3 the iPhone shows Bread as A's, then Grandma's, and Milk as
+nobody's. More → **Activity** on both reads "gave Milk to A" (iOS's words), "is getting Bread", "unassigned Milk",
+"gave Bread to Grandma". Picking a person in the filter bar shows only their items on each phone.
+**Look:** `list_items` for "Cross 11": `assignee_id` and `assignee_name` change together (Grandma's `assignee_id` is
+null); `list_activity` has `assigned`, `claimed`, `unassigned`, `assigned` with `target_name`. Twenty seconds after
+step 2 the iPhone called `list-notify` with `kind` `given` (Supabase's Edge Function logs); the push itself waits for
+M9g (FCM, D3).
+
 ## Results
 
 | # | Date | iOS build | Android build | Result | Notes |
@@ -220,5 +236,6 @@ row each phone created.
 | 8 | | | | | |
 | 9 | | | | | |
 | 10 | | | | | |
+| 11 | | | | | |
 
 Record anything that differs from **Expect** in STATUS.md under M8 with the phone, the step and what was seen.

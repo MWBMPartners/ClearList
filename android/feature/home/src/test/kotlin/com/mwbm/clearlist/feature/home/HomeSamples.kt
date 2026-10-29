@@ -95,6 +95,25 @@ internal object HomeSamples {
         return seed.copy(items = seed.items + (template.id to items)) to template
     }
 
+    /**
+     * The gallery with its Example list given out (tools/ios_gallery_assign.patch): "Book the hall" yours, "Order the
+     * cake" Sam's, "Send invites" Jo's and collected. Home counts the one that's yours.
+     */
+    fun assigned(): StyleGallery.Seed {
+        val seed = seed()
+        val example = seed.lists.single { it.name == "Example" }
+        val items =
+            seed.items[example.id].orEmpty().map {
+                when (it.name) {
+                    "Book the hall" -> it.copy(assignedTo = "You")
+                    "Order the cake" -> it.copy(assignedTo = "Sam")
+                    "Send invites" -> it.copy(assignedTo = "Jo", isChecked = true, checkedAt = seededAt)
+                    else -> it
+                }
+            }
+        return seed.copy(items = seed.items + (example.id to items))
+    }
+
     val empty: HomeState
         get() = HomeState(true, HomeContent.EMPTY, "", null, null, now = now)
 }

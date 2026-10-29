@@ -30,8 +30,10 @@ import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
@@ -189,6 +191,41 @@ object Gallery {
             ListMember(ME, "editor", "Xavi"),
         )
 
+    /**
+     * The gallery's "Example" list given out in a household of Sam and Jo (tools/ios_gallery_assign.patch): "Book the
+     * hall" is yours, "Order the cake" Sam's, "Send invites" Jo's and collected, "Balloons" nobody's.
+     */
+    val example =
+        ClearList(
+            id = id(3),
+            name = "Example",
+            listType = ListType.GENERAL,
+            emoji = "💼",
+            accentColorHex = "#007AFF",
+            createdAt = NOW,
+            updatedAt = NOW.minusSeconds(60L * 24 * 180 * 60),
+        )
+    val sam = HouseholdMember(id = id(60), name = "Sam", colorHex = "#FF6B6B", createdAt = NOW.minusSeconds(120))
+    val jo = HouseholdMember(id = id(61), name = "Jo", colorHex = "#2DD4BF", createdAt = NOW.minusSeconds(60))
+    val household: List<HouseholdMember> = listOf(sam, jo)
+    val exampleItems: List<ListItem> =
+        items(
+            60L * 24 * 180,
+            "Book the hall" to AisleCategory.OTHER,
+            "Order the cake" to AisleCategory.BAKERY,
+            "Send invites" to AisleCategory.OTHER,
+            "Balloons" to AisleCategory.OTHER,
+            checked = setOf("Send invites"),
+            firstId = 70,
+        ).map {
+            when (it.name) {
+                "Book the hall" -> it.copy(assignedTo = "You")
+                "Order the cake" -> it.copy(assignedTo = "Sam")
+                "Send invites" -> it.copy(assignedTo = "Jo")
+                else -> it
+            }
+        }
+
     /** The iOS references were captured in October: its seasonal chips (Pumpkin, Sweets, Toffee Apples). */
     const val MONTH: Int = 10
 
@@ -233,6 +270,8 @@ object Gallery {
         reordering: Boolean = false,
         shoppers: List<String> = emptyList(),
         pendingDelete: ListItem? = null,
+        household: List<HouseholdMember> = emptyList(),
+        filter: PersonFilter = PersonFilter.Everyone,
     ): ListDetailState =
         ListDetailState(
             pendingDelete = pendingDelete,
@@ -242,7 +281,9 @@ object Gallery {
                     list,
                     items,
                     sortOrder,
+                    filter,
                     members = members,
+                    household = household,
                     myUserId =
                         ME.takeIf {
                             members.isNotEmpty()

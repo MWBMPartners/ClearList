@@ -40,6 +40,13 @@
 #   activity           an editor's copy with More ▸ Activity open: one entry of each kind, 2 minutes to a week old
 #   activity-empty     the same with nothing in the feed yet
 #   muted              an editor's copy just after Mute Alerts: "Alerts muted for this list" above the add bar
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_assign.patch gives the gallery's Example list out in a household of Sam and Jo
+# (no account, so the user is "You"): "Book the hall" yours, "Order the cake" Sam's, "Send invites" Jo's and
+# collected, "Balloons" nobody's. Capture these on a simulator of their own (the patch seeds only a fresh store):
+#   assign             the Example list: the people filter bar, each row's person button, "Yours" and the names
+#   assign-filter      the same showing only Sam's items, his chip chosen
+#   assign-item        Item Details on "Order the cake", with "Who's getting it: Sam"
+#   assign-home        Home, the Example row's "1 yours"
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #

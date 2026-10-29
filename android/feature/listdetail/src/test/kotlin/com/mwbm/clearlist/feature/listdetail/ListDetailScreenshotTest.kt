@@ -10,6 +10,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,8 +20,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
- * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`, and with tools/ios_gallery_members.patch
- * `viewer-…`, `revoked-…` and `muted-…`): src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for
+ * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`, with tools/ios_gallery_members.patch
+ * `viewer-…`, `revoked-…` and `muted-…`, and with tools/ios_gallery_assign.patch `assign-…` and `assign-filter-…`): src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for
  * pixel. More aisles has no iOS capture (the gallery doesn't seed it).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -79,6 +80,21 @@ class ListDetailScreenshotTest(
             Gallery
                 .state(Gallery.editorCopy, Gallery.sharedLomlItems, members = Gallery.editorMembers)
                 .copy(toast = ListToast(ListToast.Kind.ALERTS_MUTED)),
+        )
+
+    /**
+     * iOS `assign-<style>-<mode>.png` (tools/ios_gallery_assign.patch): the Example list given out in a household of
+     * Sam and Jo: the people filter bar, each row's person button (an empty one on Balloons), "Yours" and the names.
+     */
+    @Test
+    fun assign() = capture("assign", Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household))
+
+    /** iOS `assign-filter-<style>-<mode>.png`: the same list showing only Sam's items, his chip chosen. */
+    @Test
+    fun assignFilter() =
+        capture(
+            "assign-filter",
+            Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household, filter = PersonFilter.Person("n:sam")),
         )
 
     companion object {

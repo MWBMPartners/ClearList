@@ -17,7 +17,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import coil3.ImageLoader
 import coil3.request.allowHardware
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.ItemStats
+import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -101,12 +103,41 @@ object ItemGallery {
             cheapestStore = "Aldi",
         )
 
+    /**
+     * The gallery's "Example" list given out in a household of Sam and Jo (tools/ios_gallery_assign.patch), and Item
+     * Details on its "Order the cake", which is Sam's.
+     */
+    val example =
+        ClearList(
+            id = id(3),
+            name = "Example",
+            listType = ListType.GENERAL,
+            emoji = "💼",
+            accentColorHex = "#007AFF",
+            createdAt = NOW,
+            updatedAt = NOW.minusSeconds(180 * 86_400L),
+        )
+    val cake =
+        ListItem(
+            id = id(71),
+            name = "Order the cake",
+            category = AisleCategory.BAKERY,
+            sortOrder = 1,
+            assignedTo = "Sam",
+            createdAt = NOW.minusSeconds(180 * 86_400L + 3 * 60),
+        )
+    val you = AssignablePerson("You", null, ListAssignments.YOU_COLOR, isMe = true)
+    val sam = AssignablePerson("Sam", null, "#FF6B6B")
+    val jo = AssignablePerson("Jo", null, "#2DD4BF")
+    val household: List<AssignablePerson> = listOf(you, sam, jo)
+
     fun state(
         list: ClearList,
         item: ListItem,
         remembered: Map<String, String> = emptyMap(),
         photo: ItemPhotoImage? = null,
         stats: ItemStats? = null,
+        people: List<AssignablePerson> = emptyList(),
     ): ItemDetailState =
         ItemDetailState(
             loaded = true,
@@ -117,6 +148,7 @@ object ItemGallery {
             rememberedEmoji = remembered,
             stats = stats,
             currencyCode = "GBP",
+            people = people,
         )
 
     /** A photo of a shelf: warm to cool, with a few "packs" on it, as a JPEG. */

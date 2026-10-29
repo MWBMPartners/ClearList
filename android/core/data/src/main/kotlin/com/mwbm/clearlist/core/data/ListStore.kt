@@ -35,6 +35,9 @@ public interface ListStore {
     /** Everyone in the household, oldest first (iOS `@Query(sort: \HouseholdMember.createdAt)`): who a list's items can go to. */
     public fun householdMembers(): Flow<List<HouseholdMember>>
 
+    /** Adds someone to the household, or updates them by id (iOS `ListAssignments.addPerson` inserts a `HouseholdMember`). */
+    public suspend fun saveHouseholdMember(member: HouseholdMember)
+
     /**
      * The copy of list [id] that [scope] sees (iOS `isVisible(in:)`): the personal list, or that account's shared copy,
      * null while there is none. A list shared in place keeps its id and moves into the account's scope, so a screen

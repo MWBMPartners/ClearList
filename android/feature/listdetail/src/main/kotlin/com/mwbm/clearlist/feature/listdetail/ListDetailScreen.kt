@@ -70,6 +70,7 @@ import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
@@ -106,6 +107,14 @@ public class ListDetailActions(
     public val clearCollected: () -> Unit = {},
     public val saveBudget: (text: String) -> Unit = {},
     public val removeBudget: () -> Unit = {},
+    /** The people filter bar's choice (iOS `personFilter`). */
+    public val setFilter: (PersonFilter) -> Unit = {},
+    /** Gives an item to someone, or to nobody with null (the row's person button, its menu). */
+    public val assign: (itemId: UUID, person: AssignablePerson?) -> Unit = { _, _ -> },
+    /** "Add" in the Someone Else alert: the named person (added to the household if new) gets the item. */
+    public val assignToSomeoneElse: (itemId: UUID, name: String) -> Unit = { _, _ -> },
+    /** "Clear" in "Clear Who's Getting What?". */
+    public val clearAssignments: () -> Unit = {},
     /**
      * Adds from the panel: the typed text, an autocomplete suggestion (with its aisle) or the usual amount; false
      * when nothing was added (the text is then kept).
@@ -201,6 +210,10 @@ public fun ListDetailScreen(
                 clearCollected = viewModel::clearCollected,
                 saveBudget = { viewModel.saveBudget(it) },
                 removeBudget = viewModel::removeBudget,
+                setFilter = viewModel::setFilter,
+                assign = viewModel::assign,
+                assignToSomeoneElse = viewModel::assignToSomeoneElse,
+                clearAssignments = viewModel::clearAssignments,
                 addItem = viewModel::addItem,
                 typed = viewModel::typed,
                 addReceiptVariant = viewModel::addReceiptVariant,
@@ -266,6 +279,9 @@ internal fun ListDetailScreen(
     LaunchedEffect(state.toast) { if (state.toast != null) haptics(ClearlistHaptic.SUCCESS) }
     var askingBudget by remember { mutableStateOf(false) }
     var askingClear by remember { mutableStateOf(false) }
+    var askingClearAssignments by remember { mutableStateOf(false) }
+    // The item "Someone Else…" was picked for (iOS `itemForNewPerson`).
+    var someoneElseFor by remember { mutableStateOf<UUID?>(null) }
     var sheet by remember { mutableStateOf(initialSheet) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var focused by remember { mutableStateOf(false) }
@@ -316,6 +332,7 @@ internal fun ListDetailScreen(
                 actions,
                 onSetBudget = { askingBudget = true },
                 onClearCollected = { askingClear = true },
+                onClearAssignments = { askingClearAssignments = true },
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
@@ -324,12 +341,21 @@ internal fun ListDetailScreen(
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
             if (content.showsEventCard) EventCard(content.list, actions.onOpenEvent)
-            // The people filter bar comes with who's getting what (M9).
+            if (content.showsPeopleFilter) PeopleFilterBar(content, actions.setFilter)
             val body: @Composable (Modifier) -> Unit = { bodyModifier ->
                 if (content.isEmpty) {
                     EmptyState(content, bodyModifier)
                 } else {
-                    ItemsList(state, content, entries, actions, listState, onRequestClear = { askingClear = true }, modifier = bodyModifier)
+                    ItemsList(
+                        state,
+                        content,
+                        entries,
+                        actions,
+                        listState,
+                        onRequestClear = { askingClear = true },
+                        modifier = bodyModifier,
+                        onSomeoneElse = { someoneElseFor = it.id },
+                    )
                 }
             }
             val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.toast, panel, input, actions) }
@@ -388,6 +414,12 @@ internal fun ListDetailScreen(
             onDismiss = { askingBudget = false },
         )
     }
+    someoneElseFor?.let { itemId ->
+        SomeoneElseAlert(onAdd = { name -> actions.assignToSomeoneElse(itemId, name) }, onDismiss = { someoneElseFor = null })
+    }
+    if (askingClearAssignments) {
+        ClearAssignmentsAlert(onConfirm = actions.clearAssignments, onDismiss = { askingClearAssignments = false })
+    }
     if (askingClear) {
         ClearCollectedAlert(
             count = content.collectedCount,
@@ -445,6 +477,7 @@ private fun TopBar(
     actions: ListDetailActions,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
+    onClearAssignments: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -509,6 +542,7 @@ private fun TopBar(
                             actions,
                             onSetBudget,
                             onClearCollected,
+                            onClearAssignments,
                             initialMenuOpen,
                             initialSortMenuOpen,
                         )
@@ -523,6 +557,7 @@ private fun TopBar(
                         actions,
                         onSetBudget,
                         onClearCollected,
+                        onClearAssignments,
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
@@ -534,10 +569,10 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget, Start List from Template (a template) or Save Copy as Template, and
- * on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts. Icon & Colour, Import
- * Recipe, Scan Receipt, Schedule & Reminders, Event Details, Share Out, Take Turns and Clear Who's Getting What come
- * with their milestones.
+ * Sort By and Reorder Items, Set or Edit Budget, Clear Who's Getting What (once anything is someone's), Start List
+ * from Template (a template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too)
+ * Activity and Mute or Unmute Alerts. Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders, Event Details,
+ * Share Out and Take Turns come with their milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -548,6 +583,7 @@ private fun MoreMenu(
     actions: ListDetailActions,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
+    onClearAssignments: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -586,6 +622,18 @@ private fun MoreMenu(
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
+                }
+                // Share Out and Take Turns join this section with M9b.
+                if (content.offersClearAssignments) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_clear_assignments),
+                            "person.crop.circle.badge.xmark",
+                            destructive = true,
+                            divided = true,
+                            onClick = onClearAssignments,
+                        ),
+                    )
                 }
                 // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
                 val sectionStart = size

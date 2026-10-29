@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +50,9 @@ internal data class MenuEntry(
     val subtitle: String? = null,
     /** A tick at the leading edge (a picker's chosen option). */
     val checked: Boolean = false,
-    val onClick: () -> Unit,
+    /** A section's title (iOS `Section("Give To")`): small, grey, not a button. */
+    val header: Boolean = false,
+    val onClick: () -> Unit = {},
 )
 
 /**
@@ -74,6 +78,16 @@ internal fun ContextMenu(
     ) {
         entries.forEachIndexed { index, entry ->
             if (entry.divided && index > 0) Spacer(Modifier.fillMaxWidth().height(8.dp))
+            if (entry.header) {
+                BasicText(
+                    entry.title,
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp).semantics { heading() },
+                    style = appText(13f, colors.textSecondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                return@forEachIndexed
+            }
             val color =
                 when {
                     !entry.enabled -> colors.textTertiary
