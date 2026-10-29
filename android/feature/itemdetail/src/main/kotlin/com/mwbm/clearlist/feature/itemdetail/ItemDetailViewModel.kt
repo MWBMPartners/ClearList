@@ -45,7 +45,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.Clock
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -129,7 +128,6 @@ public class ItemDetailViewModel
         private val customEmoji: CustomEmojiStore,
         private val receipts: ReceiptSuggestionStore,
         private val photoEncoder: ItemPhotoEncoder,
-        private val clock: Clock,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -180,7 +178,8 @@ public class ItemDetailViewModel
                 val item = read.filterNotNull().first().item ?: return@launch
                 originalName = item.name
                 val all = receipts.receiptsBetween(Instant.EPOCH, ServerBounds.instant(ServerBounds.LATEST_EPOCH_SECOND))
-                stats.value = Analytics.itemStats(all, ProductName.canonical(item.name), AnalyticsCalendar(clock.zone))
+                // Days counted in the device's calendar, as iOS's `Calendar.current` does (the app's clock is UTC).
+                stats.value = Analytics.itemStats(all, ProductName.canonical(item.name), AnalyticsCalendar())
             }
         }
 

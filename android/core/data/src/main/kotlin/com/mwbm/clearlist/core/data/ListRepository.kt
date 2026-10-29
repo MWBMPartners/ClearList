@@ -382,15 +382,32 @@ public class ListRepository(
     }
 
     /**
-     * Deletes an item (the end of its Undo window, Item Details' Delete): on a shared list the deletion is sent
-     * first ([SharedListSyncEngine.itemWillBeDeleted]; a viewer's is never sent). Not on a view-only copy.
+     * Deletes an item (Item Details' Delete): on a shared list the deletion is sent first
+     * ([SharedListSyncEngine.itemWillBeDeleted]). Not on a view-only copy.
      */
     public suspend fun deleteItem(
         list: ClearList,
         itemId: UUID,
+    ): Boolean = deleteItem(list, itemId, evenIfViewOnly = false)
+
+    /**
+     * The end of an item's Undo window (iOS `ListViewSafety.commitPendingDelete`): the item the person deleted goes,
+     * even if the list became view-only during the window (made a viewer, or access lost). A view-only copy's
+     * deletion is then never sent: the engine restarts the list's pull, so the next (full) pull brings the server's
+     * item back, as on iOS.
+     */
+    public suspend fun commitPendingDelete(
+        list: ClearList,
+        itemId: UUID,
+    ): Boolean = deleteItem(list, itemId, evenIfViewOnly = true)
+
+    private suspend fun deleteItem(
+        list: ClearList,
+        itemId: UUID,
+        evenIfViewOnly: Boolean,
     ): Boolean {
         if (!isMine(list)) return false
-        val current = store.list(list.key)?.takeIf { !it.isSharedViewer } ?: return false
+        val current = store.list(list.key)?.takeIf { evenIfViewOnly || !it.isSharedViewer } ?: return false
         val item = store.items(current.key).firstOrNull { it.id == itemId } ?: return false
         engine.itemWillBeDeleted(item, current)
         val written =

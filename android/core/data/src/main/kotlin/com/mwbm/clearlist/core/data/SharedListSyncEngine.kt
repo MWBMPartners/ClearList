@@ -834,6 +834,20 @@ public class SharedListSyncEngine(
             refreshMembersQuietly(listId)
         }
 
+    /**
+     * Mute or Unmute Alerts for this account on a shared list (iOS `ListDetailView.setAlertsMuted`): asks the server,
+     * then reads the members again, whose own row then says so ([members]). Throws when the server couldn't be asked;
+     * a member list that can't be read again is left to the next refresh, as iOS's `try?` leaves it.
+     */
+    public suspend fun setAlertsMuted(
+        listId: UUID,
+        muted: Boolean,
+    ): Unit =
+        withLease {
+            backend.setListMuted(listId, muted)
+            refreshMembersQuietly(listId)
+        }
+
     /** Runs a user action as the configured account; it fails with cancellation once the account changes. */
     private suspend fun <T> withLease(action: suspend () -> T): T {
         val lease = configuredLease ?: throw SharedListError.NotConfigured()

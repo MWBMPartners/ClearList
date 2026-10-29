@@ -105,6 +105,12 @@ public interface SharedListBackend {
         userId: String,
         role: String,
     )
+
+    /** Mutes or unmutes the list's alerts for the caller (`clearlist_set_list_muted`); throws when it couldn't be asked. */
+    public suspend fun setListMuted(
+        listId: UUID,
+        muted: Boolean,
+    )
 }
 
 /** [SharedListBackend] over the real PostgREST client. */
@@ -191,4 +197,12 @@ public class SupabaseSharedListBackend(
         userId: String,
         role: String,
     ): Unit = rest.updateMemberRole(listId, userId, role)
+
+    override suspend fun setListMuted(
+        listId: UUID,
+        muted: Boolean,
+    ) {
+        // iOS ignores whether a membership row matched (ServicesSupabaseManager.swift:799-802).
+        rpc.setListMuted(listId, muted)
+    }
 }

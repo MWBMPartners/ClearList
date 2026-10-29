@@ -331,6 +331,37 @@ class SharedListSyncEngineSharingTest {
         }
 
     @Test
+    fun `muting a list's alerts asks the server, then reads the members again, and a refused call says so`() =
+        runTest {
+            // iOS `ListDetailView.setAlertsMuted`: `setListMuted`, then `try? refreshMembers`.
+            val shared = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR)
+            store.put(shared)
+            val engine = started()
+            backend.members = listOf(member(shared.id, "editor").copy(alertsMuted = true))
+            engine.setAlertsMuted(shared.id, muted = true)
+            assertEquals(listOf("mute:true", "members"), backend.requests())
+            assertEquals(
+                true,
+                engine.members.value
+                    .getValue(shared.id)
+                    .single()
+                    .alertsMuted,
+            )
+
+            // The members can't be read again: the change still stands, the next refresh picks it up.
+            backend.calls.clear()
+            backend.failMembers = true
+            engine.setAlertsMuted(shared.id, muted = false)
+            assertEquals(listOf("mute:false"), backend.requests())
+            backend.failMembers = false
+
+            backend.calls.clear()
+            backend.failAt = "mute:true"
+            assertFailsWith<java.io.IOException> { engine.setAlertsMuted(shared.id, muted = true) }
+            assertTrue(backend.requests().isEmpty())
+        }
+
+    @Test
     fun `invites are listed, made and revoked for the list`() =
         runTest {
             val owned = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.OWNER)

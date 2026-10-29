@@ -19,8 +19,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
- * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`): src/test/screenshots/<screen>/<style>-<mode>.png.
- * `check` compares them pixel for pixel. More aisles has no iOS capture (the gallery doesn't seed it).
+ * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`, and with tools/ios_gallery_members.patch
+ * `viewer-…`, `revoked-…` and `muted-…`): src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for
+ * pixel. More aisles has no iOS capture (the gallery doesn't seed it).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -55,6 +56,31 @@ class ListDetailScreenshotTest(
     @Test
     fun more() = capture("more", Gallery.state(Gallery.groceries, Gallery.groceryItems), sheet = AddSheet.More)
 
+    /**
+     * iOS `viewer-<style>-<mode>.png` (tools/ios_gallery_members.patch): the LOML list as the view-only copy Aleesha
+     * shared, her in the header and shopping it now, who added each item, and the viewer footer.
+     */
+    @Test
+    fun viewer() =
+        capture(
+            "viewer",
+            Gallery.state(Gallery.viewerCopy, Gallery.sharedLomlItems, members = Gallery.viewerMembers, shoppers = listOf("Aleesha")),
+        )
+
+    /** iOS `revoked-<style>-<mode>.png`: the same copy once access ended: read-only, nobody named, Manage still there. */
+    @Test
+    fun revoked() = capture("revoked", Gallery.state(Gallery.revokedCopy, Gallery.sharedLomlItems))
+
+    /** iOS `muted-<style>-<mode>.png`: an editor's copy of Aleesha's list just after Mute Alerts, its toast above the add bar. */
+    @Test
+    fun muted() =
+        capture(
+            "muted",
+            Gallery
+                .state(Gallery.editorCopy, Gallery.sharedLomlItems, members = Gallery.editorMembers)
+                .copy(toast = ListToast(ListToast.Kind.ALERTS_MUTED)),
+        )
+
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
@@ -63,9 +89,9 @@ class ListDetailScreenshotTest(
 }
 
 /**
- * The screen's other states in each style, light: the Collected group open, a budget, a view-only shared copy, the
- * sort menu, edit mode, an empty list, and the add panel typing, with frequently bought together, an item's Undo
- * and Bulk Add. The iOS gallery doesn't seed these, so there is no iOS capture of them.
+ * The screen's other states in each style, light: the Collected group open, a budget, the sort menu, edit mode, an
+ * empty list, and the add panel typing, with frequently bought together, an item's Undo and Bulk Add. The iOS gallery
+ * doesn't seed these, so there is no iOS capture of them.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -92,14 +118,6 @@ class ListDetailStatesScreenshotTest(
     /** The budget banner: £33.40 of £40, past 80%. */
     @Test
     fun budget() = capture("budget", Gallery.state(Gallery.groceries.copy(budget = 40.0), Gallery.pricedItems))
-
-    /** A view-only shared copy: the people in the header, who added each item, who's shopping, the viewer footer. */
-    @Test
-    fun viewer() =
-        capture(
-            "viewer",
-            Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers, shoppers = listOf("Aleesha")),
-        )
 
     /** More ▸ Sort By, open. */
     @Test
@@ -169,8 +187,8 @@ private fun ComposeContentTestRule.captureListScreen(
                 PhoneFrame(checkNotNull(state.content).list) {
                     ListDetailScreen(
                         state,
-                        // Share (or Manage) shows, as on iOS.
-                        ListDetailActions(onShare = {}),
+                        // Share (or Manage) shows, and Start Shopping on a grocery list with something to get, as on iOS.
+                        ListDetailActions(onShare = {}, onStartShopping = {}),
                         panel = panel,
                         initialMenuOpen = sortMenu,
                         initialSortMenuOpen = sortMenu,

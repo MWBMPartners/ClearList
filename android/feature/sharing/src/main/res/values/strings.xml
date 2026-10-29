@@ -79,4 +79,8 @@
     <string name="share_leave">Leave List</string>
     <string name="share_leave_title">Leave \"%1$s\"?</string>
     <string name="share_leave_message">The list will be removed from your device. The owner and other members keep it.</string>
+    <!-- The activity feed (ActivityFeedSheet, ViewsComponentsCollaborationUI.swift:51-131). -->
+    <string name="activity_title">Activity</string>
+    <string name="activity_empty_title">No activity yet</string>
+    <string name="activity_empty_message">Collaborator activity will appear here</string>
 </resources>

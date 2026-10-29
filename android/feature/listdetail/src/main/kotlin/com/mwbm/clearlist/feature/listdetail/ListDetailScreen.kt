@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
@@ -77,6 +78,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
+import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import com.mwbm.clearlist.feature.shopping.StartShopping
@@ -89,9 +91,9 @@ import java.util.UUID
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
- * (M7g) and the Event sheet (M9); the screen opens Item Details, Share List and Start Shopping itself. The add
- * bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12 and M11 pass
- * them in.
+ * (M7g) and the Event sheet (M9); the screen opens Item Details, Share List, Start Shopping and the activity feed
+ * itself. The add bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12
+ * and M11 pass them in.
  */
 @Immutable
 public class ListDetailActions(
@@ -127,6 +129,10 @@ public class ListDetailActions(
     /** More's "Save Copy as Template", with its toast. */
     public val onSaveCopyAsTemplate: (() -> Unit)? = null,
     public val onOpenEvent: (() -> Unit)? = null,
+    /** More ▸ "Activity" on a shared list: the activity feed. */
+    public val onOpenActivity: (() -> Unit)? = null,
+    /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
+    public val setAlertsMuted: ((Boolean) -> Unit)? = null,
     public val onVoiceInput: (() -> Unit)? = null,
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
@@ -138,8 +144,10 @@ public class ListDetailActions(
  * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
  * [onStartFromTemplate] is a template banner's Start List (the caller asks for a name and opens the new list). A
  * row's tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail]
- * by default; Share (or Manage) and the header's people open Share List ([shareSheet], iOS `showShareListSheet`); Start
- * Shopping opens its sheet, then shopping mode for the person filter in force ([shopping], iOS `showCombineSheet`).
+ * by default; Share (or Manage) and the header's people open Share List ([shareSheet], iOS `showShareListSheet`),
+ * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
+ * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
+ * `showCombineSheet`).
  */
 @Composable
 public fun ListDetailScreen(
@@ -153,11 +161,15 @@ public fun ListDetailScreen(
     shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
         ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
     },
+    activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit = { entries, onDismiss ->
+        ActivityFeedSheet(entries, onDismiss)
+    },
     shopping: @Composable (listId: UUID, filter: PersonFilter, onDismiss: () -> Unit) -> Unit = { listId, filter, onDismiss ->
         StartShopping(listId, filter, onDismiss)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val activity by viewModel.activity.collectAsStateWithLifecycle()
     val panel by viewModel.addPanel.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.shown()
@@ -171,6 +183,8 @@ public fun ListDetailScreen(
     // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a
     // new id, which the sheet follows itself.
     var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Activity (iOS `showActivityFeed`).
+    var showingActivity by rememberSaveable { mutableStateOf(false) }
     // The list Start Shopping is under way for (iOS `showCombineSheet`, then `showShoppingMode`), as it was when tapped.
     var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
@@ -202,6 +216,8 @@ public fun ListDetailScreen(
                 onStartShopping = { currentListId?.let { shoppingListId = it.toString() } },
                 onStartFromTemplate = onStartFromTemplate,
                 onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
+                onOpenActivity = { showingActivity = true },
+                setAlertsMuted = viewModel::setAlertsMuted,
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
@@ -214,6 +230,7 @@ public fun ListDetailScreen(
     sharingListId?.let(UUID::fromString)?.let { sharing ->
         key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
     }
+    if (showingActivity) activitySheet(activity) { showingActivity = false }
     shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
@@ -245,6 +262,8 @@ internal fun ListDetailScreen(
         return
     }
     val haptics = rememberClearlistHaptics()
+    // Each toast arrives with the success haptic, as iOS's `showTemplateToast` plays it.
+    LaunchedEffect(state.toast) { if (state.toast != null) haptics(ClearlistHaptic.SUCCESS) }
     var askingBudget by remember { mutableStateOf(false) }
     var askingClear by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(initialSheet) }
@@ -293,6 +312,7 @@ internal fun ListDetailScreen(
                 content,
                 state.isReordering,
                 state.currencyCode,
+                state.alertsMuted,
                 actions,
                 onSetBudget = { askingBudget = true },
                 onClearCollected = { askingClear = true },
@@ -312,7 +332,7 @@ internal fun ListDetailScreen(
                     ItemsList(state, content, entries, actions, listState, onRequestClear = { askingClear = true }, modifier = bodyModifier)
                 }
             }
-            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.templateToast, panel, input, actions) }
+            val bottom: @Composable () -> Unit = { BottomBar(content, state.pendingDelete, state.toast, panel, input, actions) }
             if (tint) {
                 // Tint sets the items on a sheet with rounded top corners over the list's wash; the sheet runs on under
                 // the add bar (iOS `TintSheet`).
@@ -421,6 +441,7 @@ private fun TopBar(
     content: ListDetailContent,
     isReordering: Boolean,
     currencyCode: String,
+    alertsMuted: Boolean,
     actions: ListDetailActions,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
@@ -480,11 +501,31 @@ private fun TopBar(
                     // iOS 26 groups Native's toolbar buttons on one glass capsule.
                     Row(Modifier.glass(RoundedCornerShape(50))) {
                         share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, onClick = it) }
-                        MoreMenu(content, tint, currencyCode, actions, onSetBudget, onClearCollected, initialMenuOpen, initialSortMenuOpen)
+                        MoreMenu(
+                            content,
+                            tint,
+                            currencyCode,
+                            alertsMuted,
+                            actions,
+                            onSetBudget,
+                            onClearCollected,
+                            initialMenuOpen,
+                            initialSortMenuOpen,
+                        )
                     }
                 } else {
                     share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, circled = style == ClearlistStyle.SOFT, onClick = it) }
-                    MoreMenu(content, tint, currencyCode, actions, onSetBudget, onClearCollected, initialMenuOpen, initialSortMenuOpen)
+                    MoreMenu(
+                        content,
+                        tint,
+                        currencyCode,
+                        alertsMuted,
+                        actions,
+                        onSetBudget,
+                        onClearCollected,
+                        initialMenuOpen,
+                        initialSortMenuOpen,
+                    )
                 }
             }
         }
@@ -493,15 +534,17 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget, and Start List from Template (a template) or Save Copy as Template.
- * Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders, Event Details, Share Out, Take Turns, Clear Who's
- * Getting What, Activity and Mute Alerts come with their milestones.
+ * Sort By and Reorder Items, Set or Edit Budget, Start List from Template (a template) or Save Copy as Template, and
+ * on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts. Icon & Colour, Import
+ * Recipe, Scan Receipt, Schedule & Reminders, Event Details, Share Out, Take Turns and Clear Who's Getting What come
+ * with their milestones.
  */
 @Composable
 private fun MoreMenu(
     content: ListDetailContent,
     tint: Color,
     currencyCode: String,
+    alertsMuted: Boolean,
     actions: ListDetailActions,
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
@@ -510,7 +553,6 @@ private fun MoreMenu(
 ) {
     var open by remember { mutableStateOf(initialMenuOpen) }
     var sorting by remember { mutableStateOf(initialSortMenuOpen) }
-    val haptics = rememberClearlistHaptics()
     val currency = CurrencyFormat.symbolName(currencyCode)
     val sortTitle = stringResource(R.string.menu_sort_by)
     val entries =
@@ -546,6 +588,7 @@ private fun MoreMenu(
                     add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
                 }
                 // A template starts a list from itself (off while it's empty); any other list with items saves a copy.
+                val sectionStart = size
                 val startFromTemplate = actions.onStartFromTemplate
                 val saveCopy = actions.onSaveCopyAsTemplate
                 if (content.list.isTemplate) {
@@ -561,12 +604,29 @@ private fun MoreMenu(
                         )
                     }
                 } else if (saveCopy != null && !content.isEmpty) {
-                    add(
-                        MenuEntry(stringResource(R.string.menu_save_as_template), "doc.on.doc", divided = true) {
-                            haptics(ClearlistHaptic.SUCCESS)
-                            saveCopy()
-                        },
-                    )
+                    add(MenuEntry(stringResource(R.string.menu_save_as_template), "doc.on.doc", divided = true, onClick = saveCopy))
+                }
+                // The same section on a shared list: its feed, and this member's alerts.
+                if (content.list.isSharedRemotely) {
+                    actions.onOpenActivity?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_activity),
+                                "clock.arrow.circlepath",
+                                divided = size == sectionStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                    actions.setAlertsMuted?.let { setMuted ->
+                        add(
+                            MenuEntry(
+                                stringResource(if (alertsMuted) R.string.menu_unmute_alerts else R.string.menu_mute_alerts),
+                                if (alertsMuted) "bell" else "bell.slash",
+                                divided = size == sectionStart,
+                            ) { setMuted(!alertsMuted) },
+                        )
+                    }
                 }
             }
         }

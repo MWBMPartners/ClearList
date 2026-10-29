@@ -39,9 +39,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.setMain
 import org.junit.After
-import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -150,7 +148,6 @@ abstract class ItemDetailTestBase {
                 RoomCustomEmojiStore(db) { now },
                 RoomReceiptSuggestionStore(db),
                 { uri -> encoded(uri) },
-                Clock.fixed(now, ZoneOffset.UTC),
             )
         }
         val viewModels = ViewModelStore()

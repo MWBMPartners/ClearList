@@ -172,6 +172,23 @@ object Gallery {
         )
     val viewerItems: List<ListItem> = lomlItems.take(4).map { it.copy(addedBy = "Aleesha") }
 
+    /** The LOML list's items as Aleesha's copy has them, every one added by her (ios_gallery_members.patch). */
+    val sharedLomlItems: List<ListItem> = lomlItems.map { it.copy(addedBy = "Aleesha") }
+
+    /**
+     * The same copy once access ended (iOS `handleRevocation`): read-only, its members forgotten. As the iOS gallery
+     * shows it, restored from the Archive; the screen draws an archived one the same.
+     */
+    val revokedCopy: ClearList = viewerCopy.copy(shareRole = ShareRole.REVOKED)
+
+    /** The same list as an editor's copy (the members gallery's `activity` and `muted` screens). */
+    val editorCopy: ClearList = viewerCopy.copy(shareRole = ShareRole.EDITOR)
+    val editorMembers =
+        listOf(
+            ListMember("aleesha", "owner", "Aleesha"),
+            ListMember(ME, "editor", "Xavi"),
+        )
+
     /** The iOS references were captured in October: its seasonal chips (Pumpkin, Sweets, Toffee Apples). */
     const val MONTH: Int = 10
 

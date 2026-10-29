@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -38,7 +40,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
+import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ShareRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -210,6 +214,62 @@ class ListDetailScreenTest {
         compose.onNodeWithText("Start List from Template").assertIsNotEnabled()
     }
 
+    private val sharedActions =
+        ListDetailActions(
+            onSaveCopyAsTemplate = { calls += "copy" },
+            onOpenActivity = { calls += "activity" },
+            setAlertsMuted = { calls += "mute $it" },
+        )
+
+    @Test
+    fun `a shared list's More ends with Activity and Mute Alerts, Unmute once muted, for a viewer too`() {
+        showWith(Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers), sharedActions)
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Save Copy as Template").assertIsDisplayed()
+        compose.onNodeWithText("Activity").assertIsDisplayed()
+        compose.onNodeWithText("Mute Alerts").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Activity").performClick()
+
+        state = state.copy(alertsMuted = true)
+        compose.onNodeWithContentDescription("More options").performClick()
+        assertTrue(compose.onAllNodesWithText("Mute Alerts").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Unmute Alerts").performClick()
+        assertEquals(listOf("mute true", "activity", "mute false"), calls)
+
+        // A copy whose access ended still offers both (iOS shows them on any shared copy); a personal list neither.
+        state = Gallery.state(Gallery.revokedCopy, Gallery.viewerItems)
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Activity").assertIsDisplayed()
+        compose.onNodeWithText("Mute Alerts").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        state = Gallery.state(Gallery.groceries, Gallery.groceryItems)
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Save Copy as Template").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Activity").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Mute Alerts").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `Mute Alerts' answers show as iOS's toasts above the add bar, announced politely`() {
+        showWith(Gallery.state(Gallery.viewerCopy.copy(shareRole = ShareRole.EDITOR), Gallery.viewerItems), sharedActions)
+        for ((kind, message) in listOf(
+            ListToast.Kind.ALERTS_MUTED to "Alerts muted for this list",
+            ListToast.Kind.ALERTS_ON to "Alerts back on for this list",
+            ListToast.Kind.ALERTS_FAILED to "Couldn't change alerts. Check your connection.",
+        )) {
+            state = state.copy(toast = ListToast(kind))
+            compose.waitForIdle()
+            compose
+                .onNodeWithText(message)
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        }
+        state = state.copy(toast = null)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("Alerts", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun `on a list with items, More offers Save Copy as Template, and the copy shows its toast`() {
         showWith(Gallery.state(Gallery.groceries, Gallery.groceryItems), templateActions)
@@ -218,11 +278,17 @@ class ListDetailScreenTest {
         compose.onNodeWithText("Save Copy as Template").performClick()
         assertEquals(listOf("copy"), calls)
 
-        state = state.copy(templateToast = "Groceries")
+        state = state.copy(toast = ListToast(ListToast.Kind.TEMPLATE_SAVED, "Groceries"))
         compose.onNodeWithText("Saved Groceries as a template").assertIsDisplayed()
 
         // A view-only copy shows it too, above its footer; an empty list offers no copy.
-        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers).copy(templateToast = "Things")
+        state =
+            Gallery
+                .state(
+                    Gallery.viewerCopy,
+                    Gallery.viewerItems,
+                    members = Gallery.viewerMembers,
+                ).copy(toast = ListToast(ListToast.Kind.TEMPLATE_SAVED, "Things"))
         compose.onNodeWithText("Saved Things as a template").assertIsDisplayed()
         state = Gallery.state(Gallery.groceries, emptyList())
         compose.onNodeWithContentDescription("More options").performClick()
@@ -361,6 +427,88 @@ class ListDetailScreenTest {
         assertTrue(compose.onAllNodesWithText("Reorder Items").fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("Set Budget").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Sort By").assertIsDisplayed()
+    }
+
+    @Test
+    fun `made a viewer while the list is open, the add bar gives way to the viewer footer, and comes back for an editor`() {
+        val editor = Gallery.viewerCopy.copy(shareRole = ShareRole.EDITOR)
+        val members = listOf(ListMember("aleesha", "owner", "Aleesha"), ListMember(Gallery.ME, "editor", "Xavi"))
+        show(Gallery.state(editor, Gallery.viewerItems, members = members))
+        compose.onNodeWithTag("add-item").assertIsDisplayed()
+        assertTrue(row("Thailand").fetchSemanticsNode().actionLabels().isNotEmpty())
+
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers)
+        compose.waitForIdle()
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isEmpty())
+        assertTrue(row("Thailand").fetchSemanticsNode().actionLabels().isEmpty())
+        // The tick no longer ticks, as iOS's `toggleCheck` refuses a view-only copy.
+        compose.onNodeWithTag("item-toggle-Thailand").performClick()
+        assertTrue(calls.isEmpty())
+
+        state = Gallery.state(editor, Gallery.viewerItems, members = members)
+        compose.waitForIdle()
+        compose.onNodeWithTag("add-item").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("View only — ask the owner for edit access").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a copy whose access ended reads as view-only, still with Manage shared list, and names nobody`() {
+        val shares = mutableListOf<String>()
+        val revoked = Gallery.viewerCopy.copy(shareRole = ShareRole.REVOKED, isArchived = true)
+        state = Gallery.state(revoked, Gallery.viewerItems)
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.LEDGER, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) {
+                    ListDetailScreen(
+                        state,
+                        ListDetailActions(onShare = {
+                            shares +=
+                                "share"
+                        }),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isEmpty())
+        // The engine forgot its members: Ledger's "With …" line has nobody to name.
+        assertTrue(compose.onAllNodesWithText("With", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("Manage shared list").performClick()
+        assertEquals(listOf("share"), shares)
+    }
+
+    @Test
+    fun `someone shopping shows iOS's banner, read as one sentence, and it goes when they stop`() {
+        show(Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers))
+        assertTrue(compose.onAllNodesWithText("is shopping now", substring = true).fetchSemanticsNodes().isEmpty())
+
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers, shoppers = listOf("Aleesha"))
+        compose.waitForIdle()
+        // One stop for TalkBack: the cart glyph says nothing, the sentence is the banner's.
+        val banner =
+            compose.onNode(
+                hasText("Aleesha is shopping now") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+                useUnmergedTree = false,
+            )
+        banner.assertIsDisplayed()
+        val merged = banner.fetchSemanticsNode()
+        assertEquals(listOf("Aleesha is shopping now"), merged.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertTrue(merged.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+
+        state =
+            Gallery.state(
+                Gallery.viewerCopy,
+                Gallery.viewerItems,
+                members = Gallery.viewerMembers,
+                shoppers = listOf("Aleesha", "Sam", "Jo"),
+            )
+        compose.waitForIdle()
+        compose.onNodeWithText("Aleesha and 2 others are shopping now").assertIsDisplayed()
+
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("is shopping now", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
