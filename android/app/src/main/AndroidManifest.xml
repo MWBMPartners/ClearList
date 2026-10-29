@@ -40,10 +40,12 @@
                 <data android:scheme="clearlist" />
             </intent-filter>
             <!--
-                Invite links as App Links (iOS applinks:clearl1st.mwbm.io, Clearlist.entitlements): /join and /join/….
-                Verification needs https://clearl1st.mwbm.io/.well-known/assetlinks.json with the signing certificate's
-                SHA-256 (PLAN §3, an owner step). Until it is published such links open in the browser, unless the
-                person allows the app's supported links in its settings.
+                The website's links as App Links (iOS applinks:clearl1st.mwbm.io, Clearlist.entitlements, and the paths
+                in web/public/.well-known/apple-app-site-association): invites at /join and /join/…, and /get, which
+                opens the installed app. Verification needs https://clearl1st.mwbm.io/.well-known/assetlinks.json with
+                the signing certificate's SHA-256 (PLAN §3, an owner step: docs/APP_LINKS.md). Until it is published
+                such links open in the browser, whose invite page opens the app through clearlist://joinList, unless
+                the person allows the app's supported links in its settings.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -53,6 +55,7 @@
                 <data android:host="clearl1st.mwbm.io" />
                 <data android:path="/join" />
                 <data android:pathPrefix="/join/" />
+                <data android:path="/get" />
             </intent-filter>
         </activity>
     </application>

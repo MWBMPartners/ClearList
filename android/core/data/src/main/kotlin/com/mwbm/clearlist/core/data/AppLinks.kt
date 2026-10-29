@@ -17,7 +17,10 @@ public sealed interface JoinNotice {
     /** Signed out: the invite waits for sign-in (ContentView.swift:687-692). */
     public data object SignInToJoin : JoinNotice
 
-    /** The server or the engine refused the join; [message] is its wording (ContentView.swift:710-712). */
+    /**
+     * The join failed (ContentView.swift:710-712): [message] is iOS's `error.localizedDescription`, the server's or
+     * the engine's wording, or for a request that got no reply `NSURLError`'s ([SharedListError.describe]).
+     */
     public data class Failed(
         val message: String,
     ) : JoinNotice
@@ -93,7 +96,7 @@ public class InviteRedemption(
                     // The account changed (the invite belonged to the old one): nothing to show. A real cancellation ends here.
                     currentCoroutineContext().ensureActive()
                 } catch (e: Exception) {
-                    mutableNotice.value = JoinNotice.Failed(e.message.orEmpty())
+                    mutableNotice.value = JoinNotice.Failed(SharedListError.describe(e))
                 }
             }
         }
