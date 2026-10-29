@@ -32,7 +32,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 /**
@@ -484,6 +486,40 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             assertEquals(7.0, stats.averageDaysBetween!!, 1e-9)
 
             assertNull(sheet(item = flour).state.stats)
+        }
+
+    @Test
+    fun `Purchase Intelligence counts days in the device's calendar, not in UTC`() =
+        runTest {
+            val zone = TimeZone.getDefault()
+            TimeZone.setDefault(TimeZone.getTimeZone("Europe/London"))
+            try {
+                // A week to the second across the end of British Summer Time (25 October 2026) is 6 days and 23
+                // hours on a London phone, so 6 days as iOS's `Calendar.current.dateComponents([.day])` counts
+                // them; in UTC it would be 7.
+                val receipts =
+                    listOf(
+                        Receipt(
+                            id = id(500),
+                            storeName = "Tesco",
+                            receiptDate = Instant.parse("2026-10-21T10:00:00Z"),
+                            total = 1.2,
+                            items = listOf(ReceiptItem(id = id(600), name = "Milk", unitPrice = 1.2)),
+                        ),
+                        Receipt(
+                            id = id(501),
+                            storeName = "Aldi",
+                            receiptDate = Instant.parse("2026-10-28T10:00:00Z"),
+                            total = 1.0,
+                            items = listOf(ReceiptItem(id = id(601), name = "Milk", unitPrice = 1.0)),
+                        ),
+                    )
+                val sheet = sheet { receipts.forEach { receiptDao().save(it.toEntity(), it.itemEntities()) } }
+
+                assertEquals(6.0, checkNotNull(sheet.state.stats).averageDaysBetween!!, 1e-9)
+            } finally {
+                TimeZone.setDefault(zone)
+            }
         }
 
     @Test
