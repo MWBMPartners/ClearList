@@ -1,7 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,9 +57,9 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
-import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -391,30 +389,6 @@ private fun KeepClaimsToggle(
     }
 }
 
-/** iOS 26's switch, drawn only (its row toggles it): a 64 × 28 capsule, brand when on, with a 36 × 22 white knob. */
-@Composable
-private fun IosSwitch(on: Boolean) {
-    val tokens = ClearlistTheme.tokens
-    val off = if (tokens.darkMode) Color(0xFF5A5A5E) else Color(0xFFC5C5C7)
-    val travel by animateDpAsState(if (on) SWITCH_TRAVEL else 0.dp, ClearlistMotion.snappy(), label = "switch knob")
-    val fill by animateFloatAsState(if (on) 1f else 0f, ClearlistMotion.snappy(), label = "switch fill")
-    Box(
-        Modifier
-            .size(SWITCH_WIDTH, SWITCH_HEIGHT)
-            .background(off, SWITCH_SHAPE)
-            .background(tokens.brand.copy(alpha = fill), SWITCH_SHAPE),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .offset(x = SWITCH_INSET + travel)
-                .size(SWITCH_KNOB_WIDTH, SWITCH_KNOB_HEIGHT)
-                .dropShadow(SWITCH_SHAPE, Shadow(radius = 2.dp, color = Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp)))
-                .background(Color.White, SWITCH_SHAPE),
-        )
-    }
-}
-
 /**
  * "Preview": per helper, their 30 avatar and name (15 medium), the first eight items' emoji (13) when the plan gives
  * them any, and "N items" or "+N (has K)" when they keep some, on their colour at 8%; "Nothing left to share out: …"
@@ -478,10 +452,3 @@ private val CARD_SHAPE = RoundedCornerShape(CARD_RADIUS)
 private val SEGMENT_HEIGHT = 32.dp
 private val SEGMENT_INSET = 2.5.dp
 private val SEGMENT_SHAPE = RoundedCornerShape(50)
-private val SWITCH_WIDTH = 64.dp
-private val SWITCH_HEIGHT = 28.dp
-private val SWITCH_KNOB_WIDTH = 36.dp
-private val SWITCH_KNOB_HEIGHT = 22.dp
-private val SWITCH_INSET = 3.dp
-private val SWITCH_TRAVEL = SWITCH_WIDTH - SWITCH_KNOB_WIDTH - SWITCH_INSET * 2
-private val SWITCH_SHAPE = RoundedCornerShape(50)

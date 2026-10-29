@@ -6,15 +6,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.data.SignInState
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.testing.screenshot.captureRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +39,7 @@ class SignInScreenshotTest(
     @Test
     fun gate() {
         compose.showForCapture(style, dark) { SignInFrame { SignInScreen(SignInState(), SignInActions(continueWithoutSigningIn = {})) } }
-        compose.onRoot().captureRoboImage("src/test/screenshots/signin/signin-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/signin/signin-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {
@@ -63,7 +62,7 @@ class SignInStatesScreenshotTest(
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/signin/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/signin/$name-${style.raw}-light.png")
 
     @Test
     fun signingIn() {

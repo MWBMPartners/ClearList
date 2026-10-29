@@ -656,6 +656,19 @@ class ListDetailScreenTest {
     }
 
     @Test
+    fun `the list shows from the top when the people filter changes, as iOS's List does`() {
+        // Sam's items start at the Frozen aisle, low on the full list.
+        val items = Gallery.bigShopItems.map { if (it.name == "Frozen peas" || it.name == "Olive oil") it.copy(assignedTo = "Sam") else it }
+        show(Gallery.state(Gallery.groceries, items, household = Gallery.household, filter = PersonFilter.Person("n:sam")))
+        row("Frozen peas").assertIsDisplayed()
+
+        state = Gallery.state(Gallery.groceries, items, household = Gallery.household)
+        compose.waitForIdle()
+        // The first aisle's first row, not Sam's first aisle kept at the top with the rows above it scrolled off.
+        row("Bananas").assertIsDisplayed()
+    }
+
+    @Test
     fun `on a to-do list each done job is a star and whoever has done most wears the crown`() {
         show(
             Gallery.state(

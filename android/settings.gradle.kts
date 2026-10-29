@@ -54,6 +54,8 @@ if (androidSdkAvailable) {
         ":core:database",
         ":core:datastore",
         ":core:designsystem",
+        // Notifications, their channels and the alarms due reminders fire by.
+        ":core:platform",
         ":feature:home",
         ":feature:listdetail",
         ":feature:newlist",
@@ -68,5 +70,7 @@ if (androidSdkAvailable) {
         // The JVM modules on Android: their sources under lint at the app's minSdk, and their tests on ART.
         ":compat:lint",
         ":compat:device",
+        // What every screenshot test captures through (test code only).
+        ":testing:screenshot",
     )
 }

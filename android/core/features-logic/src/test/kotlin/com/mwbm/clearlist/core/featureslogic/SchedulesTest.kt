@@ -228,22 +228,22 @@ class SchedulesTest {
                 room = 5,
                 now = now,
             )
-        assertEquals(listOf("⏰ 🥣 Dip", "⏰ 🎂 Cake"), notices.map { it.first.title })
-        assertEquals(listOf("Due now · 🎉 Party", "Due now for Lily · 🎉 Party"), notices.map { it.first.body })
+        assertEquals(listOf("⏰ 🥣 Dip", "⏰ 🎂 Cake"), notices.map { it.notice.title })
+        assertEquals(listOf("Due now · 🎉 Party", "Due now for Lily · 🎉 Party"), notices.map { it.notice.body })
         assertEquals(1, ListNotifications.dueReminders(listOf(cake to party, dip to party), null, room = 1, now = now).size)
         assertEquals(0, ListNotifications.dueReminders(listOf(cake to party), null, room = -3, now = now).size)
         // On a shared list only the user's own and nobody's items remind, and the person isn't named.
         val shared = party.copy(isSharedRemotely = true)
         val napkins = ListItem(name = "Napkins", emoji = "🧻", dueDate = utc("2026-10-21T18:00:00Z"))
         val sharedNotices = ListNotifications.dueReminders(listOf(cake to shared, napkins to shared), null, 5, now = now)
-        assertEquals(listOf("⏰ 🧻 Napkins"), sharedNotices.map { it.first.title })
+        assertEquals(listOf("⏰ 🧻 Napkins"), sharedNotices.map { it.notice.title })
         val mine = napkins.copy(assignedTo = "Lily", assignedToUserId = "me")
         assertEquals(
             "Due now · 🎉 Party",
             ListNotifications
                 .dueReminders(listOf(mine to shared), "ME", 5, now = now)
                 .single()
-                .first.body,
+                .notice.body,
         )
     }
 
@@ -259,6 +259,32 @@ class SchedulesTest {
         assertEquals("Overdue · Mon, 18:00", DueText.text(utc("2026-10-19T18:00:00Z"), now, gmt, gb))
         assertEquals("Overdue · today, 09:00", DueText.text(utc("2026-10-20T09:00:00Z"), now, gmt, gb))
         assertEquals("Due Nov 5", DueText.text(utc("2026-11-05T18:00:00Z"), now, gmt, Locale.US))
+        // The device's 12/24-hour choice, as iOS's formats follow its 24-Hour Time switch.
+        assertEquals("Due today, 6:00 pm", DueText.text(utc("2026-10-20T18:00:00Z"), now, gmt, gb, use24Hour = false))
+        assertEquals("Due tomorrow, 09:00", DueText.text(utc("2026-10-21T09:00:00Z"), now, gmt, Locale.US, use24Hour = true))
+        assertEquals("Due today, 6:00 PM", DueText.text(utc("2026-10-20T18:00:00Z"), now, gmt, Locale.US).replace('\u202F', ' '))
+    }
+
+    @Test
+    fun `a due reminder fires at the start of its minute, and not once that minute has begun`() {
+        val party = ClearList(name = "Party", emoji = "🎉")
+        val now = utc("2026-10-20T12:00:10Z")
+        val cake = ListItem(name = "Cake", emoji = "🎂", dueDate = utc("2026-10-20T18:00:45Z"))
+        val reminder = ListNotifications.dueReminders(listOf(cake to party), null, 5, now = now, zone = london).single()
+        assertEquals(utc("2026-10-20T18:00:00Z"), reminder.at)
+        assertEquals(ListNotifications.dueId(cake.id), reminder.id)
+        assertEquals("clearlist.due.${cake.id.toString().uppercase()}", reminder.id)
+        assertEquals(party.id, reminder.notice.listId)
+        // Due later in the minute that has begun: iOS's calendar trigger has no date left to fire on.
+        val soon = cake.copy(dueDate = utc("2026-10-20T12:00:50Z"))
+        assertEquals(emptyList(), ListNotifications.dueReminders(listOf(soon to party), null, 5, now = now, zone = london))
+        assertEquals(
+            1,
+            ListNotifications.dueReminders(listOf(soon to party), null, 5, now = utc("2026-10-20T11:59:59Z"), zone = london).size,
+        )
+        // A half-hour zone keeps the same minutes.
+        val kolkata = ListNotifications.dueReminders(listOf(cake to party), null, 5, now = now, zone = ZoneId.of("Asia/Kolkata")).single()
+        assertEquals(utc("2026-10-20T18:00:00Z"), kolkata.at)
     }
 
     @Test

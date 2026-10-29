@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import java.text.BreakIterator
@@ -57,7 +58,7 @@ public sealed interface ItemSecondLine {
             isShared: Boolean = false,
             addedText: String? = null,
         ): ItemSecondLine? {
-            val note = notes?.trim().orEmpty()
+            val note = notes?.let(SwiftText::trimmed).orEmpty()
             return when {
                 assignee != null && !isChecked -> Assignee(assignee, dueText, isOverdue)
                 !isChecked && (dueText != null || note.isNotEmpty()) -> DueAndNote(dueText, isOverdue, note)

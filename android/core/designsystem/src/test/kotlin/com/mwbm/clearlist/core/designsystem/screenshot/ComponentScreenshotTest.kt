@@ -17,10 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -55,6 +53,8 @@ import com.mwbm.clearlist.core.designsystem.component.UndoToast
 import com.mwbm.clearlist.core.designsystem.component.chipStyle
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,7 +82,7 @@ class ComponentScreenshotTest(
         content: @Composable () -> Unit,
     ) {
         compose.setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { content() } }
-        compose.onRoot().captureRoboImage("src/test/screenshots/components/$component/${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/components/$component/${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     @Test

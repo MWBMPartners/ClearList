@@ -1,13 +1,11 @@
 package com.mwbm.clearlist.feature.newlist
 
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -19,6 +17,7 @@ import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetStat
 import com.mwbm.clearlist.core.featureslogic.NewListForm
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import java.util.UUID
 
 /** The sheet's states for tests and screenshots: the iOS style gallery opens it with a grocery default and no templates or receipts. */
@@ -89,21 +88,6 @@ internal fun ComposeContentTestRule.showNewList(
     content: @Composable () -> Unit,
 ) {
     setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { content() } }
-}
-
-/**
- * Shows [content] and makes sure its window has drawn it (the design system's `setContentForCapture`, M6b): Robolectric
- * sometimes leaves a Compose window that opens after another undrawn, so the view is invalidated and the main looper
- * idled before anything is captured.
- */
-internal fun ComposeContentTestRule.setContentForCapture(content: @Composable () -> Unit) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        content()
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
 }
 
 /** An iPhone 17 Pro's screen in dp (402 × 874 pt), at 1.5×, in British English as the iOS references were taken. */

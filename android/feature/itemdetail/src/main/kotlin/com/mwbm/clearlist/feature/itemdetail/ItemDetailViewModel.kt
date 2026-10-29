@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CustomEmojiStore
+import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
@@ -50,7 +51,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
@@ -122,13 +126,14 @@ private data class People(
 
 /**
  * Item Details (iOS `ItemDetailSheet`, ViewsItemDetailSheet.swift) for item [itemId] of the list [listId] names, as
- * this account sees it: its name, emoji (remembered for the name), amount and unit, aisle, price, notes and photo,
- * Purchase Intelligence and the info rows, and deleting it. Every change goes through [ListRepository], which tells
+ * this account sees it: its name, emoji (remembered for the name), who's getting it, when it's due, amount and unit,
+ * aisle, price, notes and photo, Purchase Intelligence and the info rows, and deleting it. Every change goes through [ListRepository], which tells
  * the sync engine, and only a list the person can edit takes them (a viewer's copy is read-only). One per sheet: it
  * goes when the sheet closes.
  *
  * Writes run in order on a scope of their own that closing the sheet doesn't cancel, so a change made just before
- * Done (or a photo still being encoded) is still saved, as iOS edits the model in place.
+ * Done (or a photo still being encoded) is still saved, as iOS edits the model in place. Closing the sheet re-arms the
+ * device's due reminders once those writes are done (iOS `onDisappear`).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = ItemDetailViewModel.Factory::class)
@@ -146,6 +151,8 @@ public class ItemDetailViewModel
         private val customEmoji: CustomEmojiStore,
         private val receipts: ReceiptSuggestionStore,
         private val photoEncoder: ItemPhotoEncoder,
+        private val dueReminders: DueReminders,
+        private val clock: Clock,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -338,6 +345,27 @@ public class ItemDetailViewModel
         /** The notes field: emptied, the item has no notes. */
         public fun setNotes(notes: String): Unit = edit { it.copy(notes = ItemDetail.notes(notes)) }
 
+        /** "Due" switched on or off (iOS `dueRow`): on keeps a date it had, else 6 pm today or tomorrow; off clears it. */
+        public fun setDue(on: Boolean) {
+            val (_, item) = editable() ?: return
+            if ((item.dueDate != null) == on) return
+            val now = clock.instant()
+            edit { it.copy(dueDate = ItemDetail.dueToggled(on, it.dueDate, now, ZoneId.systemDefault())) }
+        }
+
+        /** "Due by"'s date picked: that day, the time kept. */
+        public fun setDueDate(date: LocalDate) {
+            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueOn(it, date, ZoneId.systemDefault())) } ?: item }
+        }
+
+        /** "Due by"'s time picked: that hour and minute, the day kept. */
+        public fun setDueTime(
+            hour: Int,
+            minute: Int,
+        ) {
+            edit { item -> item.dueDate?.let { item.copy(dueDate = ItemDetail.dueAt(it, hour, minute, ZoneId.systemDefault())) } ?: item }
+        }
+
         /** "Who's getting it": the item goes to [person], or to nobody with null (iOS `onAssign`). */
         public fun assign(person: AssignablePerson?) {
             val (list, _) = editable() ?: return
@@ -353,11 +381,17 @@ public class ItemDetailViewModel
             write { repository.deleteItem(list, itemId) }
         }
 
-        /** The sheet closed (iOS `onDisappear`): a name left empty is put back as it was. */
+        /**
+         * The sheet closed (iOS `onDisappear`): a name left empty is put back as it was, then, once every change is
+         * stored, the device's due reminders are re-armed (a date changed, or anything else).
+         */
         public fun dismissed() {
-            val (_, item) = editable() ?: return
-            val restored = ItemDetail.restoredName(typedName ?: item.name, originalName) ?: return
-            typedName = restored
-            edit { it.copy(name = restored) }
+            editable()?.let { (_, item) ->
+                ItemDetail.restoredName(typedName ?: item.name, originalName)?.let { restored ->
+                    typedName = restored
+                    edit { it.copy(name = restored) }
+                }
+            }
+            write { dueReminders.refresh() }
         }
     }

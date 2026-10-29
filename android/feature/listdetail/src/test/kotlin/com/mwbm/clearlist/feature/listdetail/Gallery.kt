@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -48,6 +45,9 @@ import java.util.UUID
  */
 object Gallery {
     val NOW: Instant = Instant.parse("2026-10-28T09:41:00Z")
+
+    /** Where the iOS captures were taken: due dates read in London. */
+    val ZONE: java.time.ZoneId = java.time.ZoneId.of("Europe/London")
 
     private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
 
@@ -120,6 +120,22 @@ object Gallery {
             emoji = mapOf("Get engaged" to "💍"),
             firstId = 20,
         )
+
+    /**
+     * tools/ios_gallery_due.patch's LOML list (`-ClearlistGallery due`): "The play that goes wrong" due tomorrow at 9,
+     * "South African restaurant" due at 8 this morning (overdue), "Thailand" with a note, and "Titanique" due tonight at
+     * 19:30 with a note.
+     */
+    val dueLomlItems: List<ListItem> =
+        lomlItems.map { item ->
+            when (item.name) {
+                "The play that goes wrong" -> item.copy(dueDate = Instant.parse("2026-10-29T09:00:00Z"))
+                "South African restaurant" -> item.copy(dueDate = Instant.parse("2026-10-28T08:00:00Z"))
+                "Thailand" -> item.copy(notes = "Two weeks in March")
+                "Titanique" -> item.copy(dueDate = Instant.parse("2026-10-28T19:30:00Z"), notes = "Front row")
+                else -> item
+            }
+        }
 
     /** The gallery saves 💍 for "Get engaged" (`CustomEmojiService.saveMapping`), so that one shows. */
     val remembered: Map<String, String> = mapOf("get engaged" to "💍")
@@ -363,19 +379,4 @@ private object WindowOrigin : PopupPositionProvider {
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset = IntOffset.Zero
-}
-
-/**
- * Shows [content] and makes sure its window has drawn it (core/designsystem's `setContentForCapture`): Robolectric
- * sometimes leaves a Compose window that opens after another in the same run undrawn, so the view is invalidated and
- * the main looper idled before anything is captured.
- */
-fun ComposeContentTestRule.setContentForCapture(content: @Composable () -> Unit) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        content()
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
 }

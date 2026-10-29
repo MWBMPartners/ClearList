@@ -117,6 +117,54 @@ class ItemDetailTest {
     }
 
     @Test
+    fun `the Due switch keeps the item's date, or starts at 6 pm today or tomorrow, and off clears it`() {
+        val london = ZoneId.of("Europe/London")
+        val morning = Instant.parse("2026-10-28T09:41:00Z")
+        assertEquals(Instant.parse("2026-10-28T18:00:00Z"), ItemDetail.dueToggled(true, null, morning, london))
+        // Once 6 pm has come, tomorrow's.
+        assertEquals(
+            Instant.parse("2026-10-29T18:00:00Z"),
+            ItemDetail.dueToggled(true, null, Instant.parse("2026-10-28T18:00:00Z"), london),
+        )
+        val set = Instant.parse("2026-11-02T09:30:00Z")
+        assertEquals(set, ItemDetail.dueToggled(true, set, morning, london))
+        assertNull(ItemDetail.dueToggled(false, set, morning, london))
+        // In summer time 6 pm is 17:00 UTC.
+        assertEquals(
+            Instant.parse("2026-06-01T17:00:00Z"),
+            ItemDetail.dueToggled(true, null, Instant.parse("2026-06-01T08:00:00Z"), london),
+        )
+    }
+
+    @Test
+    fun `picking a day keeps the time of day, picking a time keeps the day, across a clock change`() {
+        val london = ZoneId.of("Europe/London")
+        // 6 pm on Saturday 24 October (summer time), moved to Monday 26th (winter time): still 6 pm there.
+        val saturday = Instant.parse("2026-10-24T17:00:00Z")
+        assertEquals(Instant.parse("2026-10-26T18:00:00Z"), ItemDetail.dueOn(saturday, java.time.LocalDate.of(2026, 10, 26), london))
+        // The time picked lands on the minute.
+        val due = Instant.parse("2026-10-28T18:00:30Z")
+        assertEquals(Instant.parse("2026-10-28T09:05:00Z"), ItemDetail.dueAt(due, 9, 5, london))
+        assertEquals(Instant.parse("2026-10-24T08:05:00Z"), ItemDetail.dueAt(saturday, 9, 5, london))
+    }
+
+    @Test
+    fun `due by shows the locale's medium date and short time, on the device's clock`() {
+        val london = ZoneId.of("Europe/London")
+        val due = Instant.parse("2026-10-30T09:00:00Z")
+        assertEquals("30 Oct 2026", ItemDetail.dueDateText(due, london, Locale.UK))
+        assertEquals("Oct 30, 2026", ItemDetail.dueDateText(due, london, Locale.US))
+        assertEquals("30.10.2026", ItemDetail.dueDateText(due, london, Locale.GERMANY))
+        assertEquals("09:00", ItemDetail.dueTimeText(due, london, Locale.UK))
+        // CLDR puts a narrow no-break space before AM.
+        assertEquals("9:00 AM", ItemDetail.dueTimeText(due, london, Locale.US).replace('\u202F', ' '))
+        assertEquals("09:00", ItemDetail.dueTimeText(due, london, Locale.US, use24Hour = true))
+        assertEquals("9:00 am", ItemDetail.dueTimeText(due, london, Locale.UK, use24Hour = false))
+        assertEquals("09:00", ItemDetail.dueTimeText(due, london, Locale.UK, use24Hour = true))
+        assertEquals("21:00", ItemDetail.dueTimeText(Instant.parse("2026-10-30T21:00:00Z"), london, Locale.GERMANY, use24Hour = null))
+    }
+
+    @Test
     fun `photos are drawn with their longest side at most 1600 and compressed from 85 percent down`() {
         assertEquals(1600 to 1200, ItemPhoto.targetSize(4032, 3024))
         assertEquals(1200 to 1600, ItemPhoto.targetSize(3024, 4032))

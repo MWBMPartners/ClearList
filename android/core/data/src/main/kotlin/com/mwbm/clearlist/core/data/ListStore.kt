@@ -29,6 +29,12 @@ public interface ListStore {
     /** The items of every list [scope] sees, by list. */
     public fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>>
 
+    /**
+     * The open items with a due date on the lists [scope] sees that are neither archived nor templates, each with its
+     * list: what due reminders are armed for ([DueReminders]).
+     */
+    public fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>>
+
     /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
     public fun householdMeName(): Flow<String?>
 

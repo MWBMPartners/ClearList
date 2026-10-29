@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.feature.auth
 
 import android.content.Context
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.GoogleCredentialResult
@@ -25,6 +23,7 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemoryPkceVerifierStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,13 +117,7 @@ internal fun ComposeContentTestRule.showForCapture(
     dark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        ClearlistTheme(style = style, darkMode = dark) { content() }
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
+    setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { content() } }
 }
 
 /** An iPhone 17 Pro's screen in dp (402 × 874 pt), at 1.5×, in British English as the iOS references were taken. */

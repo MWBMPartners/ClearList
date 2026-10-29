@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.analytics
 
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -313,21 +310,6 @@ internal fun AnalyticsTabFrame(
         if (ClearlistTheme.metrics.usesSystemTabBar) StyleTabBar(ClearlistTab.ANALYTICS, onSelect = {})
         if (iPhoneSafeArea) Spacer(Modifier.height(34.dp))
     }
-}
-
-/**
- * Shows [content] and makes sure its window has drawn it (the design system's `setContentForCapture`, M6b):
- * Robolectric sometimes leaves a Compose window that opens after another undrawn, and can keep showing the frame
- * drawn before a later scroll, so screenshots start where they are captured.
- */
-internal fun ComposeContentTestRule.setContentForCapture(content: @Composable () -> Unit) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        content()
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
 }
 
 /** A receipt's screen over the seed's UI Test Superstore, its nutrition from the seed's cache rows. */

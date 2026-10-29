@@ -64,6 +64,39 @@ class ListScreenStoresTest : DatabaseTest() {
         }
 
     @Test
+    fun `due items are the open ones with a date, on the lists the account sees that aren't archived or templates`() =
+        runTest {
+            val soon = T0.plus(Duration.ofHours(2))
+            val later = T0.plus(Duration.ofDays(2))
+            store.insertList(
+                personal,
+                listOf(
+                    milk.copy(dueDate = later),
+                    eggs.copy(dueDate = soon, isChecked = true),
+                    ListItem(id = id(13), name = "Bread", createdAt = T0),
+                ),
+            )
+            store.insertList(sharedA, listOf(ListItem(id = id(14), name = "Cake", dueDate = soon, createdAt = T0)))
+            store.insertList(
+                sharedA.copy(name = "B's party", sharedAccountScope = ACCOUNT_B),
+                listOf(ListItem(id = id(15), name = "B's cake", dueDate = soon, createdAt = T0)),
+            )
+            val archived = personal.copy(id = id(3), name = "Old", isArchived = true)
+            store.insertList(archived, listOf(ListItem(id = id(16), name = "Old", dueDate = soon, createdAt = T0)))
+            val template = personal.copy(id = id(4), name = "Weekly", isTemplate = true)
+            store.insertList(template, listOf(ListItem(id = id(17), name = "Weekly", dueDate = soon, createdAt = T0)))
+
+            val forA = store.dueItems(ACCOUNT_A).first()
+            assertEquals(listOf("Cake" to "Party", "Milk" to "Groceries"), forA.map { (item, list) -> item.name to list.name })
+            assertEquals(later, forA.last().first.dueDate)
+            assertEquals(listOf("Milk"), store.dueItems(ClearList.GUEST_SCOPE).first().map { it.first.name })
+
+            // Ticked, it leaves.
+            store.edit(personal.key) { saveItem(milk.copy(dueDate = later, isChecked = true)) }
+            assertEquals(listOf("Cake"), store.dueItems(ACCOUNT_A).first().map { it.first.name })
+        }
+
+    @Test
     fun `a list shared in place is still followed, with its items, and its deletion ends it`() =
         runTest {
             store.insertList(personal, listOf(milk))

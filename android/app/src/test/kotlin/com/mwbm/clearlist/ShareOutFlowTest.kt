@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -169,8 +171,10 @@ class ShareOutFlowTest {
         assertTrue(!shows("Yours"))
         compose.onNode(chip("Lily,")).performClick()
 
-        // Claiming it back makes it "Yours".
-        waitFor { tagShows("assign-Lemonade") && chipShows("Everyone,") }
+        // Claiming it back makes it "Yours". Everyone's list shows from the top again, as iOS's does; XCUITest's tap
+        // scrolls a row into view first, so the row is scrolled to here.
+        waitFor { chipShows("Everyone,") }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("assign-Lemonade"))
         compose.onNodeWithTag("assign-Lemonade").performClick()
         menuEntry("I'll Get It").performClick()
         waitFor { compose.onAllNodesWithText("Yours", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

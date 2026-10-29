@@ -4,6 +4,8 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.model.ItemUnit
 import java.text.DecimalFormatSymbols
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
@@ -132,6 +134,64 @@ public object ItemDetail {
         val whole = rounded.toInt()
         return "$whole day${if (whole == 1) "" else "s"}"
     }
+
+    /**
+     * The Due switch (iOS `dueRow`'s Toggle, ViewsItemDetailSheet.swift:298-327): on keeps the date the item has, else
+     * 6 pm today, or tomorrow once that's passed (iOS `defaultDue`); off, no due date.
+     */
+    public fun dueToggled(
+        on: Boolean,
+        due: Instant?,
+        now: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Instant? = if (on) due ?: EventText.defaultDue(now, zone) else null
+
+    /** "Due by"'s date picked: that day, at the time of day the item was due. */
+    public fun dueOn(
+        due: Instant,
+        date: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Instant =
+        due
+            .atZone(zone)
+            .toLocalDateTime()
+            .with(date)
+            .atZone(zone)
+            .toInstant()
+
+    /** "Due by"'s time picked: that hour and minute on the day it was due, on the minute, as a date picker sets it. */
+    public fun dueAt(
+        due: Instant,
+        hour: Int,
+        minute: Int,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Instant =
+        due
+            .atZone(zone)
+            .toLocalDate()
+            .atTime(LocalTime.of(hour, minute))
+            .atZone(zone)
+            .toInstant()
+
+    /** The date "Due by" shows ("30 Oct 2026", "Oct 30, 2026"): the locale's medium date, as iOS's compact date picker writes it. */
+    public fun dueDateText(
+        due: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String =
+        DateTimeFormatter
+            .ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(locale)
+            .withZone(zone)
+            .format(due)
+
+    /** The time "Due by" shows ("09:00", "9:00 AM"): the locale's short time, on the device's clock ([DueText.time]). */
+    public fun dueTimeText(
+        due: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        use24Hour: Boolean? = null,
+    ): String = DueText.time(due, zone, locale, use24Hour)
 
     /**
      * Info's dates (iOS `formatted(date: .abbreviated, time: .shortened)`, :559-561): the medium date and the short

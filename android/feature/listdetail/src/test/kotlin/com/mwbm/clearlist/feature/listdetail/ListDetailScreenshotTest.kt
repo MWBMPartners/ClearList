@@ -3,15 +3,15 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.captureScreen
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -172,6 +172,34 @@ class ListDetailScreenshotTest(
 }
 
 /**
+ * iOS `due-<style>-<mode>.png` (tools/ios_gallery_due.patch), in each style, light and dark: the LOML list with due
+ * dates, "Due tomorrow, 09:00", "Overdue · today, 08:00" in red, a note, and "Due today, 19:30 · 💬 Front row". In
+ * British English, as the iOS captures are, so the times are on a 24-hour clock.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailDueScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun due() {
+        val state = Gallery.state(Gallery.loml, Gallery.dueLomlItems)
+        compose.captureListScreen("due", style, dark, state, panel = Gallery.panel(Gallery.loml, Gallery.dueLomlItems))
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
  * The screen's other states in each style, light: the Collected group open, a budget, the sort menu, edit mode, an
  * empty list, and the add panel typing, with frequently bought together, an item's Undo and Bulk Add. The iOS gallery
  * doesn't seed these, so there is no iOS capture of them.
@@ -267,7 +295,11 @@ private fun ComposeContentTestRule.captureListScreen(
 ) {
     setContentForCapture {
         ClearlistTheme(style = style, darkMode = dark) {
-            CompositionLocalProvider(LocalNow provides { Gallery.NOW }, LocalSheetWindow provides PopupSheetWindow) {
+            CompositionLocalProvider(
+                LocalNow provides { Gallery.NOW },
+                LocalZone provides { Gallery.ZONE },
+                LocalSheetWindow provides PopupSheetWindow,
+            ) {
                 PhoneFrame(checkNotNull(state.content).list) {
                     ListDetailScreen(
                         state,
@@ -286,7 +318,7 @@ private fun ComposeContentTestRule.captureListScreen(
         }
     }
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null) captureScreenRoboImage(path) else onRoot().captureRoboImage(path)
+    if (sortMenu || sheet != null || shareOut != null) captureScreen(path) else captureRoot(path)
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */
