@@ -19,6 +19,10 @@ public interface LoyaltyCardDao {
     @Query("SELECT * FROM loyalty_cards ORDER BY createdAt DESC")
     public fun observeAll(): Flow<List<LoyaltyCardEntity>>
 
+    /** Oldest first (iOS `AnalyticsView` and `ReceiptDetailView`'s `@Query(sort: \LoyaltyCard.createdAt)`). */
+    @Query("SELECT * FROM loyalty_cards ORDER BY createdAt, id")
+    public fun observeOldestFirst(): Flow<List<LoyaltyCardEntity>>
+
     @Query("DELETE FROM loyalty_cards WHERE id = :id")
     public suspend fun delete(id: UUID): Int
 }

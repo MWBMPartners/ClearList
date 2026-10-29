@@ -38,6 +38,12 @@ data object AnalyticsRoute
 @Serializable
 data object ReceiptsRoute
 
+/** A receipt, pushed over Receipts (iOS `ReceiptDetailView`). [receiptId] as Receipts navigates to it. */
+@Serializable
+data class ReceiptRoute(
+    val receiptId: String,
+)
+
 /** The two tabs (ContentView.swift:60-73), with iOS's titles and icons: the system tab bar's, and the style bar's. */
 enum class ShellTab(
     val graph: Any,

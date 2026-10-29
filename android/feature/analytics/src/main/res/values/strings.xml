@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied verbatim from iOS: ViewsAnalyticsView.swift, ViewsReceiptsHistoryView.swift, ViewsReceiptDetailView.swift. -->
+<resources>
+    <!-- The Analytics screen -->
+    <string name="analytics_title">Analytics</string>
+    <string name="analytics_export">Export Spending</string>
+    <string name="analytics_receipts">Receipts</string>
+
+    <string name="section_overview">Overview</string>
+    <string name="section_spending">Spending</string>
+    <string name="section_categories">Categories</string>
+    <string name="section_stores">Stores</string>
+    <string name="section_items">Items</string>
+    <string name="section_nutrition">Nutrition</string>
+    <string name="section_points">Points</string>
+    <string name="section_household">Household</string>
+
+    <string name="period_one_week">1W</string>
+    <string name="period_one_month">1M</string>
+    <string name="period_three_months">3M</string>
+    <string name="period_six_months">6M</string>
+    <string name="period_one_year">1Y</string>
+    <string name="period_all">All</string>
+
+    <string name="interval_daily">Daily</string>
+    <string name="interval_weekly">Weekly</string>
+    <string name="interval_monthly">Monthly</string>
+
+    <!-- Overview -->
+    <string name="overview_this_month">This Month</string>
+    <string name="overview_trips">trips</string>
+    <string name="overview_avg_trip">avg/trip</string>
+    <string name="overview_this_year">This Year</string>
+    <string name="overview_avg_month">avg/month</string>
+    <string name="overview_highest">highest (%1$s)</string>
+    <string name="overview_loyalty">Loyalty Points</string>
+    <string name="overview_points_this_month">%1$s points this month</string>
+    <string name="overview_basket_tracker">Basket Tracker</string>
+    <plurals name="overview_baskets_tracked">
+        <item quantity="one">%1$d basket tracked</item>
+        <item quantity="other">%1$d baskets tracked</item>
+    </plurals>
+    <string name="overview_empty">Scan receipts to unlock analytics</string>
+    <string name="scan_receipt">Scan Receipt</string>
+
+    <!-- Spending -->
+    <string name="spending_title">Spending Over Time</string>
+    <string name="spending_empty">No receipt data for this period</string>
+    <string name="price_changes_title">Price Changes</string>
+    <string name="price_change_prices">%1$s → %2$s</string>
+
+    <!-- Categories and stores -->
+    <string name="categories_title">Spending by Category</string>
+    <string name="no_data_for_period">No data for this period</string>
+    <string name="stores_title">Store Comparison</string>
+    <plurals name="stores_visits">
+        <item quantity="one">%1$d visit</item>
+        <item quantity="other">%1$d visits</item>
+    </plurals>
+    <string name="avg_per_trip">avg %1$s/trip</string>
+
+    <!-- Items -->
+    <string name="items_most_purchased">Most Purchased</string>
+    <plurals name="items_bought_times">
+        <item quantity="one">Bought %1$d time</item>
+        <item quantity="other">Bought %1$d times</item>
+    </plurals>
+    <string name="frequency_title">Shopping Frequency</string>
+    <string name="frequency_empty">Check off items while shopping to see frequency data</string>
+    <string name="frequency_every">· Every %1$dd</string>
+    <string name="lookup_title">Item Lookup</string>
+    <string name="lookup_prompt">Search for an item...</string>
+    <string name="lookup_nothing">No purchase data found for \"%1$s\"</string>
+    <string name="stat_avg_price">Avg Price</string>
+    <string name="stat_times_bought">Times Bought</string>
+    <string name="stat_price_range">Price Range</string>
+    <string name="stat_range">%1$s–%2$s</string>
+    <string name="stat_total_spent">Total Spent</string>
+    <string name="stat_buy_every">Buy Every</string>
+    <string name="stat_avg_qty">Avg Qty</string>
+    <string name="stat_cheapest_at">Cheapest At</string>
+    <string name="stat_last_bought">Last Bought</string>
+    <string name="price_history">Price History</string>
+
+    <!-- Nutrition -->
+    <string name="nutrition_profile">Your Grocery Nutrition Profile</string>
+    <plurals name="nutrition_based_on">
+        <item quantity="one">Based on %1$d receipt</item>
+        <item quantity="other">Based on %1$d receipts</item>
+    </plurals>
+    <string name="nutrition_avg_per_shop">Avg. per shop</string>
+    <string name="nutrition_kcal_est">kcal (est.)</string>
+    <string name="nutrition_protein">Protein</string>
+    <string name="nutrition_carbs">Carbs</string>
+    <string name="nutrition_fat">Fat</string>
+    <string name="nutrition_legend">%1$s %2$s%%</string>
+    <string name="nutrition_score_distribution">Nutri-Score Distribution</string>
+    <string name="nutrition_processing">Processing Level (NOVA)</string>
+    <string name="nutrition_percent">%1$s%%</string>
+    <string name="nutrition_trend">Nutri-Score Trend</string>
+    <string name="nutrition_trend_empty">Not enough scored items for a trend at this interval</string>
+    <string name="nutrition_by_category">Calories by Category</string>
+    <string name="nutrition_healthiest">Healthiest Purchases</string>
+    <string name="nutrition_consider">Items to Consider</string>
+    <string name="nutrition_consider_message">You might want to explore alternatives for these frequently purchased items.</string>
+    <string name="nutrition_disclaimer">Nutritional data is sourced from Open Food Facts and is estimated. This is for informational purposes only and is not a substitute for professional dietary advice.</string>
+    <string name="nutrition_empty_title">No nutrition data yet</string>
+    <string name="nutrition_empty_message">Nutrition profiles will appear here once you scan receipts and items have been matched with Open Food Facts.</string>
+
+    <!-- Points -->
+    <string name="points_title">Loyalty Points</string>
+    <string name="points_empty">Link loyalty cards to receipts to track points</string>
+    <string name="points_total">total points</string>
+    <string name="points_value">estimated value</string>
+    <string name="points_card_line">%1$s %2$s</string>
+    <string name="points_over_time">Points Over Time</string>
+
+    <!-- Household -->
+    <string name="household_title">Household Spending</string>
+    <string name="household_empty">Assign household members to receipts to see breakdown</string>
+    <plurals name="household_trips">
+        <item quantity="one">%1$d trip</item>
+        <item quantity="other">%1$d trips</item>
+    </plurals>
+    <string name="household_store">· %1$s</string>
+
+    <!-- The Receipts screen -->
+    <string name="receipts_title">Receipts</string>
+    <string name="receipts_search">Search stores or items</string>
+    <string name="receipts_sort">Sort Receipts</string>
+    <string name="receipts_sort_title">Sort</string>
+    <string name="sort_newest">Newest First</string>
+    <string name="sort_oldest">Oldest First</string>
+    <string name="sort_highest">Highest Total</string>
+    <string name="sort_lowest">Lowest Total</string>
+    <string name="receipts_this_month">This Month</string>
+    <plurals name="receipts_trips">
+        <item quantity="one">%1$d trip</item>
+        <item quantity="other">%1$d trips</item>
+    </plurals>
+    <string name="receipts_empty_title">No Receipts Yet</string>
+    <string name="receipts_empty_message">Scan your first receipt to start\ntracking your spending.</string>
+    <!-- iOS writes "items" whatever the count ("\(receipt.itemCount) items"). -->
+    <string name="receipt_items">%1$d items</string>
+    <string name="receipt_dot">·</string>
+    <string name="receipt_verified">Verified</string>
+    <string name="back">Back</string>
+
+    <!-- A receipt -->
+    <string name="receipt_share">Share</string>
+    <string name="receipt_shopped_by">Shopped by %1$s</string>
+    <string name="receipt_points">~%1$s %2$s</string>
+    <string name="receipt_points_value">(~%1$s)</string>
+    <string name="receipt_items_header">ITEMS</string>
+    <string name="receipt_quantity">%1$dx @ %2$s</string>
+    <string name="receipt_totals">TOTALS</string>
+    <string name="receipt_subtotal">Subtotal</string>
+    <string name="receipt_tax">Tax/VAT</string>
+    <string name="receipt_total">Total</string>
+    <string name="receipt_nutrition">NUTRITION (ESTIMATED)</string>
+    <string name="receipt_estimated_total">Estimated Total</string>
+    <string name="receipt_kcal">kcal</string>
+    <string name="receipt_macro_protein">P</string>
+    <string name="receipt_macro_carbs">C</string>
+    <string name="receipt_macro_fat">F</string>
+    <string name="receipt_macro_legend">%1$s %2$sg</string>
+    <string name="receipt_nova">NOVA Processing Level</string>
+    <string name="receipt_nova_count">%1$s (%2$d)</string>
+    <string name="receipt_nutrition_disclaimer">Nutritional data is estimated using Open Food Facts. Values may vary.</string>
+    <string name="receipt_notes">Notes</string>
+    <string name="receipt_buy_again">Buy Again</string>
+    <string name="receipt_delete">Delete Receipt</string>
+    <string name="receipt_delete_title">Delete Receipt?</string>
+    <string name="receipt_delete_message">This will permanently remove this receipt and all its items.</string>
+    <string name="receipt_delete_confirm">Delete</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- What TalkBack reads for a chart (iOS's Swift Charts read each mark's values) -->
+    <string name="chart_point">%1$s, %2$s</string>
+    <string name="chart_points">%1$s: %2$s</string>
+    <string name="chart_no_points">%1$s: no data</string>
+</resources>

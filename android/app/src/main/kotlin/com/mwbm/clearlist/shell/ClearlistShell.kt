@@ -42,6 +42,12 @@ import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
+import com.mwbm.clearlist.feature.analytics.AnalyticsScreen
+import com.mwbm.clearlist.feature.analytics.AnalyticsViewModel
+import com.mwbm.clearlist.feature.analytics.ReceiptDetailScreen
+import com.mwbm.clearlist.feature.analytics.ReceiptDetailViewModel
+import com.mwbm.clearlist.feature.analytics.ReceiptsScreen
+import com.mwbm.clearlist.feature.analytics.ReceiptsViewModel
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
@@ -126,6 +132,25 @@ fun ClearlistAppShell(
                                 )
                             }
                         },
+                        // The Analytics tab (M11a). Export Spending, Scan Receipt, the Basket Tracker and Buy Again
+                        // come with their milestones (M11b onwards); until then their controls don't show.
+                        analytics = { openReceipts, tabBar ->
+                            AnalyticsScreen(hiltViewModel<AnalyticsViewModel>(), onOpenReceipts = openReceipts, tabBar = tabBar)
+                        },
+                        receipts = { openReceipt, onBack ->
+                            ReceiptsScreen(hiltViewModel<ReceiptsViewModel>(), onBack = onBack, onOpenReceipt = openReceipt)
+                        },
+                        receipt = { route, onBack ->
+                            // Receipts open by their UUID; a route naming anything else closes at once.
+                            when (val receiptId = Ids.parse(route)) {
+                                null -> LaunchedEffect(route) { onBack() }
+                                else ->
+                                    ReceiptDetailScreen(
+                                        hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> { it.create(receiptId) },
+                                        onBack = onBack,
+                                    )
+                            }
+                        },
                     )
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                 }
@@ -165,6 +190,8 @@ fun NavHostController.openList(id: UUID) {
  * [home] draws the Lists tab's first screen, given how to open a list and the style tab bar to draw, which it tells
  * whether there are lists (New list shows only then). [list] draws a pushed list from its route's id, given how to
  * close it. [listsTab] runs while the Lists tab shows, with Home's back stack entry (Home's view model lives there).
+ * [analytics] draws the Analytics tab's first screen, given how to push Receipts and the style tab bar; [receipts]
+ * draws Receipts, given how to open a receipt and how to close; [receipt] a receipt from its route's id.
  */
 @Composable
 fun MainShell(
@@ -175,6 +202,12 @@ fun MainShell(
     home: @Composable (openList: (UUID) -> Unit, tabBar: @Composable (hasAnyLists: Boolean) -> Unit) -> Unit,
     list: @Composable (listId: String, onBack: () -> Unit) -> Unit = { _, _ -> ListPlaceholder() },
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
+    analytics: @Composable (
+        openReceipts: () -> Unit,
+        tabBar: @Composable () -> Unit,
+    ) -> Unit = { _, tabBar -> AnalyticsPlaceholder(tabBar) },
+    receipts: @Composable (openReceipt: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
+    receipt: @Composable (receiptId: String, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
 ) {
     val usesSystemTabBar = ClearlistTheme.metrics.usesSystemTabBar
     val backStack by navController.currentBackStackEntryAsState()
@@ -184,6 +217,9 @@ fun MainShell(
     // Read inside the destinations, so the graph itself never changes and no back stack is reset.
     val homeScreen by rememberUpdatedState(home)
     val listScreen by rememberUpdatedState(list)
+    val analyticsScreen by rememberUpdatedState(analytics)
+    val receiptsScreen by rememberUpdatedState(receipts)
+    val receiptScreen by rememberUpdatedState(receipt)
     val newList by rememberUpdatedState(onNewList)
     val select = remember(navController) { { tab: ShellTab -> tab.select(navController) } }
     val openList = remember(navController) { { id: UUID -> navController.openList(id) } }
@@ -224,9 +260,19 @@ fun MainShell(
             }
             navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
                 composable<AnalyticsRoute> {
-                    AnalyticsPlaceholder(tabBar = { StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, onNewList = null) })
+                    analyticsScreen({ navController.navigate(ReceiptsRoute) { launchSingleTop = true } }) {
+                        StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, onNewList = null)
+                    }
                 }
-                composable<ReceiptsRoute> { ReceiptsPlaceholder() }
+                composable<ReceiptsRoute> { entry ->
+                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
+                    receiptsScreen({ id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } }) { close() }
+                }
+                composable<ReceiptRoute> { entry ->
+                    // Closes only while it's the screen on top: a receipt deleted as Back is pressed isn't popped twice.
+                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
+                    receiptScreen(entry.toRoute<ReceiptRoute>().receiptId) { close() }
+                }
             }
         }
     }

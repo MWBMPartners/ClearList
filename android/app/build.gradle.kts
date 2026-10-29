@@ -31,6 +31,8 @@ dependencies {
     implementation(project(":feature:newlist"))
     // Item Details, a sheet over the list (its view model and photo encoder join the graph).
     implementation(project(":feature:itemdetail"))
+    // The Analytics tab, Receipts and a receipt.
+    implementation(project(":feature:analytics"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

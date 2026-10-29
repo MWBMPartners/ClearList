@@ -41,6 +41,10 @@ public interface TrackedBasketDao {
     @Query("SELECT * FROM tracked_baskets ORDER BY createdAt DESC")
     public fun observeBaskets(): Flow<List<TrackedBasketWithItems>>
 
+    /** How many baskets are tracked, again after every change (Analytics' Basket Tracker card). */
+    @Query("SELECT COUNT(*) FROM tracked_baskets")
+    public fun observeCount(): Flow<Int>
+
     @Transaction
     @Query("SELECT * FROM tracked_baskets WHERE id = :id")
     public suspend fun basket(id: UUID): TrackedBasketWithItems?
