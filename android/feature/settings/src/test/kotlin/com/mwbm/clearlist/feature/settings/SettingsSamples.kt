@@ -15,13 +15,19 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.platform.NotificationAccess
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import java.time.Instant
 
-/** Settings as the iOS style gallery opens it: nobody signed in, every setting at its default. */
+/**
+ * Settings as the iOS style gallery opens it: nobody signed in, every setting at its default, no learned routes or
+ * purchase history, and the gallery's five lists (four on Home and Weekend away in the archive).
+ */
 internal object SettingsSamples {
     fun opened(
         style: ClearlistStyle,
@@ -31,6 +37,44 @@ internal object SettingsSamples {
             style = AppStyle.fromRaw(style.raw) ?: AppStyle.NATIVE,
             // The references are taken with `-clearlist.colorScheme light|dark`, so Light or Dark is chosen.
             colorScheme = if (dark) AppColorScheme.DARK else AppColorScheme.LIGHT,
+            data = DataRows(listCount = 5),
+        )
+
+    /**
+     * tools/ios_gallery_settings_data.patch's Settings (`-ClearlistGallery settings-routes`, `settings-data`): three
+     * learned routes, newest first, twelve check-offs and the gallery's five lists.
+     */
+    fun withData(
+        style: ClearlistStyle,
+        dark: Boolean,
+    ): SettingsState = opened(style, dark).copy(data = DATA)
+
+    /**
+     * The same patch's Receipt AI (`-ClearlistGallery settings-receiptai`): 3 of 4 AI scans left, resetting on 1 Nov, and
+     * a placeholder key saved (no real key), so "Active" shows.
+     */
+    fun receiptAi(
+        style: ClearlistStyle,
+        dark: Boolean,
+    ): SettingsState = withData(style, dark).copy(receiptAi = RECEIPT_AI)
+
+    val RECEIPT_AI: ReceiptAiRows =
+        ReceiptAiRows(
+            balance = ScanBalance(3, 4, Instant.parse("2026-11-01T00:00:00Z")),
+            keyDraft = "sk-ant-api03-gallery-placeholder",
+            hasSavedKey = true,
+        )
+
+    val DATA: DataRows =
+        DataRows(
+            routes =
+                listOf(
+                    LearnedRoutes.Row("tesco", "Tesco", 8, 92, LearnedRoutes.Badge.GREEN),
+                    LearnedRoutes.Row("sainsbury's", "Sainsbury's", 4, 67, LearnedRoutes.Badge.ORANGE),
+                    LearnedRoutes.Row("corner shop", "Corner Shop", 3, 45, LearnedRoutes.Badge.RED),
+                ),
+            historyCount = 12,
+            listCount = 5,
         )
 
     fun aiOn(
@@ -75,6 +119,7 @@ internal fun SettingsFrame(
     currencyList: LazyListState = LazyListState(),
     onDismiss: () -> Unit = {},
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
+    license: CreditsLicense? = null,
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -88,6 +133,7 @@ internal fun SettingsFrame(
                 scroll = scroll,
                 currencyList = currencyList,
                 notificationAccess = notificationAccess,
+                initialLicense = license,
             )
         }
     }

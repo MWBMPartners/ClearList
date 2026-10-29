@@ -65,6 +65,10 @@ mlkit-barcode-scanning = "17.3.0"
 # services plugin 4.5.0 (2026-06-16), which the app applies only when a google-services.json is supplied (D3).
 firebase-bom = "35.0.0"
 google-services = "4.5.0"
+# Open-source notices (M12d), pinned 2026-10-29: Cash App's Licensee 1.14.1 (2025-10-08, latest in the Maven
+# metadata) reads every library's licence from the app's dependency graph, fails `check` on one not allowed, and
+# bundles the report into the app's assets for Settings ▸ Credits.
+licensee = "1.14.1"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -151,3 +155,4 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 room = { id = "androidx.room3", version.ref = "room" }
+licensee = { id = "app.cash.licensee", version.ref = "licensee" }

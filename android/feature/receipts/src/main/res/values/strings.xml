@@ -85,4 +85,25 @@
     <string name="review_price_up">Up %1$s</string>
     <string name="review_price_down">Down %1$s</string>
     <string name="review_needs_review">Needs review</string>
+
+    <!-- Buy Again (iOS ViewsBuyAgainSheet.swift; NoBuyAgainListView, ViewsReceiptDetailView.swift:598-616), word for word. -->
+    <string name="buy_again_title">Buy Again</string>
+    <string name="buy_again_cancel">Cancel</string>
+    <string name="buy_again_quantity">Qty: %1$d</string>
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added". -->
+    <plurals name="buy_again_added">
+        <item quantity="one">%1$d item added</item>
+        <item quantity="other">%1$d items added</item>
+    </plurals>
+    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List". -->
+    <plurals name="buy_again_add">
+        <item quantity="one">Add %1$d Item to List</item>
+        <item quantity="other">Add %1$d Items to List</item>
+    </plurals>
+    <string name="buy_again_no_receipts">No Receipts Yet</string>
+    <string name="buy_again_no_receipts_message">Scan a receipt to start building\nyour Buy Again suggestions.</string>
+    <string name="buy_again_all_on_list">All items already on list</string>
+    <string name="buy_again_no_list">No List to Add To</string>
+    <string name="buy_again_no_list_message">Create a shopping list first, then use Buy Again to add this receipt\'s items to it.</string>
+    <string name="buy_again_done">Done</string>
 </resources>

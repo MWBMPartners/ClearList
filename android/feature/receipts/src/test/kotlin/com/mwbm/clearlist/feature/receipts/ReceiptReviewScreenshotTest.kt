@@ -4,12 +4,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
-import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.ReceiptReviewForm
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.captureScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,15 +55,13 @@ class ReceiptReviewScreenshotTest(
         }
     }
 
-    @OptIn(ExperimentalRoborazziApi::class)
     private fun capture(
         name: String,
         dialog: Boolean = false,
     ) {
         compose.mainClock.advanceTimeBy(2_000)
-        compose.awaitWindowsDrawn()
         val path = "src/test/screenshots/receipts/$name-${style.raw}-${if (dark) "dark" else "light"}.png"
-        if (dialog) captureScreenRoboImage(path) else compose.onRoot().captureRoboImage(path)
+        if (dialog) compose.captureScreen(path) else compose.captureRoot(path)
     }
 
     private fun state(form: ReceiptReviewForm = this.form) = ReceiptReviewState(form, priceDeltas = ReviewSamples.deltas)

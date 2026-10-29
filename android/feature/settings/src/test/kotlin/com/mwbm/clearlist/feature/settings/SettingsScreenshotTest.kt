@@ -3,8 +3,13 @@ package com.mwbm.clearlist.feature.settings
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -25,10 +30,12 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Settings in each style, light and dark, beside docs/ios-reference/settings/ (tools/capture_ios_settings.sh): the
  * sheet as it opens (settings-0), at the foot of the form (settings-4, the last iOS page), with AI & Automation on
- * (settings-ai), Shared List Alerts (settings-alerts, tools/ios_gallery_alerts.patch), and the Currency picker
- * (currency). Written to src/test/screenshots/settings/; `check` compares them
- * pixel for pixel. iOS shows sections Android draws only once their tasks land (Learned Shopping Routes, Receipt AI,
- * Data, Credits…), so the pages below the Appearance section don't line up row for row.
+ * (settings-ai), Shared List Alerts (settings-alerts, tools/ios_gallery_alerts.patch), learned routes and the Data
+ * section with something in them (settings-routes and settings-data), Receipt AI with the month's scans and a saved key
+ * (settings-receiptai; both from tools/ios_gallery_settings_data.patch), and the
+ * Currency picker (currency). Written to src/test/screenshots/settings/; `check` compares them pixel for pixel. iOS
+ * shows rows Android draws only once their tasks land (Features ▸ Loyalty Cards, Household and Store Locations…), and
+ * Data's iCloud Sync, which Android has no counterpart for, so some pages don't line up row for row.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -86,10 +93,62 @@ class SettingsScreenshotTest(
         capture("settings-ai")
     }
 
+    /** iOS `settings-routes-*`: the Learned Shopping Routes header where the iOS capture has it. */
+    @Test
+    fun routes() {
+        scrolledTo("Learned Shopping Routes", ROUTES_HEADER_TOP, SettingsSamples.withData(style, dark))
+        capture("settings-routes")
+    }
+
+    /** iOS `settings-1-*` (one swipe up): no learned route yet, so the hint, where iOS's page has the header. */
+    @Test
+    fun routesEmpty() {
+        scrolledTo("Learned Shopping Routes", EMPTY_ROUTES_HEADER_TOP, SettingsSamples.opened(style, dark))
+        capture("settings-routes-empty")
+    }
+
+    /** iOS `settings-receiptai-*`: the month's AI scans, the saved key masked, and "Active". */
+    @Test
+    fun receiptAi() {
+        scrolledTo("Receipt AI", RECEIPT_AI_HEADER_TOP, SettingsSamples.receiptAi(style, dark))
+        capture("settings-receiptai")
+    }
+
+    /** iOS `settings-data-*`: "12 records" and "5 lists" (and iOS's iCloud Sync, which Android doesn't show). */
+    @Test
+    fun data() {
+        scrolledTo("Data", DATA_HEADER_TOP, SettingsSamples.withData(style, dark))
+        capture("settings-data")
+    }
+
+    /** Settings showing [state], scrolled so the header [title]'s text starts [top] points below the screen's top. */
+    private fun scrolledTo(
+        title: String,
+        top: Float,
+        state: SettingsState,
+    ) {
+        val scroll = ScrollState(0)
+        compose.showSettings(style, dark) { SettingsFrame(state, scroll = scroll) }
+        val header =
+            compose
+                .onNode(hasText(title) and isHeading())
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        compose.runOnIdle { runBlocking { scroll.scrollBy(header - top * density()) } }
+        compose.waitForIdle()
+    }
+
     @Test
     fun currency() {
         compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.opened(style, dark), page = SettingsPage.CURRENCY) }
         capture("currency")
+    }
+
+    /** iOS `settings-credits-*`: About ▸ Credits pushed (Android's Licenses section below iOS's two). */
+    @Test
+    fun credits() {
+        compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.opened(style, dark), page = SettingsPage.CREDITS) }
+        capture("settings-credits")
     }
 
     private fun density(): Float =
@@ -102,6 +161,12 @@ class SettingsScreenshotTest(
         /** Where iOS's capture has the AI & Automation header's top, in points from the top of the screen. */
         private const val AI_HEADER_TOP = 160f
 
+        /** Where settings-routes has Learned Shopping Routes' header, and settings-data the Data header. */
+        private const val ROUTES_HEADER_TOP = 422.5f
+        private const val EMPTY_ROUTES_HEADER_TOP = 314f
+        private const val DATA_HEADER_TOP = 428.5f
+        private const val RECEIPT_AI_HEADER_TOP = 313f
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
         fun styles(): List<Array<Any>> = ClearlistStyle.entries.flatMap { style -> listOf(false, true).map { arrayOf(style, it) } }
@@ -111,7 +176,8 @@ class SettingsScreenshotTest(
 /**
  * Settings' other states in each style (light): signed in (no iOS reference: the gallery has no account), the
  * Currency picker scrolled to All Currencies (currency-all), a search for "yen" (currency-search, where iOS also shows
- * its keyboard), and the Default List Type menu open (settings-type).
+ * its keyboard), the Default List Type menu open (settings-type), and Credits' own pages, Open-Source Libraries and a
+ * library's licence (credits-libraries, credits-license; iOS ships no libraries, so it has neither).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -148,6 +214,34 @@ class SettingsStatesScreenshotTest(
             SettingsFrame(SettingsSamples.opened(style, dark = false), page = SettingsPage.CURRENCY, query = "yen")
         }
         capture("currency-search")
+    }
+
+    /** Credits ▸ Open-Source Libraries (Android's own, so no iOS reference), over a few of the report's libraries. */
+    @Test
+    fun libraries() {
+        compose.showSettings(style, dark = false) {
+            CompositionLocalProvider(LocalCreditsAssets provides CreditsSamples.ASSETS) {
+                SettingsFrame(SettingsSamples.opened(style, dark = false), page = SettingsPage.LIBRARIES)
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(libraryTag("org.slf4j:slf4j-api")).fetchSemanticsNodes().isNotEmpty() }
+        capture("credits-libraries")
+    }
+
+    /** A library's licence page: Camera Core's coordinates, its two licences, libyuv's notice and the Apache text. */
+    @Test
+    fun libraryLicense() {
+        compose.showSettings(style, dark = false) {
+            CompositionLocalProvider(LocalCreditsAssets provides CreditsSamples.ASSETS) {
+                SettingsFrame(
+                    SettingsSamples.opened(style, dark = false),
+                    page = SettingsPage.LICENSE,
+                    license = CreditsLicense.Library("androidx.camera:camera-core"),
+                )
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(CreditsSamples.LIBYUV).fetchSemanticsNodes().isNotEmpty() }
+        capture("credits-license")
     }
 
     /** The Default List Type menu open over the form, as iOS's settings-type capture has it (a window of its own). */

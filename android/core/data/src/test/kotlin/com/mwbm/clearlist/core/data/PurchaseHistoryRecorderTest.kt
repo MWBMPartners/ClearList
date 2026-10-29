@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import java.time.Duration
 import java.time.Instant
@@ -33,6 +34,10 @@ class PurchaseHistoryRecorderTest {
         override suspend fun delete(record: PurchaseRecord) {
             rows.removeAll { it.id == record.id }
         }
+
+        override fun checkOffCount() = flowOf(rows.count { it.listName != null })
+
+        override suspend fun clear() = rows.clear()
     }
 
     private var now = Instant.parse("2026-10-28T09:00:00Z")

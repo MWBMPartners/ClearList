@@ -35,6 +35,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.platform.NotificationAccess
 
 /** "Find Receipts in Photos" (iOS `auto-detect-receipts`, inventory §6). */
@@ -42,9 +43,9 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Learned Shopping Routes and Data (M12b), Features ▸ Loyalty Cards, Household and Store
- * Locations, Receipt AI, AI & Automation ▸ AI Shortcuts Pack, About ▸ Credits, and Account's deletion, backup and
- * recovery rows. Travel ▸ Scan Calendar Now shows as iOS shows it without calendar access: off.
+ * build isn't drawn until they do: Features ▸ Loyalty Cards, Household and Store Locations, AI & Automation ▸ AI
+ * Shortcuts Pack, and Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
+ * shows as iOS shows it without calendar access: off. [onResetRoute] and [onClearHistory] ask before they act.
  */
 @Composable
 internal fun settingsSections(
@@ -54,17 +55,23 @@ internal fun settingsSections(
     notificationAccess: NotificationAccess,
     onCurrency: () -> Unit,
     onSignOut: () -> Unit,
+    onResetRoute: (LearnedRoutes.Row) -> Unit = {},
+    onClearHistory: () -> Unit = {},
+    onCredits: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, actions, onSignOut),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
+        routesSection(state.data, onResetRoute),
         featuresSection(state, actions),
+        receiptAiSection(state, actions),
         aiSection(state, actions),
         travelSection(state, actions),
         listsSection(state, actions),
-        aboutSection(version, actions),
+        dataSection(state.data, actions, onClearHistory),
+        aboutSection(version, actions, onCredits),
     )
 
 /** A switch row bound to [setting]. */
@@ -392,12 +399,13 @@ private fun listsSection(
         ),
     )
 
-// About (:828-861): Credits comes with the licences.
+// About (:828-861).
 
 @Composable
 private fun aboutSection(
     version: String,
     actions: SettingsActions,
+    onCredits: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_about),
@@ -408,6 +416,8 @@ private fun aboutSection(
             },
             { position -> ActionRow(position, stringResource(R.string.settings_get_app), actions.getApp, symbol = "arrow.down.app") },
             { position -> ActionRow(position, stringResource(R.string.settings_send_feedback), actions.sendFeedback, symbol = "envelope") },
+            // iOS `NavigationLink("Credits")`: no icon, the push's chevron.
+            { position -> ActionRow(position, stringResource(R.string.credits_title), onCredits, chevron = true) },
         ),
     )
 

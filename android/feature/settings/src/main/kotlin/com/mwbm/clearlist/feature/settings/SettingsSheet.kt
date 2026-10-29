@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,10 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
+import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
+import com.mwbm.clearlist.core.featureslogic.AnalyticsText
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ListType
@@ -64,6 +69,7 @@ import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.core.platform.NotificationAccess
+import com.mwbm.clearlist.feature.analytics.ExportSheet
 import com.mwbm.clearlist.feature.auth.SignInSheet
 import kotlinx.coroutines.launch
 
@@ -94,6 +100,22 @@ public class SettingsActions(
     public val setItemsCollected: (Boolean) -> Unit = {},
     /** "Turn On Notifications": Android asks (13+); "… in Settings": Android's notification settings for the app. */
     public val turnOnNotifications: () -> Unit = {},
+    /** "Reset Learned Route?" ▸ Reset: forgets the store's route (its stored name). */
+    public val resetRoute: (String) -> Unit = {},
+    /** "Clear Purchase History?" ▸ Clear. */
+    public val clearHistory: () -> Unit = {},
+    /** Data ▸ Export Spending (CSV): Export Data over Settings. */
+    public val exportSpending: () -> Unit = {},
+    /** Data ▸ Export All Lists (Text): the lists as text, then the Android share sheet with it. */
+    public val exportLists: () -> Unit = {},
+    /** Receipt AI ▸ the Anthropic key field changed. */
+    public val editKey: (String) -> Unit = {},
+    /** Receipt AI ▸ Save Key. */
+    public val saveKey: () -> Unit = {},
+    /** Receipt AI ▸ the field's clear button: empties it and removes the saved key. */
+    public val clearKey: () -> Unit = {},
+    /** Credits ▸ a library's licence named only by its terms' address: the browser. */
+    public val openLink: (String) -> Unit = {},
 )
 
 /**
@@ -126,6 +148,25 @@ private class SheetViewModelStoreOwner(
 internal enum class SettingsPage {
     MAIN,
     CURRENCY,
+
+    /** About ▸ Credits. */
+    CREDITS,
+
+    /** Credits ▸ Open-Source Libraries (Android's own). */
+    LIBRARIES,
+
+    /** A licence's text, from Credits or a library. */
+    LICENSE,
+    ;
+
+    /** The stack that shows this page: from Settings, through Credits for its own pages. */
+    val stack: List<SettingsPage>
+        get() =
+            when (this) {
+                MAIN -> listOf(MAIN)
+                CURRENCY, CREDITS -> listOf(MAIN, this)
+                LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
+            }
 }
 
 /**
@@ -163,6 +204,16 @@ public fun SettingsSheet(
         }
     val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     var signingIn by rememberSaveable { mutableStateOf(false) }
+    var exportingSpending by rememberSaveable { mutableStateOf(false) }
+    // Export All Lists' text, once made: the share sheet as plain text (iOS `ShareSheetView(items: [text])`), once.
+    LaunchedEffect(state.data.listsExport) {
+        state.data.listsExport?.let { text ->
+            viewModel.listsExportShared()
+            shareSheet.launch(
+                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null),
+            )
+        }
+    }
     val actions =
         remember(viewModel, context, message) {
             SettingsActions(
@@ -185,6 +236,14 @@ public fun SettingsSheet(
                 sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, FEEDBACK_MAIL.toUri())) },
                 setItemsGiven = viewModel::setItemsGiven,
                 setItemsCollected = viewModel::setItemsCollected,
+                resetRoute = viewModel::resetRoute,
+                clearHistory = viewModel::clearHistory,
+                exportSpending = { exportingSpending = true },
+                exportLists = viewModel::exportLists,
+                editKey = viewModel::editKey,
+                saveKey = viewModel::saveKey,
+                clearKey = viewModel::clearKey,
+                openLink = { url -> context.open(Intent(Intent.ACTION_VIEW, url.toUri())) },
                 turnOnNotifications = {
                     // iOS prompts while undetermined, else opens the app's settings (ViewsComponentsListAlertsSection.swift:21-31).
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && prompt != null && !prompt.hasAsked) {
@@ -199,11 +258,13 @@ public fun SettingsSheet(
     SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access)
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
+    // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
+    if (exportingSpending) ExportSheet(onDismiss = { exportingSpending = false })
 }
 
 /**
- * The sheet showing [state]. [version] is About ▸ Version's "1.0 (1)". [initialPage], [scroll] and [currencyList] open it
- * as screenshots need it.
+ * The sheet showing [state]. [version] is About ▸ Version's "1.0 (1)". [initialPage] (with [initialLicense] for a
+ * licence's page), [scroll] and [currencyList] open it as screenshots need it.
  */
 @Composable
 internal fun SettingsSheet(
@@ -217,8 +278,13 @@ internal fun SettingsSheet(
     scroll: ScrollState = rememberScrollState(),
     currencyList: LazyListState = rememberLazyListState(),
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
+    initialLicense: CreditsLicense? = null,
 ) {
-    var page by rememberSaveable { mutableStateOf(initialPage) }
+    // The navigation stack, and the licence its licence page shows.
+    var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
+    var license by rememberSaveable { mutableStateOf(initialLicense?.key) }
+    val push: (SettingsPage) -> Unit = { pages = pages + it }
+    val pop: () -> Unit = { pages = pages.dropLast(1) }
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
@@ -229,19 +295,23 @@ internal fun SettingsSheet(
         }
     }
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
+    // The route "Reset Learned Route?" asks about (its stored name), and "Clear Purchase History?".
+    var resetting by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmingClear by rememberSaveable { mutableStateOf(false) }
+    val haptics = rememberClearlistHaptics()
     ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState, containerColor = ClearlistTheme.colors.canvas) {
-        BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+        BackHandler(enabled = pages.size > 1) { pop() }
         AnimatedContent(
-            targetState = page,
+            targetState = pages,
             transitionSpec = {
                 // A push from the trailing edge, as a navigation stack does; back slides the other way.
-                val forward = targetState != SettingsPage.MAIN
+                val forward = targetState.size > initialState.size
                 slideInHorizontally(tween(PUSH_MILLIS)) { if (forward) it else -it / 3 } togetherWith
                     slideOutHorizontally(tween(PUSH_MILLIS)) { if (forward) -it / 3 else it }
             },
             label = "settings push",
-        ) { shown ->
-            when (shown) {
+        ) { stack ->
+            when (stack.last()) {
                 SettingsPage.MAIN ->
                     SettingsContent(
                         state,
@@ -252,9 +322,12 @@ internal fun SettingsSheet(
                         onDone = close,
                         onCurrency = {
                             query = ""
-                            page = SettingsPage.CURRENCY
+                            push(SettingsPage.CURRENCY)
                         },
+                        onCredits = { push(SettingsPage.CREDITS) },
                         onSignOut = { confirmingSignOut = true },
+                        onResetRoute = { resetting = it.storeName },
+                        onClearHistory = { confirmingClear = true },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -263,11 +336,33 @@ internal fun SettingsSheet(
                         onQueryChange = { query = it },
                         onSelect = { code ->
                             actions.setCurrency(code)
-                            page = SettingsPage.MAIN
+                            pop()
                         },
-                        onBack = { page = SettingsPage.MAIN },
+                        onBack = pop,
                         listState = currencyList,
                     )
+                SettingsPage.CREDITS ->
+                    CreditsPage(
+                        onBack = pop,
+                        onOpen = { opened ->
+                            license = opened.key
+                            push(SettingsPage.LICENSE)
+                        },
+                        onLibraries = { push(SettingsPage.LIBRARIES) },
+                    )
+                SettingsPage.LIBRARIES ->
+                    LibrariesPage(
+                        rememberLibraries(),
+                        onBack = pop,
+                        onOpen = { opened ->
+                            license = opened.key
+                            push(SettingsPage.LICENSE)
+                        },
+                    )
+                SettingsPage.LICENSE ->
+                    license?.let(CreditsLicense::of)?.let { shown ->
+                        LicensePage(shown, rememberLibraries(), onBack = pop, onOpenLink = actions.openLink)
+                    }
             }
         }
     }
@@ -286,6 +381,37 @@ internal fun SettingsSheet(
             dismissButton = { TextButton({ confirmingSignOut = false }) { Text(stringResource(R.string.settings_cancel)) } },
         )
     }
+    resetting?.let { storeName ->
+        // iOS's alert (ViewsSettingsView.swift:505-517): Reset in red, Cancel.
+        AlertDialog(
+            onDismissRequest = { resetting = null },
+            title = { Text(stringResource(R.string.settings_routes_reset_title)) },
+            text = { Text(stringResource(R.string.settings_routes_reset_message, AnalyticsText.capitalized(storeName))) },
+            confirmButton = {
+                TextButton({
+                    resetting = null
+                    actions.resetRoute(storeName)
+                }) { Text(stringResource(R.string.settings_routes_reset), color = ClearlistTheme.tokens.system.red) }
+            },
+            dismissButton = { TextButton({ resetting = null }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
+    if (confirmingClear) {
+        // :240-245: Clear in red, Cancel; clearing plays the success haptic (:897).
+        AlertDialog(
+            onDismissRequest = { confirmingClear = false },
+            title = { Text(stringResource(R.string.settings_clear_history_title)) },
+            text = { Text(stringResource(R.string.settings_clear_history_message, state.data.historyCount)) },
+            confirmButton = {
+                TextButton({
+                    confirmingClear = false
+                    actions.clearHistory()
+                    haptics(ClearlistHaptic.SUCCESS)
+                }) { Text(stringResource(R.string.settings_clear), color = ClearlistTheme.tokens.system.red) }
+            },
+            dismissButton = { TextButton({ confirmingClear = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
 }
 
 /** "Settings" and Done, then the form. */
@@ -299,12 +425,27 @@ private fun SettingsContent(
     onDone: () -> Unit,
     onCurrency: () -> Unit,
     onSignOut: () -> Unit,
+    onResetRoute: (LearnedRoutes.Row) -> Unit,
+    onClearHistory: () -> Unit,
+    onCredits: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(title, trailing = { SheetButton(stringResource(R.string.settings_done), onClick = onDone) })
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
-            FormSections(settingsSections(state, actions, version, notificationAccess, onCurrency, onSignOut))
+            FormSections(
+                settingsSections(
+                    state,
+                    actions,
+                    version,
+                    notificationAccess,
+                    onCurrency,
+                    onSignOut,
+                    onResetRoute,
+                    onClearHistory,
+                    onCredits,
+                ),
+            )
             Spacer(Modifier.height(footInset() + 32.dp))
         }
     }

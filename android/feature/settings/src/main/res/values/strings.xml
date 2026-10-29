@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Settings (ViewsSettingsView.swift). Style names and summaries are the design system's (style_*). -->
     <string name="settings_title">Settings</string>
     <string name="settings_done">Done</string>
@@ -51,10 +51,39 @@
     <string name="settings_keep_screen_on">Keep Screen On</string>
     <string name="settings_shopping_footer">Keep Screen On prevents auto-lock while Shopping Mode is active.</string>
 
+    <!-- Learned Shopping Routes (:465-536). -->
+    <string name="settings_routes">Learned Shopping Routes</string>
+    <string name="settings_routes_empty">Shop a list 3+ times and Clearlist will learn your route through the store</string>
+    <!-- iOS writes "\(n) trip\(n == 1 ? "" : "s") learned". -->
+    <plurals name="settings_routes_trips">
+        <item quantity="one">%1$d trip learned</item>
+        <item quantity="other">%1$d trips learned</item>
+    </plurals>
+    <!-- The confidence badge, "92%". -->
+    <string name="settings_routes_percent">%1$d%%</string>
+    <string name="settings_routes_footer">Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.</string>
+    <string name="settings_routes_reset">Reset</string>
+    <string name="settings_routes_reset_title">Reset Learned Route?</string>
+    <!-- %1$s: the store, capitalised. -->
+    <string name="settings_routes_reset_message">This will delete all learned route data for %1$s. This cannot be undone.</string>
+
     <!-- Features (:540-571). -->
     <string name="settings_features">Features</string>
     <string name="settings_find_receipts">Find Receipts in Photos</string>
     <string name="settings_find_receipts_caption">Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.</string>
+
+    <!-- Receipt AI (:573-660). -->
+    <string name="settings_receipt_ai">Receipt AI</string>
+    <string name="settings_ai_scans">AI scans</string>
+    <string name="settings_anthropic_key">Anthropic API Key</string>
+    <string name="settings_key_active">Active</string>
+    <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
+    <string name="settings_save_key">Save Key</string>
+    <string name="settings_key_saved">Saved ✓</string>
+    <!-- TalkBack: the field's clear button (iOS draws xmark.circle.fill with no label; UIKit's words for a field's clear button). -->
+    <string name="settings_clear_key">Clear text</string>
+    <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
+    <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
 
     <!-- AI & Automation (:664-692). Android wording: Google Assistant and shortcuts where iOS names Siri and Apple Shortcuts. -->
     <string name="settings_ai">AI &amp; Automation</string>
@@ -83,6 +112,23 @@
     <string name="list_type_general">General</string>
     <string name="settings_smart_suggestions">Smart Quantity Suggestions</string>
 
+    <!-- Data (:761-815). iOS doesn't pluralise "records". Its iCloud Sync row has no Android counterpart (PLAN §6.3). -->
+    <string name="settings_data">Data</string>
+    <string name="settings_clear_history">Clear Purchase History</string>
+    <string name="settings_history_records" tools:ignore="PluralsCandidate">%1$d records</string>
+    <string name="settings_history_empty">Empty</string>
+    <string name="settings_history_cleared">Cleared</string>
+    <string name="settings_clear_history_title">Clear Purchase History?</string>
+    <string name="settings_clear_history_message" tools:ignore="PluralsCandidate">This removes all %1$d purchase records used for quantity suggestions and quick-add chips. This cannot be undone.</string>
+    <string name="settings_clear">Clear</string>
+    <string name="settings_export_spending">Export Spending (CSV)</string>
+    <string name="settings_export_lists">Export All Lists (Text)</string>
+    <!-- iOS writes "\(n) list\(n == 1 ? "" : "s")". -->
+    <plurals name="settings_export_lists_count">
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
+    </plurals>
+
     <!-- About (:828-861). %1$s: the version name; %2$s: the build. -->
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
@@ -91,6 +137,26 @@
     <string name="settings_share_app_message">Shop together with ClearList:</string>
     <string name="settings_get_app">Get ClearList</string>
     <string name="settings_send_feedback">Send Feedback</string>
+
+    <!--
+        Credits (:863-889). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
+        SwiftData, Material Symbols for SF Symbols, ML Kit for Vision. The typefaces word for word.
+    -->
+    <string name="credits_title">Credits</string>
+    <string name="credits_built_with">Clearlist is built with Jetpack Compose and Room.</string>
+    <string name="credits_icons">Icons from Material Symbols by Google, under the Apache License 2.0.</string>
+    <string name="credits_ocr">OCR powered by ML Kit text recognition.</string>
+    <string name="credits_typefaces">Typefaces</string>
+    <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
+    <string name="credits_figtree">Figtree by Erik Kennedy (Tint).</string>
+    <string name="credits_dm_sans">DM Sans by Colophon Foundry (Soft).</string>
+    <string name="credits_manrope">Manrope by Mikhail Sharanda and JetBrains Mono by JetBrains (Compact).</string>
+    <string name="credits_ofl">All under the SIL Open Font License 1.1, included with the app.</string>
+    <!-- Android only: the licences' texts (iOS bundles the typefaces' without a screen) and the libraries Android ships. -->
+    <string name="credits_licenses">Licenses</string>
+    <string name="credits_libraries">Open-Source Libraries</string>
+    <!-- A library's caption: %1$s its version, %2$s its licences. -->
+    <string name="credits_library_caption">%1$s · %2$s</string>
 
     <!-- The Currency picker (ViewsCurrencyPickerView.swift:53-120). -->
     <string name="currency_title">Currency</string>

@@ -7,6 +7,32 @@ plugins {
     id("clearlist.android.roborazzi")
     // Navigation's type-safe routes are @Serializable.
     alias(libs.plugins.kotlin.serialization)
+    // Settings ▸ Credits' open-source notices, from the dependency graph.
+    alias(libs.plugins.licensee)
+}
+
+/**
+ * Every library the app ships and its licence, from the dependency graph (M12d): `check` fails on a library whose
+ * licence isn't allowed here, and each variant's report is bundled as assets/licenses/libraries.json, which Settings ▸
+ * Credits ▸ Open-Source Libraries lists (`OpenSourceNotices`; OpenSourceNoticesTest checks each one's text is bundled).
+ */
+licensee {
+    allow("Apache-2.0")
+    // Each with its own notice in :feature:settings' assets/licenses/notices/ (Checker Framework; libyuv in CameraX;
+    // Protocol Buffers in DataStore).
+    allow("MIT")
+    allow("BSD-3-Clause")
+    allowUrl("https://developer.android.com/studio/terms.html") {
+        because("Google Play services and Google ID: the Android Software Development Kit License, linked from Credits")
+    }
+    allowUrl("https://developers.google.com/ml-kit/terms") {
+        because("ML Kit text recognition, on the device: the ML Kit Terms of Service, linked from Credits")
+    }
+    allowUrl("https://opensource.org/license/mit") {
+        because("SLF4J's MIT licence, named by its URL; its notice is bundled")
+    }
+    bundleAndroidAsset.set(true)
+    androidAssetReportPath.set("licenses/libraries.json")
 }
 
 /**
@@ -53,6 +79,16 @@ android {
     buildFeatures.buildConfig = true
     // Run only by NetworkGuardRobolectricTest, which expects them to fail.
     testOptions.unitTests.all { it.exclude("**/networkguard/fixtures/**") }
+}
+
+// OpenSourceNoticesTest checks the typefaces' licences are the files the iOS app bundles (this repository's ios/).
+val iosFonts = rootProject.layout.projectDirectory.dir("../ios/Clearlist/Fonts")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(fileTree(iosFonts) { include("OFL-*.txt") })
+        .withPropertyName("iosFontLicences")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.iosFonts", iosFonts.asFile.absolutePath)
 }
 
 dependencies {

@@ -1,13 +1,19 @@
 package com.mwbm.clearlist.feature.settings
 
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,8 +23,12 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -29,10 +39,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ListType
@@ -41,6 +54,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -72,14 +86,39 @@ class SettingsSheetTest {
             shareApp = { calls += "share" },
             getApp = { calls += "get" },
             sendFeedback = { calls += "feedback" },
+            resetRoute = { calls += "reset $it" },
+            clearHistory = { calls += "clear history" },
+            exportSpending = { calls += "export spending" },
+            exportLists = { calls += "export lists" },
+            editKey = { calls += "key $it" },
+            saveKey = { calls += "save key" },
+            clearKey = { calls += "clear key" },
         )
 
     private var state by mutableStateOf(SettingsSamples.opened(ClearlistStyle.NATIVE, dark = false))
     private var dismissed = 0
 
+    private var view: View? = null
+
     private fun show(initial: SettingsState = state) {
         state = initial
-        compose.showSettings(ClearlistStyle.NATIVE, dark = false) { SettingsFrame(state, actions, onDismiss = { dismissed++ }) }
+        compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
+            view = LocalView.current
+            SettingsFrame(state, actions, onDismiss = { dismissed++ })
+        }
+    }
+
+    /** What the screen's view last played (Robolectric records it). */
+    private fun lastHaptic(): Int = shadowOf(checkNotNull(view)).lastHapticFeedbackPerformed()
+
+    /** Runs the row's TalkBack action [label] (a swipe's button, as the actions menu offers it). */
+    private fun customAction(
+        row: SemanticsNodeInteraction,
+        label: String,
+    ) {
+        val actions = row.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == label }.action() }
+        compose.waitForIdle()
     }
 
     private fun switch(title: String) =
@@ -112,7 +151,20 @@ class SettingsSheetTest {
     @Test
     fun `section titles are headings, in iOS's order, and Done closes the sheet`() {
         show()
-        for (title in listOf("Account", "Appearance", "Shopping", "Features", "AI & Automation", "Travel", "Lists", "About")) {
+        val titles =
+            listOf(
+                "Account",
+                "Appearance",
+                "Shopping",
+                "Learned Shopping Routes",
+                "Features",
+                "AI & Automation",
+                "Travel",
+                "Lists",
+                "Data",
+                "About",
+            )
+        for (title in titles) {
             compose.onNode(hasText(title) and isHeading()).performScrollTo().assertIsDisplayed()
         }
         compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
@@ -336,5 +388,185 @@ class SettingsSheetTest {
         compose.onNodeWithText("Get ClearList").performScrollTo().performClick()
         compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
         assertEquals(listOf("share", "get", "feedback"), calls)
+    }
+    // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815)
+
+    @Test
+    fun `with no learned route, the hint shows and no footer`() {
+        show()
+        compose
+            .onNodeWithText(
+                "Shop a list 3+ times and Clearlist will learn your route through the store",
+            ).performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("Swipe to reset one", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `each learned route reads as one row with its trips and confidence, and Reset asks before it forgets`() {
+        show(SettingsSamples.withData(ClearlistStyle.NATIVE, dark = false))
+        compose.onNodeWithText("Shop a list 3+ times", substring = true).assertDoesNotExist()
+        compose
+            .onNodeWithText("Each route is learned per list from the order you check items off. Swipe to reset one and start fresh.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val tesco = compose.onNodeWithTag(routeTag("tesco")).performScrollTo()
+        tesco.assert(hasText("Tesco") and hasText("8 trips learned") and hasText("92%"))
+        compose.onNodeWithTag(routeTag("sainsbury's")).assert(hasText("Sainsbury's") and hasText("4 trips learned") and hasText("67%"))
+        compose.onNodeWithTag(routeTag("corner shop")).assert(hasText("Corner Shop") and hasText("45%"))
+
+        // TalkBack offers the swipe's Reset as the row's action; Cancel leaves the route.
+        customAction(tesco, "Reset")
+        compose.onNodeWithText("Reset Learned Route?").assertIsDisplayed()
+        compose.onNodeWithText("This will delete all learned route data for Tesco. This cannot be undone.").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Reset Learned Route?").assertDoesNotExist()
+        assertTrue(calls.none { it.startsWith("reset") })
+
+        customAction(compose.onNodeWithTag(routeTag("sainsbury's")), "Reset")
+        compose.onNodeWithText("This will delete all learned route data for Sainsbury's. This cannot be undone.").assertIsDisplayed()
+        compose.onNode(hasText("Reset") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("reset sainsbury's"), calls)
+        compose.onNodeWithText("Reset Learned Route?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a single trip reads in the singular, as iOS writes it`() {
+        show(state.copy(data = DataRows(routes = listOf(LearnedRoutes.Row("aldi", "Aldi", 1, 100, LearnedRoutes.Badge.GREEN)))))
+        compose.onNodeWithText("1 trip learned").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `swiping a route reveals Reset, which asks first, and a full swipe doesn't reset`() {
+        show(SettingsSamples.withData(ClearlistStyle.NATIVE, dark = false))
+        val tesco = compose.onNodeWithTag(routeTag("tesco")).performScrollTo()
+        // iOS's `allowsFullSwipe: false`: a swipe right across the row only opens it.
+        tesco.performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Reset Learned Route?").assertDoesNotExist()
+        assertTrue(calls.isEmpty())
+        // The button (the trash on a row this short) at the trailing edge.
+        tesco.performTouchInput { click(centerRight.copy(x = right - 10f)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Reset Learned Route?").assertIsDisplayed()
+        compose.onNode(hasText("Reset") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("reset tesco"), calls)
+    }
+
+    @Test
+    fun `with no purchase history, Clear Purchase History is off and says Empty, or Cleared once cleared`() {
+        show()
+        compose.onNodeWithText("Clear Purchase History").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Empty").assertIsDisplayed()
+        // (A new state scrolls the test's frame back to the top.)
+        state = state.copy(data = state.data.copy(historyCleared = true))
+        compose.onNodeWithText("Cleared").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Empty").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Clear Purchase History asks with the count, and Clear clears with the success haptic`() {
+        show(SettingsSamples.withData(ClearlistStyle.NATIVE, dark = false))
+        val row = compose.onNodeWithText("Clear Purchase History").performScrollTo()
+        compose.onNodeWithText("12 records").assertIsDisplayed()
+        row.assertIsEnabled().assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+        compose.onNodeWithText("Clear Purchase History?").assertIsDisplayed()
+        compose
+            .onNodeWithText(
+                "This removes all 12 purchase records used for quantity suggestions and quick-add chips. This cannot be undone.",
+            ).assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue("clear history" !in calls)
+
+        compose.onNodeWithText("Clear Purchase History").performClick()
+        compose.onNodeWithText("Clear").performClick()
+        assertEquals(listOf("clear history"), calls)
+        assertEquals(HapticFeedbackConstants.CONFIRM, lastHaptic())
+        compose.onNodeWithText("Clear Purchase History?").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Export Spending opens Export Data, and Export All Lists counts the lists and shares them`() {
+        show()
+        compose.onNodeWithText("Export Spending (CSV)").performScrollTo().performClick()
+        compose.onNodeWithText("5 lists").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Export All Lists (Text)").assertIsEnabled().performClick()
+        assertEquals(listOf("export spending", "export lists"), calls)
+        // iOS's iCloud Sync row has no Android counterpart.
+        compose.onNodeWithText("iCloud Sync").assertDoesNotExist()
+
+        state = state.copy(data = DataRows(listCount = 1))
+        compose.onNodeWithText("1 list").performScrollTo().assertIsDisplayed()
+        state = state.copy(data = DataRows(listCount = 0))
+        compose.onNodeWithText("Export All Lists (Text)").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("0 lists").assertIsDisplayed()
+    }
+
+    // Receipt AI (ViewsSettingsView.swift:573-660)
+
+    @Test
+    fun `signed out with no key, Receipt AI has no AI scans row and no Active, and says so in Android's words`() {
+        show()
+        compose.onNode(hasText("Receipt AI") and isHeading()).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(RECEIPT_SCANS_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Active").assertDoesNotExist()
+        compose.onNodeWithText("sk-ant-api03-…").assertExists()
+        compose.onNodeWithText("Save Key").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Clear text").assertDoesNotExist()
+        compose
+            .onNodeWithText(
+                "Signed-in accounts get 4 free AI receipt scans a month; after that, receipts are read on your phone until the 1st. " +
+                    "A personal Anthropic key is optional: it's used once your AI scans run out and is stored encrypted on this device. " +
+                    "Without a sign-in or a key, scanning uses on-device text recognition.",
+            ).performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `the month's AI scans carry iOS's identifier and read as one row, and a saved key shows masked and Active`() {
+        show(SettingsSamples.receiptAi(ClearlistStyle.NATIVE, dark = false))
+        val scans = compose.onNodeWithTag(RECEIPT_SCANS_TAG).performScrollTo()
+        scans.assert(hasText("AI scans") and hasText("3 of 4 left this month") and hasText("Resets 1 Nov"))
+        compose.onNodeWithText("Active").performScrollTo().assertIsDisplayed()
+        val field = compose.onNodeWithTag(ANTHROPIC_KEY_TAG)
+        field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        field.assertContentDescriptionEquals("Anthropic API Key")
+        // A password to TalkBack, and no text on screen shows the key (its dots are the field's drawing).
+        val showsKey =
+            SemanticsMatcher("shows the key") { node ->
+                node.config
+                    .getOrNull(SemanticsProperties.Text)
+                    .orEmpty()
+                    .any { "sk-ant-api03-gallery" in it.text }
+            }
+        assertTrue(compose.onAllNodes(showsKey, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Save Key").assertIsEnabled()
+    }
+
+    @Test
+    fun `typing a key and Save Key save it, Saved shows after, and the clear button clears it`() {
+        show()
+        compose.onNodeWithTag(ANTHROPIC_KEY_TAG).performScrollTo().performTextInput("sk-ant-api03-abc")
+        assertEquals("key sk-ant-api03-abc", calls.last())
+        state = state.copy(receiptAi = ReceiptAiRows(keyDraft = "sk-ant-api03-abc"))
+        compose
+            .onNodeWithText("Save Key")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals("save key", calls.last())
+        state = state.copy(receiptAi = ReceiptAiRows(keyDraft = "sk-ant-api03-abc", hasSavedKey = true, keySaved = true))
+        compose.onNodeWithText("Saved ✓").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save Key").assertDoesNotExist()
+        compose.onNodeWithText("Active").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Clear text").performClick()
+        assertEquals("clear key", calls.last())
+    }
+
+    @Test
+    fun `signed in, receipt AI is active without a key`() {
+        show(SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false))
+        compose.onNodeWithText("Anthropic API Key").performScrollTo()
+        compose.onNodeWithText("Active").assertIsDisplayed()
     }
 }

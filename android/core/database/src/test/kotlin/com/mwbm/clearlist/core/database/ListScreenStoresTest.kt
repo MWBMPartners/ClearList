@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
+import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
@@ -173,5 +174,46 @@ class ListScreenStoresTest : DatabaseTest() {
             val routes = RoomAisleMemoryStore(db)
             assertEquals(layout, routes.learnedLayout(" Groceries "))
             assertNull(routes.learnedLayout("Party"))
+        }
+
+    /** Settings ▸ Data (iOS `refreshHistoryCount` and `clearHistory`, ViewsSettingsView.swift:893-908). */
+    @Test
+    fun `Settings counts only list check-offs, follows them, and Clear removes every record`() =
+        runTest {
+            val history = RoomPurchaseHistoryStore(db)
+            history.checkOffCount().test {
+                assertEquals(0, awaitItem())
+                history.save(PurchaseRecord.create("Milk", 1.0, "each", T0, listName = "Groceries"))
+                assertEquals(1, awaitItem())
+                // A receipt line an older iOS build wrote: kept, but not counted.
+                history.save(PurchaseRecord(itemName = "eggs", quantity = 1.0, unit = "each", purchasedAt = T0, storeName = "Tesco"))
+                expectNoEvents()
+                history.save(PurchaseRecord.create("Bread", 1.0, "each", T0, listName = "Weekly"))
+                assertEquals(2, awaitItem())
+                history.clear()
+                assertEquals(0, awaitItem())
+            }
+            assertEquals(emptyList<PurchaseRecord>(), history.all())
+        }
+
+    /** Settings ▸ Learned Shopping Routes (iOS `@Query` by `lastUpdatedAt` and `AisleMemoryService.deleteLayout`). */
+    @Test
+    fun `Settings follows the learned routes newest first, and Reset forgets a route with its trips`() =
+        runTest {
+            val routes = RoomAisleMemoryStore(db)
+            repeat(3) { trip ->
+                routes.recordPath(ShoppingPath("Aldi", listOf("produce", "dairy"), 5, T0.plusSeconds(trip * 60L)))
+                routes.recordPath(ShoppingPath(" Tesco ", listOf("dairy", "frozen"), 5, T0.plusSeconds(3600L + trip * 60)))
+            }
+            routes.layouts().test {
+                assertEquals(listOf("tesco", "aldi"), awaitItem().map { it.storeName })
+                routes.deleteLayout("  TESCO")
+                assertEquals(listOf("aldi"), awaitItem().map { it.storeName })
+            }
+            assertEquals(emptyList<Any>(), db.aisleMemoryDao().paths("tesco"))
+            assertEquals(3, db.aisleMemoryDao().paths("aldi").size)
+            // Learned afresh: one trip isn't enough.
+            routes.recordPath(ShoppingPath("Tesco", listOf("dairy", "frozen"), 5, T0.plusSeconds(7200)))
+            assertNull(routes.learnedLayout("tesco"))
         }
 }

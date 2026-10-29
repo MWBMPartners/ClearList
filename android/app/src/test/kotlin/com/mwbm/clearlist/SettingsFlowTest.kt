@@ -31,6 +31,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -96,7 +97,10 @@ class SettingsFlowTest {
             condition()
         }
 
-    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun shows(
+        text: String,
+        substring: Boolean = false,
+    ) = compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
     private fun settingsShown() = compose.onAllNodes(hasText("Settings") and isHeading()).fetchSemanticsNodes().isNotEmpty()
 
@@ -152,5 +156,43 @@ class SettingsFlowTest {
         compose.onNodeWithText("Cancel").performClick()
         waitFor { !shows("Sign in with Google") }
         compose.onNodeWithText("Sign In").performScrollTo()
+    }
+
+    /** M12b: Data counts the lists this account sees, and Export Spending (CSV) opens M11g's Export Data over Settings. */
+    @Test
+    fun `Settings' Data counts the lists, and Export Spending opens Export Data over Settings`() {
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitFor { settingsShown() }
+        // The starter Groceries.
+        compose.onNodeWithText("Export All Lists (Text)").performScrollTo()
+        waitFor { shows("1 list") }
+        compose.onNodeWithText("Clear Purchase History").performScrollTo()
+        compose.onNodeWithText("Empty").assertExists()
+        compose.onNodeWithText("Export Spending (CSV)").performScrollTo().performClick()
+        waitFor { shows("Export Data") }
+        compose.onNodeWithText("All Receipts").assertExists()
+        compose.onNodeWithText("Close").performClick()
+        waitFor { !shows("Export Data") }
+        assertTrue(settingsShown())
+    }
+
+    /**
+     * M12d: About ▸ Credits ▸ Open-Source Libraries lists the libraries from the report the build bundled, and a
+     * library's page shows its coordinates, its licence and the bundled text.
+     */
+    @Test
+    fun `Credits lists the app's own libraries from the bundled report, each with its licence`() {
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitFor { settingsShown() }
+        compose.onNodeWithText("Credits").performScrollTo().performClick()
+        waitFor { shows("Clearlist is built with Jetpack Compose and Room.") }
+        compose.onNodeWithText("Open-Source Libraries").performScrollTo().performClick()
+        waitFor { shows("Activity") }
+        compose.onNodeWithText("Activity").performClick()
+        waitFor { shows("androidx.activity:activity") }
+        compose.onNodeWithText("Apache License 2.0").assertExists()
+        waitFor { shows("TERMS AND CONDITIONS FOR USE", substring = true) }
     }
 }

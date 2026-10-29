@@ -25,4 +25,11 @@ public interface PurchaseHistoryDao {
 
     @Query("DELETE FROM purchase_history WHERE id = :id")
     public suspend fun delete(id: UUID): Int
+
+    /** The records list check-offs left (a list name); receipt lines from older iOS builds have none. */
+    @Query("SELECT COUNT(*) FROM purchase_history WHERE listName IS NOT NULL")
+    public fun observeCheckOffCount(): Flow<Int>
+
+    @Query("DELETE FROM purchase_history")
+    public suspend fun deleteAll(): Int
 }

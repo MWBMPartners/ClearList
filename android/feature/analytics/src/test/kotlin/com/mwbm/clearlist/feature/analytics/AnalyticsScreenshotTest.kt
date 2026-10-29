@@ -55,7 +55,7 @@ internal class AnalyticsScreenshotTest(
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = dark) {
                 AnalyticsTabFrame { tabBar, modifier ->
-                    AnalyticsFrame(AnalyticsSamples.state(section), AnalyticsActions(), tabBar, modifier)
+                    AnalyticsFrame(AnalyticsSamples.state(section), AnalyticsActions(onExport = {}), tabBar, modifier)
                 }
             }
         }
@@ -92,7 +92,12 @@ internal class AnalyticsScreenshotTest(
     fun receipt() {
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = dark) {
-                AnalyticsTabFrame { _, modifier -> ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(), modifier) }
+                AnalyticsTabFrame {
+                    _,
+                    modifier,
+                    ->
+                    ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(onBuyAgain = {}), modifier)
+                }
             }
         }
         compose.captureRoot("src/test/screenshots/analytics/receipt-${style.raw}-$mode.png")
@@ -133,7 +138,7 @@ internal class AnalyticsStatesScreenshotTest(
         val scroll = ScrollState(if (toEnd) Int.MAX_VALUE else 0)
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = false) {
-                AnalyticsTabFrame { tabBar, modifier -> AnalyticsFrame(state, AnalyticsActions(), tabBar, modifier, scroll) }
+                AnalyticsTabFrame { tabBar, modifier -> AnalyticsFrame(state, AnalyticsActions(onExport = {}), tabBar, modifier, scroll) }
             }
         }
     }
@@ -219,7 +224,12 @@ internal class AnalyticsStatesScreenshotTest(
         val scroll = ScrollState(Int.MAX_VALUE)
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = false) {
-                AnalyticsTabFrame { _, modifier -> ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(), modifier, scroll) }
+                AnalyticsTabFrame {
+                    _,
+                    modifier,
+                    ->
+                    ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(onBuyAgain = {}), modifier, scroll)
+                }
             }
         }
         capture("receipt-bottom")
