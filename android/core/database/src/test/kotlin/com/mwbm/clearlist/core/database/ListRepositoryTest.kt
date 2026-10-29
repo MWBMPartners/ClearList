@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.ListLinkImports
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_B
@@ -33,8 +34,13 @@ import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.RemoteList
+import com.mwbm.clearlist.core.sync.RemoteListItem
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -53,6 +59,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.util.UUID
 
 /**
  * Every write a screen makes, through [ListRepository] over Room, with the real sync engine against its scripted
@@ -109,6 +116,7 @@ class ListRepositoryTest {
      */
     private suspend fun TestScope.start(
         account: String? = ACCOUNT_A,
+        engineStore: (SharedListStore) -> SharedListStore = { it },
         seed: suspend RoomListStore.() -> Unit = {},
     ): App {
         val db =
@@ -127,7 +135,7 @@ class ListRepositoryTest {
                 backgroundScope,
             )
         val prefs = InMemoryPreferenceStore()
-        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), prefs, backgroundScope)
+        val engine = SharedListSyncEngine(auth, backend, engineStore(RoomSharedListStore(db)), prefs, backgroundScope)
         backend.offline = true
         engine.configure()
         runCurrent()
@@ -144,6 +152,138 @@ class ListRepositoryTest {
     ) = insertList(list, items.toList())
 
     private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.content
+
+    /**
+     * The engine's own store, holding its next write of an item ([holdItem]) or a list ([holdList]) until [release]:
+     * the engine has read the row and merged the server's copy into it, and a screen can write meanwhile.
+     */
+    private class HeldWrites(
+        private val room: SharedListStore,
+    ) : SharedListStore by room {
+        var holdItem = false
+        var holdList = false
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        private suspend fun hold() {
+            held.complete(Unit)
+            release.await()
+        }
+
+        override suspend fun saveItem(
+            listId: UUID,
+            item: ListItem,
+            scope: String,
+        ) {
+            if (holdItem) {
+                holdItem = false
+                hold()
+            }
+            room.saveItem(listId, item, scope)
+        }
+
+        override suspend fun saveList(list: ClearList) {
+            if (holdList) {
+                holdList = false
+                hold()
+            }
+            room.saveList(list)
+        }
+    }
+
+    private fun serverList(
+        list: ClearList,
+        budget: Double? = null,
+    ) = RemoteList(
+        id = list.id.toString(),
+        userId = "owner",
+        name = list.name,
+        emoji = list.emoji,
+        listType = list.listType.raw,
+        accentColorHex = list.accentColorHex,
+        budget = budget,
+        updatedAt = "2026-10-28T12:00:00+00:00",
+    )
+
+    private fun serverItem(
+        item: ListItem,
+        quantity: Double = item.quantity,
+    ) = RemoteListItem(
+        id = item.id.toString(),
+        listId = shared.id.toString(),
+        name = item.name,
+        emoji = item.emoji,
+        quantity = quantity,
+        unit = item.unit,
+        category = item.category.raw,
+        sortOrder = item.sortOrder,
+        isChecked = item.isChecked,
+        updatedAt = "2026-10-28T12:00:00.000001+00:00",
+        lastModifiedBy = "owner",
+    )
+
+    // A screen's write while the engine applies a server row (iOS does both on the main actor, one after the other)
+
+    @Test
+    fun `a tick made while the engine applies a pulled row is kept, and only the tick is sent`() =
+        runTest {
+            lateinit var held: HeldWrites
+            val app = start(engineStore = { HeldWrites(it).also { held = it } }) { put(shared, milk) }
+            // Someone else made it two pints.
+            backend.remoteLists[shared.id] = serverList(shared)
+            backend.remoteItems[shared.id] = listOf(serverItem(milk, quantity = 2.0))
+            held.holdItem = true
+            val pull = launch { app.engine.reconcile(shared.id) }
+            runCurrent()
+            assertTrue("The engine is about to write Milk back", held.held.isCompleted)
+
+            val tick = async { app.repository.toggle(shared, milk.id) }
+            runCurrent()
+            held.release.complete(Unit)
+            runCurrent()
+            pull.join()
+            assertTrue(tick.await()!!.isChecked)
+
+            val stored = app.items(shared).single()
+            assertTrue("The tick survives the pull", stored.isChecked)
+            assertEquals("Sam", stored.checkedBy)
+            assertEquals(2.0, stored.quantity, 0.0)
+            val (patched, sent) = backend.patches.single()
+            assertEquals(milk.id, patched)
+            assertEquals(setOf("is_checked", "checked_by", "checked_at"), sent.keys)
+            assertEquals("true", sent.text("is_checked"))
+            assertFalse(app.engine.hasUnsentItems(shared.id))
+        }
+
+    @Test
+    fun `a rename made while the engine applies the pulled list row is kept, and only the name is sent`() =
+        runTest {
+            lateinit var held: HeldWrites
+            val app = start(engineStore = { HeldWrites(it).also { held = it } }) { put(shared, milk) }
+            // Someone else gave it a budget.
+            backend.remoteLists[shared.id] = serverList(shared, budget = 25.0)
+            backend.remoteItems[shared.id] = listOf(serverItem(milk))
+            held.holdList = true
+            val pull = launch { app.engine.reconcile(shared.id) }
+            runCurrent()
+            assertTrue("The engine is about to write the list back", held.held.isCompleted)
+
+            val renamed = async { app.repository.rename(shared, "Picnic") }
+            runCurrent()
+            held.release.complete(Unit)
+            runCurrent()
+            pull.join()
+            assertEquals("Picnic", renamed.await()?.name)
+
+            val stored = checkNotNull(app.list(shared))
+            assertEquals("Picnic", stored.name)
+            assertEquals(25.0, stored.budget!!, 0.0)
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE + SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            val (patched, sent) = backend.metadataPatches.single()
+            assertEquals(shared.id, patched)
+            assertEquals(mapOf("name" to "Picnic"), sent.mapValues { (it.value as JsonPrimitive).content })
+        }
 
     // What each write sends
 
