@@ -3,7 +3,6 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
-import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -120,10 +118,8 @@ public class DisplayNamePrompter(
                     null
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: IOException) {
-                    NetworkErrorText.of(e)
                 } catch (e: Exception) {
-                    e.message.orEmpty()
+                    SharedListError.describe(e)
                 }
             val now = shown.value?.takeIf { it.id == current.id } ?: return@launch
             shown.value = if (error == null) now.copy(isSaving = false, isSaved = true) else now.copy(isSaving = false, error = error)

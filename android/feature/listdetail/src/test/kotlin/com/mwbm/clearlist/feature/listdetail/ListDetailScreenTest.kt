@@ -108,6 +108,39 @@ class ListDetailScreenTest {
     private fun SemanticsNode.actionLabels(): List<String> = config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 
     @Test
+    fun `Share opens Share List, reading Manage shared list once shared, and the header's people open it too`() {
+        val shares = mutableListOf<String>()
+        // Ledger, whose header names who it's shared with (Native's doesn't).
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.LEDGER, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) {
+                    ListDetailScreen(
+                        state,
+                        ListDetailActions(onShare = {
+                            shares +=
+                                "share"
+                        }),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Share list").performClick()
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Manage shared list").performClick()
+        val people =
+            compose.onNode(
+                SemanticsMatcher("opens sharing") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Manage who it's shared with" },
+            )
+        people.performClick()
+        assertEquals(listOf("share", "share", "share"), shares)
+        // A template isn't shared (iOS hides the button).
+        state = Gallery.state(Gallery.groceries.copy(isTemplate = true), Gallery.groceryItems)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithContentDescription("Share list").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
     fun `tapping an item's checkbox ticks it, and TalkBack reads its name and whether it's collected`() {
         show()
         compose

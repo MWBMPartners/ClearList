@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.UserCustomItemStore
+import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
 import com.mwbm.clearlist.core.featureslogic.AddBarPaste
 import com.mwbm.clearlist.core.featureslogic.AddPanel
@@ -249,7 +250,8 @@ public class ListDetailViewModel
         private var isShown = false
 
         init {
-            viewModelScope.launch { store.observeList(listId, scope).collect { list.value = Stored(it) } }
+            // Followed through Stop Sharing, which gives the list new ids: the screen stays on it, as iOS keeps the model.
+            viewModelScope.launch { store.observeListFollowingRekeys(listId, scope, engine::rekeyedId).collect { list.value = Stored(it) } }
             val key = list.map { it?.list?.key }.distinctUntilChanged()
             viewModelScope.launch {
                 key

@@ -365,6 +365,33 @@ class ListDetailViewModelTest : ViewModelTestBase() {
         }
 
     @Test
+    fun `stopping sharing keeps the screen on the list under its new id, and deleting it then still closes it`() =
+        runTest {
+            // iOS keeps the same model and gives it new ids (ServicesSharedListSyncEngine.swift:546-547); Android re-keys
+            // the row, which M7d's screen read as the list gone.
+            val owned = shared.copy(shareRole = ShareRole.OWNER, shareOwnerId = account)
+            val screen = screen(owned) { it.insertList(owned, listOf(milk, bread)) }
+            screen.vm.shown()
+            runCurrent()
+            assertEquals(owned.id, screen.content.list.id)
+
+            val newId = screen.engine.stopSharing(owned.id)
+            runCurrent()
+            val state = screen.vm.state.value
+            assertFalse(state.isGone)
+            val content = checkNotNull(state.content)
+            assertEquals(newId, content.list.id)
+            assertFalse(content.list.isSharedRemotely)
+            assertEquals(setOf("Milk", "Sourdough"), screen.names().flatten().toSet())
+
+            screen.store.edit(content.list.key) { deleteList() }
+            runCurrent()
+            assertTrue(screen.vm.state.value.isGone)
+            screen.vm.hidden()
+            runCurrent()
+        }
+
+    @Test
     fun `Save Copy as Template makes an unticked template of the list and says so for two and a half seconds`() =
         runTest {
             val screen = screen { it.insertList(groceries, listOf(milk, bread, eggs)) }

@@ -17,6 +17,8 @@ dependencies {
     implementation(project(":core:designsystem"))
     // Item Details, opened by a row tap or View Details.
     implementation(project(":feature:itemdetail"))
+    // Share List, opened by Share (or Manage) and the header's people.
+    implementation(project(":feature:sharing"))
     implementation(libs.androidx.compose.foundation)
     // The More menu and the alerts.
     implementation(libs.androidx.compose.material3)

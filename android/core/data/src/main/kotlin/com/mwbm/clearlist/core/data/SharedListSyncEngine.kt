@@ -92,6 +92,9 @@ public class SharedListSyncEngine(
 
     private val sharedListIds = HashSet<UUID>()
 
+    /** Lists that stopped sharing here, old id → new id ([rekeyedId]). */
+    private val rekeyedLists = HashMap<UUID, UUID>()
+
     /** The last field values the server is known to hold, per item: the ancestor for merges and field-level pushes. */
     private val serverFields = HashMap<UUID, SyncedItemFields>()
 
@@ -764,10 +767,19 @@ public class SharedListSyncEngine(
                     shareRole = null,
                     shareOwnerId = null,
                 )
+            // Recorded first, so a screen that sees the old id go knows where the list went.
+            rekeyedLists[listId] = detached.id
             // Its items get new ids too, and keep their photos and the list's recipes.
             store.rekeyList(listId, list.copyScope, detached)
             detached.id
         }
+
+    /**
+     * The id a list took when it stopped sharing on this device ([stopSharing]), or null. iOS gives the same model new
+     * ids (ServicesSharedListSyncEngine.swift:546-547), so a screen showing it stays on it; Android re-keys the row,
+     * and screens follow it here ([observeListFollowingRekeys]) instead of reading the old id going as the list gone.
+     */
+    public fun rekeyedId(listId: UUID): UUID? = rekeyedLists[listId]
 
     /**
      * Deletes a shared list from this device without tombstoning its items for

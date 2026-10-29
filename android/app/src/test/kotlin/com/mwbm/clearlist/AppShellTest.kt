@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -403,6 +404,28 @@ class AppShellTest {
         // Back from the list's own button returns to Home.
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor { homeShows("Groceries") }
+    }
+
+    /**
+     * Share on a list, without an account: Share List asks to sign in (its Sign In opening the sign-in sheet is
+     * `:feature:sharing`'s test; a second dialog window over the first never shows in Robolectric) and Done leaves the
+     * list open.
+     */
+    @Test
+    fun `without an account, Share on a list opens Share List asking to sign in, and Done closes it`() {
+        localOnly()
+        launch()
+        waitFor { homeShows("Groceries") }
+        val groceries = homeLists().single()
+        open("clearlist://list?id=${groceries.id}")
+        waitFor { compose.onAllNodesWithContentDescription("Share list").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Share list").performClick()
+        waitFor { compose.onAllNodesWithText("Sign in to share lists").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Share List").assertExists()
+        compose.onNode(hasText("Sign In") and hasClickAction()).assertExists()
+        compose.onNode(hasText("Done") and hasClickAction()).performClick()
+        waitFor { compose.onAllNodesWithText("Sign in to share lists").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Share list").assertExists()
     }
 
     /**

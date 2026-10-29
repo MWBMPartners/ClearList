@@ -271,6 +271,8 @@ class SharedListSyncEngineSharingTest {
                     .map { it.second }
             assertEquals(setOf("Milk", "Eggs"), items.map { it.name }.toSet())
             assertTrue(items.none { it.id == milk.id || it.id == eggs.id })
+            // Screens showing it follow it to its new id.
+            assertEquals(newId, engine.rekeyedId(shared.id))
         }
 
     @Test
@@ -283,6 +285,7 @@ class SharedListSyncEngineSharingTest {
             val error = assertFailsWith<SharedListError.StopSharingFailed> { engine.stopSharing(shared.id) }
             assertEquals("Couldn't stop sharing, so the list is still shared. Check your connection and try again.", error.message)
             assertEquals(shared, store.lists.getValue(shared.id))
+            assertNull(engine.rekeyedId(shared.id))
         }
 
     @Test

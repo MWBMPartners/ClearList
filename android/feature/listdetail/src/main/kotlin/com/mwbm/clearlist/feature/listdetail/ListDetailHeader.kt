@@ -42,8 +42,7 @@ import com.mwbm.clearlist.core.model.Collaborator
 /**
  * The top of a list in each style (iOS `ListDetailHeader`, ViewsListDetailView.swift:1812-1958): Native's title in
  * the list's colour, Ledger's quiet title, Tint's tile and title on the wash, Soft's progress line and title,
- * Compact's people and progress bar (its title is in the bar). Who it's shared with opens sharing ([onShare]; the
- * share sheet comes with M8, so until then the people aren't a button).
+ * Compact's people and progress bar (its title is in the bar). Who it's shared with opens Share List ([onShare]).
  */
 @Composable
 internal fun ListDetailHeader(
@@ -162,7 +161,7 @@ private fun Title(
     )
 }
 
-/** Who it's shared with: a button that manages sharing, once there's a share sheet to open. */
+/** Who it's shared with: a button that opens Share List. */
 @Composable
 private fun SharedButton(
     onShare: (() -> Unit)?,

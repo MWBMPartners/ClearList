@@ -762,6 +762,7 @@ There are no merge groups: every field merges on its own.
    - `forgetList`.
    - `isSharedRemotely = false`, `sharedAccountScope = nil`, `shareRole = nil`, `shareOwnerId = nil`.
    - **Give the list and every item new UUIDs.** It is now a personal list and the personal backup may upload it under its new id.
+   - iOS changes the ids on the same model, so a screen showing the list stays on it. Android re-keys the Room row (`SharedListStore.rekeyList`) and records old → new (`SharedListSyncEngine.rekeyedId`) before it does; the list screen and the share sheet follow the new id (`observeListFollowingRekeys`) instead of reading the old one going as the list deleted.
 4. The server row and its items stay in place under the old id until a delete removes them.
 
 **What members see:**

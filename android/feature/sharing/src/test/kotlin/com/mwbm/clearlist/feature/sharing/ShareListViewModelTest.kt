@@ -1,0 +1,387 @@
+package com.mwbm.clearlist.feature.sharing
+
+import android.content.Context
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.InviteSharing
+import com.mwbm.clearlist.core.data.SharedListError
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
+import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.ListActivityRow
+import com.mwbm.clearlist.core.network.ListShareMember
+import com.mwbm.clearlist.core.network.NetworkErrorText
+import com.mwbm.clearlist.core.network.OutgoingShare
+import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseSession
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Share List's view model over the real Room store and sync engine (J1d's flows), against the engine's scripted server,
+ * everything on the test scheduler: sharing a list (after the name prompt), loading members, activity and links, invite
+ * links made, sent and revoked, roles changed, members removed, Stop Sharing (the sheet follows the list to its new id)
+ * and leaving, each failure in iOS's words.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class ShareListViewModelTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val backend = FakeBackend()
+    private val tokens = InMemoryInviteTokenStore()
+    private val outgoing = OutgoingShare()
+    private val opened = mutableListOf<ClearlistDatabase>()
+    private val account = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
+    private val t0 = Instant.parse("2026-10-28T09:00:00Z")
+
+    private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
+
+    private val party = ClearList(id = id(1), name = "Party", listType = ListType.GENERAL, createdAt = t0, updatedAt = t0)
+    private val owned =
+        party.copy(
+            isSharedRemotely = true,
+            sharedAccountScope = account,
+            shareRole = ShareRole.OWNER,
+            shareOwnerId = account,
+        )
+    private val joined =
+        party.copy(
+            isSharedRemotely = true,
+            sharedAccountScope = account,
+            shareRole = ShareRole.EDITOR,
+            shareOwnerId = "owner",
+        )
+    private val milk = ListItem(id = id(10), name = "Milk", createdAt = t0)
+    private val cake = ListItem(id = id(11), name = "Cake", createdAt = t0)
+    private val me = ListShareMember("m-1", party.id.toString(), account, "owner", "Sam")
+    private val alex = ListShareMember("m-2", party.id.toString(), "00000000-0000-4000-8000-0000000000bb", "editor", "Alex")
+    private val invite = ShareInvite("inv-1", party.id.toString(), "editor", "2026-11-04T09:00:00+00:00")
+
+    private class Sheet(
+        val vm: ShareListViewModel,
+        val store: RoomListStore,
+        val engine: SharedListSyncEngine,
+    ) {
+        val state: ShareListState get() = vm.state.value
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        opened.forEach { it.close() }
+    }
+
+    private suspend fun TestScope.sheet(
+        list: ClearList = party,
+        items: List<ListItem> = listOf(milk, cake),
+        signedIn: Boolean = true,
+    ): Sheet {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val db =
+            Room
+                .inMemoryDatabaseBuilder(context, ClearlistDatabase::class.java)
+                .setDriver(AndroidSQLiteDriver())
+                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
+                .build()
+                .also { opened += it }
+        val store = RoomListStore(db)
+        store.insertList(list, items)
+        val auth =
+            AuthClient(
+                SupabaseConfig("https://example.invalid", "anon"),
+                HttpTransport { _, _ -> HttpResponse(500, "") },
+                InMemorySessionStore(if (signedIn) SupabaseSession("jwt", "r", 4_102_444_800, account.uppercase()) else null),
+                backgroundScope,
+            )
+        val engine = SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope)
+        engine.configure()
+        runCurrent()
+        backend.calls.clear()
+        val vm =
+            ShareListViewModel(list.id, store, engine, auth, InMemoryPreferenceStore(), InviteSharing(tokens, outgoing, backgroundScope))
+        runCurrent()
+        return Sheet(vm, store, engine)
+    }
+
+    @Test
+    fun `signed out, the sheet offers sign-in and loads nothing`() =
+        runTest {
+            val sheet = sheet(owned, signedIn = false)
+            assertTrue(sheet.state.loaded)
+            assertFalse(sheet.state.isSignedIn)
+            assertTrue(backend.requests().isEmpty())
+        }
+
+    @Test
+    fun `a personal list is shared for the role chosen, and its first link shows at once`() =
+        runTest {
+            backend.members = listOf(me)
+            tokens.save("0123456789abcdef0123456789abcdef", "inv-1")
+            val sheet = sheet()
+            assertFalse(sheet.state.isShared)
+            assertTrue(sheet.state.isOwner)
+            assertEquals(2, sheet.state.itemCount)
+            assertEquals(InviteRole.EDITOR, sheet.state.newInviteRole)
+
+            sheet.vm.setNewInviteRole(InviteRole.VIEWER)
+            // Held at the items' upload: Share This List shows its spinner meanwhile.
+            val upload = CompletableDeferred<Unit>()
+            backend.upsertGate = upload
+            sheet.vm.share()
+            runCurrent()
+            assertTrue(sheet.state.isWorking)
+            upload.complete(Unit)
+            runCurrent()
+            assertFalse(sheet.state.isWorking)
+            assertEquals(listOf("listRow", "owner", "upsert", "invite", "members"), backend.requests())
+            assertTrue(sheet.state.isShared)
+            assertEquals(ShareRole.OWNER, sheet.state.list!!.shareRole)
+            val row = sheet.state.invites.single()
+            assertEquals("viewer", row.invite.role)
+            assertTrue(row.isViewOnly)
+            assertEquals("https://clearl1st.mwbm.io/join?token=0123456789abcdef0123456789abcdef", row.link)
+            assertEquals(Instant.parse("2026-11-03T12:00:00Z"), row.expiresAt)
+            assertEquals(listOf(me), sheet.state.members)
+            assertNull(sheet.state.alert)
+        }
+
+    @Test
+    fun `a nameless account is asked for its name before the list is shared`() =
+        runTest {
+            backend.displayName = null
+            val sheet = sheet()
+            sheet.vm.share()
+            runCurrent()
+            assertNotNull(sheet.vm.namePrompter.prompt.value)
+            assertTrue(backend.requests().isEmpty())
+            sheet.vm.namePrompter.save("Sam")
+            runCurrent()
+            sheet.vm.namePrompter.dismissed()
+            runCurrent()
+            assertEquals(listOf("setName", "listRow", "owner", "upsert", "invite", "members"), backend.requests())
+            assertEquals(listOf(party.id to "Sam"), backend.owners)
+        }
+
+    @Test
+    fun `a share that fails says why, in iOS's words`() =
+        runTest {
+            val sheet = sheet()
+            backend.failAt = "owner"
+            sheet.vm.share()
+            runCurrent()
+            assertEquals(SharingAlert(NetworkErrorText.CONNECTION_LOST), sheet.state.alert)
+            assertFalse(sheet.state.isWorking)
+            sheet.vm.dismissAlert()
+            runCurrent()
+            assertNull(sheet.state.alert)
+        }
+
+    @Test
+    fun `a shared list's members, activity and links load as it shows, its channel held until the sheet goes`() =
+        runTest {
+            backend.members = listOf(me, alex)
+            backend.activityRows = listOf(row("a1", "added"), row("a2", "checked"), row("a3", "joined"), row("a4", "left"))
+            backend.invite = invite
+            val sheet = sheet(owned)
+            assertEquals(
+                listOf("members", "activity", "invites"),
+                backend
+                    .requests()
+                    .filter {
+                        it in setOf("members", "activity", "invites")
+                    }.distinct(),
+            )
+            assertEquals(listOf(me, alex), sheet.state.members)
+            assertEquals(ShareListState.RECENT_ACTIVITY, sheet.state.recentActivity.size)
+            assertEquals(listOf(invite.id), sheet.state.invites.map { it.invite.id })
+            // Made on another device: no link here.
+            assertNull(
+                sheet.state.invites
+                    .single()
+                    .link,
+            )
+            assertTrue(sheet.state.isMe(me))
+            assertFalse(sheet.state.isMe(alex))
+        }
+
+    @Test
+    fun `a member sees no invite links, and members that can't load offer Try Again`() =
+        runTest {
+            backend.members = listOf(me.copy(role = "owner", userId = "owner"), alex.copy(userId = account, role = "editor"))
+            val sheet = sheet(joined)
+            assertFalse(sheet.state.isOwner)
+            assertFalse("invites" in backend.requests())
+
+            backend.offline = true
+            sheet.vm.retry()
+            runCurrent()
+            assertTrue(sheet.state.loadFailed)
+            backend.offline = false
+            sheet.vm.retry()
+            runCurrent()
+            assertFalse(sheet.state.loadFailed)
+        }
+
+    @Test
+    fun `a new invite link goes at the top, once, and a revoked one goes`() =
+        runTest {
+            backend.invite = invite
+            val sheet = sheet(owned)
+            backend.calls.clear()
+            backend.invite = invite.copy(id = "inv-2")
+            sheet.vm.createInvite(InviteRole.VIEWER)
+            runCurrent()
+            assertEquals(listOf("invite"), backend.requests())
+            assertEquals(listOf("inv-2", "inv-1"), sheet.state.invites.map { it.invite.id })
+            assertEquals(
+                "viewer",
+                sheet.state.invites
+                    .first()
+                    .invite.role,
+            )
+            assertFalse(sheet.state.isWorking)
+
+            sheet.vm.revoke(
+                sheet.state.invites
+                    .first()
+                    .invite,
+            )
+            runCurrent()
+            assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })
+            assertTrue("revoke" in backend.requests())
+        }
+
+    @Test
+    fun `a revoke that fails keeps the link and says it may still work`() =
+        runTest {
+            backend.invite = invite
+            val sheet = sheet(owned)
+            backend.failAt = "revoke"
+            sheet.vm.revoke(invite)
+            runCurrent()
+            assertEquals(SharingAlert(NetworkErrorText.CONNECTION_LOST, revokeFailed = true), sheet.state.alert)
+            assertEquals(listOf("inv-1"), sheet.state.invites.map { it.invite.id })
+        }
+
+    @Test
+    fun `sending a link holds its token back from joining until shortly after the share sheet closes`() =
+        runTest {
+            tokens.save("abc123", "inv-1")
+            backend.invite = invite
+            val sheet = sheet(owned)
+            val prepared = checkNotNull(sheet.vm.send(sheet.state.invites.single(), "Tap to join Party on ClearList:"))
+            assertEquals("Tap to join Party on ClearList:\nhttps://clearl1st.mwbm.io/join?token=abc123", prepared.text)
+            assertTrue(outgoing.isSuppressed("abc123"))
+            sheet.vm.sendFinished(prepared)
+            advanceTimeBy(OutgoingShare.RELEASE_DELAY.inWholeMilliseconds + 1)
+            runCurrent()
+            assertFalse(outgoing.isSuppressed("abc123"))
+        }
+
+    @Test
+    fun `the owner changes a member's role and removes them, the members refreshed after each`() =
+        runTest {
+            backend.members = listOf(me, alex)
+            val sheet = sheet(owned)
+            backend.calls.clear()
+            sheet.vm.setRole(alex, InviteRole.VIEWER)
+            runCurrent()
+            assertEquals(listOf("role:viewer", "members"), backend.requests())
+            backend.calls.clear()
+            backend.members = listOf(me)
+            sheet.vm.remove(alex)
+            runCurrent()
+            assertEquals(listOf("removeMember", "members"), backend.requests())
+            assertEquals(listOf(me), sheet.state.members)
+        }
+
+    @Test
+    fun `Stop Sharing re-keys the list and the sheet follows it, then closes with the list still here`() =
+        runTest {
+            val sheet = sheet(owned)
+            backend.calls.clear()
+            sheet.vm.stopSharing()
+            runCurrent()
+            assertEquals(listOf("unshare"), backend.requests())
+            assertEquals(ShareListClose.DONE, sheet.state.close)
+            assertFalse(sheet.state.isGone)
+            val list = checkNotNull(sheet.state.list)
+            assertEquals(sheet.engine.rekeyedId(owned.id), list.id)
+            assertFalse(list.isSharedRemotely)
+            assertEquals(2, sheet.state.itemCount)
+        }
+
+    @Test
+    fun `a Stop Sharing that fails changes nothing and says so`() =
+        runTest {
+            val sheet = sheet(owned)
+            backend.failAt = "unshare"
+            sheet.vm.stopSharing()
+            runCurrent()
+            assertEquals(SharingAlert(SharedListError.StopSharingFailed().message!!), sheet.state.alert)
+            assertNull(sheet.state.close)
+            assertEquals(owned.id, sheet.state.list!!.id)
+            assertTrue(sheet.state.isShared)
+        }
+
+    @Test
+    fun `leaving takes the list off this device and closes the sheet and its screen`() =
+        runTest {
+            val sheet = sheet(joined)
+            backend.calls.clear()
+            sheet.vm.leave()
+            runCurrent()
+            assertEquals(listOf("leave"), backend.requests())
+            assertEquals(ShareListClose.LEFT, sheet.state.close)
+            assertTrue(sheet.state.isGone)
+        }
+
+    @Test
+    fun `a list deleted elsewhere is gone`() =
+        runTest {
+            val sheet = sheet()
+            sheet.store.edit(party.key) { deleteList() }
+            runCurrent()
+            assertTrue(sheet.state.isGone)
+            assertNull(sheet.state.close)
+        }
+
+    private fun row(
+        id: String,
+        action: String,
+    ) = ListActivityRow(id, "u", "Alex", action, "Milk", "🥛", "2026-10-28T08:00:00+00:00")
+}

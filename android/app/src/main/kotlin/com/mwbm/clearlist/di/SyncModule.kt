@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PendingItemDelete
@@ -9,6 +10,7 @@ import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SupabaseSharedListBackend
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
 import com.mwbm.clearlist.core.network.OutgoingShare
 import com.mwbm.clearlist.core.network.RealtimeClient
@@ -96,4 +98,13 @@ object SyncModule {
     @Provides
     @Singleton
     fun outgoingShare(): OutgoingShare = OutgoingShare()
+
+    /** The share sheet's invite links: their tokens on this device, and the echo held back on the app's scope. */
+    @Provides
+    @Singleton
+    fun inviteSharing(
+        tokens: InviteTokenStore,
+        outgoing: OutgoingShare,
+        @ApplicationScope scope: CoroutineScope,
+    ): InviteSharing = InviteSharing(tokens, outgoing, scope)
 }

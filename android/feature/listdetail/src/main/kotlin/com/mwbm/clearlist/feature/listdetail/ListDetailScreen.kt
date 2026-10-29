@@ -76,6 +76,8 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
+import com.mwbm.clearlist.feature.sharing.ShareListSheet
+import com.mwbm.clearlist.feature.sharing.shareListViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -84,8 +86,8 @@ import java.util.UUID
 
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
- * its control not drawn, as iOS hides what a list can't do) until its screen exists: sharing (M8), shopping mode
- * (M10), starting a list from a template (M7g) and the Event sheet (M9); the screen opens Item Details itself. The add
+ * its control not drawn, as iOS hides what a list can't do) until its screen exists: shopping mode (M10), starting a
+ * list from a template (M7g) and the Event sheet (M9); the screen opens Item Details and Share List itself. The add
  * bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12 and M11 pass
  * them in.
  */
@@ -134,7 +136,7 @@ public class ListDetailActions(
  * the app leaving the foreground, ends a deleted item's Undo window (iOS `onDisappear` and `scenePhase`).
  * [onStartFromTemplate] is a template banner's Start List (the caller asks for a name and opens the new list). A
  * row's tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail]
- * by default.
+ * by default; Share (or Manage) and the header's people open Share List ([shareSheet], iOS `showShareListSheet`).
  */
 @Composable
 public fun ListDetailScreen(
@@ -144,6 +146,9 @@ public fun ListDetailScreen(
     onStartFromTemplate: (() -> Unit)? = null,
     itemDetail: @Composable (listId: UUID, itemId: UUID, onDismiss: () -> Unit) -> Unit = { listId, itemId, onDismiss ->
         ItemDetailSheet(itemDetailViewModel(listId, itemId), onDismiss)
+    },
+    shareSheet: @Composable (listId: UUID, onDismiss: () -> Unit, onLeave: () -> Unit) -> Unit = { listId, onDismiss, onLeave ->
+        ShareListSheet(shareListViewModel(listId), onDismiss, onLeave)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -157,6 +162,10 @@ public fun ListDetailScreen(
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
     // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
     var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a
+    // new id, which the sheet follows itself.
+    var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
+    val currentListId by rememberUpdatedState(state.content?.list?.id)
     val actions =
         remember(viewModel) {
             ListDetailActions(
@@ -180,6 +189,7 @@ public fun ListDetailScreen(
                 onDeleteItem = viewModel::deleteItem,
                 undoDelete = viewModel::undoDelete,
                 onOpenItem = { detailItemId = it.id.toString() },
+                onShare = { currentListId?.let { sharingListId = it.toString() } },
                 onStartFromTemplate = onStartFromTemplate,
                 onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
             )
@@ -189,6 +199,10 @@ public fun ListDetailScreen(
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
         key(itemId) { itemDetail(listId, itemId) { detailItemId = null } }
+    }
+    // Leaving the list (or it going) closes its screen too (iOS `ShareListSheet(list:onLeave: { dismiss() })`).
+    sharingListId?.let(UUID::fromString)?.let { sharing ->
+        key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
     }
 }
 

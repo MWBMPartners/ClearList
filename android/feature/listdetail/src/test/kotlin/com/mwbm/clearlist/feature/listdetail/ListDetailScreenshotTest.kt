@@ -169,7 +169,8 @@ private fun ComposeContentTestRule.captureListScreen(
                 PhoneFrame(checkNotNull(state.content).list) {
                     ListDetailScreen(
                         state,
-                        ListDetailActions(),
+                        // Share (or Manage) shows, as on iOS.
+                        ListDetailActions(onShare = {}),
                         panel = panel,
                         initialMenuOpen = sortMenu,
                         initialSortMenuOpen = sortMenu,
