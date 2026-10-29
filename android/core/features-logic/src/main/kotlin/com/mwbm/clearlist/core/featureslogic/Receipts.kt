@@ -248,8 +248,8 @@ public data class EditableReceiptItem(
             )
         }
 
-        /** Swift's `String(format: "%.2f")`: always a dot, whatever the locale. */
-        private fun priceText(value: Double) = String.format(Locale.ROOT, "%.2f", value)
+        /** Swift's `String(format: "%.2f")`: always a dot, whatever the locale, the binary value rounded half to even. */
+        private fun priceText(value: Double) = CsvExport.printf(value, 2)
     }
 }
 

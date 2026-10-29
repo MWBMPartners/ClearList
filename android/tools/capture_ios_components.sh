@@ -61,6 +61,14 @@
 #   scanner-ai         reading with AI: the photo, the sparkles, "Analysing with AI…"
 #   scanner-ocr        reading on the device after the AI read failed: the spinner and the fallback banner
 #   scanner-empty      "No Items Found"
+# The receipt review: CLEARLIST_IOS_PATCH=tools/ios_gallery_review.patch opens the scanner over Analytics on a receipt
+# as if just read (Tesco, 28 Oct 2026, Contactless; five lines coming to £10.75 against a read total of £11.50; the
+# bananas to check; milk 21% dearer and eggs 12% cheaper than their six-month medians), in British English:
+#   review             "Review Receipt" as it opens: Store Details and the items with their price alerts
+#   review-edit        the same with the first line's editor open (Name, Qty, Unit Price, Category, Verified, Remove Item)
+#   review-bottom      scrolled to the foot: the totals, "Items total … doesn't match" with Add Difference
+#   review-fallback    the review after the AI read failed: the fallback banner over Store Details
+#   review-checkoff    "Check off grocery items?" as Save Receipt asks it (its count and list set by the patch)
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_shareout.patch gives the Example list out as ios_gallery_assign.patch does,
 # reseeding the store on every launch (Take Turns and a tick change it); the chores screens make it a to-do list:
 #   shareout           More ▸ Share Out Items… as it opens: everyone helping, By Category, claims kept ("Share Out 1 Item")
@@ -125,6 +133,8 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
+      # Dates and money in the review read as in Britain, as the Android screenshots are taken.
+      case "$screen" in review*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation.

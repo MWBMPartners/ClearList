@@ -1,0 +1,132 @@
+diff --git a/ios/Clearlist/ContentView.swift b/ios/Clearlist/ContentView.swift
+--- a/ios/Clearlist/ContentView.swift
++++ b/ios/Clearlist/ContentView.swift
+@@ -82,7 +82,7 @@
+             RememberedEmoji.shared.reload(from: modelContext)
+             #if DEBUG
+             StyleGallery.seedIfNeeded(in: modelContext)
+-            if StyleGallery.screen == "analytics" { selectedTab = 1 }
++            if StyleGallery.screen == "analytics" || StyleGallery.isReview { selectedTab = 1 }
+             #endif
+             activateAccountData(reportingFailure: true)
+             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -24,6 +24,38 @@
+         return arguments[index + 1]
+     }()
+ 
++    /// The receipt review's states (`review`, `review-edit`, `review-bottom`, `review-fallback`, `review-checkoff`):
++    /// the scanner over Analytics, opened on `reviewReceipt` as if it had just been read.
++    static var isReview: Bool { screen?.hasPrefix("review") == true }
++
++    /// A Tesco receipt read on 28 Oct 2026, paid Contactless: five lines (two eggs at £1.85, the bananas to check)
++    /// that come to £10.75 against a read total of £11.50.
++    static var reviewReceipt: ParsedReceipt {
++        func line(_ name: String, _ quantity: Int, _ price: Double, confidence: Double = 0.97) -> ParsedReceiptItem {
++            let (emoji, category) = CustomEmojiService.resolve(name, custom: nil)
++            return ParsedReceiptItem(name: name, normalizedName: ProductName.canonical(name), emoji: emoji, category: category,
++                                     quantity: quantity, unitPrice: price, totalPrice: Double(quantity) * price,
++                                     confidence: confidence, needsReview: confidence < 0.85)
++        }
++        return ParsedReceipt(
++            storeName: "Tesco",
++            receiptDate: ISO8601DateFormatter().date(from: "2026-10-28T12:00:00Z") ?? .now,
++            items: [
++                line("Semi Skimmed Milk", 1, 1.45),
++                line("Sourdough Bread", 1, 1.40),
++                line("Free Range Eggs", 2, 1.85),
++                line("Bananas", 1, 0.95, confidence: 0.62),
++                line("Mature Cheddar", 1, 3.25),
++            ],
++            subtotal: 11.50, tax: 1.92, total: 11.50, paymentMethod: "Contactless"
++        )
++    }
++
++    /// The six-month medians the price alert compares with: milk was £1.20 (now 21% dearer), eggs £2.10 (12% cheaper).
++    static var reviewMedians: [String: Double] {
++        [ProductName.canonical("Semi Skimmed Milk"): 1.20, ProductName.canonical("Free Range Eggs"): 2.10]
++    }
++
+     static let lovedName = "Things to do with the LOML"
+     static let groceriesName = "Groceries"
+ 
+diff --git a/ios/Clearlist/ViewsAnalyticsView.swift b/ios/Clearlist/ViewsAnalyticsView.swift
+--- a/ios/Clearlist/ViewsAnalyticsView.swift
++++ b/ios/Clearlist/ViewsAnalyticsView.swift
+@@ -127,6 +127,9 @@
+         .sheet(isPresented: $showExportSheet) {
+             ExportSheet()
+         }
++        #if DEBUG
++        .task { if StyleGallery.isReview { showReceiptScanner = true } }
++        #endif
+         .task(id: sectionKey) { refreshSection(sectionKey) }
+         .task(id: seriesKey) { refreshSeries(seriesKey) }
+         .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
+diff --git a/ios/Clearlist/ViewsReceiptReviewView.swift b/ios/Clearlist/ViewsReceiptReviewView.swift
+--- a/ios/Clearlist/ViewsReceiptReviewView.swift
++++ b/ios/Clearlist/ViewsReceiptReviewView.swift
+@@ -93,6 +93,9 @@
+                 }
+             }
+             .scrollIndicators(.hidden)
++            #if DEBUG
++            .defaultScrollAnchor(StyleGallery.screen == "review-bottom" ? .bottom : nil)
++            #endif
+ 
+             bottomBar
+         }
+@@ -111,6 +114,19 @@
+         .task {
+             await loadPriceDeltas()
+         }
++        #if DEBUG
++        .task {
++            switch StyleGallery.screen {
++            case "review-edit":
++                editingItemID = items.first?.id
++            case "review-checkoff":
++                matchedGroceryCount = 1
++                checkOffListName = StyleGallery.groceriesName
++                showGroceryCheckOff = true
++            default: break
++            }
++        }
++        #endif
+         .alert("Check off grocery items?", isPresented: $showGroceryCheckOff) {
+             Button("Check Off \(matchedGroceryCount) Items") {
+                 checkOffGroceryItems()
+@@ -701,7 +717,10 @@
+     /// fetch for every name. Populates `priceDeltas` with moves of 5% or more.
+     private func loadPriceDeltas() async {
+         let names = Set(items.map(\.normalizedName).filter { !$0.isEmpty })
+-        let medians = AnalyticsService.recentMedianPrices(for: names, in: modelContext)
++        var medians = AnalyticsService.recentMedianPrices(for: names, in: modelContext)
++        #if DEBUG
++        if StyleGallery.isReview { medians = StyleGallery.reviewMedians }
++        #endif
+         priceDeltas = ReceiptReviewEditing.priceDeltas(items, medians: medians)
+     }
+ }
+diff --git a/ios/Clearlist/ViewsReceiptScannerView.swift b/ios/Clearlist/ViewsReceiptScannerView.swift
+--- a/ios/Clearlist/ViewsReceiptScannerView.swift
++++ b/ios/Clearlist/ViewsReceiptScannerView.swift
+@@ -72,6 +72,16 @@
+             if let initialImage, phase == .pickSource { process(initialImage) }
+         }
+         .task { await scanAllowance.refresh() }
++        #if DEBUG
++        .task {
++            guard StyleGallery.isReview else { return }
++            parsedReceipt = StyleGallery.reviewReceipt
++            if StyleGallery.screen == "review-fallback" {
++                claudeError = "You've used your 4 free AI scans this month. Resets 1 Nov."
++            }
++            phase = .review
++        }
++        #endif
+         .onDisappear {
+             // Cancel closes the sheet mid-parse: stop the parse and end only this scan's activity.
+             processingTask?.cancel()

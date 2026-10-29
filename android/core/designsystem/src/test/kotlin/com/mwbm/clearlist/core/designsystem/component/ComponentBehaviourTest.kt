@@ -357,6 +357,48 @@ class ComponentBehaviourTest {
     }
 
     @Test
+    fun `a sheet that stops being dismissible stays where it is and keeps its state`() {
+        var dismissed = 0
+        var dismissible by mutableStateOf(true)
+        val states = mutableSetOf<ClearlistSheetState>()
+        show {
+            val state = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), dismissible = dismissible)
+            states += state
+            Box(Modifier.testTag("window").size(360.dp, 700.dp)) {
+                ClearlistSheetLayout(state, onDismiss = { dismissed++ }) { Box(Modifier.testTag("sheet").fillMaxWidth().height(300.dp)) }
+            }
+            LaunchedEffect(state) { state.show() }
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        val top =
+            compose
+                .onNodeWithTag("sheet")
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        // The receipt scanner's review turns it off while it shows (iOS `interactiveDismissDisabled`).
+        dismissible = false
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_000)
+        assertEquals(1, states.size)
+        assertFalse(states.single().dismissible)
+        assertEquals(
+            top,
+            compose
+                .onNodeWithTag("sheet")
+                .fetchSemanticsNode()
+                .positionInRoot.y,
+        )
+        compose.onNodeWithTag("window").performTouchInput { click(Offset(centerX, 40.dp.toPx())) }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(0, dismissed)
+        dismissible = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("window").performTouchInput { click(Offset(centerX, 40.dp.toPx())) }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
     fun `the grabber offers Expand, Collapse and Dismiss to TalkBack`() {
         var dismissed = 0
         lateinit var state: ClearlistSheetState

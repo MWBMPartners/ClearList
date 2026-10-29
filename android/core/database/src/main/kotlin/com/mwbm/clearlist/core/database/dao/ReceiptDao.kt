@@ -90,6 +90,17 @@ public interface ReceiptDao {
     @Query("DELETE FROM receipts WHERE id = :id")
     public suspend fun delete(id: UUID): Int
 
+    /** Whether the receipt [id] is stored. */
+    @Query("SELECT EXISTS(SELECT 1 FROM receipts WHERE id = :id)")
+    public suspend fun exists(id: UUID): Boolean
+
+    /** A saved receipt's calorie estimate, with nutrition data available; how many receipts took it (0 once it's gone). */
+    @Query("UPDATE receipts SET estimatedTotalCalories = :calories, nutritionDataAvailable = 1 WHERE id = :id")
+    public suspend fun setNutrition(
+        id: UUID,
+        calories: Double,
+    ): Int
+
     @Query("DELETE FROM receipt_items WHERE id = :id")
     public suspend fun deleteItem(id: UUID): Int
 }

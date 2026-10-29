@@ -26,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -77,13 +78,20 @@ import kotlin.math.roundToInt
 public class ClearlistSheetState internal constructor(
     public val detents: List<SheetDetent>,
     initialDetent: SheetDetent,
-    public val dismissible: Boolean,
+    dismissible: Boolean,
     presented: Boolean,
 ) {
     init {
         require(detents.isNotEmpty()) { "a sheet needs a detent" }
         require(initialDetent in detents) { "$initialDetent isn't one of $detents" }
     }
+
+    /**
+     * Whether a drag, the dim, Back or TalkBack's Dismiss can close the sheet. It can change while the sheet shows, as
+     * iOS's `interactiveDismissDisabled` follows what the sheet shows (the receipt scanner's review turns it off).
+     */
+    public var dismissible: Boolean by mutableStateOf(dismissible)
+        internal set
 
     /** The detent the sheet rests at, or is heading for. */
     public var currentDetent: SheetDetent by mutableStateOf(initialDetent)
@@ -200,14 +208,19 @@ public class ClearlistSheetState internal constructor(
 }
 
 /**
- * A sheet's state, resting at [initialDetent]. [dismissible] false keeps it up (iOS `interactiveDismissDisabled`).
+ * A sheet's state, resting at [initialDetent]. [dismissible] false keeps it up (iOS `interactiveDismissDisabled`); a
+ * change to it applies to the sheet as it is, which stays where it is.
  */
 @Composable
 public fun rememberClearlistSheetState(
     detents: List<SheetDetent> = listOf(SheetDetent.Large),
     initialDetent: SheetDetent = detents.first(),
     dismissible: Boolean = true,
-): ClearlistSheetState = remember(detents, dismissible) { ClearlistSheetState(detents, initialDetent, dismissible, presented = false) }
+): ClearlistSheetState {
+    val state = remember(detents) { ClearlistSheetState(detents, initialDetent, dismissible, presented = false) }
+    SideEffect { state.dismissible = dismissible }
+    return state
+}
 
 /**
  * A sheet over the screen, as iOS 26 draws one (SwiftUI `.sheet` with `presentationDetents`): it slides up to its

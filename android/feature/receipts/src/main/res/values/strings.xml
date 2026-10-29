@@ -30,4 +30,59 @@
     <string name="camera_access_needed">Camera Access Needed</string>
     <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
     <string name="camera_open_settings">Open Settings</string>
+
+    <!-- The receipt review (iOS ViewsReceiptReviewView.swift), word for word. -->
+    <string name="review_title">Review Receipt</string>
+    <string name="review_store_details">STORE DETAILS</string>
+    <string name="review_store">Store</string>
+    <string name="review_store_placeholder">Store name</string>
+    <string name="review_date">Date</string>
+    <string name="review_payment">Payment</string>
+    <string name="review_payment_unknown">Unknown</string>
+    <string name="review_card">Card</string>
+    <string name="review_card_none">None</string>
+    <string name="review_by">By</string>
+    <string name="review_by_nobody">—</string>
+    <!-- A loyalty card or household member in its picker: the emoji, then the name. -->
+    <string name="review_emoji_name">%1$s %2$s</string>
+    <string name="review_items">ITEMS (%1$d)</string>
+    <string name="review_new_item">New Item</string>
+    <string name="review_quantity_at">%1$dx @ %2$s</string>
+    <string name="review_add_missing">Add Missing Item</string>
+    <string name="review_name">Name</string>
+    <string name="review_name_placeholder">Item name</string>
+    <string name="review_qty">Qty</string>
+    <string name="review_unit_price">Unit Price</string>
+    <string name="review_price_placeholder">0.00</string>
+    <string name="review_category">Category</string>
+    <string name="review_verified">Verified</string>
+    <string name="review_remove_item">Remove Item</string>
+    <string name="review_totals">TOTALS</string>
+    <string name="review_subtotal">Subtotal</string>
+    <string name="review_tax">Tax/VAT</string>
+    <string name="review_total">Total</string>
+    <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
+    <string name="review_add_difference">Add Difference</string>
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review". -->
+    <plurals name="review_need_review">
+        <item quantity="one">%1$d item needs review</item>
+        <item quantity="other">%1$d items need review</item>
+    </plurals>
+    <string name="review_mark_all_verified">Mark All Verified</string>
+    <string name="review_save">Save Receipt</string>
+    <string name="review_check_off_title">Check off grocery items?</string>
+    <!-- iOS's own words, "Items" whatever the count. -->
+    <string name="review_check_off">Check Off %1$d Items</string>
+    <string name="review_skip">Skip</string>
+    <string name="review_check_off_message">Found %1$d matching items in %2$s.</string>
+
+    <!--
+        TalkBack's words where VoiceOver reads a symbol iOS gives no label: the stepper's buttons (as Item Details names
+        them), a price alert's direction, and a line's status.
+    -->
+    <string name="review_decrease_quantity">Decrease Quantity</string>
+    <string name="review_increase_quantity">Increase Quantity</string>
+    <string name="review_price_up">Up %1$s</string>
+    <string name="review_price_down">Down %1$s</string>
+    <string name="review_needs_review">Needs review</string>
 </resources>

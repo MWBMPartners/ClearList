@@ -176,8 +176,8 @@ fun ClearlistAppShell(
                             }
                         },
                     )
-                    // Over whichever tab opened it, as iOS's sheet covers the tab bar. Its review screen comes with
-                    // M11c: until then a read receipt closes the scanner unsaved.
+                    // Over whichever tab opened it, as iOS's sheet covers the tab bar. A receipt read ends in its review,
+                    // where it's saved (M11c).
                     receiptScan?.let { showing ->
                         key(showing) { ReceiptScanner(onDismiss = { receiptScan = null }) }
                     }
