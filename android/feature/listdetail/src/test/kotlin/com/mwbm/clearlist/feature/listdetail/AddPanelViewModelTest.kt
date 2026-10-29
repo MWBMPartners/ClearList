@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
 import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
+import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
@@ -283,6 +284,52 @@ class AddPanelViewModelTest : ViewModelTestBase() {
             val yours = screen.panel.moreSections.first()
             assertEquals("Your Items", yours.subcategory)
             assertEquals(listOf("Kombucha"), yours.items.map { it.name })
+        }
+
+    // The barcode scanner (iOS `addItem(name: result.name, category: result.category)`)
+
+    @Test
+    fun `a scanned product is added last in its aisle with the usual amount, not learnt, and offers what's bought with it`() =
+        runTest {
+            val screen =
+                screen {
+                    it.insertList(groceries, listOf(milk))
+                    bought("Lurpak Butter", 3, quantity = 2.0).forEach { record -> purchaseHistoryDao().upsert(record.toEntity()) }
+                    for (shop in listOf(receipt(1, 3, "Lurpak Butter", "Bread"), receipt(2, 10, "Bread", "Lurpak Butter"))) {
+                        receiptDao().save(shop.toEntity(), shop.itemEntities())
+                    }
+                }
+            assertTrue(screen.vm.addScanned(BarcodeProduct("Lurpak Butter", "🧈", AisleCategory.DAIRY)))
+            runCurrent()
+            val added = screen.stored().last()
+            assertEquals("Lurpak Butter" to AisleCategory.DAIRY, added.name to added.category)
+            assertEquals(milk.sortOrder + 1, added.sortOrder)
+            // Its emoji is only one the person chose for the name (iOS `listItemStyle`), not the catalog's.
+            assertEquals("", added.emoji)
+            assertEquals(2.0, added.quantity, 0.0)
+            // Scans don't fill "Your Items".
+            assertTrue(
+                screen.db
+                    .userCustomItemDao()
+                    .all()
+                    .isEmpty(),
+            )
+            assertEquals(
+                listOf("Bread"),
+                screen.panel.boughtTogether
+                    ?.items
+                    ?.map { it.name },
+            )
+        }
+
+    @Test
+    fun `a view-only copy adds nothing it scans`() =
+        runTest {
+            val viewing = groceries.copy(isSharedRemotely = true, sharedAccountScope = account, shareRole = ShareRole.VIEWER)
+            val screen = screen(viewing) { it.insertList(viewing, listOf(milk)) }
+            assertFalse(screen.vm.addScanned(BarcodeProduct("Lurpak Butter", "🧈", AisleCategory.DAIRY)))
+            runCurrent()
+            assertEquals(listOf("Milk"), screen.stored().map { it.name })
         }
 
     // Frequently bought together

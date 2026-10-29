@@ -23,6 +23,8 @@ dependencies {
     implementation(project(":feature:sharing"))
     // Start Shopping: its sheet, then shopping mode.
     implementation(project(":feature:shopping"))
+    // The add bar's barcode scanner.
+    implementation(project(":feature:barcode"))
     implementation(libs.androidx.compose.foundation)
     // The More menu and the alerts.
     implementation(libs.androidx.compose.material3)

@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.AisleMemoryStore
+import com.mwbm.clearlist.core.data.BarcodeLookup
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.LinkedItemImports
@@ -22,6 +23,7 @@ import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.BarcodeLookupClient
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -99,6 +101,11 @@ object ListsModule {
     @Provides
     @Singleton
     fun receiptSuggestionStore(db: ClearlistDatabase): ReceiptSuggestionStore = RoomReceiptSuggestionStore(db)
+
+    /** The add bar's barcode scanner looks a code up on Open Food Facts (iOS `BarcodeScannerService`). */
+    @Provides
+    @Singleton
+    fun barcodeLookup(client: BarcodeLookupClient): BarcodeLookup = BarcodeLookup(client)
 
     /** The emoji a person picks for an item in Item Details, remembered for its name on this device. */
     @Provides

@@ -1,0 +1,50 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 19:17:06
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 19:35:07
+@@ -88,6 +88,7 @@
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case let screen? where screen.hasPrefix("barcode"): return groceriesName
+         default: return nil
+         }
+     }
+diff -ru a/ios/Clearlist/ViewsBarcodeScannerSheet.swift b/ios/Clearlist/ViewsBarcodeScannerSheet.swift
+--- a/ios/Clearlist/ViewsBarcodeScannerSheet.swift	2026-10-29 19:17:06
++++ b/ios/Clearlist/ViewsBarcodeScannerSheet.swift	2026-10-29 19:35:07
+@@ -76,7 +76,23 @@
+             }
+         }
+         .preferredColorScheme(.dark)
+-        .task { camera = await CameraAccess.check() }
++        .task {
++            #if DEBUG
++            // The barcode gallery (`-ClearlistGallery barcode…`): the simulator has no camera, so each state is set here.
++            switch StyleGallery.screen {
++            case "barcode": camera = .granted; return
++            case "barcode-lookup": camera = .granted; isLookingUp = true; return
++            case "barcode-error":
++                camera = .granted
++                errorMessage = BarcodeScanError.productNotFound.errorDescription
++                return
++            case "barcode-denied": camera = .denied; return
++            case "barcode-nocamera": camera = .unavailable; return
++            default: break
++            }
++            #endif
++            camera = await CameraAccess.check()
++        }
+         .onDisappear {
+             lookupTask?.cancel()
+             lookupTask = nil
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 19:17:06
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 19:35:07
+@@ -301,6 +301,7 @@
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
++            case let screen? where screen.hasPrefix("barcode"): showBarcodeScanner = true
+             default: break
+             }
+         }

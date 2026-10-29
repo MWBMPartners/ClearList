@@ -68,6 +68,8 @@ dependencies {
     // The Lists tab's first screen, a list pushed over it, and the New List sheet.
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))
+    // The barcode scanner's camera binding, which the app's tests replace.
+    implementation(project(":feature:barcode"))
     implementation(project(":feature:newlist"))
     // Item Details, a sheet over the list (its view model and photo encoder join the graph).
     implementation(project(":feature:itemdetail"))

@@ -64,6 +64,8 @@ if (androidSdkAvailable) {
         ":feature:shopping",
         ":feature:analytics",
         ":feature:receipts",
+        // The add bar's barcode scanner (CameraX and ML Kit), with Open Food Facts' product for the code.
+        ":feature:barcode",
         ":feature:auth",
         ":feature:settings",
         ":app",

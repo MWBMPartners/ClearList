@@ -11,6 +11,7 @@ import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.viewfinder.core.ImplementationMode
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -301,7 +302,9 @@ private class CameraXSession(
                 provider.unbind(preview, capture)
             }
         }
-        request?.let { CameraXViewfinder(surfaceRequest = it, modifier = modifier) }
+        // Drawn in the window (a TextureView), not behind it: the camera is a dialog window of its own, and a SurfaceView
+        // behind it showed nothing on a device.
+        request?.let { CameraXViewfinder(surfaceRequest = it, modifier = modifier, implementationMode = ImplementationMode.EMBEDDED) }
     }
 
     override suspend fun capture(): Bitmap? {

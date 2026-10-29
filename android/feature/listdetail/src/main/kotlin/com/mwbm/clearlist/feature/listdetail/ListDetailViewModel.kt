@@ -26,6 +26,7 @@ import com.mwbm.clearlist.core.featureslogic.AddBarPaste
 import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.EventForm
@@ -855,6 +856,21 @@ public class ListDetailViewModel
             if (name.isBlank()) return false
             viewModelScope.launch {
                 val item = insert(content, name, category, amount, learns = true) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /**
+         * A product the barcode scanner found (iOS `addItem(name: result.name, category: result.category)`): added with
+         * its name and Open Food Facts' aisle (the person's remembered emoji, the usual amount), not learnt for "Your
+         * Items", and on a grocery list what's often bought with it is offered. False for a view-only list.
+         */
+        public fun addScanned(product: BarcodeProduct): Boolean {
+            val content = writableContent() ?: return false
+            if (product.name.isBlank()) return false
+            viewModelScope.launch {
+                val item = insert(content, product.name, product.category) ?: return@launch
                 offerBoughtTogether(content.list, item)
             }
             return true

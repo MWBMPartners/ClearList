@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The barcode scanner (iOS ViewsBarcodeScannerSheet.swift), verbatim. -->
+    <string name="barcode_cancel">Cancel</string>
+    <string name="barcode_looking_up">Looking up product…</string>
+    <string name="barcode_point">Point at a product barcode</string>
+    <string name="barcode_open_settings">Open Settings</string>
+    <string name="barcode_denied_title">Camera Access Needed</string>
+    <string name="barcode_denied_message">Allow camera access in Settings to scan product barcodes.</string>
+    <string name="barcode_restricted_title">Camera Restricted</string>
+    <string name="barcode_restricted_message">Camera access is restricted on this device, so barcodes can’t be scanned.</string>
+    <string name="barcode_unavailable_title">No Camera Available</string>
+    <string name="barcode_unavailable_message">This device has no camera for scanning barcodes.</string>
+</resources>

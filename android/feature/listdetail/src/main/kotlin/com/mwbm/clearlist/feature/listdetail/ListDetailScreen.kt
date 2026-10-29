@@ -74,6 +74,7 @@ import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.BarcodeProduct
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.EventForm
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
@@ -83,6 +84,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.platform.AskForNotifications
+import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
@@ -98,8 +100,9 @@ import java.util.UUID
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
- * (M7g); the screen opens Item Details, Share List, Start Shopping, the activity feed and the Event sheet itself. The add bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12
- * and M11 pass them in.
+ * (M7g); the screen opens Item Details, Share List, Start Shopping, the activity feed, the Event sheet and the barcode
+ * scanner itself. The add bar's voice and text-scan buttons show as iOS always shows them; they do nothing until M12
+ * passes them in.
  */
 @Immutable
 public class ListDetailActions(
@@ -174,7 +177,8 @@ public class ListDetailActions(
  * by default; Share (or Manage) and the header's people open Share List ([shareSheet], iOS `showShareListSheet`),
  * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
  * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
- * `showCombineSheet`).
+ * `showCombineSheet`), and the add bar's barcode button the scanner ([barcodeScanner], iOS `showBarcodeScanner`), whose
+ * product is added with its aisle.
  */
 @Composable
 public fun ListDetailScreen(
@@ -193,6 +197,9 @@ public fun ListDetailScreen(
     },
     shopping: @Composable (listId: UUID, filter: PersonFilter, onDismiss: () -> Unit) -> Unit = { listId, filter, onDismiss ->
         StartShopping(listId, filter, onDismiss)
+    },
+    barcodeScanner: @Composable (onScanned: (BarcodeProduct) -> Unit, onDismiss: () -> Unit) -> Unit = { onScanned, onDismiss ->
+        BarcodeScanner(onScanned, onDismiss)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -218,6 +225,8 @@ public fun ListDetailScreen(
     var showingActivity by rememberSaveable { mutableStateOf(false) }
     // The list Start Shopping is under way for (iOS `showCombineSheet`, then `showShoppingMode`), as it was when tapped.
     var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The add bar's barcode button (iOS `showBarcodeScanner`).
+    var scanningBarcode by rememberSaveable { mutableStateOf(false) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
@@ -260,6 +269,7 @@ public fun ListDetailScreen(
                 saveEvent = viewModel::saveEvent,
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
+                onScanBarcode = { scanningBarcode = true },
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
@@ -276,6 +286,7 @@ public fun ListDetailScreen(
     shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
+    if (scanningBarcode) barcodeScanner(viewModel::addScanned) { scanningBarcode = false }
 }
 
 /**

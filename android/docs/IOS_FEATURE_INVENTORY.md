@@ -895,7 +895,7 @@ Format: **Feature** — description. → *Android*.
 - → ML Kit Text Recognition v2 (on-device) for OCR and classification; `MediaStore` query with `READ_MEDIA_IMAGES` (Android 14 partial access `READ_MEDIA_VISUAL_USER_SELECTED`), or limit to Photo Picker if Play policy pushes back; `ACTION_OPEN_DOCUMENT` for files; `PdfRenderer` for PDFs; API key in Android Keystore-backed encrypted storage (e.g. Tink + DataStore).
 
 ### 5.8 Barcode
-- EAN-13/UPC-A, EAN-8, UPC-E, Code 128 via camera → Open Food Facts product lookup → add item with aisle. → ML Kit Barcode Scanning with CameraX `ImageAnalysis` (custom overlay to match the UI) or Google Code Scanner (`GmsBarcodeScanning`, no camera permission, but stock UI).
+- EAN-13/UPC-A, EAN-8, UPC-E, Code 128 via camera → Open Food Facts product lookup → add item with aisle. → (M11e) ML Kit Barcode Scanning with CameraX `ImageAnalysis` under iOS's own overlay (`:feature:barcode`); ML Kit reads a UPC-A as 12 digits, which is looked up with a leading 0, the EAN-13 AVFoundation reads (`ScannedCodes`). CameraX's embedded viewfinder: its SurfaceView one shows nothing in a dialog window.
 
 ### 5.9 Nutrition (Open Food Facts)
 - Per receipt item name search `https://uk.openfoodfacts.org/cgi/search.pl` (rate-limited, cached 30 days in `NutritionCache`), Nutri-Score, NOVA, macros; receipt nutrition summary; Analytics Nutrition section; Siri nutrition intent. (No per-item nutrition entry point in Item detail — listed as a proposed feature in PROJECT.md.) → Retrofit/Ktor + Room cache. Health Connect: not applicable (iOS doesn't use HealthKit).
