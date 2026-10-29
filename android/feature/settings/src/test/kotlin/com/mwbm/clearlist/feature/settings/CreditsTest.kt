@@ -69,6 +69,8 @@ class CreditsTest {
             "Clearlist is built with Jetpack Compose and Room.",
             "Icons from Material Symbols by Google, under the Apache License 2.0.",
             "OCR powered by ML Kit text recognition.",
+            // iOS's "Live Activities powered by ActivityKit.": the ongoing shopping notification (M10c).
+            "Live Updates powered by Android's ongoing notifications.",
             // iOS's, word for word.
             "IBM Plex Sans and IBM Plex Mono by IBM (Ledger).",
             "Figtree by Erik Kennedy (Tint).",
@@ -82,6 +84,7 @@ class CreditsTest {
         heading("Typefaces").assertExists()
         heading("Licenses").assertExists()
         compose.onNodeWithText("SF Symbols", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("ActivityKit", substring = true).assertDoesNotExist()
         back()
         heading("Settings").assertIsDisplayed()
     }

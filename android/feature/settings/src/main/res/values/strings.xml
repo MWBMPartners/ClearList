@@ -140,12 +140,14 @@
 
     <!--
         Credits (:863-889). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and
-        SwiftData, Material Symbols for SF Symbols, ML Kit for Vision. The typefaces word for word.
+        SwiftData, Material Symbols for SF Symbols, ML Kit for Vision, Android's ongoing notification (a Live Update from
+        Android 16, M10c) for ActivityKit's Live Activities. The typefaces word for word.
     -->
     <string name="credits_title">Credits</string>
     <string name="credits_built_with">Clearlist is built with Jetpack Compose and Room.</string>
     <string name="credits_icons">Icons from Material Symbols by Google, under the Apache License 2.0.</string>
     <string name="credits_ocr">OCR powered by ML Kit text recognition.</string>
+    <string name="credits_live_updates">Live Updates powered by Android\'s ongoing notifications.</string>
     <string name="credits_typefaces">Typefaces</string>
     <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>
     <string name="credits_figtree">Figtree by Erik Kennedy (Tint).</string>
