@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.model.Collaborator
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import java.util.UUID
 
 /**
  * What a list's screen shows (iOS `ListDetailView`, ViewsListDetailView.swift:182-249, 346-390, 733-815, 955-1067,
@@ -59,6 +60,22 @@ public data class ListDetailContent(
 
     /** More ▸ "Clear Who's Getting What": once anything is someone's, for someone who can give items out. */
     val offersClearAssignments: Boolean get() = !isReadOnly && !list.isTemplate && showsPeopleFilter
+
+    /**
+     * More ▸ "Share Out Items…": on any list this user can give items out on but a template (ViewsListDetailView.swift:
+     * 1018-1024); off ([sharesOut] false) while nothing is left to get.
+     */
+    val offersShareOut: Boolean get() = !isReadOnly && !list.isTemplate
+
+    /** "Share Out Items…" is on: something is still to get (iOS `list.uncheckedCount > 0`). */
+    val sharesOut: Boolean get() = stats.uncheckedCount > 0
+
+    /**
+     * More ▸ "Take Turns" (ViewsListDetailView.swift:1025-1029): everyone's items moved on to the next person, offered
+     * once two or more people have items, where Share Out is; null otherwise.
+     */
+    val takeTurnsPlan: Map<UUID, AssignablePerson>? get() =
+        if (offersShareOut) ListAssignments.takeTurns(items, people) else null
 
     /** The people filter bar's chips. */
     val peopleFilterChips: List<PeopleFilterChip> get() = PeopleFilterChip.of(people, items, isChores = list.listType == ListType.TODO)

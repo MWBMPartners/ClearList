@@ -6,6 +6,8 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
+import com.mwbm.clearlist.core.featureslogic.ShareOut
+import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
@@ -35,6 +37,7 @@ import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +57,8 @@ import kotlin.time.Duration as KotlinDuration
  * ([TestServer]). Giving a shared item to a member sends who together, writes the feed's `assigned` (with the name),
  * and once the `given` pause is over (on Robolectric's clock) asks `list-notify` to tell them; claiming says
  * `claimed`, nobody says `unassigned`, and neither tells anyone (iOS `itemAssigned`, ServicesSharedListSyncEngine.swift:642-653;
- * `ListAlerts.itemGiven`; API_CONTRACT §3.12).
+ * `ListAlerts.itemGiven`; API_CONTRACT §3.12). Sharing out (M9b) gives several at once with no feed entries
+ * (`itemsAssigned`, :655-660).
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -196,6 +200,47 @@ class AssignmentsGraphTest {
         assertEquals(emptyList<Sent>(), sent("POST", "/functions/v1/list-notify"))
     }
 
+    /**
+     * Share Out (M9b) on the same graph: the sheet's plan given out at once ([ListRepository.assignAll], iOS
+     * `applyAssignments` then `itemsAssigned`) sends each item with who together and writes no feed entry; after the
+     * pause one `list-notify` tells the member of the items that are now theirs, and nobody of the user's own.
+     */
+    @Test
+    fun `sharing out sends each item with who together, writes no feed entries, and tells the member of theirs after the pause`() {
+        val bread = ListItem(id = BREAD, name = "Bread", sortOrder = 1)
+        val cake = ListItem(id = CAKE, name = "Cake", sortOrder = 2)
+        runBlocking {
+            store.saveItem(LIST, bread, ACCOUNT)
+            store.saveItem(LIST, cake, ACCOUNT)
+        }
+        val people = listOf(me, jo)
+        val plan = ShareOut.of(listOf(milk, bread, cake), people, strategy = ShareOutStrategy.EVENLY).plan
+        assertEquals(listOf(me, jo, me), listOf(MILK, BREAD, CAKE).map { plan[it] })
+
+        onMain { repositories.get().assignAll(list, plan) }
+        waitFor { sent("PATCH", "/rest/v1/list_items").size + sent("POST", "/rest/v1/list_items").size == 3 }
+        waitFor { !engines.get().hasUnsentItems(LIST) }
+
+        // Milk, already on the server, is patched with just who has it; Bread and Cake, stored here and never sent,
+        // go as whole rows carrying the pair.
+        val patch = sent("PATCH", "/rest/v1/list_items").single()
+        assertTrue(patch.path.startsWith("/rest/v1/list_items?id=eq.$MILK"))
+        assertEquals(setOf("assignee_id", "assignee_name"), patch.json().keys)
+        assertEquals(ACCOUNT, patch.json().text("assignee_id"))
+        val rows = sent("POST", "/rest/v1/list_items").map { it.json() }.associateBy { it.text("id") }
+        assertEquals(setOf(BREAD.toString(), CAKE.toString()), rows.keys)
+        assertEquals(JO, rows.getValue(BREAD.toString()).text("assignee_id"))
+        assertEquals("Jo", rows.getValue(BREAD.toString()).text("assignee_name"))
+        assertEquals(ACCOUNT, rows.getValue(CAKE.toString()).text("assignee_id"))
+        assertEquals("Xavi", rows.getValue(CAKE.toString()).text("assignee_name"))
+        later(ListAlerts.GIVEN_PAUSE + KotlinDuration.parse("1s"))
+        waitFor { sent("POST", "/functions/v1/list-notify").isNotEmpty() }
+        val body = sent("POST", "/functions/v1/list-notify").single().json()
+        assertEquals("given", body.text("kind"))
+        assertEquals(listOf(BREAD.toString()), body["itemIds"]?.jsonArray?.map { it.jsonPrimitive.content })
+        assertEquals(emptyList<Sent>(), sent("POST", "/rest/v1/list_activity"))
+    }
+
     /** One request as it reached the project: its path and query, the token it carried and its body. */
     data class Sent(
         val method: String,
@@ -247,5 +292,7 @@ class AssignmentsGraphTest {
         const val JO = "0b7e9c1a-2d3f-4a5b-8c6d-7e8f9a0b1c2d"
         val LIST: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         val MILK: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val BREAD: UUID = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val CAKE: UUID = UUID.fromString("44444444-4444-4444-8444-444444444444")
     }
 }

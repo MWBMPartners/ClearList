@@ -137,4 +137,29 @@
     <string name="filter_up_for_grabs">Up for Grabs</string>
     <string name="filter_progress">%1$d/%2$d</string>
     <string name="filter_chip_label">%1$s, %2$s</string>
+    <!-- Share Out and Take Turns (ViewsListDetailView.swift:1018-1029, 1494-1497; ViewsShareOutSheet.swift) -->
+    <string name="menu_share_out">Share Out Items…</string>
+    <string name="menu_take_turns">Take Turns</string>
+    <string name="took_turns">Everyone\'s moved on to the next person\'s items</string>
+    <string name="share_out_title">Share Out</string>
+    <string name="share_out_helping">Who\'s helping?</string>
+    <string name="share_out_add_someone">Add Someone</string>
+    <string name="share_out_two_people">Choose at least two people.</string>
+    <string name="share_out_how">How?</string>
+    <string name="share_out_keep">Keep what people already have</string>
+    <plurals name="share_out_claimed">
+        <item quantity="one">%d item is already someone\'s</item>
+        <item quantity="other">%d items are already someone\'s</item>
+    </plurals>
+    <string name="share_out_preview">Preview</string>
+    <string name="share_out_nothing_left">Nothing left to share out: every open item is already someone\'s.</string>
+    <string name="share_out_more_kept">+%1$d (has %2$d)</string>
+    <plurals name="share_out_items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="share_out_button">
+        <item quantity="one">Share Out %d Item</item>
+        <item quantity="other">Share Out %d Items</item>
+    </plurals>
 </resources>

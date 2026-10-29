@@ -379,7 +379,9 @@ States:
 - Toggle "Keep what people already have" ("N items are already someone's").
 - "Preview": per person row (colour 8% bg): avatar 30, name, first 8 emojis, "N items" or "+N (has K)". Empty plan: "Nothing left to share out: every open item is already someone's."
 - Bottom accent button "Share Out N Items" (`person.2.fill`).
-- Algorithm: groups (whole aisles in store order, or single items by sortOrder) given to the least-loaded person, counting kept claims.
+- Algorithm: groups (whole aisles in store order, or single items by sortOrder) given to the least-loaded person, counting kept claims. The aisle order is the list's manual store layout, else the default order, never the learned route the list screen sorts by (`preferredOrder(storeLayout:learned: nil)`, ViewsShareOutSheet.swift:38-40).
+- Preview rows join each item's own `emoji` (iOS shows chosen emoji only, so usually ""): with no emoji the second line is still there, blank, and the row is taller (ViewsShareOutSheet.swift:221-225). The button sits in a bottom `safeAreaInset` with no background: the preview scrolls on beneath it; off, it's systemGray4 at half strength (the plain button style's disabled look).
+- Applying (`applyAssignments`, ViewsListDetailView.swift:1479-1497): only items whose assignee changes are written and synced (`itemsAssigned`: one push each, no feed entries); Take Turns then shows "Everyone's moved on to the next person's items" through `showTemplateToast` (success haptic, 2.5 s). Take Turns' plan covers every item, collected ones too.
 
 ### 2.12 ListScheduleSheet — "Schedule & Reminders" (`app/ViewsListScheduleSheet.swift`)
 - "Recurring reset" (only personal lists or owner of shared): Picker Repeat Off/Daily/Weekly/Monthly; Weekly → "On" Sun…Sat; Monthly → "Day of month" 1–28; "Time" (default 20:00). Footer: shared "The list un-ticks everything for everyone on it, keeping the items and who's doing them — perfect for weekly chores." / personal "The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips."

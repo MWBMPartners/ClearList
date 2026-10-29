@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,8 +22,9 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
  * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`, with tools/ios_gallery_members.patch
- * `viewer-…`, `revoked-…` and `muted-…`, and with tools/ios_gallery_assign.patch `assign-…` and `assign-filter-…`): src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for
- * pixel. More aisles has no iOS capture (the gallery doesn't seed it).
+ * `viewer-…`, `revoked-…` and `muted-…`, with tools/ios_gallery_assign.patch `assign-…` and `assign-filter-…`, and
+ * with tools/ios_gallery_shareout.patch `shareout-…`, `shareout-evenly-…`, `shareout-one-…` and `taketurns-…`):
+ * src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for pixel. More aisles has no iOS capture (the gallery doesn't seed it).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,7 +41,8 @@ class ListDetailScreenshotTest(
         state: ListDetailState,
         panel: AddPanelState = Gallery.panel(checkNotNull(state.content).list, checkNotNull(state.content).items),
         sheet: AddSheet? = null,
-    ) = compose.captureListScreen(screen, style, dark, state, panel = panel, sheet = sheet)
+        shareOut: ShareOutChoices? = null,
+    ) = compose.captureListScreen(screen, style, dark, state, panel = panel, sheet = sheet, shareOut = shareOut)
 
     /** iOS `list-<style>-<mode>.png`: "Things to do with the LOML", with the chores chips. */
     @Test
@@ -95,6 +98,46 @@ class ListDetailScreenshotTest(
         capture(
             "assign-filter",
             Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household, filter = PersonFilter.Person("n:sam")),
+        )
+
+    /**
+     * iOS `shareout-<style>-<mode>.png` (tools/ios_gallery_shareout.patch): More ▸ Share Out Items… on the same list,
+     * as it opens: everyone helping, By Category, what people have kept, so only Balloons goes, to Jo.
+     */
+    @Test
+    fun shareOut() =
+        capture(
+            "shareout",
+            Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household),
+            shareOut = ShareOutChoices(),
+        )
+
+    /** iOS `shareout-evenly-<style>-<mode>.png`: dealt out Evenly, nobody's items kept: one each. */
+    @Test
+    fun shareOutEvenly() =
+        capture(
+            "shareout-evenly",
+            Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household),
+            shareOut = ShareOutChoices(strategy = ShareOutStrategy.EVENLY, keepsClaims = false),
+        )
+
+    /** iOS `shareout-one-<style>-<mode>.png`: Sam and Jo left out: "Choose at least two people." and the button off. */
+    @Test
+    fun shareOutOne() =
+        capture(
+            "shareout-one",
+            Gallery.state(Gallery.example, Gallery.exampleItems, household = Gallery.household),
+            shareOut = ShareOutChoices(deselected = setOf("n:sam", "n:jo")),
+        )
+
+    /** iOS `taketurns-<style>-<mode>.png`: the list just after More ▸ Take Turns, its toast above the add bar. */
+    @Test
+    fun takeTurns() =
+        capture(
+            "taketurns",
+            Gallery
+                .state(Gallery.example, Gallery.exampleTakenTurns, household = Gallery.household)
+                .copy(toast = ListToast(ListToast.Kind.TOOK_TURNS)),
         )
 
     companion object {
@@ -196,6 +239,7 @@ private fun ComposeContentTestRule.captureListScreen(
     panel: AddPanelState = AddPanelState(),
     text: String = "",
     sheet: AddSheet? = null,
+    shareOut: ShareOutChoices? = null,
 ) {
     setContentForCapture {
         ClearlistTheme(style = style, darkMode = dark) {
@@ -211,13 +255,14 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialText = text,
                         initialFocus = text.isNotEmpty(),
                         initialSheet = sheet,
+                        initialShareOut = shareOut,
                     )
                 }
             }
         }
     }
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null) captureScreenRoboImage(path) else onRoot().captureRoboImage(path)
+    if (sortMenu || sheet != null || shareOut != null) captureScreenRoboImage(path) else onRoot().captureRoboImage(path)
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */

@@ -134,17 +134,19 @@ internal fun AssignButton(
 
 /**
  * "Someone Else" (ViewsListDetailView.swift:325-342): a name for someone without Clearlist, added to the household
- * (or the person of that name reused) and given the item.
+ * (or the person of that name reused) and given the item. Share Out's "Add Someone" (ViewsShareOutSheet.swift:96-105)
+ * is the same alert under its own [title].
  */
 @Composable
 internal fun SomeoneElseAlert(
     onAdd: (String) -> Unit,
     onDismiss: () -> Unit,
+    title: String = stringResource(R.string.someone_else_title),
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.someone_else_title)) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.someone_else_message))

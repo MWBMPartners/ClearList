@@ -226,6 +226,20 @@ object Gallery {
             }
         }
 
+    /**
+     * The same list after More ▸ Take Turns (tools/ios_gallery_shareout.patch `taketurns`): everyone's items moved on
+     * to the next person, so "Book the hall" is Sam's, "Order the cake" Jo's and the collected "Send invites" yours.
+     */
+    val exampleTakenTurns: List<ListItem> =
+        exampleItems.map {
+            when (it.name) {
+                "Book the hall" -> it.copy(assignedTo = "Sam")
+                "Order the cake" -> it.copy(assignedTo = "Jo")
+                "Send invites" -> it.copy(assignedTo = "You")
+                else -> it
+            }
+        }
+
     /** The iOS references were captured in October: its seasonal chips (Pumpkin, Sweets, Toffee Apples). */
     const val MONTH: Int = 10
 
