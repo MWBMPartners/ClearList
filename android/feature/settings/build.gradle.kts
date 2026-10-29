@@ -16,11 +16,13 @@ dependencies {
     implementation(project(":core:platform"))
     // The display-name rule (DisplayNames), the app's link and the share text (ShareLinks, OutgoingShare).
     implementation(project(":core:network"))
-    // The Currency picker's choices (CurrencyCatalog).
+    // The Currency picker's choices (CurrencyCatalog), the learned routes' rows and Export All Lists' text.
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
     // Signed out, Account ▸ Sign In opens the sign-in sheet.
     implementation(project(":feature:auth"))
+    // Data ▸ Export Spending (CSV) opens M11g's Export Data sheet.
+    implementation(project(":feature:analytics"))
     implementation(libs.androidx.compose.foundation)
     // Ripples, the menus, the confirmation and the progress spinner.
     implementation(libs.androidx.compose.material3)
@@ -38,4 +40,7 @@ dependencies {
     testImplementation(project(":core:datastore"))
     testImplementation(libs.androidx.datastore.preferences)
     testImplementation(testFixtures(project(":core:data")))
+    // Learned Shopping Routes and Data over the real Room stores.
+    testImplementation(project(":core:database"))
+    testImplementation(libs.turbine)
 }

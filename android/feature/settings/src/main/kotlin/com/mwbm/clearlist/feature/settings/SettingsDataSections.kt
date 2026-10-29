@@ -1,0 +1,161 @@
+package com.mwbm.clearlist.feature.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.designsystem.type.FontDesign
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+
+// Settings ▸ Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815).
+
+/** A learned route's row, by its stored store name (iOS gives the rows no identifier). */
+internal fun routeTag(storeName: String): String = "learned-route-$storeName"
+
+/**
+ * Learned Shopping Routes (:465-518): the routes this device has learned, most recently updated first, each its store
+ * capitalised over "N trips learned" with its confidence badge, swiped to Reset (which asks first, [onReset]); with
+ * none yet, how routes are learned. The footer shows only with routes.
+ */
+@Composable
+internal fun routesSection(
+    rows: DataRows,
+    onReset: (LearnedRoutes.Row) -> Unit,
+): FormSection {
+    val reset = stringResource(R.string.settings_routes_reset)
+    val red = ClearlistTheme.tokens.system.red
+    val content: List<@Composable (RowPosition) -> Unit> =
+        if (rows.routes.isEmpty()) {
+            listOf { position ->
+                FormRow(position, Modifier.semantics(mergeDescendants = true) {}, vertical = EMPTY_ROW_PADDING) {
+                    Box(Modifier.width(EMPTY_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                        Symbol("mappin.and.ellipse", 17f, secondaryText())
+                    }
+                    BasicText(
+                        stringResource(R.string.settings_routes_empty),
+                        Modifier.weight(1f),
+                        style = textStyle(AppTextStyle.SUBHEADLINE, secondaryText()),
+                    )
+                }
+            }
+        } else {
+            rows.routes.map { route ->
+                { position: RowPosition ->
+                    SwipeFormRow(
+                        position,
+                        trailing = listOf(SwipeAction(reset, "trash", red) { onReset(route) }),
+                        Modifier.testTag(routeTag(route.storeName)),
+                        vertical = ROUTE_ROW_PADDING,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            BasicText(route.title, style = appText(15f, ClearlistTheme.colors.text, FontWeight.Medium))
+                            BasicText(
+                                pluralStringResource(R.plurals.settings_routes_trips, route.tripCount, route.tripCount),
+                                style = textStyle(AppTextStyle.CAPTION, secondaryText()),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        ConfidenceBadge(route)
+                    }
+                }
+            }
+        }
+    return FormSection(
+        stringResource(R.string.settings_routes),
+        content,
+        headerSymbol = "mappin.circle",
+        footer = stringResource(R.string.settings_routes_footer).takeIf { rows.routes.isNotEmpty() },
+    )
+}
+
+/** iOS `confidenceBadge` (:527-536): "92%" at 12 semibold rounded in its colour, on a capsule of it at 12%. */
+@Composable
+private fun ConfidenceBadge(route: LearnedRoutes.Row) {
+    val system = ClearlistTheme.tokens.system
+    val color: Color =
+        when (route.badge) {
+            LearnedRoutes.Badge.GREEN -> system.green
+            LearnedRoutes.Badge.ORANGE -> system.orange
+            LearnedRoutes.Badge.RED -> system.red
+        }
+    BasicText(
+        stringResource(R.string.settings_routes_percent, route.percent),
+        Modifier
+            .background(color.copy(alpha = 0.12f), StyleMetrics.Capsule)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        style = appText(12f, color, FontWeight.SemiBold, FontDesign.ROUNDED),
+    )
+}
+
+/**
+ * Data (:763-815): Clear Purchase History in red with its count ("N records", or "Empty", "Cleared" once cleared here),
+ * off with nothing to clear and asking first ([onClearHistory]); Export Spending (CSV), which opens Export Data; Export
+ * All Lists (Text) with how many lists, off without any. iOS's last row, iCloud Sync, reports the iCloud account and
+ * CloudKit store, which Android doesn't have (PLAN §6.3): Android shows no row in its place, and so no footer.
+ */
+@Composable
+internal fun dataSection(
+    rows: DataRows,
+    actions: SettingsActions,
+    onClearHistory: () -> Unit,
+): FormSection {
+    val value = appText(13f, secondaryText())
+    val history =
+        when {
+            rows.historyCount > 0 -> stringResource(R.string.settings_history_records, rows.historyCount)
+            rows.historyCleared -> stringResource(R.string.settings_history_cleared)
+            else -> stringResource(R.string.settings_history_empty)
+        }
+    val listCount = pluralStringResource(R.plurals.settings_export_lists_count, rows.listCount, rows.listCount)
+    return FormSection(
+        stringResource(R.string.settings_data),
+        listOf(
+            { position ->
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_clear_history),
+                    onClearHistory,
+                    enabled = rows.canClearHistory,
+                    titleStyle = body(ClearlistTheme.tokens.system.red),
+                    value = history,
+                    valueStyle = value,
+                )
+            },
+            { position -> ActionRow(position, stringResource(R.string.settings_export_spending), actions.exportSpending) },
+            { position ->
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_export_lists),
+                    actions.exportLists,
+                    enabled = rows.canExportLists,
+                    value = listCount,
+                    valueStyle = value,
+                )
+            },
+        ),
+    )
+}
+
+// Measured on settings-1-native-light and settings-routes-native-light (iPhone 17 Pro): the hint's row 65.5 tall, its
+// text 26.5 after the icon's start; a route's row 63.5 tall.
+private val EMPTY_ROW_PADDING = 12.5.dp
+private val EMPTY_ICON_WIDTH = 26.5.dp
+private val ROUTE_ROW_PADDING = 15.5.dp

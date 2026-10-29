@@ -10,6 +10,9 @@ import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.ShoppingPath
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** The purchase history on Room (iOS `PurchaseHistory` rows). */
 public class RoomPurchaseHistoryStore(
@@ -27,6 +30,13 @@ public class RoomPurchaseHistoryStore(
 
     override suspend fun delete(record: PurchaseRecord) {
         dao.delete(record.id)
+    }
+
+    /** Room tells of every write to the table; the count is told only when it changes. */
+    override fun checkOffCount(): Flow<Int> = dao.observeCheckOffCount().distinctUntilChanged()
+
+    override suspend fun clear() {
+        dao.deleteAll()
     }
 }
 
@@ -51,6 +61,17 @@ public class RoomAisleMemoryStore(
             val learned = AisleMemory.learn(store, dao.paths(store).map { it.toDomain() }, path.recordedAt) ?: return@withWriteTransaction
             val existing = dao.layout(store)
             dao.upsertLayout(if (existing != null) learned.toEntity(existing.id) else learned.toEntity())
+        }
+    }
+
+    override fun layouts(): Flow<List<LearnedStoreLayout>> = dao.observeLayouts().map { rows -> rows.map { it.toDomain() } }
+
+    /** The route and its trips in one write transaction, so a trip finished meanwhile can't relearn it from half. */
+    override suspend fun deleteLayout(storeName: String) {
+        val store = AisleMemory.normalize(storeName)
+        db.withWriteTransaction {
+            dao.deleteLayout(store)
+            dao.deletePaths(store)
         }
     }
 }

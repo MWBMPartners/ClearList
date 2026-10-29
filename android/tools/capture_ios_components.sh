@@ -109,11 +109,23 @@
 #   export             as it opens: Date Range, All Receipts, Monthly Summary, Item Prices
 #   export-preparing   the "Preparing export..." overlay
 #   export-failed      the "Export Failed" alert (a full disk)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_settings_data.patch gives Settings what the gallery lacks, replaced on every
+# launch, in British English: three learned routes (Tesco, 8 trips, 92%; Sainsbury's, 4 trips, 67%; corner shop, 3 trips,
+# 45%), twelve check-offs on Groceries (and two receipt lines, which aren't counted), AI scans 3 of 4 resetting on
+# 1 Nov, and a placeholder personal key (masked, so "Active" shows). Capture with CLEARLIST_IOS_OUT=docs/ios-reference/
+# settings, beside the other Settings references:
+#   settings-routes    Settings scrolled to Learned Shopping Routes: the three routes and their badges
+#   settings-receiptai the same scrolled to Receipt AI: "AI scans", "3 of 4 left this month", "Resets 1 Nov", the key
+#   settings-data      the same scrolled to Data: "12 records", "5 lists", iCloud Sync
+#   settings-credits   About ▸ Credits pushed
+#   settings-clear     "Clear Purchase History?" as the Data row asks it
+# ("Reset Learned Route?" hangs off the routes' section, and a Form row's alert can't be raised from the gallery.)
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
+# CLEARLIST_IOS_OUT writes the images elsewhere (default docs/ios-reference/components; relative to android/).
 set -euo pipefail
 
 android="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -124,7 +136,9 @@ udid="${1:-$(xcrun simctl list devices available | sed -n 's/^ *iPhone 17 Pro (\
 shift || true
 screens=("$@")
 [ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more archive item emoji signin)
-out="$android/docs/ios-reference/components"
+out="${CLEARLIST_IOS_OUT:-$android/docs/ios-reference/components}"
+# A relative CLEARLIST_IOS_OUT is under android/.
+case "$out" in /*) ;; *) out="$android/$out" ;; esac
 mkdir -p "$out"
 if [ -n "${CLEARLIST_IOS_PATCH:-}" ]; then
   # Patched in a copy, so the checkout's ios/ (and anything uncommitted in it) is never touched.
@@ -152,8 +166,8 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
-      # Dates and money in the review, Buy Again and Export read as in Britain, as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      # Dates and money in the review, Buy Again, Export and Settings read as in Britain, as the Android screenshots are taken.
+      case "$screen" in review*|buyagain*|export*|settings-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation.

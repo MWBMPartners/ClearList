@@ -1,7 +1,15 @@
 package com.mwbm.clearlist.feature.settings
 
+import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AiSettings
@@ -16,11 +24,22 @@ import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
+import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
+import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStoreFiles
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
+import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
@@ -65,6 +84,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -95,10 +115,27 @@ class SettingsViewModelTest {
             override suspend fun token() = "fcm-token-1"
         }
 
+    /** The app's database, in memory: the learned routes, the purchase history and the lists Settings ▸ Data reads. */
+    private val t0 = Instant.parse("2026-10-28T09:00:00Z")
+    private val db: ClearlistDatabase by lazy {
+        Room
+            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
+            .setDriver(AndroidSQLiteDriver())
+            .build()
+    }
+    private val routes by lazy { RoomAisleMemoryStore(db) }
+    private val history by lazy { RoomPurchaseHistoryStore(db) }
+    private val lists by lazy { RoomListStore(db) }
+
+    /** The screens' view models, cleared (their reads of the database stopped) before the database closes. */
+    private val viewModels = ViewModelStore()
+
     @After
     fun tearDown() {
+        viewModels.clear()
         Dispatchers.resetMain()
         storeScope.cancel()
+        db.close()
     }
 
     private class Screen(
@@ -156,12 +193,20 @@ class SettingsViewModelTest {
         engine.configure()
         runCurrent()
         val push = PushRegistration(messaging, alerts) { notificationsAllowed }
-        val vm =
-            SettingsViewModel(
-                store,
-                SettingsAccount(auth, engine, alerts, backgroundScope),
-                SharedListAlertsSettings(prefs, push, backgroundScope),
-            )
+        val factory =
+            viewModelFactory {
+                initializer {
+                    SettingsViewModel(
+                        store,
+                        SettingsAccount(auth, engine, alerts, backgroundScope),
+                        SharedListAlertsSettings(prefs, push, backgroundScope),
+                        routes,
+                        history,
+                        lists,
+                    )
+                }
+            }
+        val vm = ViewModelProvider.create(viewModels, factory)[UUID.randomUUID().toString(), SettingsViewModel::class]
         runCurrent()
         return Screen(vm, store, auth, alerts)
     }
@@ -502,6 +547,152 @@ class SettingsViewModelTest {
             runCurrent()
             assertEquals(ListAlertPrefs(itemsGiven = true, itemsCollected = true), screen.state.alerts.prefs)
             assertTrue(screen.state.alerts.saveFailed)
+        }
+
+    // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815, :893-928)
+
+    @Test
+    fun `learned routes come from the device newest first, named and badged as iOS shows them, and Reset forgets one`() =
+        runTest {
+            val memory = db.aisleMemoryDao()
+            memory.upsertLayout(LearnedStoreLayout("sainsbury's", listOf("produce"), 0.67, 4, t0).toEntity())
+            memory.upsertLayout(LearnedStoreLayout("tesco extra", listOf("dairy"), 0.92, 8, t0.plusSeconds(60)).toEntity())
+            memory.upsertLayout(LearnedStoreLayout("corner shop", listOf("dairy"), 0.45, 3, t0.minusSeconds(60)).toEntity())
+            repeat(
+                3,
+            ) { trip ->
+                memory.upsertPath(
+                    ShoppingPath("tesco extra", listOf("dairy", "frozen"), 4, t0.plusSeconds(trip.toLong())).toEntity(),
+                )
+            }
+            val screen = screen()
+            eventually { screen.state.data.routes.size == 3 }
+            assertEquals(
+                listOf(
+                    LearnedRoutes.Row("tesco extra", "Tesco Extra", 8, 92, LearnedRoutes.Badge.GREEN),
+                    LearnedRoutes.Row("sainsbury's", "Sainsbury's", 4, 67, LearnedRoutes.Badge.ORANGE),
+                    LearnedRoutes.Row("corner shop", "Corner Shop", 3, 45, LearnedRoutes.Badge.RED),
+                ),
+                screen.state.data.routes,
+            )
+
+            screen.vm.resetRoute("tesco extra")
+            eventually { screen.state.data.routes.size == 2 }
+            assertEquals(
+                listOf("sainsbury's", "corner shop"),
+                screen.state.data.routes
+                    .map { it.storeName },
+            )
+            assertNull(routes.learnedLayout("Tesco Extra"))
+            assertTrue("its trips go with it", memory.paths("tesco extra").isEmpty())
+
+            // A route learned while Settings shows appears in it.
+            repeat(3) { trip -> routes.recordPath(ShoppingPath("Aldi", listOf("produce", "dairy"), 5, t0.plusSeconds(600L + trip))) }
+            eventually {
+                screen.state.data.routes
+                    .firstOrNull()
+                    ?.title == "Aldi"
+            }
+        }
+
+    @Test
+    fun `Clear Purchase History counts list check-offs only, removes every record, then says Cleared`() =
+        runTest {
+            history.save(PurchaseRecord.create("Milk", 1.0, "each", t0, listName = "Groceries"))
+            history.save(PurchaseRecord.create("Bread", 1.0, "each", t0, listName = "Groceries"))
+            // A receipt line an older iOS build kept: cleared too, never counted (:903-908).
+            history.save(PurchaseRecord(itemName = "eggs", quantity = 1.0, unit = "each", purchasedAt = t0, storeName = "Tesco"))
+            val screen = screen()
+            eventually { screen.state.data.historyCount == 2 }
+            assertTrue(screen.state.data.canClearHistory)
+            assertFalse(screen.state.data.historyCleared)
+
+            screen.vm.clearHistory()
+            eventually { screen.state.data.historyCleared && screen.state.data.historyCount == 0 }
+            assertFalse(screen.state.data.canClearHistory)
+            assertEquals(emptyList<PurchaseRecord>(), history.all())
+
+            // Ticked off again meanwhile: counted.
+            history.save(PurchaseRecord.create("Milk", 1.0, "each", t0, listName = "Groceries"))
+            eventually { screen.state.data.historyCount == 1 }
+            assertTrue(screen.state.data.canClearHistory)
+        }
+
+    @Test
+    fun `with no purchase history Clear is off, Empty rather than Cleared, and Settings writes nothing`() =
+        runTest {
+            val data = screen().state.data
+            runCurrent()
+            assertEquals(0, data.historyCount)
+            assertFalse(data.historyCleared)
+            assertFalse(data.canClearHistory)
+            assertEquals(emptyList<LearnedRoutes.Row>(), data.routes)
+            assertEquals(emptyMap<String, Any>(), onDisk())
+        }
+
+    @Test
+    fun `Export All Lists counts every list this account sees, archived and templates too, and writes them out as iOS's text`() =
+        runTest {
+            lists.insertList(
+                ClearList(name = "Weekly Shop", emoji = "🛒", listType = ListType.GROCERY, updatedAt = t0),
+                listOf(
+                    ListItem(name = "Milk", emoji = "🥛", quantity = 2.0, unit = "L", sortOrder = 1),
+                    ListItem(name = "Bread", emoji = "🍞", sortOrder = 0),
+                    ListItem(name = "Eggs", emoji = "🥚", isChecked = true, checkedAt = t0),
+                ),
+            )
+            lists.insertList(ClearList(name = "Party", emoji = "🎉", isTemplate = true, updatedAt = t0.plusSeconds(60)))
+            lists.insertList(
+                ClearList(name = "Weekend away", emoji = "🏕️", isArchived = true, updatedAt = t0.minusSeconds(60)),
+                listOf(ListItem(name = "Tent", emoji = "⛺️")),
+            )
+            // Another account's shared copy: not this account's to export.
+            lists.insertList(
+                ClearList(name = "Their list", isSharedRemotely = true, sharedAccountScope = "someone-else", updatedAt = t0),
+                listOf(ListItem(name = "Secret")),
+            )
+            val screen = screen()
+            eventually { screen.state.data.listCount == 3 }
+            assertTrue(screen.state.data.canExportLists)
+
+            screen.vm.exportLists()
+            eventually { screen.state.data.listsExport != null }
+            assertEquals(
+                listOf(
+                    "Clearlist Export",
+                    "",
+                    "🎉 Party",
+                    "─────────",
+                    "",
+                    "🛒 Weekly Shop",
+                    "───────────────",
+                    "☐ 🍞 Bread",
+                    "☐ 🥛 Milk (2 L)",
+                    "☑ 🥚 Eggs",
+                    "",
+                    "🏕️ Weekend away",
+                    "────────────────",
+                    "☐ ⛺️ Tent",
+                    "",
+                ).joinToString("\n"),
+                screen.state.data.listsExport,
+            )
+            screen.vm.listsExportShared()
+            assertNull(screen.state.data.listsExport)
+        }
+
+    @Test
+    fun `without a list Export All Lists is off and makes nothing`() =
+        runTest {
+            val screen = screen()
+            runCurrent()
+            assertEquals(0, screen.state.data.listCount)
+            assertFalse(screen.state.data.canExportLists)
+            screen.vm.exportLists()
+            runCurrent()
+            withContext(Dispatchers.IO) { Thread.sleep(50) }
+            runCurrent()
+            assertNull(screen.state.data.listsExport)
         }
 
     @Test

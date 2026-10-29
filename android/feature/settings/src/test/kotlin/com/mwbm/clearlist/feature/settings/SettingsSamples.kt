@@ -15,13 +15,17 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.platform.NotificationAccess
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 
-/** Settings as the iOS style gallery opens it: nobody signed in, every setting at its default. */
+/**
+ * Settings as the iOS style gallery opens it: nobody signed in, every setting at its default, no learned routes or
+ * purchase history, and the gallery's five lists (four on Home and Weekend away in the archive).
+ */
 internal object SettingsSamples {
     fun opened(
         style: ClearlistStyle,
@@ -31,6 +35,28 @@ internal object SettingsSamples {
             style = AppStyle.fromRaw(style.raw) ?: AppStyle.NATIVE,
             // The references are taken with `-clearlist.colorScheme light|dark`, so Light or Dark is chosen.
             colorScheme = if (dark) AppColorScheme.DARK else AppColorScheme.LIGHT,
+            data = DataRows(listCount = 5),
+        )
+
+    /**
+     * tools/ios_gallery_settings_data.patch's Settings (`-ClearlistGallery settings-routes`, `settings-data`): three
+     * learned routes, newest first, twelve check-offs and the gallery's five lists.
+     */
+    fun withData(
+        style: ClearlistStyle,
+        dark: Boolean,
+    ): SettingsState = opened(style, dark).copy(data = DATA)
+
+    val DATA: DataRows =
+        DataRows(
+            routes =
+                listOf(
+                    LearnedRoutes.Row("tesco", "Tesco", 8, 92, LearnedRoutes.Badge.GREEN),
+                    LearnedRoutes.Row("sainsbury's", "Sainsbury's", 4, 67, LearnedRoutes.Badge.ORANGE),
+                    LearnedRoutes.Row("corner shop", "Corner Shop", 3, 45, LearnedRoutes.Badge.RED),
+                ),
+            historyCount = 12,
+            listCount = 5,
         )
 
     fun aiOn(

@@ -1,8 +1,10 @@
 package com.mwbm.clearlist.feature.settings
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -10,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -17,7 +20,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.room3.Room
+import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
@@ -30,13 +39,20 @@ import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.database.ClearlistDatabase
+import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
+import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ClearlistTokens
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -51,6 +67,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -74,10 +91,20 @@ class SettingsEntryTest {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val settings = InMemoryAppSettings()
+    private val db: ClearlistDatabase =
+        Room
+            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
+            .setDriver(AndroidSQLiteDriver())
+            .build()
+
+    /** The sheet's view model, cleared (its reads of the database stopped) before the database closes. */
+    private val viewModels = ViewModelStore()
 
     @After
     fun tearDown() {
+        viewModels.clear()
         scope.cancel()
+        db.close()
     }
 
     private fun viewModel(): SettingsViewModel {
@@ -111,11 +138,20 @@ class SettingsEntryTest {
             }
         val engine = SharedListSyncEngine(auth, FakeBackend(), InMemoryStore(), InMemoryPreferenceStore(), scope)
         val alerts = ListAlerts(InMemoryPreferenceStore(), host, scope)
-        return SettingsViewModel(
-            settings,
-            SettingsAccount(auth, engine, alerts, scope),
-            SharedListAlertsSettings(FakeListAlertPrefsStore(), PushRegistration(NoPushMessaging, alerts) { false }, scope),
-        )
+        val factory =
+            viewModelFactory {
+                initializer {
+                    SettingsViewModel(
+                        settings,
+                        SettingsAccount(auth, engine, alerts, scope),
+                        SharedListAlertsSettings(FakeListAlertPrefsStore(), PushRegistration(NoPushMessaging, alerts) { false }, scope),
+                        RoomAisleMemoryStore(db),
+                        RoomPurchaseHistoryStore(db),
+                        RoomListStore(db),
+                    )
+                }
+            }
+        return ViewModelProvider.create(viewModels, factory)[SettingsViewModel::class]
     }
 
     /** The sheet over a screen themed from the settings, as the app's shell themes everything. */
@@ -131,6 +167,13 @@ class SettingsEntryTest {
         }
         compose.waitForIdle()
     }
+
+    /** Waits for [condition], running the main looper meanwhile: Room's results resume there. */
+    private fun waitFor(condition: () -> Boolean) =
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            condition()
+        }
 
     private fun startedActivity(): Intent =
         checkNotNull(shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity)
@@ -195,5 +238,32 @@ class SettingsEntryTest {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
         val expected = "${info.versionName ?: "—"} (${PackageInfoCompat.getLongVersionCode(info)})"
         compose.onNodeWithText(expected).performScrollTo()
+    }
+
+    @Test
+    fun `Export All Lists hands every list's text to the share sheet as plain text`() {
+        runBlocking {
+            RoomListStore(db).insertList(
+                ClearList(name = "Weekly Shop", emoji = "🛒", listType = ListType.GROCERY),
+                listOf(
+                    ListItem(name = "Milk", emoji = "🥛", quantity = 2.0, unit = "L"),
+                    ListItem(name = "Eggs", emoji = "🥚", isChecked = true),
+                ),
+            )
+        }
+        show()
+        waitFor { compose.onAllNodesWithText("1 list").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Export All Lists (Text)").performScrollTo().performClick()
+        waitFor { shadowOf(ApplicationProvider.getApplicationContext<Application>()).peekNextStartedActivity() != null }
+        val chooser = startedActivity()
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val shared = checkNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+        assertEquals(Intent.ACTION_SEND, shared.action)
+        assertEquals("text/plain", shared.type)
+        assertEquals(
+            "Clearlist Export\n\n🛒 Weekly Shop\n───────────────\n☐ 🥛 Milk (2 L)\n☑ 🥚 Eggs\n",
+            shared.getStringExtra(Intent.EXTRA_TEXT),
+        )
     }
 }

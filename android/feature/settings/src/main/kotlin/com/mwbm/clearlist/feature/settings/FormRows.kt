@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 
@@ -184,6 +186,42 @@ internal fun FormRow(
     )
 }
 
+/**
+ * A row with iOS swipe actions in a Form (SwiftUI `.swipeActions(edge: .trailing, allowsFullSwipe: false)` on a
+ * section's row): the row slides inside its card, which clips it and the [trailing] buttons it reveals to its rounded
+ * corners; TalkBack offers each button as an action of the row ([SwipeActionsRow]).
+ */
+@Composable
+internal fun SwipeFormRow(
+    position: RowPosition,
+    trailing: List<SwipeAction>,
+    modifier: Modifier = Modifier,
+    separatorStart: Dp = CARD_PADDING,
+    vertical: Dp = ROW_VERTICAL_PADDING,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val shape = position.shape(CARD_RADIUS)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = CARD_INSET)
+            .clip(shape),
+    ) {
+        SwipeActionsRow(modifier, trailing = trailing, allowsFullSwipeTrailing = false) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(cardColor())
+                    .separator(position, separatorStart)
+                    .heightIn(min = ROW_MIN_HEIGHT)
+                    .padding(horizontal = CARD_PADDING, vertical = vertical),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+}
+
 /** A row's title: iOS `Label(title, systemImage:)`, its icon in a 40-point column, or plain text. */
 @Composable
 internal fun RowScope.RowTitle(
@@ -298,6 +336,7 @@ internal fun ActionRow(
     enabled: Boolean = true,
     titleStyle: TextStyle? = null,
     role: Role = Role.Button,
+    valueStyle: TextStyle? = null,
 ) {
     val colors = ClearlistTheme.colors
     val color = if (enabled) colors.text else secondaryText()
@@ -309,7 +348,13 @@ internal fun ActionRow(
         RowTitle(title, symbol, color, titleStyle?.copy(color = color) ?: body(color))
         value?.let {
             Spacer(Modifier.width(8.dp))
-            BasicText(it, style = body(colors.text), maxLines = 1)
+            // A disabled button dims its whole label, a secondary value with it (settings-4's "Empty").
+            val style = valueStyle ?: body(colors.text)
+            BasicText(
+                it,
+                style = if (enabled) style else style.copy(color = style.color.copy(alpha = style.color.alpha * DISABLED_ALPHA)),
+                maxLines = 1,
+            )
         }
         if (chevron) {
             Spacer(Modifier.width(CHEVRON_GAP))
@@ -363,8 +408,9 @@ internal fun body(
 
 /**
  * A text style in the style's typeface (iOS `.app(_:)`). Native's is the system font's text style, whose lines carry
- * Apple's leading (22 points for the 17-point body, 18 for the 13-point footnote, 16 for the 12-point caption), which
- * Roboto's own metrics don't; the bundled typefaces' lines come from the font files on both platforms.
+ * Apple's leading (22 points for the 17-point body, 20 for the 15-point subheadline, 18 for the 13-point footnote, 16
+ * for the 12-point caption), which Roboto's own metrics don't; the bundled typefaces' lines come from the font files on
+ * both platforms.
  */
 @Composable
 @ReadOnlyComposable
@@ -378,6 +424,7 @@ internal fun textStyle(
     val leading =
         when (textStyle) {
             AppTextStyle.BODY -> 22f / 17f
+            AppTextStyle.SUBHEADLINE -> 20f / 15f
             AppTextStyle.FOOTNOTE -> 18f / 13f
             AppTextStyle.CAPTION -> 16f / 12f
             else -> return style

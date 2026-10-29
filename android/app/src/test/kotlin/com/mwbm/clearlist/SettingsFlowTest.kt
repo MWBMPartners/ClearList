@@ -31,6 +31,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -152,5 +153,24 @@ class SettingsFlowTest {
         compose.onNodeWithText("Cancel").performClick()
         waitFor { !shows("Sign in with Google") }
         compose.onNodeWithText("Sign In").performScrollTo()
+    }
+
+    /** M12b: Data counts the lists this account sees, and Export Spending (CSV) opens M11g's Export Data over Settings. */
+    @Test
+    fun `Settings' Data counts the lists, and Export Spending opens Export Data over Settings`() {
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitFor { settingsShown() }
+        // The starter Groceries.
+        compose.onNodeWithText("Export All Lists (Text)").performScrollTo()
+        waitFor { shows("1 list") }
+        compose.onNodeWithText("Clear Purchase History").performScrollTo()
+        compose.onNodeWithText("Empty").assertExists()
+        compose.onNodeWithText("Export Spending (CSV)").performScrollTo().performClick()
+        waitFor { shows("Export Data") }
+        compose.onNodeWithText("All Receipts").assertExists()
+        compose.onNodeWithText("Close").performClick()
+        waitFor { !shows("Export Data") }
+        assertTrue(settingsShown())
     }
 }

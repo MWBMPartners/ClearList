@@ -4,6 +4,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -25,10 +27,11 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Settings in each style, light and dark, beside docs/ios-reference/settings/ (tools/capture_ios_settings.sh): the
  * sheet as it opens (settings-0), at the foot of the form (settings-4, the last iOS page), with AI & Automation on
- * (settings-ai), Shared List Alerts (settings-alerts, tools/ios_gallery_alerts.patch), and the Currency picker
- * (currency). Written to src/test/screenshots/settings/; `check` compares them
- * pixel for pixel. iOS shows sections Android draws only once their tasks land (Learned Shopping Routes, Receipt AI,
- * Data, Credits…), so the pages below the Appearance section don't line up row for row.
+ * (settings-ai), Shared List Alerts (settings-alerts, tools/ios_gallery_alerts.patch), learned routes and the Data
+ * section with something in them (settings-routes and settings-data, tools/ios_gallery_settings_data.patch), and the
+ * Currency picker (currency). Written to src/test/screenshots/settings/; `check` compares them pixel for pixel. iOS
+ * shows rows Android draws only once their tasks land (Features ▸ Loyalty Cards, Household and Store Locations…), and
+ * Data's iCloud Sync, which Android has no counterpart for, so some pages don't line up row for row.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -86,6 +89,44 @@ class SettingsScreenshotTest(
         capture("settings-ai")
     }
 
+    /** iOS `settings-routes-*`: the Learned Shopping Routes header where the iOS capture has it. */
+    @Test
+    fun routes() {
+        scrolledTo("Learned Shopping Routes", ROUTES_HEADER_TOP, SettingsSamples.withData(style, dark))
+        capture("settings-routes")
+    }
+
+    /** iOS `settings-1-*` (one swipe up): no learned route yet, so the hint, where iOS's page has the header. */
+    @Test
+    fun routesEmpty() {
+        scrolledTo("Learned Shopping Routes", EMPTY_ROUTES_HEADER_TOP, SettingsSamples.opened(style, dark))
+        capture("settings-routes-empty")
+    }
+
+    /** iOS `settings-data-*`: "12 records" and "5 lists" (and iOS's iCloud Sync, which Android doesn't show). */
+    @Test
+    fun data() {
+        scrolledTo("Data", DATA_HEADER_TOP, SettingsSamples.withData(style, dark))
+        capture("settings-data")
+    }
+
+    /** Settings showing [state], scrolled so the header [title]'s text starts [top] points below the screen's top. */
+    private fun scrolledTo(
+        title: String,
+        top: Float,
+        state: SettingsState,
+    ) {
+        val scroll = ScrollState(0)
+        compose.showSettings(style, dark) { SettingsFrame(state, scroll = scroll) }
+        val header =
+            compose
+                .onNode(hasText(title) and isHeading())
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        compose.runOnIdle { runBlocking { scroll.scrollBy(header - top * density()) } }
+        compose.waitForIdle()
+    }
+
     @Test
     fun currency() {
         compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.opened(style, dark), page = SettingsPage.CURRENCY) }
@@ -101,6 +142,11 @@ class SettingsScreenshotTest(
     companion object {
         /** Where iOS's capture has the AI & Automation header's top, in points from the top of the screen. */
         private const val AI_HEADER_TOP = 160f
+
+        /** Where settings-routes has Learned Shopping Routes' header, and settings-data the Data header. */
+        private const val ROUTES_HEADER_TOP = 422.5f
+        private const val EMPTY_ROUTES_HEADER_TOP = 314f
+        private const val DATA_HEADER_TOP = 428.5f
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")

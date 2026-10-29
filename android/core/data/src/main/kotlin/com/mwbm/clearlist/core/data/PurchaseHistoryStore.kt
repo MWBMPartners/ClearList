@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
 /** The purchases ticked off on this device (iOS `PurchaseHistory` rows; Room implements it). Device-only, never synced. */
@@ -20,6 +21,15 @@ public interface PurchaseHistoryStore {
     public suspend fun save(record: PurchaseRecord)
 
     public suspend fun delete(record: PurchaseRecord)
+
+    /**
+     * How many records list check-offs left, now and after each change (iOS Settings' `refreshHistoryCount`): the rows
+     * older iOS builds wrote per receipt line have no list name and feed nothing, so they aren't counted.
+     */
+    public fun checkOffCount(): Flow<Int>
+
+    /** Removes every record, receipt lines' too (iOS Settings ▸ Clear Purchase History, `clearHistory`). */
+    public suspend fun clear()
 }
 
 /**
@@ -57,4 +67,16 @@ public interface AisleMemoryStore {
      * ([AisleMemory.learn]), replacing the one it had.
      */
     public suspend fun recordPath(path: ShoppingPath)
+
+    /**
+     * Every learned route, most recently updated first, now and after each change (iOS Settings' `@Query(sort:
+     * \LearnedStoreLayout.lastUpdatedAt, order: .reverse)`).
+     */
+    public fun layouts(): Flow<List<LearnedStoreLayout>>
+
+    /**
+     * Forgets [storeName]'s route and the trips it was learned from (iOS `AisleMemoryService.deleteLayout`), matched
+     * trimmed and lower-cased; the store learns again from its next trips.
+     */
+    public suspend fun deleteLayout(storeName: String)
 }
