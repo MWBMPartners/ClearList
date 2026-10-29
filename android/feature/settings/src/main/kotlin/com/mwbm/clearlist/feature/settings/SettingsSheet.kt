@@ -1,0 +1,294 @@
+package com.mwbm.clearlist.feature.settings
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.network.ShareLinks
+import com.mwbm.clearlist.feature.auth.SignInSheet
+import kotlinx.coroutines.launch
+
+/** What Settings' controls do. The view model answers the settings and the account; the screen, what leaves the app. */
+@Immutable
+public class SettingsActions(
+    public val setStyle: (AppStyle) -> Unit = {},
+    public val setColorScheme: (AppColorScheme) -> Unit = {},
+    public val setDefaultAccent: (String) -> Unit = {},
+    public val setCurrency: (String) -> Unit = {},
+    public val setSwitch: (AppSetting<Boolean>, Boolean) -> Unit = { _, _ -> },
+    public val setDefaultListType: (ListType) -> Unit = {},
+    public val editName: (String) -> Unit = {},
+    public val saveName: () -> Unit = {},
+    /** Sign Out, once confirmed. */
+    public val signOut: () -> Unit = {},
+    /** Signed out: the sign-in sheet over Settings. */
+    public val signIn: () -> Unit = {},
+    /** About ▸ Share ClearList: the Android share sheet with "Shop together with ClearList:" and the app's link. */
+    public val shareApp: () -> Unit = {},
+    /** About ▸ Get ClearList: the app's link (https://clearl1st.mwbm.io/get). */
+    public val getApp: () -> Unit = {},
+    /** About ▸ Send Feedback: an email to feedback@clearlist.app. */
+    public val sendFeedback: () -> Unit = {},
+)
+
+/**
+ * Settings' view model for one showing of the sheet: it lives in a store of the sheet's own, cleared when the sheet
+ * leaves (iOS's sheet state, such as a display name typed but not saved, goes with the sheet), made by [parent]'s
+ * factory (Hilt's, from the back stack entry).
+ */
+@Composable
+public fun settingsViewModel(parent: ViewModelStoreOwner): SettingsViewModel {
+    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    return hiltViewModel<SettingsViewModel>(owner)
+}
+
+/** A sheet's own view model store, made with its screen's factory and extras. */
+private class SheetViewModelStoreOwner(
+    private val parent: ViewModelStoreOwner,
+) : ViewModelStoreOwner,
+    HasDefaultViewModelProviderFactory {
+    override val viewModelStore: ViewModelStore = ViewModelStore()
+
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
+        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelProviderFactory ?: ViewModelProvider.NewInstanceFactory()
+
+    override val defaultViewModelCreationExtras: CreationExtras
+        get() = (parent as? HasDefaultViewModelProviderFactory)?.defaultViewModelCreationExtras ?: CreationExtras.Empty
+}
+
+/** The screens inside the Settings sheet's navigation stack (iOS `NavigationStack` pushes). */
+internal enum class SettingsPage {
+    MAIN,
+    CURRENCY,
+}
+
+/**
+ * Settings (iOS `SettingsView`, ViewsSettingsView.swift), as a sheet over Home at the large detent with "Done" on
+ * glass: every row writes its setting at once, so a new style restyles the app (Settings with it) while it's still
+ * open. Signed out, Account ▸ Sign In opens the sign-in sheet over it; signing in or out rebuilds the app for the
+ * account, which closes Settings, as on iOS. Done, a drag, the dim or Back close it ([onDismiss], once it has gone);
+ * Back first leaves the Currency picker.
+ */
+@Composable
+public fun SettingsSheet(
+    viewModel: SettingsViewModel,
+    onDismiss: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val message = stringResource(R.string.settings_share_app_message)
+    val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    var signingIn by rememberSaveable { mutableStateOf(false) }
+    val actions =
+        remember(viewModel, context, message) {
+            SettingsActions(
+                setStyle = viewModel::setStyle,
+                setColorScheme = viewModel::setColorScheme,
+                setDefaultAccent = viewModel::setDefaultAccent,
+                setCurrency = viewModel::setCurrency,
+                setSwitch = viewModel::setSwitch,
+                setDefaultListType = viewModel::setDefaultListType,
+                editName = viewModel::editName,
+                saveName = viewModel::saveName,
+                signOut = viewModel::signOut,
+                signIn = { signingIn = true },
+                shareApp = {
+                    // iOS `OutgoingShare.present(urlString:message:)`: the message, then the link on its own line, as text.
+                    val text = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$message\n${ShareLinks.APP}")
+                    shareSheet.launch(Intent.createChooser(text, null))
+                },
+                getApp = { context.open(Intent(Intent.ACTION_VIEW, ShareLinks.APP.toUri())) },
+                sendFeedback = { context.open(Intent(Intent.ACTION_SENDTO, FEEDBACK_MAIL.toUri())) },
+            )
+        }
+    SettingsSheet(state, actions, appVersion(), onDismiss)
+    // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
+    if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
+}
+
+/**
+ * The sheet showing [state]. [version] is About ▸ Version's "1.0 (1)". [initialPage], [scroll] and [currencyList] open it
+ * as screenshots need it.
+ */
+@Composable
+internal fun SettingsSheet(
+    state: SettingsState,
+    actions: SettingsActions,
+    version: String,
+    onDismiss: () -> Unit,
+    sheetState: ClearlistSheetState = rememberClearlistSheetState(listOf(SheetDetent.Large)),
+    initialPage: SettingsPage = SettingsPage.MAIN,
+    initialQuery: String = "",
+    scroll: ScrollState = rememberScrollState(),
+    currencyList: LazyListState = rememberLazyListState(),
+) {
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    val scope = rememberCoroutineScope()
+    val dismissed by rememberUpdatedState(onDismiss)
+    val close: () -> Unit = {
+        scope.launch {
+            sheetState.hide()
+            dismissed()
+        }
+    }
+    var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
+    ClearlistBottomSheet(onDismissRequest = { dismissed() }, state = sheetState, containerColor = ClearlistTheme.colors.canvas) {
+        BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                // A push from the trailing edge, as a navigation stack does; back slides the other way.
+                val forward = targetState != SettingsPage.MAIN
+                slideInHorizontally(tween(PUSH_MILLIS)) { if (forward) it else -it / 3 } togetherWith
+                    slideOutHorizontally(tween(PUSH_MILLIS)) { if (forward) -it / 3 else it }
+            },
+            label = "settings push",
+        ) { shown ->
+            when (shown) {
+                SettingsPage.MAIN ->
+                    SettingsContent(
+                        state,
+                        actions,
+                        version,
+                        scroll,
+                        onDone = close,
+                        onCurrency = {
+                            query = ""
+                            page = SettingsPage.CURRENCY
+                        },
+                        onSignOut = { confirmingSignOut = true },
+                    )
+                SettingsPage.CURRENCY ->
+                    CurrencyPicker(
+                        selection = state.currencyCode,
+                        query = query,
+                        onQueryChange = { query = it },
+                        onSelect = { code ->
+                            actions.setCurrency(code)
+                            page = SettingsPage.MAIN
+                        },
+                        onBack = { page = SettingsPage.MAIN },
+                        listState = currencyList,
+                    )
+            }
+        }
+    }
+    if (confirmingSignOut) {
+        // iOS's confirmation dialog: the step in red, and Cancel (ViewsSettingsView.swift:177-189).
+        AlertDialog(
+            onDismissRequest = { confirmingSignOut = false },
+            title = { Text(stringResource(R.string.settings_sign_out_title)) },
+            text = { Text(stringResource(R.string.settings_sign_out_message)) },
+            confirmButton = {
+                TextButton({
+                    confirmingSignOut = false
+                    actions.signOut()
+                }) { Text(stringResource(R.string.settings_sign_out), color = ClearlistTheme.tokens.system.red) }
+            },
+            dismissButton = { TextButton({ confirmingSignOut = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
+}
+
+/** "Settings" and Done, then the form. */
+@Composable
+private fun SettingsContent(
+    state: SettingsState,
+    actions: SettingsActions,
+    version: String,
+    scroll: ScrollState,
+    onDone: () -> Unit,
+    onCurrency: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val title = stringResource(R.string.settings_title)
+    Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
+        SheetBar(title, trailing = { SheetButton(stringResource(R.string.settings_done), onClick = onDone) })
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            FormSections(settingsSections(state, actions, version, onCurrency, onSignOut))
+            Spacer(Modifier.height(footInset() + 32.dp))
+        }
+    }
+}
+
+/** About ▸ Version: the app's version and build (iOS `CFBundleShortVersionString (CFBundleVersion)`), "—" when unknown. */
+@Composable
+private fun appVersion(): String {
+    val context = LocalContext.current
+    val (name, build) =
+        remember(context) {
+            val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            (info?.versionName ?: UNKNOWN) to (info?.let { PackageInfoCompat.getLongVersionCode(it).toString() } ?: UNKNOWN)
+        }
+    return stringResource(R.string.settings_version_value, name, build)
+}
+
+/** Opens [intent] in another app, or does nothing when there's none for it (no browser, no mail app). */
+private fun Context.open(intent: Intent) {
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // iOS's `Link` does nothing either when nothing can open it.
+    }
+}
+
+/** iOS's Send Feedback link (ViewsSettingsView.swift:852). */
+internal const val FEEDBACK_MAIL: String = "mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"
+
+private const val UNKNOWN = "—"
+private const val PUSH_MILLIS = 350

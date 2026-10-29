@@ -56,6 +56,8 @@ import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
+import com.mwbm.clearlist.feature.settings.SettingsSheet
+import com.mwbm.clearlist.feature.settings.settingsViewModel
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
 import java.util.UUID
 
@@ -82,10 +84,12 @@ fun ClearlistAppShell(
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                     // The New List sheet while it shows: a new presentation each time it opens (iOS
-                    // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet; Settings
-                    // (M12) and Buy Again (M11) come with theirs.
+                    // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet; Buy
+                    // Again (M11) comes with its own.
                     var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
                     val onNewList = { newListPresentation = UUID.randomUUID().toString() }
+                    // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:225-227), from Home's toolbar.
+                    var settingsShown by rememberSaveable { mutableStateOf(false) }
                     // The template whose screen asked to start a list from it (its banner's Start List).
                     var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
                     MainShell(
@@ -98,6 +102,7 @@ fun ClearlistAppShell(
                                 onOpenList = { openList(it.id) },
                                 onNewList = onNewList,
                                 tabBar = tabBar,
+                                onShowSettings = { settingsShown = true },
                             )
                         },
                         list = { route, onBack ->
@@ -124,6 +129,8 @@ fun ClearlistAppShell(
                                     onDismiss = { templateStartId = null },
                                 )
                             }
+                            // Settings over Home, with a view model of its own made from Home's entry.
+                            if (settingsShown) SettingsSheet(settingsViewModel(homeEntry), onDismiss = { settingsShown = false })
                             // Over whatever the Lists tab shows, so it can slide away over the list it opens.
                             newListPresentation?.let { presentation ->
                                 NewListSheet(

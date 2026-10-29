@@ -82,7 +82,7 @@ internal data class HomeActions(
  * the lists, the lists and templates themselves with every row action, the dialogs those actions open, the Undo bar
  * after a delete, the Archive sheet, and at the foot Native's New List button or the style's tab bar ([tabBar], told
  * whether there are lists: New list shows only then). [onOpenList] opens a list (also one just started from a
- * template); [onShowSettings] opens Settings (M12) and [onBuyAgain] Buy Again for a receipt (M11).
+ * template); [onShowSettings] opens Settings and [onBuyAgain] Buy Again for a receipt (M11).
  */
 @Composable
 public fun HomeScreen(

@@ -1,0 +1,369 @@
+package com.mwbm.clearlist.feature.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.mwbm.clearlist.core.data.AiSettings
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
+
+/** "Find Receipts in Photos" (iOS `auto-detect-receipts`, inventory §6). */
+public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
+
+/**
+ * The form, in iOS's order (ViewsSettingsView.swift:113-128). What later tasks build isn't drawn until they do:
+ * Shared List Alerts (M9g), Learned Shopping Routes and Data (M12b), Features ▸ Loyalty Cards, Household and Store
+ * Locations, Receipt AI, AI & Automation ▸ AI Shortcuts Pack, About ▸ Credits, and Account's deletion, backup and
+ * recovery rows. Travel ▸ Scan Calendar Now shows as iOS shows it without calendar access: off.
+ */
+@Composable
+internal fun settingsSections(
+    state: SettingsState,
+    actions: SettingsActions,
+    version: String,
+    onCurrency: () -> Unit,
+    onSignOut: () -> Unit,
+): List<FormSection> =
+    listOf(
+        accountSection(state.account, actions, onSignOut),
+        appearanceSection(state, actions, onCurrency),
+        shoppingSection(state, actions),
+        featuresSection(state, actions),
+        aiSection(state, actions),
+        travelSection(state, actions),
+        listsSection(state, actions),
+        aboutSection(version, actions),
+    )
+
+/** A switch row bound to [setting]. */
+private fun switchRow(
+    state: SettingsState,
+    actions: SettingsActions,
+    setting: AppSetting<Boolean>,
+    title: @Composable () -> String,
+    symbol: String? = null,
+): @Composable (RowPosition) -> Unit =
+    { position ->
+        ToggleRow(position, title(), state.isOn(setting), { actions.setSwitch(setting, it) }, symbol = symbol)
+    }
+
+// Account (:262-347)
+
+@Composable
+private fun accountSection(
+    rows: AccountRows,
+    actions: SettingsActions,
+    onSignOut: () -> Unit,
+): FormSection {
+    val header = stringResource(R.string.settings_account)
+    if (!rows.isSignedIn) {
+        return FormSection(
+            header,
+            listOf(
+                { position ->
+                    FormRow(position) {
+                        BasicText(stringResource(R.string.settings_sign_in_prompt), style = appText(14f, secondaryText()))
+                    }
+                },
+                { position ->
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_sign_in),
+                        actions.signIn,
+                        symbol = "person.crop.circle",
+                        titleStyle = appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+                    )
+                },
+            ),
+        )
+    }
+    val signedIn: @Composable (RowPosition) -> Unit = { position ->
+        val tokens = ClearlistTheme.tokens
+        FormRow(position, Modifier.semantics(mergeDescendants = true) {}, separatorStart = CARD_PADDING + LABEL_ICON_WIDTH) {
+            Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                Symbol("person.crop.circle.badge.checkmark", 15f, tokens.colors.text)
+            }
+            BasicText(stringResource(R.string.settings_signed_in), Modifier.weight(1f), style = appText(15f, tokens.colors.text))
+            Symbol("checkmark.icloud.fill", 15f, tokens.system.green)
+        }
+    }
+    val name: @Composable (RowPosition) -> Unit = { position -> DisplayNameRow(position, rows, actions) }
+    val error: (@Composable (RowPosition) -> Unit)? =
+        rows.error?.let { message ->
+            { position ->
+                FormRow(position, vertical = 12.dp) {
+                    BasicText(message, style = appText(13f, ClearlistTheme.tokens.system.red))
+                }
+            }
+        }
+    val signOut: @Composable (RowPosition) -> Unit = { position ->
+        ActionRow(
+            position,
+            stringResource(R.string.settings_sign_out),
+            onSignOut,
+            enabled = !rows.signOutBlocked,
+            titleStyle = body(ClearlistTheme.tokens.system.red),
+        )
+    }
+    return FormSection(
+        header,
+        listOfNotNull(signedIn, name, error, signOut),
+        footer = stringResource(R.string.settings_account_footer),
+    )
+}
+
+/**
+ * The display name others see (:273-302): the field (words capitalised, capped at 60 as it's typed), then Save in the
+ * accent, a spinner while saving, or the green tick once saved. Save is off for a blank name or the one already saved.
+ */
+@Composable
+private fun DisplayNameRow(
+    position: RowPosition,
+    rows: AccountRows,
+    actions: SettingsActions,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val placeholder = stringResource(R.string.settings_display_name)
+    FormRow(position) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (rows.nameDraft.isEmpty()) BasicText(placeholder, style = body(tokens.system.placeholder))
+            BasicTextField(
+                rows.nameDraft,
+                actions.editName,
+                Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                textStyle = body(colors.text),
+                singleLine = true,
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { actions.saveName() }),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        when {
+            rows.isSavingName -> CircularProgressIndicator(Modifier.size(20.dp), color = secondaryText(), strokeWidth = 2.dp)
+            rows.nameSaved ->
+                Symbol("checkmark.circle.fill", 17f, tokens.system.green, contentDescription = stringResource(R.string.settings_name_saved))
+            else ->
+                BasicText(
+                    stringResource(R.string.settings_save),
+                    Modifier.clickable(enabled = rows.canSaveName, role = Role.Button, onClick = actions.saveName),
+                    style = appText(14f, if (rows.canSaveName) colors.accent else secondaryText(), FontWeight.SemiBold),
+                )
+        }
+    }
+}
+
+// Appearance (:373-417)
+
+@Composable
+private fun appearanceSection(
+    state: SettingsState,
+    actions: SettingsActions,
+    onCurrency: () -> Unit,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_appearance),
+        listOf(
+            { position ->
+                val colors = ClearlistTheme.colors
+                FormRow(position, vertical = STYLE_ROW_PADDING) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        BasicText(stringResource(R.string.settings_style), style = body(colors.text))
+                        StylePicker(state.style, actions.setStyle)
+                        val design = ClearlistStyle.fromRaw(state.style.raw)
+                        BasicText(stringResource(design.summary), style = footnote(secondaryText()))
+                    }
+                }
+            },
+            { position ->
+                FormRow(position, vertical = SEGMENT_ROW_PADDING) { LightDarkPicker(state.colorScheme, actions.setColorScheme) }
+            },
+            { position ->
+                FormRow(position, vertical = STACK_ROW_PADDING) { AccentSwatches(state.defaultAccentHex, actions.setDefaultAccent) }
+            },
+            { position ->
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_currency),
+                    onCurrency,
+                    value = CurrencyCatalog.summary(state.currencyCode, LocalLocale.current.platformLocale),
+                    chevron = true,
+                )
+            },
+        ),
+    )
+
+// Shopping (:452-461)
+
+@Composable
+private fun shoppingSection(
+    state: SettingsState,
+    actions: SettingsActions,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_shopping),
+        listOf(
+            switchRow(state, actions, AppSetting.SHAKE_ENABLED, { stringResource(R.string.settings_shake) }),
+            switchRow(state, actions, AppSetting.KEEP_SCREEN_ON, { stringResource(R.string.settings_keep_screen_on) }),
+        ),
+        footer = stringResource(R.string.settings_shopping_footer),
+    )
+
+// Features (:540-571): Loyalty Cards, Household and Store Locations come with their screens.
+
+@Composable
+private fun featuresSection(
+    state: SettingsState,
+    actions: SettingsActions,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_features),
+        listOf { position ->
+            ToggleRow(
+                position,
+                stringResource(R.string.settings_find_receipts),
+                state.isOn(AppSetting.AUTO_DETECT_RECEIPTS),
+                { actions.setSwitch(AppSetting.AUTO_DETECT_RECEIPTS, it) },
+                Modifier.tagged(AUTO_DETECT_RECEIPTS_TAG),
+                symbol = "photo.on.rectangle.angled",
+                caption = stringResource(R.string.settings_find_receipts_caption),
+                iconAbove = true,
+            )
+        },
+    )
+
+// AI & Automation (:664-692): AI Shortcuts Pack comes with its screen.
+
+@Composable
+private fun aiSection(
+    state: SettingsState,
+    actions: SettingsActions,
+): FormSection {
+    val master = switchRow(state, actions, AiSettings.MASTER, { stringResource(R.string.settings_ai_enable) }, symbol = "wand.and.stars")
+    val permissions =
+        if (!state.showsAiPermissions) {
+            emptyList()
+        } else {
+            listOf(
+                switchRow(state, actions, AppSetting.AI_ADDING_ITEMS, { stringResource(R.string.settings_ai_adding_items) }),
+                switchRow(state, actions, AppSetting.AI_READING_LISTS, { stringResource(R.string.settings_ai_reading_lists) }),
+                switchRow(state, actions, AppSetting.AI_READING_SPENDING, { stringResource(R.string.settings_ai_reading_spending) }),
+                switchRow(state, actions, AppSetting.AI_CREATING_LISTS, { stringResource(R.string.settings_ai_creating_lists) }),
+                switchRow(state, actions, AppSetting.AI_CHECKING_OFF, { stringResource(R.string.settings_ai_checking_off) }),
+            )
+        }
+    return FormSection(
+        stringResource(R.string.settings_ai),
+        listOf(master) + permissions,
+        headerSymbol = "cpu",
+        footer = stringResource(if (state.showsAiPermissions) R.string.settings_ai_footer_on else R.string.settings_ai_footer_off),
+    )
+}
+
+// Travel (:697-733)
+
+@Composable
+private fun travelSection(
+    state: SettingsState,
+    actions: SettingsActions,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_travel),
+        listOf(
+            switchRow(
+                state,
+                actions,
+                AppSetting.TRAVEL_DETECTION_ENABLED,
+                { stringResource(R.string.settings_calendar_scanning) },
+                symbol = "calendar.badge.clock",
+            ),
+            { position ->
+                // iOS turns this on only with calendar access, which the app doesn't ask for yet (the travel task does).
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_scan_calendar_now),
+                    {},
+                    symbol = "magnifyingglass",
+                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && HAS_CALENDAR_ACCESS,
+                )
+            },
+        ),
+        headerSymbol = "airplane",
+        footer = stringResource(R.string.settings_travel_footer),
+    )
+
+// Lists (:738-749)
+
+@Composable
+private fun listsSection(
+    state: SettingsState,
+    actions: SettingsActions,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_lists),
+        listOf(
+            { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
+            switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
+        ),
+    )
+
+// About (:828-861): Credits comes with the licences.
+
+@Composable
+private fun aboutSection(
+    version: String,
+    actions: SettingsActions,
+): FormSection =
+    FormSection(
+        stringResource(R.string.settings_about),
+        listOf(
+            { position -> ValueRow(position, stringResource(R.string.settings_version), version) },
+            { position ->
+                ActionRow(position, stringResource(R.string.settings_share_app), actions.shareApp, symbol = "square.and.arrow.up")
+            },
+            { position -> ActionRow(position, stringResource(R.string.settings_get_app), actions.getApp, symbol = "arrow.down.app") },
+            { position -> ActionRow(position, stringResource(R.string.settings_send_feedback), actions.sendFeedback, symbol = "envelope") },
+        ),
+    )
+
+/** iOS `.app(.footnote)`: 13, Compact's 12. */
+@Composable
+@ReadOnlyComposable
+private fun footnote(color: Color): TextStyle = textStyle(AppTextStyle.FOOTNOTE, color)
+
+/** Calendar access (iOS `hasCalendarAccess`): the app doesn't declare or ask for `READ_CALENDAR` until travel detection is built. */
+private const val HAS_CALENDAR_ACCESS = false
+
+private val STYLE_ROW_PADDING = 18.5.dp
+private val STACK_ROW_PADDING = 15.dp
+private val SEGMENT_ROW_PADDING = 14.dp

@@ -1,0 +1,236 @@
+package com.mwbm.clearlist.feature.settings
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.data.AiSettings
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.SettingsAccount
+import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.network.DisplayNames
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import javax.inject.Inject
+
+/**
+ * What Settings shows (iOS `SettingsView`'s `@AppStorage` values and account state, ViewsSettingsView.swift:15-106):
+ * every setting it binds, as [AppSettings] holds it now, and the account section.
+ */
+@Immutable
+public data class SettingsState(
+    val style: AppStyle = AppSetting.APP_STYLE.default,
+    val colorScheme: AppColorScheme = AppSetting.COLOR_SCHEME.default,
+    /** "" is Auto: a new list takes its kind's colour. */
+    val defaultAccentHex: String = AppSetting.DEFAULT_ACCENT_HEX.default,
+    val currencyCode: String = AppSetting.CURRENCY_CODE.default,
+    val defaultListType: ListType = AppSetting.DEFAULT_LIST_TYPE.default,
+    /** Each switch Settings shows, on or off. */
+    val switches: Map<AppSetting<Boolean>, Boolean> = SettingsViewModel.SWITCHES.associateWith { it.default },
+    val account: AccountRows = AccountRows(),
+) {
+    public fun isOn(switch: AppSetting<Boolean>): Boolean = switches[switch] ?: switch.default
+
+    /** AI & Automation's five switches show only while its master switch is on (ViewsSettingsView.swift:670). */
+    val showsAiPermissions: Boolean get() = isOn(AiSettings.MASTER)
+}
+
+/**
+ * Settings ▸ Account (ViewsSettingsView.swift:262-347): signed in, the display name being edited beside the saved
+ * one, saving, saved, and the last error; signed out, only the Sign In prompt.
+ */
+@Immutable
+public data class AccountRows(
+    val isSignedIn: Boolean = false,
+    /** The display-name field, capped at the server's 60 characters as it's typed. */
+    val nameDraft: String = "",
+    /** The profile's name once read or saved; null while unknown. */
+    val savedName: String? = null,
+    val isSavingName: Boolean = false,
+    /** The green tick in Save's place, until the name is edited again. */
+    val nameSaved: Boolean = false,
+    /** The last failure (a save, a sign-out), in red under the field. */
+    val error: String? = null,
+    /** A deletion the server hasn't confirmed: Sign Out is off until it's retried. */
+    val signOutBlocked: Boolean = false,
+) {
+    /** The name Save sends: iOS trims `.whitespacesAndNewlines`. */
+    val trimmedName: String get() = nameDraft.trim()
+
+    /** Save is off for a blank name or the one already saved (ViewsSettingsView.swift:294). */
+    val canSaveName: Boolean get() = trimmedName.isNotEmpty() && trimmedName != (savedName ?: "")
+}
+
+/**
+ * Settings' view model (iOS `SettingsView`): each row writes its setting the moment it changes, as `@AppStorage`
+ * does, and every screen reading that setting follows at once (a new style restyles the app while Settings is still
+ * open). A write finishes even if Settings closes as it's made. The account's name and Sign Out go through
+ * [SettingsAccount], on the app's scope.
+ */
+@HiltViewModel
+public class SettingsViewModel
+    @Inject
+    constructor(
+        private val settings: AppSettings,
+        private val account: SettingsAccount,
+    ) : ViewModel() {
+        public companion object {
+            /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
+            public val SWITCHES: List<AppSetting<Boolean>> =
+                listOf(
+                    AppSetting.SHAKE_ENABLED,
+                    AppSetting.KEEP_SCREEN_ON,
+                    AppSetting.AUTO_DETECT_RECEIPTS,
+                    AiSettings.MASTER,
+                ) + AiSettings.PERMISSIONS +
+                    listOf(
+                        AppSetting.TRAVEL_DETECTION_ENABLED,
+                        AppSetting.SMART_SUGGESTIONS,
+                    )
+
+            /** The settings Settings binds: the 16 iOS shows on the screen (STATUS M5d). */
+            internal val BOUND: List<AppSetting<*>> =
+                listOf(
+                    AppSetting.APP_STYLE,
+                    AppSetting.COLOR_SCHEME,
+                    AppSetting.DEFAULT_ACCENT_HEX,
+                    AppSetting.CURRENCY_CODE,
+                    AppSetting.DEFAULT_LIST_TYPE,
+                ) + SWITCHES
+        }
+
+        private val mutableState = MutableStateFlow(SettingsState(account = AccountRows()).withSettings())
+        public val state: StateFlow<SettingsState> = mutableState.asStateFlow()
+
+        init {
+            viewModelScope.launch {
+                merge(*BOUND.map { settings.flow(it) }.toTypedArray()).collect { mutableState.update { it.withSettings() } }
+            }
+            viewModelScope.launch {
+                account.account.map { it.isAuthenticated }.distinctUntilChanged().collect { signedIn ->
+                    mutableState.update {
+                        it.copy(
+                            account =
+                                it.account.copy(
+                                    isSignedIn = signedIn,
+                                    savedName = account.savedDisplayName,
+                                    signOutBlocked = account.hasPendingAccountDeletion,
+                                ),
+                        )
+                    }
+                    // iOS `.task`: the profile's name, into the field unless something was typed meanwhile.
+                    if (signedIn) {
+                        val name = account.loadDisplayName()
+                        mutableState.update {
+                            val rows = it.account
+                            it.copy(
+                                account =
+                                    rows.copy(
+                                        savedName = account.savedDisplayName,
+                                        nameDraft = rows.nameDraft.ifEmpty { name.orEmpty() },
+                                    ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun SettingsState.withSettings(): SettingsState =
+            copy(
+                style = settings[AppSetting.APP_STYLE],
+                colorScheme = settings[AppSetting.COLOR_SCHEME],
+                defaultAccentHex = settings[AppSetting.DEFAULT_ACCENT_HEX],
+                currencyCode = settings[AppSetting.CURRENCY_CODE],
+                defaultListType = settings[AppSetting.DEFAULT_LIST_TYPE],
+                switches = SWITCHES.associateWith { settings[it] },
+            )
+
+        public fun setStyle(style: AppStyle): Unit = write(AppSetting.APP_STYLE, style)
+
+        public fun setColorScheme(scheme: AppColorScheme): Unit = write(AppSetting.COLOR_SCHEME, scheme)
+
+        /** A colour hex from the presets, or "" for Auto. */
+        public fun setDefaultAccent(hex: String): Unit = write(AppSetting.DEFAULT_ACCENT_HEX, hex)
+
+        public fun setCurrency(code: String): Unit = write(AppSetting.CURRENCY_CODE, code)
+
+        public fun setDefaultListType(type: ListType): Unit = write(AppSetting.DEFAULT_LIST_TYPE, type)
+
+        public fun setSwitch(
+            switch: AppSetting<Boolean>,
+            on: Boolean,
+        ) {
+            require(switch in SWITCHES) { "$switch isn't a Settings switch" }
+            write(switch, on)
+        }
+
+        /** The display-name field changed: capped at 60 characters, as the server takes no more; the tick goes. */
+        public fun editName(text: String) {
+            val capped = ServerBounds.text(text, DisplayNames.MAX_LENGTH)
+            mutableState.update { it.copy(account = it.account.copy(nameDraft = capped, nameSaved = false)) }
+        }
+
+        /** Save: the trimmed name to the profile and every membership; the tick once saved, else the error. */
+        public fun saveName() {
+            val rows = state.value.account
+            if (!rows.canSaveName || rows.isSavingName) return
+            mutableState.update { it.copy(account = it.account.copy(isSavingName = true, error = null)) }
+            val saving = account.saveDisplayName(rows.trimmedName)
+            viewModelScope.launch {
+                val error = saving.await()
+                mutableState.update {
+                    it.copy(
+                        account =
+                            it.account.copy(
+                                isSavingName = false,
+                                nameSaved = error == null,
+                                savedName = account.savedDisplayName,
+                                error = error,
+                            ),
+                    )
+                }
+            }
+        }
+
+        /**
+         * Sign Out, once confirmed: this phone stops getting the account's alerts, then the account signs out and the
+         * app rebuilds for nobody, Settings with it. A refusal shows under the name field.
+         */
+        public fun signOut() {
+            val signingOut = account.signOut()
+            viewModelScope.launch {
+                val error = signingOut.await() ?: return@launch
+                mutableState.update { it.copy(account = it.account.copy(error = error)) }
+            }
+        }
+
+        /** iOS writes `@AppStorage` at once; a write that can't reach the disk leaves the old value, which the row shows again. */
+        private fun <T> write(
+            setting: AppSetting<T>,
+            value: T,
+        ) {
+            viewModelScope.launch {
+                withContext(NonCancellable) {
+                    try {
+                        settings.set(setting, value)
+                    } catch (_: IOException) {
+                        mutableState.update { it.withSettings() }
+                    }
+                }
+            }
+        }
+    }

@@ -1,0 +1,190 @@
+package com.mwbm.clearlist.feature.settings
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.InMemoryAppSettings
+import com.mwbm.clearlist.core.data.InMemoryStore
+import com.mwbm.clearlist.core.data.SettingsAccount
+import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.ClearlistTokens
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.ListAlertKind
+import com.mwbm.clearlist.core.model.PushPlatform
+import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpResponse
+import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.ListAlerts
+import com.mwbm.clearlist.core.sync.ListAlertsHost
+import com.mwbm.clearlist.core.sync.NotifyReply
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
+
+/**
+ * Settings as the app shows it, through its view model: a style chosen restyles the screen at once (the theme reads
+ * the same settings, as the app's shell does), and About's rows hand off to other apps with iOS's text and links.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = IPHONE_QUALIFIERS)
+class SettingsEntryTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val settings = InMemoryAppSettings()
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    private fun viewModel(): SettingsViewModel {
+        val auth =
+            AuthClient(
+                SupabaseConfig("https://example.invalid", "anon"),
+                HttpTransport { _, _ -> HttpResponse(500, "") },
+                InMemorySessionStore(),
+                scope,
+            )
+        val host =
+            object : ListAlertsHost {
+                override val isAuthenticated get() = auth.isAuthenticated
+                override val accountScope get() = auth.accountScope
+
+                override suspend fun notifyList(
+                    listId: UUID,
+                    kind: ListAlertKind,
+                    itemIds: List<UUID>,
+                ) = NotifyReply(200, "{}")
+
+                override suspend fun registerPushDevice(
+                    token: String,
+                    environment: String,
+                    platform: PushPlatform,
+                ) = Unit
+
+                override suspend fun unregisterPushDevice(token: String) = Unit
+
+                override fun hasUnsentItems(listId: UUID) = false
+            }
+        val engine = SharedListSyncEngine(auth, FakeBackend(), InMemoryStore(), InMemoryPreferenceStore(), scope)
+        return SettingsViewModel(settings, SettingsAccount(auth, engine, ListAlerts(InMemoryPreferenceStore(), host, scope), scope))
+    }
+
+    /** The sheet over a screen themed from the settings, as the app's shell themes everything. */
+    private fun show() {
+        val vm = viewModel()
+        compose.setContent {
+            val style by settings.flow(AppSetting.APP_STYLE).collectAsStateWithLifecycle(settings[AppSetting.APP_STYLE])
+            ClearlistTheme(style = ClearlistStyle.fromRaw(style.raw), darkMode = false) {
+                CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
+                    SettingsSheet(vm, onDismiss = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun startedActivity(): Intent =
+        checkNotNull(shadowOf(ApplicationProvider.getApplicationContext<Application>()).nextStartedActivity)
+
+    @Test
+    fun `choosing a style stores it and restyles the sheet at once`() {
+        show()
+        assertEquals(canvas(ClearlistStyle.NATIVE), canvasPixel())
+        compose.onNodeWithTag("style-ledger").performClick()
+        compose.waitForIdle()
+        assertEquals(AppStyle.LEDGER, settings[AppSetting.APP_STYLE])
+        compose.onNodeWithTag("style-ledger").assertIsSelected()
+        compose.onNodeWithText("Black and white, editorial").assertExists()
+        assertEquals(canvas(ClearlistStyle.LEDGER), canvasPixel())
+    }
+
+    private fun canvas(style: ClearlistStyle): Int =
+        ClearlistTokens
+            .of(style, darkMode = false)
+            .colors.canvas
+            .toArgb()
+
+    /** The sheet's background left of the Account header (12 dp in, 90 dp below the sheet's top). */
+    private fun canvasPixel(): Int {
+        val image = compose.onRoot().captureToImage()
+        val density = compose.activity.resources.displayMetrics.density
+        val pixels = IntArray(1)
+        image.readPixels(pixels, startX = (12 * density).toInt(), startY = ((62 + 90) * density).toInt(), width = 1, height = 1)
+        return pixels.single()
+    }
+
+    @Test
+    fun `Share ClearList hands iOS's message and the app's link to the share sheet`() {
+        show()
+        compose.onNodeWithText("Share ClearList").performScrollTo().performClick()
+        val chooser = startedActivity()
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val shared = checkNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+        assertEquals(Intent.ACTION_SEND, shared.action)
+        assertEquals("text/plain", shared.type)
+        assertEquals("Shop together with ClearList:\nhttps://clearl1st.mwbm.io/get", shared.getStringExtra(Intent.EXTRA_TEXT))
+    }
+
+    @Test
+    fun `Get ClearList opens the app's link, and Send Feedback writes to iOS's address`() {
+        show()
+        compose.onNodeWithText("Get ClearList").performScrollTo().performClick()
+        val link = startedActivity()
+        assertEquals(Intent.ACTION_VIEW, link.action)
+        assertEquals(Uri.parse("https://clearl1st.mwbm.io/get"), link.data)
+        compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
+        val mail = startedActivity()
+        assertEquals(Intent.ACTION_SENDTO, mail.action)
+        assertEquals(Uri.parse("mailto:feedback@clearlist.app?subject=Clearlist%20Feedback"), mail.data)
+    }
+
+    @Test
+    fun `About shows this build's version`() {
+        show()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val expected = "${info.versionName ?: "—"} (${PackageInfoCompat.getLongVersionCode(info)})"
+        compose.onNodeWithText(expected).performScrollTo()
+    }
+}

@@ -61,6 +61,8 @@ dependencies {
     implementation(project(":feature:auth"))
     // The name prompt before a join.
     implementation(project(":feature:sharing"))
+    // Settings, a sheet over Home.
+    implementation(project(":feature:settings"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

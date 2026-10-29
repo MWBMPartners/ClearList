@@ -1,0 +1,39 @@
+plugins {
+    id("clearlist.android.library")
+    id("clearlist.android.compose")
+    id("clearlist.android.hilt")
+    id("clearlist.android.roborazzi")
+}
+
+android {
+    namespace = "com.mwbm.clearlist.feature.settings"
+}
+
+dependencies {
+    // The settings every row writes (AppSettings) and the account's name and Sign Out (SettingsAccount).
+    implementation(project(":core:data"))
+    // The display-name rule (DisplayNames), the app's link and the share text (ShareLinks, OutgoingShare).
+    implementation(project(":core:network"))
+    // The Currency picker's choices (CurrencyCatalog).
+    implementation(project(":core:features-logic"))
+    implementation(project(":core:designsystem"))
+    // Signed out, Account ▸ Sign In opens the sign-in sheet.
+    implementation(project(":feature:auth"))
+    implementation(libs.androidx.compose.foundation)
+    // Ripples, the menus, the confirmation and the progress spinner.
+    implementation(libs.androidx.compose.material3)
+    // Back leaves the Currency picker before it closes Settings; the Android share sheet and the mail app.
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+    // The app's version (PackageInfoCompat) and links as Uris (toUri).
+    implementation(libs.androidx.core.ktx)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    // The view model over the app's DataStore settings, and the account over the real auth client and engine.
+    testImplementation(project(":core:datastore"))
+    testImplementation(libs.androidx.datastore.preferences)
+    testImplementation(testFixtures(project(":core:data")))
+}
