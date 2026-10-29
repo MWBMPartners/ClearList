@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -305,6 +306,7 @@ internal fun ListDetailScreen(
             ListEntry.of(content, state.isCollectedExpanded, state.isReordering)
         }
     ScrollToAdded(addedItems, entries, listState)
+    ShowFromTopOnFilterChange(content.filter, listState)
 
     // Every change of the text goes to the panel; a paste of several items opens Bulk Add instead.
     val setText: (String) -> Unit = { new ->
@@ -482,6 +484,25 @@ private fun ScrollToAdded(
                 // Bring it down to the bottom of the list, as iOS anchors it there.
                 listState.animateScrollBy(-(listState.layoutInfo.viewportEndOffset - row).toFloat().coerceAtLeast(0f))
             }
+        }
+    }
+}
+
+/**
+ * The list shows from the top when the people filter changes, as iOS's `List` does. A LazyColumn would keep its first
+ * row where it was (Sam's first aisle, say, low on the whole list), leaving the rows above it scrolled off.
+ */
+@Composable
+private fun ShowFromTopOnFilterChange(
+    filter: PersonFilter,
+    listState: LazyListState,
+) {
+    val shown = remember { arrayOf(filter) }
+    // Before the next layout, which would otherwise place the rows by the kept row.
+    SideEffect {
+        if (shown[0] != filter) {
+            shown[0] = filter
+            listState.requestScrollToItem(0)
         }
     }
 }
