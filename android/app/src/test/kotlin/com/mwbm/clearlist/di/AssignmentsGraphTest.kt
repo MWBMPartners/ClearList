@@ -111,6 +111,9 @@ class AssignmentsGraphTest {
         assertEquals(ACCOUNT, auths.get().accountScope)
         onMain { engines.get().configure() }
         waitFor { project.sent.any { it.method == "GET" && it.path.startsWith("/rest/v1/list_items?list_id=eq.$LIST") } }
+        // That first pull sends Milk, which the server lacks. Waiting for it to land keeps what a test then stores out
+        // of that push: under a loaded run the push could otherwise read Bread and Cake too, and send them as rows.
+        waitFor { sent("POST", "/rest/v1/list_items").isNotEmpty() && !engines.get().hasUnsentItems(LIST) }
         project.sent.clear()
     }
 
