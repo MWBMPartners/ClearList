@@ -72,6 +72,8 @@ public data class ShoppingModeState(
     val currencyCode: String,
     /** The emoji the person chose per item name: only those show on rows (`ItemEmoji.shown`). */
     val rememberedEmoji: Map<String, String>,
+    /** The summary's Scan Receipt was tapped: the receipt scanner shows over shopping mode, which finishes once it closes. */
+    val scanningReceipt: Boolean = false,
 ) {
     public companion object {
         public val LOADING: ShoppingModeState =
@@ -97,6 +99,7 @@ private data class Session(
     val finished: Boolean = false,
     val told: Boolean = false,
     val telling: Boolean = false,
+    val scanningReceipt: Boolean = false,
 )
 
 /** The list and its rows as read: [list] null once it has gone; [itemsKey] the copy [items] were read for. */
@@ -219,18 +222,21 @@ public class ShoppingModeViewModel
                     keepScreenOn = keepOn,
                     currencyCode = currency,
                     rememberedEmoji = emoji,
+                    scanningReceipt = current.scanningReceipt,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShoppingModeState.LOADING)
 
         /**
          * What the ongoing notification shows while shopping (iOS `ShoppingLiveActivity.update`): null before the
          * list is read, while the summary is up (iOS ends the activity at Done and starts it again on Keep
-         * Shopping) and once shopping is over.
+         * Shopping), while the receipt is scanned after it, and once shopping is over.
          */
         public val liveState: StateFlow<ShoppingLiveState?> =
             state
                 .map { current ->
-                    current.content?.takeIf { current.summary == null && !current.isFinished }?.liveState(current.rememberedEmoji)
+                    current.content
+                        ?.takeIf { current.summary == null && !current.scanningReceipt && !current.isFinished }
+                        ?.liveState(current.rememberedEmoji)
                 }.distinctUntilChanged()
                 .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -330,6 +336,22 @@ public class ShoppingModeViewModel
         /** Keep Shopping (or a tap on the dim): back to the shop. */
         public fun keepShopping() {
             session.update { it.copy(summary = null) }
+        }
+
+        /**
+         * The summary's Scan Receipt (iOS `onScanReceipt`, ViewsShoppingModeView.swift:267-270): the summary goes and the
+         * receipt scanner opens for this list; shopping mode doesn't start again. [receiptScanClosed] finishes the trip.
+         */
+        public fun scanReceipt() {
+            session.update { it.copy(summary = null, scanningReceipt = true) }
+        }
+
+        /**
+         * The receipt scanner closed, whatever it read (iOS `.sheet(onDismiss: finishShopping)`): Finish. Shopping mode
+         * stays off the ongoing notification until it has closed.
+         */
+        public fun receiptScanClosed() {
+            finish()
         }
 
         /**

@@ -56,6 +56,7 @@ import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
+import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
 import com.mwbm.clearlist.feature.sharing.DisplayNamePromptHost
@@ -92,6 +93,10 @@ fun ClearlistAppShell(
                     var settingsShown by rememberSaveable { mutableStateOf(false) }
                     // The template whose screen asked to start a list from it (its banner's Start List).
                     var templateStartId by rememberSaveable { mutableStateOf<String?>(null) }
+                    // The receipt scanner while it shows (iOS `showReceiptScanner` on Analytics and Receipts): a new
+                    // showing each time it opens.
+                    var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
+                    val onScanReceipt = { receiptScan = UUID.randomUUID().toString() }
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
@@ -141,13 +146,23 @@ fun ClearlistAppShell(
                                 )
                             }
                         },
-                        // The Analytics tab (M11a). Export Spending, Scan Receipt, the Basket Tracker and Buy Again
-                        // come with their milestones (M11b onwards); until then their controls don't show.
+                        // The Analytics tab (M11a) and Scan Receipt (M11b). Export Spending, the Basket Tracker and Buy
+                        // Again come with their milestones (M11d onwards); until then their controls don't show.
                         analytics = { openReceipts, tabBar ->
-                            AnalyticsScreen(hiltViewModel<AnalyticsViewModel>(), onOpenReceipts = openReceipts, tabBar = tabBar)
+                            AnalyticsScreen(
+                                hiltViewModel<AnalyticsViewModel>(),
+                                onOpenReceipts = openReceipts,
+                                onScanReceipt = onScanReceipt,
+                                tabBar = tabBar,
+                            )
                         },
                         receipts = { openReceipt, onBack ->
-                            ReceiptsScreen(hiltViewModel<ReceiptsViewModel>(), onBack = onBack, onOpenReceipt = openReceipt)
+                            ReceiptsScreen(
+                                hiltViewModel<ReceiptsViewModel>(),
+                                onBack = onBack,
+                                onOpenReceipt = openReceipt,
+                                onScanReceipt = onScanReceipt,
+                            )
                         },
                         receipt = { route, onBack ->
                             // Receipts open by their UUID; a route naming anything else closes at once.
@@ -161,6 +176,11 @@ fun ClearlistAppShell(
                             }
                         },
                     )
+                    // Over whichever tab opened it, as iOS's sheet covers the tab bar. Its review screen comes with
+                    // M11c: until then a read receipt closes the scanner unsaved.
+                    receiptScan?.let { showing ->
+                        key(showing) { ReceiptScanner(onDismiss = { receiptScan = null }) }
+                    }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }

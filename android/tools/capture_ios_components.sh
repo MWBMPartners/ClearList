@@ -54,6 +54,21 @@
 #   assign-filter      the same showing only Sam's items, his chip chosen
 #   assign-item        Item Details on "Order the cake", with "Who's getting it: Sam"
 #   assign-home        Home, the Example row's "1 yours"
+# The receipt scanner: CLEARLIST_IOS_PATCH=tools/ios_gallery_scanner.patch opens ReceiptScannerView over Analytics
+# (signed out; the gallery supplies the allowance, a drawn till receipt, and the camera button the simulator lacks):
+#   scanner            "Add Receipt" with "AI scans: 3 of 4 left this month"
+#   scanner-limit      the same with "No AI scans left · Resets 1 Nov"
+#   scanner-ai         reading with AI: the photo, the sparkles, "Analysing with AI…"
+#   scanner-ocr        reading on the device after the AI read failed: the spinner and the fallback banner
+#   scanner-empty      "No Items Found"
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_shareout.patch gives the Example list out as ios_gallery_assign.patch does,
+# reseeding the store on every launch (Take Turns and a tick change it); the chores screens make it a to-do list:
+#   shareout           More ▸ Share Out Items… as it opens: everyone helping, By Category, claims kept ("Share Out 1 Item")
+#   shareout-evenly    the same dealt out Evenly, nobody's items kept ("Share Out 3 Items")
+#   shareout-one       Sam and Jo left out: "Choose at least two people." and the button off
+#   taketurns          the list just after More ▸ Take Turns, its toast held up
+#   chores-done        "Book the hall" ticked: "🌟 You finished all your jobs!" held up
+#   chores-done-sam    "Order the cake" ticked: "🌟 Sam finished every job!" held up
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #

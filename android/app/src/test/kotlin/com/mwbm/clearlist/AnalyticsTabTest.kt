@@ -148,6 +148,8 @@ class AnalyticsTabTest {
         tab("Analytics").performClick()
         compose.waitForIdle()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
+        // The section chips can be there a frame before Overview's cards: wait for them, under a loaded parallel run too.
+        waitFor { runCatching { compose.onNodeWithText("This Month").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("This Month").assertIsDisplayed()
         // Every section opens (iOS taps through them all first).
         for (section in listOf("spending", "categories", "stores", "items", "nutrition", "loyaltyPoints", "household", "overview")) {
@@ -180,5 +182,23 @@ class AnalyticsTabTest {
         waitFor { shows(card(superstore.storeName)) && !shows(card(empty.storeName)) }
         compose.onNode(hasTestTag(card(superstore.storeName))).performClick()
         waitFor { compose.onAllNodes(hasText("ITEMS")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** iOS ReceiptsHistoryView's camera button opens `ReceiptScannerView` in a sheet (M11b). */
+    @Test
+    fun `Scan Receipt on Receipts opens the scanner over the tab, and Cancel closes it`() {
+        tab("Analytics").performClick()
+        waitFor { shows("analytics-section-overview") }
+        compose.onNodeWithContentDescription("Receipts").performClick()
+        waitFor { shows(card(superstore.storeName)) }
+        compose.onNodeWithContentDescription("Scan Receipt").performClick()
+        waitFor { compose.onAllNodes(hasText("Add Receipt")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Upload Screenshot or Photo").assertIsDisplayed()
+        compose.onNodeWithText("Import from Files").assertIsDisplayed()
+        // Signed out there's no allowance to show.
+        assert(!shows("scan-allowance"))
+        compose.onNodeWithText("Cancel").performClick()
+        waitFor { compose.onAllNodes(hasText("Add Receipt")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag(card(superstore.storeName)).assertIsDisplayed()
     }
 }

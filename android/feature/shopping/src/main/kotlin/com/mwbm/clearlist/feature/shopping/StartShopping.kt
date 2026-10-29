@@ -67,6 +67,7 @@ import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetStat
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
+import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -111,7 +112,20 @@ public fun StartShopping(
                 hiltViewModel<ShoppingModeViewModel, ShoppingModeViewModel.Factory>(owner, key = "shopping/$listId") {
                     it.create(listId, filter)
                 }
-            ShoppingModeScreen(viewModel, onClose = end)
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            // The summary's Scan Receipt opens the receipt scanner for the list, over shopping mode; once it closes,
+            // whatever it read, the trip finishes (iOS `showReceiptScanner`, ViewsShoppingModeView.swift:267-280).
+            var scanClosed by rememberSaveable { mutableStateOf(false) }
+            ShoppingModeScreen(viewModel, onClose = end, onScanReceipt = viewModel::scanReceipt)
+            if (state.scanningReceipt && !scanClosed) {
+                ReceiptScanner(
+                    onDismiss = {
+                        scanClosed = true
+                        viewModel.receiptScanClosed()
+                    },
+                    targetListId = listId,
+                )
+            }
         }
         else -> {
             val ids = remember(mode) { mode.split(",").map(UUID::fromString) }

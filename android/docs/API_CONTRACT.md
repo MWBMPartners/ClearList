@@ -587,6 +587,20 @@ Errors and how iOS handles them (`ServicesSupabaseManager.swift:736-749`, `Servi
 
 On 402, 429 or 5xx, iOS falls back to the user's own Anthropic key if one is set, otherwise to on-device OCR (`ServicesClaudeReceiptService.swift:110-119`).
 
+The personal-key read goes from the device straight to Anthropic, not through Supabase (`ServicesClaudeReceiptService.swift:121-146`, :220-297; timeout 90 s). It sends the same JPEG (signed out with a key, it's the only AI path):
+```
+POST https://api.anthropic.com/v1/messages
+x-api-key: <the user's key>
+anthropic-version: 2023-06-01
+anthropic-beta: server-side-fallback-2026-07-01
+content-type: application/json
+
+{"model":"claude-sonnet-5-5","max_tokens":8000,"output_config":{"effort":"low"},"fallbacks":"default",
+ "messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"…"}},
+                                       {"type":"text","text":"<the receipt prompt>"}]}]}
+```
+Only a 200 with `stop_reason` `end_turn` is read, by its first `text` block (with adaptive thinking the first block can be thinking): the JSON the prompt asks for, possibly in a Markdown fence. 401 reads "Invalid API key (401). Check Settings → Receipt AI.", 429 "Rate limited (429). Please wait a moment and try again.", any other status "API error N. Check your key and connection." Android: `AnthropicReceiptClient` (`:core:network`), whose prompt `IosReceiptSourcesTest` checks against the Swift word for word.
+
 ### 3.11 Edge function `delete-account`
 
 `verify_jwt = false`; the function validates internally.

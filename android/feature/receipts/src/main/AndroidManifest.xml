@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- "Scan Paper Receipt" (iOS NSCameraUsageDescription). Asked for at the tap, not at launch. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!--
+        Not required: without a camera the scanner offers the photo library and Files only, as iOS does. (CAMERA
+        alone would make Play require a back camera with autofocus.)
+    -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
+</manifest>

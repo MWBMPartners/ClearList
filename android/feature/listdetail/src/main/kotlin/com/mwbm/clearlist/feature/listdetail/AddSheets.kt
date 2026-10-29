@@ -84,12 +84,14 @@ internal sealed interface AddSheet {
 }
 
 /**
- * A large sheet (iOS's `.sheet` with no detents) that slides away before [onDismiss] runs, from its own buttons too.
- * It shows in the design system's [LocalSheetWindow]: a [ClearlistBottomSheet] in the app, in place in tests.
+ * A large sheet (iOS's `.sheet` with no detents, or `.presentationDetents([.large])`) that slides away before
+ * [onDismiss] runs, from its own buttons too; [showsGrabber] for iOS's `.presentationDragIndicator(.visible)`. It shows
+ * in the design system's [LocalSheetWindow]: a [ClearlistBottomSheet] in the app, in place in tests.
  */
 @Composable
-private fun LargeSheet(
+internal fun LargeSheet(
     onDismiss: () -> Unit,
+    showsGrabber: Boolean = false,
     content: @Composable BoxScope.(close: () -> Unit) -> Unit,
 ) {
     val state = rememberClearlistSheetState(listOf(SheetDetent.Large))
@@ -100,7 +102,7 @@ private fun LargeSheet(
             onDismiss()
         }
     }
-    LocalSheetWindow.current.Show(state, onDismiss, showsGrabber = false, ClearlistTheme.colors.canvas) { content(close) }
+    LocalSheetWindow.current.Show(state, onDismiss, showsGrabber, ClearlistTheme.colors.canvas) { content(close) }
 }
 
 /**
@@ -330,7 +332,7 @@ private fun GroupedRow(
  * centred between them, or from the leading edge when it's too long to centre.
  */
 @Composable
-private fun SheetBar(
+internal fun SheetBar(
     title: String,
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit,
@@ -373,7 +375,7 @@ private fun SheetBar(
 
 /** A sheet bar's text button on iOS 26's glass capsule, 44 tall. */
 @Composable
-private fun SheetButton(
+internal fun SheetButton(
     text: String,
     color: Color,
     weight: FontWeight,

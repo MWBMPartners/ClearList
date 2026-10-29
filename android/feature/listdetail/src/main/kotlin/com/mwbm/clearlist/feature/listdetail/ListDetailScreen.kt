@@ -115,6 +115,12 @@ public class ListDetailActions(
     public val assignToSomeoneElse: (itemId: UUID, name: String) -> Unit = { _, _ -> },
     /** "Clear" in "Clear Who's Getting What?". */
     public val clearAssignments: () -> Unit = {},
+    /** "Share Out N Items": each item the plan names goes to its person. */
+    public val shareOut: (plan: Map<UUID, AssignablePerson>) -> Unit = {},
+    /** "Add" in Share Out's Add Someone: someone without the app joins the household. */
+    public val addPerson: (name: String) -> Unit = {},
+    /** More ▸ "Take Turns": everyone's items move on to the next person, with its toast. */
+    public val takeTurns: () -> Unit = {},
     /**
      * Adds from the panel: the typed text, an autocomplete suggestion (with its aisle) or the usual amount; false
      * when nothing was added (the text is then kept).
@@ -214,6 +220,9 @@ public fun ListDetailScreen(
                 assign = viewModel::assign,
                 assignToSomeoneElse = viewModel::assignToSomeoneElse,
                 clearAssignments = viewModel::clearAssignments,
+                shareOut = viewModel::shareOut,
+                addPerson = viewModel::addPerson,
+                takeTurns = viewModel::takeTurns,
                 addItem = viewModel::addItem,
                 typed = viewModel::typed,
                 addReceiptVariant = viewModel::addReceiptVariant,
@@ -267,6 +276,8 @@ internal fun ListDetailScreen(
     initialText: String = "",
     initialFocus: Boolean = false,
     initialSheet: AddSheet? = null,
+    /** Share Out open at once, with these choices. */
+    initialShareOut: ShareOutChoices? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -282,6 +293,8 @@ internal fun ListDetailScreen(
     var askingClearAssignments by remember { mutableStateOf(false) }
     // The item "Someone Else…" was picked for (iOS `itemForNewPerson`).
     var someoneElseFor by remember { mutableStateOf<UUID?>(null) }
+    // More ▸ Share Out Items… (iOS `showShareOut`).
+    var sharingOut by remember { mutableStateOf(initialShareOut) }
     var sheet by remember { mutableStateOf(initialSheet) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var focused by remember { mutableStateOf(false) }
@@ -333,6 +346,7 @@ internal fun ListDetailScreen(
                 onSetBudget = { askingBudget = true },
                 onClearCollected = { askingClear = true },
                 onClearAssignments = { askingClearAssignments = true },
+                onShareOut = { sharingOut = ShareOutChoices() },
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
@@ -399,6 +413,15 @@ internal fun ListDetailScreen(
                     onDismiss = { sheet = null },
                 )
             null -> Unit
+        }
+        sharingOut?.let { choices ->
+            ShareOutSheet(
+                content,
+                onShareOut = actions.shareOut,
+                onAddPerson = actions.addPerson,
+                onDismiss = { sharingOut = null },
+                initial = choices,
+            )
         }
     }
 
@@ -478,6 +501,7 @@ private fun TopBar(
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
+    onShareOut: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -543,6 +567,7 @@ private fun TopBar(
                             onSetBudget,
                             onClearCollected,
                             onClearAssignments,
+                            onShareOut,
                             initialMenuOpen,
                             initialSortMenuOpen,
                         )
@@ -558,6 +583,7 @@ private fun TopBar(
                         onSetBudget,
                         onClearCollected,
                         onClearAssignments,
+                        onShareOut,
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
@@ -569,10 +595,11 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget, Clear Who's Getting What (once anything is someone's), Start List
- * from Template (a template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too)
- * Activity and Mute or Unmute Alerts. Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders, Event Details,
- * Share Out and Take Turns come with their milestones.
+ * Sort By and Reorder Items, Set or Edit Budget, Share Out Items… (off with nothing left to get), Take Turns (once two
+ * people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a template)
+ * or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute
+ * Alerts. Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders and Event Details come with their
+ * milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -584,6 +611,7 @@ private fun MoreMenu(
     onSetBudget: () -> Unit,
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
+    onShareOut: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -623,14 +651,27 @@ private fun MoreMenu(
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
                 }
-                // Share Out and Take Turns join this section with M9b.
+                // Who's getting what: Share Out, Take Turns and Clear, one section.
+                if (content.offersShareOut) {
+                    add(
+                        MenuEntry(
+                            stringResource(R.string.menu_share_out),
+                            "person.2.badge.gearshape",
+                            divided = true,
+                            enabled = content.sharesOut,
+                            onClick = onShareOut,
+                        ),
+                    )
+                }
+                if (content.takeTurnsPlan != null) {
+                    add(MenuEntry(stringResource(R.string.menu_take_turns), "arrow.triangle.2.circlepath", onClick = actions.takeTurns))
+                }
                 if (content.offersClearAssignments) {
                     add(
                         MenuEntry(
                             stringResource(R.string.menu_clear_assignments),
                             "person.crop.circle.badge.xmark",
                             destructive = true,
-                            divided = true,
                             onClick = onClearAssignments,
                         ),
                     )

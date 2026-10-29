@@ -27,6 +27,7 @@ import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
+import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -143,8 +145,8 @@ public data class AddPanelState(
 )
 
 /**
- * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template and Mute / Unmute
- * Alerts all show through), the newest replacing the last and restarting the wait. Each is a value of its own (no
+ * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template, Mute / Unmute Alerts,
+ * Take Turns and the chores cheer all show through), the newest replacing the last and restarting the wait. Each is a value of its own (no
  * value equality), so the same message shown again plays the success haptic again, as iOS's `showTemplateToast`
  * does.
  */
@@ -152,6 +154,8 @@ public class ListToast(
     public val kind: Kind,
     /** The list saved as a template, for [Kind.TEMPLATE_SAVED]. */
     public val listName: String? = null,
+    /** Who finished every job, for [Kind.CHORES_DONE]. */
+    public val personName: String? = null,
 ) {
     public enum class Kind {
         /** "Saved {name} as a template". */
@@ -165,6 +169,15 @@ public class ListToast(
 
         /** "Couldn't change alerts. Check your connection." */
         ALERTS_FAILED,
+
+        /** Take Turns: "Everyone's moved on to the next person's items". */
+        TOOK_TURNS,
+
+        /** A chores list, the user's last job done: "🌟 You finished all your jobs!". */
+        CHORES_DONE_MINE,
+
+        /** A chores list, someone else's last job done: "🌟 {name} finished every job!". */
+        CHORES_DONE,
     }
 }
 
@@ -381,6 +394,31 @@ public class ListDetailViewModel
                     alertsMuted = everyone.alertsMuted,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
+
+        init {
+            // A chores list cheers whoever has just finished every job given to them, whoever ticked the last one (iOS
+            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:278-282): from the list as first shown,
+            // so what was already done when the screen opened isn't cheered.
+            viewModelScope.launch {
+                var finished: Set<String>? = null
+                state.mapNotNull { it.content }.collect { content ->
+                    val now = ChoresCelebration.finished(content)
+                    val before = finished
+                    finished = now
+                    if (before == null || before == now) return@collect
+                    val person = ChoresCelebration.justFinished(before, now, content.people) ?: return@collect
+                    showToast(
+                        if (person.isMe) {
+                            ListToast(
+                                ListToast.Kind.CHORES_DONE_MINE,
+                            )
+                        } else {
+                            ListToast(ListToast.Kind.CHORES_DONE, personName = person.name)
+                        },
+                    )
+                }
+            }
+        }
 
         /**
          * The shared list's activity feed (iOS `activityByList`): its newest 50 entries in iOS's words, read as its
@@ -631,6 +669,43 @@ public class ListDetailViewModel
         public fun clearAssignments() {
             val content = writableContent()?.takeIf { it.offersClearAssignments } ?: return
             viewModelScope.launch { repository.assignAll(content.list, content.items.associate { it.id to null }) }
+        }
+
+        // Share Out and Take Turns (iOS `ShareOutSheet`, `takeTurns`, ViewsListDetailView.swift:313-315, 1018-1029, 1494-1497)
+
+        /**
+         * "Share Out N Items" (iOS `ShareOutSheet.onShareOut`, then `applyAssignments`): each item [plan] names goes to
+         * its person. Only the items it changes are written, each sent with no feed entry, and a member handed one hears
+         * of it once the `given` pause is over. Nothing on a view-only copy or a template, which More doesn't offer it
+         * for; the sheet closes either way.
+         */
+        public fun shareOut(plan: Map<UUID, AssignablePerson>) {
+            val content = writableContent()?.takeIf { it.offersShareOut } ?: return
+            if (plan.isEmpty()) return
+            viewModelScope.launch { repository.assignAll(content.list, plan) }
+        }
+
+        /**
+         * "Add" in Share Out's Add Someone (iOS `ListAssignments.addPerson`): someone without the app joins the household
+         * in the first colour nobody has, and so the sheet's people, helping; a name already there (ignoring case) or a
+         * blank one adds nobody. Nothing is given to them yet.
+         */
+        public fun addPerson(name: String) {
+            val content = writableContent() ?: return
+            val member = ListAssignments.addPerson(name, content.people)?.newMember ?: return
+            viewModelScope.launch { store.saveHouseholdMember(member.copy(createdAt = clock.instant())) }
+        }
+
+        /**
+         * More ▸ "Take Turns" (iOS `takeTurns`): everyone's items, collected ones too, move on to the next person who has
+         * any, the last back to the first, then "Everyone's moved on to the next person's items" for 2.5 s with the
+         * success haptic. Offered once two or more people have items (iOS `ListAssignments.takeTurns`).
+         */
+        public fun takeTurns() {
+            val content = writableContent() ?: return
+            val plan = content.takeTurnsPlan ?: return
+            viewModelScope.launch { repository.assignAll(content.list, plan) }
+            showToast(ListToast(ListToast.Kind.TOOK_TURNS))
         }
 
         // Adding (iOS `insertItem`, `addItem`, `addOrIncrement`)

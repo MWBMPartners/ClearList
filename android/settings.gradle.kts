@@ -61,6 +61,7 @@ if (androidSdkAvailable) {
         ":feature:itemdetail",
         ":feature:shopping",
         ":feature:analytics",
+        ":feature:receipts",
         ":feature:auth",
         ":feature:settings",
         ":app",

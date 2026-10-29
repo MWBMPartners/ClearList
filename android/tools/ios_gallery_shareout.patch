@@ -1,0 +1,127 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 10:55:08
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 11:16:38
+@@ -30,6 +30,8 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        // These screens change the list (Take Turns, a tick), so each launch starts again from the seed.
++        if ShareOutGallery.isOn { ShareOutGallery.reset(in: context) }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -67,12 +69,13 @@
+             ("Wine tasting", "🍷", .other, false),
+             ("Cinema night", "🍿", .other, false),
+         ], minutesAgo: 47)
+-        _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
++        let example = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
+             ("Book the hall", "📅", .other, false),
+             ("Order the cake", "🎂", .bakery, false),
+             ("Send invites", "✉️", .other, false),
+             ("Balloons", "🎈", .other, false),
+         ], minutesAgo: 60 * 24 * 180)
++        ShareOutGallery.give(example, in: context)
+         let archived = list("Weekend away", "🏕️", .packing, "#5856D6", pinned: false, items: [
+             ("Tent", "⛺️", .other, true),
+         ], minutesAgo: 60 * 24 * 30)
+@@ -86,9 +89,48 @@
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "share", "look": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "shareout", "shareout-evenly", "shareout-one", "taketurns", "chores-done", "chores-done-sam": return "Example"
+         default: return nil
++        }
++    }
++}
++
++/// The Share Out, Take Turns and chores gallery (`-ClearlistGallery shareout|shareout-evenly|shareout-one|taketurns|
++/// chores-done|chores-done-sam`), for reference screenshots only: the Example list given out in a household of Sam and
++/// Jo, as tools/ios_gallery_assign.patch gives it (no account, so the user is "You"). "Book the hall" is yours, "Order
++/// the cake" Sam's, "Send invites" Jo's and collected, "Balloons" nobody's. The chores screens make it a to-do list.
++enum ShareOutGallery {
++    static var isOn: Bool { ["shareout", "taketurns", "chores"].contains { StyleGallery.screen?.hasPrefix($0) == true } }
++    static var isChores: Bool { StyleGallery.screen?.hasPrefix("chores") == true }
++
++    static let sam = AssignablePerson(name: "Sam", userID: nil, colorHex: "#FF6B6B", isMe: false)
++    static let jo = AssignablePerson(name: "Jo", userID: nil, colorHex: "#2DD4BF", isMe: false)
++    static let you = AssignablePerson(name: "You", userID: nil, colorHex: "#5856D6", isMe: true)
++
++    /// Empties the store of lists, items and household people, so the seed runs again.
++    static func reset(in context: ModelContext) {
++        for item in (try? context.fetch(FetchDescriptor<ListItem>())) ?? [] { context.delete(item) }
++        for list in (try? context.fetch(FetchDescriptor<ClearList>())) ?? [] { context.delete(list) }
++        for person in (try? context.fetch(FetchDescriptor<HouseholdMember>())) ?? [] { context.delete(person) }
++        try? context.save()
++    }
++
++    static func give(_ example: ClearList, in context: ModelContext) {
++        guard isOn else { return }
++        if isChores { example.listType = .todo }
++        context.insert(HouseholdMember(name: sam.name, colorHex: sam.colorHex, createdAt: Date(timeIntervalSinceNow: -120)))
++        context.insert(HouseholdMember(name: jo.name, colorHex: jo.colorHex, createdAt: Date(timeIntervalSinceNow: -60)))
++        for item in example.items {
++            switch item.name {
++            case "Book the hall": item.assign(to: you)
++            case "Order the cake": item.assign(to: sam)
++            case "Send invites":
++                item.assign(to: jo)
++                item.toggleChecked()
++            default: break
++            }
+         }
+     }
+ }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 10:55:08
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 11:02:50
+@@ -296,11 +296,15 @@
+             case "share": showShareListSheet = true
+             case "schedule": showScheduleSheet = true
+             case "event": showEventSheet = true
+-            case "shareout": showShareOut = true
++            case "shareout", "shareout-evenly", "shareout-one": showShareOut = true
+             case "more": showQuickAddMore = true
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
++            case "taketurns":
++                if let plan = ListAssignments.takeTurns(list.items, people: people) { takeTurns(plan) }
++            case "chores-done": if let item = list.items.first(where: { $0.name == "Book the hall" }) { toggleCheck(item) }
++            case "chores-done-sam": if let item = list.items.first(where: { $0.name == "Order the cake" }) { toggleCheck(item) }
+             default: break
+             }
+         }
+@@ -1074,7 +1078,8 @@
+         // A newer toast restarts the timer rather than being cut short by the old one.
+         templateToastTask?.cancel()
+         templateToastTask = Task {
+-            try? await Task.sleep(for: .seconds(2.5))
++            // The gallery holds Take Turns' and the chores' toasts up for their screenshots.
++            try? await Task.sleep(for: .seconds(ShareOutGallery.isOn ? 60 : 2.5))
+             guard !Task.isCancelled else { return }
+             withAnimation { templateToast = nil }
+         }
+diff -ru a/ios/Clearlist/ViewsShareOutSheet.swift b/ios/Clearlist/ViewsShareOutSheet.swift
+--- a/ios/Clearlist/ViewsShareOutSheet.swift	2026-10-29 10:55:08
++++ b/ios/Clearlist/ViewsShareOutSheet.swift	2026-10-29 11:02:41
+@@ -106,6 +106,16 @@
+         }
+         .presentationDetents([.large])
+         .presentationDragIndicator(.visible)
++        .onAppear {
++            // The gallery's other states: dealt out evenly with nobody's items kept, or only the user helping.
++            switch StyleGallery.screen {
++            case "shareout-evenly":
++                strategy = .evenly
++                keepsClaims = false
++            case "shareout-one": deselectedIDs = Set(people.filter { !$0.isMe }.map(\.id))
++            default: break
++            }
++        }
+     }
+ 
+     // MARK: People
