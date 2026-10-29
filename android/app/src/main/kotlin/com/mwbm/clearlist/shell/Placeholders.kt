@@ -16,7 +16,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 @Composable
 fun HomePlaceholder(tabBar: @Composable () -> Unit) = TabRoot(tabBar)
 
-/** The Analytics tab's first screen, drawn in M11 (iOS `AnalyticsView`). */
+/** Analytics' stand-in where the shell is shown on its own (its tests); the app shows `:feature:analytics`' `AnalyticsScreen`. */
 @Composable
 fun AnalyticsPlaceholder(tabBar: @Composable () -> Unit) = TabRoot(tabBar)
 
@@ -24,7 +24,7 @@ fun AnalyticsPlaceholder(tabBar: @Composable () -> Unit) = TabRoot(tabBar)
 @Composable
 fun ListPlaceholder() = Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas))
 
-/** Receipts pushed on the Analytics tab (M11, iOS `ReceiptsHistoryView`). */
+/** A pushed Analytics screen's stand-in in the shell's own tests; the app shows Receipts and a receipt (M11a). */
 @Composable
 fun ReceiptsPlaceholder() = Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas))
 

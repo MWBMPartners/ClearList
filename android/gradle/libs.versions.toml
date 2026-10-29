@@ -46,6 +46,9 @@ roborazzi = "1.77.0"
 emoji2 = "1.7.0"
 coil = "3.6.3"
 androidx-exifinterface = "1.4.2"
+# Analytics charts (M11a): Vico 3.3.1 (2026-08-28, latest stable in the Maven metadata on 2026-10-28; 3.4.0 is only
+# at next.1), Compose Multiplatform's Android artifacts at Compose 1.12, as PLAN §2.2 chose for Swift Charts' marks.
+vico = "3.3.1"
 # Sign-in (M8b), pinned 2026-10-28, latest stable in the Maven metadata: Credential Manager with its Play services
 # provider (1.6.0) and Google's ID token library (1.2.1) for Sign in with Google, and AndroidX Browser (1.10.0) for the
 # Custom Tab that Sign in with Apple's web flow opens in.
@@ -113,6 +116,7 @@ roborazzi-gradle-plugin = { module = "io.github.takahirom.roborazzi:roborazzi-gr
 androidx-emoji2-emojipicker = { module = "androidx.emoji2:emoji2-emojipicker", version.ref = "emoji2" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidx-exifinterface" }
+vico-compose = { module = "com.patrykandpatrick.vico:compose", version.ref = "vico" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }

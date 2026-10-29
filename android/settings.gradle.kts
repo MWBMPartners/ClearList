@@ -57,6 +57,7 @@ if (androidSdkAvailable) {
         ":feature:newlist",
         ":feature:sharing",
         ":feature:itemdetail",
+        ":feature:analytics",
         ":feature:auth",
         ":app",
         // The JVM modules on Android: their sources under lint at the app's minSdk, and their tests on ART.

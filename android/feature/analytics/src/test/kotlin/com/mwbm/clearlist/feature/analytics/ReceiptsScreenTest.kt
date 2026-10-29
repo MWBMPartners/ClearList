@@ -1,0 +1,176 @@
+package com.mwbm.clearlist.feature.analytics
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.ReceiptSort
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The Receipts screen and a receipt's screen: search, sort, opening, deleting, sharing, and what TalkBack reads. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = ANALYTICS_QUALIFIERS)
+class ReceiptsScreenTest : LondonTest() {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val asked = mutableListOf<Any>()
+
+    private fun showList(
+        state: ReceiptsState = AnalyticsSamples.receiptsState(),
+        onScanReceipt: (() -> Unit)? = null,
+    ) {
+        val actions =
+            ReceiptsActions(
+                onBack = { asked += "back" },
+                onSearch = { asked += "search:$it" },
+                onSort = { asked += it },
+                onOpenReceipt = { asked += it },
+                onScanReceipt = onScanReceipt,
+            )
+        compose.setContent { ClearlistTheme(style = ClearlistStyle.LEDGER, darkMode = false) { ReceiptsFrame(state, actions) } }
+    }
+
+    private fun showDetail(
+        state: ReceiptDetailState = ReceiptSamples.detail(),
+        onBuyAgain: ((Receipt) -> Unit)? = null,
+    ) {
+        val actions =
+            ReceiptDetailActions(
+                onBack = { asked += "back" },
+                onShare = { asked += "share:$it" },
+                onDelete = { asked += "delete" },
+                onBuyAgain = onBuyAgain,
+            )
+        compose.setContent { ClearlistTheme(style = ClearlistStyle.SOFT, darkMode = true) { ReceiptDetailFrame(state, actions) } }
+    }
+
+    @Test
+    fun `each receipt reads as one card and opens with one tap`() {
+        showList()
+        compose.onNodeWithText("This Month").assertIsDisplayed()
+        compose.onNodeWithText("2 trips").assertIsDisplayed()
+        compose.onNodeWithText("avg £21.08/trip").assertIsDisplayed()
+        val card = compose.onNodeWithTag(AnalyticsTags.receipt("UI Test Superstore"))
+        val read = card.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf("🧾", "UI Test Superstore", "27 Oct 2026", "·", "16 items", "£42.17"), read)
+        card.performClick()
+        assertEquals(listOf<Any>(AnalyticsSamples.superstore.id), asked)
+    }
+
+    @Test
+    fun `search, sort and back`() {
+        showList()
+        compose.onNodeWithTag(AnalyticsTags.RECEIPTS_SEARCH).performTextInput("eggs")
+        compose.onNodeWithContentDescription("Sort Receipts").performClick()
+        compose.onNodeWithText("Sort").assertIsDisplayed()
+        compose.onNode(hasText("Newest First")).assertIsSelected()
+        compose.onNodeWithText("Highest Total").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf<Any>("search:eggs", ReceiptSort.TOTAL_HIGHEST, "back"), asked)
+        // Picking closes the menu.
+        compose.onNodeWithText("Lowest Total").assertDoesNotExist()
+    }
+
+    @Test
+    fun `without receipts the screen says so, and Scan Receipt shows once scanning exists`() {
+        showList(AnalyticsSamples.receiptsState(emptyList()))
+        compose.onNodeWithText("No Receipts Yet").assertIsDisplayed()
+        compose.onNodeWithText("Scan your first receipt to start\ntracking your spending.").assertIsDisplayed()
+        compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Scan Receipt").assertDoesNotExist()
+    }
+
+    @Test
+    fun `scan receipt shows on the empty screen and in the toolbar with the scanner`() {
+        var scans = 0
+        showList(AnalyticsSamples.receiptsState(emptyList()), onScanReceipt = { scans++ })
+        compose.onNodeWithText("Scan Receipt").performClick()
+        compose.onNodeWithContentDescription("Scan Receipt").performClick()
+        assertEquals(2, scans)
+    }
+
+    @Test
+    fun `a receipt shows its store, lines by aisle, totals and nutrition, and each line reads as one`() {
+        showDetail()
+        compose.onNodeWithText("27 October 2026").assertIsDisplayed()
+        compose.onNodeWithText("Apple Pay").assertIsDisplayed()
+        compose.onNodeWithText("1 High Street, London").assertIsDisplayed()
+        compose.onNodeWithText("ITEMS").assertIsDisplayed()
+        compose.onNodeWithText("16 items").assertIsDisplayed()
+        compose
+            .onNode(
+                hasText("Semi Skimmed Milk 4 Pints") and hasText("3x @ £1.45") and hasText("£4.35"),
+            ).performScrollTo()
+            .assertIsDisplayed()
+        compose.onNode(hasText("Subtotal") and hasText("£35.14")).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Total") and hasText("£42.17")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("4,820").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(AnalyticsTags.chart("receipt-macros")).performScrollTo()
+        compose.onNodeWithText("Protein 59g").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Seeded for UI tests").performScrollTo().assertIsDisplayed()
+        // Buy Again comes with its sheet.
+        compose.onNodeWithText("Buy Again").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the card and the shopper show on the receipt`() {
+        showDetail(ReceiptSamples.detail(card = AnalyticsSamples.clubcard, shopper = AnalyticsSamples.sam))
+        compose.onNodeWithText("Shopped by Sam").assertIsDisplayed()
+        compose.onNodeWithText("~42 Clubcard Points").assertIsDisplayed()
+        compose.onNodeWithText("(~£0.42)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `delete asks first, and only Delete deletes`() {
+        showDetail()
+        compose.onNodeWithText("Delete Receipt").performScrollTo().performClick()
+        compose.onNodeWithText("Delete Receipt?").assertIsDisplayed()
+        compose.onNodeWithText("This will permanently remove this receipt and all its items.").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(asked.isEmpty())
+        compose.onNodeWithText("Delete Receipt").performScrollTo().performClick()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf<Any>("delete"), asked)
+    }
+
+    @Test
+    fun `share sends the receipt as text`() {
+        showDetail()
+        compose.onNodeWithContentDescription("Share").performClick()
+        val shared = asked.single() as String
+        assertTrue(shared, shared.startsWith("share:🧾 UI Test Superstore\n27 Oct 2026\n"))
+        assertTrue(shared, shared.endsWith("Subtotal: £35.14\nTax: £7.03\nTotal: £42.17"))
+    }
+
+    @Test
+    fun `buy again shows with its sheet and passes the receipt`() {
+        var bought: Receipt? = null
+        showDetail(onBuyAgain = { bought = it })
+        compose.onNodeWithText("Buy Again").performScrollTo().performClick()
+        assertEquals(AnalyticsSamples.superstore.id, bought?.id)
+    }
+
+    @Test
+    fun `a receipt that has gone closes its screen`() {
+        showDetail(ReceiptDetailState(loaded = true, receipt = null, isGone = true))
+        compose.waitForIdle()
+        assertEquals(listOf<Any>("back"), asked)
+    }
+}

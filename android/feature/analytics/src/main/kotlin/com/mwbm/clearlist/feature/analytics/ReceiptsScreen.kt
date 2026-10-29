@@ -1,0 +1,297 @@
+package com.mwbm.clearlist.feature.analytics
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.AccentButton
+import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.core.featureslogic.ReceiptSort
+import java.util.UUID
+
+/** What the Receipts screen can ask for; a null [onScanReceipt] hides the camera button and Scan Receipt (M11b). */
+internal data class ReceiptsActions(
+    val onBack: () -> Unit = {},
+    val onSearch: (String) -> Unit = {},
+    val onSort: (ReceiptSort) -> Unit = {},
+    val onOpenReceipt: (UUID) -> Unit = {},
+    val onScanReceipt: (() -> Unit)? = null,
+)
+
+/**
+ * The Receipts screen pushed from Analytics (iOS `ReceiptsHistoryView`, ViewsReceiptsHistoryView.swift): back, the
+ * sort menu, "Receipts", the search field, this month's summary and a card per receipt; one tap opens it
+ * ([onOpenReceipt]). Without any receipts, "No Receipts Yet".
+ */
+@Composable
+public fun ReceiptsScreen(
+    viewModel: ReceiptsViewModel,
+    onBack: () -> Unit,
+    onOpenReceipt: (UUID) -> Unit,
+    modifier: Modifier = Modifier,
+    onScanReceipt: (() -> Unit)? = null,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val actions =
+        remember(viewModel, onBack, onOpenReceipt, onScanReceipt) {
+            ReceiptsActions(onBack, viewModel::search, viewModel::sortBy, onOpenReceipt, onScanReceipt)
+        }
+    ReceiptsFrame(state, actions, modifier)
+}
+
+@Composable
+internal fun ReceiptsFrame(
+    state: ReceiptsState,
+    actions: ReceiptsActions,
+    modifier: Modifier = Modifier,
+    initialSortMenuOpen: Boolean = false,
+    scroll: ScrollState = rememberScrollState(),
+) {
+    val colors = ClearlistTheme.colors
+    var sorting by remember { mutableStateOf(initialSortMenuOpen) }
+    Column(modifier.fillMaxSize().background(colors.canvas)) {
+        NavigationBar(onBack = actions.onBack) {
+            Box {
+                BarButton("arrow.up.arrow.down.circle", stringResource(R.string.receipts_sort), { sorting = true })
+                SortMenu(sorting, state.sort, onPick = actions.onSort, onDismiss = { sorting = false })
+            }
+            actions.onScanReceipt?.let { BarButton("camera.fill", stringResource(R.string.scan_receipt), it) }
+        }
+        LargeTitle(stringResource(R.string.receipts_title))
+        SearchField(state.query, actions.onSearch)
+        when {
+            !state.loaded -> Unit
+            state.isEmpty -> ReceiptsEmptyState(actions.onScanReceipt, Modifier.weight(1f))
+            else ->
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(scroll)
+                        .testTag(AnalyticsTags.RECEIPTS_LIST)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    MonthSummaryCard(state)
+                    for (receipt in state.shown) {
+                        ReceiptCard(receipt, state.currencyCode) { actions.onOpenReceipt(receipt.id) }
+                    }
+                    // Clear of the system navigation bar, which a pushed screen draws behind (edge to edge).
+                    Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
+        }
+    }
+}
+
+/** The search field (iOS `.searchable(prompt: "Search stores or items")`): iOS 26's capsule under the large title. */
+@Composable
+private fun SearchField(
+    query: String,
+    onSearch: (String) -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val fill =
+        if (tokens.darkMode) {
+            Color.White.copy(alpha = 0.125f).compositeOver(colors.canvas)
+        } else {
+            Color.Black.copy(alpha = 0.075f).compositeOver(colors.canvas)
+        }
+    val style = appText(17f, colors.text)
+    BasicTextField(
+        value = query,
+        onValueChange = onSearch,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(colors.accent),
+        modifier =
+            Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(44.dp)
+                .testTag(AnalyticsTags.RECEIPTS_SEARCH),
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxSize().background(fill, StyleMetrics.Capsule).padding(start = 13.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Symbol("magnifyingglass", 17f, colors.textSecondary)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Line(stringResource(R.string.receipts_search), style.copy(color = colors.textSecondary))
+                    field()
+                }
+            }
+        },
+    )
+}
+
+/** The sort menu (iOS `Menu { Picker("Sort") }`): each order with its icon, a tick on the chosen one. */
+@Composable
+private fun SortMenu(
+    expanded: Boolean,
+    chosen: ReceiptSort,
+    onPick: (ReceiptSort) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(min = 250.dp),
+        shape = RoundedCornerShape(26.dp),
+        containerColor = colors.surface,
+    ) {
+        Line(
+            stringResource(R.string.receipts_sort_title),
+            appText(13f, colors.textSecondary),
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        for (order in ReceiptSort.entries) {
+            DropdownMenuItem(
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            if (order == chosen) Symbol("checkmark", 14f, colors.text)
+                        }
+                        Line(order.label(), appText(17f, colors.text), Modifier.weight(1f))
+                        Symbol(order.symbol, 17f, colors.text)
+                    }
+                },
+                onClick = {
+                    onPick(order)
+                    onDismiss()
+                },
+                modifier = Modifier.semantics { selected = order == chosen },
+            )
+        }
+    }
+}
+
+/** "This Month" (:128-166): the month's total, its trips and the average per trip. */
+@Composable
+private fun MonthSummaryCard(state: ReceiptsState) {
+    val colors = ClearlistTheme.colors
+    val money = money(state.currencyCode)
+    val month = state.month
+    Row(Modifier.analyticsCard().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Line(stringResource(R.string.receipts_this_month), appText(13f, colors.textSecondary, FontWeight.SemiBold))
+            Line(money.of(month.total), appText(28f, colors.text, FontWeight.Bold))
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Line(
+                pluralStringResource(R.plurals.receipts_trips, month.count, month.count),
+                appText(14f, colors.textSecondary, FontWeight.Medium),
+            )
+            month.average?.let { Line(stringResource(R.string.avg_per_trip, money.of(it)), appText(13f, colors.textTertiary)) }
+        }
+    }
+}
+
+/** A receipt's card (iOS `ReceiptCardView`, :188-235): its emoji tile, store, date and lines, total and the verified seal. */
+@Composable
+private fun ReceiptCard(
+    receipt: Receipt,
+    currencyCode: String,
+    onOpen: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val money = money(currencyCode)
+    val dates = analyticsDates()
+    Row(
+        Modifier
+            .analyticsCard(14.dp)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) {}
+            .testTag(AnalyticsTags.receipt(receipt.storeName)),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(54.dp).background(tokens.system.fill, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            BasicText(receipt.storeEmoji, style = appText(28f, colors.text))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Line(receipt.storeName, appText(16f, colors.text, FontWeight.SemiBold))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Line(dates.medium(receipt.receiptDate), appText(13f, colors.textSecondary))
+                Line(stringResource(R.string.receipt_dot), appText(13f, colors.textTertiary))
+                Line(stringResource(R.string.receipt_items, receipt.itemCount), appText(13f, colors.textSecondary))
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Line(money.of(receipt.total), digitsText(18f, colors.text, FontWeight.Bold))
+            if (receipt.isFullyVerified) {
+                Symbol("checkmark.seal.fill", 14f, tokens.system.green, contentDescription = stringResource(R.string.receipt_verified))
+            }
+        }
+    }
+}
+
+/** No receipts (:168-186): the receipt glyph, "No Receipts Yet", the prompt, and Scan Receipt once scanning exists. */
+@Composable
+private fun ReceiptsEmptyState(
+    onScanReceipt: (() -> Unit)?,
+    modifier: Modifier,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Symbol("doc.text.viewfinder", 56f, tokens.brand.copy(alpha = 0.6f))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText(stringResource(R.string.receipts_empty_title), style = appText(22f, colors.text, FontWeight.Bold))
+            BasicText(
+                stringResource(R.string.receipts_empty_message),
+                style = appText(16f, colors.textSecondary).copy(textAlign = TextAlign.Center),
+            )
+        }
+        if (onScanReceipt != null) {
+            AccentButton(stringResource(R.string.scan_receipt), onScanReceipt, Modifier.padding(horizontal = 48.dp), symbol = "camera.fill")
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
