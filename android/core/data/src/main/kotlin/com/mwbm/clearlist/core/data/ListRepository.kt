@@ -3,11 +3,14 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListDetail
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
+import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
 import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -191,6 +194,36 @@ public class ListRepository(
         return collected.size
     }
 
+    /**
+     * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:419-451): a dated
+     * copy of what was collected goes to the archive ("Groceries · 29 Oct 2026", archived as Completed, a new personal
+     * list backed up by the signed-in account), then the collected items are cleared from the list as Clear Collected
+     * clears them, each sent as a deletion first on a shared list. Only a permanent list this user can edit; null,
+     * with nothing written, when nothing was collected. [zone] and [locale] write the date as the person reads it.
+     */
+    public suspend fun archiveTripAndClear(
+        list: ClearList,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): ClearList? {
+        if (!isMine(list)) return null
+        val current = store.list(list.key)?.takeIf { it.isPermanent && !it.isSharedViewer } ?: return null
+        val now = clock()
+        val trip =
+            PermanentListCycle.archiveTripAndClear(current, store.items(current.key), now, backupScope(), zone, locale, now) ?: return null
+        val cleared = store.items(current.key).filter { it.id in trip.clearedItemIds }
+        cleared.forEach { engine.itemWillBeDeleted(it, current) }
+        store.insertList(trip.archive, trip.archivedItems)
+        engine.listEdited(trip.archive)
+        val written =
+            store.edit(current.key) { stored ->
+                cleared.forEach { deleteItem(it.id) }
+                stored.copy(completedAt = null, updatedAt = now).also { saveList(it) }
+            }
+        written?.let(engine::listEdited)
+        return trip.archive
+    }
+
     private suspend fun writeList(
         list: ClearList,
         editable: Boolean,
@@ -249,6 +282,31 @@ public class ListRepository(
         val (written, item) =
             writeItem(list, itemId, touchesList = true) { current, item ->
                 item.withChecked(!item.isChecked, if (current.isSharedRemotely) name else null, clock())
+            } ?: return null
+        engine.itemToggled(item, written)
+        engine.listEdited(written)
+        return item
+    }
+
+    /**
+     * Collects ([checked]) or uncollects an item only if it isn't already (shopping mode's swipes; iOS `checkItem` and
+     * `uncheckItem` guard on the item's state), so a tick a collaborator made meanwhile is never undone. Sent and
+     * attributed as [toggle] sends it. Null when nothing changed.
+     */
+    public suspend fun setChecked(
+        list: ClearList,
+        itemId: UUID,
+        checked: Boolean,
+    ): ListItem? {
+        if (!isMine(list)) return null
+        val name = engine.myName
+        val (written, item) =
+            store.edit(list.key) { current ->
+                if (current.isSharedViewer) return@edit null
+                val item = item(itemId)?.takeIf { it.isChecked != checked } ?: return@edit null
+                val changed = item.withChecked(checked, if (current.isSharedRemotely) name else null, clock())
+                saveItem(changed)
+                current.copy(updatedAt = clock()).also { saveList(it) } to changed
             } ?: return null
         engine.itemToggled(item, written)
         engine.listEdited(written)
