@@ -1,0 +1,224 @@
+# Cross-platform checklist (PLAN §8.3, items 1–10)
+
+The manual acceptance run for M8 (sign-in and sharing): an iPhone running the iOS app and the Android emulator (or an
+Android phone) sharing lists through the same Supabase project. Items 11–16 need M9 (assignees, push, events) and
+M12 (account deletion) and come with them.
+
+Everything here was checked before on each side alone, against a scripted server (STATUS.md M8a–M8g). This run is the
+first time both apps meet on the real backend, so record what you see, not what should happen.
+
+## Before you start
+
+- **D4 in place** (STATUS.md, M8b): the Google web and Android OAuth clients, and the Apple Services ID, set up on
+  Supabase's providers. The Android build needs them at build time:
+  ```sh
+  cd android
+  ./gradlew :app:installDebug -Pclearlist.googleWebClientId=<web client id> -Pclearlist.appleServicesId=<services id>
+  ```
+  (or the same two keys in the git-ignored `local.properties`). Google sign-in on a debug build needs the Android
+  OAuth client to list the **debug** key's SHA-1 (`./gradlew :app:signingReport`); on the emulator it also needs a
+  Google account on the AVD (Settings → Passwords & accounts). Sign in with Apple works on the emulator without one.
+- **Two test accounts**, one per phone, never personal ones: account **I** on the iPhone, account **A** on Android.
+  Both apps talk to the project in `SupabaseConfig.PRODUCTION` / iOS `SupabaseManager.Config.supabaseURL`
+  (`awflqeelefizohkgcopn`); a separate staging project would need both builds pointed at it. Give each account a
+  display name when the app asks ("What should others call you?"), so the feed and "who's shopping" read clearly.
+- **Fresh state:** delete and reinstall the iOS app; on Android `adb shell pm clear com.mwbm.clearlist`.
+- **Item 1's App Link:** an https invite opens the Android app by itself only once `assetlinks.json` is published
+  with the certificate of the installed build (`docs/APP_LINKS.md`). A debug build is signed with the debug key, so
+  either install a Play-signed build (internal testing) or, for everything else in item 1, allow the link by hand:
+  `adb shell pm set-app-links-user-selection --user cur --package com.mwbm.clearlist true clearl1st.mwbm.io`
+  (then item 1's "App Link opens the app" is not yet verified: note it).
+- **Moving a link between the phones:** the emulator shares the Mac's clipboard (copy on one, paste on the other).
+  From the iPhone, Copy Link then Universal Clipboard (same Apple ID as the Mac), or AirDrop / Messages to the Mac. To
+  open a link on Android as a tap from another app would (App Links routing):
+  `adb shell am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '<link>'`
+  (quote it: the token is in the query). Typing it in Chrome's address bar keeps it in Chrome.
+- **Where to look:**
+  - The apps themselves first. Android logs little (`adb logcat -s ClearlistStartup`); keep
+    `adb logcat -b crash` open for crashes.
+  - Supabase dashboard → Table editor: `grocery_lists`, `list_items`, `list_shares`, `share_invites`,
+    `list_activity`. Read-only SQL in the SQL editor where a step says so.
+  - Android's local data: Android Studio → App Inspection → Database Inspector (`clearlist.db`), and
+    `adb shell run-as com.mwbm.clearlist cat files/datastore/clearlist.settings.device.preferences_pb | strings`
+    for settings such as `clearlist.pendingInviteToken`.
+- **Going offline on Android:** `adb shell cmd connectivity airplane-mode enable` (and `disable`). On a phone, the
+  quick settings. Keep the iPhone online throughout.
+
+Both apps open a list's live channel only while the list is on screen, so "within ~1 s" holds with the same list open
+on both.
+
+## 1. iPhone shares a list; Android joins through the https link
+
+1. iPhone (account I): New List "Cross 1" with two items, Milk and Eggs. Open it, tap **Share list** (the share
+   glyph, top right). Under "New members can" keep **Add & check items**, tap **Share This List**.
+2. In **Invite Links**, long-press the Editor link → **Copy Link**. Get it to the Mac.
+3. Android (signed in as A): open the link (adb command above, or tap it in an email/message on the emulator).
+
+**Expect:** the Android app opens (not Chrome: with the published `assetlinks.json` and a matching build), joins
+without asking anything more (A has a name), and shows "Cross 1" with Milk and Eggs. On the iPhone, Share List's
+Members shows A's name ("Online now" while A has the list open), and Recent Activity "A joined the list".
+**Also:** opening the same link again on Android says "Couldn't Join List" / "This invite has already been used"
+(each link is single use).
+**Also, with a new link each time** (Invite Links → New Invite Link): after `adb shell pm clear com.mwbm.clearlist`,
+open it on Android's sign-in screen: nothing shows, and signing in joins it and opens the list. Again, but tap
+Continue without signing in first: "Couldn't Join List" / "Sign in to join this shared list — open Settings → Account
+to sign in, and you'll join automatically."; sign in from any list's Share → **Sign In** (Android's Settings → Account
+comes with M12) and it joins.
+**Look:** `list_shares` has a row for A on the list, role `editor`; `share_invites` shows the link used.
+
+## 2. Android shares a list; the iPhone joins
+
+1. Android (A): New List "Cross 2" with Bread. Open it, **Share** (top right) → **Share This List** (Add & check
+   items).
+2. In **Invite Links**, tap the send button on the Editor link (Android's share sheet: Copy, or a messaging app), or
+   long-press → **Copy Link**. Get it to the iPhone (paste into Messages to yourself and tap it, or Notes).
+3. iPhone (I): tap the link.
+
+**Expect:** the iOS app opens (universal link), joins, and shows "Cross 2" with Bread. Android's Share List lists I
+under Members and "I joined the list" in Recent Activity.
+**Look:** `grocery_lists` row for "Cross 2" with `user_id` = A; `list_shares` rows for A (`owner`) and I (`editor`).
+
+## 3. Edits appear on the other phone within about a second
+
+With "Cross 1" open on both phones:
+
+| On | Do | Expect on the other phone |
+|---|---|---|
+| iPhone | add "Apples" | Apples appears (and "I added … Apples" in Android's More → Activity) |
+| Android | rename Milk to "Oat milk" (tap the row → Item Details → name) | the name changes |
+| iPhone | quantity of Eggs to 12 (Item Details stepper) | 12 shows |
+| Android | tick Apples | Apples moves to the collected group, ticked by A |
+| iPhone | untick Apples | Apples is back to get |
+
+Then repeat each row from the other phone. Each change should show within about a second.
+**Look:** the matching `list_items` row's columns and `updated_at`.
+
+## 4. Different fields of one item at the same moment
+
+1. Both phones on "Cross 1", Item Details open on Eggs on both.
+2. At the same moment: iPhone sets the quantity to 6; Android writes the note "free range".
+
+**Expect:** after a second or two both phones show Eggs with quantity 6 **and** the note "free range" (a per-field
+merge; neither edit is lost).
+**Look:** the Eggs row has both values.
+
+## 5. Android offline: three edits and a delete, the iPhone edits meanwhile
+
+1. Both on "Cross 1" with at least Oat milk, Eggs, Apples and a new "Butter". Android: airplane mode on.
+2. Android, offline: Oat milk quantity 2; rename Apples to "Green apples"; Eggs note "large"; delete Butter (swipe
+   left → Delete; let the Undo bar run out).
+3. iPhone, online, meanwhile: Eggs quantity 10 (another field of an item Android edited); and the note of Butter
+   "salted" (an item Android deleted).
+4. Android: airplane mode off, bring the app to the foreground.
+
+**Expect** (SYNC_SPEC §4.3, §6.1), on both phones once Android is back:
+- Butter is gone everywhere (the delete wins; the iPhone's later note doesn't bring it back).
+- Oat milk 2, "Green apples", Eggs with quantity 10 **and** the note "large".
+- Nothing is duplicated, and nothing comes back after closing and reopening the list on either phone.
+**Look:** Butter's `list_items` row has `deleted_at` set (it stays, soft-deleted); the others have the merged values.
+
+## 6. The owner deletes an item while a member has an unsent edit
+
+1. "Cross 1" (I owns it): add "Cheese". Android: airplane mode on, change Cheese's quantity to 3.
+2. iPhone: delete Cheese (swipe → Delete; let the Undo bar run out).
+3. Android: airplane mode off, foreground.
+
+**Expect:** Cheese stays deleted on both phones; Android's quantity edit doesn't revive it.
+**Look:** Cheese's row keeps `deleted_at`; no new row named Cheese.
+
+## 7. Viewer role on Android, and a demotion mid-session
+
+1. iPhone: New List "Cross 7", Share list → "New members can" **View only** → Share This List; send the View-only link
+   to Android and join it there.
+2. Android: open "Cross 7".
+
+**Expect:** the footer "View only — ask the owner for edit access" where the add bar was; ticking, swiping, the item
+menus, reordering and Item Details' edits are not offered; Share List shows the role "View only".
+
+Then the demotion:
+
+3. Make Android an editor of "Cross 1" (it is, from item 1). Android: airplane mode on; change two items (a rename
+   and a tick).
+4. iPhone: Share list → Members → A's role capsule → **View only**.
+5. Android: airplane mode off, foreground (or close and reopen the list).
+
+**Expect:** Android's two offline edits never reach the iPhone; Android's "Cross 1" turns view-only (the footer) and,
+after the next foreground or reopening, shows the server's values (its own edits gone).
+**Look:** the two items' rows unchanged on the server; A's `list_shares.role` is `viewer`.
+Put A back to **Add & check items** afterwards.
+
+## 8. The owner stops sharing: the member's copy becomes read-only in the Archive (both directions)
+
+1. iPhone owns "Cross 1": Share list → **Stop Sharing** → confirm **Stop Sharing**.
+2. Android: wait a moment (or foreground).
+
+**Expect:** "Cross 1" leaves Android's Home and shows in the Archive (Home's archive button), still with its items;
+opened, it is read-only with "View only — ask the owner for edit access". On the iPhone, "Cross 1" stays as a
+personal list with its items (no longer shared).
+**Look:** no `list_shares` or `share_invites` rows for the list.
+
+Then the other way: Android owns "Cross 2": Share → **Stop Sharing** → confirm. **Expect** the same on the iPhone
+(the archived read-only copy) and Android keeping "Cross 2" as its own list, still open if it was.
+
+## 9. A member leaves
+
+1. Share a new list "Cross 9" from the iPhone and join it on Android (as item 1).
+2. Android: open it → Share → **Leave List** → confirm **Leave List**.
+
+**Expect:** "Cross 9" disappears from Android (not in the Archive either). The iPhone keeps it; Share List's Members
+no longer lists A, and its Recent Activity (and More → **Activity**) shows "A left the list".
+Repeat with the iPhone leaving a list Android owns.
+**Look:** `list_activity` has the `left` row by A; A's `list_shares` row is gone.
+
+## 10. Text at the bounds is cut the same on both
+
+Names are capped at 1000 Unicode scalars, cut at a character boundary (API_CONTRACT §2.10), on each phone before it
+sends. On the Mac:
+
+```sh
+python3 -c "print('a'*998 + '\U0001F468\u200d\U0001F469\u200d\U0001F467' + 'b'*5, end='')" | pbcopy  # crosses 1000
+python3 -c "print('a'*995 + '\U0001F468\u200d\U0001F469\u200d\U0001F467' + 'b', end='')" | pbcopy    # ends on 1000
+```
+
+The family emoji is 5 scalars. The first string is 1008 scalars, the emoji straddling 1000; the second is 1001, the
+emoji ending exactly at 1000.
+
+1. With the first string on the clipboard: on Android, add it as an item to a shared list (paste into the add bar).
+   On the iPhone, paste it as a second item.
+2. Repeat with the second string, and once as a list name (Home → long-press the list → Rename List).
+
+**Expect:** for the first string both phones show 998 `a`s with no emoji and no broken glyph (the whole emoji goes);
+for the second, 995 `a`s and the whole family emoji. The item each phone added and the copy each received are
+identical.
+**Known difference (STATUS.md, M8i):** iOS cuts its own copy as it sends (`outgoingFields`,
+ServicesSharedListSyncEngine.swift:1486-1494); Android sends the cut text but, until M8i, keeps the full text in the
+item it added itself. Expect the server and the iPhone to be right and Android's own item to show the long name;
+record it under M8i.
+**Look** (SQL editor, read-only):
+
+```sql
+select id, char_length(name) as scalars, right(name, 6) as ending
+from list_items
+where list_id = '<the list id>' and char_length(name) > 900
+order by updated_at desc;
+```
+
+Expect `998` ending in `aaaaaa` for the first string and `1000` ending in the emoji for the second, the same for the
+row each phone created.
+
+## Results
+
+| # | Date | iOS build | Android build | Result | Notes |
+|---|---|---|---|---|---|
+| 1 | | | | | |
+| 2 | | | | | |
+| 3 | | | | | |
+| 4 | | | | | |
+| 5 | | | | | |
+| 6 | | | | | |
+| 7 | | | | | |
+| 8 | | | | | |
+| 9 | | | | | |
+| 10 | | | | | |
+
+Record anything that differs from **Expect** in STATUS.md under M8 with the phone, the step and what was seen.

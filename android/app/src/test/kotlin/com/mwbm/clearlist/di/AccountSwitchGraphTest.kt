@@ -182,6 +182,8 @@ class AccountSwitchGraphTest {
         project.offline = true
         tickMilk(ACCOUNT_A)
         waitFor { MILK.toString() in journal(ACCOUNT_A) }
+        // The tick's send has been tried and refused, so none of it is still on its way once back online.
+        waitFor { project.refused.any { it.method == "PATCH" && it.path.startsWith("list_items?id=eq.$MILK") } }
         project.offline = false
         project.sent.clear()
 
@@ -221,6 +223,9 @@ class AccountSwitchGraphTest {
     class Project : HttpTransport {
         val sent = CopyOnWriteArrayList<Sent>()
 
+        /** The requests [offline] refused. */
+        val refused = CopyOnWriteArrayList<Sent>()
+
         @Volatile var offline = false
 
         fun rest(): List<Sent> = sent.filter { !it.path.startsWith("/") }
@@ -240,7 +245,8 @@ class AccountSwitchGraphTest {
             val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() }
             val table = url.encodedPath.removePrefix("/rest/v1/").takeIf { it != url.encodedPath }
             val path = (table ?: url.encodedPath) + url.encodedQuery?.let { "?$it" }.orEmpty()
-            sent += Sent(request.method, path, request.header("Authorization")?.removePrefix("Bearer "), body)
+            val record = Sent(request.method, path, request.header("Authorization")?.removePrefix("Bearer "), body)
+            sent += record
             return withContext(Dispatchers.IO) {
                 when {
                     url.encodedPath == "/auth/v1/token" && url.queryParameter("grant_type") == "id_token" -> {
@@ -252,7 +258,10 @@ class AccountSwitchGraphTest {
                         )
                     }
                     table == null -> HttpResponse(404, "")
-                    offline -> throw IOException("offline")
+                    offline -> {
+                        refused += record
+                        throw IOException("offline")
+                    }
                     request.method == "GET" && table == "clearlist_profiles" -> HttpResponse(200, """[{"display_name":"Sam"}]""")
                     request.method == "GET" && table == "grocery_lists" ->
                         HttpResponse(

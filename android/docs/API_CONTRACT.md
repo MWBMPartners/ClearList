@@ -1111,7 +1111,8 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 ## 8. Personal list backup (`ServicesSupabaseService.swift`)
 
 - **When:** on every activation and foreground, and when adopting lists in Settings (`ContentView.swift:105-106,143-146`; `ViewsSettingsView.swift:194`). Only when signed in.
-- **Which lists:** local lists where `isArchived == false && isTemplate == false && !isSharedRemotely && backupAccountScope == <current uid>` (`ServicesSupabaseService.swift:64-70`; `ModelsList.swift:83-85`).
+- **Which lists:** local lists where `isArchived == false && isTemplate == false && !isSharedRemotely && backupAccountScope == <current uid>` (`ServicesSupabaseService.swift:64-70`; `ModelsList.swift:83-85`). A list made while signed in gets that account's scope; one made signed out is `"unassigned"` and is backed up only once Settings adopts it (`ServicesAccountLifecycle.swift:69-72`, `:104-111`; `ViewsSettingsView.swift:193`).
+- **Accounts:** a run works for one account, the enclosing `AccountOperation`'s or else the current one. It does nothing when that account is no longer current, and keeps no ledger when the account changes before it ends (`ServicesSupabaseService.swift:58-79`); its requests are refused once the account changes (`AccountRequestGate`). The ledger is per account. A confirmed account deletion removes that account's `clearlist.backup.<scope>.` keys (`ServicesSharedListSyncEngine.swift:160`); its personal lists stay on the device, still bound to it, so no other account backs them up. While a deletion is pending, `validToken` refuses, so nothing is sent.
 - **Format:** the same rows as sharing:
   - `SupabaseRows.list(list, userID)`, which **includes** `is_pinned` and `is_archived` because `shareRole` is nil.
   - `SupabaseRows.item(item, listID, userID)` for each item, sorted by id. These include `added_by` from local state and `source: "manual"`.

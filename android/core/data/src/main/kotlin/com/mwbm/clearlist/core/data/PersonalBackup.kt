@@ -2,12 +2,17 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AccountLease
+import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.sync.PreferenceStore
 import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import com.mwbm.clearlist.core.sync.fitServerBounds
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -74,28 +79,57 @@ public object PersonalBackup {
         scope: String,
     ): Boolean = !list.isArchived && !list.isTemplate && list.isEligibleForBackup(scope)
 
-    /** Backs up this account's changed personal lists and remembers what landed. */
+    /**
+     * Backs up this account's changed personal lists and remembers what landed (iOS `syncAll`,
+     * ServicesSupabaseService.swift:58-79). It works for the enclosing [AccountOperation]'s account, else the current
+     * one, and only while that account is still current and signed in: a backup started for an account that has
+     * changed since does nothing, and one the account changes under sends nothing more (its requests are refused) and
+     * keeps no ledger, so the next backup for that account sends everything it hadn't confirmed.
+     */
     public suspend fun syncAll(
         auth: AuthClient,
         store: SharedListStore,
         prefs: PreferenceStore,
         uploader: Uploader,
     ) {
-        val lease = auth.accountLease
-        val userId = auth.currentUserId?.lowercase() ?: return
-        if (!auth.isAuthenticated) return
-        val snapshots =
-            store
-                .allLists()
-                .filter { isBackedUp(it, lease.scope) }
-                .map { Snapshot.of(it, store.items(it.id, lease.scope), userId) }
-        val key = ledgerKey(lease.scope)
-        val uploaded = readLedger(prefs.getString(key))
-        upload(snapshots, uploaded, uploader)
-        // An account switch mid-upload must not write this ledger under the next account.
-        if (auth.accountLease != lease) return
-        prefs.putString(key, SyncJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), uploaded))
+        val lease = currentCoroutineContext()[AccountOperation]?.lease ?: auth.accountLease
+        if (!isCurrent(auth, lease)) return
+        withContext(AccountOperation(lease)) {
+            if (!auth.isAuthenticated) return@withContext
+            val userId = auth.currentUserId?.lowercase() ?: return@withContext
+            val snapshots =
+                store
+                    .allLists()
+                    .filter { isBackedUp(it, lease.scope) }
+                    .map { Snapshot.of(it, store.items(it.id, lease.scope), userId) }
+            val key = ledgerKey(lease.scope)
+            val uploaded = readLedger(prefs.getString(key))
+            try {
+                upload(snapshots, uploaded, uploader)
+            } catch (_: CancellationException) {
+                // A request refused because the account changed (iOS's `catch { return }`); a real cancellation ends here.
+                currentCoroutineContext().ensureActive()
+                return@withContext
+            }
+            // An account switch mid-upload must not write this ledger, nor any under the next account.
+            if (!isCurrent(auth, lease)) return@withContext
+            prefs.putString(key, SyncJson.encodeToString(MapSerializer(String.serializer(), String.serializer()), uploaded))
+        }
     }
+
+    /** iOS `(try? manager.validate(lease)) != nil`: [lease] is still the account the app works for. */
+    private suspend fun isCurrent(
+        auth: AuthClient,
+        lease: AccountLease,
+    ): Boolean =
+        try {
+            auth.validate(lease)
+            true
+        } catch (_: CancellationException) {
+            // A real cancellation ends here; a refused lease just means there is nothing to do.
+            currentCoroutineContext().ensureActive()
+            false
+        }
 
     public fun ledgerKey(scope: String): String = "clearlist.backup.$scope.fingerprints"
 

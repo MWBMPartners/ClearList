@@ -2,14 +2,19 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.network.AccountOperation
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
@@ -225,5 +230,66 @@ class PersonalBackupTest {
             listsSent.clear()
             PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({ listsSent += it }, {}))
             assertTrue(listsSent.isEmpty())
+        }
+
+    /** Account A signed in; signing in again moves to account B (`user-b`). */
+    private fun TestScope.switchingAuth(): AuthClient =
+        AuthClient(
+            SupabaseConfig("https://example.invalid", "anon"),
+            HttpTransport { request, _ ->
+                if ("/auth/v1/token" in request.url.toString()) {
+                    HttpResponse(200, """{"access_token":"b","refresh_token":"rb","expires_in":3600,"user":{"id":"USER-B"}}""")
+                } else {
+                    HttpResponse(201, "")
+                }
+            },
+            InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+            backgroundScope,
+        )
+
+    /** iOS `syncAll` works for its `AccountOperation`'s account and returns when that isn't current (ServicesSupabaseService.swift:58-61). */
+    @Test
+    fun `a backup started for an account that has since changed sends nothing and keeps no ledger`() =
+        runTest {
+            val store = InMemoryStore()
+            store.put(ClearList(name = "A's", backupAccountScope = "user-a"), ListItem(name = "Milk"))
+            val theirs = ClearList(name = "B's", backupAccountScope = "user-b")
+            store.put(theirs, ListItem(name = "Eggs"))
+            val prefs = InMemoryPreferenceStore()
+            val auth = switchingAuth()
+            val leaseA = auth.accountLease
+            auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce")
+            assertEquals("user-b", auth.accountScope)
+
+            val sent = mutableListOf<JsonObject>()
+            val uploader = PersonalBackup.Uploader({ sent += it }, { sent += it })
+            withContext(AccountOperation(leaseA)) { PersonalBackup.syncAll(auth, store, prefs, uploader) }
+            assertTrue(sent.isEmpty())
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-a")))
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
+
+            // Started for B, it backs up B's list.
+            withContext(AccountOperation(auth.accountLease)) { PersonalBackup.syncAll(auth, store, prefs, uploader) }
+            assertEquals(JsonPrimitive(theirs.id.toString()), sent.first()["id"])
+            assertNotNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
+        }
+
+    @Test
+    fun `a backup the account changes under keeps no ledger for either account`() =
+        runTest {
+            val store = InMemoryStore()
+            store.put(ClearList(name = "A's", backupAccountScope = "user-a"), ListItem(name = "Milk"))
+            val prefs = InMemoryPreferenceStore()
+            val auth = switchingAuth()
+            // The account changes while the list rows are on their way (the fake server doesn't refuse the rest).
+            val uploader =
+                PersonalBackup.Uploader(
+                    { auth.signInWithIdToken(IdTokenProvider.GOOGLE, "jwt", "nonce") },
+                    {},
+                )
+            PersonalBackup.syncAll(auth, store, prefs, uploader)
+            assertEquals("user-b", auth.accountScope)
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-a")))
+            assertNull(prefs.getString(PersonalBackup.ledgerKey("user-b")))
         }
 }
