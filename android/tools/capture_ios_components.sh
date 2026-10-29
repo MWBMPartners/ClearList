@@ -82,6 +82,20 @@
 # this morning (overdue), "Thailand" a note, "Titanique" tonight at 19:30 with a note. Capture before 19:30:
 #   due                the LOML list: "Due tomorrow, 09:00", "Overdue · today, 08:00" in red, the notes
 #   due-item           Item Details on "The play that goes wrong": Due on, "Due by" with its date and time
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_buyagain.patch stores receipts beside the gallery's Groceries, replacing them
+# on every launch, in British English: Tesco on 28 Oct 2026 (Semi Skimmed Milk, Sourdough Bread, 2 Free Range Eggs,
+# Bananas, Mature Cheddar, 3 Greek Yoghurt and a Clubcard Price saving of 50p: £12.80), Sainsbury's on 21 Oct (Whole
+# Milk, Penne Pasta, 2 Cherry Tomatoes: £4.45) and Corner Shop on 14 Oct (Butter, Apples: £4.14), all Contactless.
+# The lines show as printed (SwiftData keeps them in no order). Home's Buy Again sheet, unless said otherwise:
+#   buyagain           at its medium detent ([.medium, .large]): the three receipts, Tesco's five new items ticked
+#                      (Bananas is on the list, the saving isn't a product), "Add 5 Items to List"
+#   buyagain-large     the same at the large detent
+#   buyagain-some      Mature Cheddar and Greek Yoghurt unticked: "Add 3 Items to List"
+#   buyagain-added     just after adding (nothing added here): "5 items added" over a grey "Add 0 Items to List"
+#   buyagain-receipt   as the receipt detail opens it on the Tesco receipt (no picker), in Groceries' own green
+#   buyagain-empty     no receipts: "No Receipts Yet"
+#   buyagain-onlist    only a Co-op receipt on 28 Oct of Milk, Sourdough and Eggs: "All items already on list"
+#   buyagain-nolist    the receipt detail's "No List to Add To" at its medium detent ([.medium])
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #
@@ -125,8 +139,8 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
-      # Dates and money in the review read as in Britain, as the Android screenshots are taken.
-      case "$screen" in review*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      # Dates and money in the review and Buy Again read as in Britain, as the Android screenshots are taken.
+      case "$screen" in review*|buyagain*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation.

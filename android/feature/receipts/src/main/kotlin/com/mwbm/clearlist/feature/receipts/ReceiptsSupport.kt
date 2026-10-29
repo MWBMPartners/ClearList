@@ -115,6 +115,7 @@ internal fun SheetBar(
     height: Dp = 66.dp,
     centre: Dp = 37.dp,
     leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Layout(
         content = {
@@ -126,17 +127,20 @@ internal fun SheetBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Box { trailing?.invoke() }
         },
         modifier = Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp),
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val start = measurables[0].measure(loose)
+        val end = measurables[2].measure(loose)
         val gap = 8.dp.roundToPx()
-        val leadingEdge = if (start.width > 0) start.width + gap else 0
-        val text = measurables[1].measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * leadingEdge).coerceAtLeast(0)))
+        val inset = maxOf(if (start.width > 0) start.width + gap else 0, if (end.width > 0) end.width + gap else 0)
+        val text = measurables[1].measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * inset).coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val middle = centre.roundToPx()
             start.place(0, middle - start.height / 2)
+            end.place(constraints.maxWidth - end.width, middle - end.height / 2)
             text.place((constraints.maxWidth - text.width) / 2, middle - text.height / 2)
         }
     }

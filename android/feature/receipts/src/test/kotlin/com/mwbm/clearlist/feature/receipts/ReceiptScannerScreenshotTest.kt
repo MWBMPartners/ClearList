@@ -1,9 +1,8 @@
 package com.mwbm.clearlist.feature.receipts
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.testing.screenshot.captureRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,7 +33,7 @@ class ReceiptScannerScreenshotTest(
 
     private fun capture(name: String) {
         compose.mainClock.advanceTimeBy(2_000)
-        compose.onRoot().captureRoboImage("src/test/screenshots/receipts/$name-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/receipts/$name-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     /** iOS `scanner-*`: "Add Receipt", the camera (the gallery forces it on the simulator), and "AI scans: 3 of 4 left this month". */
@@ -110,7 +109,7 @@ class ReceiptCameraScreenshotTest(
         compose.mainClock.advanceTimeBy(1_000)
     }
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/receipts/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/receipts/$name-${style.raw}-light.png")
 
     @Test
     fun liveView() {

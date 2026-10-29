@@ -56,6 +56,8 @@ import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
 import com.mwbm.clearlist.feature.newlist.NewListSheet
 import com.mwbm.clearlist.feature.newlist.NewListViewModel
+import com.mwbm.clearlist.feature.receipts.BuyAgainRequest
+import com.mwbm.clearlist.feature.receipts.BuyAgainSheet
 import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.settings.SettingsSheet
 import com.mwbm.clearlist.feature.settings.settingsViewModel
@@ -85,8 +87,7 @@ fun ClearlistAppShell(
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                     // The New List sheet while it shows: a new presentation each time it opens (iOS
-                    // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet; Buy
-                    // Again (M11) comes with its own.
+                    // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                     var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
                     val onNewList = { newListPresentation = UUID.randomUUID().toString() }
                     // Settings while it shows (iOS `showSettings`, ViewsHomeView.swift:225-227), from Home's toolbar.
@@ -97,17 +98,26 @@ fun ClearlistAppShell(
                     // showing each time it opens.
                     var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
                     val onScanReceipt = { receiptScan = UUID.randomUUID().toString() }
+                    // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
+                    // opened it.
+                    var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
                         onNewList = onNewList,
                         home = { openList, tabBar ->
+                            val home = hiltViewModel<HomeViewModel>()
                             HomeScreen(
-                                hiltViewModel<HomeViewModel>(),
+                                home,
                                 onOpenList = { openList(it.id) },
                                 onNewList = onNewList,
                                 tabBar = tabBar,
                                 onShowSettings = { settingsShown = true },
+                                // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
+                                onBuyAgain = {
+                                    home.state.value.content.primaryWritableList
+                                        ?.let { buyAgain = BuyAgainRequest.FromHome(it.id) }
+                                },
                             )
                         },
                         list = { route, onBack ->
@@ -146,8 +156,8 @@ fun ClearlistAppShell(
                                 )
                             }
                         },
-                        // The Analytics tab (M11a) and Scan Receipt (M11b). Export Spending, the Basket Tracker and Buy
-                        // Again come with their milestones (M11d onwards); until then their controls don't show.
+                        // The Analytics tab (M11a) and Scan Receipt (M11b). Export Spending and the Basket Tracker come
+                        // with their milestones (M11f, M11g); until then their controls don't show.
                         analytics = { openReceipts, tabBar ->
                             AnalyticsScreen(
                                 hiltViewModel<AnalyticsViewModel>(),
@@ -172,6 +182,7 @@ fun ClearlistAppShell(
                                     ReceiptDetailScreen(
                                         hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> { it.create(receiptId) },
                                         onBack = onBack,
+                                        onBuyAgain = { buyAgain = BuyAgainRequest.FromReceipt(it.id) },
                                     )
                             }
                         },
@@ -181,6 +192,7 @@ fun ClearlistAppShell(
                     receiptScan?.let { showing ->
                         key(showing) { ReceiptScanner(onDismiss = { receiptScan = null }) }
                     }
+                    buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }
