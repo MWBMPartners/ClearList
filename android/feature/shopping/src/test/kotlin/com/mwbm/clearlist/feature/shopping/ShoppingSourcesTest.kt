@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.shopping
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -9,7 +10,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Shopping's words and timings against the Swift views they come from (ViewsShoppingModeView.swift,
- * ViewsCombineShoppingSheet.swift), so a change on iOS fails here until Android follows. Strings are read from
+ * ViewsCombineShoppingSheet.swift, ViewsCombinedShoppingModeView.swift, ModelsCombinedSession.swift), so a change on
+ * iOS fails here until Android follows. Strings are read from
  * res/values/strings.xml and found, as Swift writes them, in the source.
  */
 class ShoppingSourcesTest {
@@ -56,6 +58,8 @@ class ShoppingSourcesTest {
 
     private val shopping = "ViewsShoppingModeView.swift"
     private val sheet = "ViewsCombineShoppingSheet.swift"
+    private val combined = "ViewsCombinedShoppingModeView.swift"
+    private val session = "ModelsCombinedSession.swift"
 
     /** Each string: its name, the Swift file, the Swift text there, and the Android text (interpolation as `%1$d`). */
     private val table =
@@ -65,6 +69,33 @@ class ShoppingSourcesTest {
             listOf("start_shopping_current_list", sheet, "Text(\"Current List\")", "Current List"),
             listOf("start_shopping_selected", sheet, "? \"Selected\" : \"Not selected\"", "Selected"),
             listOf("start_shopping_not_selected", sheet, "? \"Selected\" : \"Not selected\"", "Not selected"),
+            listOf("start_shopping_combine_with", sheet, "Text(\"Combine With\")", "Combine With"),
+            listOf(
+                "start_shopping_combine_footer",
+                sheet,
+                "Text(\"Items with the same name will be merged and quantities added together.\")",
+                "Items with the same name will be merged and quantities added together.",
+            ),
+            listOf("start_shopping_summary", sheet, "Section(\"Summary\")", "Summary"),
+            listOf("start_shopping_summary_lists", sheet, "Text(\"Lists\")", "Lists"),
+            listOf("start_shopping_summary_total", sheet, "Text(\"Total items\")", "Total items"),
+            listOf("start_shopping_just", sheet, "Text(\"Just \\(primaryList.name)\")", "Just %1\$s"),
+            listOf("combined_shopping_lists_combined", session, "\"\\(sourceLists.count) lists combined\"", "%1\$d lists combined"),
+            listOf("combined_summary_emoji", combined, "Text(\"🎉\")", "🎉"),
+            listOf("combined_summary_title", combined, "Text(\"Shopping Complete!\")", "Shopping Complete!"),
+            listOf(
+                "combined_summary_count",
+                combined,
+                "Text(\"\\(session.checkedCount) of \\(session.totalCount) items collected\")",
+                "%1\$d of %2\$d items collected",
+            ),
+            listOf("combined_summary_from", combined, "Text(\"From \\(session.sourceLists.count) lists\")", "From %1\$d lists"),
+            listOf(
+                "combined_summary_clears",
+                combined,
+                "Text(\"Finishing clears collected items from permanent lists. The trip is saved in Archive.\")",
+                "Finishing clears collected items from permanent lists. The trip is saved in Archive.",
+            ),
             listOf("shopping_mode_count", shopping, "Text(\"\\(checkedCount) of \\(totalCount) items\")", "%1\$d of %2\$d items"),
             listOf("shopping_mode_tell_everyone", shopping, "\"Tell everyone you're shopping\"", "Tell everyone you're shopping"),
             listOf("shopping_mode_everyone_knows", shopping, "\"Everyone knows you're shopping\"", "Everyone knows you're shopping"),
@@ -119,6 +150,17 @@ class ShoppingSourcesTest {
         val solo = "Start Shopping (\\(primaryList.uncheckedCount) \\(primaryList.uncheckedCount == 1 ? \"item\" : \"items\"))"
         assertTrue(swift(sheet).contains("Text(\"$solo\")"))
         assertEquals(mapOf("one" to "Start Shopping (%d item)", "other" to "Start Shopping (%d items)"), plurals["start_shopping_solo"])
+        val combinedStart = "Start Combined (\\(totalUnchecked) \\(totalUnchecked == 1 ? \"item\" : \"items\"))"
+        assertTrue(swift(sheet).contains("Text(\"$combinedStart\")"))
+        assertEquals(mapOf("one" to "Start Combined (%d item)", "other" to "Start Combined (%d items)"), plurals["start_shopping_combined"])
+    }
+
+    @Test
+    fun `combined shopping's summary takes Finish and Keep Shopping from the solo summary's words`() {
+        assertTrue(swift(combined).contains("Text(\"Finish\")"))
+        assertTrue(swift(combined).contains("Button(\"Keep Shopping\")"))
+        assertEquals("Finish", strings["shopping_summary_finish"])
+        assertEquals("Keep Shopping", strings["shopping_summary_keep_shopping"])
     }
 
     @Test
@@ -130,5 +172,13 @@ class ShoppingSourcesTest {
         assertEquals(500L, ShoppingModeViewModel.FLASH_MILLIS)
         // Keep Screen On is read from iOS's own key, on by default.
         assertTrue(swift(shopping).contains("@AppStorage(\"clearlist.keepScreenOn\") private var keepScreenOn = true"))
+        // Combined shopping: the same half second and the same setting.
+        assertTrue(swift(combined).contains("DispatchQueue.main.asyncAfter(deadline: .now() + 0.5)"))
+        assertEquals(500L, CombinedShoppingViewModel.FLASH_MILLIS)
+        assertTrue(swift(combined).contains("@AppStorage(\"clearlist.keepScreenOn\") private var keepScreenOn = true"))
+        // Its rows' subtitle (the lists) is a caption, and it subscribes to shared lists without setting "shopping".
+        assertTrue(swift(combined).contains("subtitleFont: .app(.caption)"))
+        assertTrue(swift(combined).contains("SharedListSyncEngine.shared.subscribe(to: $0)"))
+        assertFalse(swift(combined).contains("setShopping"))
     }
 }

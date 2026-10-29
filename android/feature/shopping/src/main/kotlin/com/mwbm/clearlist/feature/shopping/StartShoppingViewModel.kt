@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
+import com.mwbm.clearlist.core.featureslogic.CombineShopping
+import com.mwbm.clearlist.core.featureslogic.ShoppingChoice
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
@@ -13,13 +15,16 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 /** What the Start Shopping sheet draws (iOS `CombineShoppingSheet`). */
@@ -31,12 +36,29 @@ public data class StartShoppingState(
     val items: List<ListItem>,
     /** The list was deleted, left or never here: the sheet closes. */
     val isGone: Boolean,
+    /** "Combine With" (iOS `combinableLists`): the other grocery lists this user can edit with something to get. */
+    val combinable: List<ShoppingChoice> = emptyList(),
+    /** The lists ticked (iOS `selectedIDs`): the current list always, and any chosen under Combine With. */
+    val selectedIds: Set<UUID> = emptySet(),
 ) {
     /** "Start Shopping (3 items)": what's still to get on the list. */
     val uncheckedCount: Int get() = items.count { !it.isChecked }
 
     /** The solo button works for a list this user can edit with something to get (iOS `.disabled(…)`). */
     val canStartSolo: Boolean get() = list != null && !list.isSharedViewer && uncheckedCount > 0
+
+    /** The lists a shop would take, the current one first (iOS `selectedLists`). */
+    val selectedLists: List<ShoppingChoice>
+        get() = CombineShopping.selected(list?.let { ShoppingChoice(it, uncheckedCount) }, combinable, selectedIds)
+
+    /** Two or more lists chosen: the Summary, Start Combined, and "Just {name}" for the solo start. */
+    val isCombining: Boolean get() = selectedLists.size > 1
+
+    /** "Total items" and "Start Combined (n items)": what's still to get across the chosen lists (iOS `totalUnchecked`). */
+    val totalUnchecked: Int get() = selectedLists.sumOf { it.uncheckedCount }
+
+    /** Start Combined works with something to get (iOS `.disabled(totalUnchecked == 0)`). */
+    val canStartCombined: Boolean get() = isCombining && totalUnchecked > 0
 
     public companion object {
         public val LOADING: StartShoppingState = StartShoppingState(loaded = false, list = null, items = emptyList(), isGone = false)
@@ -45,9 +67,9 @@ public data class StartShoppingState(
 
 /**
  * The Start Shopping sheet (iOS `CombineShoppingSheet`, ViewsCombineShoppingSheet.swift) for the list [listId] names
- * as this account sees it: the current list, locked, and its solo start. Combining other grocery lists into one shop
- * (its "Combine With" and "Summary" sections and Start Combined) comes with combined shopping (M10b). One per showing
- * of the sheet.
+ * as this account sees it: the current list, locked; under "Combine With" the account's other grocery lists it can
+ * edit with something to get, each ticked or not with a tap ([toggle]); and the solo or combined start. One per
+ * showing of the sheet.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = StartShoppingViewModel.Factory::class)
@@ -64,12 +86,29 @@ public class StartShoppingViewModel
             public fun create(listId: UUID): StartShoppingViewModel
         }
 
-        public val state: StateFlow<StartShoppingState> =
+        private val scope = auth.account.value.lease.scope
+
+        /** The current list is ticked from the start and stays so (iOS `State(initialValue: [primaryList.id])`). */
+        private val selected = MutableStateFlow(setOf(listId))
+
+        private val primary =
             store
-                .observeListFollowingRekeys(listId, auth.account.value.lease.scope, engine::rekeyedId)
+                .observeListFollowingRekeys(listId, scope, engine::rekeyedId)
                 .distinctUntilChanged()
                 .flatMapLatest { list ->
                     list?.let { store.observeItems(it.key).map { items -> StartShoppingState(true, list, items, isGone = false) } }
                         ?: flowOf(StartShoppingState(loaded = true, list = null, items = emptyList(), isGone = true))
-                }.stateIn(viewModelScope, SharingStarted.Eagerly, StartShoppingState.LOADING)
+                }
+
+        public val state: StateFlow<StartShoppingState> =
+            combine(primary, store.activeLists(scope), store.visibleItems(scope), selected) { current, lists, items, chosen ->
+                val others = current.list?.let { CombineShopping.combinable(it.id, lists, items) }.orEmpty()
+                current.copy(combinable = others, selectedIds = chosen + listOfNotNull(current.list?.id))
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, StartShoppingState.LOADING)
+
+        /** A tap on a list under Combine With: chosen, or not any more. The current list stays chosen (iOS `locked`). */
+        public fun toggle(id: UUID) {
+            if (id == state.value.list?.id) return
+            selected.update { if (id in it) it - id else it + id }
+        }
     }

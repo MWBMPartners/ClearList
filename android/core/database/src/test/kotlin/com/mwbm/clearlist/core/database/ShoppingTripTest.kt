@@ -207,6 +207,24 @@ class ShoppingTripTest {
             assertTrue(backend.requests().isEmpty())
         }
 
+    @Test
+    fun `combined shopping signs a personal list's collections too, and nothing is sent for it`() =
+        runTest {
+            val app = start { put(weekly, eggs) }
+
+            val collected = app.repository.setChecked(weekly, eggs.id, checked = true, signedOnPersonalLists = true)
+            runCurrent()
+
+            assertEquals("Sam", collected!!.checkedBy)
+            assertEquals(now, collected.checkedAt)
+            assertEquals("Sam", app.items(weekly).single().checkedBy)
+            assertTrue(backend.requests().isEmpty())
+            // Uncollected, who and when go together.
+            val back = app.repository.setChecked(weekly, eggs.id, checked = false, signedOnPersonalLists = true)
+            assertNull(back!!.checkedBy)
+            assertNull(back.checkedAt)
+        }
+
     // A permanent list's trip
 
     @Test

@@ -12,6 +12,16 @@
         <item quantity="one">Start Shopping (%d item)</item>
         <item quantity="other">Start Shopping (%d items)</item>
     </plurals>
+    <string name="start_shopping_combine_with">Combine With</string>
+    <string name="start_shopping_combine_footer">Items with the same name will be merged and quantities added together.</string>
+    <string name="start_shopping_summary">Summary</string>
+    <string name="start_shopping_summary_lists">Lists</string>
+    <string name="start_shopping_summary_total">Total items</string>
+    <plurals name="start_shopping_combined">
+        <item quantity="one">Start Combined (%d item)</item>
+        <item quantity="other">Start Combined (%d items)</item>
+    </plurals>
+    <string name="start_shopping_just">Just %1$s</string>
     <string name="start_shopping_selected">Selected</string>
     <string name="start_shopping_not_selected">Not selected</string>
 
@@ -38,4 +48,13 @@
     <string name="shopping_summary_scan_receipt">Scan Receipt</string>
     <string name="shopping_summary_finish">Finish</string>
     <string name="shopping_summary_keep_shopping">Keep Shopping</string>
+
+    <!-- Combined shopping mode (ViewsCombinedShoppingModeView.swift, ModelsCombinedSession.swift); its Finish and Keep
+         Shopping are the summary's above. iOS says "lists" whatever the count, so these stay strings, not plurals. -->
+    <string name="combined_shopping_lists_combined" tools:ignore="PluralsCandidate">%1$d lists combined</string>
+    <string name="combined_summary_emoji" translatable="false">🎉</string>
+    <string name="combined_summary_title">Shopping Complete!</string>
+    <string name="combined_summary_count" tools:ignore="PluralsCandidate">%1$d of %2$d items collected</string>
+    <string name="combined_summary_from" tools:ignore="PluralsCandidate">From %1$d lists</string>
+    <string name="combined_summary_clears">Finishing clears collected items from permanent lists. The trip is saved in Archive.</string>
 </resources>

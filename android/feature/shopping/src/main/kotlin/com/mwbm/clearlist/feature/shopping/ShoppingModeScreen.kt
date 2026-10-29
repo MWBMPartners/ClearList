@@ -76,6 +76,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.ShoppingModeContent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
+import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
@@ -205,24 +206,113 @@ private fun ShoppingModeScaffold(
     actions: ShoppingModeActions,
     initialShowCollected: Boolean,
 ) {
-    val tokens = ClearlistTheme.tokens
-    val colors = tokens.colors
     val accent = listAccent(content.list)
+    val remembered = state.rememberedEmoji
+    val row = { item: ListItem ->
+        ShoppingRowModel(
+            key = item.id.toString(),
+            name = item.name,
+            emoji = ItemEmoji.shown(item.emoji, item.name, remembered),
+            subtitle = item.notes,
+            quantity = item.quantity,
+            unit = item.unit,
+            isChecked = item.isChecked,
+            canEdit = content.canEdit,
+        )
+    }
+    ShoppingScaffold(
+        title = content.list.name,
+        accent = accent,
+        sections = content.sections.map { section -> section.category to section.items.map(row) },
+        collected = content.collected.map(row),
+        checkedCount = content.checkedCount,
+        totalCount = content.totalCount,
+        progress = content.progress,
+        flashing = content.flashing.mapTo(HashSet()) { it.toString() },
+        showsLearnedRoute = content.showsLearnedRoute,
+        subtitleStyle = AppTextStyle.SUBHEADLINE,
+        onCollect = { actions.collect(UUID.fromString(it)) },
+        onUncollect = { actions.uncollect(UUID.fromString(it)) },
+        onClose = actions.close,
+        onDone = actions.done,
+        initialShowCollected = initialShowCollected,
+        basket = content.basketTotal?.let { ShoppingBasket(it, content.budget, state.currencyCode) },
+        headerAction =
+            if (content.offersTellEveryone) {
+                { TellEveryone(state, accent, actions.tellEveryone) }
+            } else {
+                null
+            },
+    )
+}
+
+/** One row as shopping mode draws it, solo or combined (iOS `ShoppingModeItem`). [key] is unique on the screen. */
+@Immutable
+internal data class ShoppingRowModel(
+    val key: String,
+    val name: String,
+    /** An emoji someone chose for it, if any. */
+    val emoji: String?,
+    /** The line under the name: a solo item's notes, a merged row's lists. */
+    val subtitle: String?,
+    val quantity: Double,
+    val unit: String,
+    val isChecked: Boolean,
+    /** It can be collected or put back (iOS `canEdit`). */
+    val canEdit: Boolean,
+)
+
+/** The running total of what's collected, beside the list's budget (solo shopping only, iOS `showsBasket`). */
+@Immutable
+internal data class ShoppingBasket(
+    val total: Double,
+    val budget: Double?,
+    val currencyCode: String,
+)
+
+/**
+ * Header, progress bar, aisle sections, collected rows and the Done bar shared by solo and combined shopping (iOS
+ * `ShoppingModeScaffold`): each mode supplies its own rows and actions. [sections] are the rows still to get plus any
+ * still [flashing] after a check-off, by aisle; [collected] opens under Show Collected ([initialShowCollected] opens
+ * it, for screenshots); [basket] shows the running total; [headerAction] goes under the count.
+ */
+@Composable
+internal fun ShoppingScaffold(
+    title: String,
+    accent: Color,
+    sections: List<Pair<AisleCategory, List<ShoppingRowModel>>>,
+    collected: List<ShoppingRowModel>,
+    checkedCount: Int,
+    totalCount: Int,
+    progress: Double,
+    flashing: Set<String>,
+    showsLearnedRoute: Boolean,
+    subtitleStyle: AppTextStyle,
+    onCollect: (key: String) -> Unit,
+    onUncollect: (key: String) -> Unit,
+    onClose: () -> Unit,
+    onDone: () -> Unit,
+    initialShowCollected: Boolean,
+    modifier: Modifier = Modifier,
+    basket: ShoppingBasket? = null,
+    headerAction: (@Composable () -> Unit)? = null,
+) {
+    val colors = ClearlistTheme.colors
     val inPlace = LocalSheetsInPlace.current
     var showCollected by rememberSaveable { mutableStateOf(initialShowCollected) }
-    Column(Modifier.fillMaxSize().background(colors.canvas)) {
+    Column(modifier.fillMaxSize().background(colors.canvas)) {
         // The status bar's band (iOS lays the scaffold out in the safe area, its canvas behind the status bar).
         if (inPlace != null) Spacer(Modifier.height(inPlace.topInset)) else Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-        Header(content, state, accent, actions)
-        ProgressBar(content)
-        if (content.showsLearnedRoute) LearnedRouteIndicator(accent)
+        Header(title, checkedCount, totalCount, onClose, headerAction)
+        ProgressBar(checkedCount, totalCount, progress)
+        if (showsLearnedRoute) LearnedRouteIndicator(accent)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            sections(content, state.rememberedEmoji, actions)
-            collected(content, state.rememberedEmoji, showCollected, actions) { showCollected = !showCollected }
+            sections(sections, flashing, subtitleStyle, onCollect)
+            collected(collected, subtitleStyle, showCollected, onUncollect) { showCollected = !showCollected }
             // Breathing room above the bar at the foot.
             item(key = "foot") { Spacer(Modifier.height(100.dp)) }
         }
-        BottomBar(content, state.currencyCode, accent, actions)
+        BottomBar(basket, accent, onDone)
     }
 }
 
@@ -230,10 +320,11 @@ private fun ShoppingModeScaffold(
 
 @Composable
 private fun Header(
-    content: ShoppingModeContent,
-    state: ShoppingModeState,
-    accent: Color,
-    actions: ShoppingModeActions,
+    title: String,
+    checkedCount: Int,
+    totalCount: Int,
+    onClose: () -> Unit,
+    headerAction: (@Composable () -> Unit)?,
 ) {
     val colors = ClearlistTheme.colors
     Row(
@@ -243,24 +334,24 @@ private fun Header(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BasicText(
-                content.list.name,
+                title,
                 Modifier.semantics { heading() },
                 style = appText(AppTextStyle.TITLE2, colors.text, FontWeight.Bold),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             BasicText(
-                stringResource(R.string.shopping_mode_count, content.checkedCount, content.totalCount),
+                stringResource(R.string.shopping_mode_count, checkedCount, totalCount),
                 style = appText(AppTextStyle.BODY, colors.textSecondary, FontWeight.Normal),
             )
-            if (content.offersTellEveryone) TellEveryone(state, accent, actions.tellEveryone)
+            headerAction?.invoke()
         }
         val close = stringResource(R.string.shopping_mode_close)
         Box(
             Modifier
                 .size(44.dp)
                 .clickable(interactionSource = null, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button) {
-                    actions.close()
+                    onClose()
                 }.semantics { contentDescription = close },
             contentAlignment = Alignment.Center,
         ) { Symbol("xmark.circle.fill", 30f, colors.textTertiary.copy(alpha = 0.5f)) }
@@ -299,11 +390,15 @@ private fun TellEveryone(
 // Progress (iOS `progressBar`, `learnedRouteIndicator`)
 
 @Composable
-private fun ProgressBar(content: ShoppingModeContent) {
+private fun ProgressBar(
+    checkedCount: Int,
+    totalCount: Int,
+    fraction: Double,
+) {
     val colors = ClearlistTheme.colors
-    val progress by animateFloatAsState(content.progress.toFloat(), ClearlistMotion.standard(), label = "shopping progress")
+    val progress by animateFloatAsState(fraction.toFloat(), ClearlistMotion.standard(), label = "shopping progress")
     val label = stringResource(R.string.shopping_mode_progress)
-    val value = stringResource(R.string.shopping_mode_progress_value, content.checkedCount, content.totalCount)
+    val value = stringResource(R.string.shopping_mode_progress_value, checkedCount, totalCount)
     Box(
         Modifier
             .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
@@ -348,20 +443,21 @@ private fun LearnedRouteIndicator(accent: Color) {
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.sections(
-    content: ShoppingModeContent,
-    remembered: Map<String, String>,
-    actions: ShoppingModeActions,
+    sections: List<Pair<AisleCategory, List<ShoppingRowModel>>>,
+    flashing: Set<String>,
+    subtitleStyle: AppTextStyle,
+    onCollect: (String) -> Unit,
 ) {
-    for (section in content.sections) {
-        stickyHeader(key = "aisle-${section.category.raw}", contentType = "aisle") { SectionHeader(section.category.displayName) }
-        for (item in section.items) {
-            item(key = item.id.toString(), contentType = "row") {
+    for ((category, rows) in sections) {
+        stickyHeader(key = "aisle-${category.raw}", contentType = "aisle") { SectionHeader(category.displayName) }
+        for (row in rows) {
+            item(key = row.key, contentType = "row") {
                 Column(Modifier.animateItem()) {
                     SwipeToConfirmRow(
                         isChecked = false,
-                        onSwipeConfirm = { actions.collect(item.id) },
-                        isEnabled = content.canEdit && !item.isChecked,
-                    ) { ShoppingRow(item, ItemEmoji.shown(item.emoji, item.name, remembered), item.id in content.flashing) }
+                        onSwipeConfirm = { onCollect(row.key) },
+                        isEnabled = row.canEdit && !row.isChecked,
+                    ) { ShoppingRow(row, row.key in flashing, subtitleStyle) }
                     Separator()
                 }
             }
@@ -370,23 +466,23 @@ private fun LazyListScope.sections(
 }
 
 private fun LazyListScope.collected(
-    content: ShoppingModeContent,
-    remembered: Map<String, String>,
+    collected: List<ShoppingRowModel>,
+    subtitleStyle: AppTextStyle,
     showCollected: Boolean,
-    actions: ShoppingModeActions,
+    onUncollect: (String) -> Unit,
     onToggle: () -> Unit,
 ) {
-    if (content.collected.isEmpty()) return
-    item(key = "collected-toggle", contentType = "toggle") { CollectedToggle(content.collected.size, showCollected, onToggle) }
+    if (collected.isEmpty()) return
+    item(key = "collected-toggle", contentType = "toggle") { CollectedToggle(collected.size, showCollected, onToggle) }
     if (!showCollected) return
-    for (item in content.collected) {
-        item(key = "collected-${item.id}", contentType = "row") {
+    for (row in collected) {
+        item(key = "collected-${row.key}", contentType = "row") {
             Column(Modifier.animateItem()) {
                 SwipeToConfirmRow(
                     isChecked = true,
-                    onSwipeConfirm = { actions.uncollect(item.id) },
-                    isEnabled = content.canEdit,
-                ) { ShoppingRow(item, ItemEmoji.shown(item.emoji, item.name, remembered), isFlashing = false) }
+                    onSwipeConfirm = { onUncollect(row.key) },
+                    isEnabled = row.canEdit,
+                ) { ShoppingRow(row, isFlashing = false, subtitleStyle) }
                 Separator()
             }
         }
@@ -404,13 +500,14 @@ private fun SectionHeader(title: String) {
 
 /**
  * One row (iOS `ShoppingModeRow`): the chosen emoji, 40 in a 52 column; the name, title3 bold, struck through once
- * collected; the notes under it; the amount on the right. Just collected, it's washed green for its last half second.
+ * collected; the subtitle under it in [subtitleStyle] (subheadline for a solo item's notes, caption for a merged
+ * row's lists); the amount on the right. Just collected, it's washed green for its last half second.
  */
 @Composable
 private fun ShoppingRow(
-    item: ListItem,
-    emoji: String?,
+    row: ShoppingRowModel,
     isFlashing: Boolean,
+    subtitleStyle: AppTextStyle,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -424,31 +521,31 @@ private fun ShoppingRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (emoji != null) {
-            Box(Modifier.width(52.dp).alpha(if (item.isChecked) 0.45f else 1f), contentAlignment = Alignment.Center) {
-                BasicText(emoji, style = appText(40f, colors.text))
+        if (row.emoji != null) {
+            Box(Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else 1f), contentAlignment = Alignment.Center) {
+                BasicText(row.emoji, style = appText(40f, colors.text))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // A collected name in UIKit's secondary label colour (SwiftUI `Color.secondary`, shopping-basket-*.png).
-            val name = appText(AppTextStyle.TITLE3, if (item.isChecked) secondaryLabel() else colors.text, FontWeight.Bold)
+            val name = appText(AppTextStyle.TITLE3, if (row.isChecked) secondaryLabel() else colors.text, FontWeight.Bold)
             BasicText(
-                item.name,
-                style = if (item.isChecked) name.copy(textDecoration = TextDecoration.LineThrough) else name,
+                row.name,
+                style = if (row.isChecked) name.copy(textDecoration = TextDecoration.LineThrough) else name,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            item.notes?.let {
+            row.subtitle?.let {
                 // `.tertiary` in a full-screen cover is UIKit's tertiary label (the placeholder grey), not the style's.
                 BasicText(
                     it,
-                    style = appText(AppTextStyle.SUBHEADLINE, tokens.system.placeholder, FontWeight.Normal),
+                    style = appText(subtitleStyle, tokens.system.placeholder, FontWeight.Normal),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        val quantity = QuantityFormat.text(item.quantity, item.unit, LocalLocale.current.platformLocale)
+        val quantity = QuantityFormat.text(row.quantity, row.unit, LocalLocale.current.platformLocale)
         if (quantity.isNotEmpty()) {
             BasicText(
                 quantity,
@@ -460,7 +557,7 @@ private fun ShoppingRow(
 
 /** UIKit's `secondaryLabel` (SwiftUI `Color.secondary`): #3C3C43 at 60%, or #EBEBF5 at 60% in dark mode. */
 @Composable
-private fun secondaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99EBEBF5) else Color(0x993C3C43)
+internal fun secondaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99EBEBF5) else Color(0x993C3C43)
 
 /** The 1 pt line under each row, 20 in from the leading edge. */
 @Composable
@@ -513,10 +610,9 @@ private fun CollectedToggle(
 
 @Composable
 private fun BottomBar(
-    content: ShoppingModeContent,
-    currencyCode: String,
+    basket: ShoppingBasket?,
     accent: Color,
-    actions: ShoppingModeActions,
+    onDone: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -528,7 +624,6 @@ private fun BottomBar(
             ClearlistStyle.COMPACT -> colors.accent
             else -> accent
         }
-    val basket = content.basketTotal
     val locale = LocalLocale.current.platformLocale
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.separator))
@@ -553,11 +648,17 @@ private fun BottomBar(
                     Symbol("cart.fill", 14f, colors.textSecondary)
                     BasicText(stringResource(R.string.shopping_mode_basket), style = appText(14f, colors.textSecondary, FontWeight.Medium))
                 }
-                BasicText(CurrencyFormat.asCurrency(basket, currencyCode, locale), style = appDigits(22f, colors.text, FontWeight.Bold))
-                content.budget?.let { budget ->
+                BasicText(
+                    CurrencyFormat.asCurrency(basket.total, basket.currencyCode, locale),
+                    style = appDigits(22f, colors.text, FontWeight.Bold),
+                )
+                basket.budget?.let { budget ->
                     Spacer(Modifier.width(8.dp))
                     BasicText(
-                        stringResource(R.string.shopping_mode_of_budget, CurrencyFormat.asCurrencyWhole(budget, currencyCode, locale)),
+                        stringResource(
+                            R.string.shopping_mode_of_budget,
+                            CurrencyFormat.asCurrencyWhole(budget, basket.currencyCode, locale),
+                        ),
                         style = appText(14f, colors.textSecondary),
                     )
                 }
@@ -565,7 +666,7 @@ private fun BottomBar(
         }
         AccentButton(
             stringResource(R.string.shopping_mode_done),
-            actions.done,
+            onDone,
             Modifier.padding(start = 20.dp, end = 20.dp, top = if (basket == null) 14.dp else 8.dp),
             color = doneColor,
             symbol = "checkmark.circle.fill",
