@@ -55,6 +55,11 @@ vico = "3.3.1"
 credentials = "1.6.0"
 googleid = "1.2.1"
 androidx-browser = "1.10.0"
+# Receipt scanner (M11b), pinned 2026-10-29, latest stable in the Maven metadata: CameraX 1.6.2 (2026-08-26; 1.7.0 is
+# only at rc01) for the camera and its Compose viewfinder, as PLAN §2.2 chose; ML Kit Text Recognition v2 with the Latin
+# model bundled (16.0.1, 2024-08-07), on the device as iOS's Vision is.
+camerax = "1.6.2"
+mlkit-text-recognition = "16.0.1"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -121,6 +126,11 @@ androidx-credentials = { module = "androidx.credentials:credentials", version.re
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
+androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
+mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit-text-recognition" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

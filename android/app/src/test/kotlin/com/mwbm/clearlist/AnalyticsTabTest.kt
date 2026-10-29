@@ -181,4 +181,22 @@ class AnalyticsTabTest {
         compose.onNode(hasTestTag(card(superstore.storeName))).performClick()
         waitFor { compose.onAllNodes(hasText("ITEMS")).fetchSemanticsNodes().isNotEmpty() }
     }
+
+    /** iOS ReceiptsHistoryView's camera button opens `ReceiptScannerView` in a sheet (M11b). */
+    @Test
+    fun `Scan Receipt on Receipts opens the scanner over the tab, and Cancel closes it`() {
+        tab("Analytics").performClick()
+        waitFor { shows("analytics-section-overview") }
+        compose.onNodeWithContentDescription("Receipts").performClick()
+        waitFor { shows(card(superstore.storeName)) }
+        compose.onNodeWithContentDescription("Scan Receipt").performClick()
+        waitFor { compose.onAllNodes(hasText("Add Receipt")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Upload Screenshot or Photo").assertIsDisplayed()
+        compose.onNodeWithText("Import from Files").assertIsDisplayed()
+        // Signed out there's no allowance to show.
+        assert(!shows("scan-allowance"))
+        compose.onNodeWithText("Cancel").performClick()
+        waitFor { compose.onAllNodes(hasText("Add Receipt")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag(card(superstore.storeName)).assertIsDisplayed()
+    }
 }

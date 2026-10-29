@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift, ViewsComponentsImagePicker.swift), word for word. -->
+    <string name="scanner_title">Scan Receipt</string>
+    <string name="scanner_cancel">Cancel</string>
+    <string name="scanner_add_receipt">Add Receipt</string>
+    <string name="scanner_add_receipt_message">Photograph a paper receipt, upload a\nscreenshot, or import a digital receipt.</string>
+    <string name="scanner_scan_paper">Scan Paper Receipt</string>
+    <string name="scanner_upload_photo">Upload Screenshot or Photo</string>
+    <string name="scanner_import_files">Import from Files</string>
+    <string name="scanner_analysing">Analysing with AI…</string>
+    <string name="scanner_claude_reading">Claude Vision is reading your receipt</string>
+    <string name="scanner_reading">Reading receipt…</string>
+    <string name="scanner_extracting">Extracting items, prices, and totals</string>
+    <string name="scanner_ai_unavailable">AI unavailable — used on-device OCR. %1$s</string>
+    <string name="scanner_no_items">No Items Found</string>
+    <string name="scanner_no_items_message">We couldn\'t read any items on this receipt. Try a sharper, well-lit photo of the whole receipt.</string>
+    <string name="scanner_try_another">Try Another Photo</string>
+    <string name="scanner_enter_manually">Enter Items Manually</string>
+
+    <!--
+        The camera. iOS opens UIKit's camera picker (UIImagePickerController), whose wording is UIKit's own: "Cancel",
+        "Retake", "Use Photo" and VoiceOver's "Take Picture". Android asks for the camera with the system prompt; once
+        it is refused, the camera screen explains with iOS's title for a refused camera (ViewsBarcodeScannerSheet.swift)
+        and iOS's camera usage description (Info.plist NSCameraUsageDescription).
+    -->
+    <string name="camera_take_picture">Take Picture</string>
+    <string name="camera_retake">Retake</string>
+    <string name="camera_use_photo">Use Photo</string>
+    <string name="camera_access_needed">Camera Access Needed</string>
+    <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
+    <string name="camera_open_settings">Open Settings</string>
+</resources>

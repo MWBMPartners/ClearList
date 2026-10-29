@@ -184,7 +184,7 @@ class ShoppingModeScreenTest {
         compose.onNodeWithText("3 of 4").assertExists()
         compose.onNodeWithText("items collected").assertExists()
         compose.onNodeWithText("Finishing clears collected items from this list. The trip is saved in Archive.").assertDoesNotExist()
-        // Until the receipt scanner exists (M11b) there's no Scan Receipt.
+        // With no scanner to open (no scanReceipt action) there's no Scan Receipt.
         compose.onNodeWithText("Scan Receipt").assertDoesNotExist()
         compose.onNodeWithText("Finish").performClick()
         compose.onNodeWithText("Keep Shopping").performClick()

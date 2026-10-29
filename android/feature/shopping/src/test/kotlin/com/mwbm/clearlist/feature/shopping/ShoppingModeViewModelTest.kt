@@ -264,6 +264,37 @@ class ShoppingModeViewModelTest : ShoppingTestBase() {
         }
 
     @Test
+    fun `Scan Receipt takes the summary away for the receipt scanner, and the trip finishes once it closes`() =
+        runTest {
+            val shop = shop { it.insertList(groceries, shopItems) }
+            for (item in listOf(bananas, bread)) {
+                shop.vm.collect(item.id)
+                runCurrent()
+            }
+            shop.vm.done()
+            runCurrent()
+            shop.vm.scanReceipt()
+            runCurrent()
+            assertNull(shop.vm.state.value.summary)
+            assertTrue(shop.vm.state.value.scanningReceipt)
+            assertFalse(shop.vm.state.value.isFinished)
+            // iOS ends the activity at Done and doesn't start it again for the scan.
+            assertNull(shop.vm.liveState.value)
+
+            shop.vm.receiptScanClosed()
+            runCurrent()
+            assertTrue(shop.vm.state.value.isFinished)
+            assertNull(shop.vm.liveState.value)
+            val path =
+                shop.db
+                    .aisleMemoryDao()
+                    .paths("groceries")
+                    .single()
+                    .toDomain()
+            assertEquals(listOf("produce", "bakery"), path.categorySequence)
+        }
+
+    @Test
     fun `Finish records the aisles in the order they were collected for the list's store, once, and closes`() =
         runTest {
             val shop = shop { it.insertList(groceries, shopItems) }
