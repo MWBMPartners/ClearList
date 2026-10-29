@@ -4,11 +4,13 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.network.ShareInvite
+import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
 import kotlinx.coroutines.CompletableDeferred
@@ -353,6 +355,28 @@ public class FakeBackend : SharedListBackend {
         step("mute:$muted")
     }
 
+    /** Replies to each list's event by user id, as `list_rsvps` holds them. */
+    public val rsvps: HashMap<UUID, Map<String, String>> = HashMap()
+
+    override suspend fun fetchRsvps(listId: UUID): Map<String, String> {
+        step("rsvps")
+        return rsvps[listId].orEmpty()
+    }
+
+    /** Holds the next reply until completed. */
+    public var rsvpGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    ) {
+        rsvpGate?.let {
+            rsvpGate = null
+            it.await()
+        }
+        step("rsvp:${status?.raw}")
+    }
+
     override suspend fun fetchMyDisplayName(): String? {
         fetchNameGate?.let {
             fetchNameGate = null
@@ -389,4 +413,32 @@ public class FakeBackend : SharedListBackend {
     }
 
     public fun requests(): List<String> = calls.filter { it != "upsert-started" }
+}
+
+/** The account's Shared List Alerts choices on the server, as a test scripts them. */
+public class FakeListAlertPrefsStore(
+    public var prefs: ListAlertPrefs = ListAlertPrefs.DEFAULT,
+) : ListAlertPrefsStore {
+    public var failLoad: Boolean = false
+    public var failSave: Boolean = false
+    public val saved: MutableList<ListAlertPrefs> = mutableListOf()
+
+    /** Holds the next save until completed. */
+    public var saveGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun load(): ListAlertPrefs {
+        if (failLoad) throw IOException("offline")
+        return prefs
+    }
+
+    override suspend fun save(prefs: ListAlertPrefs): ListAlertPrefs {
+        saveGate?.let {
+            saveGate = null
+            it.await()
+        }
+        if (failSave) throw IOException("offline")
+        saved += prefs
+        this.prefs = prefs
+        return prefs
+    }
 }

@@ -55,6 +55,18 @@ public data class ListDetailContent(
     /** The event card, when the list has an event date or a place. */
     val showsEventCard: Boolean get() = list.eventDate != null || !list.eventPlace.isNullOrEmpty()
 
+    /**
+     * More ▸ "Add Event Details" (or "Event Details" once [hasEventDetails]): on any list but a template that this user
+     * can change (ViewsListDetailView.swift:1006-1017). A view-only copy's card still opens the sheet, to reply.
+     */
+    val offersEventDetails: Boolean get() = !isReadOnly && !list.isTemplate
+
+    /** The list has an event date or a place, even an empty one (iOS `list.eventDate != nil || list.eventPlace != nil`). */
+    val hasEventDetails: Boolean get() = list.eventDate != null || list.eventPlace != null
+
+    /** The card's "2 going · 1 maybe" on a shared list, from its event's [replies]; null on a personal list or before anyone's going. */
+    public fun rsvpSummary(replies: Map<String, String>): String? = if (list.isSharedRemotely) EventText.rsvpSummary(replies) else null
+
     /** The people filter bar, once anything is given to someone. */
     val showsPeopleFilter: Boolean get() = items.any { it.assigneeKey != null }
 

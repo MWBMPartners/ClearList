@@ -26,6 +26,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -200,7 +201,8 @@ internal fun RowScope.RowTitle(
 /**
  * A switch's row (iOS `Toggle` in a Form): the title, with an icon or a caption below it, and the switch at the
  * trailing edge. The whole row toggles, as Android's settings rows do, and TalkBack reads it as one switch. iOS draws a
- * `Label` inside a `VStack` with its icon above the title ("Find Receipts in Photos"), so [iconAbove] does too.
+ * `Label` inside a `VStack` with its icon above the title ("Find Receipts in Photos"), so [iconAbove] does too. Off
+ * ([enabled] false, iOS `.disabled`), it can't be changed and draws at half strength.
  */
 @Composable
 internal fun ToggleRow(
@@ -212,12 +214,15 @@ internal fun ToggleRow(
     symbol: String? = null,
     caption: String? = null,
     iconAbove: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val colors = ClearlistTheme.colors
     val inline = symbol != null && !iconAbove
     FormRow(
         position,
-        modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        modifier
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .then(if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA)),
         separatorStart = if (inline) CARD_PADDING + LABEL_ICON_WIDTH else CARD_PADDING,
         vertical = if (caption != null) CAPTION_ROW_PADDING else SWITCH_ROW_PADDING,
     ) {
@@ -440,3 +445,6 @@ private val THUMB_WIDTH = 37.dp
 private val THUMB_INSET = 2.dp
 private val SWITCH_GAP = 12.dp
 private const val SWITCH_MILLIS = 200
+
+/** iOS draws a disabled control at about half strength. */
+private const val DISABLED_ALPHA = 0.5f

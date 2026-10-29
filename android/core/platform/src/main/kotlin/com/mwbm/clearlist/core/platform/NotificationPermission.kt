@@ -26,7 +26,7 @@ public fun AskForNotifications(ask: Boolean) {
     val prompt = LocalNotificationPrompt.current ?: return
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), prompt::answered)
     LaunchedEffect(ask) {
         if (!ask || prompt.hasAsked) return@LaunchedEffect
         val permission = Manifest.permission.POST_NOTIFICATIONS

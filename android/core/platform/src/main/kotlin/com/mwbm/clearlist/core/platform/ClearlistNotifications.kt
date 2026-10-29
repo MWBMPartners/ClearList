@@ -9,9 +9,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import java.util.UUID
 
@@ -33,6 +35,7 @@ public object ClearlistNotifications {
 
     /** One notification id per kind; each notice's own id is its tag. */
     private const val DUE_NOTIFICATION: Int = 1
+    private const val SHARED_LIST_NOTIFICATION: Int = 2
 
     /**
      * Creates the channels (again is harmless). iOS presents its notices as a banner with a sound, so they're high
@@ -49,6 +52,29 @@ public object ClearlistNotifications {
             ),
         )
     }
+
+    /**
+     * Where notifications stand for Settings ▸ Shared List Alerts (iOS `UNAuthorizationStatus`): allowed; not asked yet
+     * (Android 13+, which asks once: "Turn On Notifications"); or refused or turned off ("Turn On Notifications in
+     * Settings"). [hasAsked] is whether the app has asked ([com.mwbm.clearlist.core.data.NotificationPrompt]).
+     */
+    public fun access(
+        context: Context,
+        hasAsked: Boolean,
+    ): NotificationAccess =
+        when {
+            canPost(context) -> NotificationAccess.ALLOWED
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !hasAsked &&
+                NotificationManagerCompat.from(context).areNotificationsEnabled() -> NotificationAccess.NOT_ASKED
+            else -> NotificationAccess.REFUSED
+        }
+
+    /** Android's page of the app's notification settings, where the person can turn them on again. */
+    public fun settingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** Whether the app may post now (Android 13+ asks; the person can also turn the app's notifications off). */
     public fun canPost(context: Context): Boolean {
@@ -85,6 +111,39 @@ public object ClearlistNotifications {
         }
     }
 
+    /**
+     * A shared-list alert that arrived while the app was open, posted as FCM would have shown it in the background
+     * (iOS presents these as a banner with a sound while the app is open too, `willPresent`): on the `shared_lists`
+     * channel, its tap opening the list it's about (or the app, for one that names none). Named [tag] (the message's
+     * id), so each alert shows, as iOS shows each push. Nothing is posted when the app may not post.
+     */
+    public fun postSharedList(
+        context: Context,
+        push: SharedListPush,
+        tag: String,
+    ) {
+        createChannels(context)
+        if (!canPost(context)) return
+        val tap = push.listId?.let { openList(context, it) } ?: openApp(context)
+        val notification =
+            NotificationCompat
+                .Builder(context, SHARED_LISTS)
+                .setSmallIcon(R.drawable.ic_stat_clearlist)
+                .setContentTitle(push.title)
+                .setContentText(push.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(push.body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .apply { tap?.let(::setContentIntent) }
+                .build()
+        try {
+            NotificationManagerCompat.from(context).notify(tag, SHARED_LIST_NOTIFICATION, notification)
+        } catch (_: SecurityException) {
+            // The permission went between the check and the post.
+        }
+    }
+
     /** The link a notice opens: its list, in the app's own Activity, brought forward if it's running. */
     public fun openListIntent(
         context: Context,
@@ -99,6 +158,12 @@ public object ClearlistNotifications {
                     ?.let(::setComponent)
             }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
+    /** The app as its launcher icon opens it, for a notice about no list in particular. */
+    private fun openApp(context: Context): PendingIntent? =
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
     private fun openList(
         context: Context,
         listId: UUID,
@@ -109,4 +174,11 @@ public object ClearlistNotifications {
             openListIntent(context, listId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+}
+
+/** Where the app's notifications stand (iOS `authorized`, `notDetermined`, `denied`). */
+public enum class NotificationAccess {
+    ALLOWED,
+    NOT_ASKED,
+    REFUSED,
 }

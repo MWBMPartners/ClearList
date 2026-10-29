@@ -28,6 +28,8 @@ import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
+import com.mwbm.clearlist.core.featureslogic.EventForm
+import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
@@ -43,6 +45,7 @@ import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AuthClient
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -102,6 +105,10 @@ public data class ListDetailState(
     val toast: ListToast? = null,
     /** This member muted the shared list's alerts (their own `list_shares` row says so): More offers Unmute Alerts. */
     val alertsMuted: Boolean = false,
+    /** Who's coming to a shared list's event, by lowercase user id (iOS `eventReplies`): the card's count, the sheet's rows. */
+    val eventReplies: Map<String, String> = emptyMap(),
+    /** The user's last reply couldn't be saved: the Event sheet says so under Who's Coming until it opens again. */
+    val eventReplyFailed: Boolean = false,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -195,6 +202,13 @@ private data class Live(
     val currencyCode: String,
     val rememberedEmoji: Map<String, String>,
     val toast: ListToast?,
+    val event: EventReplyState,
+)
+
+/** The event's replies as last read or shown, and whether the user's last reply failed. */
+private data class EventReplyState(
+    val replies: Map<String, String> = emptyMap(),
+    val failed: Boolean = false,
 )
 
 /** The list as last read: [list] null once it has gone (or was never here). */
@@ -272,6 +286,7 @@ public class ListDetailViewModel
         private val added = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
         private val toast = MutableStateFlow<ListToast?>(null)
         private var toastTimer: Job? = null
+        private val eventReplies = MutableStateFlow(EventReplyState())
 
         /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view. */
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -358,7 +373,7 @@ public class ListDetailViewModel
                 choices,
                 learned,
                 people,
-                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, toast, ::Live),
+                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, toast, eventReplies, ::Live),
             ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
                 val pending = read.pending
@@ -392,6 +407,8 @@ public class ListDetailViewModel
                     pendingDelete = pending,
                     toast = live.toast,
                     alertsMuted = everyone.alertsMuted,
+                    eventReplies = live.event.replies,
+                    eventReplyFailed = live.event.failed,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 
@@ -417,6 +434,19 @@ public class ListDetailViewModel
                         },
                     )
                 }
+            }
+        }
+
+        init {
+            // Who's coming, for the card (iOS `.task(id: list.isSharedRemotely && list.eventDate != nil)`,
+            // ViewsListDetailView.swift:308-312): read when the screen opens on a shared list with an event, and again
+            // when it becomes one.
+            viewModelScope.launch {
+                list
+                    .mapNotNull { it?.list }
+                    .map { it.isSharedRemotely && it.eventDate != null }
+                    .distinctUntilChanged()
+                    .collect { loadEventReplies(forSheet = false) }
             }
         }
 
@@ -634,6 +664,71 @@ public class ListDetailViewModel
                         ListToast.Kind.ALERTS_FAILED
                     }
                 showToast(ListToast(answer))
+            }
+        }
+
+        // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift:171-336)
+
+        /**
+         * The Event sheet is showing (iOS its `.task { await loadReplies() }`): a shared list's replies are read again,
+         * and the sheet starts without the last failure, as iOS's `replyFailed` starts false.
+         */
+        public fun eventShown() {
+            eventReplies.update { it.copy(failed = false) }
+            viewModelScope.launch { loadEventReplies(forSheet = true) }
+        }
+
+        /**
+         * A shared list's replies, when there's an event to reply to (or, from the sheet, whatever it has); a read that
+         * fails leaves the last ones, as iOS's `try?` does.
+         */
+        private suspend fun loadEventReplies(forSheet: Boolean) {
+            val shared = currentList?.takeIf { it.isSharedRemotely } ?: return
+            if (!forSheet && shared.eventDate == null && shared.eventPlace == null) return
+            val loaded =
+                try {
+                    engine.fetchRsvps(shared.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return
+                }
+            if (currentList?.id == shared.id) eventReplies.update { it.copy(replies = loaded) }
+        }
+
+        /**
+         * Done (or Remove Event Details) in the Event sheet (iOS `save()`): the date while the switch is on and the place
+         * trimmed, written only when they changed, and not on a view-only copy. The write finishes even if the screen
+         * closes at once, as iOS's model write is done when Done returns.
+         */
+        public fun saveEvent(form: EventForm) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            val details = form.changes(list) ?: return
+            work.launch { repository.setEvent(list, details.date, details.place) }
+        }
+
+        /**
+         * "Your reply" on a shared list (iOS `reply(_:)`): shown at once, then sent; if it couldn't be saved the user's
+         * reply goes back to what it was and the sheet says so. Nothing without an account on the list to reply as. The
+         * request finishes even if the screen goes.
+         */
+        public fun replyToEvent(status: RsvpStatus?) {
+            val content = state.value.content?.takeIf { it.list.isSharedRemotely } ?: return
+            val me = content.people.firstOrNull { it.isMe }?.userId ?: return
+            val previous = eventReplies.value.replies[me]
+            val shown = EventReplies.replying(content.people, eventReplies.value.replies, status) ?: return
+            eventReplies.update { it.copy(replies = shown) }
+            work.launch {
+                try {
+                    engine.setRsvp(content.list.id, status)
+                    eventReplies.update { it.copy(failed = false) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    eventReplies.update {
+                        it.copy(replies = if (previous == null) it.replies - me else it.replies + (me to previous), failed = true)
+                    }
+                }
             }
         }
 

@@ -199,6 +199,32 @@ object Gallery {
      */
     val revokedCopy: ClearList = viewerCopy.copy(shareRole = ShareRole.REVOKED)
 
+    /**
+     * tools/ios_gallery_event.patch's event on the LOML list (`-ClearlistGallery event-card|event-details`): Sunday 1
+     * November at 19:00 at "Southbank Centre, London" (iOS seeds it three days from the capture, which was then).
+     */
+    val EVENT: Instant = Instant.parse("2026-11-01T19:00:00Z")
+    val eventLoml: ClearList = loml.copy(eventDate = EVENT, eventPlace = "Southbank Centre, London")
+
+    /** The patch's Aleesha, Sam and Jo, with the ids it gives them, so their avatars take iOS's colours. */
+    const val SAM = "5b2e8c1d-7f3a-4e9b-8c6d-1a2b3c4d5e6f"
+    const val JO = "9c4d2e1f-3b5a-4c7d-9e8f-0a1b2c3d4e5f"
+
+    /**
+     * The same list as the editor's copy Aleesha shared, with Sam and Jo on it too (`event-shared`, `event-rsvp`):
+     * Aleesha and the user going, Sam maybe, Jo not replied.
+     */
+    val eventShared: ClearList =
+        eventLoml.copy(isSharedRemotely = true, sharedAccountScope = ME, shareRole = ShareRole.EDITOR, shareOwnerId = "aleesha")
+    val eventMembers =
+        listOf(
+            ListMember("aleesha", "owner", "Aleesha"),
+            ListMember(SAM, "editor", "Sam"),
+            ListMember(JO, "editor", "Jo"),
+            ListMember(ME, "editor", "Xavi"),
+        )
+    val eventReplies: Map<String, String> = mapOf("aleesha" to "going", ME to "going", SAM to "maybe")
+
     /** The same list as an editor's copy (the members gallery's `activity` and `muted` screens). */
     val editorCopy: ClearList = viewerCopy.copy(shareRole = ShareRole.EDITOR)
     val editorMembers =

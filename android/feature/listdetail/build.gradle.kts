@@ -37,3 +37,12 @@ dependencies {
     testImplementation(project(":core:database"))
     testImplementation(testFixtures(project(":core:data")))
 }
+
+// EventSourcesTest reads the Swift views the event's words come from: a change there reruns the tests.
+val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(fileTree(iosSources) { include("ViewsListEventSheet.swift", "ViewsListDetailView.swift") })
+        .withPropertyName("iosSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

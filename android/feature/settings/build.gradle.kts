@@ -12,6 +12,8 @@ android {
 dependencies {
     // The settings every row writes (AppSettings) and the account's name and Sign Out (SettingsAccount).
     implementation(project(":core:data"))
+    // Shared List Alerts: whether the app may post, asking, and Android's notification settings.
+    implementation(project(":core:platform"))
     // The display-name rule (DisplayNames), the app's link and the share text (ShareLinks, OutgoingShare).
     implementation(project(":core:network"))
     // The Currency picker's choices (CurrencyCatalog).

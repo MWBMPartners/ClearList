@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.core.platform.NotificationAccess
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import kotlinx.coroutines.runBlocking
@@ -24,7 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Settings in each style, light and dark, beside docs/ios-reference/settings/ (tools/capture_ios_settings.sh): the
  * sheet as it opens (settings-0), at the foot of the form (settings-4, the last iOS page), with AI & Automation on
- * (settings-ai), and the Currency picker (currency). Written to src/test/screenshots/settings/; `check` compares them
+ * (settings-ai), Shared List Alerts (settings-alerts, tools/ios_gallery_alerts.patch), and the Currency picker
+ * (currency). Written to src/test/screenshots/settings/; `check` compares them
  * pixel for pixel. iOS shows sections Android draws only once their tasks land (Learned Shopping Routes, Receipt AI,
  * Data, Credits…), so the pages below the Appearance section don't line up row for row.
  */
@@ -46,6 +48,18 @@ class SettingsScreenshotTest(
     fun opened() {
         compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.opened(style, dark)) }
         capture("settings")
+    }
+
+    /**
+     * iOS `settings-alerts-<style>-<mode>.png` (tools/ios_gallery_alerts.patch): Shared List Alerts under Account,
+     * notifications not asked for yet ("Turn On Notifications"), "Items given to me" on, "Items others collect" off.
+     */
+    @Test
+    fun alerts() {
+        compose.showSettings(style, dark) {
+            SettingsFrame(SettingsSamples.alerts(style, dark), notificationAccess = NotificationAccess.NOT_ASKED)
+        }
+        capture("settings-alerts")
     }
 
     @Test

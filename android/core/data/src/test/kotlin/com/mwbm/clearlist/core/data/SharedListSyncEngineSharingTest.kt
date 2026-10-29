@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.AuthClient
@@ -362,6 +363,27 @@ class SharedListSyncEngineSharingTest {
         }
 
     @Test
+    fun `an event's replies are read and the user's reply is saved, and a refused one says so`() =
+        runTest {
+            // iOS `fetchRSVPs` and `setRSVP` (ServicesSupabaseManager.swift:784-796), as the Event sheet calls them.
+            val shared = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.EDITOR)
+            store.put(shared)
+            val engine = started()
+            backend.rsvps[shared.id] = mapOf("user-a" to "going", "user-b" to "maybe")
+            assertEquals(mapOf("user-a" to "going", "user-b" to "maybe"), engine.fetchRsvps(shared.id))
+            engine.setRsvp(shared.id, RsvpStatus.NOT_GOING)
+            engine.setRsvp(shared.id, null)
+            assertEquals(listOf("rsvps", "rsvp:not_going", "rsvp:null"), backend.requests())
+
+            backend.calls.clear()
+            backend.failAt = "rsvp:going"
+            assertFailsWith<java.io.IOException> { engine.setRsvp(shared.id, RsvpStatus.GOING) }
+            backend.offline = true
+            assertFailsWith<java.io.IOException> { engine.fetchRsvps(shared.id) }
+            assertTrue(backend.requests().isEmpty())
+        }
+
+    @Test
     fun `invites are listed, made and revoked for the list`() =
         runTest {
             val owned = personal.copy(isSharedRemotely = true, sharedAccountScope = "user-a", shareRole = ShareRole.OWNER)
@@ -380,5 +402,7 @@ class SharedListSyncEngineSharingTest {
             val engine = SharedListSyncEngine(auth(), backend, store, prefs, backgroundScope)
             assertFailsWith<SharedListError.NotConfigured> { engine.joinList("t") }
             assertFailsWith<SharedListError.NotConfigured> { engine.shareList(personal.id) }
+            assertFailsWith<SharedListError.NotConfigured> { engine.fetchRsvps(personal.id) }
+            assertFailsWith<SharedListError.NotConfigured> { engine.setRsvp(personal.id, RsvpStatus.GOING) }
         }
 }

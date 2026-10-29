@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.lifecycleScope
 import com.mwbm.clearlist.core.data.NotificationPrompt
+import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.network.SupabaseOAuth
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.shell.ClearlistAppShell
@@ -95,8 +96,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
+        pushedList(intent)?.let(shell::openLink)
         if (intent?.action != Intent.ACTION_VIEW) return
         intent.dataString?.let(shell::openLink)
+    }
+
+    /**
+     * A shared-list alert FCM showed while the app was in the background opens the app with the message's data as
+     * extras: its list opens (iOS `didReceive response` writing `clearlist.openListID`).
+     */
+    private fun pushedList(intent: Intent?): String? {
+        val extras = intent?.extras ?: return null
+        return SharedListPush.openLink(extras.keySet().associateWith { extras.getString(it) })
     }
 
     /** System bar icons follow the app's Light & Dark choice, not only the system's (iOS `preferredColorScheme`). */

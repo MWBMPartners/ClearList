@@ -84,9 +84,11 @@ public class RoomStartupMaintenance(
             items.delete(PERSONAL_SCOPE, id)
             return
         }
-        val list = store.list(shared.listId, scope) ?: return
-        engine.itemWillBeDeleted(shared.item, list)
-        store.deleteItem(id, scope)
+        engine.localEdit {
+            val list = store.list(shared.listId, scope) ?: return@localEdit
+            engine.itemWillBeDeleted(shared.item, list)
+            store.deleteItem(id, scope)
+        }
     }
 
     /**

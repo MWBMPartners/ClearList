@@ -62,6 +62,24 @@
             </intent-filter>
         </activity>
         <!--
+            Shared-list alerts (M9g, D3): FCM's messages and tokens. Firebase starts only in a build given a
+            google-services.json; without one this service never hears from it. In the background FCM shows an alert
+            itself, on the channel the server names (shared_lists); the defaults cover a message that names none.
+        -->
+        <service
+            android:name=".push.ClearlistMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="shared_lists" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_clearlist" />
+        <!--
             Re-arms due reminders when Android loses or moves them: a reboot, a new time zone or clock time, an update,
             exact alarms allowed. These broadcasts still reach a manifest receiver on Android 8+.
         -->

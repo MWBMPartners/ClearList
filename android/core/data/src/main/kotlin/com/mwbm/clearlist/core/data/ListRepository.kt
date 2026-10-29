@@ -41,7 +41,9 @@ import java.util.UUID
  * backup takes it ([PersonalBackup], iOS's `Snapshot`). Writes act on the copy a screen read
  * ([ClearList.key]), inside one transaction with the read they depend on. A shared copy that isn't the signed-in
  * account's is left alone (iOS shows only `isVisibleToCurrentAccount` lists), and a view-only copy takes only this
- * device's own flags (pin, archive). Use from the main thread, where the engine is confined.
+ * device's own flags (pin, archive). Each write and the engine calls reporting it are one step
+ * ([SharedListSyncEngine.localEdit]): a server row the engine is applying lands before or after it, never in between, as
+ * iOS makes both on the main actor. Use from the main thread, where the engine is confined.
  */
 public class ListRepository(
     private val store: ListStore,
@@ -118,6 +120,20 @@ public class ListRepository(
         list: ClearList,
         change: (ClearList) -> ClearList,
     ): ClearList? = writeList(list, editable = true, change)
+
+    /**
+     * The Event sheet's Done or Remove Event Details (iOS `ListEventSheet.save`): the list's event date and place, as
+     * given. Nothing is written (and null comes back) when the list as stored has them already, so the list isn't
+     * marked updated for nothing, or on a view-only copy.
+     */
+    public suspend fun setEvent(
+        list: ClearList,
+        date: Instant?,
+        place: String?,
+    ): ClearList? =
+        writeList(list, editable = true) { current ->
+            current.copy(eventDate = date, eventPlace = place).takeIf { date != current.eventDate || place != current.eventPlace }
+        }
 
     /** Pin or unpin (also on a view-only copy: pinning is this device's). */
     public suspend fun setPinned(
@@ -196,20 +212,21 @@ public class ListRepository(
      * Clear Collected (iOS `CollectedItems.clear`): every ticked item goes, each sent as a deletion first, and the
      * list is no longer complete. Returns how many went. Not on a view-only copy.
      */
-    public suspend fun clearCollected(list: ClearList): Int {
-        if (!isMine(list)) return 0
-        val current = store.list(list.key)?.takeIf { !it.isSharedViewer } ?: return 0
-        val collected = store.items(current.key).filter { it.isChecked }
-        if (collected.isEmpty()) return 0
-        collected.forEach { engine.itemWillBeDeleted(it, current) }
-        val written =
-            store.edit(current.key) { stored ->
-                collected.forEach { deleteItem(it.id) }
-                stored.copy(completedAt = null, updatedAt = clock()).asStored().also { saveList(it) }
-            } ?: return 0
-        engine.listEdited(written)
-        return collected.size
-    }
+    public suspend fun clearCollected(list: ClearList): Int =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit 0
+            val current = store.list(list.key)?.takeIf { !it.isSharedViewer } ?: return@localEdit 0
+            val collected = store.items(current.key).filter { it.isChecked }
+            if (collected.isEmpty()) return@localEdit 0
+            collected.forEach { engine.itemWillBeDeleted(it, current) }
+            val written =
+                store.edit(current.key) { stored ->
+                    collected.forEach { deleteItem(it.id) }
+                    stored.copy(completedAt = null, updatedAt = clock()).asStored().also { saveList(it) }
+                } ?: return@localEdit 0
+            engine.listEdited(written)
+            collected.size
+        }
 
     /**
      * Finish on a permanent list (iOS `PermanentListCycle.archiveTripAndClear`, ModelsList.swift:419-451): a dated
@@ -222,44 +239,47 @@ public class ListRepository(
         list: ClearList,
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
-    ): ClearList? {
-        if (!isMine(list)) return null
-        val current = store.list(list.key)?.takeIf { it.isPermanent && !it.isSharedViewer } ?: return null
-        val now = clock()
-        val trip =
-            PermanentListCycle.archiveTripAndClear(current, store.items(current.key), now, backupScope(), zone, locale, now) ?: return null
-        val cleared = store.items(current.key).filter { it.id in trip.clearedItemIds }
-        cleared.forEach { engine.itemWillBeDeleted(it, current) }
-        store.insertList(trip.archive, trip.archivedItems)
-        engine.listEdited(trip.archive)
-        val written =
-            store.edit(current.key) { stored ->
-                cleared.forEach { deleteItem(it.id) }
-                stored.copy(completedAt = null, updatedAt = now).asStored().also { saveList(it) }
-            }
-        written?.let(engine::listEdited)
-        return trip.archive
-    }
+    ): ClearList? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val current = store.list(list.key)?.takeIf { it.isPermanent && !it.isSharedViewer } ?: return@localEdit null
+            val now = clock()
+            val trip =
+                PermanentListCycle.archiveTripAndClear(current, store.items(current.key), now, backupScope(), zone, locale, now)
+                    ?: return@localEdit null
+            val cleared = store.items(current.key).filter { it.id in trip.clearedItemIds }
+            cleared.forEach { engine.itemWillBeDeleted(it, current) }
+            store.insertList(trip.archive, trip.archivedItems)
+            engine.listEdited(trip.archive)
+            val written =
+                store.edit(current.key) { stored ->
+                    cleared.forEach { deleteItem(it.id) }
+                    stored.copy(completedAt = null, updatedAt = now).asStored().also { saveList(it) }
+                }
+            written?.let(engine::listEdited)
+            trip.archive
+        }
 
     private suspend fun writeList(
         list: ClearList,
         editable: Boolean,
         change: (ClearList) -> ClearList?,
-    ): ClearList? {
-        if (!isMine(list)) return null
-        val written =
-            store.edit(list.key) { current ->
-                if (editable && current.isSharedViewer) return@edit null
-                val changed = change(current) ?: return@edit null
-                // The copy stays the same copy; every save marks it updated (iOS `markAsUpdated`).
-                changed
-                    .copy(id = current.id, sharedAccountScope = current.sharedAccountScope, updatedAt = clock())
-                    .asStored()
-                    .also { saveList(it) }
-            } ?: return null
-        engine.listEdited(written)
-        return written
-    }
+    ): ClearList? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val written =
+                store.edit(list.key) { current ->
+                    if (editable && current.isSharedViewer) return@edit null
+                    val changed = change(current) ?: return@edit null
+                    // The copy stays the same copy; every save marks it updated (iOS `markAsUpdated`).
+                    changed
+                        .copy(id = current.id, sharedAccountScope = current.sharedAccountScope, updatedAt = clock())
+                        .asStored()
+                        .also { saveList(it) }
+                } ?: return@localEdit null
+            engine.listEdited(written)
+            written
+        }
 
     // Items
 
@@ -279,34 +299,36 @@ public class ListRepository(
         list: ClearList,
         announce: Boolean = true,
         make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
-    ): List<ListItem> {
-        if (!isMine(list)) return emptyList()
-        val (written, added) =
-            store.edit(list.key) { current ->
-                if (current.isSharedViewer) return@edit null
-                val added = make(current, items()).map { it.asStored(current) }
-                added.forEach { saveItem(it) }
-                current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
-            } ?: return emptyList()
-        for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
-        engine.listEdited(written)
-        return added
-    }
+    ): List<ListItem> =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit emptyList()
+            val (written, added) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val added = make(current, items()).map { it.asStored(current) }
+                    added.forEach { saveItem(it) }
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
+                } ?: return@localEdit emptyList()
+            for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
+            engine.listEdited(written)
+            added
+        }
 
     /** Ticks or unticks an item (iOS `toggleChecked(by:)`); on a shared list it records who ticked it. */
     public suspend fun toggle(
         list: ClearList,
         itemId: UUID,
-    ): ListItem? {
-        val name = engine.myName
-        val (written, item) =
-            writeItem(list, itemId, touchesList = true) { current, item ->
-                item.withChecked(!item.isChecked, if (current.isSharedRemotely) name else null, clock())
-            } ?: return null
-        engine.itemToggled(item, written)
-        engine.listEdited(written)
-        return item
-    }
+    ): ListItem? =
+        engine.localEdit {
+            val name = engine.myName
+            val (written, item) =
+                writeItem(list, itemId, touchesList = true) { current, item ->
+                    item.withChecked(!item.isChecked, if (current.isSharedRemotely) name else null, clock())
+                } ?: return@localEdit null
+            engine.itemToggled(item, written)
+            engine.listEdited(written)
+            item
+        }
 
     /**
      * Collects ([checked]) or uncollects an item only if it isn't already (shopping mode's swipes; iOS `checkItem` and
@@ -322,44 +344,47 @@ public class ListRepository(
         itemId: UUID,
         checked: Boolean,
         signedOnPersonalLists: Boolean = false,
-    ): ListItem? {
-        if (!isMine(list)) return null
-        val name = engine.myName
-        val (written, item) =
-            store.edit(list.key) { current ->
-                if (current.isSharedViewer) return@edit null
-                val item = item(itemId)?.takeIf { it.isChecked != checked } ?: return@edit null
-                val signed = current.isSharedRemotely || signedOnPersonalLists
-                val changed = item.withChecked(checked, if (signed) name else null, clock()).asStored(current)
-                saveItem(changed)
-                current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
-            } ?: return null
-        engine.itemToggled(item, written)
-        engine.listEdited(written)
-        return item
-    }
+    ): ListItem? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val name = engine.myName
+            val (written, item) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val item = item(itemId)?.takeIf { it.isChecked != checked } ?: return@edit null
+                    val signed = current.isSharedRemotely || signedOnPersonalLists
+                    val changed = item.withChecked(checked, if (signed) name else null, clock()).asStored(current)
+                    saveItem(changed)
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
+                } ?: return@localEdit null
+            engine.itemToggled(item, written)
+            engine.listEdited(written)
+            item
+        }
 
     /** One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. */
     public suspend fun bump(
         list: ClearList,
         itemId: UUID,
-    ): ListItem? {
-        val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> ListAdd.bumped(item) } ?: return null
-        engine.pushItem(item, written)
-        engine.listEdited(written)
-        return item
-    }
+    ): ListItem? =
+        engine.localEdit {
+            val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> ListAdd.bumped(item) } ?: return@localEdit null
+            engine.pushItem(item, written)
+            engine.listEdited(written)
+            item
+        }
 
     /** Any other change to an item (Item Details: name, amount, aisle, price, notes …), applied to the item as stored now. */
     public suspend fun editItem(
         list: ClearList,
         itemId: UUID,
         change: (ListItem) -> ListItem,
-    ): ListItem? {
-        val (written, item) = writeItem(list, itemId, touchesList = false) { _, item -> change(item) } ?: return null
-        engine.itemEdited(item, written)
-        return item
-    }
+    ): ListItem? =
+        engine.localEdit {
+            val (written, item) = writeItem(list, itemId, touchesList = false) { _, item -> change(item) } ?: return@localEdit null
+            engine.itemEdited(item, written)
+            item
+        }
 
     // Who's getting what (iOS `ListDetailView.assign`, `applyAssignments`, ViewsListDetailView.swift:1467-1493)
 
@@ -373,12 +398,13 @@ public class ListRepository(
         list: ClearList,
         itemId: UUID,
         person: AssignablePerson?,
-    ): ListItem? {
-        val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> item.assigned(person) } ?: return null
-        engine.itemAssigned(item, written)
-        engine.listEdited(written)
-        return item
-    }
+    ): ListItem? =
+        engine.localEdit {
+            val (written, item) = writeItem(list, itemId, touchesList = true) { _, item -> item.assigned(person) } ?: return@localEdit null
+            engine.itemAssigned(item, written)
+            engine.listEdited(written)
+            item
+        }
 
     /**
      * Gives several items out at once (Share Out, Take Turns, "Clear Who's Getting What"; iOS `applyAssignments`): each
@@ -389,24 +415,25 @@ public class ListRepository(
     public suspend fun assignAll(
         list: ClearList,
         plan: Map<UUID, AssignablePerson?>,
-    ): List<ListItem> {
-        if (!isMine(list)) return emptyList()
-        val (written, changed) =
-            store.edit(list.key) { current ->
-                if (current.isSharedViewer) return@edit null
-                val changed =
-                    ListDetail.uniqueById(items()).filter { it.id in plan }.mapNotNull { item ->
-                        item.assigned(plan.getValue(item.id)).asStored(current).takeIf { it != item }
-                    }
-                changed.forEach { saveItem(it) }
-                val written = if (changed.isEmpty()) current else current.copy(updatedAt = clock()).asStored().also { saveList(it) }
-                written to changed
-            } ?: return emptyList()
-        if (changed.isEmpty()) return changed
-        engine.itemsAssigned(changed, written)
-        engine.listEdited(written)
-        return changed
-    }
+    ): List<ListItem> =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit emptyList()
+            val (written, changed) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val changed =
+                        ListDetail.uniqueById(items()).filter { it.id in plan }.mapNotNull { item ->
+                            item.assigned(plan.getValue(item.id)).asStored(current).takeIf { it != item }
+                        }
+                    changed.forEach { saveItem(it) }
+                    val written = if (changed.isEmpty()) current else current.copy(updatedAt = clock()).asStored().also { saveList(it) }
+                    written to changed
+                } ?: return@localEdit emptyList()
+            if (changed.isEmpty()) return@localEdit changed
+            engine.itemsAssigned(changed, written)
+            engine.listEdited(written)
+            changed
+        }
 
     /**
      * Gives an item its photo, or takes it away with null (Item Details' Add Photo and Remove Photo). The engine has
@@ -437,22 +464,23 @@ public class ListRepository(
         renderedIds: List<UUID>,
         from: Set<Int>,
         to: Int,
-    ): List<ListItem> {
-        if (!isMine(list)) return emptyList()
-        val (written, moved) =
-            store.edit(list.key) { current ->
-                val items = items()
-                if (current.isSharedViewer || from.isEmpty() || from.any { it !in renderedIds.indices } || to !in 0..renderedIds.size) {
-                    return@edit null
-                }
-                val moved = ListDetail.reorder(current, items, category, renderedIds, from, to).map { it.asStored(current) }
-                moved.forEach { saveItem(it) }
-                current.copy(updatedAt = clock()).asStored().also { saveList(it) } to moved
-            } ?: return emptyList()
-        moved.forEach { engine.itemEdited(it, written) }
-        engine.listEdited(written)
-        return moved
-    }
+    ): List<ListItem> =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit emptyList()
+            val (written, moved) =
+                store.edit(list.key) { current ->
+                    val items = items()
+                    if (current.isSharedViewer || from.isEmpty() || from.any { it !in renderedIds.indices } || to !in 0..renderedIds.size) {
+                        return@edit null
+                    }
+                    val moved = ListDetail.reorder(current, items, category, renderedIds, from, to).map { it.asStored(current) }
+                    moved.forEach { saveItem(it) }
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to moved
+                } ?: return@localEdit emptyList()
+            moved.forEach { engine.itemEdited(it, written) }
+            engine.listEdited(written)
+            moved
+        }
 
     /**
      * Deletes an item (Item Details' Delete): on a shared list the deletion is sent first
@@ -478,19 +506,20 @@ public class ListRepository(
         list: ClearList,
         itemId: UUID,
         evenIfViewOnly: Boolean,
-    ): Boolean {
-        if (!isMine(list)) return false
-        val current = store.list(list.key)?.takeIf { evenIfViewOnly || !it.isSharedViewer } ?: return false
-        val item = store.items(current.key).firstOrNull { it.id == itemId } ?: return false
-        engine.itemWillBeDeleted(item, current)
-        val written =
-            store.edit(current.key) { stored ->
-                deleteItem(itemId)
-                stored.copy(updatedAt = clock()).asStored().also { saveList(it) }
-            } ?: return false
-        engine.listEdited(written)
-        return true
-    }
+    ): Boolean =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit false
+            val current = store.list(list.key)?.takeIf { evenIfViewOnly || !it.isSharedViewer } ?: return@localEdit false
+            val item = store.items(current.key).firstOrNull { it.id == itemId } ?: return@localEdit false
+            engine.itemWillBeDeleted(item, current)
+            val written =
+                store.edit(current.key) { stored ->
+                    deleteItem(itemId)
+                    stored.copy(updatedAt = clock()).asStored().also { saveList(it) }
+                } ?: return@localEdit false
+            engine.listEdited(written)
+            true
+        }
 
     private suspend fun writeItem(
         list: ClearList,

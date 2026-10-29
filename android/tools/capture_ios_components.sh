@@ -82,6 +82,14 @@
 # this morning (overdue), "Thailand" a note, "Titanique" tonight at 19:30 with a note. Capture before 19:30:
 #   due                the LOML list: "Due tomorrow, 09:00", "Overdue · today, 08:00" in red, the notes
 #   due-item           Item Details on "The play that goes wrong": Due on, "Due by" with its date and time
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_event.patch gives the LOML list an event three days from today at 19:00 at
+# "Southbank Centre, London", reseeding the store on every launch (the countdown is relative to now; the mic tip is
+# skipped):
+#   event-card         the LOML list with its event card: the countdown, "Sun 1 Nov at 19:00", the place
+#   event-details      the Event sheet on it (medium): Starts, the place, Open in Maps, Remove Event Details
+#   event-shared       the list as an editor's copy Aleesha shared, Sam and Jo on it too (signed out, it's treated as
+#                      this account's; no alerts prompt): the card's "2 going · 1 maybe"
+#   event-rsvp         its Event sheet at the large detent: Who's Coming, Your reply Going, Jo not replied
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_buyagain.patch stores receipts beside the gallery's Groceries, replacing them
 # on every launch, in British English: Tesco on 28 Oct 2026 (Semi Skimmed Milk, Sourdough Bread, 2 Free Range Eggs,
 # Bananas, Mature Cheddar, 3 Greek Yoghurt and a Clubcard Price saving of 50p: £12.80), Sainsbury's on 21 Oct (Whole

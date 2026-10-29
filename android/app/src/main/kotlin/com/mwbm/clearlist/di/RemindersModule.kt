@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NotificationPrompt
+import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.AlarmManagerDueReminderAlarms
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -13,9 +14,12 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.ZoneId
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -51,7 +55,12 @@ object RemindersModule {
             zone = ZoneId::systemDefault,
         )
 
+    /** Once the person allows notifications, this device registers for shared-list alerts (iOS `enable(prompting: true)`). */
     @Provides
     @Singleton
-    fun notificationPrompt(prefs: PreferenceStore): NotificationPrompt = NotificationPrompt(prefs)
+    fun notificationPrompt(
+        prefs: PreferenceStore,
+        push: Provider<PushRegistration>,
+        @ApplicationScope scope: CoroutineScope,
+    ): NotificationPrompt = NotificationPrompt(prefs) { scope.launch { push.get().enable() } }
 }

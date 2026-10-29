@@ -3,6 +3,7 @@ package com.mwbm.clearlist.startup
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.PersonalBackup
+import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.StartupSteps
@@ -33,6 +34,7 @@ class AppStartupSteps
         private val invites: InviteRedemption,
         private val alerts: ListAlerts,
         private val dueReminders: DueReminders,
+        private val push: PushRegistration,
         @param:ApplicationScope private val scope: CoroutineScope,
     ) : StartupSteps {
         override suspend fun configureSync() = engine.configure()
@@ -65,8 +67,8 @@ class AppStartupSteps
 
         override suspend fun redeemPendingInvite() = invites.redeemPendingIfPossible()
 
-        /** iOS `ListAlerts.enable(prompting: false)`: the FCM token is re-sent; asking for permission is M9's. */
-        override suspend fun refreshPushToken() = alerts.uploadToken()
+        /** iOS `ListAlerts.enable(prompting: false)`: with notifications allowed, FCM's token goes to the server again. */
+        override suspend fun refreshPushToken() = push.enable()
 
         override fun reportListAlerts() {
             alerts.reportNow()

@@ -49,6 +49,28 @@
     <!-- Event card (ViewsListEventSheet.swift:123-167). -->
     <string name="event_card_hint">Shows the event details</string>
 
+    <!-- More's event entry (ViewsListDetailView.swift:1012-1015). -->
+    <string name="menu_add_event">Add Event Details</string>
+    <string name="menu_event">Event Details</string>
+
+    <!-- The Event sheet (ViewsListEventSheet.swift:171-336). -->
+    <string name="event_title">Event</string>
+    <string name="event_when">When</string>
+    <string name="event_date_and_time">Date &amp; Time</string>
+    <string name="event_starts">Starts</string>
+    <string name="event_where">Where</string>
+    <string name="event_place">Place or address</string>
+    <string name="event_open_in_maps">Open in Maps</string>
+    <string name="event_whos_coming">Who\'s Coming</string>
+    <string name="event_your_reply">Your reply</string>
+    <string name="event_no_reply_choice">No Reply</string>
+    <string name="event_no_reply">No reply</string>
+    <string name="event_going">Going</string>
+    <string name="event_maybe">Maybe</string>
+    <string name="event_not_going">Can\'t Go</string>
+    <string name="event_reply_failed">Couldn\'t save your reply. Check your connection.</string>
+    <string name="event_remove">Remove Event Details</string>
+
     <!-- Empty states (ViewsListDetailView.swift:694-718, 766). -->
     <string name="empty_title">Your list is empty</string>
     <string name="empty_message">Tap below to start adding items</string>

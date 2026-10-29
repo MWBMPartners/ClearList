@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
@@ -56,6 +57,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -134,6 +137,14 @@ public class SharedListSyncEngine(
 
     /** Inbound changes apply one at a time, in arrival order, even when the database suspends. */
     private val inbound = Mutex()
+
+    /**
+     * Writes of synced rows take turns, as iOS makes them all on the main actor: a server row being read, merged and
+     * written back, and a screen's write with the call reporting it ([localEdit]). Between suspensions either could
+     * otherwise land inside the other, the engine writing back a merge of the row as it was before the screen's edit,
+     * or the screen reporting its edit of a row the engine has since changed.
+     */
+    private val rows = Mutex()
 
     /** User ids present on each list right now. */
     public val onlineUserIds: StateFlow<Map<UUID, Set<String>>> get() = online.asStateFlow()
@@ -331,6 +342,25 @@ public class SharedListSyncEngine(
         val saved = backend.setDisplayName(name)
         if (isCurrentOperation()) cachedDisplayName = saved
         return saved
+    }
+
+    /**
+     * Runs a screen's write of a synced row and the calls that report it ([itemToggled], [listEdited] …) as one step,
+     * never interleaved with the engine applying a server row ([ListRepository] wraps every write in it). Calls nest;
+     * keep network calls out of it.
+     */
+    public suspend fun <T> localEdit(block: suspend () -> T): T = rowsTurn(block)
+
+    private suspend fun <T> rowsTurn(block: suspend () -> T): T {
+        if (currentCoroutineContext()[RowsTurn]?.lock === rows) return block()
+        return rows.withLock { withContext(RowsTurn(rows)) { block() } }
+    }
+
+    /** Marks a coroutine that holds [lock], so its own nested calls go straight in. */
+    private class RowsTurn(
+        val lock: Mutex,
+    ) : AbstractCoroutineContextElement(RowsTurn) {
+        companion object Key : CoroutineContext.Key<RowsTurn>
     }
 
     // Outbound (hot paths). Call each right after the local write.
@@ -852,6 +882,18 @@ public class SharedListSyncEngine(
             refreshMembersQuietly(listId)
         }
 
+    /**
+     * Who's coming to the list's event (iOS `fetchRSVPs`): each member's reply by lowercase user id. Throws when it
+     * couldn't be read, as the account it was asked for has gone.
+     */
+    public suspend fun fetchRsvps(listId: UUID): Map<String, String> = withLease { backend.fetchRsvps(listId) }
+
+    /** The user's reply to the list's event, or null to take it back (iOS `setRSVP`); throws when it couldn't be saved. */
+    public suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    ): Unit = withLease { backend.setRsvp(listId, status) }
+
     /** Runs a user action as the configured account; it fails with cancellation once the account changes. */
     private suspend fun <T> withLease(action: suspend () -> T): T {
         val lease = configuredLease ?: throw SharedListError.NotConfigured()
@@ -1101,8 +1143,8 @@ public class SharedListSyncEngine(
     ): ClearList {
         if (list.shareRole == role) return list
         val couldEdit = list.shareRole != null && !list.isSharedViewer
-        val updated = list.copy(shareRole = role)
-        store.saveList(updated)
+        // Only the role changes: whatever a screen wrote since [list] was read stays.
+        val updated = rowsTurn { store.updateList(list.id, accountScope) { it.copy(shareRole = role) } } ?: return list
         if (couldEdit && updated.isSharedViewer) resetSyncState(list.id)
         if (!couldEdit && !updated.isSharedViewer && list.id in sharedListIds) seedMissingBaselines(updated)
         return updated
@@ -1171,8 +1213,17 @@ public class SharedListSyncEngine(
         return store.list(listId, accountScope)?.takeIf { syncs(it) }
     }
 
-    /** Applies one server row: a tombstone deletes, anything else merges with unsent local edits. */
+    /**
+     * Applies one server row: a tombstone deletes, anything else merges with unsent local edits. Read, merged and
+     * written in one turn ([rows]), so a screen's edit lands before or after it, never in between.
+     */
     internal suspend fun applyRemoteItem(
+        remote: RemoteListItem,
+        list: ClearList,
+        pulse: Boolean,
+    ): Unit = rowsTurn { applyRemoteItemInTurn(remote, list, pulse) }
+
+    private suspend fun applyRemoteItemInTurn(
         remote: RemoteListItem,
         list: ClearList,
         pulse: Boolean,
@@ -1223,26 +1274,32 @@ public class SharedListSyncEngine(
         }
     }
 
-    /** The server's list row: a tombstone revokes this copy; otherwise its metadata merges with unsent local edits. */
+    /**
+     * The server's list row: a tombstone revokes this copy; otherwise its metadata merges with unsent local edits.
+     * Merged into [list] as it's stored now, in one turn ([rows]): a screen's edit since [list] was read is kept.
+     */
     internal suspend fun applyRemoteList(
         remote: RemoteList,
         list: ClearList,
-    ) {
-        if (remote.deletedAt != null) {
-            if (list.shareRole != ShareRole.OWNER) handleRevocation(list.id)
-            return
+    ): Unit =
+        rowsTurn {
+            val current = store.list(list.id, accountScope)?.takeIf { syncs(it) } ?: return@rowsTurn
+            if (remote.deletedAt != null) {
+                if (current.shareRole != ShareRole.OWNER) handleRevocation(current.id)
+                return@rowsTurn
+            }
+            val merged = listMetadataJournal.receive(SyncedListMetadata.from(remote), SyncedListMetadata.from(current), current.id)
+            // is_pinned and is_archived are personal: never applied from the server.
+            store.saveList(merged.applyTo(current))
+            queueWriter.request()
         }
-        val merged = listMetadataJournal.receive(SyncedListMetadata.from(remote), SyncedListMetadata.from(list), list.id)
-        // is_pinned and is_archived are personal: never applied from the server.
-        store.saveList(merged.applyTo(list))
-        queueWriter.request()
-    }
 
     /** Access ended (removed, or the share torn down): keep the offline data as an archived, read-only copy. */
-    internal suspend fun handleRevocation(listId: UUID) {
-        forgetList(listId)
-        store.list(listId, accountScope)?.let { store.saveList(it.copy(shareRole = ShareRole.REVOKED, isArchived = true)) }
-    }
+    internal suspend fun handleRevocation(listId: UUID): Unit =
+        rowsTurn {
+            forgetList(listId)
+            store.list(listId, accountScope)?.let { store.saveList(it.copy(shareRole = ShareRole.REVOKED, isArchived = true)) }
+        }
 
     /** Stops syncing a list entirely and drops every piece of its sync state. */
     internal suspend fun forgetList(listId: UUID) {
@@ -1424,8 +1481,10 @@ public class SharedListSyncEngine(
         if (metadata != null) {
             listMetadataJournal = metadata
             for ((key, entry) in metadata.pending) {
-                val list = store.list(UUID.fromString(key), accountScope) ?: continue
-                if (syncs(list)) store.saveList(entry.fields.applyTo(list))
+                rowsTurn {
+                    val list = store.list(UUID.fromString(key), accountScope)
+                    if (list != null && syncs(list)) store.saveList(entry.fields.applyTo(list))
+                }
             }
         }
         deletes?.let {
@@ -1446,16 +1505,17 @@ public class SharedListSyncEngine(
         for ((key, acknowledged) in journal.acknowledged) serverFields[UUID.fromString(key)] = acknowledged.fields
         for ((key, entry) in journal.entries) {
             if (queuedDeletes.any { it.itemID == key }) continue
-            val listId = UUID.fromString(entry.listId)
-            val list = store.list(listId, accountScope) ?: continue
-            if (!syncs(list)) continue
-            val itemId = UUID.fromString(key)
-            val existing = store.item(itemId, accountScope)
-            if (existing != null && existing.listId != listId) continue
-            val item = existing?.item ?: ListItem(id = itemId, name = entry.fields.name)
-            store.saveItem(listId, entry.fields.applyTo(item), list.copyScope)
-            entry.baseline?.let { serverFields[itemId] = it } ?: serverFields.remove(itemId)
-            if (key !in queuedUpsertItemIds) queuedUpsertItemIds += key
+            rowsTurn {
+                val listId = UUID.fromString(entry.listId)
+                val list = store.list(listId, accountScope)?.takeIf { syncs(it) } ?: return@rowsTurn
+                val itemId = UUID.fromString(key)
+                val existing = store.item(itemId, accountScope)
+                if (existing != null && existing.listId != listId) return@rowsTurn
+                val item = existing?.item ?: ListItem(id = itemId, name = entry.fields.name)
+                store.saveItem(listId, entry.fields.applyTo(item), list.copyScope)
+                entry.baseline?.let { serverFields[itemId] = it } ?: serverFields.remove(itemId)
+                if (key !in queuedUpsertItemIds) queuedUpsertItemIds += key
+            }
         }
     }
 

@@ -21,6 +21,16 @@
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
     <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.</string>
 
+    <!-- Shared List Alerts (ViewsComponentsListAlertsSection.swift). -->
+    <string name="settings_alerts">Shared List Alerts</string>
+    <string name="settings_alerts_turn_on">Turn On Notifications</string>
+    <string name="settings_alerts_turn_on_in_settings">Turn On Notifications in Settings</string>
+    <string name="settings_alerts_given">Items given to me</string>
+    <string name="settings_alerts_collected">Items others collect</string>
+    <string name="settings_alerts_unavailable">Alert settings aren\'t available right now.</string>
+    <string name="settings_alerts_save_failed">Couldn\'t save that. Check your connection and try again.</string>
+    <string name="settings_alerts_footer">Grouped, never one per item: “James collected 5 items” once they stop for a minute or so, or “…Everything\'s done” when the list is finished.</string>
+
     <!-- Appearance (:373-448). -->
     <string name="settings_appearance">Appearance</string>
     <string name="settings_style">Style</string>

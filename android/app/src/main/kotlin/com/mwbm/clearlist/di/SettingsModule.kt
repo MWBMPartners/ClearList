@@ -1,8 +1,12 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
+import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SupabaseListAlertPrefsStore
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.sync.ListAlerts
 import dagger.Module
 import dagger.Provides
@@ -26,4 +30,13 @@ object SettingsModule {
         alerts: ListAlerts,
         @ApplicationScope scope: CoroutineScope,
     ): SettingsAccount = SettingsAccount(auth, engine, alerts, scope)
+
+    /** Shared List Alerts (M9g): the account's choices on the server, and registering once notifications are on. */
+    @Provides
+    @Singleton
+    fun sharedListAlertsSettings(
+        rpc: SupabaseRpc,
+        push: PushRegistration,
+        @ApplicationScope scope: CoroutineScope,
+    ): SharedListAlertsSettings = SharedListAlertsSettings(SupabaseListAlertPrefsStore(rpc), push, scope)
 }

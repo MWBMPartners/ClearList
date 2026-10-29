@@ -22,9 +22,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeListAlertPrefsStore
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
+import com.mwbm.clearlist.core.data.NoPushMessaging
+import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
+import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -106,7 +110,12 @@ class SettingsEntryTest {
                 override fun hasUnsentItems(listId: UUID) = false
             }
         val engine = SharedListSyncEngine(auth, FakeBackend(), InMemoryStore(), InMemoryPreferenceStore(), scope)
-        return SettingsViewModel(settings, SettingsAccount(auth, engine, ListAlerts(InMemoryPreferenceStore(), host, scope), scope))
+        val alerts = ListAlerts(InMemoryPreferenceStore(), host, scope)
+        return SettingsViewModel(
+            settings,
+            SettingsAccount(auth, engine, alerts, scope),
+            SharedListAlertsSettings(FakeListAlertPrefsStore(), PushRegistration(NoPushMessaging, alerts) { false }, scope),
+        )
     }
 
     /** The sheet over a screen themed from the settings, as the app's shell themes everything. */
