@@ -1,0 +1,87 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 12:24:00
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 12:40:36
+@@ -30,6 +30,8 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        // Due dates are relative to now, so each launch starts again from the seed.
++        if DueGallery.isOn { DueGallery.reset(in: context) }
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -57,7 +59,7 @@
+             ("Eggs", "🥚", .dairy, true),
+         ], minutesAgo: 51)
+         _ = list("Generic packing", "🧳", .packing, "#FF9500", pinned: true, items: [], minutesAgo: 60 * 24 * 7)
+-        _ = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
++        let loved = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
+             ("The play that goes wrong", "🎭", .other, false),
+             ("South African restaurant", "🍽️", .other, false),
+             ("Thailand", "🏝️", .other, false),
+@@ -67,6 +69,7 @@
+             ("Wine tasting", "🍷", .other, false),
+             ("Cinema night", "🍿", .other, false),
+         ], minutesAgo: 47)
++        DueGallery.date(loved)
+         _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
+             ("Book the hall", "📅", .other, false),
+             ("Order the cake", "🎂", .bakery, false),
+@@ -86,9 +89,44 @@
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look", "due", "due-item": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
++        }
++    }
++}
++
++/// The due-dates gallery (`-ClearlistGallery due|due-item`), for reference screenshots only: on the LOML list "The
++/// play that goes wrong" is due tomorrow at 09:00, "South African restaurant" was due today at 08:00 (overdue),
++/// "Thailand" has a note, and "Titanique" is due today at 19:30 with a note. `due-item` opens Item Details on the first.
++enum DueGallery {
++    static var isOn: Bool { StyleGallery.screen?.hasPrefix("due") == true }
++
++    /// Empties the store of lists and items, so the seed runs again.
++    static func reset(in context: ModelContext) {
++        for item in (try? context.fetch(FetchDescriptor<ListItem>())) ?? [] { context.delete(item) }
++        for list in (try? context.fetch(FetchDescriptor<ClearList>())) ?? [] { context.delete(list) }
++        try? context.save()
++    }
++
++    static func date(_ loved: ClearList) {
++        guard isOn else { return }
++        let calendar = Calendar.current
++        let today = calendar.startOfDay(for: Date())
++        func at(_ days: Int, _ hour: Int, _ minute: Int) -> Date? {
++            calendar.date(byAdding: .day, value: days, to: today)
++                .flatMap { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: $0) }
++        }
++        for item in loved.items {
++            switch item.name {
++            case "The play that goes wrong": item.dueDate = at(1, 9, 0)
++            case "South African restaurant": item.dueDate = at(0, 8, 0)
++            case "Thailand": item.notes = "Two weeks in March"
++            case "Titanique":
++                item.dueDate = at(0, 19, 30)
++                item.notes = "Front row"
++            default: break
++            }
+         }
+     }
+ }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 12:24:00
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 12:40:36
+@@ -291,7 +291,7 @@
+             guard StyleGallery.screen != nil else { return }
+             try? await Task.sleep(for: .milliseconds(500))
+             switch StyleGallery.screen {
+-            case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
++            case "item", "emoji", "due-item": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+             case "shopping": showShoppingMode = true
+             case "share": showShareListSheet = true
+             case "schedule": showScheduleSheet = true

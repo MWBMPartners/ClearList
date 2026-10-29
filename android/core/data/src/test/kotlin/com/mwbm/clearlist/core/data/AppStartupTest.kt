@@ -50,6 +50,10 @@ class AppStartupTest {
             record("completion")
         }
 
+        override suspend fun refreshDueReminders() {
+            record("reminders")
+        }
+
         override fun startPersonalBackup() {
             record("backup")
         }
@@ -77,9 +81,21 @@ class AppStartupTest {
 
     private val steps = RecordingSteps()
 
-    /** Everything the launch runs, in iOS's order (ContentView.swift:78-114). */
+    /** Everything the launch runs, in iOS's order (ContentView.swift:78-114), and the reminders re-armed (alarms don't outlive a force-stop). */
     private val launchSteps =
-        listOf("configure", "starter", "pendingDelete", "receipts", "trips", "completion", "backup", "invite", "pushToken", "alerts")
+        listOf(
+            "configure",
+            "starter",
+            "pendingDelete",
+            "receipts",
+            "trips",
+            "reminders",
+            "completion",
+            "backup",
+            "invite",
+            "pushToken",
+            "alerts",
+        )
     private var current = AccountLease("guest")
 
     @Test
@@ -101,7 +117,7 @@ class AppStartupTest {
             steps.ran.clear()
             startup.foreground()
             runCurrent()
-            assertEquals(listOf("foregroundSync", "trips", "completion", "backup"), steps.ran)
+            assertEquals(listOf("foregroundSync", "trips", "reminders", "completion", "backup"), steps.ran)
         }
 
     @Test
@@ -142,7 +158,7 @@ class AppStartupTest {
             // The starter list was undecided at launch, so the foreground asks again.
             startup.foreground()
             runCurrent()
-            assertEquals(listOf("foregroundSync", "starter", "trips", "completion", "backup"), steps.ran)
+            assertEquals(listOf("foregroundSync", "starter", "trips", "reminders", "completion", "backup"), steps.ran)
         }
 
     @Test
@@ -154,7 +170,7 @@ class AppStartupTest {
             steps.ran.clear()
             startup.foreground()
             runCurrent()
-            assertEquals(listOf("foregroundSync", "trips", "completion", "backup"), steps.ran)
+            assertEquals(listOf("foregroundSync", "trips", "reminders", "completion", "backup"), steps.ran)
         }
 
     @Test
@@ -203,6 +219,7 @@ class AppStartupTest {
                     "pendingDelete",
                     "receipts",
                     "trips",
+                    "reminders",
                     "completion",
                     "invite",
                     "pushToken",
@@ -210,6 +227,7 @@ class AppStartupTest {
                     "foregroundSync",
                     "starter",
                     "trips",
+                    "reminders",
                     "completion",
                     "backup",
                 ),

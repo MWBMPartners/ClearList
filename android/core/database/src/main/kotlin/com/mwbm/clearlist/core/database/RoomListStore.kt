@@ -16,6 +16,7 @@ import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.Instant
@@ -47,6 +48,15 @@ public class RoomListStore(
     override fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>> =
         itemDao.observeVisibleItems(scope).map { rows ->
             rows.groupBy({ ListKey(it.listId, it.accountScope.takeUnless { scope -> scope == PERSONAL_SCOPE }) }, { it.toDomain() })
+        }
+
+    override fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
+        combine(listDao.observeHomeLists(scope), itemDao.observeOpenDueItems(scope)) { lists, rows ->
+            val byKey = lists.associate { row -> row.toDomain().let { it.key to it } }
+            rows.mapNotNull { row ->
+                val list = byKey[ListKey(row.listId, row.accountScope.takeUnless { it == PERSONAL_SCOPE })] ?: return@mapNotNull null
+                row.toDomain() to list
+            }
         }
 
     override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }

@@ -13,6 +13,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
@@ -255,20 +256,40 @@ public object ListNotifications {
         return item.assigneeKey == null || (myUserId != null && item.assignedToUserId?.lowercase() == myUserId.lowercase())
     }
 
-    /** Due-item notices, nearest first, at most [room] ("⏰ 🎂 Cake" / "Due now for Lily · 🎉 Party"). */
+    /**
+     * A due item's notice: [id] is iOS's request identifier ([dueId]), [at] when it fires. iOS's trigger matches the
+     * due date's year, month, day, hour and minute in the device's calendar, so it fires at the start of that minute.
+     */
+    public data class DueReminder(
+        val id: String,
+        val notice: Notice,
+        val at: Instant,
+    )
+
+    /**
+     * Due-item notices, nearest first, at most [room] ("⏰ 🎂 Cake" / "Due now for Lily · 🎉 Party"); one whose minute
+     * has already begun has no time left to fire at, as iOS's calendar trigger has no next date.
+     */
     public fun dueReminders(
         items: List<Pair<ListItem, ClearList>>,
         myUserId: String?,
         room: Int,
         visibleTo: (ClearList) -> Boolean = { true },
         now: Instant = Instant.now(),
-    ): List<Pair<Notice, Instant>> =
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<DueReminder> =
         items
             .distinctBy { it.first.id }
             .filter { (item, list) -> (item.dueDate ?: Instant.MIN) > now && visibleTo(list) && remindsHere(item, list, myUserId) }
             .sortedBy { it.first.dueDate }
             .take(maxOf(0, room))
-            .map { (item, list) ->
+            .mapNotNull { (item, list) ->
+                val at =
+                    item.dueDate!!
+                        .atZone(zone)
+                        .truncatedTo(ChronoUnit.MINUTES)
+                        .toInstant()
+                if (at <= now) return@mapNotNull null
                 val forWhom =
                     if (list.isSharedRemotely) {
                         ""
@@ -278,7 +299,11 @@ public object ListNotifications {
                             ?.let { " for $it" }
                             .orEmpty()
                     }
-                Notice("⏰ ${item.emoji} ${item.name}", "Due now$forWhom · ${list.emoji} ${list.name}", list.id) to item.dueDate!!
+                DueReminder(
+                    dueId(item.id),
+                    Notice("⏰ ${item.emoji} ${item.name}", "Due now$forWhom · ${list.emoji} ${list.name}", list.id),
+                    at,
+                )
             }
 }
 
@@ -399,18 +424,18 @@ public object EventText {
 
 /** A due date in plain words (iOS `DueText`): "Due today, 18:00", "Due Fri, 18:00", "Overdue · Mon, 18:00", "Due 5 Nov". */
 public object DueText {
+    /**
+     * [use24Hour] is the device's 12/24-hour choice (Android `DateFormat.is24HourFormat`), which iOS's `hour().minute()`
+     * follows too; null keeps the locale's own clock.
+     */
     public fun text(
         due: Instant,
         now: Instant = Instant.now(),
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
+        use24Hour: Boolean? = null,
     ): String {
-        val time =
-            DateTimeFormatter
-                .ofLocalizedTime(FormatStyle.SHORT)
-                .withLocale(locale)
-                .withZone(zone)
-                .format(due)
+        val time = time(due, zone, locale, use24Hour)
         val days =
             java.time.temporal.ChronoUnit.DAYS
                 .between(now.atZone(zone).toLocalDate(), due.atZone(zone).toLocalDate())
@@ -423,6 +448,34 @@ public object DueText {
                 else -> DateTimeFormatter.ofPattern(dayMonthPattern(locale), locale).withZone(zone).format(due)
             }
         return if (due < now) "Overdue · $day" else "Due $day"
+    }
+
+    /**
+     * A time of day as the locale writes it short ("18:00", "6:00 PM"), on a 24-hour clock or a 12-hour one when
+     * [use24Hour] says which (iOS's formats follow the device's 24-Hour Time switch, Android's `DateFormat` its
+     * "Use 24-hour format"); null keeps the locale's.
+     */
+    public fun time(
+        at: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        use24Hour: Boolean? = null,
+    ): String {
+        val localized =
+            java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
+                null,
+                FormatStyle.SHORT,
+                java.time.chrono.IsoChronology.INSTANCE,
+                locale,
+            )
+        val twelveHour = localized.any { it == 'h' || it == 'K' }
+        val pattern =
+            when {
+                use24Hour == true && twelveHour -> "HH:mm"
+                use24Hour == false && !twelveHour -> "h:mm a"
+                else -> localized
+            }
+        return DateTimeFormatter.ofPattern(pattern, locale).withZone(zone).format(at)
     }
 
     /** Day then month ("5 Nov") or month then day ("Nov 5"), as the locale writes dates. */

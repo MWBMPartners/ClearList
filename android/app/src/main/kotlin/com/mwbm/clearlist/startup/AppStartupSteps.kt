@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.startup
 
+import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.PersonalBackup
 import com.mwbm.clearlist.core.data.SharedListStore
@@ -18,7 +19,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
-/** The start-up steps on the app's graph: the engine, Room, the personal backup, invites and list alerts. */
+/** The start-up steps on the app's graph: the engine, Room, the personal backup, invites, list alerts and reminders. */
 @Singleton
 class AppStartupSteps
     @Inject
@@ -31,6 +32,7 @@ class AppStartupSteps
         private val rest: SupabaseRest,
         private val invites: InviteRedemption,
         private val alerts: ListAlerts,
+        private val dueReminders: DueReminders,
         @param:ApplicationScope private val scope: CoroutineScope,
     ) : StartupSteps {
         override suspend fun configureSync() = engine.configure()
@@ -44,6 +46,8 @@ class AppStartupSteps
         override suspend fun archiveEndedPermanentTrips() = maintenance.archiveEndedPermanentTrips()
 
         override suspend fun updateListCompletionDates() = maintenance.updateListCompletionDates()
+
+        override suspend fun refreshDueReminders() = dueReminders.refresh()
 
         /** iOS `SupabaseSyncService.syncAll` in a plain `Task`, for the account that started it. */
         override fun startPersonalBackup() {

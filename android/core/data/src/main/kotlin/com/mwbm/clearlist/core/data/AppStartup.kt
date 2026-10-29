@@ -34,6 +34,12 @@ public interface StartupSteps {
     /** Sets or clears each list's completion date (ContentView.swift:407-431). */
     public suspend fun updateListCompletionDates()
 
+    /**
+     * Re-arms this device's due-item reminders (iOS `NotificationService.reconcile`, ContentView.swift:135-137, whose
+     * list resets and reminders join it with schedules, M12).
+     */
+    public suspend fun refreshDueReminders()
+
     /** Starts the personal backup, a no-op when signed out; it runs on its own (ContentView.swift:100-107, :142-146). */
     public fun startPersonalBackup()
 
@@ -65,8 +71,8 @@ public interface StartupSteps {
  * notification comes with M10), reloading the remembered-emoji cache (screens read Room), the debug style gallery,
  * account-data migration and the App Group inbox and its markers (pre-scope iOS data; Android's widget and share
  * target write in-process), the Keychain move of the old API key, and republishing widget and Watch snapshots (M13).
- * `NotificationService.reconcile` (due list resets and re-armed reminders) joins [foreground] with schedules and
- * reminders (M12).
+ * iOS's `NotificationService.reconcile` re-arms reminders in the foreground; [launch] does too, as alarms don't
+ * survive the app being force-stopped.
  */
 public class AppStartup(
     private val steps: StartupSteps,
@@ -104,6 +110,7 @@ public class AppStartup(
                         steps::finishInterruptedItemDelete,
                         steps::runReceiptMaintenance,
                         steps::archiveEndedPermanentTrips,
+                        steps::refreshDueReminders,
                         steps::updateListCompletionDates,
                     )
                 }
@@ -129,6 +136,7 @@ public class AppStartup(
                         steps::syncInForeground,
                         ::settleStarterList,
                         steps::archiveEndedPermanentTrips,
+                        steps::refreshDueReminders,
                         steps::updateListCompletionDates,
                     )
                 }

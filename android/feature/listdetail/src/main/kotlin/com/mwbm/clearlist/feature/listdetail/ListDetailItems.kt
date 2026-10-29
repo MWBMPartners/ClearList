@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -425,6 +427,8 @@ internal fun ItemRowFor(
     val now = LocalNow.current()
     val assignee = content.assignee(item)
     val locale = LocalConfiguration.current.locales[0]
+    val zone = LocalZone.current()
+    val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val due = item.dueDate
     val relative =
         DateUtils
@@ -447,7 +451,7 @@ internal fun ItemRowFor(
                 style,
                 item.isChecked,
                 assignee = assignee,
-                dueText = due?.let { DueText.text(it, now, locale = locale) },
+                dueText = due?.let { DueText.text(it, now, zone, locale, use24Hour) },
                 isOverdue = due != null && due < now,
                 notes = item.notes,
                 recipeSource = item.recipeSource,

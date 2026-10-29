@@ -69,6 +69,11 @@
 #   taketurns          the list just after More ▸ Take Turns, its toast held up
 #   chores-done        "Book the hall" ticked: "🌟 You finished all your jobs!" held up
 #   chores-done-sam    "Order the cake" ticked: "🌟 Sam finished every job!" held up
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_due.patch gives the LOML list due dates and notes, reseeding the store on every
+# launch (the dates are relative to now): "The play that goes wrong" due tomorrow at 9, "South African restaurant" at 8
+# this morning (overdue), "Thailand" a note, "Titanique" tonight at 19:30 with a note. Capture before 19:30:
+#   due                the LOML list: "Due tomorrow, 09:00", "Overdue · today, 08:00" in red, the notes
+#   due-item           Item Details on "The play that goes wrong": Due on, "Due by" with its date and time
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #

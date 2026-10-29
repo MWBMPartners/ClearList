@@ -82,6 +82,15 @@ class ItemRowTextTest {
         assertNull(ItemSecondLine.of(style, false))
     }
 
+    @Test
+    fun `a note is trimmed as Swift trims it`() {
+        val style = ClearlistStyle.NATIVE
+        // NEL is blank to Swift's `.whitespacesAndNewlines` (Kotlin's trim keeps it), so there's no note.
+        assertNull(ItemSecondLine.of(style, false, notes = "\u0085"))
+        // An information separator isn't (Kotlin's trim drops it), so the note shows.
+        assertEquals(ItemSecondLine.DueAndNote(null, false, "\u001F"), ItemSecondLine.of(style, false, notes = " \u001F\u0085"))
+    }
+
     /** The row's words and thresholds in the Swift source, so a change on iOS fails here until Android follows. */
     @Test
     fun `item row text matches the iOS source`() {

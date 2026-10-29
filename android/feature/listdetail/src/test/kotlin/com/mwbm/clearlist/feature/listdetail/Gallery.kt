@@ -49,6 +49,9 @@ import java.util.UUID
 object Gallery {
     val NOW: Instant = Instant.parse("2026-10-28T09:41:00Z")
 
+    /** Where the iOS captures were taken: due dates read in London. */
+    val ZONE: java.time.ZoneId = java.time.ZoneId.of("Europe/London")
+
     private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
 
     /** Items are numbered in the order the gallery adds them; each was added a minute after the one before. */
@@ -120,6 +123,22 @@ object Gallery {
             emoji = mapOf("Get engaged" to "💍"),
             firstId = 20,
         )
+
+    /**
+     * tools/ios_gallery_due.patch's LOML list (`-ClearlistGallery due`): "The play that goes wrong" due tomorrow at 9,
+     * "South African restaurant" due at 8 this morning (overdue), "Thailand" with a note, and "Titanique" due tonight at
+     * 19:30 with a note.
+     */
+    val dueLomlItems: List<ListItem> =
+        lomlItems.map { item ->
+            when (item.name) {
+                "The play that goes wrong" -> item.copy(dueDate = Instant.parse("2026-10-29T09:00:00Z"))
+                "South African restaurant" -> item.copy(dueDate = Instant.parse("2026-10-28T08:00:00Z"))
+                "Thailand" -> item.copy(notes = "Two weeks in March")
+                "Titanique" -> item.copy(dueDate = Instant.parse("2026-10-28T19:30:00Z"), notes = "Front row")
+                else -> item
+            }
+        }
 
     /** The gallery saves 💍 for "Get engaged" (`CustomEmojiService.saveMapping`), so that one shows. */
     val remembered: Map<String, String> = mapOf("get engaged" to "💍")

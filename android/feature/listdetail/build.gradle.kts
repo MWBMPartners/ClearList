@@ -15,6 +15,8 @@ dependencies {
     // The screen's content (ListDetailContent), sorting, budget and header rules.
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
+    // A shared list's screen asks once to post notifications, as iOS does.
+    implementation(project(":core:platform"))
     // Item Details, opened by a row tap or View Details.
     implementation(project(":feature:itemdetail"))
     // Share List, opened by Share (or Manage) and the header's people.

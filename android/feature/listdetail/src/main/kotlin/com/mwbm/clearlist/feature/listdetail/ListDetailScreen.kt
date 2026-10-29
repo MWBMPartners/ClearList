@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.AskForNotifications
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
@@ -193,6 +195,9 @@ public fun ListDetailScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.commitPendingDelete() }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
+    // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
+    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:458-462).
+    AskForNotifications(state.content?.list?.isSharedRemotely == true)
     // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
     var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
     // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a
@@ -305,6 +310,7 @@ internal fun ListDetailScreen(
             ListEntry.of(content, state.isCollectedExpanded, state.isReordering)
         }
     ScrollToAdded(addedItems, entries, listState)
+    ShowFromTopOnFilterChange(content.filter, listState)
 
     // Every change of the text goes to the panel; a paste of several items opens Bulk Add instead.
     val setText: (String) -> Unit = { new ->
@@ -482,6 +488,25 @@ private fun ScrollToAdded(
                 // Bring it down to the bottom of the list, as iOS anchors it there.
                 listState.animateScrollBy(-(listState.layoutInfo.viewportEndOffset - row).toFloat().coerceAtLeast(0f))
             }
+        }
+    }
+}
+
+/**
+ * The list shows from the top when the people filter changes, as iOS's `List` does. A LazyColumn would keep its first
+ * row where it was (Sam's first aisle, say, low on the whole list), leaving the rows above it scrolled off.
+ */
+@Composable
+private fun ShowFromTopOnFilterChange(
+    filter: PersonFilter,
+    listState: LazyListState,
+) {
+    val shown = remember { arrayOf(filter) }
+    // Before the next layout, which would otherwise place the rows by the kept row.
+    SideEffect {
+        if (shown[0] != filter) {
+            shown[0] = filter
+            listState.requestScrollToItem(0)
         }
     }
 }

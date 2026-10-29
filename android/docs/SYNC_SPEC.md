@@ -944,7 +944,7 @@ Bulk assignment (`itemsAssigned`) writes no feed entries.
 
 - **collected:** `baseline != nil && fields.isChecked && !baseline.isChecked`. `listIsDone = all items checked`.
 - **given:** `fields.assigneeID != nil && fields.assigneeID != baseline?.assigneeID && fields.assigneeID != me`. This fires on an insert too.
-- **noted:** `baseline != nil && fields.notes != baseline.notes && fields.assigneeID != nil && fields.assigneeID != me` and the notes aren't blank.
+- **noted:** `baseline != nil && fields.notes != baseline.notes && fields.assigneeID != nil && fields.assigneeID != me` and the notes aren't blank once trimmed of Swift's `.whitespacesAndNewlines` (Android `SwiftText.trimmed`: NEL is blank, the separators U+001C–U+001F aren't, unlike Kotlin's `isBlank`). Only an account's id counts: an item given to someone without the app (a household name) tells nobody.
 
 **Batching** (`ServicesListAlerts.swift:33-41`, `:178-199`, `:245-284`):
 

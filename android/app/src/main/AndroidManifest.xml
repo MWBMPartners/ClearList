@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Due reminders are re-armed after a reboot, which clears every alarm (RearmRemindersReceiver). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Backups and device transfers carry the database and the backed-up settings only (res/xml). -->
     <application
         android:name=".ClearlistApp"
@@ -58,6 +61,21 @@
                 <data android:path="/get" />
             </intent-filter>
         </activity>
+        <!--
+            Re-arms due reminders when Android loses or moves them: a reboot, a new time zone or clock time, an update,
+            exact alarms allowed. These broadcasts still reach a manifest receiver on Android 8+.
+        -->
+        <receiver
+            android:name=".startup.RearmRemindersReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
