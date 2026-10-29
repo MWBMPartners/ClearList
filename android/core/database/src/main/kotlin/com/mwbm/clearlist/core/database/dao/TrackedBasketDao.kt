@@ -49,6 +49,11 @@ public interface TrackedBasketDao {
     @Query("SELECT * FROM tracked_baskets WHERE id = :id")
     public suspend fun basket(id: UUID): TrackedBasketWithItems?
 
+    /** One basket with its items, again after every change; null once it has gone (iOS `BasketDetailView`). */
+    @Transaction
+    @Query("SELECT * FROM tracked_baskets WHERE id = :id")
+    public fun observeBasket(id: UUID): Flow<TrackedBasketWithItems?>
+
     /** Deletes a basket and its items. */
     @Query("DELETE FROM tracked_baskets WHERE id = :id")
     public suspend fun delete(id: UUID): Int

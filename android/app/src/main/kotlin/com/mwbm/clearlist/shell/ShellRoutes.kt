@@ -44,6 +44,16 @@ data class ReceiptRoute(
     val receiptId: String,
 )
 
+/** The Basket Tracker, pushed from Analytics' Overview (iOS `BasketTrackerView`; M11f). */
+@Serializable
+data object BasketTrackerRoute
+
+/** A tracked basket, pushed over the Basket Tracker (iOS `BasketDetailView`). [basketId] as the tracker navigates to it. */
+@Serializable
+data class BasketRoute(
+    val basketId: String,
+)
+
 /** The two tabs (ContentView.swift:60-73), with iOS's titles and icons: the system tab bar's, and the style bar's. */
 enum class ShellTab(
     val graph: Any,

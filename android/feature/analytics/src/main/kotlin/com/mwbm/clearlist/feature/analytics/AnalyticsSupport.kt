@@ -140,10 +140,14 @@ internal fun Line(
 @ReadOnlyComposable
 internal fun systemYellow(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFFFFD600) else Color(0xFFFFCC00)
 
-/** SwiftUI's `.quaternary` foreground (a row's chevron): UIKit's quaternaryLabel. */
+/**
+ * SwiftUI's `.quaternary` foreground (a row's chevron) under `appStyled`, which sets only three levels
+ * (`foregroundStyle(theme.text, theme.textSecondary, theme.textTertiary)`, UtilitiesStyle.swift:512): the fourth is
+ * the third, the style's tertiary text (measured on docs/ios-reference/analytics/basket-* in every style).
+ */
 @Composable
 @ReadOnlyComposable
-internal fun quaternaryLabel(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x2EEBEBF5) else Color(0x2E3C3C43)
+internal fun quaternaryLabel(): Color = ClearlistTheme.colors.textTertiary
 
 /** A colour from a stored hex, as iOS's `Color(hex:)` reads it. */
 internal fun hexColor(hex: String): Color = Rgb.fromHex(hex).toColor()
@@ -218,6 +222,9 @@ internal class AnalyticsDates(
 
     /** `.dateTime.month(.abbreviated)`. */
     fun month(at: Instant): String = skeleton("MMM", at)
+
+    /** `.dateTime.year()`: a date axis's marks a year or more apart. */
+    fun year(at: Instant): String = skeleton("y", at)
 
     private fun skeleton(
         skeleton: String,

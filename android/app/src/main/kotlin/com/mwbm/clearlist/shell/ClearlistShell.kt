@@ -44,6 +44,10 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.feature.analytics.AnalyticsScreen
 import com.mwbm.clearlist.feature.analytics.AnalyticsViewModel
+import com.mwbm.clearlist.feature.analytics.BasketDetailScreen
+import com.mwbm.clearlist.feature.analytics.BasketDetailViewModel
+import com.mwbm.clearlist.feature.analytics.BasketTrackerScreen
+import com.mwbm.clearlist.feature.analytics.BasketTrackerViewModel
 import com.mwbm.clearlist.feature.analytics.ExportSheet
 import com.mwbm.clearlist.feature.analytics.ReceiptDetailScreen
 import com.mwbm.clearlist.feature.analytics.ReceiptDetailViewModel
@@ -159,16 +163,31 @@ fun ClearlistAppShell(
                                 )
                             }
                         },
-                        // The Analytics tab (M11a), Scan Receipt (M11b) and Export Spending (M11g). The Basket Tracker
-                        // comes with its milestone (M11f); until then its card doesn't show.
-                        analytics = { openReceipts, tabBar ->
+                        // The Analytics tab (M11a), Scan Receipt (M11b), Export Spending (M11g) and the Basket Tracker
+                        // (M11f, its Overview card shown once a basket exists, as iOS's is).
+                        analytics = { openReceipts, openBasketTracker, tabBar ->
                             AnalyticsScreen(
                                 hiltViewModel<AnalyticsViewModel>(),
                                 onOpenReceipts = openReceipts,
                                 onScanReceipt = onScanReceipt,
                                 tabBar = tabBar,
                                 onExport = { export = UUID.randomUUID().toString() },
+                                onOpenBasketTracker = openBasketTracker,
                             )
+                        },
+                        basketTracker = { openBasket, onBack ->
+                            BasketTrackerScreen(hiltViewModel<BasketTrackerViewModel>(), onBack = onBack, onOpenBasket = openBasket)
+                        },
+                        basket = { route, onBack ->
+                            // Baskets open by their UUID; a route naming anything else closes at once.
+                            when (val basketId = Ids.parse(route)) {
+                                null -> LaunchedEffect(route) { onBack() }
+                                else ->
+                                    BasketDetailScreen(
+                                        hiltViewModel<BasketDetailViewModel, BasketDetailViewModel.Factory> { it.create(basketId) },
+                                        onBack = onBack,
+                                    )
+                            }
                         },
                         receipts = { openReceipt, onBack ->
                             ReceiptsScreen(
@@ -237,8 +256,10 @@ fun NavHostController.openList(id: UUID) {
  * [home] draws the Lists tab's first screen, given how to open a list and the style tab bar to draw, which it tells
  * whether there are lists (New list shows only then). [list] draws a pushed list from its route's id, given how to
  * close it. [listsTab] runs while the Lists tab shows, with Home's back stack entry (Home's view model lives there).
- * [analytics] draws the Analytics tab's first screen, given how to push Receipts and the style tab bar; [receipts]
- * draws Receipts, given how to open a receipt and how to close; [receipt] a receipt from its route's id.
+ * [analytics] draws the Analytics tab's first screen, given how to push Receipts and the Basket Tracker and the style
+ * tab bar; [receipts] draws Receipts, given how to open a receipt and how to close; [receipt] a receipt from its
+ * route's id; [basketTracker] the Basket Tracker, given how to open a basket and how to close; [basket] a basket from
+ * its route's id.
  */
 @Composable
 fun MainShell(
@@ -251,10 +272,13 @@ fun MainShell(
     listsTab: @Composable (home: NavBackStackEntry, openList: (UUID) -> Unit) -> Unit = { _, _ -> },
     analytics: @Composable (
         openReceipts: () -> Unit,
+        openBasketTracker: () -> Unit,
         tabBar: @Composable () -> Unit,
-    ) -> Unit = { _, tabBar -> AnalyticsPlaceholder(tabBar) },
+    ) -> Unit = { _, _, tabBar -> AnalyticsPlaceholder(tabBar) },
     receipts: @Composable (openReceipt: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
     receipt: @Composable (receiptId: String, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
+    basketTracker: @Composable (openBasket: (UUID) -> Unit, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
+    basket: @Composable (basketId: String, onBack: () -> Unit) -> Unit = { _, _ -> ReceiptsPlaceholder() },
 ) {
     val usesSystemTabBar = ClearlistTheme.metrics.usesSystemTabBar
     val backStack by navController.currentBackStackEntryAsState()
@@ -267,6 +291,8 @@ fun MainShell(
     val analyticsScreen by rememberUpdatedState(analytics)
     val receiptsScreen by rememberUpdatedState(receipts)
     val receiptScreen by rememberUpdatedState(receipt)
+    val basketTrackerScreen by rememberUpdatedState(basketTracker)
+    val basketScreen by rememberUpdatedState(basket)
     val newList by rememberUpdatedState(onNewList)
     val select = remember(navController) { { tab: ShellTab -> tab.select(navController) } }
     val openList = remember(navController) { { id: UUID -> navController.openList(id) } }
@@ -307,7 +333,10 @@ fun MainShell(
             }
             navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
                 composable<AnalyticsRoute> {
-                    analyticsScreen({ navController.navigate(ReceiptsRoute) { launchSingleTop = true } }) {
+                    analyticsScreen(
+                        { navController.navigate(ReceiptsRoute) { launchSingleTop = true } },
+                        { navController.navigate(BasketTrackerRoute) { launchSingleTop = true } },
+                    ) {
                         StyleTabBarIfDrawn(ShellTab.ANALYTICS, select, onNewList = null)
                     }
                 }
@@ -319,6 +348,15 @@ fun MainShell(
                     // Closes only while it's the screen on top: a receipt deleted as Back is pressed isn't popped twice.
                     val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
                     receiptScreen(entry.toRoute<ReceiptRoute>().receiptId) { close() }
+                }
+                composable<BasketTrackerRoute> { entry ->
+                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
+                    basketTrackerScreen({ id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } }) { close() }
+                }
+                composable<BasketRoute> { entry ->
+                    // Closes only while it's the screen on top: a basket deleted as Back is pressed isn't popped twice.
+                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
+                    basketScreen(entry.toRoute<BasketRoute>().basketId) { close() }
                 }
             }
         }

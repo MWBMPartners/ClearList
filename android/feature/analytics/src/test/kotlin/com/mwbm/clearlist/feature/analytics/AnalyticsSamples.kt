@@ -266,9 +266,10 @@ internal object AnalyticsSamples {
         period: TimePeriod = TimePeriod.DEFAULT,
         interval: ChartInterval = ChartInterval.DEFAULT,
         lookupText: String = "",
+        at: Instant = now,
     ): AnalyticsState {
-        val data = AnalyticsSnapshot.section(section, period, inputs, nutrition, now, calendar)
-        val series = AnalyticsSnapshot.series(section, period, interval, inputs, nutrition, now, calendar)
+        val data = AnalyticsSnapshot.section(section, period, inputs, nutrition, at, calendar)
+        val series = AnalyticsSnapshot.series(section, period, interval, inputs, nutrition, at, calendar)
         return AnalyticsState(
             section = section,
             period = period,
@@ -280,7 +281,7 @@ internal object AnalyticsSamples {
             sections = mapOf(section to data),
             series = series?.let { mapOf(section to it) }.orEmpty(),
             lookupText = lookupText,
-            lookup = ItemLookup.of(lookupText, period, inputs, now, calendar),
+            lookup = ItemLookup.of(lookupText, period, inputs, at, calendar),
         )
     }
 

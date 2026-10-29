@@ -5,8 +5,12 @@ import com.mwbm.clearlist.LaunchArguments
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.TrackedBasketStore
 import com.mwbm.clearlist.core.database.dao.CustomEmojiMappingDao
+import com.mwbm.clearlist.core.database.dao.ReceiptDao
+import com.mwbm.clearlist.core.database.entity.itemEntities
 import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.featureslogic.BasketGallery
 import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.StyleGallery
@@ -31,7 +35,8 @@ import javax.inject.Inject
  * `ClearlistStyle` (native, ledger, tint, soft, compact) and `clearlist.colorScheme` (system, light, dark) are saved
  * as the Settings choices are; `ClearlistGallery` adds the style gallery's lists once (iOS `StyleGallery.seedIfNeeded`:
  * skipped when "Things to do with the LOML" is already there), with the ring's remembered emoji, and makes its
- * Groceries the starter so no other is seeded.
+ * Groceries the starter so no other is seeded. `ClearlistGallery basket` also stores tools/ios_gallery_basket.patch's
+ * receipts and baskets ([BasketGallery], replaced by their ids on each launch), for the Basket Tracker.
  */
 class DebugLaunchArguments
     @Inject
@@ -41,12 +46,21 @@ class DebugLaunchArguments
         private val emoji: CustomEmojiMappingDao,
         private val auth: AuthClient,
         private val clock: Clock,
+        private val receipts: ReceiptDao,
+        private val baskets: TrackedBasketStore,
     ) : LaunchArguments {
         override suspend fun apply(extras: Bundle?) {
             if (extras == null) return
             AppStyle.fromRaw(extras.getString(STYLE))?.let { settings.set(AppSetting.APP_STYLE, it) }
             AppColorScheme.fromRaw(extras.getString(COLOR_SCHEME))?.let { settings.set(AppSetting.COLOR_SCHEME, it) }
-            if (extras.getString(GALLERY) != null) seedGallery()
+            val gallery = extras.getString(GALLERY) ?: return
+            seedGallery()
+            if (gallery.startsWith(BASKET_GALLERY)) seedBaskets()
+        }
+
+        private suspend fun seedBaskets() {
+            for (receipt in BasketGallery.receipts) receipts.save(receipt.toEntity(), receipt.itemEntities())
+            for (basket in BasketGallery.baskets) baskets.save(basket)
         }
 
         private suspend fun seedGallery() {
@@ -75,6 +89,7 @@ class DebugLaunchArguments
             const val STYLE = "ClearlistStyle"
             const val COLOR_SCHEME = "clearlist.colorScheme"
             const val GALLERY = "ClearlistGallery"
+            const val BASKET_GALLERY = "basket"
         }
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -400,6 +401,159 @@ private fun TimeLineChart(
             layerPadding = remember { { CartesianLayerPadding(unscalableStart = 8.dp, unscalableEnd = 12.dp) } },
         )
     ChartFrame(name, description, height) { StaticCartesianChart(chart, model, height) }
+}
+
+/**
+ * Basket Cost Over Time (ViewsBasketTrackerView.swift:396-445): the basket's like-for-like cost at each receipt in the
+ * accent, catmull-rom, over an area fading from 30% to 5% of the accent, a point on each (`symbolSize(25)`), 200 tall;
+ * the money axis at the leading edge with dashed grid lines and whole-currency labels; and the date axis Swift Charts
+ * draws when it's given none ([ChartScale.automaticDateMarks]): dotted lines at each mark that run on beside its label,
+ * the label just after its line ("31 Aug", or "Sep", or "2026" for longer strides). The dates span exactly the first
+ * point to the last.
+ */
+@Composable
+internal fun BasketCostChart(
+    points: List<ChartPoint>,
+    marks: ChartScale.DateMarks,
+    money: Money,
+    dates: AnalyticsDates,
+    description: String,
+) {
+    val accent = ClearlistTheme.tokens.brand
+    val ticks = remember(points) { ChartScale.valueTicks(points.minOf { it.y }, points.maxOf { it.y }) }
+    val interpolator = remember { LineCartesianLayer.Interpolator.catmullRom() }
+    val curve = remember(points) { interpolator.getYRange(points.map { it.y }) }
+    val model =
+        remember(points) {
+            CartesianChartModel(LineCartesianLayerModel.build { series(points.map { it.x }, points.map { it.y }) })
+        }
+    val markDays = remember(marks) { marks.days.map { it.toEpochDay().toDouble() } }
+    val line =
+        LineCartesianLayer.rememberLine(
+            fill = remember(accent) { LineCartesianLayer.LineFill.single(Fill(accent)) },
+            stroke = LineCartesianLayer.LineStroke.Continuous(thickness = 2.dp),
+            areaFill =
+                remember(accent) {
+                    LineCartesianLayer.AreaFill.single(
+                        Fill(Brush.verticalGradient(listOf(accent.copy(alpha = 0.3f), accent.copy(alpha = 0.05f)))),
+                    )
+                },
+            pointProvider =
+                LineCartesianLayer.PointProvider.single(
+                    LineCartesianLayer.Point(rememberShapeComponent(Fill(accent), CircleShape), symbolDiameter(25.0)),
+                ),
+            interpolator = interpolator,
+        )
+    val layer =
+        rememberLineCartesianLayer(
+            lineProvider = remember(line) { LineCartesianLayer.LineProvider.series(line) },
+            rangeProvider =
+                remember(ticks, curve, points) {
+                    CartesianLayerRangeProvider.fixed(
+                        minX = points.minOf { it.x },
+                        maxX = points.maxOf { it.x },
+                        minY = minOf(ticks.min, curve.start),
+                        maxY = maxOf(ticks.max, curve.endInclusive),
+                    )
+                },
+        )
+    val dateLine = dottedGridLine()
+    val dateLabel = tickedDateLabel(dateLine)
+    val chart =
+        rememberCartesianChart(
+            layer,
+            startAxis =
+                VerticalAxis.rememberStart(
+                    line = null,
+                    tick = null,
+                    label = axisLabel(11f),
+                    guideline = dashedGridLine(),
+                    valueFormatter = remember(money) { formatter { money.whole(it) } },
+                    itemPlacer = remember(ticks) { FixedYPlacer(values = ticks.values) },
+                ),
+            bottomAxis =
+                HorizontalAxis.rememberBottom(
+                    line = null,
+                    tick = null,
+                    guideline = dateLine,
+                    label = dateLabel,
+                    valueFormatter =
+                        remember(dates, marks.stride) {
+                            formatter { day -> dateMarkText(dates, chartInstant(day), marks.stride.unit) }
+                        },
+                    itemPlacer = remember(markDays) { FixedXPlacer(markDays) },
+                ),
+            layerPadding = remember { { CartesianLayerPadding(unscalableStart = 0.dp, unscalableEnd = 3.dp) } },
+        )
+    ChartFrame("basket-cost", description, 200.dp) { StaticCartesianChart(chart, model, 200.dp) }
+}
+
+/** A date mark's words: "31 Aug" for days and weeks, "Sep" for months, "2026" for years. */
+private fun dateMarkText(
+    dates: AnalyticsDates,
+    at: Instant,
+    unit: ChartScale.DateUnit,
+): String =
+    when (unit) {
+        ChartScale.DateUnit.DAY, ChartScale.DateUnit.WEEK -> dates.monthDay(at)
+        ChartScale.DateUnit.MONTH -> dates.month(at)
+        ChartScale.DateUnit.YEAR -> dates.year(at)
+    }
+
+/** Swift Charts' default `AxisGridLine` on a date axis: half a point, finely dotted, in the separator grey. */
+@Composable
+private fun dottedGridLine(): LineComponent =
+    rememberLineComponent(
+        fill = Fill(ClearlistTheme.colors.textTertiary.copy(alpha = 0.45f)),
+        thickness = 0.5.dp,
+        shape = remember { DashedShape(dashLength = 1.5.dp, gapLength = 1.5.dp) },
+    )
+
+/** A date axis label as Swift Charts' default `AxisMarks` lays it out: just after its mark, whose [tick] runs beside it. */
+@Composable
+private fun tickedDateLabel(tick: LineComponent): TextComponent {
+    val style = appText(11f, ClearlistTheme.colors.textSecondary)
+    return remember(style, tick) { TickedTextComponent(style, tick) }
+}
+
+/**
+ * Draws its text starting 3 pt after the x it's given, rather than centred on it, and [tick] from the text's top to
+ * its foot at that x: Swift Charts' `AxisTick(length: .label)` beside a leading-aligned `AxisValueLabel`.
+ */
+private class TickedTextComponent(
+    style: TextStyle,
+    private val tick: LineComponent,
+) : TextComponent(style, 1, TextOverflow.Clip, Insets(top = 3.dp), Insets.Zero, null, TextComponent.MinWidth.fixed(0.dp)) {
+    override fun draw(
+        context: com.patrykandpatrick.vico.compose.common.DrawingContext,
+        text: CharSequence,
+        x: Float,
+        y: Float,
+        horizontalPosition: Position.Horizontal,
+        verticalPosition: Position.Vertical,
+        maxWidth: Int,
+        maxHeight: Int,
+        rotationDegrees: Float,
+    ) {
+        val density = context.density.density
+        tick.drawVertical(context, x, y, y + getHeight(context, text) + TICK_OVERHANG * density)
+        super.draw(
+            context,
+            text,
+            x + LABEL_GAP * density,
+            y,
+            Position.Horizontal.End,
+            verticalPosition,
+            Int.MAX_VALUE,
+            maxHeight,
+            rotationDegrees,
+        )
+    }
+
+    private companion object {
+        const val LABEL_GAP = 3f
+        const val TICK_OVERHANG = 2f
+    }
 }
 
 /**
