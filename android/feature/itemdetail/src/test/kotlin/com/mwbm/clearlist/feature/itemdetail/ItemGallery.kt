@@ -6,15 +6,12 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import coil3.ImageLoader
 import coil3.request.allowHardware
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -193,21 +190,6 @@ fun Behind(
     content: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(color)) { content() }
-}
-
-/**
- * Shows [content] and makes sure its window has drawn it (core/designsystem's `setContentForCapture`): Robolectric
- * sometimes leaves a Compose window that opens after another in the same run undrawn, so the view is invalidated and
- * the main looper idled before anything is captured.
- */
-fun ComposeContentTestRule.setContentForCapture(content: @Composable () -> Unit) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        content()
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt (the sheet reaches its foot), at 1.5×, in en-GB. */

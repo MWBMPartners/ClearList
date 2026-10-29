@@ -1,9 +1,7 @@
 package com.mwbm.clearlist.feature.shopping
 
-import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.CurrencyFormat
@@ -23,6 +21,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -208,13 +207,7 @@ internal fun ComposeContentTestRule.showForCapture(
     dark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        ClearlistTheme(style = style, darkMode = dark) { Phone(content) }
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
+    setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { Phone(content) } }
 }
 
 /** An iPhone 17 Pro's screen in dp (402 × 874 pt), at 1.5×, in British English as the iOS references were taken. */

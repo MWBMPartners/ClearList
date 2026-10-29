@@ -11,6 +11,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.TripType
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -48,14 +50,14 @@ class HomeScreenshotTest(
     @Test
     fun lists() {
         compose.showHome(style, dark, HomeSamples.state())
-        compose.captureScreen("src/test/screenshots/home/lists-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/home/lists-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     /** iOS `assign-home-<style>-<mode>.png` (tools/ios_gallery_assign.patch): the Example list's "1 yours". */
     @Test
     fun assignHome() {
         compose.showHome(style, dark, HomeSamples.state(seed = HomeSamples.assigned()))
-        compose.captureScreen("src/test/screenshots/home/assign-home-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/home/assign-home-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {
@@ -86,7 +88,7 @@ class HomeStatesScreenshotTest(
     @After
     fun restore() = TimeZone.setDefault(zone)
 
-    private fun capture(name: String) = compose.captureScreen("src/test/screenshots/home/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/home/$name-${style.raw}-light.png")
 
     @Test
     fun empty() {

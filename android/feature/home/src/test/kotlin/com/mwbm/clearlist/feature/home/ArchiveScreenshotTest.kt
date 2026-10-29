@@ -27,6 +27,8 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -68,7 +70,7 @@ class ArchiveScreenshotTest(
     @Test
     fun archive() {
         compose.showArchive(style, dark, HomeSamples.state())
-        compose.captureScreen("src/test/screenshots/archive/archive-${style.raw}-$mode.png")
+        compose.captureRoot("src/test/screenshots/archive/archive-${style.raw}-$mode.png")
     }
 
     @Test
@@ -79,7 +81,7 @@ class ArchiveScreenshotTest(
                 .single()
                 .list
         compose.showArchive(style, dark, state, opened = weekend.key, large = true)
-        compose.captureScreen("src/test/screenshots/archive/detail-${style.raw}-$mode.png")
+        compose.captureRoot("src/test/screenshots/archive/detail-${style.raw}-$mode.png")
     }
 
     companion object {
@@ -111,7 +113,7 @@ class ArchiveStatesScreenshotTest(
     @After
     fun restore() = TimeZone.setDefault(zone)
 
-    private fun capture(name: String) = compose.captureScreen("src/test/screenshots/archive/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/archive/$name-${style.raw}-light.png")
 
     @Test
     fun reasons() {

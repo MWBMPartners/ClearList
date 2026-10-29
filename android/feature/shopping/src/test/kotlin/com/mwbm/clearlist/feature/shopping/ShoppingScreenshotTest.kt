@@ -5,12 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
+import com.mwbm.clearlist.testing.screenshot.captureRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +37,7 @@ class ShoppingScreenshotTest(
 
     private fun capture(name: String) {
         compose.mainClock.advanceTimeBy(2_000)
-        compose.onRoot().captureRoboImage("src/test/screenshots/shopping/$name-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/shopping/$name-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     /** iOS `shopping-*`: Groceries, 3 of 4 collected, Milk left in Dairy & Eggs. */
@@ -151,7 +150,7 @@ class ShoppingStatesScreenshotTest(
 
     private fun capture(name: String) {
         compose.mainClock.advanceTimeBy(2_000)
-        compose.onRoot().captureRoboImage("src/test/screenshots/shopping/$name-${style.raw}-light.png")
+        compose.captureRoot("src/test/screenshots/shopping/$name-${style.raw}-light.png")
     }
 
     @Test

@@ -1,11 +1,10 @@
 package com.mwbm.clearlist.feature.newlist
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.testing.screenshot.captureRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +31,7 @@ class NewListScreenshotTest(
     @Test
     fun opened() {
         compose.showNewList(style, dark) { NewListFrame(NewListSamples.opened) }
-        compose.onRoot().captureRoboImage("src/test/screenshots/newlist/newlist-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/newlist/newlist-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {
@@ -56,7 +55,7 @@ class NewListStatesScreenshotTest(
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/newlist/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/newlist/$name-${style.raw}-light.png")
 
     private fun kind(id: String): ListKind = ListKind.all.first { it.id == id }
 

@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.settings
 
-import android.view.View
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.data.AiSettings
@@ -19,6 +17,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 
 /** Settings as the iOS style gallery opens it: nobody signed in, every setting at its default. */
 internal object SettingsSamples {
@@ -86,13 +85,7 @@ internal fun ComposeContentTestRule.showSettings(
     dark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        ClearlistTheme(style = style, darkMode = dark) { content() }
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
+    setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { content() } }
 }
 
 /** An iPhone 17 Pro's screen in dp (402 × 874 pt), at 1.5×, in British English as the iOS references were taken. */

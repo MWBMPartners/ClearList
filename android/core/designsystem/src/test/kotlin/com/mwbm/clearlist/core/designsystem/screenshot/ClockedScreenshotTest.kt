@@ -8,16 +8,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.AddItemBar
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,7 +62,7 @@ class ClockedScreenshotTest(
             compose.onNodeWithTag("new-list").performTouchInput { down(1, center) }
         }
         compose.mainClock.advanceTimeBy(300)
-        compose.onRoot().captureRoboImage("src/test/screenshots/components/pressed/${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/components/pressed/${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     @Test
@@ -82,7 +82,7 @@ class ClockedScreenshotTest(
             }
         }
         compose.mainClock.advanceTimeByFrame()
-        compose.onRoot().captureRoboImage("src/test/screenshots/components/add-bar/${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/components/add-bar/${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {

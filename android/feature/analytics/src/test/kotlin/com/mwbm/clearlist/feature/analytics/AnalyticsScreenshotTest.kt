@@ -2,13 +2,13 @@ package com.mwbm.clearlist.feature.analytics
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.AnalyticsInputs
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.Receipt
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -59,7 +59,7 @@ internal class AnalyticsScreenshotTest(
                 }
             }
         }
-        compose.onRoot().captureRoboImage("src/test/screenshots/analytics/${section.raw}-${style.raw}-$mode.png")
+        compose.captureRoot("src/test/screenshots/analytics/${section.raw}-${style.raw}-$mode.png")
     }
 
     @Test fun overview() = section(AnalyticsSection.OVERVIEW)
@@ -85,7 +85,7 @@ internal class AnalyticsScreenshotTest(
                 AnalyticsTabFrame { _, modifier -> ReceiptsFrame(AnalyticsSamples.receiptsState(), ReceiptsActions(), modifier) }
             }
         }
-        compose.onRoot().captureRoboImage("src/test/screenshots/analytics/receipts-${style.raw}-$mode.png")
+        compose.captureRoot("src/test/screenshots/analytics/receipts-${style.raw}-$mode.png")
     }
 
     @Test
@@ -95,7 +95,7 @@ internal class AnalyticsScreenshotTest(
                 AnalyticsTabFrame { _, modifier -> ReceiptDetailFrame(ReceiptSamples.detail(), ReceiptDetailActions(), modifier) }
             }
         }
-        compose.onRoot().captureRoboImage("src/test/screenshots/analytics/receipt-${style.raw}-$mode.png")
+        compose.captureRoot("src/test/screenshots/analytics/receipt-${style.raw}-$mode.png")
     }
 
     companion object {
@@ -120,7 +120,7 @@ internal class AnalyticsStatesScreenshotTest(
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/analytics/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/analytics/$name-${style.raw}-light.png")
 
     /**
      * Shows [state], at its foot when [toEnd]: the page starts there (a scroll position past the end is held at the

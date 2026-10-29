@@ -2,13 +2,12 @@ package com.mwbm.clearlist.feature.sharing
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
+import com.mwbm.clearlist.testing.screenshot.captureRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +40,7 @@ class DisplayNamePromptScreenshotTest(
             }
         }
         compose.mainClock.advanceTimeBy(2_000)
-        compose.onRoot().captureRoboImage("src/test/screenshots/name/name-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureRoot("src/test/screenshots/name/name-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {

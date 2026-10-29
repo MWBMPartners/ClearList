@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.core.designsystem.screenshot
 
-import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,8 +10,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -46,21 +43,6 @@ fun listBackground(): Color {
         ListDetailBackground.LIST_WASH -> tokens.colors.surface
         ListDetailBackground.CANVAS -> tokens.colors.canvas
     }
-}
-
-/**
- * Shows [content] and makes sure its window has drawn it. Robolectric sometimes leaves a Compose window that opens
- * after another in the same run undrawn (the capture is only the window background, and waiting doesn't help), so
- * the view is invalidated and the main looper idled before anything is captured.
- */
-fun ComposeContentTestRule.setContentForCapture(content: @Composable () -> Unit) {
-    var view: View? = null
-    setContent {
-        view = LocalView.current
-        content()
-    }
-    runOnUiThread { view?.invalidate() }
-    waitForIdle()
 }
 
 /** A 360 dp column of a component's states on [background], each under a small caption naming it. */

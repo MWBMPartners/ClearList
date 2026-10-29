@@ -3,15 +3,15 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.captureScreen
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -318,7 +318,7 @@ private fun ComposeContentTestRule.captureListScreen(
         }
     }
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null) captureScreenRoboImage(path) else onRoot().captureRoboImage(path)
+    if (sortMenu || sheet != null || shareOut != null) captureScreen(path) else captureRoot(path)
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */

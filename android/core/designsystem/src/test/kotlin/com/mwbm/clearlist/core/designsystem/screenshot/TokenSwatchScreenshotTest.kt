@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.core.designsystem.screenshot
 
-import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
@@ -20,11 +23,13 @@ class TokenSwatchScreenshotTest(
     private val style: ClearlistStyle,
     private val dark: Boolean,
 ) {
+    @get:Rule
+    val compose = createComposeRule()
+
     @Test
     fun swatch() {
-        captureRoboImage("src/test/screenshots/token-swatch/${style.raw}-${if (dark) "dark" else "light"}.png") {
-            ClearlistTheme(style = style, darkMode = dark) { TokenSwatch() }
-        }
+        compose.setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { TokenSwatch() } }
+        compose.captureRoot("src/test/screenshots/token-swatch/${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {

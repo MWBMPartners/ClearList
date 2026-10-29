@@ -6,12 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.testing.screenshot.captureRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,8 +51,7 @@ class ShellScreenshotTest {
             for (isDark in listOf(false, true)) {
                 style = each
                 dark = isDark
-                compose.waitForIdle()
-                compose.onRoot().captureRoboImage("src/test/screenshots/shell/lists-${each.raw}-${if (isDark) "dark" else "light"}.png")
+                compose.captureRoot("src/test/screenshots/shell/lists-${each.raw}-${if (isDark) "dark" else "light"}.png")
             }
         }
     }

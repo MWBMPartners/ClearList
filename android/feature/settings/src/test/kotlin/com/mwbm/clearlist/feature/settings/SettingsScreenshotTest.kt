@@ -10,9 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
+import com.mwbm.clearlist.testing.screenshot.captureRoot
+import com.mwbm.clearlist.testing.screenshot.captureScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +40,7 @@ class SettingsScreenshotTest(
 
     private val mode get() = if (dark) "dark" else "light"
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/settings/$name-${style.raw}-$mode.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/settings/$name-${style.raw}-$mode.png")
 
     @Test
     fun opened() {
@@ -108,7 +108,7 @@ class SettingsStatesScreenshotTest(
     @get:Rule
     val compose = createComposeRule()
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/settings/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureRoot("src/test/screenshots/settings/$name-${style.raw}-light.png")
 
     @Test
     fun signedIn() {
@@ -152,7 +152,7 @@ class SettingsStatesScreenshotTest(
         // Opened as TalkBack opens it, without a touch: a tap's ripple would still be fading, differently each run.
         compose.onNodeWithContentDescription("Default List Type").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
-        captureScreenRoboImage("src/test/screenshots/settings/settings-type-${style.raw}-light.png")
+        compose.captureScreen("src/test/screenshots/settings/settings-type-${style.raw}-light.png")
     }
 
     private fun density(): Float =

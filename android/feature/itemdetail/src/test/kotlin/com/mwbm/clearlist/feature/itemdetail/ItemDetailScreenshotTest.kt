@@ -10,12 +10,13 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.testing.screenshot.captureScreen
+import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -170,5 +171,5 @@ private fun ComposeContentTestRule.captureItem(
             }
         }
     }
-    captureScreenRoboImage("src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png")
+    captureScreen("src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png")
 }
