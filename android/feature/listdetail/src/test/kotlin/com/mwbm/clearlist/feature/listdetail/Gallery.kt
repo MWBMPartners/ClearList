@@ -240,6 +240,21 @@ object Gallery {
             }
         }
 
+    /** The same list as a to-do list (tools/ios_gallery_shareout.patch's chores screens). */
+    val exampleChores: ClearList = example.copy(listType = ListType.TODO)
+
+    /** The chores list just after [name] was ticked, at the gallery's time. */
+    fun exampleTicked(name: String): List<ListItem> =
+        exampleItems.map {
+            if (it.name ==
+                name
+            ) {
+                it.copy(isChecked = true, checkedAt = NOW)
+            } else {
+                it
+            }
+        }
+
     /** The iOS references were captured in October: its seasonal chips (Pumpkin, Sweets, Toffee Apples). */
     const val MONTH: Int = 10
 

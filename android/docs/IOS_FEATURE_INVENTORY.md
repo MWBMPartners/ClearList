@@ -296,7 +296,7 @@ Item gestures:
 - **Shake** (grocery list, writable, frontmost, Settings "Shake to Suggest" on, not while typing text): see §5 Shake to suggest.
 
 Alerts/dialogs: "Set Budget" (TextField "Budget (e.g. 80.00)", Save, "Remove Budget" destructive if set, Cancel; message "Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget."); "Clear {n} collected items?" (message differs shared vs personal); "Clear Who's Getting What?" ("Every item goes back to nobody. Items stay on the list."); "Microphone Access Required" ("Open Settings"/Cancel).
-Chores celebration: when a person finishes all assigned items on a todo list → toast "🌟 You finished all your jobs!" / "🌟 {name} finished every job!".
+Chores celebration: when a person finishes all assigned items on a todo list → toast "🌟 You finished all your jobs!" / "🌟 {name} finished every job!" (ViewsListDetailView.swift:278-282). An `onChange` of `ListAssignments.finished(people, items)` (todo lists only), so it fires on any change to who's finished, a collaborator's synced tick too, never for what was already done when the screen appeared; the first person (in `people` order) newly finished is cheered, by `person.name`. Shown through `showTemplateToast` (`checkmark.circle.fill` label, success haptic, 2.5 s, a newer toast replacing it), so it replaces Take Turns' toast when turns finish someone.
 
 Background behaviours: realtime subscribe on appear/unsubscribe on disappear; shared list asks once for notification permission; loads learned layout and chip pool once.
 

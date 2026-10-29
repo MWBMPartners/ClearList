@@ -23,7 +23,8 @@ import org.robolectric.annotation.GraphicsMode
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
  * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`, with tools/ios_gallery_members.patch
  * `viewer-…`, `revoked-…` and `muted-…`, with tools/ios_gallery_assign.patch `assign-…` and `assign-filter-…`, and
- * with tools/ios_gallery_shareout.patch `shareout-…`, `shareout-evenly-…`, `shareout-one-…` and `taketurns-…`):
+ * with tools/ios_gallery_shareout.patch `shareout-…`, `shareout-evenly-…`, `shareout-one-…`, `taketurns-…`,
+ * `chores-done-…` and `chores-done-sam-…`):
  * src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for pixel. More aisles has no iOS capture (the gallery doesn't seed it).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -138,6 +139,29 @@ class ListDetailScreenshotTest(
             Gallery
                 .state(Gallery.example, Gallery.exampleTakenTurns, household = Gallery.household)
                 .copy(toast = ListToast(ListToast.Kind.TOOK_TURNS)),
+        )
+
+    /**
+     * iOS `chores-done-<style>-<mode>.png` (tools/ios_gallery_shareout.patch): the list as a to-do list just after
+     * "Book the hall" was ticked, the user's last job: "🌟 You finished all your jobs!" above the add bar.
+     */
+    @Test
+    fun choresDone() =
+        capture(
+            "chores-done",
+            Gallery
+                .state(Gallery.exampleChores, Gallery.exampleTicked("Book the hall"), household = Gallery.household)
+                .copy(toast = ListToast(ListToast.Kind.CHORES_DONE_MINE)),
+        )
+
+    /** iOS `chores-done-sam-<style>-<mode>.png`: "Order the cake" ticked instead: "🌟 Sam finished every job!". */
+    @Test
+    fun choresDoneSam() =
+        capture(
+            "chores-done-sam",
+            Gallery
+                .state(Gallery.exampleChores, Gallery.exampleTicked("Order the cake"), household = Gallery.household)
+                .copy(toast = ListToast(ListToast.Kind.CHORES_DONE, personName = "Sam")),
         )
 
     companion object {

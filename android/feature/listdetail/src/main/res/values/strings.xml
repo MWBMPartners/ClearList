@@ -162,4 +162,7 @@
         <item quantity="one">Share Out %d Item</item>
         <item quantity="other">Share Out %d Items</item>
     </plurals>
+    <!-- The chores cheer (ViewsListDetailView.swift:278-282) -->
+    <string name="chores_done_mine">🌟 You finished all your jobs!</string>
+    <string name="chores_done">🌟 %1$s finished every job!</string>
 </resources>

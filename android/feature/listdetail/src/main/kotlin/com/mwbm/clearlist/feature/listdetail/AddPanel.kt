@@ -371,7 +371,7 @@ private val HAIRLINE = (1f / 3f).dp
 
 /**
  * The toast just above the add bar, or the viewer's footer (iOS `templateToast`, :1233-1243): "Saved {name} as a
- * template", Mute Alerts' answer or Take Turns', each with iOS's tick.
+ * template", Mute Alerts' answer, Take Turns' or the chores cheer, each with iOS's tick.
  */
 @Composable
 private fun ToastMessage(toast: ListToast?) {
@@ -384,6 +384,8 @@ private fun ToastMessage(toast: ListToast?) {
                 ListToast.Kind.ALERTS_ON -> stringResource(R.string.alerts_on)
                 ListToast.Kind.ALERTS_FAILED -> stringResource(R.string.alerts_failed)
                 ListToast.Kind.TOOK_TURNS -> stringResource(R.string.took_turns)
+                ListToast.Kind.CHORES_DONE_MINE -> stringResource(R.string.chores_done_mine)
+                ListToast.Kind.CHORES_DONE -> stringResource(R.string.chores_done, shown.personName.orEmpty())
             }
         MessageToast(message, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     }

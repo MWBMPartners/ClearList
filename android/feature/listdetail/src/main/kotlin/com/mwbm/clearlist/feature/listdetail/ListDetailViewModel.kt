@@ -27,6 +27,7 @@ import com.mwbm.clearlist.core.featureslogic.AddPanel
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
+import com.mwbm.clearlist.core.featureslogic.ChoresCelebration
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.ListAdd
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -143,8 +145,8 @@ public data class AddPanelState(
 )
 
 /**
- * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template, Mute / Unmute Alerts
- * and Take Turns all show through), the newest replacing the last and restarting the wait. Each is a value of its own (no
+ * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template, Mute / Unmute Alerts,
+ * Take Turns and the chores cheer all show through), the newest replacing the last and restarting the wait. Each is a value of its own (no
  * value equality), so the same message shown again plays the success haptic again, as iOS's `showTemplateToast`
  * does.
  */
@@ -152,6 +154,8 @@ public class ListToast(
     public val kind: Kind,
     /** The list saved as a template, for [Kind.TEMPLATE_SAVED]. */
     public val listName: String? = null,
+    /** Who finished every job, for [Kind.CHORES_DONE]. */
+    public val personName: String? = null,
 ) {
     public enum class Kind {
         /** "Saved {name} as a template". */
@@ -168,6 +172,12 @@ public class ListToast(
 
         /** Take Turns: "Everyone's moved on to the next person's items". */
         TOOK_TURNS,
+
+        /** A chores list, the user's last job done: "🌟 You finished all your jobs!". */
+        CHORES_DONE_MINE,
+
+        /** A chores list, someone else's last job done: "🌟 {name} finished every job!". */
+        CHORES_DONE,
     }
 }
 
@@ -384,6 +394,31 @@ public class ListDetailViewModel
                     alertsMuted = everyone.alertsMuted,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
+
+        init {
+            // A chores list cheers whoever has just finished every job given to them, whoever ticked the last one (iOS
+            // `onChange` of `ListAssignments.finished`, ViewsListDetailView.swift:278-282): from the list as first shown,
+            // so what was already done when the screen opened isn't cheered.
+            viewModelScope.launch {
+                var finished: Set<String>? = null
+                state.mapNotNull { it.content }.collect { content ->
+                    val now = ChoresCelebration.finished(content)
+                    val before = finished
+                    finished = now
+                    if (before == null || before == now) return@collect
+                    val person = ChoresCelebration.justFinished(before, now, content.people) ?: return@collect
+                    showToast(
+                        if (person.isMe) {
+                            ListToast(
+                                ListToast.Kind.CHORES_DONE_MINE,
+                            )
+                        } else {
+                            ListToast(ListToast.Kind.CHORES_DONE, personName = person.name)
+                        },
+                    )
+                }
+            }
+        }
 
         /**
          * The shared list's activity feed (iOS `activityByList`): its newest 50 entries in iOS's words, read as its
