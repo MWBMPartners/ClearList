@@ -49,6 +49,8 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
+    // Notification channels, due reminders' alarms, asking to post notifications.
+    implementation(project(":core:platform"))
     // The Lists tab's first screen, a list pushed over it, and the New List sheet.
     implementation(project(":feature:home"))
     implementation(project(":feature:listdetail"))

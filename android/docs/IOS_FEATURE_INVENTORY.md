@@ -324,7 +324,7 @@ Per-style screen background: Tint → list wash with a white "sheet" (top radius
 - Photo: if present 200-tall image radius 14 with `xmark.circle.fill` "Remove Photo"; else "📷 Add Photo" button (list colour 8%, radius 12). Photos downscaled to 1600 px / ≤1 MB JPEG.
 - "DETAILS" card (field bg radius 14, padding 16):
   - "Who's getting it" menu (if assigning offered): avatar 22 + name or "Nobody yet" + `chevron.up.chevron.down`; options people + "Nobody". ID `item-assignee`.
-  - "Due" toggle (ID `item-due-toggle`) → DatePicker "Due by" (default 18:00 today, or tomorrow if past).
+  - "Due" toggle (ID `item-due-toggle`, the list colour) → DatePicker "Due by" (default 18:00 today, or tomorrow if past). The toggle row is always there, also with no due date; no lines around it. iOS 26's compact picker draws the date ("30 Oct 2026", the locale's medium date) and the time ("09:00", short, on the device's 12/24-hour clock) in two capsules about 36 pt tall, the card darkened (black 12%, white 11% in dark) (due-item-*.png). Android: the same capsules, each opening Material 3's date or time picker.
   - Quantity stepper: `minus.circle.fill`/`plus.circle.fill` (28, list colour; minus grey at 0); step 0.5 for kg/lb/L else 1; value 20 bold rounded with numeric transition.
   - Unit picker: Each, Kilogram, Pound, Gram, Ounce, Liter, Milliliter, Pack, Bunch, Dozen (+ unknown current unit preserved).
   - Category picker: "{emoji}  {displayName}" for 13 aisles.
@@ -333,7 +333,7 @@ Per-style screen background: Tint → list wash with a white "sheet" (top radius
 - "NOTES": multiline TextField "Add a note…" (3–6 lines).
 - "INFO": Created; Collected; Added by.
 - "Delete Item" (trash, destructive, field bg) → dialog `Delete "{name}"?` "Delete Item".
-- On dismiss re-arms due-date reminders.
+- On dismiss re-arms due-date reminders (`NotificationService.refreshDueReminders`), also for a view-only copy.
 
 ### 2.7 EmojiPickerSheet — "Emoji" (`app/ViewsComponentsEmojiPicker.swift`, `app/UtilitiesEmojiKeyboard.swift`)
 - Medium detent. 96×96 preview tile (field, radius 24) with emoji 60 or `face.smiling`. Text "Pick any emoji from the keyboard. Clearlist uses it for this item from now on." "Remove Emoji" (destructive) when one is set. A hidden text field forces the **system emoji keyboard**; first emoji typed is picked and the sheet closes.
@@ -1047,7 +1047,7 @@ Internal state keys worth keeping: `clearlist.skippedAuth`, `clearlist.pendingIn
 | Due item | one-time at due date | "⏰ {emoji} {item}" / "Due now for {person} · {emoji} {list}" | open list |
 | Store arrival | geofence entry | "You're at {store}" / "Start shopping for {list}?" or "Time to start shopping?" | open linked list |
 | Shared-list push | server | e.g. "James collected 5 items", "…Everything's done", item given/noted, "is shopping" | open list |
-In-app foreground presentation: banner + list + sound. → Notification channels (Reminders, Due items, Store arrival, Shared lists, Shopping progress).
+In-app foreground presentation: banner + list + sound. → Notification channels (Reminders, Due items, Store arrival, Shared lists, Shopping progress). Android (M9e): `reminders`, `due_items` and `shared_lists` (PLAN §3) exist, high importance (iOS's banner with sound); Store arrival and Shopping progress come with their features. Due items: one request per open item with a due date, `clearlist.due.{ITEM-ID}`, at the start of its due minute in the device's calendar; the nearest 60 less the lists' own requests (the source's doc comment says 40); on a shared list only the user's own items and nobody's (`remindsHere`); re-armed when Item Details closes and in the foreground (`reconcile`). The permission is asked by `requestAuthorizationIfNeeded` only while undetermined: the first time a shared list's screen appears (`ListAlerts.enable(prompting: true)`), the Schedule sheet, Settings ▸ Shared List Alerts' "Turn On Notifications", and store arrival's location setup.
 
 ### 5.32 Permissions (iOS → Android)
 | iOS usage string | Android |

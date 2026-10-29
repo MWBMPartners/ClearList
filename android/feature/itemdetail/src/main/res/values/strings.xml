@@ -20,6 +20,9 @@
     <string name="item_whos_getting_it">Who\'s getting it</string>
     <string name="item_nobody_yet">Nobody yet</string>
     <string name="item_assign_nobody">Nobody</string>
+    <!-- "Due" and its date picker (ViewsItemDetailSheet.swift:298-327). -->
+    <string name="item_due">Due</string>
+    <string name="item_due_by">Due by</string>
     <string name="item_quantity">Quantity</string>
     <string name="item_decrease_quantity">Decrease Quantity</string>
     <string name="item_increase_quantity">Increase Quantity</string>

@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Item Details in each style, light and dark, with the iOS style gallery's item, for review beside the iOS captures
  * in docs/ios-reference/components (`item-…` at the medium detent, `emoji-…` with the emoji sheet up, `assign-item-…`
- * from tools/ios_gallery_assign.patch):
+ * from tools/ios_gallery_assign.patch, `due-item-…` from tools/ios_gallery_due.patch):
  * src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for pixel. The list behind the sheet
  * is only its background here (the list screen is `:feature:listdetail`'s).
  */
@@ -52,6 +52,20 @@ class ItemDetailScreenshotTest(
     fun emoji() =
         compose.captureItem("emoji", style, dark) {
             ItemDetailSheet(ItemGallery.state(ItemGallery.loml, ItemGallery.play), ItemDetailActions(), {}, initialEmojiPicker = true)
+        }
+
+    /**
+     * iOS `due-item-<style>-<mode>.png` (tools/ios_gallery_due.patch): the same item due tomorrow at 9, "Due" on and
+     * "Due by" with its date and time.
+     */
+    @Test
+    fun dueItem() =
+        compose.captureItem("due-item", style, dark) {
+            ItemDetailSheet(
+                ItemGallery.state(ItemGallery.loml, ItemGallery.play.copy(dueDate = ItemGallery.TOMORROW_AT_NINE)),
+                ItemDetailActions(),
+                {},
+            )
         }
 
     /**

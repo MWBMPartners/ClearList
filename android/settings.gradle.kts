@@ -54,6 +54,8 @@ if (androidSdkAvailable) {
         ":core:database",
         ":core:datastore",
         ":core:designsystem",
+        // Notifications, their channels and the alarms due reminders fire by.
+        ":core:platform",
         ":feature:home",
         ":feature:listdetail",
         ":feature:newlist",

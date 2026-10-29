@@ -239,6 +239,25 @@ and Eggs (nobody's) call nothing.
 **Look:** `list_items.notes` for the three items; Supabase's Edge Function logs for `list-notify` (`noted`, the item
 ids). The push itself waits for M9g (FCM, D3).
 
+### 13b. Due dates both ways, and who is reminded (M9e)
+
+Both phones allow notifications (Android asks the first time a shared list opens; iOS the same).
+
+1. On "Cross 11", Android: tap Eggs (nobody's) → Item Details → **Due** on → "Due by": today, the time three minutes
+   from now → **Done**.
+2. iPhone: tap Bread (I's) → **Due** on → today, four minutes from now → **Done**. Then Milk (A's) → **Due** on →
+   today, five minutes from now → **Done**.
+3. Android: tap Bread → change the time to six minutes from now → **Done**.
+4. Wait six minutes, both phones locked.
+
+**Expect:** each due date shows on the other phone within about a second, as "Due today, HH:MM" under the item's
+name (Bread and Milk after their person: "I · Due today, …"), and in Item Details with the same date and time (whole
+minutes). At Eggs' minute both phones show "⏰ Eggs" / "Due now · {emoji} Cross 11" (nobody's item reminds everyone);
+at Milk's only Android does (A's); at Bread's (step 3's time) only the iPhone does. Tapping the notice opens Cross 11.
+After its time a row reads "Overdue · today, HH:MM" in red.
+**Look:** `list_items.due_at` for the three items (whole seconds, `Z`); switching Due off on either phone sends `null`
+and the other phone's row loses its date.
+
 ## Results
 
 | # | Date | iOS build | Android build | Result | Notes |

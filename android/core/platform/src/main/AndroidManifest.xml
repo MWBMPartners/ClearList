@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 13+: posting any notification needs the person's yes (iOS UNUserNotificationCenter authorization). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        Due reminders fire at their minute, as iOS's do (PLAN §9: exact alarms for reminders). Granted with the app on
+        Android 12 and 13; from 14 only once the person allows "Alarms & reminders", and until then an inexact window
+        is used (AlarmManagerDueReminderAlarms). Not USE_EXACT_ALARM, which Play keeps for alarm-clock and calendar apps.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <application>
+        <!-- A due reminder's alarm going off: it posts the notice (only this app's alarms reach it). -->
+        <receiver
+            android:name=".DueReminderReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

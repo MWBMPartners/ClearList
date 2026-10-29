@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -89,6 +90,9 @@ class ItemDetailSheetTest {
             setPriceText = { calls += "price $it" },
             setNotes = { calls += "notes $it" },
             assign = { calls += "assign ${it?.name}" },
+            setDue = { calls += "due $it" },
+            setDueDate = { calls += "due date $it" },
+            setDueTime = { hour, minute -> calls += "due time $hour:$minute" },
             delete = { calls += "delete" },
             dismissed = { calls += "dismissed" },
         )
@@ -415,6 +419,74 @@ class ItemDetailSheetTest {
         state = ItemGallery.state(ItemGallery.example, ItemGallery.cake)
         compose.waitForIdle()
         gone("Who's getting it")
+    }
+
+    @Test
+    fun `Due is item-due-toggle, a switch reading off, and switching it on asks for a date`() {
+        show()
+        val toggle = compose.onNodeWithTag(ITEM_DUE_TOGGLE_TAG)
+        toggle
+            .performScrollTo()
+            .assert(hasRole(Role.Switch))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .assert(hasText("Due"))
+            .assertIsEnabled()
+        gone("Due by")
+        toggle.performClick()
+        assertEquals(listOf("due true"), calls)
+    }
+
+    @Test
+    fun `with a due date the switch reads on and Due by shows its date and time, each opening Android's picker`() {
+        // Tomorrow at 9 in London, as the iOS gallery's due-item-*.png has it.
+        state = ItemGallery.state(ItemGallery.loml, ItemGallery.play.copy(dueDate = ItemGallery.TOMORROW_AT_NINE))
+        show()
+        compose
+            .onNodeWithTag(ITEM_DUE_TOGGLE_TAG)
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        compose.onNodeWithText("Due by").assertIsDisplayed()
+        val date = compose.onNode(hasText("29 Oct 2026") and hasRole(Role.Button))
+        val time = compose.onNode(hasText("09:00") and hasRole(Role.Button))
+        date.assertIsDisplayed().assertIsEnabled()
+        time.assertIsDisplayed().assertIsEnabled()
+
+        // The day picked keeps the time; the same day changes nothing.
+        date.performClick()
+        compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
+        assertTrue(calls.isEmpty())
+        date.performClick()
+        // Android's picker reads each day out in full.
+        compose.onNode(hasText("Friday, 30 October 2026") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("due date 2026-10-30"), calls)
+        assertTrue(compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+
+        // The time picker opens at the item's time; Cancel leaves it.
+        time.performClick()
+        compose.onNode(hasText("Cancel") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(1, calls.size)
+        time.performClick()
+        compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals("due time 9:0", calls.last())
+
+        compose.onNodeWithTag(ITEM_DUE_TOGGLE_TAG).performClick()
+        assertEquals("due false", calls.last())
+    }
+
+    @Test
+    fun `a view-only copy's due date shows but can't be changed`() {
+        val viewer = ItemGallery.groceries.copy(shareRole = ShareRole.VIEWER)
+        state = ItemGallery.state(viewer, ItemGallery.cheese.copy(dueDate = ItemGallery.TOMORROW_AT_NINE))
+        show()
+        compose
+            .onNodeWithTag(ITEM_DUE_TOGGLE_TAG)
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .performClick()
+        compose.onNode(hasText("29 Oct 2026") and hasRole(Role.Button)).assertIsNotEnabled().performClick()
+        assertTrue(compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty())
+        assertTrue(calls.isEmpty())
     }
 
     @Test

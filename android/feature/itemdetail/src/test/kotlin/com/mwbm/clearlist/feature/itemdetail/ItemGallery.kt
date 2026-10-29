@@ -41,6 +41,11 @@ object ItemGallery {
     val NOW: Instant = Instant.parse("2026-10-28T09:41:00Z")
     val ZONE: ZoneId = ZoneId.of("Europe/London")
 
+    /** tools/ios_gallery_due.patch's due dates, from the gallery's morning: tomorrow at 9, today at 8 (overdue) and 19:30. */
+    val TOMORROW_AT_NINE: Instant = Instant.parse("2026-10-29T09:00:00Z")
+    val TODAY_AT_EIGHT: Instant = Instant.parse("2026-10-28T08:00:00Z")
+    val TONIGHT: Instant = Instant.parse("2026-10-28T19:30:00Z")
+
     private fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
 
     val loml =

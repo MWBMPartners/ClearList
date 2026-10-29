@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels, one per kind of iOS notification (inventory §5.31; ServicesNotificationService.swift). -->
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_due_items">Due items</string>
+    <string name="channel_shared_lists">Shared lists</string>
+</resources>

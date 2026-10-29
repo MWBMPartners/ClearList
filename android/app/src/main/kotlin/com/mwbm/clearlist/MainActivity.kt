@@ -10,11 +10,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.lifecycleScope
+import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.network.SupabaseOAuth
+import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.shell.ClearlistAppShell
 import com.mwbm.clearlist.shell.ShellViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -34,6 +37,9 @@ class MainActivity : ComponentActivity() {
     /** A debug build's launch arguments (a style, the gallery's lists); nothing in release. */
     @Inject lateinit var launchArguments: LaunchArguments
 
+    /** Whether the app has asked to post notifications: screens that ask read it (a shared list's, as on iOS). */
+    @Inject lateinit var notificationPrompt: NotificationPrompt
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -46,7 +52,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             // testTags reach UI Automator as resource ids (inventory §6): the app can be driven by iOS's identifiers.
             Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-                ClearlistAppShell(shell, onDarkModeChanged = ::drawSystemBars)
+                CompositionLocalProvider(LocalNotificationPrompt provides notificationPrompt) {
+                    ClearlistAppShell(shell, onDarkModeChanged = ::drawSystemBars)
+                }
             }
         }
     }

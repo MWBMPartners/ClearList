@@ -19,6 +19,7 @@ import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
+import java.time.ZoneId
 
 /**
  * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about
@@ -92,3 +93,6 @@ internal fun listAccent(list: ClearList): Color = ClearlistTheme.tokens.listColo
 
 /** The time rows measure ages and due dates against ("Added 5 min. ago", "Overdue"); fixed in screenshots. */
 internal val LocalNow: ProvidableCompositionLocal<() -> Instant> = staticCompositionLocalOf { Instant::now }
+
+/** The zone due dates are read in ("Due today, 18:00"): the device's; fixed in screenshots. */
+internal val LocalZone: ProvidableCompositionLocal<() -> ZoneId> = staticCompositionLocalOf { ZoneId::systemDefault }

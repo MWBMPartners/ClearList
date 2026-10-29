@@ -232,7 +232,11 @@ private fun SecondLine(
     }
 }
 
-/** SwiftUI `Label(text, systemImage:)` at 12 pt: the icon, then the text, in one colour. */
+/**
+ * SwiftUI `Label(text, systemImage:)` at 12 pt in a list row, in one colour: as a `List` lays a label out, the icon is
+ * drawn larger (about 15.5 pt for `clock`) centred in a column of its own, and the text starts well after it
+ * (due-*.png: the icon 4 pt in, the text 39.5 pt in).
+ */
 @Composable
 private fun LabelText(
     text: String,
@@ -240,7 +244,7 @@ private fun LabelText(
     color: Color,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(LABEL_SPACING), verticalAlignment = Alignment.CenterVertically) {
-        Symbol(symbol, 12f, color)
+        Box(Modifier.width(LABEL_ICON_COLUMN), contentAlignment = Alignment.Center) { Symbol(symbol, LABEL_ICON_SIZE, color) }
         BasicText(text, style = appText(12f, color), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -278,6 +282,8 @@ private val HIGHLIGHT_OUTSET = 8.dp
 private val HIGHLIGHT_RADIUS = 10.dp
 private val MINE_BAR_WIDTH = 3.dp
 
-/** The space SwiftUI's `Label` leaves between its icon and title at caption sizes. */
-internal val LABEL_SPACING = 4.dp
+/** A list row label's icon column, its icon's size, and the space before its text (due-*.png). */
+internal val LABEL_ICON_COLUMN = 23.dp
+internal const val LABEL_ICON_SIZE: Float = 14.5f
+internal val LABEL_SPACING = 16.5.dp
 internal const val COLLABORATOR_GLOW_ALPHA = 0.22f

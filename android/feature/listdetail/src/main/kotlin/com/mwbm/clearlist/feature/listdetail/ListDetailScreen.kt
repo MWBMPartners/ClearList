@@ -78,6 +78,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.AskForNotifications
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
@@ -194,6 +195,9 @@ public fun ListDetailScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.commitPendingDelete() }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
+    // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
+    // reminders (iOS `.task(id: list.isSharedRemotely)`, ViewsListDetailView.swift:458-462).
+    AskForNotifications(state.content?.list?.isSharedRemotely == true)
     // The item whose details are open (iOS `detailItem`); it closes once the item has gone.
     var detailItemId by rememberSaveable { mutableStateOf<String?>(null) }
     // The list Share List is open for (iOS `showShareListSheet`), as it was when opened: Stop Sharing gives the list a

@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import android.net.Uri
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,10 +21,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -31,10 +34,18 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +100,7 @@ import coil3.request.ImageRequest
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -104,7 +116,10 @@ import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Locale
 
 /** What the sheet's controls do: the view model's writes. */
@@ -124,6 +139,12 @@ internal class ItemDetailActions(
     val setNotes: (String) -> Unit = {},
     /** "Who's getting it": the item to someone, or to nobody with null. */
     val assign: (AssignablePerson?) -> Unit = {},
+    /** "Due" switched on or off. */
+    val setDue: (Boolean) -> Unit = {},
+    /** "Due by"'s date picked. */
+    val setDueDate: (LocalDate) -> Unit = {},
+    /** "Due by"'s time picked: the hour and minute. */
+    val setDueTime: (Int, Int) -> Unit = { _, _ -> },
     val delete: () -> Unit = {},
     /** The sheet has closed (iOS `onDisappear`). */
     val dismissed: () -> Unit = {},
@@ -157,6 +178,9 @@ public fun ItemDetailSheet(
                 setPriceText = { viewModel.setPriceText(it) },
                 setNotes = viewModel::setNotes,
                 assign = viewModel::assign,
+                setDue = viewModel::setDue,
+                setDueDate = viewModel::setDueDate,
+                setDueTime = viewModel::setDueTime,
                 delete = viewModel::delete,
                 dismissed = viewModel::dismissed,
             )
@@ -460,8 +484,9 @@ private fun DetailsSection(
     val labels = systemLabels()
     Section(stringResource(R.string.item_details)) {
         Card(Arrangement.spacedBy(12.dp)) {
-            // No line under it, as iOS draws none before Quantity's.
+            // No lines under these, as iOS draws none before Quantity's.
             if (people.isNotEmpty()) AssigneeRow(item, people, readOnly, actions.assign)
+            DueRow(item, accent, readOnly, locale, actions)
             QuantityRow(item, accent, readOnly, locale, actions)
             Divider()
             val units = ItemDetail.unitOptions(item.unit)
@@ -565,6 +590,167 @@ private fun AssigneeRow(
             }
         }
     }
+}
+
+/**
+ * "Due" (iOS `dueRow`, ViewsItemDetailSheet.swift:298-327) with iOS 26's switch in the list's colour, the row reading
+ * as the switch (`item-due-toggle`); on, "Due by" with the date and the time in the capsules of iOS's compact date
+ * picker, each opening Android's picker for it. Nothing changes on a view-only copy.
+ */
+@Composable
+private fun DueRow(
+    item: ListItem,
+    accent: Color,
+    readOnly: Boolean,
+    locale: Locale,
+    actions: ItemDetailActions,
+) {
+    val due = item.dueDate
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .testTag(ITEM_DUE_TOGGLE_TAG)
+                .toggleable(
+                    value = due != null,
+                    enabled = !readOnly,
+                    role = Role.Switch,
+                    interactionSource = null,
+                    indication = null,
+                    onValueChange = actions.setDue,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RowLabel(stringResource(R.string.item_due))
+            Spacer(Modifier.weight(1f))
+            IosSwitch(due != null, tint = accent)
+        }
+        if (due != null) DueByRow(due, accent, readOnly, locale, actions)
+    }
+}
+
+/** "Due by", then the date ("30 Oct 2026") and the time ("09:00") as iOS's compact date picker shows them. */
+@Composable
+private fun DueByRow(
+    due: Instant,
+    accent: Color,
+    readOnly: Boolean,
+    locale: Locale,
+    actions: ItemDetailActions,
+) {
+    val zone = LocalItemDetailZone.current
+    val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    var picking by remember { mutableStateOf<DuePart?>(null) }
+    Row(Modifier.fillMaxWidth().height(DUE_BY_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+        RowLabel(stringResource(R.string.item_due_by))
+        Spacer(Modifier.width(8.dp).weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(DUE_PILL_GAP), verticalAlignment = Alignment.CenterVertically) {
+            DuePill(ItemDetail.dueDateText(due, zone, locale), enabled = !readOnly) { picking = DuePart.DATE }
+            DuePill(ItemDetail.dueTimeText(due, zone, locale, use24Hour), enabled = !readOnly) { picking = DuePart.TIME }
+        }
+    }
+    when (picking) {
+        DuePart.DATE ->
+            DueDateDialog(due, zone, accent, onDismiss = { picking = null }) { date ->
+                picking = null
+                actions.setDueDate(date)
+            }
+        DuePart.TIME ->
+            DueTimeDialog(due, zone, accent, use24Hour, onDismiss = { picking = null }) { hour, minute ->
+                picking = null
+                actions.setDueTime(hour, minute)
+            }
+        null -> Unit
+    }
+}
+
+private enum class DuePart { DATE, TIME }
+
+/** A capsule of iOS's compact date picker: the value in the body font, on the card darkened (12% black, 11% white in dark). */
+@Composable
+private fun DuePill(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val fill = if (ClearlistTheme.tokens.darkMode) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.12f)
+    Box(
+        Modifier
+            .requiredHeight(DUE_PILL_HEIGHT)
+            .clip(CircleShape)
+            .background(fill, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = DUE_PILL_PADDING),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = systemText(systemLabels().primary), maxLines = 1)
+    }
+}
+
+/** Android's date picker for "Due by", in the list's colour: the day picked keeps the time. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueDateDialog(
+    due: Instant,
+    zone: ZoneId,
+    accent: Color,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate) -> Unit,
+) {
+    val day = due.atZone(zone).toLocalDate()
+    val state = rememberDatePickerState(initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({
+                val picked = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                if (picked == null || picked == day) onDismiss() else onPick(picked)
+            }) { Text(stringResource(android.R.string.ok), color = accent) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.item_cancel), color = accent) } },
+    ) {
+        DatePicker(
+            state,
+            colors =
+                DatePickerDefaults.colors(
+                    selectedDayContainerColor = accent,
+                    todayDateBorderColor = accent,
+                    todayContentColor = accent,
+                    selectedYearContainerColor = accent,
+                ),
+        )
+    }
+}
+
+/** Android's time picker for "Due by", on the device's 12- or 24-hour clock, in the list's colour: the time picked keeps the day. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DueTimeDialog(
+    due: Instant,
+    zone: ZoneId,
+    accent: Color,
+    use24Hour: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (Int, Int) -> Unit,
+) {
+    val time = due.atZone(zone).toLocalTime()
+    val state = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = use24Hour)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton({ onPick(state.hour, state.minute) }) { Text(stringResource(android.R.string.ok), color = accent) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.item_cancel), color = accent) } },
+        text = {
+            TimePicker(
+                state,
+                colors =
+                    TimePickerDefaults.colors(
+                        selectorColor = accent,
+                        timeSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
+                        periodSelectorSelectedContainerColor = accent.copy(alpha = 0.16f),
+                    ),
+            )
+        },
+    )
 }
 
 /** "Quantity" with − and + (28, the list's colour; − grey and off at nothing) around the amount, 20 bold rounded. */
@@ -999,3 +1185,15 @@ private val ITEM_BAR_CENTRE = 37.dp
 
 /** iOS's accessibility identifier for the emoji tile. */
 internal const val ITEM_EMOJI_TAG: String = "item-emoji"
+
+/** iOS's accessibility identifier for the Due switch. */
+internal const val ITEM_DUE_TOGGLE_TAG: String = "item-due-toggle"
+
+/**
+ * iOS 26's compact date picker (due-item-*.png, the medium sheet's ≈0.96 scale taken out): its row about 34 tall, the
+ * capsules 36 tall, 11 in at the sides and 5 apart.
+ */
+private val DUE_BY_HEIGHT = 34.dp
+private val DUE_PILL_HEIGHT = 36.dp
+private val DUE_PILL_PADDING = 11.dp
+private val DUE_PILL_GAP = 5.dp
