@@ -131,13 +131,16 @@ public class ReceiptScannerViewModel
         }
     }
 
-/** The scanner's photos and its on-device text recognition. */
+/**
+ * The scanner's photos and its on-device text recognition (public so the app's tests can swap them: Robolectric has
+ * no ML Kit and no photo library).
+ */
 @Module
 @InstallIn(SingletonComponent::class)
-internal interface ReceiptsModule {
+public interface ReceiptsModule {
     @Binds
-    fun receiptImages(images: AndroidReceiptImages): ReceiptImages
+    public fun receiptImages(images: AndroidReceiptImages): ReceiptImages
 
     @Binds
-    fun receiptTextRecognizer(recognizer: MlKitReceiptTextRecognizer): ReceiptTextRecognizer
+    public fun receiptTextRecognizer(recognizer: MlKitReceiptTextRecognizer): ReceiptTextRecognizer
 }

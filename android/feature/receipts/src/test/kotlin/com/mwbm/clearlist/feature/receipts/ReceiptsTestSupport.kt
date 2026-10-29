@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -255,3 +257,34 @@ internal class FakeCamera(
         return frame
     }
 }
+
+/**
+ * Draws every window again and waits until each has committed a frame of what Compose has now (as Home's screenshots
+ * do, `:feature:home` HomeSamples.kt): at API 37 Robolectric draws windows for real on HWUI's render thread, and a
+ * capture copies the frame a window last committed, which HWUI can leave uncommitted until the window draws another,
+ * so a capture after an animation of layer properties alone could copy a stale frame. A frame that hasn't committed
+ * within a few milliseconds is followed by another, which commits it.
+ */
+internal fun ComposeContentTestRule.awaitWindowsDrawn() {
+    val views = onAllNodes(isRoot()).fetchSemanticsNodes().map { (it.root as ViewRootForTest).view }
+    for (window in views) {
+        var committed = false
+        val deadline = System.nanoTime() + DRAWN_TIMEOUT_NANOS
+        while (!committed) {
+            check(System.nanoTime() < deadline) { "A window committed no frame within ${DRAWN_TIMEOUT_NANOS / 1_000_000} ms" }
+            runOnUiThread {
+                window.viewTreeObserver.registerFrameCommitCallback { committed = true }
+                window.invalidate()
+            }
+            val next = System.nanoTime() + COMMIT_WAIT_NANOS
+            while (!committed && System.nanoTime() < next) {
+                waitForIdle()
+                if (!committed) Thread.sleep(1)
+            }
+        }
+    }
+}
+
+/** How long a frame gets to commit (it takes a millisecond or two) before the window draws another. */
+private const val COMMIT_WAIT_NANOS = 20_000_000L
+private const val DRAWN_TIMEOUT_NANOS = 5_000_000_000L

@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,8 +95,8 @@ public data class ScannedReceipt(
 )
 
 /**
- * The review screen the scanner hands a read receipt to (M11c's): drawn in the scanner's sheet, as iOS swaps its phase
- * to `ReceiptReviewView`; [done] closes the scanner once the receipt is saved or dropped.
+ * The review screen the scanner hands a read receipt to ([ReviewReceipt], M11c): drawn in the scanner's sheet, as iOS
+ * swaps its phase to `ReceiptReviewView`; [done] closes the scanner once the receipt is saved or dropped.
  */
 public fun interface ReceiptReview {
     @Composable
@@ -106,15 +107,16 @@ public fun interface ReceiptReview {
 }
 
 /**
- * The receipt scanner (iOS `ReceiptScannerView` in a sheet): for a scan started from a list, [targetListId] names it.
- * Its view model lives as long as this showing does. A receipt read goes to [review]; with none (the review screen
- * comes with M11c) the scanner closes there, and nothing is saved. [onDismiss] runs once it has slid away.
+ * The receipt scanner (iOS `ReceiptScannerView` in a sheet): for a scan started from a list, [targetListId] names it
+ * (check-off ticks that list's items). Its view models, the review's too, live as long as this showing does. A receipt
+ * read goes to [review], where it's saved; with none the scanner closes there, and nothing is saved. [onDismiss] runs
+ * once it has slid away.
  */
 @Composable
 public fun ReceiptScanner(
     onDismiss: () -> Unit,
     targetListId: UUID? = null,
-    review: ReceiptReview? = null,
+    review: ReceiptReview? = ReviewReceipt,
 ) {
     val showing = rememberSaveable { UUID.randomUUID().toString() }
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "The receipt scanner needs a ViewModelStoreOwner" }
@@ -125,9 +127,12 @@ public fun ReceiptScanner(
     // A rotation keeps it.
     val activity = LocalActivity.current
     DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
-    ReceiptScannerSheet(viewModel, targetListId, review) {
-        stores.clear(showing)
-        onDismiss()
+    // The review's view model is made in the same showing.
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+        ReceiptScannerSheet(viewModel, targetListId, review) {
+            stores.clear(showing)
+            onDismiss()
+        }
     }
 }
 
@@ -226,7 +231,10 @@ internal fun ReceiptScannerSheet(
     review: ReceiptReview?,
     onDismiss: () -> Unit,
 ) {
-    val sheet = rememberClearlistSheetState(DETENTS)
+    val reviewing = state.phase == ScanPhase.REVIEW
+    // A swipe must not throw away a reviewed receipt, or close mid-save (iOS `interactiveDismissDisabled` on the
+    // review); Cancel still leaves.
+    val sheet = rememberClearlistSheetState(DETENTS, dismissible = !reviewing)
     val scope = rememberCoroutineScope()
     val dismissed by rememberUpdatedState(onDismiss)
     var closed by remember { mutableStateOf(false) }
@@ -239,9 +247,8 @@ internal fun ReceiptScannerSheet(
             }
         }
     }
-    val reviewing = state.phase == ScanPhase.REVIEW
-    // The review screen is M11c's: until it's there, a read receipt closes the scanner (a frame on, so a sheet that
-    // has only just appeared has begun to slide in, and its slide away isn't cut short by it).
+    // With no review screen a read receipt closes the scanner (a frame on, so a sheet that has only just appeared has
+    // begun to slide in, and its slide away isn't cut short by it).
     if (reviewing && review == null) {
         LaunchedEffect(Unit) {
             withFrameNanos {}
@@ -265,15 +272,20 @@ internal fun ReceiptScannerSheet(
                         }
                 }
             }
-            // Clear of the navigation bar (or, drawn in place, the home indicator it stands in for).
-            Spacer(
+            // Clear of the navigation bar (or, drawn in place, the home indicator it stands in for); under the review,
+            // its foot's surface reaches down behind it, as the background of iOS's bar does.
+            val clear =
                 if (inPlace !=
                     null
                 ) {
                     Modifier.height(inPlace.bottomInset)
                 } else {
                     Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-                },
+                }
+            Spacer(
+                clear
+                    .fillMaxWidth()
+                    .background(if (reviewing && review != null) ClearlistTheme.colors.surface else Color.Transparent),
             )
         }
     }

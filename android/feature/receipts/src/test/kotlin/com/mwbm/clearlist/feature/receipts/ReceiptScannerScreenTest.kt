@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.receipts
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -246,5 +247,7 @@ class ReceiptScannerScreenTest {
 
 @Composable
 private fun ReviewStandIn(done: () -> Unit) {
-    BasicText("review", Modifier.clickable(onClick = done))
+    // The whole review's space: a short word at the sheet's top-left corner lies outside its rounded clip, where a
+    // tap reaches the dim behind (which dismissed the sheet before the review made it undismissible).
+    BasicText("review", Modifier.fillMaxSize().clickable(onClick = done))
 }

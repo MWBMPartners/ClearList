@@ -142,11 +142,12 @@ internal fun SheetBar(
     }
 }
 
-/** A sheet bar's text button on iOS 26's glass capsule, 44 tall. */
+/** A sheet bar's text button on iOS 26's glass capsule, 44 tall; greyed and off unless [enabled]. */
 @Composable
 internal fun SheetButton(
     text: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val shape = StyleMetrics.Capsule
     Box(
@@ -154,10 +155,10 @@ internal fun SheetButton(
             .height(44.dp)
             .glass(shape)
             .clip(shape)
-            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = appText(17f, SystemLabel.primary()), maxLines = 1) }
+    ) { BasicText(text, style = appText(17f, if (enabled) SystemLabel.primary() else SystemLabel.tertiary()), maxLines = 1) }
 }
 
 /** iOS 26's toolbar glass as a flat surface: a soft shadow on light screens, a faint rim on dark ones. */
