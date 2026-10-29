@@ -135,6 +135,16 @@
 #   loyalty-detail-qr       Lidl Plus's QR code
 #   loyalty-detail-none     the custom card: no number, no barcode
 #   loyalty-delete          "Delete "Tesco Clubcard"?" as a row's Delete asks it
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_household.patch opens Settings with Household pushed, replacing the household on
+# every launch with You (since 1 Mar 2026), Sam (👦, Coral, since 14 Jun 2026) and Jo (👩, Indigo, since 2 Sep 2026),
+# in British English. Capture with CLEARLIST_IOS_OUT=docs/ios-reference/household:
+#   household               the three members, You's capsule, each one's colour
+#   household-you           only You, as a new household is
+#   household-add           Add Member as it opens: 🧑 and Coral chosen, Add off
+#   household-add-chosen    "Grandma" typed, 👵 and Violet chosen
+#   household-delete        "Delete "Sam"?" as his row's Delete asks it
+# (Both captured with the Mac otherwise idle and CLEARLIST_IOS_SETTLE=10 CLEARLIST_IOS_WARMUP=20: beside a Gradle build
+# the push into Settings was missed or the screen still blank when the capture was taken.)
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #
@@ -189,9 +199,9 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
-      # Dates and money in the review, Buy Again, Export, Settings and loyalty cards read as in Britain,
+      # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every

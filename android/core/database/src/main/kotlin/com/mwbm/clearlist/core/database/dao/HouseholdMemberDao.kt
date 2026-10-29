@@ -29,4 +29,8 @@ public interface HouseholdMemberDao {
 
     @Query("DELETE FROM household_members WHERE id = :id")
     public suspend fun delete(id: UUID): Int
+
+    /** Deletes [id] unless it's the user (iOS `PendingMemberDeletion.delete` never deletes "You"). */
+    @Query("DELETE FROM household_members WHERE id = :id AND isCurrentUser = 0")
+    public suspend fun deleteUnlessCurrentUser(id: UUID): Int
 }

@@ -43,8 +43,8 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Features ▸ Household and Store Locations, AI & Automation ▸ AI Shortcuts Pack, and
- * Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
+ * build isn't drawn until they do: Features ▸ Store Locations, AI & Automation ▸ AI Shortcuts Pack, and Account's
+ * deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
  * shows as iOS shows it without calendar access: off. [onResetRoute] and [onClearHistory] ask before they act.
  */
 @Composable
@@ -59,6 +59,7 @@ internal fun settingsSections(
     onClearHistory: () -> Unit = {},
     onCredits: () -> Unit = {},
     onLoyaltyCards: () -> Unit = {},
+    onHousehold: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, actions, onSignOut),
@@ -66,7 +67,7 @@ internal fun settingsSections(
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
-        featuresSection(state, actions, onLoyaltyCards),
+        featuresSection(state, actions, onLoyaltyCards, onHousehold),
         receiptAiSection(state, actions),
         aiSection(state, actions),
         travelSection(state, actions),
@@ -302,24 +303,28 @@ private fun shoppingSection(
         footer = stringResource(R.string.settings_shopping_footer),
     )
 
-// Features (:540-571): Loyalty Cards pushes its page; Household and Store Locations come with their screens.
+// Features (:540-571): Loyalty Cards and Household push their pages; Store Locations comes with its screen.
 
 @Composable
 private fun featuresSection(
     state: SettingsState,
     actions: SettingsActions,
     onLoyaltyCards: () -> Unit,
+    onHousehold: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_features),
         listOf(
             { position ->
-                // The last link before Find Receipts (whose text starts at the card's padding) until Household lands.
+                ActionRow(position, stringResource(R.string.loyalty_title), onLoyaltyCards, symbol = "creditcard.fill", chevron = true)
+            },
+            { position ->
+                // The last link before Find Receipts, whose text starts at the card's padding: so does its separator.
                 ActionRow(
                     position,
-                    stringResource(R.string.loyalty_title),
-                    onLoyaltyCards,
-                    symbol = "creditcard.fill",
+                    stringResource(R.string.household_title),
+                    onHousehold,
+                    symbol = "person.2.fill",
                     chevron = true,
                     separatorStart = CARD_PADDING,
                 )

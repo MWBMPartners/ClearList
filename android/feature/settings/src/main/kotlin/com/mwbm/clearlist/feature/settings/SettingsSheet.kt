@@ -174,6 +174,9 @@ internal enum class SettingsPage {
 
     /** Features ▸ Loyalty Cards. */
     LOYALTY_CARDS,
+
+    /** Features ▸ Household. */
+    HOUSEHOLD,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -181,7 +184,7 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD -> listOf(MAIN, this)
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -193,6 +196,7 @@ internal enum class SettingsPage {
 @Immutable
 internal class SettingsSubpages(
     val loyaltyCards: @Composable (onBack: () -> Unit) -> Unit = { onBack -> LoyaltyCardsRoute(onBack) },
+    val household: @Composable (onBack: () -> Unit) -> Unit = { onBack -> HouseholdRoute(onBack) },
 )
 
 /**
@@ -356,6 +360,7 @@ internal fun SettingsSheet(
                         onResetRoute = { resetting = it.storeName },
                         onClearHistory = { confirmingClear = true },
                         onLoyaltyCards = { push(SettingsPage.LOYALTY_CARDS) },
+                        onHousehold = { push(SettingsPage.HOUSEHOLD) },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -392,6 +397,7 @@ internal fun SettingsSheet(
                         LicensePage(shown, rememberLibraries(), onBack = pop, onOpenLink = actions.openLink)
                     }
                 SettingsPage.LOYALTY_CARDS -> subpages.loyaltyCards(pop)
+                SettingsPage.HOUSEHOLD -> subpages.household(pop)
             }
         }
     }
@@ -458,6 +464,7 @@ private fun SettingsContent(
     onClearHistory: () -> Unit,
     onCredits: () -> Unit,
     onLoyaltyCards: () -> Unit,
+    onHousehold: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -475,6 +482,7 @@ private fun SettingsContent(
                     onClearHistory,
                     onCredits,
                     onLoyaltyCards,
+                    onHousehold,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

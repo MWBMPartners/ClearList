@@ -202,4 +202,24 @@
     <!-- The card's detail (:327-444). %1$s: "£1". -->
     <string name="loyalty_per_spent">per %1$s spent</string>
     <string name="loyalty_per_point">per point</string>
+
+    <!-- Features ▸ Household (ViewsHouseholdView.swift). -->
+    <string name="household_title">Household</string>
+    <string name="household_add_member">Add Member</string>
+    <!-- The user's capsule beside their name. -->
+    <string name="household_you">You</string>
+    <!-- %1$s: the day they were added, "1 Mar 2026". -->
+    <string name="household_member_since">Member since %1$s</string>
+    <string name="household_empty_title">Household Members</string>
+    <string name="household_empty_message">Track who does the shopping\nand compare spending per person.</string>
+    <string name="household_delete">Delete</string>
+    <!-- %1$s: the member's name. -->
+    <string name="household_delete_title">Delete \"%1$s\"?</string>
+    <string name="household_delete_message">They\'ll be removed from your household. This can\'t be undone.</string>
+    <!-- Add Member (:182-283). -->
+    <string name="household_name">Name</string>
+    <string name="household_member_name">Member name</string>
+    <string name="household_avatar">Avatar</string>
+    <string name="household_color">Color</string>
+    <string name="household_add">Add</string>
 </resources>

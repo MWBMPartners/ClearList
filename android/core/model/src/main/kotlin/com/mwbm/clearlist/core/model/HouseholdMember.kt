@@ -23,6 +23,9 @@ public data class HouseholdMember(
     )
 
     public companion object {
+        /** The user's own member's name, as iOS's `ensureSingleCurrentUser` adds it (not localised there either). */
+        public const val CURRENT_USER_NAME: String = "You"
+
         /** The household palette, in the order the Add Member sheet offers it. */
         public val memberColors: List<MemberColor> =
             listOf(

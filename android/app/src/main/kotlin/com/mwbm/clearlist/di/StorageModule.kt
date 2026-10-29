@@ -5,6 +5,7 @@ import com.mwbm.clearlist.RestoredInstall
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.HomeCardsStore
+import com.mwbm.clearlist.core.data.HouseholdStore
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.LoyaltyCardStore
 import com.mwbm.clearlist.core.data.NutritionCacheStore
@@ -13,6 +14,7 @@ import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
+import com.mwbm.clearlist.core.database.RoomHouseholdStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomLoyaltyCardStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
@@ -55,6 +57,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
+import java.time.Clock
 import javax.inject.Singleton
 
 /**
@@ -139,6 +142,14 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun loyaltyCardStore(db: ClearlistDatabase): LoyaltyCardStore = RoomLoyaltyCardStore(db)
+
+    /** Settings ▸ Household's members (a list's people, Analytics and the receipt review read the same table). */
+    @Provides
+    @Singleton
+    fun householdStore(
+        db: ClearlistDatabase,
+        clock: Clock,
+    ): HouseholdStore = RoomHouseholdStore(db, clock::instant)
 }
 
 /**
