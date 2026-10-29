@@ -148,6 +148,8 @@ class AnalyticsTabTest {
         tab("Analytics").performClick()
         compose.waitForIdle()
         waitFor { compose.onAllNodesWithTag("analytics-section-overview").fetchSemanticsNodes().isNotEmpty() }
+        // The section chips can be there a frame before Overview's cards: wait for them, under a loaded parallel run too.
+        waitFor { runCatching { compose.onNodeWithText("This Month").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("This Month").assertIsDisplayed()
         // Every section opens (iOS taps through them all first).
         for (section in listOf("spending", "categories", "stores", "items", "nutrition", "loyaltyPoints", "household", "overview")) {
