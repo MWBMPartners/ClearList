@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.featureslogic
 import com.mwbm.clearlist.core.catalog.ListIcon
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -210,14 +211,6 @@ public data class NewListForm(
         }
 
         /** Swift `trimmingCharacters(in: .whitespacesAndNewlines)`: Unicode spaces and separators, tab, line breaks and NEL. */
-        public fun trimmed(text: String): String = text.trim(::isSwiftWhitespaceOrNewline)
-
-        private fun isSwiftWhitespaceOrNewline(char: Char): Boolean =
-            char in '\t'..'\r' ||
-                char == '\u0085' ||
-                when (Character.getType(char).toByte()) {
-                    Character.SPACE_SEPARATOR, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> true
-                    else -> false
-                }
+        public fun trimmed(text: String): String = SwiftText.trimmed(text)
     }
 }

@@ -222,6 +222,23 @@ null); `list_activity` has `assigned`, `claimed`, `unassigned`, `assigned` with 
 step 2 the iPhone called `list-notify` with `kind` `given` (Supabase's Edge Function logs); the push itself waits for
 M9g (FCM, D3).
 
+## 13. Notes, and the alert a note on someone's item sends (M9d; due dates come with M9e, events and RSVPs with M9f; the push needs M9g and D3)
+
+1. On "Cross 11" from item 11, give Milk to A (Android's account) and Bread to I (the iPhone's), and leave Eggs with
+   nobody (add it if it isn't there).
+2. Android: tap Bread → Item Details → Notes "wholemeal" → **Done**. Then Eggs → Notes "free range" → **Done**.
+3. iPhone: tap Milk → Item Details → Notes "the oat one" → **Done**. Then Milk again, and change it to "the oat one,
+   please" within twenty seconds.
+4. Android: tap Milk → its own note: add " x2" → **Done**.
+
+**Expect:** each note shows on the other phone's Item Details within about a second. Eggs (nobody's) reads "💬 free
+range" under its name on both phones; Milk and Bread show whose they are there instead (iOS's row puts the person
+first). Twenty seconds after step 2's Bread note Android called `list-notify` with `kind` `noted` and Bread's id; the
+iPhone called it once for step 3 (its second change started the twenty seconds again). Step 4 (a note on A's own item)
+and Eggs (nobody's) call nothing.
+**Look:** `list_items.notes` for the three items; Supabase's Edge Function logs for `list-notify` (`noted`, the item
+ids). The push itself waits for M9g (FCM, D3).
+
 ## Results
 
 | # | Date | iOS build | Android build | Result | Notes |
@@ -237,5 +254,6 @@ M9g (FCM, D3).
 | 9 | | | | | |
 | 10 | | | | | |
 | 11 | | | | | |
+| 13 | | | | | |
 
 Record anything that differs from **Expect** in STATUS.md under M8 with the phone, the step and what was seen.

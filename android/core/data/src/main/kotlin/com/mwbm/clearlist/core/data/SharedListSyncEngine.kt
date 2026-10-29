@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
@@ -478,7 +479,9 @@ public class SharedListSyncEngine(
         val me = myUserId
         val to = fields.assigneeId
         if (to != null && to != baseline?.assigneeId && to != me) alerts.itemGiven(item.id, list.id)
-        if (baseline != null && fields.notes != baseline.notes && to != null && to != me && !fields.notes.isNullOrBlank()) {
+        // Blank as Swift's `.whitespacesAndNewlines` has it.
+        val noted = SwiftText.trimmed(fields.notes.orEmpty()).isNotEmpty()
+        if (baseline != null && fields.notes != baseline.notes && to != null && to != me && noted) {
             alerts.itemNoted(item.id, list.id)
         }
     }
