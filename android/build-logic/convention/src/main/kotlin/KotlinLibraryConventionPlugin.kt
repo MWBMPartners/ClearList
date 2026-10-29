@@ -44,8 +44,12 @@ class KotlinLibraryConventionPlugin : Plugin<Project> {
             "testImplementation"(kotlin("test"))
             "testImplementation"(platform(libs.findLibrary("junit-bom").get()))
             "testRuntimeOnly"(libs.findLibrary("junit-platform-launcher").get())
+            if (path != NETWORK_GUARD) "testRuntimeOnly"(project(NETWORK_GUARD))
         }
-        tasks.withType<Test>().configureEach { useJUnitPlatform() }
+        tasks.withType<Test>().configureEach {
+            useJUnitPlatform()
+            guardNetwork()
+        }
         exposeTestsForArt()
     }
 
@@ -76,3 +80,6 @@ class KotlinLibraryConventionPlugin : Plugin<Project> {
 }
 
 private fun kotlin(module: String) = "org.jetbrains.kotlin:kotlin-$module"
+
+/** Keeps every test off the network ([guardNetwork]); its own tests have it already. */
+private const val NETWORK_GUARD = ":testing:network-guard"

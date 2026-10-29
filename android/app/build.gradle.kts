@@ -37,6 +37,8 @@ android {
         buildConfigField("String", "APPLE_SERVICES_ID", signInSetting("clearlist.appleServicesId"))
     }
     buildFeatures.buildConfig = true
+    // Run only by NetworkGuardRobolectricTest, which expects them to fail.
+    testOptions.unitTests.all { it.exclude("**/networkguard/fixtures/**") }
 }
 
 dependencies {
@@ -76,4 +78,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // Supabase over real HTTP for the graph tests that check what is sent (the personal backup).
     testImplementation(libs.okhttp.mockwebserver)
+    // The guard's own test here (every module's tests run with it).
+    testImplementation(project(":testing:network-guard"))
 }

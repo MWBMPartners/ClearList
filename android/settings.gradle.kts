@@ -39,6 +39,8 @@ include(
     ":core:network",
     ":core:data",
     ":core:features-logic",
+    // On every module's test runtime: no test may reach a real server.
+    ":testing:network-guard",
 )
 
 // Android modules join the build only where an SDK exists, so `./gradlew check`

@@ -259,6 +259,7 @@ The loop runs `/loop` in a Claude Code session and works through STATUS.md one t
 - **Compose UI tests:** flows from the inventory, using the same testTags as the iOS accessibility identifiers (inventory §6).
 - **Screenshot tests (Roborazzi):** every screen × 5 styles × light/dark, plus font scale 1.0 and 2.0 on key screens.
 - **Contract fixtures:** JSON fixtures of real server rows (captured from staging, or written from API_CONTRACT). Decoding and merging tests run against them.
+- **No test reaches a real server.** `:testing:network-guard` is on every module's test runtime: it resolves only this machine's names, fails the JUnit 5 or Robolectric test that looked up any other (even when the code took the refusal for being offline), and fails the test task if anything else tried. The Hilt test graph's server is a `TestServer` (offline until a test scripts it) and its realtime socket a fake.
 
 ### 8.2 Backend-side checks (in `supabase/`)
 When Android needs a backend change, add the PGlite / handler tests in `supabase/tests/`, as was done for FCM and Google deletion.

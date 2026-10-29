@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.network.OkHttpRealtimeSockets
 import com.mwbm.clearlist.core.network.OkHttpTransport
 import com.mwbm.clearlist.core.network.OpenFoodFactsClient
 import com.mwbm.clearlist.core.network.RealtimeClient
+import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.RecipePageFetcher
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -74,10 +75,10 @@ object NetworkModule {
     @Singleton
     fun realtimeClient(
         @ApplicationScope scope: CoroutineScope,
-        client: OkHttpClient,
+        sockets: RealtimeSocketFactory,
         config: SupabaseConfig,
         auth: AuthClient,
-    ): RealtimeClient = RealtimeClient(scope, OkHttpRealtimeSockets(client), config.url, config.anonKey) { auth.currentAccessToken }
+    ): RealtimeClient = RealtimeClient(scope, sockets, config.url, config.anonKey) { auth.currentAccessToken }
 
     @Provides
     @Singleton
@@ -92,11 +93,23 @@ object NetworkModule {
     fun recipePageFetcher(client: OkHttpClient): RecipePageFetcher = RecipePageFetcher(RecipeImport::isPublicHost, client)
 }
 
-/** How every REST, auth and function call reaches the server: its own module, so a test can script the server instead. */
+/**
+ * How every REST, auth and function call reaches the server: its own module, so tests never reach it (their graph
+ * replaces it with an offline server, or a test scripts one).
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 object HttpTransportModule {
     @Provides
     @Singleton
     fun httpTransport(client: OkHttpClient): HttpTransport = OkHttpTransport(client)
+}
+
+/** How the realtime client opens its socket to the server: its own module, so tests use a fake socket instead. */
+@Module
+@InstallIn(SingletonComponent::class)
+object RealtimeSocketsModule {
+    @Provides
+    @Singleton
+    fun realtimeSockets(client: OkHttpClient): RealtimeSocketFactory = OkHttpRealtimeSockets(client)
 }

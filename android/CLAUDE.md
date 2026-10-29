@@ -18,6 +18,7 @@ This app must behave exactly like the iOS app in `../ios/` and sync with it thro
 - **Tests:**
   - A sync behaviour is done only when its ported iOS test passes. Name it after the iOS test.
   - Never skip, disable or weaken a test to get green.
+  - No test reaches a real server: `:testing:network-guard` fails one that looks up any host but this machine's. Script the server (a fake `HttpTransport`, MockWebServer, the Hilt graph's `TestServer`) and fake the realtime socket.
 - **No secrets in git.** The service-role key, Anthropic key, Firebase admin JSON, keystores and `google-services.json` are all excluded (the last is supplied per environment and git-ignored). The Supabase anon key is public and fine.
 - **JVM-module code must also run on ART at minSdk 26**, whose regex (ICU), number and date formats, collation, text breaking and java.* differ from the JDK's the tests run on. `:compat:lint` lints their sources at minSdk 26 (part of `check` with an SDK) and `:compat:device` runs their tests on a device (`connectedDebugAndroidTest`). Give any new regex, locale, formatting, text-breaking, URL or crypto use a JVM test that pins one answer for both, and run it there. Compile regexes with `\d`, `\s`, `\w`, `\b` or case-insensitivity through `UnicodeRegex`.
 - **Android SDK may be missing** in some environments. JVM modules must always build and test with `./gradlew check`. Android code that couldn't be compiled goes under "Unverified Android code" in STATUS.md and is never described as working.

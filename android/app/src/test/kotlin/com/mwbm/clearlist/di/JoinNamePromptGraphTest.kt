@@ -11,11 +11,9 @@ import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
-import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
-import dagger.hilt.android.testing.UninstallModules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,7 +43,6 @@ import kotlin.time.Duration
  * server scripted. (The sheet itself is `:feature:sharing`'s; Robolectric can't settle its text field in a dialog.)
  */
 @HiltAndroidTest
-@UninstallModules(HttpTransportModule::class)
 @Config(application = HiltTestApplication::class)
 @RunWith(AndroidJUnit4::class)
 class JoinNamePromptGraphTest {
@@ -54,9 +51,10 @@ class JoinNamePromptGraphTest {
 
     private val project = Project()
 
-    @BindValue
-    @JvmField
-    val transport: HttpTransport = project
+    private val transport: HttpTransport = project
+
+    /** The graph's server, offline until [transport] scripts it. */
+    @Inject lateinit var testServer: TestServer
 
     @Inject lateinit var sessions: SessionStore
 
@@ -73,6 +71,7 @@ class JoinNamePromptGraphTest {
     @Before
     fun inject() {
         hilt.inject()
+        testServer.script(transport)
         sessions.saveState(PersistedAuthState(SupabaseSession("a", "ra", 4_102_444_800, ACCOUNT.uppercase())))
     }
 

@@ -18,11 +18,9 @@ import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.PreferenceStore
-import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
-import dagger.hilt.android.testing.UninstallModules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -65,7 +63,6 @@ import javax.inject.Provider
  * change cuts a backup off without a ledger; a pending deletion sends nothing, and a confirmed one removes the ledger.
  */
 @HiltAndroidTest
-@UninstallModules(HttpTransportModule::class)
 @Config(application = HiltTestApplication::class)
 @RunWith(AndroidJUnit4::class)
 class PersonalBackupGraphTest {
@@ -76,9 +73,7 @@ class PersonalBackupGraphTest {
     private val server = MockWebServer().apply { dispatcher = supabase }
 
     /** OkHttp as the app uses it, with the production project's host sent to [server] instead. */
-    @BindValue
-    @JvmField
-    val transport: HttpTransport =
+    private val transport: HttpTransport =
         OkHttpTransport(
             OkHttpClient
                 .Builder()
@@ -94,6 +89,9 @@ class PersonalBackupGraphTest {
                     chain.proceed(request.newBuilder().url(local).build())
                 }.build(),
         )
+
+    /** The graph's server, offline until [transport] scripts it. */
+    @Inject lateinit var testServer: TestServer
 
     @Inject lateinit var sessions: SessionStore
 
@@ -117,6 +115,7 @@ class PersonalBackupGraphTest {
     fun start() {
         server.start()
         hilt.inject()
+        testServer.script(transport)
     }
 
     @After

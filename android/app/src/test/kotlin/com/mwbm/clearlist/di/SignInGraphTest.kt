@@ -51,7 +51,7 @@ import kotlin.time.Duration
  * new account (M8a's transition configures the engine for it).
  */
 @HiltAndroidTest
-@UninstallModules(HttpTransportModule::class, SignInProvidersModule::class)
+@UninstallModules(SignInProvidersModule::class)
 @Config(application = HiltTestApplication::class)
 @RunWith(AndroidJUnit4::class)
 class SignInGraphTest {
@@ -71,13 +71,14 @@ class SignInGraphTest {
 
     private val project = Project()
 
-    @BindValue
-    @JvmField
-    val transport: HttpTransport = project
+    private val transport: HttpTransport = project
 
     @BindValue
     @JvmField
     val providers: SignInProviders = SignInProviders("1234-web.apps.googleusercontent.com", "com.mwbm.clearlist.web")
+
+    /** The graph's server, offline until [transport] scripts it. */
+    @Inject lateinit var testServer: TestServer
 
     @Inject lateinit var auth: AuthClient
 
@@ -88,6 +89,7 @@ class SignInGraphTest {
     @Before
     fun inject() {
         hilt.inject()
+        testServer.script(transport)
     }
 
     private fun waitFor(condition: () -> Boolean) =

@@ -33,8 +33,13 @@ internal fun Project.configureAndroid(
         compileOptions.sourceCompatibility = JavaVersion.VERSION_17
         compileOptions.targetCompatibility = JavaVersion.VERSION_17
         testOptions.unitTests.isIncludeAndroidResources = true
-        // Robolectric reaches into JDK internals; these are the flags it documents for JDK 17+.
-        testOptions.unitTests.all { it.jvmArgs(robolectricJvmArgs) }
+        testOptions.unitTests.all {
+            // Robolectric reaches into JDK internals; these are the flags it documents for JDK 17+.
+            it.jvmArgs(robolectricJvmArgs)
+            // No test may reach a real server: `AndroidJUnit4` runs Robolectric through the guard's runner.
+            it.systemProperty("android.junit.runner", "com.mwbm.clearlist.testing.networkguard.GuardedRobolectricTestRunner")
+            it.guardNetwork()
+        }
     }
     extensions.configure<KotlinAndroidProjectExtension> {
         if (explicitApi) explicitApi()
@@ -46,6 +51,7 @@ internal fun Project.configureAndroid(
     dependencies {
         // Host tests run on JUnit 4, which Robolectric and Compose UI tests need.
         "testImplementation"(libs.findLibrary("junit4").get())
+        "testRuntimeOnly"(project(":testing:network-guard"))
     }
 }
 

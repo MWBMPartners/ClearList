@@ -64,7 +64,7 @@ import kotlin.time.Duration
  * join that fails says why in iOS's words. Each join opens the joined list over Home.
  */
 @HiltAndroidTest
-@UninstallModules(HttpTransportModule::class, SignInProvidersModule::class)
+@UninstallModules(SignInProvidersModule::class)
 @Config(application = HiltTestApplication::class)
 @RunWith(AndroidJUnit4::class)
 class InviteGraphTest {
@@ -84,13 +84,14 @@ class InviteGraphTest {
 
     private val project = Project()
 
-    @BindValue
-    @JvmField
-    val transport: HttpTransport = project
+    private val transport: HttpTransport = project
 
     @BindValue
     @JvmField
     val providers: SignInProviders = SignInProviders("1234-web.apps.googleusercontent.com", "com.mwbm.clearlist.web")
+
+    /** The graph's server, offline until [transport] scripts it. */
+    @Inject lateinit var testServer: TestServer
 
     @Inject lateinit var sessions: SessionStore
 
@@ -110,6 +111,7 @@ class InviteGraphTest {
     @Before
     fun inject() {
         hilt.inject()
+        testServer.script(transport)
     }
 
     private fun launch(link: String) {

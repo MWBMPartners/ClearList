@@ -16,11 +16,9 @@ import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.PreferenceStore
-import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
-import dagger.hilt.android.testing.UninstallModules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,11 +46,10 @@ import kotlin.time.Duration
 /**
  * Account changes on the app's own Hilt graph: the auth client, the engine and its account transitions on the real
  * `Dispatchers.Main.immediate` (Robolectric runs tests on the main thread), over Room and DataStore, with only the
- * server scripted ([HttpTransportModule]) and the Keystore key replaced. One list is shared with both accounts, so
+ * server scripted ([TestServer]) and the Keystore key replaced. One list is shared with both accounts, so
  * each has its own copy of it in Room (SYNC_SPEC §1.2), and every request shows the token it carried.
  */
 @HiltAndroidTest
-@UninstallModules(HttpTransportModule::class)
 @Config(application = HiltTestApplication::class)
 @RunWith(AndroidJUnit4::class)
 class AccountSwitchGraphTest {
@@ -61,9 +58,10 @@ class AccountSwitchGraphTest {
 
     private val project = Project()
 
-    @BindValue
-    @JvmField
-    val transport: HttpTransport = project
+    private val transport: HttpTransport = project
+
+    /** The graph's server, offline until [transport] scripts it. */
+    @Inject lateinit var testServer: TestServer
 
     // Through providers, so a test can store a session before the auth client first reads it.
     @Inject lateinit var auths: Provider<AuthClient>
@@ -86,6 +84,7 @@ class AccountSwitchGraphTest {
     @Before
     fun inject() {
         hilt.inject()
+        testServer.script(transport)
         // A and B each used this device before: each has its own copy of the shared list.
         runBlocking {
             for (scope in listOf(ACCOUNT_A, ACCOUNT_B)) {
