@@ -686,6 +686,48 @@ class HomeViewModelTest {
         }
 
     @Test
+    fun `a copy whose access ended sits in the archive like any other, comes back read-only, and is deleted here only`() =
+        runTest {
+            // What iOS's handleRevocation leaves: the shared copy, archived, its role "revoked".
+            val revoked = ours.copy(id = id(30), name = "Their party", shareRole = ShareRole.REVOKED, isArchived = true)
+            val gone = revoked.copy(id = id(31), name = "Old party", updatedAt = t0.minusSeconds(3_600))
+            val home =
+                home {
+                    insertList(revoked, listOf(milk, eggs))
+                    insertList(gone, listOf(milk.copy(id = id(32))))
+                }
+            val archive = home.vm.state.value.archive
+            assertEquals(listOf("Their party", "Old party"), archive.entries.map { it.list.name })
+            assertEquals(2, archive.entry(revoked.key)?.stats?.totalCount)
+
+            // Restore: back on Home, still the read-only copy (nothing is asked of the server).
+            home.vm.restore(revoked)
+            runCurrent()
+            val restored = home.store.list(revoked.key)!!
+            assertFalse(restored.isArchived)
+            assertEquals(ShareRole.REVOKED, restored.shareRole)
+            assertTrue(restored.isSharedViewer)
+            assertTrue(home.names(home.content.sections.regular).contains("Their party"))
+
+            // Delete: "Deleted “Old party”" (not "Left"), and once the window ends it's gone here, with no request.
+            backend.offline = false
+            backend.calls.clear()
+            home.vm.delete(gone)
+            runCurrent()
+            assertEquals(
+                "Deleted “Old party”",
+                home.vm.state.value.pendingDelete
+                    ?.message,
+            )
+            advanceTimeBy(6.seconds)
+            runCurrent()
+            assertNull(home.store.list(gone.key))
+            assertTrue(home.store.items(gone.key).isEmpty())
+            assertTrue(backend.requests().isEmpty())
+            assertTrue(backend.activity.isEmpty())
+        }
+
+    @Test
     fun `an archived list's view reads the route learned for its store, and the person's emoji`() =
         runTest {
             val home =

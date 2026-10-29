@@ -26,6 +26,10 @@
 #   share-owner        the shared list's sheet as its owner: two invite links, three members (one online), recent activity
 #   share-owner-large  the same at the large detent
 #   share-member       the same as an editor member: members, recent activity and Leave List, no invite links
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_members.patch instead adds the list screen as a shared copy (signed out, the
+# copy is treated as this account's; the alerts permission prompt and the first opens' mic tip are skipped):
+#   viewer             the LOML list as the view-only copy Aleesha shared: her in the header, shopping it now
+#   revoked            the same copy once access ended (as restored from the Archive): read-only, nobody named
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).

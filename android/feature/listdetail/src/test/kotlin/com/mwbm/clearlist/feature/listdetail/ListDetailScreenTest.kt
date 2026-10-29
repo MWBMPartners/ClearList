@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -38,7 +39,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
+import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ShareRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -361,6 +364,88 @@ class ListDetailScreenTest {
         assertTrue(compose.onAllNodesWithText("Reorder Items").fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodesWithText("Set Budget").fetchSemanticsNodes().isEmpty())
         compose.onNodeWithText("Sort By").assertIsDisplayed()
+    }
+
+    @Test
+    fun `made a viewer while the list is open, the add bar gives way to the viewer footer, and comes back for an editor`() {
+        val editor = Gallery.viewerCopy.copy(shareRole = ShareRole.EDITOR)
+        val members = listOf(ListMember("aleesha", "owner", "Aleesha"), ListMember(Gallery.ME, "editor", "Xavi"))
+        show(Gallery.state(editor, Gallery.viewerItems, members = members))
+        compose.onNodeWithTag("add-item").assertIsDisplayed()
+        assertTrue(row("Thailand").fetchSemanticsNode().actionLabels().isNotEmpty())
+
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers)
+        compose.waitForIdle()
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isEmpty())
+        assertTrue(row("Thailand").fetchSemanticsNode().actionLabels().isEmpty())
+        // The tick no longer ticks, as iOS's `toggleCheck` refuses a view-only copy.
+        compose.onNodeWithTag("item-toggle-Thailand").performClick()
+        assertTrue(calls.isEmpty())
+
+        state = Gallery.state(editor, Gallery.viewerItems, members = members)
+        compose.waitForIdle()
+        compose.onNodeWithTag("add-item").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("View only — ask the owner for edit access").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `a copy whose access ended reads as view-only, still with Manage shared list, and names nobody`() {
+        val shares = mutableListOf<String>()
+        val revoked = Gallery.viewerCopy.copy(shareRole = ShareRole.REVOKED, isArchived = true)
+        state = Gallery.state(revoked, Gallery.viewerItems)
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.LEDGER, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) {
+                    ListDetailScreen(
+                        state,
+                        ListDetailActions(onShare = {
+                            shares +=
+                                "share"
+                        }),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("View only — ask the owner for edit access").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isEmpty())
+        // The engine forgot its members: Ledger's "With …" line has nobody to name.
+        assertTrue(compose.onAllNodesWithText("With", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("Manage shared list").performClick()
+        assertEquals(listOf("share"), shares)
+    }
+
+    @Test
+    fun `someone shopping shows iOS's banner, read as one sentence, and it goes when they stop`() {
+        show(Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers))
+        assertTrue(compose.onAllNodesWithText("is shopping now", substring = true).fetchSemanticsNodes().isEmpty())
+
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers, shoppers = listOf("Aleesha"))
+        compose.waitForIdle()
+        // One stop for TalkBack: the cart glyph says nothing, the sentence is the banner's.
+        val banner =
+            compose.onNode(
+                hasText("Aleesha is shopping now") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+                useUnmergedTree = false,
+            )
+        banner.assertIsDisplayed()
+        val merged = banner.fetchSemanticsNode()
+        assertEquals(listOf("Aleesha is shopping now"), merged.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
+        assertTrue(merged.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
+
+        state =
+            Gallery.state(
+                Gallery.viewerCopy,
+                Gallery.viewerItems,
+                members = Gallery.viewerMembers,
+                shoppers = listOf("Aleesha", "Sam", "Jo"),
+            )
+        compose.waitForIdle()
+        compose.onNodeWithText("Aleesha and 2 others are shopping now").assertIsDisplayed()
+
+        state = Gallery.state(Gallery.viewerCopy, Gallery.viewerItems, members = Gallery.viewerMembers)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("is shopping now", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

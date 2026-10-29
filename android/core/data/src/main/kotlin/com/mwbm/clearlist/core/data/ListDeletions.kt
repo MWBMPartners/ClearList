@@ -30,7 +30,8 @@ public class RepositoryListDeletion(
 /**
  * [ItemDeleteUndo]'s storage and sync for one list screen: an item is available while that list and the item are
  * still on it (a collaborator may delete either during the window), and its deletion goes through
- * [ListRepository.deleteItem], on [writes] so it finishes even if the screen goes away.
+ * [ListRepository.commitPendingDelete] (which also deletes it from a list made view-only during the window), on
+ * [writes] so it finishes even if the screen goes away.
  */
 public class RepositoryItemDeletion(
     private val repository: ListRepository,
@@ -44,7 +45,7 @@ public class RepositoryItemDeletion(
 
     override fun delete(item: ListItem) {
         val list = list() ?: return
-        writes.launch { repository.deleteItem(list, item.id) }
+        writes.launch { repository.commitPendingDelete(list, item.id) }
     }
 }
 

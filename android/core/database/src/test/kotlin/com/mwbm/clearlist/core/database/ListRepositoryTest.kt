@@ -462,6 +462,34 @@ class ListRepositoryTest {
         }
 
     @Test
+    fun `an Undo window's end deletes the item even from a copy made view-only meanwhile, sending nothing, but never another account's`() =
+        runTest {
+            val viewing = shared.copy(shareRole = ShareRole.VIEWER)
+            val revoked = shared.copy(id = id(7), name = "Left", shareRole = ShareRole.REVOKED, isArchived = true)
+            val copyB = shared.copy(id = id(8), sharedAccountScope = ACCOUNT_B, name = "B's party")
+            val app =
+                start {
+                    put(viewing, milk)
+                    put(revoked, eggs)
+                    put(copyB, milk.copy(id = id(30)))
+                }
+
+            // Item Details' Delete is refused on a view-only copy; the end of a window opened before it was isn't.
+            assertFalse(app.repository.deleteItem(viewing, milk.id))
+            assertTrue(app.repository.commitPendingDelete(viewing, milk.id))
+            assertTrue(app.repository.commitPendingDelete(revoked, eggs.id))
+            assertFalse(app.repository.commitPendingDelete(copyB, id(30)))
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+
+            assertTrue(app.items(viewing).isEmpty())
+            assertTrue(app.items(revoked).isEmpty())
+            assertEquals(1, app.items(copyB).size)
+            assertTrue(backend.calls.isEmpty())
+            assertTrue(backend.activity.isEmpty())
+        }
+
+    @Test
     fun `an item's photo is kept on this device only, replaced, removed, and only for an item of that copy`() =
         runTest {
             val app = start { put(shared, milk) }

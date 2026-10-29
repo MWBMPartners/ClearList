@@ -1,0 +1,141 @@
+diff --git a/ios/Clearlist/ModelsList.swift b/ios/Clearlist/ModelsList.swift
+--- a/ios/Clearlist/ModelsList.swift
++++ b/ios/Clearlist/ModelsList.swift
+@@ -77,7 +77,10 @@
+     var legacyRecoveryCompleted: Bool = false
+ 
+     func isVisible(in scope: String) -> Bool {
+-        !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
++        #if DEBUG
++        if MembersGallery.role != nil { return true }
++        #endif
++        return !isSharedRemotely || (scope != "guest" && sharedAccountScope == scope)
+     }
+ 
+     func isEligibleForBackup(in scope: String) -> Bool {
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -57,7 +57,7 @@
+             ("Eggs", "🥚", .dairy, true),
+         ], minutesAgo: 51)
+         _ = list("Generic packing", "🧳", .packing, "#FF9500", pinned: true, items: [], minutesAgo: 60 * 24 * 7)
+-        _ = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
++        let loved = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
+             ("The play that goes wrong", "🎭", .other, false),
+             ("South African restaurant", "🍽️", .other, false),
+             ("Thailand", "🏝️", .other, false),
+@@ -67,6 +67,16 @@
+             ("Wine tasting", "🍷", .other, false),
+             ("Cinema night", "🍿", .other, false),
+         ], minutesAgo: 47)
++        // The members gallery: the LOML list as the copy Aleesha shared with this user.
++        if let role = MembersGallery.role {
++            loved.isSharedRemotely = true
++            loved.sharedAccountScope = SupabaseManager.shared.accountScope
++            loved.shareRole = role
++            loved.shareOwnerId = MembersGallery.ownerID
++            for item in loved.items { item.addedBy = "Aleesha" }
++            // The list as it shows after its first five opens, without the mic tip, the same in every capture.
++            UserDefaults.standard.set(6, forKey: "clearlist.tipShownCount")
++        }
+         _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
+             ("Book the hall", "📅", .other, false),
+             ("Order the cake", "🎂", .bakery, false),
+@@ -86,10 +96,41 @@
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look", "viewer", "revoked": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
+     }
++}
++
++/// The members gallery (`-ClearlistGallery viewer|revoked`), for reference screenshots only: the LOML list as a
++/// view-only copy Aleesha shared, with her shopping it now, or as the read-only copy left once access ended (the
++/// engine has forgotten its members). Shown signed out, so the copy is treated as this account's.
++enum MembersGallery {
++    static var role: String? {
++        switch StyleGallery.screen {
++        case "viewer": return "viewer"
++        case "revoked": return "revoked"
++        default: return nil
++        }
++    }
++
++    static let ownerID = "aleesha"
++    static let myID = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
++
++    /// The header's people: Aleesha and this user while shared; nobody once access ended.
++    static var participants: [Collaborator]? {
++        switch role {
++        case "viewer":
++            return [
++                Collaborator(id: ownerID, name: "Aleesha", isCurrentUser: false),
++                Collaborator(id: myID, name: "Xavi", isCurrentUser: true),
++            ]
++        case "revoked": return []
++        default: return nil
++        }
++    }
++
++    static var shoppers: [String]? { role == "viewer" ? ["Aleesha"] : nil }
+ }
+ #endif
+diff --git a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift
++++ b/ios/Clearlist/ViewsListDetailView.swift
+@@ -83,6 +83,9 @@
+ 
+     /// Members of this shared list mapped into the avatar UI model.
+     private var shareParticipants: [Collaborator] {
++        #if DEBUG
++        if let gallery = MembersGallery.participants { return gallery }
++        #endif
+         let myId = (SupabaseManager.shared.currentUserId ?? "").lowercased()
+         return (syncEngine.membersByList[list.id] ?? []).map { member in
+             Collaborator(
+@@ -93,6 +96,22 @@
+         }
+     }
+ 
++    /// The members gallery's captures skip the alerts permission prompt (a system alert over the list).
++    private var promptsForAlerts: Bool {
++        #if DEBUG
++        if MembersGallery.role != nil { return false }
++        #endif
++        return list.isSharedRemotely
++    }
++
++    private var galleryShoppers: [String]? {
++        #if DEBUG
++        return MembersGallery.shoppers
++        #else
++        return nil
++        #endif
++    }
++
+     /// True when the current user can only view this shared list.
+     private var isReadOnlyShare: Bool {
+         !ListViewSafety.isAvailable(list, in: modelContext) || list.isSharedViewer
+@@ -363,7 +382,7 @@
+                     .transition(.move(edge: .top).combined(with: .opacity))
+             }
+ 
+-            if let shoppers = syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
++            if let shoppers = galleryShoppers ?? syncEngine.shoppersByList[list.id], !shoppers.isEmpty {
+                 ShoppingNowBanner(names: shoppers)
+                     .transition(.move(edge: .top).combined(with: .opacity))
+             }
+@@ -458,7 +477,7 @@
+         .task(id: list.isSharedRemotely) {
+             // A shared list asks once for alert permission: who gave you what,
+             // and who collected what.
+-            if list.isSharedRemotely { await ListAlerts.shared.enable(prompting: true) }
++            if promptsForAlerts { await ListAlerts.shared.enable(prompting: true) }
+         }
+         .task {
+             guard !hasLoaded, ListViewSafety.isAvailable(list, in: modelContext) else { return }

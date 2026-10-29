@@ -147,9 +147,15 @@ abstract class ViewModelTestBase {
                 backgroundScope,
             )
         val realtime =
-            RealtimeClient(backgroundScope, RealtimeSocketFactory { _, _, _ -> Socket(sent) }, "https://example.invalid", "anon") {
-                auth.currentAccessToken
-            }
+            RealtimeClient(
+                backgroundScope,
+                RealtimeSocketFactory { _, onMessage, _ ->
+                    deliver = onMessage
+                    Socket(sent)
+                },
+                "https://example.invalid",
+                "anon",
+            ) { auth.currentAccessToken }
         val engine =
             SharedListSyncEngine(auth, backend, RoomSharedListStore(db), InMemoryPreferenceStore(), backgroundScope, realtime = realtime)
         backend.offline = true
@@ -179,6 +185,26 @@ abstract class ViewModelTestBase {
             )
         runCurrent()
         return Screen(vm, store, db, repository, engine, auth)
+    }
+
+    /** What the realtime socket hands the client, once one is open. */
+    private var deliver: ((String) -> Unit)? = null
+
+    /** A frame from the server on the open socket, handled before this returns. */
+    protected fun TestScope.receive(frame: String) {
+        checkNotNull(deliver) { "No socket is open" }(frame)
+        runCurrent()
+    }
+
+    /** The server accepts the latest join of [topic]. */
+    protected fun TestScope.joinAccepted(topic: String) {
+        val ref =
+            sent
+                .map { Json.parseToJsonElement(it).jsonObject }
+                .last { it.getValue("topic").jsonPrimitive.content == topic && it.getValue("event").jsonPrimitive.content == "phx_join" }
+                .getValue("ref")
+                .jsonPrimitive.content
+        receive("""{"topic":"$topic","event":"phx_reply","payload":{"status":"ok"},"ref":"$ref"}""")
     }
 
     /** The realtime events sent on [topic], in order. */
