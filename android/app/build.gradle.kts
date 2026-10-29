@@ -55,6 +55,8 @@ dependencies {
     implementation(project(":feature:itemdetail"))
     // The Analytics tab, Receipts and a receipt.
     implementation(project(":feature:analytics"))
+    // The receipt scanner, opened from Analytics and Receipts.
+    implementation(project(":feature:receipts"))
     // The sign-in screen the app opens on, and its sheet.
     implementation(project(":feature:auth"))
     // The name prompt before a join.

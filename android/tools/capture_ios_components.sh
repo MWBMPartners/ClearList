@@ -47,6 +47,13 @@
 #   activity           an editor's copy with More ▸ Activity open: one entry of each kind, 2 minutes to a week old
 #   activity-empty     the same with nothing in the feed yet
 #   muted              an editor's copy just after Mute Alerts: "Alerts muted for this list" above the add bar
+# The receipt scanner: CLEARLIST_IOS_PATCH=tools/ios_gallery_scanner.patch opens ReceiptScannerView over Analytics
+# (signed out; the gallery supplies the allowance, a drawn till receipt, and the camera button the simulator lacks):
+#   scanner            "Add Receipt" with "AI scans: 3 of 4 left this month"
+#   scanner-limit      the same with "No AI scans left · Resets 1 Nov"
+#   scanner-ai         reading with AI: the photo, the sparkles, "Analysing with AI…"
+#   scanner-ocr        reading on the device after the AI read failed: the spinner and the fallback banner
+#   scanner-empty      "No Items Found"
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #

@@ -1,0 +1,123 @@
+diff --git a/ios/Clearlist/ContentView.swift b/ios/Clearlist/ContentView.swift
+--- a/ios/Clearlist/ContentView.swift
++++ b/ios/Clearlist/ContentView.swift
+@@ -82,7 +82,7 @@
+             RememberedEmoji.shared.reload(from: modelContext)
+             #if DEBUG
+             StyleGallery.seedIfNeeded(in: modelContext)
+-            if StyleGallery.screen == "analytics" { selectedTab = 1 }
++            if StyleGallery.screen == "analytics" || StyleGallery.isScanner { selectedTab = 1 }
+             #endif
+             activateAccountData(reportingFailure: true)
+             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+diff --git a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift
+@@ -24,6 +24,16 @@
+         return arguments[index + 1]
+     }()
+ 
++    /// The receipt scanner's states (`scanner`, `scanner-limit`, `scanner-ai`, `scanner-ocr`, `scanner-empty`), over Analytics.
++    static var isScanner: Bool { screen?.hasPrefix("scanner") == true }
++
++    /// The allowance the scanner's foot shows (signed out, the app has none): 3 of 4, or none left (`scanner-limit`).
++    static var scanBalance: ScanBalance? {
++        guard isScanner else { return nil }
++        let resets = ISO8601DateFormatter().date(from: "2026-11-01T00:00:00Z")
++        return screen == "scanner-limit" ? ScanBalance(remaining: 0, resetsAt: resets) : ScanBalance(remaining: 3, resetsAt: resets)
++    }
++
+     static let lovedName = "Things to do with the LOML"
+     static let groceriesName = "Groceries"
+ 
+@@ -92,4 +102,29 @@
+         }
+     }
+ }
++#if canImport(UIKit)
++import UIKit
++
++extension StyleGallery {
++    /// The photo the scanner shows while it reads (`scanner-ai`, `scanner-ocr`): a till receipt, 600 x 900.
++    static func receiptImage() -> UIImage {
++        let format = UIGraphicsImageRendererFormat.default()
++        format.scale = 1
++        return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 900), format: format).image { _ in
++            UIColor.white.setFill()
++            UIRectFill(CGRect(x: 0, y: 0, width: 600, height: 900))
++            let title: [NSAttributedString.Key: Any] = [.font: UIFont(name: "Menlo-Bold", size: 64)!, .foregroundColor: UIColor.black]
++            let body: [NSAttributedString.Key: Any] = [.font: UIFont(name: "Menlo-Regular", size: 34)!, .foregroundColor: UIColor.black]
++            ("TESCO" as NSString).draw(at: CGPoint(x: 205, y: 60), withAttributes: title)
++            let rows = [("MILK", "1.45"), ("BREAD", "1.40"), ("EGGS", "3.70"), ("BANANAS", "0.95"), ("CHEDDAR", "3.25"), ("", ""), ("TOTAL", "10.75")]
++            for (index, row) in rows.enumerated() {
++                let y = 220 + CGFloat(index) * 70
++                (row.0 as NSString).draw(at: CGPoint(x: 50, y: y), withAttributes: body)
++                let price = row.1 as NSString
++                price.draw(at: CGPoint(x: 550 - price.size(withAttributes: body).width, y: y), withAttributes: body)
++            }
++        }
++    }
++}
++#endif
+ #endif
+diff --git a/ios/Clearlist/ViewsAnalyticsView.swift b/ios/Clearlist/ViewsAnalyticsView.swift
+--- a/ios/Clearlist/ViewsAnalyticsView.swift
++++ b/ios/Clearlist/ViewsAnalyticsView.swift
+@@ -127,6 +127,9 @@
+         .sheet(isPresented: $showExportSheet) {
+             ExportSheet()
+         }
++        #if DEBUG
++        .task { if StyleGallery.isScanner { showReceiptScanner = true } }
++        #endif
+         .task(id: sectionKey) { refreshSection(sectionKey) }
+         .task(id: seriesKey) { refreshSeries(seriesKey) }
+         .task(id: lookupKey) { await refreshItemLookup(lookupKey) }
+diff --git a/ios/Clearlist/ViewsComponentsImagePicker.swift b/ios/Clearlist/ViewsComponentsImagePicker.swift
+--- a/ios/Clearlist/ViewsComponentsImagePicker.swift
++++ b/ios/Clearlist/ViewsComponentsImagePicker.swift
+@@ -69,7 +69,7 @@
+             }
+ 
+             VStack(spacing: 12) {
+-                if UIImagePickerController.isSourceTypeAvailable(.camera) {
++                if UIImagePickerController.isSourceTypeAvailable(.camera) || StyleGallery.isScanner {
+                     sourceButton(cameraTitle, systemImage: "camera.fill", isPrimary: true) { onPick(.camera) }
+                 }
+                 sourceButton(libraryTitle, systemImage: "photo.on.rectangle.angled") { onPick(.photoLibrary) }
+diff --git a/ios/Clearlist/ViewsReceiptScannerView.swift b/ios/Clearlist/ViewsReceiptScannerView.swift
+--- a/ios/Clearlist/ViewsReceiptScannerView.swift
++++ b/ios/Clearlist/ViewsReceiptScannerView.swift
+@@ -72,6 +72,23 @@
+             if let initialImage, phase == .pickSource { process(initialImage) }
+         }
+         .task { await scanAllowance.refresh() }
++        #if DEBUG
++        .task {
++            switch StyleGallery.screen {
++            case "scanner-ai":
++                capturedImage = StyleGallery.receiptImage()
++                usingClaudeVision = true
++                phase = .processing
++            case "scanner-ocr":
++                capturedImage = StyleGallery.receiptImage()
++                claudeError = "You've used your 4 free AI scans this month. Resets 1 Nov."
++                phase = .processing
++            case "scanner-empty":
++                phase = .noItems
++            default: break
++            }
++        }
++        #endif
+         .onDisappear {
+             // Cancel closes the sheet mid-parse: stop the parse and end only this scan's activity.
+             processingTask?.cancel()
+@@ -107,7 +124,7 @@
+             showPicker = true
+         }
+         .safeAreaInset(edge: .bottom) {
+-            if let balance = scanAllowance.current {
++            if let balance = scanAllowance.current ?? StyleGallery.scanBalance {
+                 Label(ScanBalanceText.scannerLine(balance), systemImage: "sparkles")
+                     .font(.app(.footnote))
+                     .foregroundStyle(.secondary)

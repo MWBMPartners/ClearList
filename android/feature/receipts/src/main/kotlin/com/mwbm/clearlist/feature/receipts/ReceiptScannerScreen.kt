@@ -1,0 +1,483 @@
+package com.mwbm.clearlist.feature.receipts
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.ParsedReceipt
+import com.mwbm.clearlist.core.network.ScanBalanceText
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/**
+ * A receipt the scanner has read, handed to the review screen (iOS `ReceiptReviewView(parsed:accentColor:targetList:
+ * aiFallbackMessage:)`): what was read, the list the scan was started from (check-off targets it), and why the AI
+ * read failed, if it did.
+ */
+@Immutable
+public data class ScannedReceipt(
+    val parsed: ParsedReceipt,
+    val targetListId: UUID?,
+    val aiFallbackMessage: String?,
+)
+
+/**
+ * The review screen the scanner hands a read receipt to (M11c's): drawn in the scanner's sheet, as iOS swaps its phase
+ * to `ReceiptReviewView`; [done] closes the scanner once the receipt is saved or dropped.
+ */
+public fun interface ReceiptReview {
+    @Composable
+    public fun Content(
+        receipt: ScannedReceipt,
+        done: () -> Unit,
+    )
+}
+
+/**
+ * The receipt scanner (iOS `ReceiptScannerView` in a sheet): for a scan started from a list, [targetListId] names it.
+ * Its view model lives as long as this showing does. A receipt read goes to [review]; with none (the review screen
+ * comes with M11c) the scanner closes there, and nothing is saved. [onDismiss] runs once it has slid away.
+ */
+@Composable
+public fun ReceiptScanner(
+    onDismiss: () -> Unit,
+    targetListId: UUID? = null,
+    review: ReceiptReview? = null,
+) {
+    val showing = rememberSaveable { UUID.randomUUID().toString() }
+    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "The receipt scanner needs a ViewModelStoreOwner" }
+    val stores = remember(parent) { ShowingStores.of(parent) }
+    val owner = remember(stores, showing, parent) { stores.owner(showing, parent) }
+    val viewModel = hiltViewModel<ReceiptScannerViewModel>(owner, key = "scanner")
+    // Taken away without closing (the host's screens rebuilt for another account): the showing ends, its read with it.
+    // A rotation keeps it.
+    val activity = LocalActivity.current
+    DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
+    ReceiptScannerSheet(viewModel, targetListId, review) {
+        stores.clear(showing)
+        onDismiss()
+    }
+}
+
+/** The scanner's sheet on its view model: the sources, the camera and its permission, the photo picker and Files. */
+@Composable
+public fun ReceiptScannerSheet(
+    viewModel: ReceiptScannerViewModel,
+    targetListId: UUID?,
+    review: ReceiptReview?,
+    onDismiss: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) {
+        viewModel.shown()
+        // Cancel, Back or a swipe closes the sheet mid-read: the read stops (iOS `onDisappear`). A rotation doesn't.
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.close() }
+    }
+    val context = LocalContext.current
+    val cameraAvailable = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    var camera by rememberSaveable { mutableStateOf<CameraAccess?>(null) }
+    // Back from the settings with the camera allowed: the camera opens.
+    LifecycleResumeEffect(camera) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (camera == CameraAccess.DENIED && granted) camera = CameraAccess.GRANTED
+        onPauseOrDispose {}
+    }
+    val permission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            camera = if (granted) CameraAccess.GRANTED else CameraAccess.DENIED
+        }
+    val library =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(viewModel::process) }
+    // iOS's document picker types: images (PNG, JPEG, HEIC…) and PDF.
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::process) }
+    val actions =
+        remember(viewModel, context) {
+            ReceiptScannerActions(
+                scanPaperReceipt = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        camera = CameraAccess.GRANTED
+                    } else {
+                        permission.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                uploadPhoto = { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                importFiles = { files.launch(arrayOf("image/*", "application/pdf")) },
+                tryAnotherPhoto = viewModel::tryAnotherPhoto,
+                enterManually = viewModel::enterManually,
+            )
+        }
+    ReceiptScannerSheet(state, actions, cameraAvailable, targetListId, review, onDismiss)
+    camera?.let { access ->
+        ReceiptCameraScreen(
+            access = access,
+            session = rememberCameraXSession(),
+            onPhoto = { photo ->
+                camera = null
+                viewModel.process(photo)
+            },
+            onCancel = { camera = null },
+            onOpenSettings = { context.openAppSettings() },
+        )
+    }
+}
+
+/** This app's page in the system settings, where a refused camera is turned back on. */
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}
+
+/** What the scanner's controls do. */
+@Immutable
+internal class ReceiptScannerActions(
+    val scanPaperReceipt: () -> Unit = {},
+    val uploadPhoto: () -> Unit = {},
+    val importFiles: () -> Unit = {},
+    val tryAnotherPhoto: () -> Unit = {},
+    val enterManually: () -> Unit = {},
+)
+
+/**
+ * The scanner's sheet for [state] (iOS `ReceiptScannerView`'s `NavigationStack` at the large detent): "Scan Receipt"
+ * and Cancel over the sources, the read under way, or "No Items Found"; the review screen ([review]) once read. With no
+ * [review] the sheet closes there. [cameraAvailable] offers Scan Paper Receipt (iOS: only with a camera).
+ */
+@Composable
+internal fun ReceiptScannerSheet(
+    state: ReceiptScannerState,
+    actions: ReceiptScannerActions,
+    cameraAvailable: Boolean,
+    targetListId: UUID?,
+    review: ReceiptReview?,
+    onDismiss: () -> Unit,
+) {
+    val sheet = rememberClearlistSheetState(DETENTS)
+    val scope = rememberCoroutineScope()
+    val dismissed by rememberUpdatedState(onDismiss)
+    var closed by remember { mutableStateOf(false) }
+    val close: () -> Unit = {
+        if (!closed) {
+            closed = true
+            scope.launch {
+                sheet.hide()
+                dismissed()
+            }
+        }
+    }
+    val reviewing = state.phase == ScanPhase.REVIEW
+    // The review screen is M11c's: until it's there, a read receipt closes the scanner (a frame on, so a sheet that
+    // has only just appeared has begun to slide in, and its slide away isn't cut short by it).
+    if (reviewing && review == null) {
+        LaunchedEffect(Unit) {
+            withFrameNanos {}
+            close()
+        }
+    }
+    LocalSheetWindow.current.Show(sheet, { if (!closed) dismissed() }, showsGrabber = false, containerColor = sheetBackground()) {
+        val inPlace = LocalSheetsInPlace.current
+        Column(Modifier.fillMaxSize()) {
+            if (!reviewing) {
+                SheetBar(stringResource(R.string.scanner_title), leading = { SheetButton(stringResource(R.string.scanner_cancel), close) })
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (state.phase) {
+                    ScanPhase.PICK_SOURCE -> PickSource(state, actions, cameraAvailable)
+                    ScanPhase.PROCESSING -> Processing(state)
+                    ScanPhase.NO_ITEMS -> NoItems(state, actions)
+                    ScanPhase.REVIEW ->
+                        state.parsed?.let { parsed ->
+                            review?.Content(ScannedReceipt(parsed, targetListId, state.aiFallbackMessage), close)
+                        }
+                }
+            }
+            // Clear of the navigation bar (or, drawn in place, the home indicator it stands in for).
+            Spacer(
+                if (inPlace !=
+                    null
+                ) {
+                    Modifier.height(inPlace.bottomInset)
+                } else {
+                    Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
+                },
+            )
+        }
+    }
+}
+
+private val DETENTS = listOf(SheetDetent.Large)
+
+/**
+ * "Add Receipt" (iOS `ImageSourcePicker`, ViewsComponentsImagePicker.swift:44-99): the receipt glyph, the title and
+ * prompt, the camera (when there is one), the photo library and Files; at the foot, this month's AI scans
+ * (`scan-allowance`) once the server has said.
+ */
+@Composable
+private fun PickSource(
+    state: ReceiptScannerState,
+    actions: ReceiptScannerActions,
+    cameraAvailable: Boolean,
+) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Symbol("doc.text.viewfinder", 64f, ScannerAccent)
+        Spacer(Modifier.height(32.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(
+                stringResource(R.string.scanner_add_receipt),
+                Modifier.semantics { heading() },
+                style = appText(24f, SystemLabel.primary(), FontWeight.Bold),
+            )
+            BasicText(
+                stringResource(R.string.scanner_add_receipt_message),
+                style = appText(16f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
+            )
+        }
+        Spacer(Modifier.height(32.dp))
+        Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (cameraAvailable) {
+                SourceButton(
+                    stringResource(R.string.scanner_scan_paper),
+                    "camera.fill",
+                    primary = true,
+                    actions.scanPaperReceipt,
+                )
+            }
+            SourceButton(stringResource(R.string.scanner_upload_photo), "photo.on.rectangle.angled", primary = false, actions.uploadPhoto)
+            SourceButton(stringResource(R.string.scanner_import_files), "folder.fill", primary = false, actions.importFiles)
+        }
+        Spacer(Modifier.weight(1f))
+        // iOS `safeAreaInset(edge: .bottom)`: the line sits on the foot, the rest centred above it.
+        state.allowance?.let { balance ->
+            Row(
+                Modifier.padding(bottom = 8.dp).testTag("scan-allowance").semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val secondary = SystemLabel.secondary()
+                Symbol("sparkles", 13f, secondary)
+                BasicText(
+                    ScanBalanceText.scannerLine(balance, locale = LocalLocale.current.platformLocale),
+                    style = appText(AppTextStyle.FOOTNOTE, secondary),
+                )
+            }
+        }
+    }
+}
+
+/** A source (iOS `sourceButton`): the camera in the accent, the others on the style's field colour. */
+@Composable
+private fun SourceButton(
+    title: String,
+    symbol: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+) {
+    val tokens = ClearlistTheme.tokens
+    val content = if (primary) tokens.onListColor else SystemLabel.primary()
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (primary) ScannerAccent else tokens.colors.field, shape)
+            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .padding(vertical = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol(symbol, 16f, content)
+        BasicText(title, style = appText(16f, content, FontWeight.SemiBold))
+    }
+}
+
+/**
+ * Reading (iOS `processingView`): the photo (at most 200 tall), then the AI's sparkles with "Analysing with AI…", or a
+ * spinner with "Reading receipt…"; and, when the AI read failed, why, while the device reads it.
+ */
+@Composable
+private fun Processing(state: ReceiptScannerState) {
+    CentredColumn {
+        state.photo?.let { photo -> PhotoPreview(photo) }
+        if (state.usingAi) {
+            Box(Modifier.size(56.dp).background(ScannerAccent.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                Symbol("sparkles", 24f, ScannerAccent)
+            }
+            BasicText(stringResource(R.string.scanner_analysing), style = appText(17f, SystemLabel.primary(), FontWeight.Medium))
+            BasicText(stringResource(R.string.scanner_claude_reading), style = appText(14f, SystemLabel.secondary()))
+        } else {
+            CircularProgressIndicator(Modifier.size(28.dp), color = SystemLabel.secondary(), strokeWidth = 3.dp)
+            BasicText(stringResource(R.string.scanner_reading), style = appText(17f, SystemLabel.secondary()))
+            BasicText(stringResource(R.string.scanner_extracting), style = appText(14f, SystemLabel.tertiary()))
+        }
+        state.aiFallbackMessage?.let { message -> AiFallbackBanner(message, Modifier.padding(horizontal = 20.dp)) }
+    }
+}
+
+/** The photo being read, fitted into 200 tall with rounded corners and a soft shadow. */
+@Composable
+private fun PhotoPreview(photo: Bitmap) {
+    val image = remember(photo) { photo.asImageBitmap() }
+    val shape = RoundedCornerShape(12.dp)
+    val aspect = if (photo.height > 0) photo.width.toFloat() / photo.height else 1f
+    Image(
+        image,
+        contentDescription = null,
+        modifier =
+            Modifier
+                .heightIn(max = 200.dp)
+                .widthIn(max = (200 * aspect).dp)
+                .shadow(4.dp, shape)
+                .clip(shape),
+        contentScale = ContentScale.Fit,
+    )
+}
+
+/**
+ * "No Items Found" (iOS `noItemsView`): the magnifier, the advice, why the AI read failed if it did, "Try Another Photo"
+ * and "Enter Items Manually".
+ */
+@Composable
+private fun NoItems(
+    state: ReceiptScannerState,
+    actions: ReceiptScannerActions,
+) {
+    CentredColumn {
+        Symbol("doc.text.magnifyingglass", 56f, SystemLabel.secondary())
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(
+                stringResource(R.string.scanner_no_items),
+                Modifier.semantics { heading() },
+                style = appText(22f, SystemLabel.primary(), FontWeight.Bold),
+            )
+            BasicText(
+                stringResource(R.string.scanner_no_items_message),
+                style = appText(15f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
+            )
+        }
+        state.aiFallbackMessage?.let { AiFallbackBanner(it) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val shape = RoundedCornerShape(14.dp)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(ScannerAccent, shape)
+                    .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = actions.tryAnotherPhoto)
+                    .padding(vertical = 15.dp),
+                contentAlignment = Alignment.Center,
+            ) { BasicText(stringResource(R.string.scanner_try_another), style = appText(16f, Color.White, FontWeight.SemiBold)) }
+            Box(
+                Modifier
+                    .heightIn(min = 44.dp)
+                    .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = actions.enterManually),
+                contentAlignment = Alignment.Center,
+            ) { BasicText(stringResource(R.string.scanner_enter_manually), style = appText(15f, ScannerAccent, FontWeight.Medium)) }
+        }
+    }
+}
+
+/** iOS's `VStack(spacing: 20) { Spacer() … Spacer() }.padding(.horizontal, 32)`: the content centred in the sheet. */
+@Composable
+private fun CentredColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
+}
+
+/** The AI read failed and the device read the receipt instead (iOS `ReceiptAIFallbackBanner`). */
+@Composable
+internal fun AiFallbackBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val text = stringResource(R.string.scanner_ai_unavailable, message)
+    Row(
+        modifier
+            .background(ClearlistTheme.colors.field, RoundedCornerShape(10.dp))
+            .padding(10.dp)
+            .semantics(mergeDescendants = true) { contentDescription = text },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("exclamationmark.triangle", 12f, ClearlistTheme.tokens.system.orange)
+        BasicText(text, style = appText(12f, SystemLabel.secondary()))
+    }
+}

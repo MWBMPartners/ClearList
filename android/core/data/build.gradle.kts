@@ -11,6 +11,8 @@ dependencies {
     // The rules the repositories write by (add, reorder, emoji memory), and the types the stores hold (PurchaseRecord, LearnedStoreLayout).
     api(project(":core:features-logic"))
     testImplementation(libs.kotlinx.coroutines.test)
+    // The receipt scanner's AI read (ClaudeReceiptService) over real HTTP.
+    testImplementation(libs.okhttp.mockwebserver)
 }
 
 // IosSettingsSourcesTest reads the iOS app's Swift files (this repository's ios/), so a key iOS adds fails it here.

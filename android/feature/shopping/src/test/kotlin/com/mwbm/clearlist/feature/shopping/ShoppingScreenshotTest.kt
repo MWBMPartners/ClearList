@@ -61,16 +61,13 @@ class ShoppingScreenshotTest(
         capture("shopping-basket")
     }
 
-    /**
-     * iOS `shopping-summary-*`: "3 of 4 items collected", Finish and Keep Shopping. iOS also offers Scan Receipt on a
-     * grocery list; Android shows it once the receipt scanner exists (M11b), as `summary-scan-receipt` draws it.
-     */
+    /** iOS `shopping-summary-*`: "3 of 4 items collected", Scan Receipt (a grocery list), Finish and Keep Shopping. */
     @Test
     fun summary() {
         compose.showForCapture(style, dark) {
             ShoppingMode(
                 ShoppingSamples.state(summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = false)),
-                ShoppingModeActions(),
+                ShoppingModeActions(scanReceipt = {}),
             )
         }
         capture("shopping-summary")
@@ -206,7 +203,7 @@ class ShoppingStatesScreenshotTest(
                     ShoppingSamples.groceries.copy(isPermanent = true),
                     summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = true),
                 ),
-                ShoppingModeActions(),
+                ShoppingModeActions(scanReceipt = {}),
             )
         }
         capture("summary-permanent")

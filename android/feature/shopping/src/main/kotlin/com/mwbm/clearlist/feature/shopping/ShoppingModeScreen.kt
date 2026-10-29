@@ -97,8 +97,8 @@ public class ShoppingModeActions(
     public val keepShopping: () -> Unit = {},
     public val finish: () -> Unit = {},
     /**
-     * The summary's Scan Receipt on a grocery list (iOS opens the receipt scanner for the list, then finishes): null,
-     * and the button not drawn, until the receipt scanner exists (M11b).
+     * The summary's Scan Receipt on a grocery list (iOS opens the receipt scanner for the list, then finishes;
+     * `StartShopping` does so through [ShoppingModeViewModel.scanReceipt]): null, and the button not drawn, without one.
      */
     public val scanReceipt: (() -> Unit)? = null,
 )
