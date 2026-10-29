@@ -7,6 +7,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
 import com.mwbm.clearlist.testing.screenshot.captureRoot
@@ -200,6 +201,69 @@ class ListDetailDueScreenshotTest(
 }
 
 /**
+ * The event (tools/ios_gallery_event.patch), in each style, light and dark, beside iOS's `event-…` (the Event sheet
+ * on the LOML list with no event yet, docs/ios-reference/components/event-*), `event-card-…` (its card),
+ * `event-details-…` (the sheet on it), `event-shared-…` (the card on a shared copy, with who's coming) and
+ * `event-rsvp-…` (that copy's sheet at the large detent, with Who's Coming). In British English, as the iOS captures
+ * are. The countdown counts from the gallery's time, not the capture's, so its numbers differ.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailEventScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun capture(
+        screen: String,
+        state: ListDetailState,
+        eventSheet: SheetDetent? = null,
+    ) = compose.captureListScreen(
+        screen,
+        style,
+        dark,
+        state,
+        panel = Gallery.panel(checkNotNull(state.content).list, checkNotNull(state.content).items),
+        eventSheet = eventSheet,
+    )
+
+    private val shared: ListDetailState
+        get() =
+            Gallery
+                .state(Gallery.eventShared, Gallery.sharedLomlItems, members = Gallery.eventMembers)
+                .copy(eventReplies = Gallery.eventReplies)
+
+    /** iOS `event-<style>-<mode>.png`: More ▸ Add Event Details on the LOML list: the switch off, no place yet. */
+    @Test
+    fun event() = capture("event", Gallery.state(Gallery.loml, Gallery.lomlItems), eventSheet = SheetDetent.Medium)
+
+    /** iOS `event-card-<style>-<mode>.png`: the list with its card: the countdown, "Sun 1 Nov at 19:00", the place. */
+    @Test
+    fun eventCard() = capture("event-card", Gallery.state(Gallery.eventLoml, Gallery.lomlItems))
+
+    /** iOS `event-details-<style>-<mode>.png`: the card's tap: Starts, the place, Open in Maps and Remove Event Details. */
+    @Test
+    fun eventDetails() = capture("event-details", Gallery.state(Gallery.eventLoml, Gallery.lomlItems), eventSheet = SheetDetent.Medium)
+
+    /** iOS `event-shared-<style>-<mode>.png`: Aleesha's shared copy, its card saying "2 going · 1 maybe". */
+    @Test
+    fun eventShared() = capture("event-shared", shared)
+
+    /** iOS `event-rsvp-<style>-<mode>.png`: its sheet at the large detent: Who's Coming, your reply Going. */
+    @Test
+    fun eventRsvp() = capture("event-rsvp", shared, eventSheet = SheetDetent.Large)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
  * The screen's other states in each style, light: the Collected group open, a budget, the sort menu, edit mode, an
  * empty list, and the add panel typing, with frequently bought together, an item's Undo and Bulk Add. The iOS gallery
  * doesn't seed these, so there is no iOS capture of them.
@@ -292,6 +356,7 @@ private fun ComposeContentTestRule.captureListScreen(
     text: String = "",
     sheet: AddSheet? = null,
     shareOut: ShareOutChoices? = null,
+    eventSheet: SheetDetent? = null,
 ) {
     setContentForCapture {
         ClearlistTheme(style = style, darkMode = dark) {
@@ -312,13 +377,14 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialFocus = text.isNotEmpty(),
                         initialSheet = sheet,
                         initialShareOut = shareOut,
+                        initialEventSheet = eventSheet,
                     )
                 }
             }
         }
     }
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null) captureScreen(path) else captureRoot(path)
+    if (sortMenu || sheet != null || shareOut != null || eventSheet != null) captureScreen(path) else captureRoot(path)
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */

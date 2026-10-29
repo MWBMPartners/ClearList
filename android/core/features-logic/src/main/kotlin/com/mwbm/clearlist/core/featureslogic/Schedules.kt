@@ -350,13 +350,22 @@ public object EventText {
         }
     }
 
-    /** "Sat 25 Oct, 19:00". The app passes the locale's best pattern for weekday, day, month and time. */
+    /**
+     * "Sun 25 Oct at 19:00", "Sun, Oct 25 at 7:00 PM" (iOS `when`: `weekday(.abbreviated).day().month(.abbreviated)
+     * .hour().minute()`, as event-card-*.png shows it on iOS 26): the weekday, day and month in [datePattern], the
+     * locale's best pattern for them, then "at" and the time on the device's 12/24-hour clock ([DueText.time]), as
+     * Apple's English formats join a date and a time. The app's words are English, as the iOS app's are.
+     */
     public fun whenText(
         date: Instant,
         locale: Locale = Locale.getDefault(),
         zone: ZoneId = ZoneId.systemDefault(),
-        pattern: String = "EEE d MMM, HH:mm",
-    ): String = DateTimeFormatter.ofPattern(pattern, locale).withZone(zone).format(date)
+        datePattern: String = "EEE d MMM",
+        use24Hour: Boolean? = null,
+    ): String {
+        val day = DateTimeFormatter.ofPattern(datePattern, locale).withZone(zone).format(date)
+        return "$day at ${DueText.time(date, zone, locale, use24Hour)}"
+    }
 
     /** "4 going · 1 maybe", or null before anyone says they're coming. Replies are `list_rsvps` statuses by user. */
     public fun rsvpSummary(replies: Map<String, String>): String? {

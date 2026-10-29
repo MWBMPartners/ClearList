@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
@@ -329,12 +330,16 @@ private fun GroupedRow(
 
 /**
  * A sheet's navigation bar (iOS 26 inline title in a sheet's `NavigationStack`): glass buttons 16 in, the title
- * centred between them, or from the leading edge when it's too long to centre.
+ * centred between them, or from the leading edge when it's too long to centre. It's [height] tall, its title and
+ * buttons centred [centre] below its top (its middle by default); a Form sheet's is 66 with them 37 down, as Settings
+ * measured it.
  */
 @Composable
 internal fun SheetBar(
     title: String,
     leading: (@Composable () -> Unit)? = null,
+    height: Dp = SHEET_BAR_HEIGHT,
+    centre: Dp? = null,
     trailing: @Composable () -> Unit,
 ) {
     val colors = ClearlistTheme.colors
@@ -350,7 +355,7 @@ internal fun SheetBar(
             )
             Box { trailing() }
         },
-        modifier = Modifier.fillMaxWidth().height(SHEET_BAR_HEIGHT).padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp),
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val start = measurables[0].measure(loose)
@@ -365,7 +370,7 @@ internal fun SheetBar(
         val centred = (constraints.maxWidth - text.width) / 2
         val x = if (text.width <= constraints.maxWidth - 2 * margin) centred else leadingEdge
         layout(constraints.maxWidth, constraints.maxHeight) {
-            val middle = constraints.maxHeight / 2
+            val middle = centre?.roundToPx() ?: (constraints.maxHeight / 2)
             start.place(0, middle - start.height / 2)
             text.place(x, middle - text.height / 2)
             end.place(constraints.maxWidth - end.width, middle - end.height / 2)

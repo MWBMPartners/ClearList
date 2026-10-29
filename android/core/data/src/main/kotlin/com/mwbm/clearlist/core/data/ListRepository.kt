@@ -119,6 +119,20 @@ public class ListRepository(
         change: (ClearList) -> ClearList,
     ): ClearList? = writeList(list, editable = true, change)
 
+    /**
+     * The Event sheet's Done or Remove Event Details (iOS `ListEventSheet.save`): the list's event date and place, as
+     * given. Nothing is written (and null comes back) when the list as stored has them already, so the list isn't
+     * marked updated for nothing, or on a view-only copy.
+     */
+    public suspend fun setEvent(
+        list: ClearList,
+        date: Instant?,
+        place: String?,
+    ): ClearList? =
+        writeList(list, editable = true) { current ->
+            current.copy(eventDate = date, eventPlace = place).takeIf { date != current.eventDate || place != current.eventPlace }
+        }
+
     /** Pin or unpin (also on a view-only copy: pinning is this device's). */
     public suspend fun setPinned(
         list: ClearList,

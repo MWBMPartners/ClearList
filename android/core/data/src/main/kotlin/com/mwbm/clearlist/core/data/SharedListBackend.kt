@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AcceptInviteResult
 import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
@@ -111,6 +112,15 @@ public interface SharedListBackend {
         listId: UUID,
         muted: Boolean,
     )
+
+    /** Replies to the list's event by lowercase user id (`list_rsvps`): `going`, `maybe` or `not_going`. */
+    public suspend fun fetchRsvps(listId: UUID): Map<String, String>
+
+    /** The caller's reply to the list's event; null takes it back (`clearlist_set_rsvp`). Throws when it couldn't be saved. */
+    public suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    )
 }
 
 /** [SharedListBackend] over the real PostgREST client. */
@@ -205,4 +215,11 @@ public class SupabaseSharedListBackend(
         // iOS ignores whether a membership row matched (ServicesSupabaseManager.swift:799-802).
         rpc.setListMuted(listId, muted)
     }
+
+    override suspend fun fetchRsvps(listId: UUID): Map<String, String> = rest.fetchRsvps(listId)
+
+    override suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    ): Unit = rpc.setRsvp(listId, status)
 }

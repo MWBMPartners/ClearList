@@ -18,4 +18,13 @@ class SwiftTextTest {
         // Zero-width space and the BOM are format characters, not spaces.
         assertEquals("​x﻿", SwiftText.trimmed("​x﻿"))
     }
+
+    @Test
+    fun `trims Swift's whitespaces - spaces and tabs, never line breaks`() {
+        assertEquals("a b", SwiftText.trimmedOfSpaces(" \t\u00A0\u2003a b\u3000 "))
+        assertEquals("\n", SwiftText.trimmedOfSpaces(" \n "))
+        assertEquals("\u0085", SwiftText.trimmedOfSpaces("\u0085"))
+        assertEquals("\u2028", SwiftText.trimmedOfSpaces("\u2028"))
+        assertEquals("", SwiftText.trimmedOfSpaces("\t "))
+    }
 }

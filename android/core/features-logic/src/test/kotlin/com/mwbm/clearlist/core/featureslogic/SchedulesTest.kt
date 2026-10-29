@@ -324,7 +324,17 @@ class SchedulesTest {
         assertEquals(EventPhase.CELEBRATING, EventPhase.of(event, utc("2026-10-22T13:00:01Z")))
         assertEquals(EventPhase.OVER, EventPhase.of(event, utc("2026-10-22T13:00:02Z")))
         assertTrue("25 Oct" in EventText.whenText(utc("2026-10-25T19:00:00Z"), gb, gmt))
-        assertEquals("Sun 25 Oct, 19:00", EventText.whenText(utc("2026-10-25T19:00:00Z"), gb, gmt))
+        // iOS 26 joins the day and the time with "at" (docs/ios-reference/components/event-card-*.png: "Sun 1 Nov at 19:00").
+        assertEquals("Sun 25 Oct at 19:00", EventText.whenText(utc("2026-10-25T19:00:00Z"), gb, gmt))
+        // CLDR puts a narrow no-break space before the day period.
+        assertEquals(
+            "Sun 25 Oct at 7:00 pm",
+            EventText.whenText(utc("2026-10-25T19:00:00Z"), gb, gmt, use24Hour = false).replace('\u202F', ' '),
+        )
+        assertEquals(
+            "Sun, Oct 25 at 7:00 PM",
+            EventText.whenText(utc("2026-10-25T19:00:00Z"), Locale.US, gmt, datePattern = "EEE, MMM d").replace('\u202F', ' '),
+        )
         assertNull(EventText.rsvpSummary(emptyMap()))
         assertEquals("2 going · 1 maybe", EventText.rsvpSummary(mapOf("a" to "going", "b" to "going", "c" to "maybe", "d" to "not_going")))
         assertNull(EventText.rsvpSummary(mapOf("d" to "not_going")))

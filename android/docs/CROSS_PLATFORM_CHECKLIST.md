@@ -258,6 +258,24 @@ After its time a row reads "Overdue · today, HH:MM" in red.
 **Look:** `list_items.due_at` for the three items (whole seconds, `Z`); switching Due off on either phone sends `null`
 and the other phone's row loses its date.
 
+### 13c. An event and who's coming, both ways (M9f)
+
+1. On "Cross 11", iPhone: More ▸ **Add Event Details** → **Date & Time** on → "Starts": the day after tomorrow, 19:00;
+   "Place or address": "Southbank Centre, London" → **Done**.
+2. Android: the card at the top of Cross 11 → the Event sheet → **Your reply**: Going.
+3. iPhone: the card → **Your reply**: Maybe. Then Android: More ▸ **Event Details** → change "Starts" to 20:30 →
+   **Done**.
+4. Android: **Open in Maps**. Then Android: More ▸ Event Details → **Remove Event Details**.
+
+**Expect:** step 1's card shows on Android within about a second: the countdown ("1d …"), "{weekday} {day} {month} at
+19:00" and the place; its sheet shows the date and time the iPhone chose. After step 2 the iPhone's card reads "1
+going" once its sheet or the list opens again (replies aren't live; each phone reads them as the list or the sheet
+opens), and after step 3 Android's reads "1 going · 1 maybe" and its Who's Coming shows A Going and I Maybe. Step 3's
+new time shows on the iPhone as "… at 20:30". Step 4 opens a maps app searching for the place, then the card goes on
+both phones.
+**Look:** `grocery_lists.event_at` (whole seconds, `Z`) and `event_place`; `list_rsvps` rows for A and I; Remove sends
+`null` for both columns.
+
 ## Results
 
 | # | Date | iOS build | Android build | Result | Notes |
@@ -274,5 +292,6 @@ and the other phone's row loses its date.
 | 10 | | | | | |
 | 11 | | | | | |
 | 13 | | | | | |
+| 13c | | | | | |
 
 Record anything that differs from **Expect** in STATUS.md under M8 with the phone, the step and what was seen.

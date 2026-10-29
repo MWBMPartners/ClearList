@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,16 +69,19 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
+import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
+import com.mwbm.clearlist.core.featureslogic.EventForm
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.platform.AskForNotifications
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
@@ -94,8 +98,7 @@ import java.util.UUID
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
- * (M7g) and the Event sheet (M9); the screen opens Item Details, Share List, Start Shopping and the activity feed
- * itself. The add bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12
+ * (M7g); the screen opens Item Details, Share List, Start Shopping, the activity feed and the Event sheet itself. The add bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12
  * and M11 pass them in.
  */
 @Immutable
@@ -145,7 +148,14 @@ public class ListDetailActions(
     public val onStartFromTemplate: (() -> Unit)? = null,
     /** More's "Save Copy as Template", with its toast. */
     public val onSaveCopyAsTemplate: (() -> Unit)? = null,
-    public val onOpenEvent: (() -> Unit)? = null,
+    /** The Event sheet is showing: a shared list's replies are read again (iOS the sheet's `loadReplies`). */
+    public val eventShown: () -> Unit = {},
+    /** The Event sheet's Done or Remove Event Details, with its form. */
+    public val saveEvent: (EventForm) -> Unit = {},
+    /** "Your reply" on a shared list's event; null takes it back. */
+    public val replyToEvent: (RsvpStatus?) -> Unit = {},
+    /** "Open in Maps": the place, in a maps app. */
+    public val openMaps: (place: String) -> Unit = {},
     /** More ▸ "Activity" on a shared list: the activity feed. */
     public val onOpenActivity: (() -> Unit)? = null,
     /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
@@ -187,6 +197,7 @@ public fun ListDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val panel by viewModel.addPanel.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) {
         viewModel.shown()
@@ -245,6 +256,10 @@ public fun ListDetailScreen(
                 onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
                 onOpenActivity = { showingActivity = true },
                 setAlertsMuted = viewModel::setAlertsMuted,
+                eventShown = viewModel::eventShown,
+                saveEvent = viewModel::saveEvent,
+                replyToEvent = viewModel::replyToEvent,
+                openMaps = { place -> context.openMaps(place) },
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
@@ -283,6 +298,8 @@ internal fun ListDetailScreen(
     initialSheet: AddSheet? = null,
     /** Share Out open at once, with these choices. */
     initialShareOut: ShareOutChoices? = null,
+    /** The Event sheet open at once, at this detent. */
+    initialEventSheet: SheetDetent? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -300,6 +317,8 @@ internal fun ListDetailScreen(
     var someoneElseFor by remember { mutableStateOf<UUID?>(null) }
     // More ▸ Share Out Items… (iOS `showShareOut`).
     var sharingOut by remember { mutableStateOf(initialShareOut) }
+    // The event card's tap, or More ▸ Add Event Details / Event Details (iOS `showEventSheet`).
+    var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
     var sheet by remember { mutableStateOf(initialSheet) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var focused by remember { mutableStateOf(false) }
@@ -353,6 +372,7 @@ internal fun ListDetailScreen(
                 onClearCollected = { askingClear = true },
                 onClearAssignments = { askingClearAssignments = true },
                 onShareOut = { sharingOut = ShareOutChoices() },
+                onOpenEvent = { showingEvent = true },
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
@@ -360,7 +380,7 @@ internal fun ListDetailScreen(
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }
-            if (content.showsEventCard) EventCard(content.list, actions.onOpenEvent)
+            if (content.showsEventCard) EventCard(content.list, content.rsvpSummary(state.eventReplies)) { showingEvent = true }
             if (content.showsPeopleFilter) PeopleFilterBar(content, actions.setFilter)
             val body: @Composable (Modifier) -> Unit = { bodyModifier ->
                 if (content.isEmpty) {
@@ -427,6 +447,17 @@ internal fun ListDetailScreen(
                 onAddPerson = actions.addPerson,
                 onDismiss = { sharingOut = null },
                 initial = choices,
+            )
+        }
+        if (showingEvent) {
+            EventSheet(
+                content.list,
+                content.people,
+                state.eventReplies,
+                state.eventReplyFailed,
+                actions,
+                onDismiss = { showingEvent = false },
+                initialDetent = initialEventSheet ?: SheetDetent.Medium,
             )
         }
     }
@@ -527,6 +558,7 @@ private fun TopBar(
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
+    onOpenEvent: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -593,6 +625,7 @@ private fun TopBar(
                             onClearCollected,
                             onClearAssignments,
                             onShareOut,
+                            onOpenEvent,
                             initialMenuOpen,
                             initialSortMenuOpen,
                         )
@@ -609,6 +642,7 @@ private fun TopBar(
                         onClearCollected,
                         onClearAssignments,
                         onShareOut,
+                        onOpenEvent,
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
@@ -620,11 +654,11 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget, Share Out Items… (off with nothing left to get), Take Turns (once two
- * people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a template)
- * or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute
- * Alerts. Icon & Colour, Import Recipe, Scan Receipt, Schedule & Reminders and Event Details come with their
- * milestones.
+ * Sort By and Reorder Items, Set or Edit Budget, Add Event Details or Event Details (not on a template or a view-only
+ * copy), Share Out Items… (off with nothing left to get), Take Turns (once two people have items) and Clear Who's
+ * Getting What (once anything is someone's), Start List from Template (a template) or Save Copy as Template, and on a
+ * shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts. Icon & Colour, Import Recipe,
+ * Scan Receipt and Schedule & Reminders come with their milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -637,6 +671,7 @@ private fun MoreMenu(
     onClearCollected: () -> Unit,
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
+    onOpenEvent: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -675,6 +710,11 @@ private fun MoreMenu(
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
+                }
+                // Schedule & Reminders (M12n) and the event, one section.
+                if (content.offersEventDetails) {
+                    val title = stringResource(if (content.hasEventDetails) R.string.menu_event else R.string.menu_add_event)
+                    add(MenuEntry(title, "calendar", divided = true, onClick = onOpenEvent))
                 }
                 // Who's getting what: Share Out, Take Turns and Clear, one section.
                 if (content.offersShareOut) {

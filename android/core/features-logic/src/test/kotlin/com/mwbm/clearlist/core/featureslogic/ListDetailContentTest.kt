@@ -255,6 +255,27 @@ class ListDetailContentTest {
         assertTrue(ListDetailContent.of(groceries.copy(eventDate = t0), emptyList()).showsEventCard)
     }
 
+    @Test
+    fun `More offers event details on lists the user can change, but not on templates`() {
+        val plain = ListDetailContent.of(groceries, emptyList())
+        assertTrue(plain.offersEventDetails)
+        assertFalse(plain.hasEventDetails)
+        // iOS checks for nil, so an empty place still reads "Event Details".
+        assertTrue(ListDetailContent.of(groceries.copy(eventPlace = ""), emptyList()).hasEventDetails)
+        assertFalse(ListDetailContent.of(groceries.copy(isTemplate = true), emptyList()).offersEventDetails)
+        val viewer = groceries.copy(isSharedRemotely = true, sharedAccountScope = "me", shareRole = ShareRole.VIEWER)
+        assertFalse(ListDetailContent.of(viewer, emptyList()).offersEventDetails)
+    }
+
+    @Test
+    fun `the card counts who's coming only on a shared list`() {
+        val replies = mapOf("a" to "going", "b" to "maybe")
+        assertNull(ListDetailContent.of(groceries.copy(eventDate = t0), emptyList()).rsvpSummary(replies))
+        val shared = groceries.copy(eventDate = t0, isSharedRemotely = true, sharedAccountScope = "me", shareRole = ShareRole.EDITOR)
+        assertEquals("1 going · 1 maybe", ListDetailContent.of(shared, emptyList()).rsvpSummary(replies))
+        assertNull(ListDetailContent.of(shared, emptyList()).rsvpSummary(mapOf("a" to "not_going")))
+    }
+
     /**
      * iOS Round2ListDetailTests `duplicateIDsRenderOnceAndDeletedItemsNotAtAll`: a mirrored copy of one row renders
      * once, and a deleted item not at all (on Android a deleted row is simply no longer in what the store returns).

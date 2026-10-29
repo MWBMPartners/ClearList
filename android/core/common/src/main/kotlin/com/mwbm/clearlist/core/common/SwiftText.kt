@@ -9,6 +9,12 @@ public object SwiftText {
     /** Swift `trimmingCharacters(in: .whitespacesAndNewlines)`. */
     public fun trimmed(text: String): String = text.trim(::isWhitespaceOrNewline)
 
+    /** Swift `trimmingCharacters(in: .whitespaces)`: spaces and tabs go, line breaks stay. */
+    public fun trimmedOfSpaces(text: String): String = text.trim(::isWhitespace)
+
+    /** Swift `CharacterSet.whitespaces`: the Unicode spaces (Zs) and tab. */
+    public fun isWhitespace(char: Char): Boolean = char == '\t' || Character.getType(char).toByte() == Character.SPACE_SEPARATOR
+
     /** Unicode spaces and line and paragraph separators (Z*), tab, the line breaks U+000A–U+000D, and NEL. */
     public fun isWhitespaceOrNewline(char: Char): Boolean =
         char in '\t'..'\r' ||

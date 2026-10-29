@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AccountLease
 import com.mwbm.clearlist.core.network.AccountOperation
@@ -851,6 +852,18 @@ public class SharedListSyncEngine(
             backend.setListMuted(listId, muted)
             refreshMembersQuietly(listId)
         }
+
+    /**
+     * Who's coming to the list's event (iOS `fetchRSVPs`): each member's reply by lowercase user id. Throws when it
+     * couldn't be read, as the account it was asked for has gone.
+     */
+    public suspend fun fetchRsvps(listId: UUID): Map<String, String> = withLease { backend.fetchRsvps(listId) }
+
+    /** The user's reply to the list's event, or null to take it back (iOS `setRSVP`); throws when it couldn't be saved. */
+    public suspend fun setRsvp(
+        listId: UUID,
+        status: RsvpStatus?,
+    ): Unit = withLease { backend.setRsvp(listId, status) }
 
     /** Runs a user action as the configured account; it fails with cancellation once the account changes. */
     private suspend fun <T> withLease(action: suspend () -> T): T {

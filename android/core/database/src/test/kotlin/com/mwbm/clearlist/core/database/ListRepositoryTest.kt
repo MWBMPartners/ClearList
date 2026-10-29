@@ -330,6 +330,64 @@ class ListRepositoryTest {
             assertEquals(now, stored.updatedAt)
         }
 
+    /**
+     * The Event sheet's Done and Remove Event Details (iOS `ListEventSheet.save`): the date and place go together as
+     * one field patch after the pause, the date a whole-second `Z`; an unchanged event writes and sends nothing; a
+     * removed one sends explicit nulls (SYNC_SPEC: `event_*` stay out of rows until set, then clear with `null`).
+     */
+    @Test
+    fun `an event's date and place go as one patch, unchanged ones write nothing, and removing them sends nulls`() =
+        runTest {
+            val app = start { put(shared) }
+            val party = Instant.parse("2026-11-01T19:00:00.750Z")
+
+            val saved = app.repository.setEvent(shared, party, "Southbank Centre")
+            assertEquals(party, saved?.eventDate)
+            assertEquals(now, saved?.updatedAt)
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            val (listId, patch) = backend.metadataPatches.single()
+            assertEquals(shared.id, listId)
+            assertEquals(
+                mapOf("event_at" to JsonPrimitive("2026-11-01T19:00:00Z"), "event_place" to JsonPrimitive("Southbank Centre")),
+                patch,
+            )
+
+            // The same again: nothing is written, so the list isn't marked updated, and nothing goes.
+            now = now.plusSeconds(60)
+            assertNull(app.repository.setEvent(shared, party, "Southbank Centre"))
+            assertEquals(now.minusSeconds(60), app.list(shared)!!.updatedAt)
+
+            assertEquals(null, app.repository.setEvent(shared, null, null)?.eventDate)
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertEquals(2, backend.metadataPatches.size)
+            assertEquals(mapOf("event_at" to JsonNull, "event_place" to JsonNull), backend.metadataPatches.last().second)
+            val stored = app.list(shared)!!
+            assertNull(stored.eventDate)
+            assertNull(stored.eventPlace)
+        }
+
+    @Test
+    fun `a view-only copy's event can't be changed, and a personal list's stays on this device`() =
+        runTest {
+            val viewing = shared.copy(shareRole = ShareRole.VIEWER)
+            val app =
+                start {
+                    put(viewing)
+                    put(personal)
+                }
+            val party = Instant.parse("2026-11-01T19:00:00Z")
+
+            assertNull(app.repository.setEvent(viewing, party, "Home"))
+            assertEquals("Home", app.repository.setEvent(personal, party, "Home")?.eventPlace)
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertTrue(backend.calls.isEmpty())
+            assertNull(app.list(viewing)!!.eventDate)
+            assertEquals(party, app.list(personal)!!.eventDate)
+        }
+
     @Test
     fun `an owner deleting a shared list stops sharing and never tombstones its items`() =
         runTest {

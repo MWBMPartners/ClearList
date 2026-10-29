@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -185,44 +186,60 @@ internal fun ShoppingNowBanner(text: String) {
 
 /**
  * The event card (iOS `ListEventCard`, ViewsListEventSheet.swift:123-167): the live countdown while the event is
- * ahead, when it is and where, on the list's colour at 10%. Tapping opens the Event sheet, which comes with M9 (until
- * then [onOpen] is null). Who's coming needs the RSVPs (M9) and isn't shown yet. `event-card`.
+ * ahead, when it is ("Sun 1 Nov at 19:00", on the device's clock) and where, and on a shared list who's coming
+ * ([rsvpSummary], "2 going · 1 maybe", in the secondary colour), on the list's colour at 10%. Tapping opens the Event
+ * sheet. `event-card`.
  */
 @Composable
 internal fun EventCard(
     list: ClearList,
-    onOpen: (() -> Unit)?,
+    rsvpSummary: String?,
+    onOpen: () -> Unit,
 ) {
     val clock = LocalNow.current
     val now = clock()
+    val zone = LocalZone.current()
     val colors = ClearlistTheme.colors
     val accent = listAccent(list)
     val style = AppFont.app(AppTextStyle.SUBHEADLINE).copy(color = colors.text)
     val hint = stringResource(R.string.event_card_hint)
     val locale = LocalConfiguration.current.locales[0]
-    val pattern = remember(locale) { DateFormat.getBestDateTimePattern(locale, "EEEdMMMjmm") }
+    val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val datePattern = remember(locale) { DateFormat.getBestDateTimePattern(locale, "EEEdMMM") }
     Column(
         Modifier
             .testTag("event-card")
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .fillMaxWidth()
             .background(accent.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen) else Modifier)
+            .clickable(role = Role.Button, onClickLabel = hint, onClick = onOpen)
             .padding(12.dp)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         list.eventDate?.let { date ->
+            // On `main` the pill shows while the event is ahead and says "It's time!" once it's reached, until the card
+            // is drawn again (ClearList PR #3's hour of celebration isn't on `main`; M9f's note).
             if (date > now) LiveCountdownPill(date, accent, clock = clock)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol("calendar", style.fontSize.value, colors.text)
-                BasicText(EventText.whenText(date, locale, pattern = pattern), style = style.copy(fontWeight = FontWeight.SemiBold))
+                // The face of that weight: a copy with another weight would keep the regular face.
+                BasicText(
+                    EventText.whenText(date, locale, zone, datePattern, use24Hour),
+                    style = AppFont.app(AppTextStyle.SUBHEADLINE, FontWeight.SemiBold).copy(color = colors.text),
+                )
             }
         }
         list.eventPlace?.takeIf { it.isNotEmpty() }?.let { place ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol("mappin.and.ellipse", style.fontSize.value, colors.text)
                 BasicText(place, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        rsvpSummary?.let { summary ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Symbol("person.2.fill", style.fontSize.value, colors.textSecondary)
+                BasicText(summary, style = style.copy(color = colors.textSecondary))
             }
         }
     }
