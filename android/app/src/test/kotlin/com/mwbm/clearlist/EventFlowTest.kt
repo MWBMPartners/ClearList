@@ -179,6 +179,8 @@ class EventFlowTest {
         compose.onNodeWithTag("event-card").performClick()
         waitFor { shows("Who's Coming") }
         compose.onNode(hasText("Your reply") and hasClickAction()).performScrollTo().performClick()
+        // The menu's popup composes a frame after the tap (ShareOutFlowTest's `menuEntry`): wait for it.
+        waitFor { compose.onAllNodes(hasText("Maybe") and hasAnyAncestor(isPopup())).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("Maybe") and hasAnyAncestor(isPopup())).performClick()
         waitFor { replies.isNotEmpty() }
         assertEquals(mapOf("p_list" to JsonPrimitive(LIST.toString()), "p_status" to JsonPrimitive("maybe")), replies.single())

@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -108,7 +109,16 @@ class ShareOutFlowTest {
 
     private fun chipShows(prefix: String) = compose.onAllNodes(chip(prefix)).fetchSemanticsNodes().isNotEmpty()
 
-    private fun menuEntry(title: String) = compose.onNode(hasText(title) and hasAnyAncestor(isPopup()))
+    /**
+     * An entry of the menu a tap just opened, once its popup is up. The popup is a window of its own, laid out after
+     * the tap's frame; under a loaded full `check` it was once not there yet when looked up ("no node found"), so the
+     * lookup waits for it, as every other step here waits for what it reads.
+     */
+    private fun menuEntry(title: String): SemanticsNodeInteraction {
+        val entry = hasText(title) and hasAnyAncestor(isPopup())
+        waitFor { compose.onAllNodes(entry).fetchSemanticsNodes().isNotEmpty() }
+        return compose.onNode(entry)
+    }
 
     /**
      * iOS ClearlistUITests `testSharingOutAndClaimingItems`, on the app: Share Out gives a list's items to people
