@@ -1,12 +1,15 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.ItemDeleteUndo
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.CoopChannel
+import com.mwbm.clearlist.core.network.ListActivityRow
 import com.mwbm.clearlist.core.network.ListShareMember
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
@@ -27,11 +30,12 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * A shared list's screen as its membership changes underneath it (SYNC_SPEC §2.11, §6.5–6.6; PLAN §8.3 items 7, 8
- * and 15), over Room, the real engine, its scripted server and a fake realtime socket: who's shopping it now, losing
- * access (removed, the list deleted, or its row hidden) to a read-only archived copy that stays open, being made a
- * viewer (unsent edits dropped, the next pull a full one that takes the server's copy) or an editor again, and an
- * item whose Undo window was still open when its list became view-only.
+ * A shared list's screen as its membership changes underneath it (SYNC_SPEC §2.11, §6.5–6.6; PLAN §8.3 items 7, 8,
+ * 14 and 15), over Room, the real engine, its scripted server and a fake realtime socket: who's shopping it now,
+ * losing access (removed, the list deleted, or its row hidden) to a read-only archived copy that stays open, being
+ * made a viewer (unsent edits dropped, the next pull a full one that takes the server's copy) or an editor again, an
+ * item whose Undo window was still open when its list became view-only, the activity feed, and Mute / Unmute Alerts
+ * with their toasts.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -337,4 +341,143 @@ class ListDetailMembersViewModelTest : ViewModelTestBase() {
             screen.vm.hidden()
             runCurrent()
         }
+
+    // The activity feed and Mute Alerts (iOS `moreMenu`'s last section, ViewsListDetailView.swift:1052-1060)
+
+    @Test
+    fun `the feed is the list's newest fifty in iOS's words, and takes new entries as they happen`() =
+        runTest {
+            backend.activityRows =
+                listOf(
+                    ListActivityRow("a1", owner, "Jo", "checked", "Milk", "🥛", "2026-10-28T09:30:00+00:00"),
+                    ListActivityRow("a2", owner, "Jo", "teleported", null, null, "2026-10-28T09:20:00+00:00"),
+                    ListActivityRow("a3", account, "Sam", "joined", null, null, "2026-10-28T09:10:00+00:00"),
+                )
+            val screen = open()
+            assertEquals(
+                listOf("Jo checked off 🥛 Milk", "Sam joined the list"),
+                screen.vm.activity.value
+                    .map { it.line },
+            )
+
+            receive(
+                change(
+                    "list_activity",
+                    "INSERT",
+                    record =
+                        """{"id":"a4","user_id":"$owner","user_name":"Jo","action":"assigned","item_name":"Bread",""" +
+                            """"item_emoji":"🍞","target_name":"Sam","created_at":"2026-10-28T09:40:00+00:00"}""",
+                ),
+            )
+            assertEquals(
+                "Jo gave 🍞 Bread to Sam",
+                screen.vm.activity.value
+                    .first()
+                    .line,
+            )
+            repeat(60) { n ->
+                receive(
+                    change(
+                        "list_activity",
+                        "INSERT",
+                        record =
+                            """{"id":"n$n","user_id":"$owner","user_name":"Jo","action":"added","item_name":"Item $n",""" +
+                                """"created_at":"2026-10-28T09:41:00+00:00"}""",
+                    ),
+                )
+            }
+            assertEquals(50, screen.vm.activity.value.size)
+            // A personal list has no feed (More doesn't offer it).
+            val personal = screen(groceries) { it.insertList(groceries, listOf(milk)) }
+            assertTrue(
+                personal.vm.activity.value
+                    .isEmpty(),
+            )
+            screen.vm.hidden()
+            runCurrent()
+        }
+
+    @Test
+    fun `Mute Alerts asks the server, says so for two and a half seconds, and the menu then offers Unmute`() =
+        runTest {
+            val screen = open()
+            assertFalse(screen.vm.state.value.alertsMuted)
+
+            backend.members = listOf(me("editor").copy(alertsMuted = true), jo)
+            screen.vm.setAlertsMuted(true)
+            runCurrent()
+            assertEquals(listOf("mute:true", "members"), backend.requests())
+            assertTrue(screen.vm.state.value.alertsMuted)
+            assertEquals(
+                ListToast.Kind.ALERTS_MUTED,
+                screen.vm.state.value.toast
+                    ?.kind,
+            )
+            advanceTimeBy(MESSAGE_TOAST_MILLIS - 1)
+            runCurrent()
+            assertNotNull(screen.vm.state.value.toast)
+            advanceTimeBy(2)
+            runCurrent()
+            assertNull(screen.vm.state.value.toast)
+
+            backend.members = listOf(me("editor"), jo)
+            screen.vm.setAlertsMuted(false)
+            runCurrent()
+            assertFalse(screen.vm.state.value.alertsMuted)
+            assertEquals(
+                ListToast.Kind.ALERTS_ON,
+                screen.vm.state.value.toast
+                    ?.kind,
+            )
+            screen.vm.hidden()
+            runCurrent()
+        }
+
+    @Test
+    fun `a mute the server didn't take says alerts couldn't change, and a view-only copy can mute too`() =
+        runTest {
+            val screen = open(ShareRole.VIEWER)
+            backend.failAt = "mute:true"
+            screen.vm.setAlertsMuted(true)
+            runCurrent()
+            assertFalse(screen.vm.state.value.alertsMuted)
+            assertEquals(
+                ListToast.Kind.ALERTS_FAILED,
+                screen.vm.state.value.toast
+                    ?.kind,
+            )
+
+            // A newer message replaces it and restarts the wait.
+            backend.failAt = null
+            backend.members = listOf(me("viewer").copy(alertsMuted = true), jo)
+            advanceTimeBy(2_000)
+            screen.vm.setAlertsMuted(true)
+            runCurrent()
+            assertEquals(
+                ListToast.Kind.ALERTS_MUTED,
+                screen.vm.state.value.toast
+                    ?.kind,
+            )
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(
+                ListToast.Kind.ALERTS_MUTED,
+                screen.vm.state.value.toast
+                    ?.kind,
+            )
+            assertTrue(screen.vm.state.value.alertsMuted)
+
+            // A personal list has nothing to mute.
+            val personal = screen(groceries) { it.insertList(groceries, listOf(milk)) }
+            backend.calls.clear()
+            personal.vm.setAlertsMuted(true)
+            runCurrent()
+            assertTrue(backend.requests().isEmpty())
+            assertNull(personal.vm.state.value.toast)
+            screen.vm.hidden()
+            runCurrent()
+        }
 }
+
+/** The entry as the feed reads it: the name, then iOS's description. */
+private val ActivityEntry.line: String get() = "$collaboratorName $description"

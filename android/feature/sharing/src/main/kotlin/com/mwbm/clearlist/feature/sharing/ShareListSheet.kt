@@ -342,7 +342,7 @@ internal fun ShareListSheet(
 
 /** Now, moving on each minute while the sheet shows, so "expires in 6 days" and "2 min ago" stay true. */
 @Composable
-private fun tickingNow(): Instant {
+internal fun tickingNow(): Instant {
     var now by remember { mutableStateOf(Clock.systemUTC().instant()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -865,7 +865,7 @@ private fun roleLabel(raw: String): String =
 
 /** A member's initial on their colour (iOS `AvatarCircle`): decorative, the name is beside it. */
 @Composable
-private fun Avatar(
+internal fun Avatar(
     name: String,
     colorHex: String,
     size: Dp,
@@ -936,13 +936,13 @@ private fun DangerSection(
 }
 
 @Composable
-private fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
+internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
 
 /**
  * iOS 26's sheet with nothing of its own behind its content (the signed-out state): glass at the medium detent
  * (#ECECEC, #1E1E1E in dark, share-signin-*.png) and opaque at large, as Item Details measures it.
  */
-private fun glassColor(
+internal fun glassColor(
     detent: SheetDetent,
     dark: Boolean,
 ): Color =
@@ -951,7 +951,7 @@ private fun glassColor(
         else -> if (dark) Color(0xFF1E1E1E) else Color(0xFFECECEC)
     }
 
-private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
+internal val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** iOS 26's bar: content 66 below the sheet's top, the title and Done 37 down (share-*.png). */
 private val BAR_HEIGHT = 66.dp

@@ -19,6 +19,13 @@
     <string name="menu_start_from_template">Start List from Template</string>
     <string name="menu_save_as_template">Save Copy as Template</string>
     <string name="template_saved">Saved %1$s as a template</string>
+    <!-- More's last section on a shared list (ViewsListDetailView.swift:1052-1059) and its toasts (:1414-1431). -->
+    <string name="menu_activity">Activity</string>
+    <string name="menu_mute_alerts">Mute Alerts</string>
+    <string name="menu_unmute_alerts">Unmute Alerts</string>
+    <string name="alerts_muted">Alerts muted for this list</string>
+    <string name="alerts_on">Alerts back on for this list</string>
+    <string name="alerts_failed">Couldn\'t change alerts. Check your connection.</string>
 
     <!-- Header (ViewsListDetailView.swift:1838, 1863, 1869, 1886, 1891, 1923). -->
     <string name="header_with">With %1$s</string>

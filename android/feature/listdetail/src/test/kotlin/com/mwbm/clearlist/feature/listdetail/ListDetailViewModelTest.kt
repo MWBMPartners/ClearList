@@ -416,7 +416,16 @@ class ListDetailViewModelTest : ViewModelTestBase() {
                     .single { it.name == "Eggs" }
                     .isChecked,
             )
-            assertEquals("Groceries", screen.vm.state.value.templateToast)
+            assertEquals(
+                "Groceries",
+                screen.vm.state.value.toast
+                    ?.listName,
+            )
+            assertEquals(
+                ListToast.Kind.TEMPLATE_SAVED,
+                screen.vm.state.value.toast
+                    ?.kind,
+            )
 
             // A second save restarts the toast's wait.
             advanceTimeBy(2_000)
@@ -424,10 +433,14 @@ class ListDetailViewModelTest : ViewModelTestBase() {
             runCurrent()
             advanceTimeBy(2_000)
             runCurrent()
-            assertEquals("Groceries", screen.vm.state.value.templateToast)
+            assertEquals(
+                "Groceries",
+                screen.vm.state.value.toast
+                    ?.listName,
+            )
             advanceTimeBy(600)
             runCurrent()
-            assertNull(screen.vm.state.value.templateToast)
+            assertNull(screen.vm.state.value.toast)
             assertEquals(
                 2,
                 screen.store
@@ -456,7 +469,7 @@ class ListDetailViewModelTest : ViewModelTestBase() {
                     .first()
                     .map { it.name },
             )
-            assertNull(fromTemplate.vm.state.value.templateToast)
+            assertNull(fromTemplate.vm.state.value.toast)
 
             val fromEmpty = screen(empty) { it.insertList(empty) }
             fromEmpty.vm.saveCopyAsTemplate()

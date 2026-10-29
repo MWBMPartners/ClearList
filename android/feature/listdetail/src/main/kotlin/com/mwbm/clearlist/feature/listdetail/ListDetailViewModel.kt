@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
@@ -45,8 +46,11 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +71,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 /** What a list's screen draws (iOS `ListDetailView`'s derived data and `@State`). */
 public data class ListDetailState(
@@ -90,8 +95,10 @@ public data class ListDetailState(
     val rememberedEmoji: Map<String, String>,
     /** The item deleted in the last four seconds: hidden from [content], with "{name} deleted · Undo" above the add bar. */
     val pendingDelete: ListItem? = null,
-    /** The list just saved as a template (Save Copy as Template): "Saved {name} as a template" shows for 2.5 s. */
-    val templateToast: String? = null,
+    /** The message above the add bar for 2.5 s ("Saved {name} as a template", Mute Alerts' answers), or none. */
+    val toast: ListToast? = null,
+    /** This member muted the shared list's alerts (their own `list_shares` row says so): More offers Unmute Alerts. */
+    val alertsMuted: Boolean = false,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -134,6 +141,32 @@ public data class AddPanelState(
     val smartSuggestions: Boolean = true,
 )
 
+/**
+ * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template and Mute / Unmute
+ * Alerts all show through), the newest replacing the last and restarting the wait. Each is a value of its own (no
+ * value equality), so the same message shown again plays the success haptic again, as iOS's `showTemplateToast`
+ * does.
+ */
+public class ListToast(
+    public val kind: Kind,
+    /** The list saved as a template, for [Kind.TEMPLATE_SAVED]. */
+    public val listName: String? = null,
+) {
+    public enum class Kind {
+        /** "Saved {name} as a template". */
+        TEMPLATE_SAVED,
+
+        /** "Alerts muted for this list". */
+        ALERTS_MUTED,
+
+        /** "Alerts back on for this list". */
+        ALERTS_ON,
+
+        /** "Couldn't change alerts. Check your connection." */
+        ALERTS_FAILED,
+    }
+}
+
 /** The screen's own choices (iOS `@State`): sort, person filter, the Collected group, edit mode. */
 private data class Choices(
     val sortOrder: ItemSortOrder = ItemSortOrder.CATEGORY,
@@ -147,7 +180,7 @@ private data class Live(
     val recentlyChanged: Set<UUID>,
     val currencyCode: String,
     val rememberedEmoji: Map<String, String>,
-    val templateToast: String?,
+    val toast: ListToast?,
 )
 
 /** The list as last read: [list] null once it has gone (or was never here). */
@@ -160,6 +193,8 @@ private data class People(
     val household: List<HouseholdMember>,
     val members: List<ListMember>,
     val shoppers: List<String>,
+    /** Our own member row says the list's alerts are muted. */
+    val alertsMuted: Boolean,
 )
 
 /** The list and its rows as read, with the item waiting out its Undo window. */
@@ -221,8 +256,11 @@ public class ListDetailViewModel
         private val choices = MutableStateFlow(Choices())
         private val learned = MutableStateFlow<LearnedStoreLayout?>(null)
         private val added = MutableSharedFlow<UUID>(extraBufferCapacity = 1)
-        private val templateToast = MutableStateFlow<String?>(null)
-        private var templateToastTimer: Job? = null
+        private val toast = MutableStateFlow<ListToast?>(null)
+        private var toastTimer: Job? = null
+
+        /** Server steps closing the screen doesn't cancel, as iOS's `Task`s outlive the view. */
+        private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
         /** Null until read. */
         private val list = MutableStateFlow<Stored?>(null)
@@ -291,10 +329,12 @@ public class ListDetailViewModel
 
         private val people =
             combine(store.householdMembers(), engine.members, engine.shoppers) { household, members, shoppers ->
+                val listMembers = members[listId].orEmpty()
                 People(
                     household = household,
-                    members = members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) },
+                    members = listMembers.map { ListMember(it.userId, it.role, it.displayName) },
                     shoppers = shoppers[listId].orEmpty(),
+                    alertsMuted = listMembers.any { it.userId.lowercase() == myUserId?.lowercase() && it.alertsMuted == true },
                 )
             }
 
@@ -304,7 +344,7 @@ public class ListDetailViewModel
                 choices,
                 learned,
                 people,
-                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, templateToast, ::Live),
+                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, toast, ::Live),
             ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
                 val pending = read.pending
@@ -336,9 +376,29 @@ public class ListDetailViewModel
                     currencyCode = live.currencyCode,
                     rememberedEmoji = live.rememberedEmoji,
                     pendingDelete = pending,
-                    templateToast = live.templateToast,
+                    toast = live.toast,
+                    alertsMuted = everyone.alertsMuted,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
+
+        /**
+         * The shared list's activity feed (iOS `activityByList`): its newest 50 entries in iOS's words, read as its
+         * channel opens and added to live; empty for a personal list. More ▸ Activity shows it.
+         */
+        public val activity: StateFlow<List<ActivityEntry>> =
+            combine(
+                list
+                    .map {
+                        it
+                            ?.list
+                            ?.takeIf { shared ->
+                                shared.isSharedRemotely
+                            }?.id
+                    }.distinctUntilChanged(),
+                engine.activity,
+            ) { id, feeds ->
+                id?.let { feeds[it] }.orEmpty()
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
         /** The items as the person sees them: all of the list's but the one waiting out its Undo window. */
         private val shownItems =
@@ -406,6 +466,17 @@ public class ListDetailViewModel
 
         override fun onCleared() {
             hidden()
+        }
+
+        /** Shows [message] for 2.5 s; a newer one replaces it and restarts the wait (iOS `showTemplateToast`). */
+        private fun showToast(message: ListToast) {
+            toast.value = message
+            toastTimer?.cancel()
+            toastTimer =
+                viewModelScope.launch {
+                    delay(MESSAGE_TOAST_MILLIS)
+                    toast.value = null
+                }
         }
 
         // The screen's choices
@@ -499,13 +570,31 @@ public class ListDetailViewModel
             if (content.list.isTemplate || content.isEmpty) return
             viewModelScope.launch {
                 repository.saveAsTemplate(content.list) ?: return@launch
-                templateToast.value = content.list.name
-                templateToastTimer?.cancel()
-                templateToastTimer =
-                    viewModelScope.launch {
-                        delay(MESSAGE_TOAST_MILLIS)
-                        templateToast.value = null
+                showToast(ListToast(ListToast.Kind.TEMPLATE_SAVED, content.list.name))
+            }
+        }
+
+        // Alerts (iOS `setAlertsMuted`, ViewsListDetailView.swift:1414-1431)
+
+        /**
+         * More ▸ "Mute Alerts" / "Unmute Alerts" on a shared list (any member, a viewer too): asks the server, reads the
+         * members again, then says "Alerts muted for this list" or "Alerts back on for this list"; when the server
+         * couldn't be asked, "Couldn't change alerts. Check your connection." The request finishes even if the screen
+         * goes.
+         */
+        public fun setAlertsMuted(muted: Boolean) {
+            val list = currentList?.takeIf { it.isSharedRemotely } ?: return
+            work.launch {
+                val answer =
+                    try {
+                        engine.setAlertsMuted(list.id, muted)
+                        if (muted) ListToast.Kind.ALERTS_MUTED else ListToast.Kind.ALERTS_ON
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        ListToast.Kind.ALERTS_FAILED
                     }
+                showToast(ListToast(answer))
             }
         }
 

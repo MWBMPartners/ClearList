@@ -20,7 +20,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
  * captures in docs/ios-reference/components (`list-…`, `grocery-…`, `more-…`, and with tools/ios_gallery_members.patch
- * `viewer-…` and `revoked-…`): src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for
+ * `viewer-…`, `revoked-…` and `muted-…`): src/test/screenshots/<screen>/<style>-<mode>.png. `check` compares them pixel for
  * pixel. More aisles has no iOS capture (the gallery doesn't seed it).
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -70,6 +70,16 @@ class ListDetailScreenshotTest(
     /** iOS `revoked-<style>-<mode>.png`: the same copy once access ended: read-only, nobody named, Manage still there. */
     @Test
     fun revoked() = capture("revoked", Gallery.state(Gallery.revokedCopy, Gallery.sharedLomlItems))
+
+    /** iOS `muted-<style>-<mode>.png`: an editor's copy of Aleesha's list just after Mute Alerts, its toast above the add bar. */
+    @Test
+    fun muted() =
+        capture(
+            "muted",
+            Gallery
+                .state(Gallery.editorCopy, Gallery.sharedLomlItems, members = Gallery.editorMembers)
+                .copy(toast = ListToast(ListToast.Kind.ALERTS_MUTED)),
+        )
 
     companion object {
         @JvmStatic

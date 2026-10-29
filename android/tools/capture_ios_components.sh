@@ -30,6 +30,11 @@
 # copy is treated as this account's; the alerts permission prompt and the first opens' mic tip are skipped):
 #   viewer             the LOML list as the view-only copy Aleesha shared: her in the header, shopping it now
 #   revoked            the same copy once access ended (as restored from the Archive): read-only, nobody named
+#   activity           an editor's copy with More ▸ Activity open: one entry of each kind, 2 minutes to a week old
+#   activity-empty     the same with nothing in the feed yet
+#   muted              an editor's copy just after Mute Alerts: "Alerts muted for this list" above the add bar
+# (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
+# shows over the first launches.)
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).

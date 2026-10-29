@@ -198,9 +198,13 @@ public class FakeBackend : SharedListBackend {
 
     override suspend fun fetchListMembers(listId: UUID): List<ListShareMember> {
         reachable()
+        if (failMembers) throw IOException("members failed")
         calls += "members"
         return members
     }
+
+    /** The member list can't be read (the server answers with an error). */
+    public var failMembers: Boolean = false
 
     override suspend fun fetchMyShares(): List<ListShareMember> {
         reachable()
@@ -321,6 +325,13 @@ public class FakeBackend : SharedListBackend {
         role: String,
     ) {
         step("role:$role")
+    }
+
+    override suspend fun setListMuted(
+        listId: UUID,
+        muted: Boolean,
+    ) {
+        step("mute:$muted")
     }
 
     override suspend fun fetchMyDisplayName(): String? {

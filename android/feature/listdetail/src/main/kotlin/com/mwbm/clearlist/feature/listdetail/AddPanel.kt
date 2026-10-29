@@ -93,7 +93,7 @@ internal class AddBarInput(
 internal fun BottomBar(
     content: ListDetailContent,
     pendingDelete: ListItem?,
-    templateToast: String?,
+    toast: ListToast?,
     panel: AddPanelState,
     input: AddBarInput,
     actions: ListDetailActions,
@@ -111,7 +111,7 @@ internal fun BottomBar(
         val startShopping = actions.onStartShopping?.takeIf { content.offersStartShopping }
         if (startShopping != null) StartShopping(content, startShopping)
         if (content.isReadOnly) {
-            TemplateToast(templateToast)
+            ToastMessage(toast)
             HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
             Row(
                 Modifier
@@ -150,7 +150,7 @@ internal fun BottomBar(
             val item = Latest(pendingDelete) ?: return@ToastVisibility
             UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         }
-        TemplateToast(templateToast)
+        ToastMessage(toast)
         AddItemBar(
             input.text,
             input.onTextChange,
@@ -369,11 +369,21 @@ private const val STRIP_MILLIS = 180
 /** UIKit's `Divider`: one pixel at 3×. */
 private val HAIRLINE = (1f / 3f).dp
 
-/** "Saved {name} as a template" just above the add bar, or the viewer's footer (iOS `templateToast`, :1233-1243). */
+/**
+ * The toast just above the add bar, or the viewer's footer (iOS `templateToast`, :1233-1243): "Saved {name} as a
+ * template" or Mute Alerts' answer, each with iOS's tick.
+ */
 @Composable
-private fun TemplateToast(name: String?) {
-    ToastVisibility(name != null) {
-        val shown = Latest(name) ?: return@ToastVisibility
-        MessageToast(stringResource(R.string.template_saved, shown), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+private fun ToastMessage(toast: ListToast?) {
+    ToastVisibility(toast != null) {
+        val shown = Latest(toast) ?: return@ToastVisibility
+        val message =
+            when (shown.kind) {
+                ListToast.Kind.TEMPLATE_SAVED -> stringResource(R.string.template_saved, shown.listName.orEmpty())
+                ListToast.Kind.ALERTS_MUTED -> stringResource(R.string.alerts_muted)
+                ListToast.Kind.ALERTS_ON -> stringResource(R.string.alerts_on)
+                ListToast.Kind.ALERTS_FAILED -> stringResource(R.string.alerts_failed)
+            }
+        MessageToast(message, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     }
 }

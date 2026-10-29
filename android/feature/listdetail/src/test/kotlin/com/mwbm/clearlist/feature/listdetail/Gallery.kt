@@ -181,6 +181,14 @@ object Gallery {
      */
     val revokedCopy: ClearList = viewerCopy.copy(shareRole = ShareRole.REVOKED)
 
+    /** The same list as an editor's copy (the members gallery's `activity` and `muted` screens). */
+    val editorCopy: ClearList = viewerCopy.copy(shareRole = ShareRole.EDITOR)
+    val editorMembers =
+        listOf(
+            ListMember("aleesha", "owner", "Aleesha"),
+            ListMember(ME, "editor", "Xavi"),
+        )
+
     /** The iOS references were captured in October: its seasonal chips (Pumpkin, Sweets, Toffee Apples). */
     const val MONTH: Int = 10
 
