@@ -44,6 +44,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
 import com.mwbm.clearlist.feature.analytics.AnalyticsScreen
 import com.mwbm.clearlist.feature.analytics.AnalyticsViewModel
+import com.mwbm.clearlist.feature.analytics.ExportSheet
 import com.mwbm.clearlist.feature.analytics.ReceiptDetailScreen
 import com.mwbm.clearlist.feature.analytics.ReceiptDetailViewModel
 import com.mwbm.clearlist.feature.analytics.ReceiptsScreen
@@ -101,6 +102,8 @@ fun ClearlistAppShell(
                     // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
                     // opened it.
                     var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
+                    // Export Data while it shows (iOS `showExportSheet` on Analytics): a new showing each time it opens.
+                    var export by rememberSaveable { mutableStateOf<String?>(null) }
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
@@ -156,14 +159,15 @@ fun ClearlistAppShell(
                                 )
                             }
                         },
-                        // The Analytics tab (M11a) and Scan Receipt (M11b). Export Spending and the Basket Tracker come
-                        // with their milestones (M11f, M11g); until then their controls don't show.
+                        // The Analytics tab (M11a), Scan Receipt (M11b) and Export Spending (M11g). The Basket Tracker
+                        // comes with its milestone (M11f); until then its card doesn't show.
                         analytics = { openReceipts, tabBar ->
                             AnalyticsScreen(
                                 hiltViewModel<AnalyticsViewModel>(),
                                 onOpenReceipts = openReceipts,
                                 onScanReceipt = onScanReceipt,
                                 tabBar = tabBar,
+                                onExport = { export = UUID.randomUUID().toString() },
                             )
                         },
                         receipts = { openReceipt, onBack ->
@@ -193,6 +197,7 @@ fun ClearlistAppShell(
                         key(showing) { ReceiptScanner(onDismiss = { receiptScan = null }) }
                     }
                     buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
+                    export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }

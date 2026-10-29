@@ -96,6 +96,11 @@
 #   buyagain-empty     no receipts: "No Receipts Yet"
 #   buyagain-onlist    only a Co-op receipt on 28 Oct of Milk, Sourdough and Eggs: "All items already on list"
 #   buyagain-nolist    the receipt detail's "No List to Add To" at its medium detent ([.medium])
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_export.patch opens Analytics' Export Data sheet (the dates are a year ago to
+# today), in British English:
+#   export             as it opens: Date Range, All Receipts, Monthly Summary, Item Prices
+#   export-preparing   the "Preparing export..." overlay
+#   export-failed      the "Export Failed" alert (a full disk)
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #
@@ -139,8 +144,8 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
-      # Dates and money in the review and Buy Again read as in Britain, as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      # Dates and money in the review, Buy Again and Export read as in Britain, as the Android screenshots are taken.
+      case "$screen" in review*|buyagain*|export*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation.

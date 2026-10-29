@@ -55,7 +55,7 @@ internal class AnalyticsScreenshotTest(
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = dark) {
                 AnalyticsTabFrame { tabBar, modifier ->
-                    AnalyticsFrame(AnalyticsSamples.state(section), AnalyticsActions(), tabBar, modifier)
+                    AnalyticsFrame(AnalyticsSamples.state(section), AnalyticsActions(onExport = {}), tabBar, modifier)
                 }
             }
         }
@@ -138,7 +138,7 @@ internal class AnalyticsStatesScreenshotTest(
         val scroll = ScrollState(if (toEnd) Int.MAX_VALUE else 0)
         compose.setContentForCapture {
             ClearlistTheme(style = style, darkMode = false) {
-                AnalyticsTabFrame { tabBar, modifier -> AnalyticsFrame(state, AnalyticsActions(), tabBar, modifier, scroll) }
+                AnalyticsTabFrame { tabBar, modifier -> AnalyticsFrame(state, AnalyticsActions(onExport = {}), tabBar, modifier, scroll) }
             }
         }
     }

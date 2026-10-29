@@ -179,4 +179,23 @@
     <string name="chart_point">%1$s, %2$s</string>
     <string name="chart_points">%1$s: %2$s</string>
     <string name="chart_no_points">%1$s: no data</string>
+
+    <!-- Export Data (iOS ViewsExportSheet.swift), word for word. -->
+    <string name="export_title">Export Data</string>
+    <string name="export_close">Close</string>
+    <string name="export_date_range">Date Range</string>
+    <!-- The pickers' hidden labels, which VoiceOver reads (`DatePicker("From", …).labelsHidden()`). -->
+    <string name="export_from">From</string>
+    <string name="export_to">To</string>
+    <string name="export_to_word">to</string>
+    <string name="export_all_receipts">All Receipts</string>
+    <string name="export_all_receipts_description">Every item from every receipt with full details — dates, stores, prices, categories, loyalty points.</string>
+    <string name="export_monthly_summary">Monthly Summary</string>
+    <string name="export_monthly_summary_description">One row per month with total spend, trip count, average per trip, top store and category.</string>
+    <string name="export_item_prices">Item Prices</string>
+    <string name="export_item_prices_description">Price history for every item across all receipts. Track price changes in a spreadsheet.</string>
+    <string name="export_preparing">Preparing export...</string>
+    <string name="export_failed">Export Failed</string>
+    <string name="export_failed_message">The export file couldn\'t be written. %1$s</string>
+    <string name="export_ok">OK</string>
 </resources>
