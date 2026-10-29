@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
+import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
@@ -18,12 +19,16 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.DisplayNames
+import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,8 +63,15 @@ public data class SettingsState(
     val account: AccountRows = AccountRows(),
     val alerts: AlertRows = AlertRows(),
     val data: DataRows = DataRows(),
+    val receiptAi: ReceiptAiRows = ReceiptAiRows(),
 ) {
     public fun isOn(switch: AppSetting<Boolean>): Boolean = switches[switch] ?: switch.default
+
+    /**
+     * Receipt AI's green "Active" (iOS `ClaudeReceiptService.isConfigured`): receipts can be read with AI, through the
+     * account's free scans signed in, or with a saved personal key.
+     */
+    val isReceiptAiActive: Boolean get() = account.isSignedIn || receiptAi.hasSavedKey
 
     /** AI & Automation's five switches show only while its master switch is on (ViewsSettingsView.swift:670). */
     val showsAiPermissions: Boolean get() = isOn(AiSettings.MASTER)
@@ -130,6 +142,28 @@ public data class DataRows(
 }
 
 /**
+ * Settings ▸ Receipt AI (ViewsSettingsView.swift:573-660): the month's AI scans, and the personal Anthropic key's field
+ * and saving.
+ */
+@Immutable
+public data class ReceiptAiRows(
+    /** The signed-in account's allowance once the server has reported it (iOS `scanAllowance.current`); null hides the row. */
+    val balance: ScanBalance? = null,
+    /** The key field (iOS `anthropicAPIKey`): the saved key as Settings opens, masked, then what's typed. */
+    val keyDraft: String = "",
+    /** A personal key is stored. */
+    val hasSavedKey: Boolean = false,
+    /** "Saved ✓" in Save Key's place, for two seconds after a save (iOS `apiKeySaved`). */
+    val keySaved: Boolean = false,
+) {
+    /** Save Key is off while the field is blank (iOS trims `.whitespaces`). */
+    val canSaveKey: Boolean get() = AnthropicKeyStore.trimmed(keyDraft) != null
+
+    /** The field's clear button shows once anything is in it (iOS `!anthropicAPIKey.isEmpty`). */
+    val canClearKey: Boolean get() = keyDraft.isNotEmpty()
+}
+
+/**
  * Settings' view model (iOS `SettingsView`): each row writes its setting the moment it changes, as `@AppStorage`
  * does, and every screen reading that setting follows at once (a new style restyles the app while Settings is still
  * open). A write finishes even if Settings closes as it's made. The account's name and Sign Out go through
@@ -147,6 +181,7 @@ public class SettingsViewModel
         private val aisleMemory: AisleMemoryStore,
         private val history: PurchaseHistoryStore,
         private val lists: ListStore,
+        private val receiptAi: ReceiptAiSettings,
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -161,6 +196,9 @@ public class SettingsViewModel
                         AppSetting.TRAVEL_DETECTION_ENABLED,
                         AppSetting.SMART_SUGGESTIONS,
                     )
+
+            /** How long "Saved ✓" shows (iOS `asyncAfter(deadline: .now() + 2)`). */
+            internal const val KEY_SAVED_MILLIS: Long = 2_000
 
             /** The settings Settings binds: the 16 iOS shows on the screen (STATUS M5d). */
             internal val BOUND: List<AppSetting<*>> =
@@ -179,6 +217,13 @@ public class SettingsViewModel
         init {
             viewModelScope.launch {
                 merge(*BOUND.map { settings.flow(it) }.toTypedArray()).collect { mutableState.update { it.withSettings() } }
+            }
+            // Receipt AI: the allowance as reported, asked again as Settings opens; the saved key into the field.
+            viewModelScope.launch { receiptAi.balance.collect { balance -> updateReceiptAi { it.copy(balance = balance) } } }
+            receiptAi.refreshAllowance()
+            viewModelScope.launch {
+                val key = receiptAi.savedKey()
+                updateReceiptAi { it.copy(keyDraft = it.keyDraft.ifEmpty { key.orEmpty() }, hasSavedKey = key != null) }
             }
             // Learned Shopping Routes and Data follow the stores, as iOS's `@Query`s do.
             viewModelScope.launch {
@@ -335,6 +380,37 @@ public class SettingsViewModel
 
         /** Notifications are allowed now: this device registers for the account's alerts (iOS `enable(prompting: true)`). */
         public fun notificationsAllowed(): Unit = alerts.notificationsAllowed()
+
+        private var keySavedTick: Job? = null
+
+        /** The Anthropic key field changed. */
+        public fun editKey(text: String): Unit = updateReceiptAi { it.copy(keyDraft = text) }
+
+        /** Save Key (iOS `saveAPIKey`): what's typed, trimmed, then "Saved ✓" for two seconds; nothing if it couldn't be stored. */
+        public fun saveKey(): Unit = storeKey(state.value.receiptAi.keyDraft)
+
+        /** The field's clear button: the field emptied and the saved key removed, "Saved ✓" as Save Key shows it. */
+        public fun clearKey() {
+            updateReceiptAi { it.copy(keyDraft = "") }
+            storeKey("")
+        }
+
+        private fun storeKey(entered: String) {
+            viewModelScope.launch {
+                if (!receiptAi.saveKey(entered)) return@launch
+                updateReceiptAi { it.copy(hasSavedKey = AnthropicKeyStore.trimmed(entered) != null, keySaved = true) }
+                keySavedTick?.cancel()
+                keySavedTick =
+                    viewModelScope.launch {
+                        delay(KEY_SAVED_MILLIS)
+                        updateReceiptAi { it.copy(keySaved = false) }
+                    }
+            }
+        }
+
+        private fun updateReceiptAi(change: (ReceiptAiRows) -> ReceiptAiRows) {
+            mutableState.update { it.copy(receiptAi = change(it.receiptAi)) }
+        }
 
         /** "Reset Learned Route?" ▸ Reset (iOS `AisleMemoryService.deleteLayout`): finished even if Settings closes. */
         public fun resetRoute(storeName: String) {

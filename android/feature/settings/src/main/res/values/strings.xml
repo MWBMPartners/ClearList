@@ -72,6 +72,19 @@
     <string name="settings_find_receipts">Find Receipts in Photos</string>
     <string name="settings_find_receipts_caption">Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.</string>
 
+    <!-- Receipt AI (:573-660). -->
+    <string name="settings_receipt_ai">Receipt AI</string>
+    <string name="settings_ai_scans">AI scans</string>
+    <string name="settings_anthropic_key">Anthropic API Key</string>
+    <string name="settings_key_active">Active</string>
+    <string name="settings_key_placeholder" translatable="false">sk-ant-api03-…</string>
+    <string name="settings_save_key">Save Key</string>
+    <string name="settings_key_saved">Saved ✓</string>
+    <!-- TalkBack: the field's clear button (iOS draws xmark.circle.fill with no label; UIKit's words for a field's clear button). -->
+    <string name="settings_clear_key">Clear text</string>
+    <!-- Android wording: "on your phone" for "on your iPhone", stored encrypted on this device for "in the iOS Keychain". %1$d: the free scans a month. -->
+    <string name="settings_receipt_ai_footer" tools:ignore="PluralsCandidate">Signed-in accounts get %1$d free AI receipt scans a month; after that, receipts are read on your phone until the 1st. A personal Anthropic key is optional: it\'s used once your AI scans run out and is stored encrypted on this device. Without a sign-in or a key, scanning uses on-device text recognition.</string>
+
     <!-- AI & Automation (:664-692). Android wording: Google Assistant and shortcuts where iOS names Siri and Apple Shortcuts. -->
     <string name="settings_ai">AI &amp; Automation</string>
     <string name="settings_ai_enable">Enable AI &amp; Automation</string>

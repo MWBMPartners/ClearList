@@ -18,9 +18,11 @@ import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.platform.NotificationAccess
 import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
+import java.time.Instant
 
 /**
  * Settings as the iOS style gallery opens it: nobody signed in, every setting at its default, no learned routes or
@@ -46,6 +48,22 @@ internal object SettingsSamples {
         style: ClearlistStyle,
         dark: Boolean,
     ): SettingsState = opened(style, dark).copy(data = DATA)
+
+    /**
+     * The same patch's Receipt AI (`-ClearlistGallery settings-receiptai`): 3 of 4 AI scans left, resetting on 1 Nov, and
+     * a placeholder key saved (no real key), so "Active" shows.
+     */
+    fun receiptAi(
+        style: ClearlistStyle,
+        dark: Boolean,
+    ): SettingsState = withData(style, dark).copy(receiptAi = RECEIPT_AI)
+
+    val RECEIPT_AI: ReceiptAiRows =
+        ReceiptAiRows(
+            balance = ScanBalance(3, 4, Instant.parse("2026-11-01T00:00:00Z")),
+            keyDraft = "sk-ant-api03-gallery-placeholder",
+            hasSavedKey = true,
+        )
 
     val DATA: DataRows =
         DataRows(

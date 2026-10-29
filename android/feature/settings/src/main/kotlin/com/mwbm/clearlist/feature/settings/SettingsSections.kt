@@ -43,8 +43,8 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Features ▸ Loyalty Cards, Household and Store Locations, Receipt AI, AI & Automation
- * ▸ AI Shortcuts Pack, About ▸ Credits, and Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
+ * build isn't drawn until they do: Features ▸ Loyalty Cards, Household and Store Locations, AI & Automation ▸ AI
+ * Shortcuts Pack, About ▸ Credits, and Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
  * shows as iOS shows it without calendar access: off. [onResetRoute] and [onClearHistory] ask before they act.
  */
 @Composable
@@ -65,6 +65,7 @@ internal fun settingsSections(
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
         featuresSection(state, actions),
+        receiptAiSection(state, actions),
         aiSection(state, actions),
         travelSection(state, actions),
         listsSection(state, actions),

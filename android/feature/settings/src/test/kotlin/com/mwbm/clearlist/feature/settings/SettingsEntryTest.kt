@@ -36,6 +36,8 @@ import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.NoPushMessaging
 import com.mwbm.clearlist.core.data.PushRegistration
+import com.mwbm.clearlist.core.data.ReceiptAiSettings
+import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -57,6 +59,7 @@ import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.InMemoryAnthropicKeyStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -76,6 +79,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -148,6 +152,7 @@ class SettingsEntryTest {
                         RoomAisleMemoryStore(db),
                         RoomPurchaseHistoryStore(db),
                         RoomListStore(db),
+                        ReceiptAiSettings(ScanAllowance(auth, { throw IOException("offline") }, scope), InMemoryAnthropicKeyStore()),
                     )
                 }
             }

@@ -28,7 +28,8 @@ import org.robolectric.annotation.GraphicsMode
  * Settings in each style, light and dark, beside docs/ios-reference/settings/ (tools/capture_ios_settings.sh): the
  * sheet as it opens (settings-0), at the foot of the form (settings-4, the last iOS page), with AI & Automation on
  * (settings-ai), Shared List Alerts (settings-alerts, tools/ios_gallery_alerts.patch), learned routes and the Data
- * section with something in them (settings-routes and settings-data, tools/ios_gallery_settings_data.patch), and the
+ * section with something in them (settings-routes and settings-data), Receipt AI with the month's scans and a saved key
+ * (settings-receiptai; both from tools/ios_gallery_settings_data.patch), and the
  * Currency picker (currency). Written to src/test/screenshots/settings/; `check` compares them pixel for pixel. iOS
  * shows rows Android draws only once their tasks land (Features ▸ Loyalty Cards, Household and Store Locations…), and
  * Data's iCloud Sync, which Android has no counterpart for, so some pages don't line up row for row.
@@ -103,6 +104,13 @@ class SettingsScreenshotTest(
         capture("settings-routes-empty")
     }
 
+    /** iOS `settings-receiptai-*`: the month's AI scans, the saved key masked, and "Active". */
+    @Test
+    fun receiptAi() {
+        scrolledTo("Receipt AI", RECEIPT_AI_HEADER_TOP, SettingsSamples.receiptAi(style, dark))
+        capture("settings-receiptai")
+    }
+
     /** iOS `settings-data-*`: "12 records" and "5 lists" (and iOS's iCloud Sync, which Android doesn't show). */
     @Test
     fun data() {
@@ -147,6 +155,7 @@ class SettingsScreenshotTest(
         private const val ROUTES_HEADER_TOP = 422.5f
         private const val EMPTY_ROUTES_HEADER_TOP = 314f
         private const val DATA_HEADER_TOP = 428.5f
+        private const val RECEIPT_AI_HEADER_TOP = 313f
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")

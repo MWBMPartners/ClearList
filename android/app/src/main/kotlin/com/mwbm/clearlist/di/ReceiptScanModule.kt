@@ -2,6 +2,7 @@ package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.ClaudeReceiptService
 import com.mwbm.clearlist.core.data.NutritionRepository
+import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.ReceiptSaver
 import com.mwbm.clearlist.core.data.ReceiptScanner
 import com.mwbm.clearlist.core.data.ReceiptStore
@@ -17,6 +18,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import java.time.Clock
 import java.time.ZoneId
@@ -39,6 +41,14 @@ object ReceiptScanModule {
         rpc: SupabaseRpc,
         @ApplicationScope scope: CoroutineScope,
     ): ScanAllowance = ScanAllowance(auth, rpc::fetchScanBalance, scope)
+
+    /** Settings ▸ Receipt AI: the allowance shown, and the personal key read and saved on the disk's threads. */
+    @Provides
+    fun receiptAiSettings(
+        allowance: ScanAllowance,
+        keys: AnthropicKeyStore,
+        @IoDispatcher io: CoroutineDispatcher,
+    ): ReceiptAiSettings = ReceiptAiSettings(allowance, keys, io)
 
     @Provides
     @Singleton

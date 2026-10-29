@@ -108,6 +108,12 @@ public class SettingsActions(
     public val exportSpending: () -> Unit = {},
     /** Data ▸ Export All Lists (Text): the lists as text, then the Android share sheet with it. */
     public val exportLists: () -> Unit = {},
+    /** Receipt AI ▸ the Anthropic key field changed. */
+    public val editKey: (String) -> Unit = {},
+    /** Receipt AI ▸ Save Key. */
+    public val saveKey: () -> Unit = {},
+    /** Receipt AI ▸ the field's clear button: empties it and removes the saved key. */
+    public val clearKey: () -> Unit = {},
 )
 
 /**
@@ -213,6 +219,9 @@ public fun SettingsSheet(
                 clearHistory = viewModel::clearHistory,
                 exportSpending = { exportingSpending = true },
                 exportLists = viewModel::exportLists,
+                editKey = viewModel::editKey,
+                saveKey = viewModel::saveKey,
+                clearKey = viewModel::clearKey,
                 turnOnNotifications = {
                     // iOS prompts while undetermined, else opens the app's settings (ViewsComponentsListAlertsSection.swift:21-31).
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && prompt != null && !prompt.hasAsked) {

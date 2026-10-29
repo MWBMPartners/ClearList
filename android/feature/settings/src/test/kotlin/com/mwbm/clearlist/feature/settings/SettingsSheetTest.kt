@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -89,6 +90,9 @@ class SettingsSheetTest {
             clearHistory = { calls += "clear history" },
             exportSpending = { calls += "export spending" },
             exportLists = { calls += "export lists" },
+            editKey = { calls += "key $it" },
+            saveKey = { calls += "save key" },
+            clearKey = { calls += "clear key" },
         )
 
     private var state by mutableStateOf(SettingsSamples.opened(ClearlistStyle.NATIVE, dark = false))
@@ -496,5 +500,73 @@ class SettingsSheetTest {
         state = state.copy(data = DataRows(listCount = 0))
         compose.onNodeWithText("Export All Lists (Text)").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("0 lists").assertIsDisplayed()
+    }
+
+    // Receipt AI (ViewsSettingsView.swift:573-660)
+
+    @Test
+    fun `signed out with no key, Receipt AI has no AI scans row and no Active, and says so in Android's words`() {
+        show()
+        compose.onNode(hasText("Receipt AI") and isHeading()).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(RECEIPT_SCANS_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Active").assertDoesNotExist()
+        compose.onNodeWithText("sk-ant-api03-…").assertExists()
+        compose.onNodeWithText("Save Key").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Clear text").assertDoesNotExist()
+        compose
+            .onNodeWithText(
+                "Signed-in accounts get 4 free AI receipt scans a month; after that, receipts are read on your phone until the 1st. " +
+                    "A personal Anthropic key is optional: it's used once your AI scans run out and is stored encrypted on this device. " +
+                    "Without a sign-in or a key, scanning uses on-device text recognition.",
+            ).performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `the month's AI scans carry iOS's identifier and read as one row, and a saved key shows masked and Active`() {
+        show(SettingsSamples.receiptAi(ClearlistStyle.NATIVE, dark = false))
+        val scans = compose.onNodeWithTag(RECEIPT_SCANS_TAG).performScrollTo()
+        scans.assert(hasText("AI scans") and hasText("3 of 4 left this month") and hasText("Resets 1 Nov"))
+        compose.onNodeWithText("Active").performScrollTo().assertIsDisplayed()
+        val field = compose.onNodeWithTag(ANTHROPIC_KEY_TAG)
+        field.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        field.assertContentDescriptionEquals("Anthropic API Key")
+        // A password to TalkBack, and no text on screen shows the key (its dots are the field's drawing).
+        val showsKey =
+            SemanticsMatcher("shows the key") { node ->
+                node.config
+                    .getOrNull(SemanticsProperties.Text)
+                    .orEmpty()
+                    .any { "sk-ant-api03-gallery" in it.text }
+            }
+        assertTrue(compose.onAllNodes(showsKey, useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Save Key").assertIsEnabled()
+    }
+
+    @Test
+    fun `typing a key and Save Key save it, Saved shows after, and the clear button clears it`() {
+        show()
+        compose.onNodeWithTag(ANTHROPIC_KEY_TAG).performScrollTo().performTextInput("sk-ant-api03-abc")
+        assertEquals("key sk-ant-api03-abc", calls.last())
+        state = state.copy(receiptAi = ReceiptAiRows(keyDraft = "sk-ant-api03-abc"))
+        compose
+            .onNodeWithText("Save Key")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals("save key", calls.last())
+        state = state.copy(receiptAi = ReceiptAiRows(keyDraft = "sk-ant-api03-abc", hasSavedKey = true, keySaved = true))
+        compose.onNodeWithText("Saved ✓").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Save Key").assertDoesNotExist()
+        compose.onNodeWithText("Active").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Clear text").performClick()
+        assertEquals("clear key", calls.last())
+    }
+
+    @Test
+    fun `signed in, receipt AI is active without a key`() {
+        show(SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false))
+        compose.onNodeWithText("Anthropic API Key").performScrollTo()
+        compose.onNodeWithText("Active").assertIsDisplayed()
     }
 }

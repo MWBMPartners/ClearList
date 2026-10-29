@@ -11,6 +11,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.crypto.tink.Aead
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
@@ -21,6 +22,8 @@ import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
 import com.mwbm.clearlist.core.data.PushMessaging
 import com.mwbm.clearlist.core.data.PushRegistration
+import com.mwbm.clearlist.core.data.ReceiptAiSettings
+import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -31,6 +34,9 @@ import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStoreFiles
+import com.mwbm.clearlist.core.datastore.EncryptedAnthropicKeyStore
+import com.mwbm.clearlist.core.datastore.EncryptedSecretStore
+import com.mwbm.clearlist.core.datastore.SecretKeyProvider
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
@@ -43,12 +49,14 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.PushPlatform
 import com.mwbm.clearlist.core.network.AccountDeletionAttempt
+import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DisplayNames
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.NetworkErrorText
+import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -65,8 +73,11 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -78,14 +89,20 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Settings' view model (iOS `SettingsView`, ViewsSettingsView.swift) over the app's own settings store, DataStore in
@@ -115,12 +132,26 @@ class SettingsViewModelTest {
             override suspend fun token() = "fcm-token-1"
         }
 
-    /** The app's database, in memory: the learned routes, the purchase history and the lists Settings ▸ Data reads. */
+    /** When the stored routes and purchases were made. */
     private val t0 = Instant.parse("2026-10-28T09:00:00Z")
+
+    /**
+     * The test's clock: Dispatchers.Main runs on it from the start (so `runTest` does too), and so does the database,
+     * whose results then never reach Dispatchers.Main from a thread of their own as the test ends.
+     */
+    private val scheduler = TestCoroutineScheduler()
+
+    @Before
+    fun mainOnTheTestClock() {
+        Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
+    }
+
+    /** The app's database, in memory: the learned routes, the purchase history and the lists Settings ▸ Data reads. */
     private val db: ClearlistDatabase by lazy {
         Room
             .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), ClearlistDatabase::class.java)
             .setDriver(AndroidSQLiteDriver())
+            .setQueryCoroutineContext(StandardTestDispatcher(scheduler))
             .build()
     }
     private val routes by lazy { RoomAisleMemoryStore(db) }
@@ -133,9 +164,9 @@ class SettingsViewModelTest {
     @After
     fun tearDown() {
         viewModels.clear()
+        db.close()
         Dispatchers.resetMain()
         storeScope.cancel()
-        db.close()
     }
 
     private class Screen(
@@ -148,11 +179,24 @@ class SettingsViewModelTest {
         val account: AccountRows get() = vm.state.value.account
     }
 
-    /** Settings as it opens: [settings] (the app's DataStore by default), signed in as [user] or not. */
+    /** The personal key's encrypted store, in the test's folder, sealed with a key in memory (Robolectric has no Keystore). */
+    private val secretKey = SoftwareKey()
+    private val secretsFile: File get() = File(folder.root, EncryptedSecretStore.FILE_NAME)
+    private val keys by lazy { EncryptedAnthropicKeyStore(EncryptedSecretStore(secretsFile, storeScope, secretKey)) }
+
+    /** The month's allowance the server reports, and how often it was asked. */
+    private var serverBalance: ScanBalance? = null
+    private var balanceRequests = 0
+
+    /**
+     * Settings as it opens: [settings] (the app's DataStore by default), signed in as [user] or not, the personal key
+     * in [anthropicKeys] (the encrypted store by default).
+     */
     private suspend fun TestScope.screen(
         signedIn: Boolean = false,
         deletion: AccountDeletionAttempt? = null,
         settings: AppSettings? = null,
+        anthropicKeys: AnthropicKeyStore = keys,
     ): Screen {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val store = settings ?: DataStoreAppSettings.open(directory, storeScope)
@@ -193,6 +237,11 @@ class SettingsViewModelTest {
         engine.configure()
         runCurrent()
         val push = PushRegistration(messaging, alerts) { notificationsAllowed }
+        val allowance =
+            ScanAllowance(auth, {
+                balanceRequests++
+                serverBalance ?: throw IOException("offline")
+            }, backgroundScope)
         val factory =
             viewModelFactory {
                 initializer {
@@ -203,6 +252,8 @@ class SettingsViewModelTest {
                         routes,
                         history,
                         lists,
+                        // The key's reads and writes on the test's clock: the store waits for the disk as they run.
+                        ReceiptAiSettings(allowance, anthropicKeys, UnconfinedTestDispatcher(testScheduler)),
                     )
                 }
             }
@@ -706,5 +757,159 @@ class SettingsViewModelTest {
             screen.vm.notificationsAllowed()
             runCurrent()
             assertEquals(listOf("fcm-token-1"), registered)
+        }
+
+    // Receipt AI (ViewsSettingsView.swift:573-660)
+
+    @Test
+    fun `signed out, Receipt AI asks for no AI scans and isn't active without a key`() =
+        runTest {
+            serverBalance = ScanBalance.of(3)
+            val screen = screen()
+            runCurrent()
+            assertNull(screen.state.receiptAi.balance)
+            assertEquals(0, balanceRequests)
+            assertEquals("", screen.state.receiptAi.keyDraft)
+            assertFalse(screen.state.receiptAi.hasSavedKey)
+            assertFalse(screen.state.isReceiptAiActive)
+            assertFalse(screen.state.receiptAi.canSaveKey)
+            assertFalse(screen.state.receiptAi.canClearKey)
+        }
+
+    @Test
+    fun `signed in, the month's AI scans are asked for as Settings opens, and receipt AI is active`() =
+        runTest {
+            val resets = Instant.parse("2026-11-01T00:00:00Z")
+            serverBalance = ScanBalance.of(3, 4, resets)
+            val screen = screen(signedIn = true, settings = InMemoryAppSettings())
+            eventually { screen.state.receiptAi.balance != null }
+            assertEquals(ScanBalance(3, 4, resets), screen.state.receiptAi.balance)
+            assertEquals(1, balanceRequests)
+            assertTrue(screen.state.isReceiptAiActive)
+            assertFalse(screen.state.receiptAi.hasSavedKey)
+        }
+
+    @Test
+    fun `a saved key fills the field as Settings opens, and makes receipt AI active signed out`() =
+        runTest {
+            keys.save("sk-ant-api03-saved")
+            val screen = screen(settings = InMemoryAppSettings())
+            runCurrent()
+            assertEquals("sk-ant-api03-saved", screen.state.receiptAi.keyDraft)
+            assertTrue(screen.state.receiptAi.hasSavedKey)
+            assertTrue(screen.state.isReceiptAiActive)
+            assertTrue(screen.state.receiptAi.canClearKey)
+        }
+
+    @Test
+    fun `Save Key stores the key trimmed and encrypted, says Saved for two seconds, and survives a restart`() =
+        runTest {
+            val screen = screen(settings = InMemoryAppSettings())
+            screen.vm.editKey(" \tsk-ant-api03-abc123 \t")
+            assertTrue(screen.state.receiptAi.canSaveKey)
+            screen.vm.saveKey()
+            runCurrent()
+            assertTrue(screen.state.receiptAi.keySaved)
+            assertTrue(screen.state.receiptAi.hasSavedKey)
+            assertTrue(screen.state.isReceiptAiActive)
+            assertEquals("sk-ant-api03-abc123", keys.apiKey)
+            // What's typed stays as typed, as iOS leaves the field.
+            assertEquals(" \tsk-ant-api03-abc123 \t", screen.state.receiptAi.keyDraft)
+
+            advanceTimeBy(SettingsViewModel.KEY_SAVED_MILLIS - 1)
+            runCurrent()
+            assertTrue(screen.state.receiptAi.keySaved)
+            advanceTimeBy(2)
+            runCurrent()
+            assertFalse(screen.state.receiptAi.keySaved)
+
+            // Sealed on disk, and read back by the next launch with the same device key.
+            assertFalse(secretsFile.readBytes().toString(Charsets.ISO_8859_1).contains("sk-ant-api03"))
+            storeScope.coroutineContext.job.cancelAndJoin()
+            val relaunch = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            try {
+                assertEquals(
+                    "sk-ant-api03-abc123",
+                    EncryptedAnthropicKeyStore(EncryptedSecretStore(secretsFile, relaunch, secretKey)).apiKey,
+                )
+            } finally {
+                relaunch.cancel()
+            }
+        }
+
+    @Test
+    fun `the field's clear button empties it and removes the saved key`() =
+        runTest {
+            keys.save("sk-ant-api03-saved")
+            val screen = screen(settings = InMemoryAppSettings())
+            runCurrent()
+            assertTrue(screen.state.receiptAi.hasSavedKey)
+            screen.vm.clearKey()
+            assertEquals("", screen.state.receiptAi.keyDraft)
+            runCurrent()
+            assertFalse(screen.state.receiptAi.hasSavedKey)
+            assertTrue("iOS's saveAPIKey says Saved for a removal too", screen.state.receiptAi.keySaved)
+            assertNull(keys.apiKey)
+            assertFalse(screen.state.isReceiptAiActive)
+            assertFalse(screen.state.receiptAi.canSaveKey)
+        }
+
+    @Test
+    fun `a blank key can't be saved, and spaces alone are blank`() =
+        runTest {
+            val screen = screen(settings = InMemoryAppSettings())
+            screen.vm.editKey(" \t ")
+            assertFalse(screen.state.receiptAi.canSaveKey)
+            assertTrue(screen.state.receiptAi.canClearKey)
+        }
+
+    @Test
+    fun `a key that can't be stored never says Saved`() =
+        runTest {
+            val failing =
+                object : AnthropicKeyStore {
+                    override val apiKey: String? = null
+
+                    override fun save(entered: String): Unit = throw IOException("Keystore unavailable")
+                }
+            val screen = screen(settings = InMemoryAppSettings(), anthropicKeys = failing)
+            screen.vm.editKey("sk-ant-api03-abc")
+            screen.vm.saveKey()
+            runCurrent()
+            assertFalse(screen.state.receiptAi.keySaved)
+            assertFalse(screen.state.receiptAi.hasSavedKey)
+            assertEquals("sk-ant-api03-abc", screen.state.receiptAi.keyDraft)
+        }
+}
+
+/**
+ * AES-GCM with a key in memory, sealing as Tink's Android Keystore AEAD does (12-byte IV first, 128-bit tag), which
+ * Robolectric can't provide (as `:core:datastore`'s tests do).
+ */
+private class SoftwareKey : SecretKeyProvider {
+    private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+    override fun aead(): Aead =
+        object : Aead {
+            override fun encrypt(
+                plaintext: ByteArray,
+                associatedData: ByteArray,
+            ): ByteArray {
+                val iv = ByteArray(12).also(SecureRandom()::nextBytes)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+                cipher.updateAAD(associatedData)
+                return iv + cipher.doFinal(plaintext)
+            }
+
+            override fun decrypt(
+                ciphertext: ByteArray,
+                associatedData: ByteArray,
+            ): ByteArray {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, ciphertext, 0, 12))
+                cipher.updateAAD(associatedData)
+                return cipher.doFinal(ciphertext, 12, ciphertext.size - 12)
+            }
         }
 }
