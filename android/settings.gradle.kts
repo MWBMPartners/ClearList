@@ -57,6 +57,7 @@ if (androidSdkAvailable) {
         ":feature:newlist",
         ":feature:sharing",
         ":feature:itemdetail",
+        ":feature:shopping",
         ":feature:analytics",
         ":feature:auth",
         ":app",

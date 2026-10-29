@@ -187,8 +187,8 @@ private fun ComposeContentTestRule.captureListScreen(
                 PhoneFrame(checkNotNull(state.content).list) {
                     ListDetailScreen(
                         state,
-                        // Share (or Manage) shows, as on iOS.
-                        ListDetailActions(onShare = {}),
+                        // Share (or Manage) shows, and Start Shopping on a grocery list with something to get, as on iOS.
+                        ListDetailActions(onShare = {}, onStartShopping = {}),
                         panel = panel,
                         initialMenuOpen = sortMenu,
                         initialSortMenuOpen = sortMenu,

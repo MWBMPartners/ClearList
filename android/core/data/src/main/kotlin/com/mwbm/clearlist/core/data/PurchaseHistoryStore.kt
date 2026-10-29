@@ -1,8 +1,10 @@
 package com.mwbm.clearlist.core.data
 
+import com.mwbm.clearlist.core.featureslogic.AisleMemory
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
 import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
+import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import java.time.Instant
@@ -48,4 +50,11 @@ public class PurchaseHistoryRecorder(
 public interface AisleMemoryStore {
     /** The route learned for [storeName] (matched trimmed and lower-cased), if any (iOS `learnedLayout(for:)`). */
     public suspend fun learnedLayout(storeName: String): LearnedStoreLayout?
+
+    /**
+     * Keeps a finished trip's [path] (iOS `AisleMemoryService.recordPath`): the store keeps its newest
+     * [AisleMemory.TRIPS_KEPT] trips, and from [AisleMemory.MINIMUM_TRIPS] on its route is learned again from them
+     * ([AisleMemory.learn]), replacing the one it had.
+     */
+    public suspend fun recordPath(path: ShoppingPath)
 }

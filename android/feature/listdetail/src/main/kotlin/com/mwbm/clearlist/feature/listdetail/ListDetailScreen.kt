@@ -73,6 +73,7 @@ import com.mwbm.clearlist.core.featureslogic.AmountDefault
 import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
+import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
@@ -80,6 +81,7 @@ import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
+import com.mwbm.clearlist.feature.shopping.StartShopping
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -88,10 +90,10 @@ import java.util.UUID
 
 /**
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
- * its control not drawn, as iOS hides what a list can't do) until its screen exists: shopping mode (M10), starting a
- * list from a template (M7g) and the Event sheet (M9); the screen opens Item Details, Share List and the activity
- * feed itself. The add bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing
- * until M12 and M11 pass them in.
+ * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
+ * (M7g) and the Event sheet (M9); the screen opens Item Details, Share List, Start Shopping and the activity feed
+ * itself. The add bar's voice, text-scan and barcode buttons show as iOS always shows them; they do nothing until M12
+ * and M11 pass them in.
  */
 @Immutable
 public class ListDetailActions(
@@ -143,8 +145,9 @@ public class ListDetailActions(
  * [onStartFromTemplate] is a template banner's Start List (the caller asks for a name and opens the new list). A
  * row's tap, or its menu's View Details, opens Item Details over it (iOS `.sheet(item: $detailItem)`), [itemDetail]
  * by default; Share (or Manage) and the header's people open Share List ([shareSheet], iOS `showShareListSheet`),
- * and More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
- * while it shows.
+ * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
+ * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
+ * `showCombineSheet`).
  */
 @Composable
 public fun ListDetailScreen(
@@ -160,6 +163,9 @@ public fun ListDetailScreen(
     },
     activitySheet: @Composable (entries: List<ActivityEntry>, onDismiss: () -> Unit) -> Unit = { entries, onDismiss ->
         ActivityFeedSheet(entries, onDismiss)
+    },
+    shopping: @Composable (listId: UUID, filter: PersonFilter, onDismiss: () -> Unit) -> Unit = { listId, filter, onDismiss ->
+        StartShopping(listId, filter, onDismiss)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -179,7 +185,10 @@ public fun ListDetailScreen(
     var sharingListId by rememberSaveable { mutableStateOf<String?>(null) }
     // More ▸ Activity (iOS `showActivityFeed`).
     var showingActivity by rememberSaveable { mutableStateOf(false) }
+    // The list Start Shopping is under way for (iOS `showCombineSheet`, then `showShoppingMode`), as it was when tapped.
+    var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
+    val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
         remember(viewModel) {
             ListDetailActions(
@@ -204,6 +213,7 @@ public fun ListDetailScreen(
                 undoDelete = viewModel::undoDelete,
                 onOpenItem = { detailItemId = it.id.toString() },
                 onShare = { currentListId?.let { sharingListId = it.toString() } },
+                onStartShopping = { currentListId?.let { shoppingListId = it.toString() } },
                 onStartFromTemplate = onStartFromTemplate,
                 onSaveCopyAsTemplate = viewModel::saveCopyAsTemplate,
                 onOpenActivity = { showingActivity = true },
@@ -221,6 +231,9 @@ public fun ListDetailScreen(
         key(sharing) { shareSheet(sharing, { sharingListId = null }) { back() } }
     }
     if (showingActivity) activitySheet(activity) { showingActivity = false }
+    shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
+        key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
+    }
 }
 
 /**

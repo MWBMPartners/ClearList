@@ -344,8 +344,8 @@ Per-style screen background: Tint → list wash with a white "sheet" (top radius
 - Full-screen. Keeps screen awake if Settings "Keep Screen On" (default on).
 - Header: title (title2 bold; combined: "{emoji} {N lists combined}" or the single list name), "{c} of {t} items", optional shared action button "Tell everyone you're shopping" (`megaphone.fill`) → "Everyone knows you're shopping" (`checkmark.circle.fill`), ID `tell-everyone`; close `xmark.circle.fill` 30 "Close Shopping Mode".
 - Progress bar: height 8, track colour, fill accentFill, spring(0.42,0.78); a11y "Shopping progress" "{c} of {t} items collected".
-- "Sorted by your usual path" (`mappin.circle.fill`) when a confident learned route orders aisles.
-- Sections: sticky aisle headers (category name 20 bold on canvas). Rows: emoji 40 in 52 column (if chosen), name title3 bold, subtitle (notes; combined: source list names), quantity right; padding 20×16; surface bg; separator inset 20.
+- "Sorted by your usual path" (`mappin.circle.fill` at body size in the list colour, caption text), centred under the progress bar, when a confident learned route orders aisles.
+- Sections: sticky aisle headers (category name 20 bold on canvas). Rows: emoji 40 in 52 column (if chosen), name title3 bold, subtitle (notes; combined: source list names), quantity right; padding 20×16; surface bg; separator inset 20. Colours as the cover draws them (shopping-basket-*.png): a collected name is `Color.secondary` (UIKit secondaryLabel, #3C3C43 at 60%), the subtitle `.tertiary` resolves to UIKit tertiaryLabel (#3C3C43 at 30%), not the style's textTertiary; the header count, quantity and Show Collected are the style's textSecondary.
 - **Swipe-to-confirm** (no tap-to-check, prevents accidents): drag right ≥80pt on unchecked → green background `checkmark.circle.fill` + "Done" → row slides out, medium haptic, item checked; row flashes green 15% for 0.5 s before leaving. Collected rows: drag left ≥80 → orange `arrow.uturn.backward.circle.fill` "Undo". Accessibility actions "Collect"/"Mark Not Collected".
 - "Show Collected (n)" / "Hide Collected" toggle (green check).
 - Bottom bar (surface): "Basket {subtotal}" (22 bold, numeric transition) "of {budget}" when any collected item has a price (solo only); "Done Shopping" accent button (Ledger cta, Compact accent, else list colour).
@@ -357,7 +357,7 @@ Per-style screen background: Tint → list wash with a white "sheet" (top radius
 
 ### 2.9 CombineShoppingSheet — "Start Shopping" (`app/ViewsCombineShoppingSheet.swift`)
 - Sections "Current List" (locked) and "Combine With" (other writable grocery lists with unchecked items); footer "Items with the same name will be merged and quantities added together."; "Summary" (Lists, Total items) when >1 selected.
-- Row: icon tile 36 radius 10 (wash bg, base icon), name 15 semibold, "{n} items", selection circle (22).
+- Row: icon tile 36 radius 10 (wash bg, base icon), name 15 semibold, "{n} items", selection circle (22). The current list's row is a disabled button, so iOS draws it at half strength (combine-*.png).
 - Bottom: "Start Combined (N items)" (accent) when >1; solo button "Start Shopping (N items)" (accent) or "Just {name}" text when combined. ID `start-shopping-solo`.
 - Merge rule: key = lowercased trimmed name + unit; quantities summed; sorted by category then name.
 

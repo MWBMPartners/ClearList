@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The Start Shopping sheet (ViewsCombineShoppingSheet.swift). -->
+    <string name="start_shopping_title">Start Shopping</string>
+    <string name="start_shopping_cancel">Cancel</string>
+    <string name="start_shopping_current_list">Current List</string>
+    <plurals name="start_shopping_list_items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="start_shopping_solo">
+        <item quantity="one">Start Shopping (%d item)</item>
+        <item quantity="other">Start Shopping (%d items)</item>
+    </plurals>
+    <string name="start_shopping_selected">Selected</string>
+    <string name="start_shopping_not_selected">Not selected</string>
+
+    <!-- Shopping mode (ViewsShoppingModeView.swift). -->
+    <!-- iOS says "items" whatever the count ("1 of 1 items"), so these stay strings, not plurals. -->
+    <string name="shopping_mode_count" tools:ignore="PluralsCandidate">%1$d of %2$d items</string>
+    <string name="shopping_mode_tell_everyone">Tell everyone you\'re shopping</string>
+    <string name="shopping_mode_everyone_knows">Everyone knows you\'re shopping</string>
+    <string name="shopping_mode_close">Close Shopping Mode</string>
+    <string name="shopping_mode_progress">Shopping progress</string>
+    <string name="shopping_mode_progress_value" tools:ignore="PluralsCandidate">%1$d of %2$d items collected</string>
+    <string name="shopping_mode_usual_path">Sorted by your usual path</string>
+    <string name="shopping_mode_hide_collected">Hide Collected</string>
+    <string name="shopping_mode_show_collected">Show Collected (%1$d)</string>
+    <string name="shopping_mode_basket">Basket</string>
+    <string name="shopping_mode_of_budget">of %1$s</string>
+    <string name="shopping_mode_done">Done Shopping</string>
+
+    <!-- The summary Done Shopping opens (ShoppingSummaryView). -->
+    <string name="shopping_summary_emoji" translatable="false">✅</string>
+    <string name="shopping_summary_count">%1$d of %2$d</string>
+    <string name="shopping_summary_items_collected">items collected</string>
+    <string name="shopping_summary_clears">Finishing clears collected items from this list. The trip is saved in Archive.</string>
+    <string name="shopping_summary_scan_receipt">Scan Receipt</string>
+    <string name="shopping_summary_finish">Finish</string>
+    <string name="shopping_summary_keep_shopping">Keep Shopping</string>
+</resources>

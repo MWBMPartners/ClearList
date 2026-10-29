@@ -18,6 +18,13 @@
 #   emoji    the Emoji sheet over it, with the system emoji keyboard up
 #   signin   the sign-in screen the app opens on when nobody is signed in (`-clearlist.skippedAuth NO`, no gallery)
 #   share    the LOML list's Share List sheet signed out ("Sign in to share lists"), saved as share-signin-*
+#   combine  Groceries' Start Shopping sheet (iOS `CombineShoppingSheet`; the gallery has no other grocery list to combine)
+#
+# Shopping mode's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_shopping.patch adds them the same way:
+#   shopping-summary  the summary over shopping mode, as Done Shopping opens it ("3 of 4", Scan Receipt, Finish)
+#   shopping-basket   shopping mode with prices, a budget, notes, amounts, Milk's chosen 🥛, a confident learned route
+#                     and Show Collected open (the basket total, "Sorted by your usual path"); run it last, as it
+#                     leaves the prices in the simulator's store
 #
 # The sheet's signed-in states need sample data the gallery doesn't have: CLEARLIST_IOS_PATCH=tools/ios_gallery_sharing.patch
 # adds them to the debug gallery (`#if DEBUG` / `StyleGallery.screen` only), patching a copy of ios/, never ios/ itself:
