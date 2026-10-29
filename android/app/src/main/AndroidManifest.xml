@@ -16,11 +16,14 @@
             singleTop: a link opened while the app runs comes to it (onNewIntent) rather than to a second copy. Other
             apps open links in a new task, which brings the app's own task forward with this Activity on top.
             (Not singleTask: ActivityScenario, which the app's tests drive it with, can't finish a singleTask Activity.)
+            adjustResize: Compose pads the screens for the keyboard itself (the add bar sits on it); without it the
+            system also panned the window, pushing a list's header off the top.
         -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

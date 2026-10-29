@@ -5,16 +5,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -39,8 +44,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import org.junit.Assert.assertEquals
@@ -169,6 +177,30 @@ class ComponentBehaviourTest {
         compose.onNodeWithContentDescription("Scan text with camera").assertExists()
         compose.onNodeWithContentDescription("Scan a barcode").assertExists()
         compose.onNodeWithContentDescription("Add items by voice").assertExists()
+    }
+
+    @Test
+    fun `the Quick Add strip starts at its first chip when the chips arrive after it is drawn`() {
+        // The list screen draws the strip before its chips are read. LazyRow kept the first item it had shown (More)
+        // in view as the chips arrived, so on the API 37 emulator the strip opened scrolled to its end; iOS's ScrollView
+        // keeps its offset, at the start.
+        var chips by mutableStateOf(emptyList<QuickAddChip>())
+        show {
+            Box(Modifier.testTag("strip").width(360.dp)) {
+                QuickAddChipsRow(chips, tapped = emptySet(), accentColor = Color.Green, onTap = {}, onMoreTap = {})
+            }
+        }
+        val names = listOf("Pumpkin", "Sweets", "Toffee Apples", "Apples", "Bananas", "Oranges", "Lemons", "Grapes")
+        chips = names.map { QuickAddChip("", it) }
+        compose.waitForIdle()
+        val strip = compose.onNodeWithTag("strip").fetchSemanticsNode().boundsInRoot
+        val first =
+            compose
+                .onNodeWithText("Pumpkin")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        with(compose.density) { assertEquals(16.dp.toPx(), first.left - strip.left, 1f) }
     }
 
     @Test
@@ -373,6 +405,71 @@ class ComponentBehaviourTest {
         }
         assertEquals(window.bottom, content.bottom, 1f)
         assertEquals(window.width, content.width, 1f)
+    }
+
+    @Test
+    fun `a sheet whose safe area arrives while it slides up comes to rest below it`() {
+        // A dialog window learns the status bar's inset a frame or two after it opens, while its sheet is already sliding
+        // up. On the API 37 emulator the slide still ended where it was first aimed: large sheets under the status bar
+        // (their Done, Cancel and Add couldn't be tapped) and medium ones too high.
+        var detent by mutableStateOf<SheetDetent>(SheetDetent.Large)
+        var inset by mutableStateOf(0f)
+        compose.mainClock.autoAdvance = false
+        show {
+            key(detent) {
+                val state = rememberClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), detent)
+                LaunchedEffect(Unit) { state.show() }
+                Box(Modifier.testTag("window").size(360.dp, 700.dp)) {
+                    ClearlistSheetLayout(state, onDismiss = {}, topInset = inset) { Box(Modifier.testTag("content").fillMaxSize()) }
+                }
+            }
+        }
+        for (opened in listOf(SheetDetent.Large, SheetDetent.Medium)) {
+            detent = opened
+            inset = 0f
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+            inset = with(compose.density) { 40.dp.toPx() }
+            compose.mainClock.advanceTimeBy(2_000)
+            val window = compose.onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+            val content = compose.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot
+            val expected = SheetGeometry(window.height, with(compose.density) { 40.dp.toPx() }).top(opened)
+            assertEquals("$opened", expected, content.top - window.top, 1f)
+        }
+    }
+
+    @Test
+    fun `a sheet's window has no dim of its own and the theme's status bar icons from its first frame`() {
+        // On the API 37 emulator the platform's 60% dim flashed for a frame as each sheet opened, and the dialog window
+        // kept light (white) status bar icons over a light sheet's dim; iOS keeps them dark in light mode and light in
+        // dark mode. Read as the sheet's content is first composed, before the window draws.
+        var dark by mutableStateOf(false)
+        val firstFrames = mutableListOf<Pair<Float, Boolean>>()
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = dark) {
+                key(dark) {
+                    ClearlistBottomSheet(onDismissRequest = {}) {
+                        val view = LocalView.current
+                        var first by remember { mutableStateOf(true) }
+                        SideEffect {
+                            if (first) {
+                                first = false
+                                val window = (view.parent as DialogWindowProvider).window
+                                val controller = WindowCompat.getInsetsController(window, view)
+                                val darkIcons = controller.isAppearanceLightStatusBars && controller.isAppearanceLightNavigationBars
+                                firstFrames += window.attributes.dimAmount to darkIcons
+                            }
+                        }
+                        Box(Modifier.size(100.dp))
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        dark = true
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertEquals(listOf(0f to true, 0f to false), firstFrames)
     }
 
     @Test

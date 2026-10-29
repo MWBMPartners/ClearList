@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The sign-in screen and sheet (ViewsAuthView.swift:107-160). -->
+    <string name="auth_title">Clearlist</string>
+    <string name="auth_subtitle">Your smart shopping companion</string>
+    <!-- %1$d: the free AI scans a month (ScanBalance.defaultPerMonth, 4; iOS has the plural form only). -->
+    <plurals name="auth_feature_receipts">
+        <item quantity="one">AI receipt scanning — %1$d free scan a month</item>
+        <item quantity="other">AI receipt scanning — %1$d free scans a month</item>
+    </plurals>
+    <string name="auth_feature_sync">Sync lists across all your devices</string>
+    <string name="auth_feature_analytics">Spending analytics and price tracking</string>
+    <string name="auth_feature_share">Share lists with household members</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_continue_without_signing_in">Continue without signing in</string>
+    <string name="auth_cancel">Cancel</string>
+    <!--
+        Android's two providers (iOS signs in with Apple only): the button texts Google's and Apple's guidelines give.
+    -->
+    <string name="auth_sign_in_with_google">Sign in with Google</string>
+    <string name="auth_sign_in_with_apple">Sign in with Apple</string>
+</resources>

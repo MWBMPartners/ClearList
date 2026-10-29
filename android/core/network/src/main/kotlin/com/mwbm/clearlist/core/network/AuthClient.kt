@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -22,6 +23,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Request
@@ -154,27 +156,59 @@ public class AuthClient(
     /** Every new session, from sign-in or refresh. Realtime pushes the new JWT to its channels (API_CONTRACT §4.4). */
     public val sessionRefreshed: SharedFlow<SupabaseSession> get() = refreshes.asSharedFlow()
 
-    /** Exchanges a provider's ID token for a session, then fills in the profile (API_CONTRACT §1.1, §1.3). */
+    /**
+     * Exchanges a provider's ID token for a session, then fills in the profile (API_CONTRACT §1.1, §1.3). Apple shares
+     * the person's name only at their first authorisation, which becomes the profile's name as on iOS; Google shares it
+     * at every sign-in, so it only fills a profile that has no name yet (§1.7), never replacing one chosen since.
+     */
     public suspend fun signInWithIdToken(
         provider: IdTokenProvider,
         idToken: String,
         rawNonce: String,
         providedName: String? = null,
     ): SupabaseSession {
-        val lease = gate.lease
         val body =
             buildJsonObject {
                 put("provider", provider.raw)
                 put("id_token", idToken)
                 put("nonce", rawNonce)
             }
-        val (signedIn, email) = authRequest("id_token", body)
+        return signIn("id_token", body, providedName, onlyIfNameless = provider == IdTokenProvider.GOOGLE)
+    }
+
+    /**
+     * Exchanges the code a browser sign-in returned ([SupabaseOAuth]) and the PKCE verifier it was started with for a
+     * session (Supabase `grant_type=pkce`, API_CONTRACT §1.7), then fills in the profile. The name is the one the
+     * provider shared, which Supabase keeps in the user's metadata and returns at every sign-in, so it only fills a
+     * profile that has none.
+     */
+    public suspend fun signInWithPkce(
+        authCode: String,
+        codeVerifier: String,
+    ): SupabaseSession {
+        val body =
+            buildJsonObject {
+                put("auth_code", authCode)
+                put("code_verifier", codeVerifier)
+            }
+        return signIn("pkce", body, providedName = null, onlyIfNameless = true)
+    }
+
+    private suspend fun signIn(
+        grantType: String,
+        body: JsonObject,
+        providedName: String?,
+        onlyIfNameless: Boolean,
+    ): SupabaseSession {
+        val lease = gate.lease
+        val reply = authRequest(grantType, body)
         gate.validate(lease)
-        persist(signedIn)
-        val name = providedName?.trim()?.takeIf { it.isNotEmpty() }
+        persist(reply.session)
+        // Supabase's stored provider name only ever fills a nameless profile: iOS saves Apple's only when Apple shares it.
+        val name = (providedName ?: reply.metadataName?.takeIf { onlyIfNameless })?.trim()?.takeIf { it.isNotEmpty() }
         this.providedName = name
-        upsertProfile(signedIn.userId, name, email)
-        return signedIn
+        upsertProfile(reply.session.userId, name, reply.email, onlyIfNameless)
+        return reply.session
     }
 
     /** Signs out locally. There is no server call (API_CONTRACT §1.5). */
@@ -334,7 +368,7 @@ public class AuthClient(
                     try {
                         retryingOnceOnNetworkLoss {
                             authRequest("refresh_token", buildJsonObject { put("refresh_token", current.refreshToken) })
-                        }.first.also { gate.validate(lease) }
+                        }.session.also { gate.validate(lease) }
                     } catch (e: SupabaseError.Http) {
                         if (refreshJob === self) refreshJob = null
                         // The refresh token was revoked or already rotated elsewhere.
@@ -350,10 +384,17 @@ public class AuthClient(
         return job
     }
 
+    /** A token reply: the session, and the account's email and provider name (`user_metadata`) when it has them. */
+    private class AuthReply(
+        val session: SupabaseSession,
+        val email: String?,
+        val metadataName: String?,
+    )
+
     private suspend fun authRequest(
         grantType: String,
         body: JsonObject,
-    ): Pair<SupabaseSession, String?> {
+    ): AuthReply {
         val response = gate.send(SupabaseRequests.auth(config, grantType, body))
         if (response.status != 200) throw SupabaseError.http(response.status, response.body)
         val auth =
@@ -363,19 +404,30 @@ public class AuthClient(
                 throw SupabaseError.DecodingFailed(e.message ?: "invalid auth response")
             }
         val expiresAt = clock().plusSeconds(auth.expiresIn).epochSecond
-        return SupabaseSession(auth.accessToken, auth.refreshToken, expiresAt, auth.user.id) to auth.user.email
+        val metadata = auth.user.metadata
+        val name =
+            listOf("full_name", "name").firstNotNullOfOrNull { key ->
+                (metadata?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }
+        return AuthReply(SupabaseSession(auth.accessToken, auth.refreshToken, expiresAt, auth.user.id), auth.user.email, name)
     }
 
-    /** Adds the provider's name and email to the profile row the server's trigger created. Failures are ignored. */
+    /**
+     * Adds the provider's name and email to the profile row the server's trigger created (API_CONTRACT §1.3). With
+     * [onlyIfNameless] the name goes in a second write that changes only a profile without one (§1.7). Failures are
+     * ignored.
+     */
     private suspend fun upsertProfile(
         userId: String,
         displayName: String?,
         email: String?,
+        onlyIfNameless: Boolean,
     ) {
+        val name = displayName?.takeIf { it.isNotEmpty() }?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) }
         val body =
             buildJsonObject {
                 put("id", userId)
-                if (!displayName.isNullOrEmpty()) put("display_name", ServerBounds.text(displayName, ServerBounds.DISPLAY_NAME_LENGTH))
+                if (name != null && !onlyIfNameless) put("display_name", name)
                 if (!email.isNullOrEmpty()) put("email", email)
             }
         try {
@@ -392,6 +444,21 @@ public class AuthClient(
                     prefer = "resolution=merge-duplicates,return=minimal",
                 )
             gate.send(request)
+            // The id is the server's own, a UUID; anything else isn't put in a URL.
+            val id = Ids.parse(userId)?.let(Ids::wire)
+            if (name != null && onlyIfNameless && id != null) {
+                gate.validate(lease)
+                val fill =
+                    SupabaseRequests.rest(
+                        config,
+                        "/rest/v1/clearlist_profiles?id=eq.$id&display_name=is.null",
+                        "PATCH",
+                        token,
+                        buildJsonObject { put("display_name", name) },
+                        prefer = "return=minimal",
+                    )
+                gate.send(fill)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -473,6 +540,7 @@ public class AuthClient(
     private data class AuthUser(
         val id: String,
         val email: String? = null,
+        @SerialName("user_metadata") val metadata: JsonObject? = null,
     )
 
     public companion object {

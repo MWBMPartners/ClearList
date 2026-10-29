@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -76,6 +77,7 @@ class ShellViewModel
         private val router: AppLinkRouter,
         private val invites: InviteRedemption,
         private val session: AppSession,
+        private val signIn: SignInFlow,
     ) : ViewModel() {
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
@@ -92,8 +94,12 @@ class ShellViewModel
 
         val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
 
-        /** A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): routed by what is showing. */
+        /**
+         * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): the browser's sign-in callback
+         * goes to the sign-in under way, whatever is showing; others are routed by what is showing.
+         */
         fun openLink(link: String) {
+            if (signIn.handleCallback(link)) return
             val onSignIn = gate.value == Gate.SignIn
             saving { if (onSignIn) router.openOnSignIn(link) else router.open(link) }
         }

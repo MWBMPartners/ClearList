@@ -154,7 +154,8 @@ class AppShellTest {
         compose.onNodeWithText("Your smart shopping companion").assertIsDisplayed()
         // The start-up pipeline waits for the tabs, as iOS's waits for ContentView.
         assertTrue(homeLists().isEmpty())
-        compose.onNodeWithText("Continue without signing in").performClick()
+        // Below the fold on Robolectric's small screen: the sign-in screen scrolls, as iOS's does.
+        compose.onNodeWithText("Continue without signing in").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(settings[AppSetting.SKIPPED_AUTH])
         tab("Lists").assertIsSelected()
@@ -166,7 +167,7 @@ class AppShellTest {
         launch("clearlist://joinList?token=test")
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "test" }
         compose.onNodeWithText("Couldn't Join List").assertDoesNotExist()
-        compose.onNodeWithText("Continue without signing in").assertIsDisplayed()
+        compose.onNodeWithText("Continue without signing in").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -48,6 +48,7 @@ import com.mwbm.clearlist.feature.analytics.ReceiptDetailScreen
 import com.mwbm.clearlist.feature.analytics.ReceiptDetailViewModel
 import com.mwbm.clearlist.feature.analytics.ReceiptsScreen
 import com.mwbm.clearlist.feature.analytics.ReceiptsViewModel
+import com.mwbm.clearlist.feature.auth.SignInScreen
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
@@ -73,7 +74,7 @@ fun ClearlistAppShell(
     LaunchedEffect(dark) { onDarkModeChanged(dark) }
     ClearlistTheme(style = theme.style, darkMode = dark) {
         when (val current = gate) {
-            Gate.SignIn -> SignInGatePlaceholder(onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
+            Gate.SignIn -> SignInScreen(hiltViewModel(), onContinueWithoutSigningIn = viewModel::continueWithoutSigningIn)
             is Gate.Main ->
                 key(current.lease.generation) {
                     LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }

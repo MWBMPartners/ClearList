@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("clearlist.android.application")
     id("clearlist.android.compose")
@@ -7,6 +9,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+/**
+ * A sign-in setting (owner decision D4), quoted for BuildConfig: the Gradle property [name] (`-P`, or
+ * ~/.gradle/gradle.properties), else the same key in the git-ignored local.properties, else empty. Never committed;
+ * empty, the sign-in buttons show and say the provider isn't set up.
+ */
+fun signInSetting(name: String): String {
+    val local = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
+    val value =
+        providers.gradleProperty(name).orNull
+            ?: local?.let { text -> Properties().apply { load(text.reader()) }.getProperty(name) }
+            ?: ""
+    return "\"" + value.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}
+
 android {
     namespace = "com.mwbm.clearlist"
     defaultConfig {
@@ -14,7 +30,13 @@ android {
         // iOS MARKETING_VERSION.
         versionCode = 1
         versionName = "1.0"
+        // D4: the Google web OAuth client ID Credential Manager asks for an ID token for (its Android client, this
+        // package and signing certificate's SHA-1, must exist in the same Google Cloud project), and the Apple Services
+        // ID Supabase's Apple provider signs in with on the web.
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", signInSetting("clearlist.googleWebClientId"))
+        buildConfigField("String", "APPLE_SERVICES_ID", signInSetting("clearlist.appleServicesId"))
     }
+    buildFeatures.buildConfig = true
 }
 
 dependencies {
@@ -33,6 +55,8 @@ dependencies {
     implementation(project(":feature:itemdetail"))
     // The Analytics tab, Receipts and a receipt.
     implementation(project(":feature:analytics"))
+    // The sign-in screen the app opens on, and its sheet.
+    implementation(project(":feature:auth"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

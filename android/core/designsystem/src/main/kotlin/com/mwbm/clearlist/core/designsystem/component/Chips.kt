@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -221,8 +223,21 @@ public fun QuickAddChipsRow(
         return
     }
     val placement = ClearlistMotion.iosSpring<IntOffset>(0.35, 0.75)
+    val listState = rememberLazyListState()
+    // iOS's ScrollView keeps its offset as the chips change, so a strip at its start stays there. LazyRow instead keeps
+    // the first item it showed in view: More, before the list screen has read the chips, which opened the strip
+    // scrolled to its end.
+    val names = chips.map { it.name }
+    val shown = remember { ShownChips(names) }
+    SideEffect {
+        if (shown.names != names) {
+            shown.names = names
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+        }
+    }
     LazyRow(
         modifier,
+        state = listState,
         contentPadding = PaddingValues(horizontal = if (style == ClearlistStyle.SOFT) 20.dp else 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (style == ClearlistStyle.COMPACT) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -240,6 +255,11 @@ public fun QuickAddChipsRow(
         item(key = MORE_KEY) { QuickAddMoreChip(onMoreTap, Modifier.animateItem(placementSpec = placement)) }
     }
 }
+
+/** The chips a [QuickAddChipsRow] last drew, by name. */
+private class ShownChips(
+    var names: List<String>,
+)
 
 @Composable
 private fun LedgerLinks(

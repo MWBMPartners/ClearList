@@ -170,6 +170,7 @@ Android: `ProcessLifecycleOwner` ON_START/ON_STOP hooks + WorkManager for period
   - Gate only: "Continue without signing in" (secondary, min height 44) → sets `clearlist.skippedAuth=true`.
   - Sheet mode: toolbar "Cancel". `returnToListID` reopens the list after sign-in.
 - Android: Credential Manager. Apple sign-in on Android requires Supabase OAuth web flow (Custom Tabs) since there's no native Apple SDK; offer "Sign in with Google" only if backend identity strategy allows. Keep skip option.
+- **Built (M8b):** `:feature:auth` (`SignInScreen`, `SignInSheet`) with "Sign in with Google" above "Sign in with Apple", both 52 tall with corners 12; the requests are API_CONTRACT §1.7. iOS references: `docs/ios-reference/components/signin-*` (`tools/capture_ios_components.sh … signin`).
 
 ### 2.2 HomeView — "Lists" (`app/ViewsHomeView.swift`, `app/ViewsComponentsListCard.swift`)
 

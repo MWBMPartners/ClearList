@@ -16,18 +16,20 @@
 #   archive  the Archive sheet at its medium detent ([.medium, .large]) with the gallery's archived Weekend away
 #   item     Item Details on the LOML list's first item, at its medium detent ([.medium, .large])
 #   emoji    the Emoji sheet over it, with the system emoji keyboard up
+#   signin   the sign-in screen the app opens on when nobody is signed in (`-clearlist.skippedAuth NO`, no gallery)
 #
-# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all nine screens)
+# Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, all ten screens)
+# CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
 set -euo pipefail
 
 android="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ios="$android/../ios"
+ios="${CLEARLIST_IOS_DIR:-$android/../ios}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 udid="${1:-$(xcrun simctl list devices available | sed -n 's/^ *iPhone 17 Pro (\([0-9A-F-]*\)).*/\1/p' | head -1)}"
 shift || true
 screens=("$@")
-[ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more archive item emoji)
+[ ${#screens[@]} -gt 0 ] || screens=(list grocery shopping event newlist more archive item emoji signin)
 out="$android/docs/ios-reference/components"
 mkdir -p "$out"
 
@@ -44,9 +46,13 @@ xcrun simctl install "$udid" "$work/dd/Build/Products/Debug-iphonesimulator/Clea
 for screen in "${screens[@]}"; do
   for style in native ledger tint soft compact; do
     for mode in light dark; do
+      if [ "$screen" = signin ]; then
+        opens=(-clearlist.skippedAuth NO)
+      else
+        opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
+      fi
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
-        -clearlist.skippedAuth YES -ClearlistGallery "$screen" -ClearlistStyle "$style" \
-        -clearlist.colorScheme "$mode" > /dev/null
+        "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       sleep 7
       xcrun simctl io "$udid" screenshot "$work/$screen-$style-$mode.png" > /dev/null 2>&1
       # 1000 px tall, 256 colours: small enough to keep in git.
