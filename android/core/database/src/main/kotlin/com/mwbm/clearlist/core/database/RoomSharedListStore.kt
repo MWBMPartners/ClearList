@@ -93,6 +93,35 @@ public class RoomSharedListStore(
         }
     }
 
+    override suspend fun updateList(
+        listId: UUID,
+        scope: String,
+        change: (ClearList) -> ClearList,
+    ): ClearList? =
+        db.withWriteTransaction {
+            val current = row(listId, scope)?.toDomain() ?: return@withWriteTransaction null
+            val changed = change(current)
+            require(changed.key == current.key) { "An update keeps the copy it changes" }
+            if (changed != current) lists.upsert(changed.toEntity())
+            changed
+        }
+
+    override suspend fun updateItem(
+        listId: UUID,
+        itemId: UUID,
+        scope: String,
+        change: (ListItem) -> ListItem,
+    ): ListItem? =
+        db.withWriteTransaction {
+            val list = row(listId, scope) ?: return@withWriteTransaction null
+            val current =
+                items.item(list.accountScope, itemId)?.takeIf { it.listId == listId }?.toDomain() ?: return@withWriteTransaction null
+            val changed = change(current)
+            require(changed.id == current.id) { "An update keeps the item it changes" }
+            if (changed != current) items.upsert(changed.toEntity(listId, list.accountScope))
+            changed
+        }
+
     override suspend fun deleteItem(
         itemId: UUID,
         scope: String,

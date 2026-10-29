@@ -132,6 +132,41 @@ class RoomSharedListStoreTest : DatabaseTest() {
         }
 
     @Test
+    fun `an update changes the row as stored now, on the copy it names only, keeping its photo`() =
+        runTest {
+            val milk = item(1, "Milk").copy(addedBy = "Jo", isChecked = true)
+            put(shared(ACCOUNT_A, "A's copy"), milk)
+            put(shared(ACCOUNT_B, "B's copy"), milk.copy(name = "Milk (B)"))
+            put(personal, item(2, "Tea"))
+            put(shared(ACCOUNT_A).copy(id = id(3), name = "Other"), item(4, "Bread"))
+            db.listItemDao().upsertPhoto(photo(ACCOUNT_A, milk.id, 7))
+
+            assertEquals("A's copy!", store.updateList(listId, ACCOUNT_A) { it.copy(name = it.name + "!") }?.name)
+            assertEquals("A's copy!", store.list(listId, ACCOUNT_A)?.name)
+            assertEquals("B's copy", store.list(listId, ACCOUNT_B)?.name)
+            assertEquals(milk.copy(name = "Oat milk"), store.updateItem(listId, milk.id, ACCOUNT_A) { it.copy(name = "Oat milk") })
+            assertEquals(StoredItem(milk.copy(name = "Oat milk"), listId), store.item(milk.id, ACCOUNT_A))
+            assertEquals("Milk (B)", store.items(listId, ACCOUNT_B).single().name)
+            assertEquals(photo(ACCOUNT_A, milk.id, 7), db.listItemDao().photo(ACCOUNT_A, milk.id))
+            // A personal list's item is updated through its list, as `items` reaches it.
+            assertEquals("Green tea", store.updateItem(personal.id, id(102), ACCOUNT_B) { it.copy(name = "Green tea") }?.name)
+
+            // Gone, or not of that list: nothing is written.
+            assertNull(store.updateList(id(9), ACCOUNT_A) { it.copy(name = "New") })
+            assertNull(store.updateItem(listId, id(102), ACCOUNT_A) { it.copy(name = "Moved") })
+            assertNull(store.updateItem(listId, id(104), ACCOUNT_A) { it.copy(name = "Moved") })
+            assertEquals("Bread", store.items(id(3), ACCOUNT_A).single().name)
+            assertNull(store.updateItem(listId, id(199), ACCOUNT_A) { it.copy(name = "New") })
+            assertNull(store.list(id(9), ACCOUNT_A))
+            assertEquals("Green tea", store.items(personal.id, ACCOUNT_A).single().name)
+            // An update can't move a row to another copy.
+            assertTrue(
+                failureOf { store.updateList(listId, ACCOUNT_A) { it.copy(sharedAccountScope = ACCOUNT_B) } } is IllegalArgumentException,
+            )
+            assertEquals("B's copy", store.list(listId, ACCOUNT_B)?.name)
+        }
+
+    @Test
     fun `sharing a personal list in place takes its items, photos and recipes into the account's scope`() =
         runTest {
             val milk = item(1, "Milk")

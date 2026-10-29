@@ -155,14 +155,15 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             assertEquals(1.5, sheet.stored(flour.id)?.quantity!!, 0.0)
         }
 
+    /** M8i: iOS cuts the shared item it sends (`outgoingFields`), so its own copy holds the server's most too. */
     @Test
-    fun `a huge amount is kept here and sent within the server's bounds`() =
+    fun `a huge amount on a shared list is cut to the server's bounds here as it is sent`() =
         runTest {
             val sheet = sheet(shared, milk.copy(quantity = 99_999.5))
 
             sheet.vm.increaseQuantity()
             runCurrent()
-            assertEquals(100_000.5, sheet.stored()?.quantity!!, 0.0)
+            assertEquals(100_000.0, sheet.stored()?.quantity!!, 0.0)
             afterThePause()
             assertEquals(
                 100_000.0,
@@ -174,10 +175,10 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
                 0.0,
             )
 
-            // Already at the server's most, one more sends nothing.
+            // Already at the server's most, one more changes and sends nothing.
             sheet.vm.increaseQuantity()
             runCurrent()
-            assertEquals(100_001.5, sheet.stored()?.quantity!!, 0.0)
+            assertEquals(100_000.0, sheet.stored()?.quantity!!, 0.0)
             afterThePause()
             assertEquals(listOf("patch"), backend.requests())
         }
@@ -213,8 +214,9 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             assertEquals(JsonNull, cleared["price"])
         }
 
+    /** M8i: as iOS's `outgoingFields` cuts the shared item it sends, the note stored here is the one sent. */
     @Test
-    fun `emptied notes are none, and a long note is kept whole here but sent cut at the server's limit`() =
+    fun `emptied notes are none, and a long note on a shared list is cut at the server's limit here as it is sent`() =
         runTest {
             val sheet = sheet(shared, milk.copy(notes = "Semi"))
 
@@ -228,7 +230,7 @@ class ItemDetailViewModelTest : ItemDetailTestBase() {
             val long = "a".repeat(ServerBounds.NOTES_LENGTH - 1) + "👨‍👩‍👧"
             sheet.vm.setNotes(long)
             runCurrent()
-            assertEquals(long, sheet.stored()?.notes)
+            assertEquals("a".repeat(ServerBounds.NOTES_LENGTH - 1), sheet.stored()?.notes)
             afterThePause()
             assertEquals(
                 "a".repeat(ServerBounds.NOTES_LENGTH - 1),

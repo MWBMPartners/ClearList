@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import com.mwbm.clearlist.core.sync.SupabaseRows
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -230,6 +231,43 @@ class PersonalBackupTest {
             listsSent.clear()
             PersonalBackup.syncAll(auth, store, prefs, PersonalBackup.Uploader({ listsSent += it }, {}))
             assertTrue(listsSent.isEmpty())
+        }
+
+    /** iOS `Snapshot.init` cuts the list and its items before taking their rows (ServicesSupabaseService.swift:30-32). */
+    @Test
+    fun `a backup cuts the lists and items it takes where they're stored, and nothing else`() =
+        runTest {
+            val store = InMemoryStore()
+            val long = "n".repeat(998) + "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67" + "s"
+            val mine = ClearList(name = long, backupAccountScope = "user-a", budget = 1e12)
+            val milk = ListItem(name = long, quantity = Double.NaN, estimatedPrice = -1.0)
+            store.put(mine, milk)
+            val theirs = ClearList(name = long, backupAccountScope = "user-b")
+            store.put(theirs, ListItem(name = long))
+            val auth =
+                AuthClient(
+                    SupabaseConfig("https://example.invalid", "anon"),
+                    HttpTransport { _, _ -> throw IllegalStateException("no network") },
+                    InMemorySessionStore(SupabaseSession("jwt", "r", 4_102_444_800, "USER-A")),
+                    backgroundScope,
+                )
+            val listsSent = mutableListOf<JsonObject>()
+            val itemsSent = mutableListOf<JsonObject>()
+            PersonalBackup.syncAll(
+                auth,
+                store,
+                InMemoryPreferenceStore(),
+                PersonalBackup.Uploader({ listsSent += it }, { itemsSent += it }),
+            )
+
+            val storedList = store.lists.getValue(mine.id)
+            val storedItem = store.item(milk.id)!!
+            assertEquals(mine.copy(name = "n".repeat(998), budget = 99_999_999.99), storedList)
+            assertEquals(milk.copy(name = "n".repeat(998), quantity = 1.0, estimatedPrice = 0.0), storedItem)
+            assertEquals(listOf(SupabaseRows.list(storedList, "user-a")), listsSent)
+            assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a")), itemsSent)
+            // Another account's list isn't taken, so it isn't cut either.
+            assertEquals(long, store.lists.getValue(theirs.id).name)
         }
 
     /** Account A signed in; signing in again moves to account B (`user-b`). */

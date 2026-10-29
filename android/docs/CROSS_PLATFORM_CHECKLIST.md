@@ -189,11 +189,11 @@ emoji ending exactly at 1000.
 
 **Expect:** for the first string both phones show 998 `a`s with no emoji and no broken glyph (the whole emoji goes);
 for the second, 995 `a`s and the whole family emoji. The item each phone added and the copy each received are
-identical.
-**Known difference (STATUS.md, M8i):** iOS cuts its own copy as it sends (`outgoingFields`,
-ServicesSharedListSyncEngine.swift:1486-1494); Android sends the cut text but, until M8i, keeps the full text in the
-item it added itself. Expect the server and the iPhone to be right and Android's own item to show the long name;
-record it under M8i.
+identical, including the item each phone added itself: both keep their own copy cut as they sent it (iOS
+`outgoingFields`, ServicesSharedListSyncEngine.swift:1486-1494; Android since M8i).
+3. Optional, personal lists: add the first string to a personal list on each phone. Both keep the full text until the
+   backup takes the list (the next time the app comes to the foreground while signed in), then show it cut as the
+   backup sent it (iOS `SupabaseSyncService.Snapshot`, ServicesSupabaseService.swift:30-32).
 **Look** (SQL editor, read-only):
 
 ```sql

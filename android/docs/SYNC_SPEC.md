@@ -854,7 +854,8 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 
 - Items: name, notes, quantity, price, assignee name (`:72-84`).
 - Lists: name, budget, event place (`:88-96`).
-- It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`) and before sharing. Local and server values therefore match, and a push can never be rejected and retried forever.
+- It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`), before sharing (`:385-386`), on joining (`activateSharedCopy`, `:1137`) and in the personal backup's snapshot (`SupabaseSyncService.Snapshot`, `ServicesSupabaseService.swift:30-32`). Local and server values therefore match, and a push can never be rejected and retried forever. A personal list keeps its full text until a backup takes it; a view-only copy, which sends nothing, is never cut.
+- **Android** (STATUS M8i): `ListRepository` cuts a shared copy's list and items (not view-only) inside the write's transaction, so the row is stored as the engine sends it; `PersonalBackup.syncAll` cuts each backed-up list and its items where they're stored before snapshotting; `shareList` and the engine's sends of stored rows (the 400 ms flush, the first full pull's upload, a queued item without a journal entry) cut a row still out of bounds through `SharedListStore.updateList`/`updateItem`, which read and write in one transaction, so an edit written meanwhile is cut rather than lost.
 
 **JSON:** a body containing NaN or ±∞ fails as an ordinary encoding error rather than crashing (`ServicesSupabaseManager.swift:1280-1286`; `RequestBodyEncodingTests`). kotlinx.serialization rejects these by default; keep `allowSpecialFloatingPointValues = false`.
 

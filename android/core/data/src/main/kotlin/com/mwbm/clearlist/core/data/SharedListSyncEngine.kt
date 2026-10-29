@@ -588,9 +588,9 @@ public class SharedListSyncEngine(
         for (itemId in itemIds) {
             val stored = store.item(itemId, accountScope) ?: continue
             val list = store.list(stored.listId, accountScope) ?: continue
-            pushItem(stored.item, list)
+            pushItem(outgoing(stored.item, list), list)
         }
-        for (listId in listIds) store.list(listId, accountScope)?.let(::pushListMetadata)
+        for (listId in listIds) store.list(listId, accountScope)?.let { pushListMetadata(outgoing(it)) }
     }
 
     // Share / join / leave / manage
@@ -618,10 +618,11 @@ public class SharedListSyncEngine(
                 )
             }
             loadMyDisplayName()
-            list = requireList(listId).copy(backupAccountScope = accountScope).fitServerBounds()
-            store.saveList(list)
-            val items = store.items(listId, list.copyScope).map { it.fitServerBounds() }
-            items.forEach { store.saveItem(listId, it, list.copyScope) }
+            requireList(listId)
+            store.updateList(listId, accountScope) { it.copy(backupAccountScope = accountScope) }
+            // The list and every item cut to the server bounds where they're stored, so this copy is what's uploaded.
+            val (bounded, items) = store.fitToServerBounds(listId, accountScope) ?: throw CancellationException("The list is gone")
+            list = bounded
             // Attributed to the sharer once, like any first upload.
             val outbound =
                 items.map { item ->
@@ -1151,7 +1152,7 @@ public class SharedListSyncEngine(
                         serverFields.remove(item.id)
                         itemJournal.forgetBaseline(item.id)
                     }
-                    pushItem(item, current)
+                    pushItem(outgoing(item, current), current)
                 }
             }
         } catch (e: CancellationException) {
@@ -1386,7 +1387,7 @@ public class SharedListSyncEngine(
                 continue
             }
             if (itemJournal.entries[key] == null) {
-                itemJournal.record(itemId, list.id, SyncedItemFields.from(stored.item.fitServerBounds()), serverFields[itemId])
+                itemJournal.record(itemId, list.id, SyncedItemFields.from(outgoing(stored.item, list)), serverFields[itemId])
                 persistQueues()
             }
             sendQueuedItem(itemId)
@@ -1506,6 +1507,25 @@ public class SharedListSyncEngine(
 
     /** A list the engine syncs for this account. */
     private fun syncs(list: ClearList): Boolean = list.isSharedRemotely && list.isVisible(accountScope)
+
+    /**
+     * A stored item about to be sent, cut to the server bounds where it's stored too, as iOS's `outgoingFields` cuts
+     * the model it sends (ServicesSharedListSyncEngine.swift:1486-1489). Rows [ListRepository] wrote already are, so
+     * this writes only one that got here another way; a view-only copy, which sends nothing, is left alone.
+     */
+    private suspend fun outgoing(
+        item: ListItem,
+        list: ClearList,
+    ): ListItem =
+        if (!syncs(list) || list.isSharedViewer) {
+            item
+        } else {
+            store.fitItemToServerBounds(list.id, item, list.copyScope) ?: item.fitServerBounds()
+        }
+
+    /** [outgoing] for a stored list's details (iOS `outgoingMetadata`, :1491-1494). */
+    private suspend fun outgoing(list: ClearList): ClearList =
+        if (!syncs(list) || list.isSharedViewer) list else store.fitListToServerBounds(list, list.copyScope) ?: list.fitServerBounds()
 
     /**
      * The account whose copy this list is (this account for a personal list):

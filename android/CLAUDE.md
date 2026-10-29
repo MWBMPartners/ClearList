@@ -14,7 +14,7 @@ This app must behave exactly like the iOS app in `../ios/` and sync with it thro
   - Send `(is_checked, checked_by, checked_at)` together, and `(assignee_id, assignee_name)` together.
   - Explicit JSON `null` when clearing a field.
   - Optional columns (`assignee_*`, `due_at`, `event_*`) stay out of full rows until they are set.
-- **Bounds:** apply `ServerBounds` before every snapshot or push. Text limits count Unicode scalars and cut at grapheme boundaries.
+- **Bounds:** apply `ServerBounds` before every snapshot or push, and keep the cut values locally, as iOS cuts its own models: a shared list's rows where they're written (`ListRepository`), a backed-up personal list's when the backup snapshots it, any other stored row the engine sends in one transaction with its read (`SharedListStore.updateList`/`updateItem`). Text limits count Unicode scalars and cut at grapheme boundaries.
 - **Tests:**
   - A sync behaviour is done only when its ported iOS test passes. Name it after the iOS test.
   - Never skip, disable or weaken a test to get green.

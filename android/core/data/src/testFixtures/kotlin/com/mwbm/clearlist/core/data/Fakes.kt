@@ -76,6 +76,25 @@ public class InMemoryStore : SharedListStore {
         lists[list.id] = list
     }
 
+    override suspend fun updateList(
+        listId: UUID,
+        scope: String,
+        change: (ClearList) -> ClearList,
+    ): ClearList? {
+        val current = list(listId, scope) ?: return null
+        return change(current).also { lists[listId] = it }
+    }
+
+    override suspend fun updateItem(
+        listId: UUID,
+        itemId: UUID,
+        scope: String,
+        change: (ListItem) -> ListItem,
+    ): ListItem? {
+        val (owner, current) = items[itemId]?.takeIf { it.first == listId && visible(listId, scope) } ?: return null
+        return change(current).also { items[itemId] = owner to it }
+    }
+
     override suspend fun deleteItem(
         itemId: UUID,
         scope: String,

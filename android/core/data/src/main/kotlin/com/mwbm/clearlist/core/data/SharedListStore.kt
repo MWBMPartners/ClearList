@@ -56,6 +56,28 @@ public interface SharedListStore {
      */
     public suspend fun saveList(list: ClearList)
 
+    /**
+     * Applies [change] to the copy [list] returns for [scope] as it's stored now, in one transaction with the read, so
+     * nothing written meanwhile (a screen's edit) is lost; nothing is written when [change] returns it unchanged.
+     * [change] keeps the copy (its id and account). Returns the list as stored afterwards, null when it has gone.
+     */
+    public suspend fun updateList(
+        listId: UUID,
+        scope: String,
+        change: (ClearList) -> ClearList,
+    ): ClearList?
+
+    /**
+     * [updateList] for one item of that copy: [change] gets the item as stored now and keeps its id. Null, with nothing
+     * written, when the item or its list has gone.
+     */
+    public suspend fun updateItem(
+        listId: UUID,
+        itemId: UUID,
+        scope: String,
+        change: (ListItem) -> ListItem,
+    ): ListItem?
+
     public suspend fun deleteItem(
         itemId: UUID,
         scope: String,

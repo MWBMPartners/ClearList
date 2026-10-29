@@ -31,7 +31,10 @@ import kotlin.coroutines.cancellation.CancellationException
 public object PersonalBackup {
     public const val ITEM_CHUNK: Int = 400
 
-    /** One list's rows, captured before any request. Unchanged [fingerprint] means nothing to upload. */
+    /**
+     * One list's rows, captured before any request. Unchanged [fingerprint] means nothing to upload. [of] brings the
+     * rows within the server bounds; [syncAll] cuts the stored list and items first, as iOS's `Snapshot` cuts its models.
+     */
     public data class Snapshot(
         val listId: String,
         val list: JsonObject,
@@ -97,11 +100,16 @@ public object PersonalBackup {
         withContext(AccountOperation(lease)) {
             if (!auth.isAuthenticated) return@withContext
             val userId = auth.currentUserId?.lowercase() ?: return@withContext
+            // iOS's `Snapshot` cuts the list and its items to the server bounds on the device too, so what's kept here
+            // is what the server gets.
             val snapshots =
                 store
                     .allLists()
                     .filter { isBackedUp(it, lease.scope) }
-                    .map { Snapshot.of(it, store.items(it.id, lease.scope), userId) }
+                    .mapNotNull { list ->
+                        val (bounded, items) = store.fitToServerBounds(list.id, lease.scope) ?: return@mapNotNull null
+                        if (isBackedUp(bounded, lease.scope)) Snapshot.of(bounded, items, userId) else null
+                    }
             val key = ledgerKey(lease.scope)
             val uploaded = readLedger(prefs.getString(key))
             try {

@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.sync.fitServerBounds
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -30,7 +31,10 @@ import java.util.UUID
  *   the name, emoji, colour, budget and event reach the server; an unchanged one sends nothing);
  * - a shared list deleted: [SharedListSyncEngine.deleteList] (leave, or stop sharing), never item tombstones.
  *
- * The engine ignores personal lists and any it doesn't sync for its account. Writes act on the copy a screen read
+ * The engine ignores personal lists and any it doesn't sync for its account. What it sends of a shared copy is cut to
+ * the server bounds (SYNC_SPEC §7.2), and so is what's stored here: iOS cuts the model it sends (`outgoingFields`,
+ * `outgoingMetadata`), so its copy is the server's and every other member's. A personal list is kept whole until the
+ * backup takes it ([PersonalBackup], iOS's `Snapshot`). Writes act on the copy a screen read
  * ([ClearList.key]), inside one transaction with the read they depend on. A shared copy that isn't the signed-in
  * account's is left alone (iOS shows only `isVisibleToCurrentAccount` lists), and a view-only copy takes only this
  * device's own flags (pin, archive). Use from the main thread, where the engine is confined.
@@ -46,6 +50,15 @@ public class ListRepository(
 
     /** iOS `AccountDataMigration.bindNewPersonalList`: backed up by the signed-in account, else "unassigned". */
     private fun backupScope(): String = if (auth.isAuthenticated) auth.accountScope else ClearList.UNASSIGNED_SCOPE
+
+    /** This account's shared copy that it can edit: what the engine sends of it, it keeps cut to the server bounds. */
+    private val ClearList.isSent: Boolean get() = isSharedRemotely && !isSharedViewer
+
+    /** The list as it's stored: cut to the server bounds when it's sent ([isSent]), else as it is. */
+    private fun ClearList.asStored(): ClearList = if (isSent) fitServerBounds() else this
+
+    /** An item of [list] as it's stored: cut to the server bounds when the list is sent ([isSent]), else as it is. */
+    private fun ListItem.asStored(list: ClearList): ListItem = if (list.isSent) fitServerBounds() else this
 
     // Lists
 
@@ -188,7 +201,7 @@ public class ListRepository(
         val written =
             store.edit(current.key) { stored ->
                 collected.forEach { deleteItem(it.id) }
-                stored.copy(completedAt = null, updatedAt = clock()).also { saveList(it) }
+                stored.copy(completedAt = null, updatedAt = clock()).asStored().also { saveList(it) }
             } ?: return 0
         engine.listEdited(written)
         return collected.size
@@ -218,7 +231,7 @@ public class ListRepository(
         val written =
             store.edit(current.key) { stored ->
                 cleared.forEach { deleteItem(it.id) }
-                stored.copy(completedAt = null, updatedAt = now).also { saveList(it) }
+                stored.copy(completedAt = null, updatedAt = now).asStored().also { saveList(it) }
             }
         written?.let(engine::listEdited)
         return trip.archive
@@ -235,7 +248,10 @@ public class ListRepository(
                 if (editable && current.isSharedViewer) return@edit null
                 val changed = change(current) ?: return@edit null
                 // The copy stays the same copy; every save marks it updated (iOS `markAsUpdated`).
-                changed.copy(id = current.id, sharedAccountScope = current.sharedAccountScope, updatedAt = clock()).also { saveList(it) }
+                changed
+                    .copy(id = current.id, sharedAccountScope = current.sharedAccountScope, updatedAt = clock())
+                    .asStored()
+                    .also { saveList(it) }
             } ?: return null
         engine.listEdited(written)
         return written
@@ -264,9 +280,9 @@ public class ListRepository(
         val (written, added) =
             store.edit(list.key) { current ->
                 if (current.isSharedViewer) return@edit null
-                val added = make(current, items())
+                val added = make(current, items()).map { it.asStored(current) }
                 added.forEach { saveItem(it) }
-                current.copy(updatedAt = clock()).also { saveList(it) } to added
+                current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
             } ?: return emptyList()
         for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)
         engine.listEdited(written)
@@ -304,9 +320,9 @@ public class ListRepository(
             store.edit(list.key) { current ->
                 if (current.isSharedViewer) return@edit null
                 val item = item(itemId)?.takeIf { it.isChecked != checked } ?: return@edit null
-                val changed = item.withChecked(checked, if (current.isSharedRemotely) name else null, clock())
+                val changed = item.withChecked(checked, if (current.isSharedRemotely) name else null, clock()).asStored(current)
                 saveItem(changed)
-                current.copy(updatedAt = clock()).also { saveList(it) } to changed
+                current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
             } ?: return null
         engine.itemToggled(item, written)
         engine.listEdited(written)
@@ -372,9 +388,9 @@ public class ListRepository(
                 if (current.isSharedViewer || from.isEmpty() || from.any { it !in renderedIds.indices } || to !in 0..renderedIds.size) {
                     return@edit null
                 }
-                val moved = ListDetail.reorder(current, items, category, renderedIds, from, to)
+                val moved = ListDetail.reorder(current, items, category, renderedIds, from, to).map { it.asStored(current) }
                 moved.forEach { saveItem(it) }
-                current.copy(updatedAt = clock()).also { saveList(it) } to moved
+                current.copy(updatedAt = clock()).asStored().also { saveList(it) } to moved
             } ?: return emptyList()
         moved.forEach { engine.itemEdited(it, written) }
         engine.listEdited(written)
@@ -413,7 +429,7 @@ public class ListRepository(
         val written =
             store.edit(current.key) { stored ->
                 deleteItem(itemId)
-                stored.copy(updatedAt = clock()).also { saveList(it) }
+                stored.copy(updatedAt = clock()).asStored().also { saveList(it) }
             } ?: return false
         engine.listEdited(written)
         return true
@@ -429,9 +445,9 @@ public class ListRepository(
         return store.edit(list.key) { current ->
             if (current.isSharedViewer) return@edit null
             val item = item(itemId) ?: return@edit null
-            val changed = change(current, item).copy(id = item.id)
+            val changed = change(current, item).copy(id = item.id).asStored(current)
             saveItem(changed)
-            val written = if (touchesList) current.copy(updatedAt = clock()).also { saveList(it) } else current
+            val written = if (touchesList) current.copy(updatedAt = clock()).asStored().also { saveList(it) } else current
             written to changed
         }
     }
