@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.HomeCardsStore
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.LoyaltyCardStore
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.RecentReceipts
 import com.mwbm.clearlist.core.data.RememberedEmoji
@@ -13,6 +14,7 @@ import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomLoyaltyCardStore
 import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.RoomRecentReceipts
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
@@ -132,6 +134,11 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun recentReceipts(db: ClearlistDatabase): RecentReceipts = RoomRecentReceipts(db)
+
+    /** Settings ▸ Loyalty Cards' cards (Analytics and the receipt review read the same table). */
+    @Provides
+    @Singleton
+    fun loyaltyCardStore(db: ClearlistDatabase): LoyaltyCardStore = RoomLoyaltyCardStore(db)
 }
 
 /**

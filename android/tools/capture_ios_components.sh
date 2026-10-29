@@ -120,6 +120,21 @@
 #   settings-credits   About ▸ Credits pushed
 #   settings-clear     "Clear Purchase History?" as the Data row asks it
 # ("Reset Learned Route?" hangs off the routes' section, and a Form row's alert can't be raised from the gallery.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_loyalty.patch opens Settings with Loyalty Cards pushed, replacing the cards on
+# every launch with four, newest first: Tesco Clubcard (EAN-13 5012345678900, 1 point a pound, 1p a point), Sainsbury's
+# Nectar (Code 128 9826300012345678, 0.5p a point), Lidl Plus (QR code 4821773019, no points) and a custom Boots
+# Advantage card without a number (4 points a pound), in British English. Capture with CLEARLIST_IOS_OUT=docs/
+# ios-reference/loyalty:
+#   loyalty                 the four cards
+#   loyalty-empty           no cards: "No Loyalty Cards" and Add Card
+#   loyalty-add             Add Loyalty Card as it opens: the templates, Custom, Card Details and Points System
+#   loyalty-add-tesco       Tesco Clubcard chosen and its number typed
+#   loyalty-add-tesco-foot  the same scrolled to the foot (Points System)
+#   loyalty-detail-ean13    Tesco's card: the EAN-13 drawn, its number, "1.0 per £1 spent", "1.0p per point"
+#   loyalty-detail-code128  Nectar's: the Code 128 Core Image generates, "0.5p per point"
+#   loyalty-detail-qr       Lidl Plus's QR code
+#   loyalty-detail-none     the custom card: no number, no barcode
+#   loyalty-delete          "Delete "Tesco Clubcard"?" as a row's Delete asks it
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #
@@ -157,6 +172,14 @@ xcrun simctl bootstatus "$udid" -b > /dev/null
 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 \
   --batteryState charged --batteryLevel 100
 xcrun simctl install "$udid" "$work/dd/Build/Products/Debug-iphonesimulator/Clearlist.app"
+# The first launch after an install can take longer than a capture waits (its screen came out blank, or a page Settings
+# pushes from the gallery wasn't pushed yet): with CLEARLIST_IOS_WARMUP=<seconds> the first screen is opened once and
+# left that long before the captures start.
+if [ -n "${CLEARLIST_IOS_WARMUP:-}" ]; then
+  xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist -clearlist.skippedAuth YES \
+    -ClearlistGallery "${screens[0]}" > /dev/null
+  sleep "$CLEARLIST_IOS_WARMUP"
+fi
 
 for screen in "${screens[@]}"; do
   for style in native ledger tint soft compact; do
@@ -166,12 +189,14 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
-      # Dates and money in the review, Buy Again, Export and Settings read as in Britain, as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      # Dates and money in the review, Buy Again, Export, Settings and loyalty cards read as in Britain,
+      # as the Android screenshots are taken.
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
-      # The name prompt opens over the share sheet, a second presentation.
-      if [ "$screen" = name ]; then sleep 10; else sleep 7; fi
+      # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every
+      # screen (a page pushed in Settings with a sheet over it, on a busy machine).
+      if [ "$screen" = name ]; then sleep 10; else sleep "${CLEARLIST_IOS_SETTLE:-7}"; fi
       name="$screen"
       [ "$screen" = share ] && name=share-signin
       xcrun simctl io "$udid" screenshot "$work/$name-$style-$mode.png" > /dev/null 2>&1

@@ -322,7 +322,8 @@ internal fun Switch(checked: Boolean) {
 /**
  * A tappable row (iOS `Button` or `NavigationLink` in a Form): the title with its icon, then [value] (a
  * `LabeledContent`'s, which iOS 26 sets in the text colour, as settings-0's "£ GBP") and, for a push, the chevron. Off,
- * it greys out, as iOS dims a disabled button.
+ * it greys out, as iOS dims a disabled button. Its separator starts under its title, or at [separatorStart] (iOS 26
+ * starts the one above a row whose text starts further out there: settings-1's Store Locations over Find Receipts).
  */
 @Composable
 internal fun ActionRow(
@@ -337,13 +338,14 @@ internal fun ActionRow(
     titleStyle: TextStyle? = null,
     role: Role = Role.Button,
     valueStyle: TextStyle? = null,
+    separatorStart: Dp = if (symbol != null) CARD_PADDING + LABEL_ICON_WIDTH else CARD_PADDING,
 ) {
     val colors = ClearlistTheme.colors
     val color = if (enabled) colors.text else secondaryText()
     FormRow(
         position,
         modifier.clickable(enabled = enabled, role = role, onClick = onClick),
-        separatorStart = if (symbol != null) CARD_PADDING + LABEL_ICON_WIDTH else CARD_PADDING,
+        separatorStart = separatorStart,
     ) {
         RowTitle(title, symbol, color, titleStyle?.copy(color = color) ?: body(color))
         value?.let {

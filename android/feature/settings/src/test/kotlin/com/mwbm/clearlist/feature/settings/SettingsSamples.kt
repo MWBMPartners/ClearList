@@ -120,6 +120,7 @@ internal fun SettingsFrame(
     onDismiss: () -> Unit = {},
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
     license: CreditsLicense? = null,
+    subpages: SettingsSubpages = SettingsSubpages(),
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -134,6 +135,7 @@ internal fun SettingsFrame(
                 currencyList = currencyList,
                 notificationAccess = notificationAccess,
                 initialLicense = license,
+                subpages = subpages,
             )
         }
     }

@@ -46,12 +46,14 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
@@ -130,8 +132,20 @@ public fun settingsViewModel(parent: ViewModelStoreOwner): SettingsViewModel {
     return hiltViewModel<SettingsViewModel>(owner)
 }
 
+/**
+ * A pushed page's own view model (Loyalty Cards, Household), in a store of the page's own made with the screen's
+ * factory and extras, cleared once the page has gone (iOS's pushed view and its `@Query` go together).
+ */
+@Composable
+internal inline fun <reified T : ViewModel> pageViewModel(): T {
+    val parent = checkNotNull(LocalViewModelStoreOwner.current) { "Settings' pages need a ViewModelStoreOwner" }
+    val owner = remember(parent) { SheetViewModelStoreOwner(parent) }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    return hiltViewModel<T>(owner)
+}
+
 /** A sheet's own view model store, made with its screen's factory and extras. */
-private class SheetViewModelStoreOwner(
+internal class SheetViewModelStoreOwner(
     private val parent: ViewModelStoreOwner,
 ) : ViewModelStoreOwner,
     HasDefaultViewModelProviderFactory {
@@ -157,6 +171,9 @@ internal enum class SettingsPage {
 
     /** A licence's text, from Credits or a library. */
     LICENSE,
+
+    /** Features ▸ Loyalty Cards. */
+    LOYALTY_CARDS,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -164,10 +181,19 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS -> listOf(MAIN, this)
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
+
+/**
+ * The pages Settings pushes that keep their own data (each its own view model, made as it's pushed): the app's, unless
+ * tests and screenshots give pages of their own.
+ */
+@Immutable
+internal class SettingsSubpages(
+    val loyaltyCards: @Composable (onBack: () -> Unit) -> Unit = { onBack -> LoyaltyCardsRoute(onBack) },
+)
 
 /**
  * Settings (iOS `SettingsView`, ViewsSettingsView.swift), as a sheet over Home at the large detent with "Done" on
@@ -279,6 +305,7 @@ internal fun SettingsSheet(
     currencyList: LazyListState = rememberLazyListState(),
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
     initialLicense: CreditsLicense? = null,
+    subpages: SettingsSubpages = SettingsSubpages(),
 ) {
     // The navigation stack, and the licence its licence page shows.
     var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
@@ -328,6 +355,7 @@ internal fun SettingsSheet(
                         onSignOut = { confirmingSignOut = true },
                         onResetRoute = { resetting = it.storeName },
                         onClearHistory = { confirmingClear = true },
+                        onLoyaltyCards = { push(SettingsPage.LOYALTY_CARDS) },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -363,6 +391,7 @@ internal fun SettingsSheet(
                     license?.let(CreditsLicense::of)?.let { shown ->
                         LicensePage(shown, rememberLibraries(), onBack = pop, onOpenLink = actions.openLink)
                     }
+                SettingsPage.LOYALTY_CARDS -> subpages.loyaltyCards(pop)
             }
         }
     }
@@ -428,6 +457,7 @@ private fun SettingsContent(
     onResetRoute: (LearnedRoutes.Row) -> Unit,
     onClearHistory: () -> Unit,
     onCredits: () -> Unit,
+    onLoyaltyCards: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -444,6 +474,7 @@ private fun SettingsContent(
                     onResetRoute,
                     onClearHistory,
                     onCredits,
+                    onLoyaltyCards,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

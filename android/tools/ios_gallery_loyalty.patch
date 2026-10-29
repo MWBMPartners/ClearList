@@ -1,0 +1,158 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 21:34:18
+@@ -92,4 +92,52 @@
+         }
+     }
+ }
++/// Settings ▸ Loyalty Cards for reference screenshots only (`-ClearlistGallery loyalty`, `loyalty-empty`, `loyalty-add`,
++/// `loyalty-add-tesco`, `loyalty-add-tesco-foot`, `loyalty-detail-ean13`, `loyalty-detail-code128`, `loyalty-detail-qr`,
++/// `loyalty-detail-none`, `loyalty-delete`): Settings opens with Loyalty Cards pushed, over four cards, newest first
++/// (Tesco Clubcard with an EAN-13, Sainsbury's Nectar with a Code 128, Lidl Plus with a QR code and a custom Boots
++/// Advantage card without a number), or none for `loyalty-empty`. Replaced on every launch.
++enum LoyaltyGallery {
++    static let screens = ["loyalty", "loyalty-empty", "loyalty-add", "loyalty-add-tesco", "loyalty-add-tesco-foot",
++                          "loyalty-detail-ean13", "loyalty-detail-code128", "loyalty-detail-qr", "loyalty-detail-none",
++                          "loyalty-delete"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++    static let tescoNumber = "5012345678900"
++
++    static func seed(in context: ModelContext) {
++        guard let screen else { return }
++        for card in (try? context.fetch(FetchDescriptor<LoyaltyCard>())) ?? [] { context.delete(card) }
++        if screen != "loyalty-empty" {
++            let base = Date(timeIntervalSince1970: 1_790_000_000)
++            context.insert(LoyaltyCard(cardName: "Tesco Clubcard", storeName: "Tesco", cardNumber: tescoNumber,
++                                       barcodeFormat: "ean13", accentColorHex: "#00539F", emoji: "🟦",
++                                       pointsName: "Clubcard Points", pointsPerPound: 1, pointValue: 1,
++                                       createdAt: base.addingTimeInterval(300)))
++            context.insert(LoyaltyCard(cardName: "Sainsbury's Nectar", storeName: "Sainsbury's", cardNumber: "9826300012345678",
++                                       barcodeFormat: "code128", accentColorHex: "#6A0DAD", emoji: "🟣",
++                                       pointsName: "Nectar Points", pointsPerPound: 1, pointValue: 0.5,
++                                       createdAt: base.addingTimeInterval(200)))
++            context.insert(LoyaltyCard(cardName: "Lidl Plus", storeName: "Lidl", cardNumber: "4821773019",
++                                       barcodeFormat: "qr", accentColorHex: "#0050AA", emoji: "🔵",
++                                       pointsName: "Lidl Plus Coupons", pointsPerPound: 0, pointValue: 0,
++                                       createdAt: base.addingTimeInterval(100)))
++            context.insert(LoyaltyCard(cardName: "Boots Advantage", storeName: "Boots", barcodeFormat: "code128",
++                                       accentColorHex: "#2DD4BF", emoji: "💳", pointsName: "Points",
++                                       pointsPerPound: 4, pointValue: 1, createdAt: base))
++        }
++        try? context.save()
++    }
++
++    /// The card a detail or the delete dialog opens on.
++    static var cardName: String? {
++        switch screen {
++        case "loyalty-detail-ean13", "loyalty-delete": return "Tesco Clubcard"
++        case "loyalty-detail-code128": return "Sainsbury's Nectar"
++        case "loyalty-detail-qr": return "Lidl Plus"
++        case "loyalty-detail-none": return "Boots Advantage"
++        default: return nil
++        }
++    }
++}
+ #endif
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 21:34:18
+@@ -199,6 +199,7 @@
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
++            case _ where LoyaltyGallery.isOn: showSettings = true
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+diff -ru a/ios/Clearlist/ViewsLoyaltyCardsView.swift b/ios/Clearlist/ViewsLoyaltyCardsView.swift
+--- a/ios/Clearlist/ViewsLoyaltyCardsView.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/ViewsLoyaltyCardsView.swift	2026-10-29 21:34:18
+@@ -76,6 +76,17 @@
+         } message: { _ in
+             Text("The card number and points settings will be removed. This can't be undone.")
+         }
++        #if DEBUG
++        .task {
++            guard let screen = LoyaltyGallery.screen else { return }
++            try? await Task.sleep(for: .milliseconds(900))
++            switch screen {
++            case "loyalty-add", "loyalty-add-tesco", "loyalty-add-tesco-foot": showAddSheet = true
++            case "loyalty-delete": cardToDelete = cards.first { $0.cardName == LoyaltyGallery.cardName }
++            default: selectedCard = cards.first { $0.cardName == LoyaltyGallery.cardName }
++            }
++        }
++        #endif
+     }
+ 
+     // MARK: Cards List
+@@ -185,6 +196,7 @@
+ 
+     var body: some View {
+         NavigationStack {
++            ScrollViewReader { proxy in
+             Form {
+                 Group {
+                     Section("Choose a Template") {
+@@ -266,11 +278,23 @@
+                                 .multilineTextAlignment(.trailing)
+                                 .frame(width: 80)
+                         }
++                        .id("gallery-points")
+                     }
+                 }
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .task {
++                guard let screen = LoyaltyGallery.screen, screen.hasPrefix("loyalty-add-tesco") else { return }
++                applyTemplate(LoyaltyCard.ukTemplates[0])
++                cardNumber = LoyaltyGallery.tescoNumber
++                guard screen == "loyalty-add-tesco-foot" else { return }
++                try? await Task.sleep(for: .milliseconds(600))
++                proxy.scrollTo("gallery-points", anchor: .bottom)
++            }
++            #endif
++            }
+             .navigationTitle("Add Loyalty Card")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 20:45:04
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-29 21:34:18
+@@ -104,6 +104,9 @@
+     // ── iCloud / icon ─────────────────────────────────────────────────────
+     @State private var iCloudStatus: String   = "Checking…"
+     @State private var cloudKitNote = ""
++    #if DEBUG
++    @State private var galleryLoyalty = false
++    #endif
+ 
+     // MARK: Body
+ 
+@@ -129,6 +132,14 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .navigationDestination(isPresented: $galleryLoyalty) { LoyaltyCardsView() }
++            .task {
++                guard LoyaltyGallery.isOn else { return }
++                try? await Task.sleep(for: .milliseconds(1500))
++                galleryLoyalty = true
++            }
++            #endif
+             .navigationTitle("Settings")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+@@ -148,6 +159,9 @@
+                 }
+             }
+             .onAppear {
++                #if DEBUG
++                LoyaltyGallery.seed(in: modelContext)
++                #endif
+                 refreshHistoryCount()
+                 do {
+                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()

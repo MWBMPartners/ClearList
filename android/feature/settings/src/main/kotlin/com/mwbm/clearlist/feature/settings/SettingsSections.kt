@@ -43,8 +43,8 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Features ▸ Loyalty Cards, Household and Store Locations, AI & Automation ▸ AI
- * Shortcuts Pack, and Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
+ * build isn't drawn until they do: Features ▸ Household and Store Locations, AI & Automation ▸ AI Shortcuts Pack, and
+ * Account's deletion, backup and recovery rows. Travel ▸ Scan Calendar Now
  * shows as iOS shows it without calendar access: off. [onResetRoute] and [onClearHistory] ask before they act.
  */
 @Composable
@@ -58,6 +58,7 @@ internal fun settingsSections(
     onResetRoute: (LearnedRoutes.Row) -> Unit = {},
     onClearHistory: () -> Unit = {},
     onCredits: () -> Unit = {},
+    onLoyaltyCards: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, actions, onSignOut),
@@ -65,7 +66,7 @@ internal fun settingsSections(
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
-        featuresSection(state, actions),
+        featuresSection(state, actions, onLoyaltyCards),
         receiptAiSection(state, actions),
         aiSection(state, actions),
         travelSection(state, actions),
@@ -301,27 +302,41 @@ private fun shoppingSection(
         footer = stringResource(R.string.settings_shopping_footer),
     )
 
-// Features (:540-571): Loyalty Cards, Household and Store Locations come with their screens.
+// Features (:540-571): Loyalty Cards pushes its page; Household and Store Locations come with their screens.
 
 @Composable
 private fun featuresSection(
     state: SettingsState,
     actions: SettingsActions,
+    onLoyaltyCards: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_features),
-        listOf { position ->
-            ToggleRow(
-                position,
-                stringResource(R.string.settings_find_receipts),
-                state.isOn(AppSetting.AUTO_DETECT_RECEIPTS),
-                { actions.setSwitch(AppSetting.AUTO_DETECT_RECEIPTS, it) },
-                Modifier.tagged(AUTO_DETECT_RECEIPTS_TAG),
-                symbol = "photo.on.rectangle.angled",
-                caption = stringResource(R.string.settings_find_receipts_caption),
-                iconAbove = true,
-            )
-        },
+        listOf(
+            { position ->
+                // The last link before Find Receipts (whose text starts at the card's padding) until Household lands.
+                ActionRow(
+                    position,
+                    stringResource(R.string.loyalty_title),
+                    onLoyaltyCards,
+                    symbol = "creditcard.fill",
+                    chevron = true,
+                    separatorStart = CARD_PADDING,
+                )
+            },
+            { position ->
+                ToggleRow(
+                    position,
+                    stringResource(R.string.settings_find_receipts),
+                    state.isOn(AppSetting.AUTO_DETECT_RECEIPTS),
+                    { actions.setSwitch(AppSetting.AUTO_DETECT_RECEIPTS, it) },
+                    Modifier.tagged(AUTO_DETECT_RECEIPTS_TAG),
+                    symbol = "photo.on.rectangle.angled",
+                    caption = stringResource(R.string.settings_find_receipts_caption),
+                    iconAbove = true,
+                )
+            },
+        ),
     )
 
 // AI & Automation (:664-692): AI Shortcuts Pack comes with its screen.
