@@ -2,11 +2,9 @@ package com.mwbm.clearlist.feature.home
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -50,14 +48,14 @@ class HomeScreenshotTest(
     @Test
     fun lists() {
         compose.showHome(style, dark, HomeSamples.state())
-        compose.onRoot().captureRoboImage("src/test/screenshots/home/lists-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureScreen("src/test/screenshots/home/lists-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     /** iOS `assign-home-<style>-<mode>.png` (tools/ios_gallery_assign.patch): the Example list's "1 yours". */
     @Test
     fun assignHome() {
         compose.showHome(style, dark, HomeSamples.state(seed = HomeSamples.assigned()))
-        compose.onRoot().captureRoboImage("src/test/screenshots/home/assign-home-${style.raw}-${if (dark) "dark" else "light"}.png")
+        compose.captureScreen("src/test/screenshots/home/assign-home-${style.raw}-${if (dark) "dark" else "light"}.png")
     }
 
     companion object {
@@ -88,7 +86,7 @@ class HomeStatesScreenshotTest(
     @After
     fun restore() = TimeZone.setDefault(zone)
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/home/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureScreen("src/test/screenshots/home/$name-${style.raw}-light.png")
 
     @Test
     fun empty() {

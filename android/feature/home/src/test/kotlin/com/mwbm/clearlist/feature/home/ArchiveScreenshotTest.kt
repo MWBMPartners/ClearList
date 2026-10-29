@@ -13,11 +13,9 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.github.takahirom.roborazzi.captureRoboImage
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
@@ -70,7 +68,7 @@ class ArchiveScreenshotTest(
     @Test
     fun archive() {
         compose.showArchive(style, dark, HomeSamples.state())
-        compose.onRoot().captureRoboImage("src/test/screenshots/archive/archive-${style.raw}-$mode.png")
+        compose.captureScreen("src/test/screenshots/archive/archive-${style.raw}-$mode.png")
     }
 
     @Test
@@ -81,7 +79,7 @@ class ArchiveScreenshotTest(
                 .single()
                 .list
         compose.showArchive(style, dark, state, opened = weekend.key, large = true)
-        compose.onRoot().captureRoboImage("src/test/screenshots/archive/detail-${style.raw}-$mode.png")
+        compose.captureScreen("src/test/screenshots/archive/detail-${style.raw}-$mode.png")
     }
 
     companion object {
@@ -113,7 +111,7 @@ class ArchiveStatesScreenshotTest(
     @After
     fun restore() = TimeZone.setDefault(zone)
 
-    private fun capture(name: String) = compose.onRoot().captureRoboImage("src/test/screenshots/archive/$name-${style.raw}-light.png")
+    private fun capture(name: String) = compose.captureScreen("src/test/screenshots/archive/$name-${style.raw}-light.png")
 
     @Test
     fun reasons() {
