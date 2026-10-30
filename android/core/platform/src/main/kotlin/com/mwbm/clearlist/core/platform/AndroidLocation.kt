@@ -89,8 +89,9 @@ public object AndroidLocationAccess {
 
 /**
  * The device's position from Play services' fused location provider (iOS `CLLocationManager` with
- * `kCLLocationAccuracyHundredMeters`: balanced power, about a hundred metres). Nothing is asked without precise
- * location access.
+ * `kCLLocationAccuracyHundredMeters`, whose one-shot request uses whatever gets there: here high accuracy, as a
+ * balanced request never answers on a phone without network location, the emulator among them). Nothing is asked
+ * without precise location access.
  */
 public class FusedLocationProvider(
     private val context: Context,
@@ -113,7 +114,7 @@ public class FusedLocationProvider(
         val request =
             CurrentLocationRequest
                 .Builder()
-                .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
                 .setMaxUpdateAgeMillis(MAX_AGE_MILLIS)
                 .setDurationMillis(TIMEOUT_MILLIS)
                 .build()

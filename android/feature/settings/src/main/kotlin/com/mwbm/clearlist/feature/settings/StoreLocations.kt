@@ -107,22 +107,32 @@ internal fun StoreLocationsRoute(onBack: () -> Unit) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val read = { AndroidLocationAccess.read(context, viewModel.askedBefore, activity) }
+    // While Android's prompts are up (and between notifications' and location's), the page doesn't read access as it
+    // comes back: a request in flight would read as a refusal Android won't ask about again.
+    val prompting = remember { BooleanArray(1) }
     LifecycleResumeEffect(viewModel) {
-        viewModel.accessChanged(read())
+        if (!prompting[0]) viewModel.accessChanged(read())
         onPauseOrDispose {}
     }
-    val askForeground =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { viewModel.promptAnswered(read()) }
-    val askBackground =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.promptAnswered(read()) }
+    val answered: () -> Unit = {
+        prompting[0] = false
+        viewModel.promptAnswered(read())
+    }
+    val askForeground = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answered() }
+    val askBackground = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { answered() }
     val askLocation: (LocationRequest) -> Unit = { request ->
         when (request) {
-            LocationRequest.ASK_WHEN_IN_USE -> askForeground.launch(AndroidLocationAccess.foregroundPermissions)
+            LocationRequest.ASK_WHEN_IN_USE -> {
+                prompting[0] = true
+                viewModel.locationAsked()
+                askForeground.launch(AndroidLocationAccess.foregroundPermissions)
+            }
             LocationRequest.ASK_ALWAYS ->
                 if (AndroidLocationAccess.hasBackgroundPermission) {
+                    prompting[0] = true
                     askBackground.launch(AndroidLocationAccess.BACKGROUND_PERMISSION)
                 } else {
-                    viewModel.promptAnswered(read())
+                    answered()
                 }
         }
     }
@@ -132,8 +142,9 @@ internal fun StoreLocationsRoute(onBack: () -> Unit) {
     val askNotifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
             notificationPrompt?.answered(allowed)
-            afterNotifications?.let(askLocation)
+            val next = afterNotifications
             afterNotifications = null
+            if (next != null) askLocation(next) else prompting[0] = false
         }
     val asking by rememberUpdatedState(askLocation)
     LaunchedEffect(state.ask) {
@@ -145,6 +156,7 @@ internal fun StoreLocationsRoute(onBack: () -> Unit) {
             !notificationPrompt.hasAsked
         ) {
             notificationPrompt.asking()
+            prompting[0] = true
             afterNotifications = ask.location
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {

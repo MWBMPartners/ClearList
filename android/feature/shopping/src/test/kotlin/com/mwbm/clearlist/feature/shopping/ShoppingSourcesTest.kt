@@ -131,7 +131,12 @@ class ShoppingSourcesTest {
             listOf("shopping_summary_finish", shopping, "Text(\"Finish\")", "Finish"),
             listOf("shopping_summary_keep_shopping", shopping, "Button(\"Keep Shopping\", action: onKeepShopping)", "Keep Shopping"),
             // "Save Store Location?" after Finish (M12i).
-            listOf("shopping_save_store_title", shopping, ".alert(\"Save Store Location?\", isPresented: \$showSaveStorePrompt)", "Save Store Location?"),
+            listOf(
+                "shopping_save_store_title",
+                shopping,
+                ".alert(\"Save Store Location?\", isPresented: \$showSaveStorePrompt)",
+                "Save Store Location?",
+            ),
             listOf(
                 "shopping_save_store_message",
                 shopping,

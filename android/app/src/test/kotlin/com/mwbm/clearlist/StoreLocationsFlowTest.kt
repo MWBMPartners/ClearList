@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -145,6 +146,9 @@ class StoreLocationsFlowTest {
         granted: Boolean = true,
     ) {
         lateinit var asked: Array<String>
+        // Android's prompt covers the app, which pauses, and comes back once it's answered: before the next prompt the
+        // page resumes with a request still in flight (notifications' answer asks for location).
+        scenario!!.moveToState(Lifecycle.State.STARTED)
         scenario!!.onActivity { activity ->
             val request = checkNotNull(shadowOf(activity).lastRequestedPermission) { "nothing was asked" }
             asked = request.requestedPermissions
@@ -163,6 +167,7 @@ class StoreLocationsFlowTest {
                 IntArray(asked.size) { if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED },
             )
         }
+        scenario!!.moveToState(Lifecycle.State.RESUMED)
         shadowOf(Looper.getMainLooper()).idle()
         compose.waitForIdle()
     }

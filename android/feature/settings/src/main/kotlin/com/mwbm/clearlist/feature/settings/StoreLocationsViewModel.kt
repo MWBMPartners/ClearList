@@ -177,11 +177,14 @@ public class StoreLocationsViewModel
             }
         }
 
-        /** The page is showing [state]'s prompt; foreground access counts as asked from now on. */
+        /** The page is showing [state]'s prompt. */
         public fun askShown() {
-            val ask = mutableState.value.ask ?: return
-            if (ask.location == LocationRequest.ASK_WHEN_IN_USE) prompt.asking()
             mutableState.update { it.copy(ask = null) }
+        }
+
+        /** Android's foreground location prompt is showing: the app has asked from now on. */
+        public fun locationAsked() {
+            prompt.asking()
         }
 
         /** "Location Unavailable" closed (Open Settings or OK). */

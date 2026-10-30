@@ -224,9 +224,9 @@ internal const val IPHONE_QUALIFIERS: String = "en-rGB-w402dp-h874dp-hdpi"
 /** Prompts drawn in place over a dim, centred as a dialog window centres them (Robolectric can't settle a field in one). */
 internal val CenteredPrompts: PromptWindow =
     PromptWindow { _, content ->
-        // A dialog window keeps its platform width's margins on a phone.
+        // A dialog window keeps its platform width's margins on a phone: the emulator's alert is 78% of the screen.
         Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).padding(horizontal = 24.dp),
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).padding(horizontal = 45.dp),
             contentAlignment = Alignment.Center,
         ) { content() }
     }

@@ -162,8 +162,10 @@ class StoreLocationsViewModelTest {
             vm.enableArrivalAlerts()
             assertEquals(LocationAsk(LocationRequest.ASK_WHEN_IN_USE, notifications = true), vm.state.value.ask)
             vm.askShown()
-            assertTrue(vm.askedBefore)
             assertNull(vm.state.value.ask)
+            assertFalse(vm.askedBefore)
+            vm.locationAsked()
+            assertTrue(vm.askedBefore)
 
             // iOS asks for Always as a second prompt as soon as When In Use is granted from undetermined.
             provider.access = LocationAccess.WHEN_IN_USE

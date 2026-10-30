@@ -154,6 +154,9 @@ class AccountSwitchGraphTest {
         project.offline = true
         tickMilk(ACCOUNT_B)
         waitFor { MILK.toString() in journal(ACCOUNT_B) }
+        // The tick's send has been tried and refused, so none of it is still on its way once back online (the journal is
+        // written before the send: under load the send went out online after the log was cleared, beside the flush's).
+        waitFor { project.refused.any { it.method == "PATCH" && it.path.startsWith("list_items?id=eq.$MILK") } }
         assertTrue(engines.get().hasUnsentItems(LIST))
         // … and goes out as B once back online.
         project.offline = false
