@@ -179,7 +179,10 @@ public class AndroidShoppingNotices(
         }
 
     public companion object {
-        /** The trip's and the scan's notices (ClearlistNotifications uses 1 and 2). */
+        /**
+         * The trip's and the scan's notices, untagged (ClearlistNotifications' notices each have a tag, so their ids
+         * never meet these).
+         */
         public const val SHOPPING_NOTIFICATION: Int = 3
         public const val RECEIPT_SCAN_NOTIFICATION: Int = 4
 

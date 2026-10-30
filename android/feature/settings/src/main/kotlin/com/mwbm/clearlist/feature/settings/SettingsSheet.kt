@@ -224,11 +224,13 @@ public fun SettingsSheet(
     val context = LocalContext.current
     val message = stringResource(R.string.settings_share_app_message)
     // Where notifications stand, read again each time Settings comes back (from Android's settings, say): allowed
-    // there, this device registers for alerts as iOS's `enable` does once they're authorised.
+    // there, this device registers for alerts as iOS's `enable` does once they're authorised. Shared lists' own channel
+    // turned off counts as off.
     val prompt = LocalNotificationPrompt.current
-    var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true)) }
+    val alerts = ClearlistNotifications.SHARED_LISTS
+    var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)) }
     val readAccess = {
-        val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true)
+        val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)
         if (now == NotificationAccess.ALLOWED && access != NotificationAccess.ALLOWED) viewModel.notificationsAllowed()
         access = now
     }
@@ -239,7 +241,7 @@ public fun SettingsSheet(
     val askToPost =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
             prompt?.answered(allowed)
-            access = ClearlistNotifications.access(context, prompt?.hasAsked ?: true)
+            access = ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)
         }
     val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     var signingIn by rememberSaveable { mutableStateOf(false) }
@@ -290,7 +292,7 @@ public fun SettingsSheet(
                         prompt.asking()
                         askToPost.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        context.open(ClearlistNotifications.settingsIntent(context))
+                        context.open(ClearlistNotifications.settingsIntent(context, alerts))
                     }
                 },
             )

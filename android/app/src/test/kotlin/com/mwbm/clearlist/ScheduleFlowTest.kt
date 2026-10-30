@@ -173,7 +173,6 @@ class ScheduleFlowTest {
         settled()
         waitFor { alarms().size == 2 }
         val zone = ZoneId.systemDefault()
-        val (reminder, reset) = alarms()
         val today = Instant.now().atZone(zone).toLocalDate()
 
         fun next(hour: Int) =
@@ -190,8 +189,10 @@ class ScheduleFlowTest {
                         .toInstant()
                 }
             }
-        assertEquals(next(17).toEpochMilli(), reminder.triggerAtMs)
-        assertEquals(next(20).toEpochMilli(), reset.triggerAtMs)
+        // The reminder at 17:00 and the reset at 20:00, each told by its time: between the two, tomorrow's reminder
+        // comes after today's reset.
+        assertEquals(setOf(next(17).toEpochMilli(), next(20).toEpochMilli()), alarms().map { it.triggerAtMs }.toSet())
+        val reset = alarms().single { it.triggerAtMs == next(20).toEpochMilli() }
         val list = groceries()
         assertEquals(
             setOf(ListNotifications.resetId(list.id), ListNotifications.reminderId(list.id)),
