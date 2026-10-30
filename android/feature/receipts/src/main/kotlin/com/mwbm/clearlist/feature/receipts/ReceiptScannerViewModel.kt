@@ -167,3 +167,11 @@ public interface ReceiptsModule {
     @Binds
     public fun receiptTextRecognizer(recognizer: MlKitReceiptTextRecognizer): ReceiptTextRecognizer
 }
+
+/** Find Receipts in Photos' photo library (MediaStore and ML Kit), public so the app's tests can script it. */
+@Module
+@InstallIn(SingletonComponent::class)
+public interface ReceiptPhotosModule {
+    @Binds
+    public fun receiptPhotoLibrary(library: MediaStoreReceiptPhotoLibrary): com.mwbm.clearlist.core.data.ReceiptPhotoLibrary
+}

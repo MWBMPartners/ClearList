@@ -47,7 +47,7 @@ import com.mwbm.clearlist.core.featureslogic.TimePeriod
 /**
  * Everything the Analytics tab can ask for. The view model answers the pickers and Item Lookup; the shell answers
  * what opens elsewhere. A null entry hides its control: Export Spending (the export sheet), Scan Receipt (the receipt
- * scanner) and the Basket Tracker card come with their own milestones (M11b onwards).
+ * scanner) and the Basket Tracker card (which also shows only once a basket exists, as iOS's does).
  */
 internal data class AnalyticsActions(
     val onSelectSection: (AnalyticsSection) -> Unit = {},

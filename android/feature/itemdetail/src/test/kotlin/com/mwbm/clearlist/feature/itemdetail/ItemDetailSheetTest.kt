@@ -456,7 +456,7 @@ class ItemDetailSheetTest {
         compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
         assertTrue(calls.isEmpty())
         date.performClick()
-        // Android's picker reads each day out in full ("Today, Friday, 30 October 2026" on the day the test runs then).
+        // Android's picker reads each day out in full (today's with "Today" before it, so on the day this runs too).
         compose.onNode(hasText("Friday, 30 October 2026", substring = true) and hasAnyAncestor(isDialog())).performClick()
         compose.onNode(hasText("OK") and hasAnyAncestor(isDialog())).performClick()
         assertEquals(listOf("due date 2026-10-30"), calls)

@@ -35,7 +35,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 // The cards above Home's lists (ViewsHomeView.swift:444-626). Each is the style's card, padded 12, inset 16 from the
-// screen's edges. The receipt-detected card comes with the photo scan (M11).
+// screen's edges. The receipt-detected card is in ReceiptDetected.kt, with Find Receipts in Photos.
 
 /** `Date.formatted(date: .abbreviated, time: .omitted)`: the medium date in the person's language ("28 Oct 2026"). */
 @Composable

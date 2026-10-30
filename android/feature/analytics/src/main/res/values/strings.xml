@@ -198,4 +198,34 @@
     <string name="export_failed">Export Failed</string>
     <string name="export_failed_message">The export file couldn\'t be written. %1$s</string>
     <string name="export_ok">OK</string>
+
+    <!-- The Basket Tracker (iOS ViewsBasketTrackerView.swift), word for word. -->
+    <string name="basket_tracker_title">Basket Tracker</string>
+    <string name="basket_create">Create Basket</string>
+    <!-- iOS writes "\(count) items" whatever the count. -->
+    <string name="basket_items_count">%1$d items</string>
+    <string name="basket_delete_title">Delete \"%1$s\"?</string>
+    <!-- The confirmation's title once its basket has gone (iOS `?? "basket"`). -->
+    <string name="basket_delete_fallback">basket</string>
+    <string name="basket_delete_message">The basket and its tracked items will be removed. Your receipts won\'t be affected.</string>
+    <string name="basket_delete">Delete</string>
+    <string name="basket_empty_title">Track Basket Costs</string>
+    <string name="basket_empty_message">Create a basket of items you buy regularly\nand track how the total cost changes.</string>
+    <string name="basket_info">Basket Info</string>
+    <string name="basket_name">Basket Name</string>
+    <string name="basket_emoji">Emoji</string>
+    <string name="basket_items_section">Items (%1$d)</string>
+    <string name="basket_search">Search receipt items...</string>
+    <string name="basket_quick_start">Quick Start</string>
+    <string name="basket_use_template">Use \"Weekly Essentials\" template</string>
+    <!-- A chip's ✕ (iOS `accessibilityLabel("Remove \(name)")`). -->
+    <string name="basket_remove">Remove %1$s</string>
+    <string name="basket_save">Save</string>
+    <string name="basket_cost_over_time">Basket Cost Over Time</string>
+    <string name="basket_need_more_receipts">Need more receipts to show trend</string>
+    <string name="basket_items">Items</string>
+    <string name="basket_no_price">—</string>
+    <string name="basket_highlights">Highlights</string>
+    <string name="basket_biggest_increase">Biggest increase:</string>
+    <string name="basket_best_saving">Best saving:</string>
 </resources>

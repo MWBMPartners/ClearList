@@ -193,7 +193,7 @@ public class AppSetting<T> private constructor(
          */
         public val DISMISSED_RECEIPT_PHOTOS: AppSetting<List<String>> = stringList("clearlist.dismissedReceiptPhotos", backedUp = false)
 
-        /** When the photo library was last checked for receipts (ServicesReceiptPhotoDetector.swift:42, :62, :130). This device only. */
+        /** When a receipt was last found in the photo library (ServicesReceiptPhotoDetector.swift:42, :62, :130). This device only. */
         public val LAST_RECEIPT_DETECTION_DATE: AppSetting<Instant?> = instant("clearlist.lastReceiptDetectionDate", backedUp = false)
 
         /** Receipt photos turned down in a row; 5 or more slows checking to weekly (ServicesReceiptPhotoDetector.swift:43, :61). This device only. */

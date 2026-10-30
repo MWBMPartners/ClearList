@@ -140,6 +140,10 @@
     <string name="home_buy_again">Buy Again</string>
     <string name="home_buy_again_from">From %1$s · %2$s</string>
     <string name="home_dismiss_buy_again">Dismiss Buy Again</string>
+    <string name="home_receipt_detected">Receipt detected</string>
+    <string name="home_receipt_found">Found a receipt in your photos</string>
+    <string name="home_receipt_scan">Scan</string>
+    <string name="home_dismiss_detected_receipt">Dismiss detected receipt</string>
     <string name="home_trip_detected">Trip to %1$s detected!</string>
     <string name="home_dismiss_trip">Dismiss trip suggestion</string>
     <string name="home_create_packing_list">Create Packing List</string>

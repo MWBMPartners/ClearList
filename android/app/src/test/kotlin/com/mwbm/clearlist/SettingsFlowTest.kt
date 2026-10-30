@@ -191,7 +191,9 @@ class SettingsFlowTest {
         compose.onNodeWithText("Open-Source Libraries").performScrollTo().performClick()
         waitFor { shows("Activity") }
         compose.onNodeWithText("Activity").performClick()
-        waitFor { shows("androidx.activity:activity") }
+        // The page reads the report again as it opens, titled by the coordinates until then: its licence shows once
+        // that read is done (under a loaded `check`, after the title).
+        waitFor { shows("androidx.activity:activity") && shows("Apache License 2.0") }
         compose.onNodeWithText("Apache License 2.0").assertExists()
         waitFor { shows("TERMS AND CONDITIONS FOR USE", substring = true) }
     }

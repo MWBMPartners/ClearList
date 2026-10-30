@@ -129,6 +129,36 @@
 #   settings-credits   About ▸ Credits pushed
 #   settings-clear     "Clear Purchase History?" as the Data row asks it
 # ("Reset Learned Route?" hangs off the routes' section, and a Form row's alert can't be raised from the gallery.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_basket.patch opens the Basket Tracker on the Analytics tab, pushed as the
+# overview's Basket Tracker card pushes it, replacing every receipt and basket on every launch, in British English:
+# Tesco on 27 Oct 2026 (the ten Weekly Essentials, 2 pasta and a Clubcard Price saving of 50p: £18.24), Sainsbury's on
+# 13 Oct (seven lines with Orange Juice: £13.30), Tesco on 15 Sep (£16.04) and Aldi on 18 Aug (£10.24), all
+# Contactless; the baskets Weekly Essentials 🛒 (the template's ten items, made 20 Oct) and Party 🎉 (crisps and
+# lemonade, which no receipt has, made 1 Oct). A basket's items show in that order (SwiftData keeps them in no order).
+# Capture with CLEARLIST_IOS_OUT=docs/ios-reference/analytics, beside the other Analytics references:
+#   basket                 the tracker: Weekly Essentials "10 items" £17.79 (each item's newest price), Party "2 items"
+#                          with no cost
+#   basket-empty           no baskets: "Track Basket Costs" and Create Basket
+#   basket-create          the Create Basket sheet as it opens over the tracker, the Quick Start template offered
+#   basket-create-template the same after "Use "Weekly Essentials" template": the name, "Items (10)" and ten chips
+#   basket-create-search   "mi" in "Search receipt items...": one match, 🥛 Milk (no keyboard)
+#   basket-detail          Weekly Essentials' detail at the top, 3M: £11.20, up 9% on 18 Aug's £10.24 (like for like:
+#                          the seven items Aldi priced), the chart's four points (£0–£15; 31 Aug to 12 Oct), the items
+#                          at Tesco's 27 Oct prices
+#   basket-detail-bottom   the same scrolled to the foot: Highlights, "Biggest increase: 🥛 Milk +15%" and "Best saving:
+#                          🍚 Rice -16%" (the period's later half, from 22 Sep, against its earlier)
+#   basket-detail-trend    Party's detail: "Need more receipts to show trend", its items with "—"
+#   basket-delete          the tracker with "Delete "Weekly Essentials"?" up, as the row's swipe action asks it (iOS 26
+#                          draws it as a popover with Delete only)
+#   basket-overview        the Analytics overview, nothing pushed: This Month, This Year (both relative to today) and
+#                          "Basket Tracker, 2 baskets tracked"
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_receiptphoto.patch shows Home's receipt-detected banner, in British English.
+# Capture it on an app with no receipts (before the Basket Tracker's or Buy Again's screens, or after `xcrun simctl
+# uninstall <udid> com.mwbm.Clearlist`), or Home shows a Buy Again card too:
+#   receipt-detected       Home with the gallery's lists (as `home` shows them) under "Receipt detected", "Found a
+#                          receipt in your photos", Scan and the dismiss button, its thumbnail a drawn till receipt
+#                          (the scanner patch's TESCO one, its middle filling the square); no photo scan runs (so no
+#                          Photos prompt) and Auto-detect Receipts stays off
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_loyalty.patch opens Settings with Loyalty Cards pushed, replacing the cards on
 # every launch with four, newest first: Tesco Clubcard (EAN-13 5012345678900, 1 point a pound, 1p a point), Sainsbury's
 # Nectar (Code 128 9826300012345678, 0.5p a point), Lidl Plus (QR code 4821773019, no points) and a custom Boots
@@ -208,6 +238,16 @@ for screen in "${screens[@]}"; do
       else
         opens=(-clearlist.skippedAuth YES -ClearlistGallery "$screen")
       fi
+      # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
+      # as in Britain, as the Android screenshots are taken.
+      case "$screen" in
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+      esac
+      xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
+        "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
+      # The name prompt opens over the share sheet, a second presentation; the Basket Tracker's screens push it, then
+      # open a sheet, a detail or a dialog over it.
+      case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
       case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac

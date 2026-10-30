@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.home
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 import java.util.TimeZone
 
 /**
@@ -51,6 +53,32 @@ class HomeScreenshotTest(
     fun lists() {
         compose.showHome(style, dark, HomeSamples.state())
         compose.captureRoot("src/test/screenshots/home/lists-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
+    /**
+     * iOS `receipt-detected-<style>-<mode>.png` (tools/ios_gallery_receiptphoto.patch, docs/ios-reference/components):
+     * the receipt-detected card over the gallery's lists, its thumbnail the patch's till receipt, as captured at 21:10 on
+     * 29 October 2026, seconds after the gallery was seeded (Soft's "Good evening").
+     */
+    @Test
+    fun receiptDetected() {
+        val at = Instant.parse("2026-10-29T21:10:00Z")
+        val state = HomeSamples.state(seed = HomeSamples.seed(at.minusSeconds(10))).copy(now = at)
+        setContentForCapture(style, dark) {
+            CompositionLocalProvider(LocalReceiptThumbnails provides ReceiptPhotoSamples.thumbnails) {
+                HomeFrame(state, detectedReceipt = ReceiptPhotoSamples.photo)
+            }
+        }
+        compose.captureRoot("src/test/screenshots/home/receipt-detected-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
+    private fun setContentForCapture(
+        style: ClearlistStyle,
+        dark: Boolean,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ) {
+        compose.setContentForCapture { ClearlistTheme(style = style, darkMode = dark) { content() } }
+        compose.mainClock.advanceTimeBy(ENTRANCE_MILLIS)
     }
 
     /** iOS `assign-home-<style>-<mode>.png` (tools/ios_gallery_assign.patch): the Example list's "1 yours". */

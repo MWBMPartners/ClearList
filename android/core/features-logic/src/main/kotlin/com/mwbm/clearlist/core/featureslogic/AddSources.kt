@@ -141,11 +141,17 @@ public object AddBarPaste {
 public data class TrackedBasket(
     val id: UUID = UUID.randomUUID(),
     val name: String,
-    val emoji: String = "🛒",
+    val emoji: String = DEFAULT_EMOJI,
     val createdAt: Instant = Instant.now(),
     val items: List<TrackedBasketItem> = emptyList(),
 ) {
     public companion object {
+        /** A new basket's emoji (iOS `emoji: String = "🛒"`). */
+        public const val DEFAULT_EMOJI: String = "🛒"
+
+        /** The name the Weekly Essentials template gives a basket (iOS `loadWeeklyEssentials`). */
+        public const val WEEKLY_ESSENTIALS_NAME: String = "Weekly Essentials"
+
         /** The "Weekly Essentials" starter basket. */
         public val weeklyEssentials: List<Pair<String, String>> =
             listOf(
