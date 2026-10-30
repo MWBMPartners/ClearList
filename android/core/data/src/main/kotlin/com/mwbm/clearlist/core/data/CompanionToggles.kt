@@ -29,15 +29,26 @@ public class CompanionToggles(
         itemId: String,
         targetChecked: Boolean,
         accountScope: String,
+    ): ListItem? =
+        toggle(ToggleRequest(listId = listId, itemId = itemId, targetChecked = targetChecked, requestedAt = clock()), accountScope)
+
+    /**
+     * Applies a queued tick as [request] asks: at its own time and, from a watch, in that watch's order (its source and
+     * sequence; iOS `ExtensionItemMutation.apply` takes a tick only if it's newer than the last from that watch, so a
+     * replay or a late delivery never ticks twice or undoes a newer one). The item as it is now, or null when nothing
+     * changed (another account's tick, a view-only list, gone, or not newer).
+     */
+    public suspend fun toggle(
+        request: ToggleRequest,
+        accountScope: String,
     ): ListItem? {
         // iOS queues a tap only for the account the notice was made for, and applies it only while that account is current.
         if (accountScope != auth.accountScope) return null
-        val id = Ids.parse(listId) ?: return null
+        val id = Ids.parse(request.listId) ?: return null
         val list = store.copies(id).firstOrNull { it.isVisible(accountScope) } ?: return null
-        val request = ToggleRequest(listId = listId, itemId = itemId, targetChecked = targetChecked, requestedAt = clock())
         val (before, after) = repository.applyCompanionToggle(list, request) ?: return null
         if (before.isChecked != after.isChecked && list.listType == ListType.GROCERY) recorder.toggled(list, after)
-        activities.reflectTap(listId, itemId, targetChecked)
+        activities.reflectTap(request.listId, request.itemId, request.targetChecked)
         return after
     }
 }

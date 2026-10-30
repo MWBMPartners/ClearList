@@ -25,7 +25,17 @@ androidComponents {
 }
 
 /** Each module's compiled tests come as its `jvm-tests` feature (build-logic's `KotlinLibraryConventionPlugin`). */
-val jvmModules = listOf(":core:model", ":core:common", ":core:catalog", ":core:sync", ":core:network", ":core:data", ":core:features-logic")
+val jvmModules =
+    listOf(
+        ":core:model",
+        ":core:common",
+        ":core:catalog",
+        ":core:sync",
+        ":core:network",
+        ":core:data",
+        ":core:features-logic",
+        ":core:wear",
+    )
 
 dependencies {
     for (module in jvmModules) {

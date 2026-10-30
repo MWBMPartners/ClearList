@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 
 /**
  * The lists the home-screen widget shows, now and after every change (iOS ContentView `syncListsToAppGroup`, which
@@ -37,12 +38,21 @@ public class WidgetLists(
         accountScope: Flow<String>,
     ) : this(store::activeLists, store::visibleItems, emoji.observe(), settings.flow(AppSetting.NATIVE_GROCERY_LIST_ID), accountScope)
 
-    public val data: Flow<WidgetData> =
+    /** The lists with the account they were read for (the watch's snapshot names it, iOS `accountScope`). */
+    public val scoped: Flow<ScopedWidgetData> =
         accountScope
             .distinctUntilChanged()
             .flatMapLatest { scope ->
                 combine(lists(scope), items(scope), remembered, nativeGroceryListId) { lists, items, remembered, grocery ->
-                    WidgetSnapshots.of(ListDetail.inHomeOrder(lists), items, remembered, scope, grocery)
+                    ScopedWidgetData(scope, WidgetSnapshots.of(ListDetail.inHomeOrder(lists), items, remembered, scope, grocery))
                 }
             }.distinctUntilChanged()
+
+    public val data: Flow<WidgetData> = scoped.map { it.data }.distinctUntilChanged()
 }
+
+/** [data] as read for the account [accountScope]. */
+public data class ScopedWidgetData(
+    val accountScope: String,
+    val data: WidgetData,
+)

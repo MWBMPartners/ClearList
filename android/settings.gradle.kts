@@ -39,6 +39,8 @@ include(
     ":core:network",
     ":core:data",
     ":core:features-logic",
+    // What the phone and the watch say to each other (the Wear OS Data Layer's snapshot, ticks and queue).
+    ":core:wear",
     // On every module's test runtime: no test may reach a real server.
     ":testing:network-guard",
 )
@@ -73,6 +75,8 @@ if (androidSdkAvailable) {
         // The home-screen widget (Glance) and its Select List screen.
         ":widget",
         ":app",
+        // The Wear OS app and its Tile (iOS's Watch app), the phone app's companion.
+        ":wear",
         // The JVM modules on Android: their sources under lint at the app's minSdk, and their tests on ART.
         ":compat:lint",
         ":compat:device",

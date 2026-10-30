@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- iOS's Watch app: WatchHomeView.swift, WatchListDetailView.swift, WatchCompletionView.swift, verbatim. -->
+    <string name="app_name">Clearlist</string>
+    <string name="watch_title">Clearlist</string>
+    <string name="watch_other_lists">Other Lists</string>
+    <!-- iOS says "\(n) remaining" for every count. -->
+    <string name="watch_remaining" tools:ignore="PluralsCandidate">%1$d remaining</string>
+    <!-- Android wording: "your phone" for iOS's "your iPhone". -->
+    <string name="watch_empty">Open Clearlist on\nyour phone to sync</string>
+    <string name="watch_sync_error_title">Couldn’t Sync Changes</string>
+    <string name="watch_ok">OK</string>
+    <string name="watch_progress">%1$d of %2$d</string>
+    <string name="watch_to_get">To Get</string>
+    <string name="watch_done">Done (%1$d)</string>
+    <string name="watch_list_not_found">List not found</string>
+    <string name="watch_list_fallback_title">List</string>
+    <string name="watch_all_done">All Done!</string>
+    <string name="watch_is_complete">%1$s is complete</string>
+    <!-- The Tile (Android's own; the description is iOS's widget's, ClearlistWidget.swift). -->
+    <string name="tile_description">See your shopping list at a glance.</string>
+</resources>

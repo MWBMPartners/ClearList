@@ -10,6 +10,8 @@ dependencies {
     api(project(":core:network"))
     // The rules the repositories write by (add, reorder, emoji memory), and the types the stores hold (PurchaseRecord, LearnedStoreLayout).
     api(project(":core:features-logic"))
+    // The watch's snapshot, ticks and answers (WatchCompanion).
+    api(project(":core:wear"))
     testImplementation(libs.kotlinx.coroutines.test)
     // The receipt scanner's AI read (ClaudeReceiptService) over real HTTP.
     testImplementation(libs.okhttp.mockwebserver)

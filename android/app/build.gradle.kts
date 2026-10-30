@@ -135,6 +135,9 @@ dependencies {
     // Shared-list alerts through FCM (M9g): always compiled in, started only with a google-services.json (D3).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    // The Wear OS companion (M13d): the Data Layer to the watch app (`:wear`).
+    implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.androidx.lifecycle.runtime.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
