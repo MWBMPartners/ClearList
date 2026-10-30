@@ -121,7 +121,8 @@ class VoiceInputFlowTest {
         recognizer.triggerOnPartialResults(results("pasta and"))
         waitFor { shows("pasta and") }
         recognizer.triggerOnResults(results("pasta and pesto, parmesan"))
-        waitFor { tagShows("item-toggle-pasta") && tagShows("item-toggle-pesto") && tagShows("item-toggle-parmesan") }
+        // Added one after another, so each has its own wait (a loaded machine's Room writes are slow).
+        for (name in listOf("pasta", "pesto", "parmesan")) waitFor { tagShows("item-toggle-$name") }
         assertTrue(shows("Added 3 items"))
         assertTrue("the bar is empty again", !shows("pasta and pesto, parmesan"))
         assertTrue(described("Add items by voice"))

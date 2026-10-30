@@ -74,9 +74,10 @@ import kotlin.time.Duration as KotlinDuration
  * SYNC_SPEC §8.3). A note on nobody's item tells nobody and shows on its row as "💬 …". Only the project is scripted
  * ([TestServer], the same project as [AssignmentsGraphTest]'s).
  *
- * The pause is timed from the moment the note is typed (it can't join the batch before), and the waits for the sheet
- * and the patch never run the clock past the moment checked: each poll moved it on 50 ms, so a slow round trip under
- * load used to take it past the pause before the check (the failure M12g saw once in a loaded `check`).
+ * The pause is timed from the moment the note joins the alert batch (as the engine sends it), and the waits for the
+ * sheet and the patch never run the clock past the moment checked: each poll moved it on 50 ms, so a slow save or
+ * round trip under load used to take it past the pause before the check (the failure M12g saw once in a loaded
+ * `check`), or start the pause later than the test counted from.
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -169,6 +170,8 @@ class NotesAlertsFlowTest {
 
     @Inject lateinit var engines: Provider<SharedListSyncEngine>
 
+    @Inject lateinit var alerts: Provider<ListAlerts>
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -223,12 +226,14 @@ class NotesAlertsFlowTest {
     private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * Opens Item Details from [item]'s row, writes [note] in Notes, and closes it with Done, the clock kept within
-     * [quiet] of the note being typed. Returns that moment plus [quiet] (Robolectric's uptime).
+     * Opens Item Details from [item]'s row, writes [note] in Notes, and closes it with Done. With [noted], the item the
+     * note tells its member about, the clock is kept within [quiet] of the moment the note joined the alert batch;
+     * returns that moment plus [quiet] (Robolectric's uptime).
      */
     private fun writeNote(
         item: String,
         note: String,
+        noted: UUID? = null,
         quiet: KotlinDuration = KotlinDuration.INFINITE,
     ): Long {
         // Robolectric's window is short: the list scrolls to the row first.
@@ -239,9 +244,20 @@ class NotesAlertsFlowTest {
         waitFor { runCatching { compose.onNodeWithTag("item-emoji").assertIsDisplayed() }.isSuccess }
         // The sheet's fields in order, after the list's add bar: the name, the price, the notes.
         val notes = compose.onAllNodes(hasSetTextAction() and !hasTestTag("add-item"))[2].performScrollTo()
-        // The note can't join the alert batch before it's typed.
-        val notAfter = if (quiet.isInfinite()) Long.MAX_VALUE else SystemClock.uptimeMillis() + quiet.inWholeMilliseconds
         notes.performTextInput(note)
+        // The note joins the alert batch as the engine sends it, after its 400 ms pause: the clock creeps on 10 ms at a
+        // time until it has, so the pause's start is known to within 10 ms however long the save takes.
+        var notedAt = Long.MAX_VALUE
+        if (noted != null) {
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+                val waiting = alerts.get().waiting
+                val batched = noted in waiting.noted[LIST].orEmpty()
+                if (batched) notedAt = SystemClock.uptimeMillis()
+                batched
+            }
+        }
+        val notAfter = if (quiet.isInfinite() || noted == null) Long.MAX_VALUE else notedAt + quiet.inWholeMilliseconds
         compose.onNodeWithText("Done").performClick()
         waitFor(notAfter) { compose.onAllNodesWithText("Item Details").fetchSemanticsNodes().isEmpty() }
         return notAfter
@@ -257,8 +273,8 @@ class NotesAlertsFlowTest {
         later(1.seconds)
         project.sent.clear()
 
-        // Nobody is told for all but the last 2 s of the pause after the note was typed.
-        val quietUntil = writeNote("Milk", "the oat one", quiet = ListAlerts.GIVEN_PAUSE - 2.seconds)
+        // Nobody is told for all but the last 2 s of the pause after the note joined the batch.
+        val quietUntil = writeNote("Milk", "the oat one", noted = MILK, quiet = ListAlerts.GIVEN_PAUSE - 2.seconds)
         waitFor(notAfter = quietUntil) {
             sent("PATCH", "/rest/v1/list_items?id=eq.$MILK").isNotEmpty() && !engines.get().hasUnsentItems(LIST)
         }
