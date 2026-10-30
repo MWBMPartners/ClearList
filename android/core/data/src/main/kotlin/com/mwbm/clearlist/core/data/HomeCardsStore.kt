@@ -20,6 +20,13 @@ public interface HomeCardsStore {
     /** Keeps a trip found in a shared booking (or the calendar), or updates it by id (iOS `modelContext.insert(trip)`). */
     public suspend fun saveTrip(trip: DetectedTrip)
 
+    /**
+     * Keeps the calendar's trips never suggested before (iOS `TravelDetectionService.unseenTrips` then `insert`): one per
+     * event, none for an event already suggested in any state, so a dismissed or converted suggestion stays gone. Reads
+     * and writes in one go, so two scans at once can't both add an event. Returns the trips kept.
+     */
+    public suspend fun addUnseenCalendarTrips(trips: List<DetectedTrip>): List<DetectedTrip>
+
     /** The trip card's ✕ (iOS `trip.isDismissed = true`). */
     public suspend fun dismissTrip(id: UUID)
 

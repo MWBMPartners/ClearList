@@ -1,5 +1,8 @@
 package com.mwbm.clearlist.feature.home
 
+import com.mwbm.clearlist.core.data.TravelDetectionService
+import com.mwbm.clearlist.core.data.CalendarEvent
+import com.mwbm.clearlist.core.data.FakeCalendarEvents
 import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -73,6 +76,9 @@ class HomeViewModelTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val backend = FakeBackend()
     private val settings = InMemoryAppSettings()
+
+    /** The device's calendar (no access until a test gives it). */
+    private val calendar = FakeCalendarEvents()
     private val opened = mutableListOf<ClearlistDatabase>()
     private val t0: Instant = Instant.parse("2026-10-28T09:00:00Z")
     private var now: Instant = t0.plusSeconds(3_600)
@@ -162,6 +168,7 @@ class HomeViewModelTest {
                 RoomRememberedEmoji(db),
                 RoomAisleMemoryStore(db),
                 clock,
+                TravelDetectionService(calendar, RoomHomeCardsStore(db), clock::instant) { ZoneOffset.UTC },
             )
         runCurrent()
         return Home(vm, store, repository, db)
@@ -566,6 +573,43 @@ class HomeViewModelTest {
             settings.set(AppSetting.TRAVEL_DETECTION_ENABLED, false)
             runCurrent()
             assertNull(home.vm.state.value.cards.trip)
+        }
+
+    /** iOS HomeView's `.task` (ViewsHomeView.swift:257-264): the calendar's trips become the card, once per event. */
+    @Test
+    fun `Home's calendar scan offers the next trip, only with Calendar Scanning on and the calendar readable`() =
+        runTest {
+            calendar.events +=
+                CalendarEvent("7", "Flight to Lisbon", null, null, now.plusSeconds(10 * 86_400), now.plusSeconds(14 * 86_400), false)
+            val home = home()
+
+            // No access yet: nothing read.
+            home.vm.scanCalendar()
+            runCurrent()
+            assertNull(home.vm.state.value.cards.trip)
+            assertTrue(calendar.windows.isEmpty())
+
+            // Calendar Scanning off: nothing read either.
+            calendar.access = true
+            settings.set(AppSetting.TRAVEL_DETECTION_ENABLED, false)
+            home.vm.scanCalendar()
+            runCurrent()
+            assertTrue(calendar.windows.isEmpty())
+
+            settings.set(AppSetting.TRAVEL_DETECTION_ENABLED, true)
+            home.vm.scanCalendar()
+            runCurrent()
+            val trip = checkNotNull(home.vm.state.value.cards.trip)
+            assertEquals("Lisbon", trip.destination)
+            assertEquals("7", trip.calendarEventId)
+
+            // Dismissed, it isn't offered again by the next scan.
+            home.vm.dismissTrip(trip)
+            runCurrent()
+            home.vm.scanCalendar()
+            runCurrent()
+            assertNull(home.vm.state.value.cards.trip)
+            assertEquals(1, home.db.detectedTripDao().all().size)
         }
 
     @Test

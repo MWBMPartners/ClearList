@@ -110,6 +110,8 @@ public fun HomeScreen(
                 .collectAsStateWithLifecycle()
                 .value.photo
         }
+    // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
+    LaunchedEffect(viewModel) { viewModel.scanCalendar() }
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
