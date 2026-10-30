@@ -55,6 +55,17 @@ class ListDetailScreenshotTest(
     @Test
     fun list() = capture("list", Gallery.state(Gallery.loml, Gallery.lomlItems))
 
+    /**
+     * iOS `hint-list-<style>-<mode>.png` (tools/ios_gallery_ai.patch, beside docs/ios-reference/components): the LOML list
+     * with AI & Automation on, its AI hint under the header (Android's words name Google Assistant).
+     */
+    @Test
+    fun aiHint() {
+        val state = Gallery.state(Gallery.loml, Gallery.lomlItems)
+        val list = checkNotNull(state.content)
+        compose.captureListScreen("hint-list", style, dark, state, panel = Gallery.panel(list.list, list.items), aiHint = true)
+    }
+
     /** iOS `grocery-<style>-<mode>.png`: Groceries with Milk to get and three collected, and October's chips. */
     @Test
     fun grocery() = capture("grocery", Gallery.state(Gallery.groceries, Gallery.groceryItems))
@@ -533,6 +544,7 @@ private fun ComposeContentTestRule.captureListScreen(
     schedule: Boolean = false,
     /** Captured on a stopped clock this long after the screen is drawn: the recording mic pulses for ever, so never settles. */
     clockedMillis: Long? = null,
+    aiHint: Boolean = false,
 ) {
     if (clockedMillis != null) mainClock.autoAdvance = false
     setContentForCapture {
@@ -558,6 +570,7 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialMicAlert = micAlert,
                         shakeSheet = shakeSheet,
                         initialSchedule = schedule,
+                        aiHint = aiHint,
                     )
                 }
             }

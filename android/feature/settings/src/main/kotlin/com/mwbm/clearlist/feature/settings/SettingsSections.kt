@@ -46,7 +46,7 @@ public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Features ▸ Store Locations and AI & Automation ▸ AI Shortcuts Pack. Account's
+ * build isn't drawn until they do: Features ▸ Store Locations. Account's
  * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now shows as iOS shows it
  * without calendar access: off. [onResetRoute], [onClearHistory], [onDeleteAccount] and [onBackUpUnassigned] ask before
  * they act; [onResumeDeletion] opens Delete Account.
@@ -67,6 +67,7 @@ internal fun settingsSections(
     onDeleteAccount: () -> Unit = {},
     onResumeDeletion: () -> Unit = {},
     onBackUpUnassigned: () -> Unit = {},
+    onAiShortcuts: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
@@ -76,7 +77,7 @@ internal fun settingsSections(
         routesSection(state.data, onResetRoute),
         featuresSection(state, actions, onLoyaltyCards, onHousehold),
         receiptAiSection(state, actions),
-        aiSection(state, actions),
+        aiSection(state, actions, onAiShortcuts),
         travelSection(state, actions),
         listsSection(state, actions),
         dataSection(state.data, actions, onClearHistory),
@@ -380,12 +381,13 @@ private fun featuresSection(
         ),
     )
 
-// AI & Automation (:664-692): AI Shortcuts Pack comes with its screen.
+// AI & Automation (:664-692): the switches, then AI Shortcuts Pack pushed.
 
 @Composable
 private fun aiSection(
     state: SettingsState,
     actions: SettingsActions,
+    onAiShortcuts: () -> Unit,
 ): FormSection {
     val master = switchRow(state, actions, AiSettings.MASTER, { stringResource(R.string.settings_ai_enable) }, symbol = "wand.and.stars")
     val permissions =
@@ -398,6 +400,15 @@ private fun aiSection(
                 switchRow(state, actions, AppSetting.AI_READING_SPENDING, { stringResource(R.string.settings_ai_reading_spending) }),
                 switchRow(state, actions, AppSetting.AI_CREATING_LISTS, { stringResource(R.string.settings_ai_creating_lists) }),
                 switchRow(state, actions, AppSetting.AI_CHECKING_OFF, { stringResource(R.string.settings_ai_checking_off) }),
+                { position ->
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_ai_shortcuts),
+                        onAiShortcuts,
+                        symbol = "sparkles.rectangle.stack",
+                        chevron = true,
+                    )
+                },
             )
         }
     return FormSection(

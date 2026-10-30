@@ -214,6 +214,16 @@
 #   settings-delete-pending   the sheet with a deletion pending (Retry Account Deletion and its note)
 #   settings-delete-error     the same after a retry failed (the server's message in red)
 #   settings-backup           "Back up unassigned personal lists?" as Back Up Unassigned Personal Lists asks it
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_ai.patch draws AI & Automation's screens as with it on (the hints read the
+# switch from the gallery; nothing is stored), in British English. The Settings ones go in CLEARLIST_IOS_OUT=docs/
+# ios-reference/settings, hint-list in components and hint-analytics in analytics:
+#   settings-aishortcuts       Settings with AI Shortcuts Pack pushed, at the top
+#   settings-aishortcuts-open  the same with AI Meal Planner's "How to set up" open
+#   settings-aishortcuts-end   the same at its foot (Budget Check)
+#   hint-list                  the LOML list with its AI hint under the header (as after its first five opens: no mic tip)
+#   hint-analytics             the Analytics tab with its AI hint (no receipts)
+# (The two patches touch the same files: to capture both in one build, apply them in turn to one copy of ios/, adding
+# AIGallery's case to Home's switch by hand, and pass it as CLEARLIST_IOS_DIR.)
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
@@ -269,7 +279,7 @@ for screen in "${screens[@]}"; do
       # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
       # as in Britain, as the Android screenshots are taken.
       case "$screen" in
-        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
       esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
@@ -278,7 +288,7 @@ for screen in "${screens[@]}"; do
       case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every

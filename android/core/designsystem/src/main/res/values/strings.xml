@@ -52,4 +52,6 @@
     <string name="sheet_expand">Expand</string>
     <string name="sheet_collapse">Collapse</string>
     <string name="sheet_dismiss">Dismiss</string>
+    <!-- AIHintBanner (ViewsComponentsAIHintBanner.swift:46): the xmark's label. -->
+    <string name="ai_hint_dismiss">Dismiss Tip</string>
 </resources>

@@ -1,0 +1,143 @@
+diff -ru a/ios/Clearlist/ContentView.swift b/ios/Clearlist/ContentView.swift
+--- a/ios/Clearlist/ContentView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ContentView.swift	2026-10-30 09:48:07
+@@ -82,7 +82,8 @@
+             RememberedEmoji.shared.reload(from: modelContext)
+             #if DEBUG
+             StyleGallery.seedIfNeeded(in: modelContext)
+-            if StyleGallery.screen == "analytics" { selectedTab = 1 }
++            if StyleGallery.screen == "analytics" || AIGallery.screen == "hint-analytics" { selectedTab = 1 }
++            if AIGallery.screen == "hint-list" { UserDefaults.standard.set(6, forKey: "clearlist.tipShownCount") }
+             #endif
+             activateAccountData(reportingFailure: true)
+             ClaudeReceiptService.migrateAPIKeyFromUserDefaultsIfNeeded()
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:48:07
+@@ -86,10 +86,25 @@
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look", "hint-list": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
+     }
++}
++
++/// AI & Automation's screens, for reference screenshots only (`-ClearlistGallery <screen>`), drawn as with AI &
++/// Automation on (the hints read the switch from the gallery, nothing is stored):
++///   settings-aishortcuts       Settings with AI Shortcuts Pack pushed, at the top
++///   settings-aishortcuts-open  the same with AI Meal Planner's "How to set up" open
++///   settings-aishortcuts-end   the same at its foot (Budget Check)
++///   hint-list                  the LOML list with its AI hint under the header (as after its first five opens: no mic tip)
++///   hint-analytics             the Analytics tab with its AI hint (no receipts)
++enum AIGallery {
++    static let screens = ["settings-aishortcuts", "settings-aishortcuts-open", "settings-aishortcuts-end", "hint-list",
++                          "hint-analytics"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++    static var pushesShortcuts: Bool { screen?.hasPrefix("settings-aishortcuts") == true }
+ }
+ #endif
+diff -ru a/ios/Clearlist/ViewsAIShortcutsPackView.swift b/ios/Clearlist/ViewsAIShortcutsPackView.swift
+--- a/ios/Clearlist/ViewsAIShortcutsPackView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsAIShortcutsPackView.swift	2026-10-30 09:48:07
+@@ -17,6 +17,9 @@
+         }
+         .listStyle(.plain)
+         .styledList()
++        #if DEBUG
++        .defaultScrollAnchor(AIGallery.screen == "settings-aishortcuts-end" ? .bottom : .top)
++        #endif
+         .navigationTitle("AI Shortcuts Pack")
+         #if canImport(UIKit)
+         .navigationBarTitleDisplayMode(.inline)
+@@ -28,6 +31,7 @@
+ 
+ private struct ShortcutConceptCard: View {
+     let concept: ShortcutConcept
++    @State private var expanded = false
+ 
+     var body: some View {
+         VStack(alignment: .leading, spacing: 10) {
+@@ -54,7 +58,7 @@
+             }
+ 
+             // Setup steps
+-            DisclosureGroup("How to set up") {
++            DisclosureGroup("How to set up", isExpanded: $expanded) {
+                 VStack(alignment: .leading, spacing: 6) {
+                     ForEach(Array(concept.setupSteps.enumerated()), id: \.offset) { i, step in
+                         HStack(alignment: .top, spacing: 8) {
+@@ -85,6 +89,11 @@
+             #endif
+         }
+         .padding(.vertical, 6)
++        #if DEBUG
++        .task {
++            if AIGallery.screen == "settings-aishortcuts-open" && concept.name == "AI Meal Planner" { expanded = true }
++        }
++        #endif
+     }
+ }
+ 
+diff -ru a/ios/Clearlist/ViewsComponentsAIHintBanner.swift b/ios/Clearlist/ViewsComponentsAIHintBanner.swift
+--- a/ios/Clearlist/ViewsComponentsAIHintBanner.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsComponentsAIHintBanner.swift	2026-10-30 09:48:07
+@@ -22,8 +22,14 @@
+         self._isDismissed = AppStorage(wrappedValue: false, dismissKey, store: AIHintBanner.aiSuite)
+     }
+ 
++    #if DEBUG
++    private var isAIEnabled: Bool { AISettings.isEnabled || AIGallery.isOn }
++    #else
++    private var isAIEnabled: Bool { AISettings.isEnabled }
++    #endif
++
+     var body: some View {
+-        if AISettings.isEnabled && !isDismissed {
++        if isAIEnabled && !isDismissed {
+             HStack(spacing: 8) {
+                 Image(systemName: "sparkles")
+                     .font(.app(size: 14))
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:48:07
+@@ -199,6 +199,7 @@
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
++            case _ where AIGallery.pushesShortcuts: showSettings = true
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:48:07
+@@ -104,6 +104,9 @@
+     // ── iCloud / icon ─────────────────────────────────────────────────────
+     @State private var iCloudStatus: String   = "Checking…"
+     @State private var cloudKitNote = ""
++    #if DEBUG
++    @State private var galleryAIShortcuts = false
++    #endif
+ 
+     // MARK: Body
+ 
+@@ -129,6 +132,14 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .navigationDestination(isPresented: $galleryAIShortcuts) { AIShortcutsPackView() }
++            .task {
++                guard AIGallery.pushesShortcuts else { return }
++                try? await Task.sleep(for: .milliseconds(1500))
++                galleryAIShortcuts = true
++            }
++            #endif
+             .navigationTitle("Settings")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)

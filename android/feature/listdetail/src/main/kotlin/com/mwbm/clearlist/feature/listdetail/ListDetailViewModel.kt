@@ -1145,6 +1145,20 @@ public class ListDetailViewModel
             return true
         }
 
+        // The AI hint (iOS `AIHintBanner` under the header, ViewsListDetailView.swift:351-354)
+
+        /** The hint shows while AI & Automation is on and it hasn't been dismissed (`clearlist.ai.hint.listdetail.dismissed`). */
+        public val aiHint: StateFlow<Boolean> =
+            combine(settings.flow(AppSetting.AI_ENABLED), settings.flow(AppSetting.AI_HINT_LIST_DETAIL_DISMISSED)) { on, dismissed ->
+                on && !dismissed
+            }.distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /** Dismiss Tip: gone from every list for good, as iOS stores it once for all of them. */
+        public fun dismissAiHint() {
+            viewModelScope.launch { settings.set(AppSetting.AI_HINT_LIST_DETAIL_DISMISSED, true) }
+        }
+
         // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:550-571, 1614-1652)
 
         /** Whether a shake could open the sheet here: Settings ▸ Shake to Suggest is on and this is a grocery list the user can add to. */

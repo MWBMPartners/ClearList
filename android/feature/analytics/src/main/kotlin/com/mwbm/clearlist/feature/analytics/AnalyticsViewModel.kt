@@ -80,7 +80,7 @@ public class AnalyticsViewModel
     constructor(
         store: AnalyticsStore,
         private val nutrition: NutritionRepository,
-        settings: AppSettings,
+        private val settings: AppSettings,
         private val clock: Clock,
     ) : ViewModel() {
         private data class Selection(
@@ -186,6 +186,21 @@ public class AnalyticsViewModel
                     currencyCode = currency,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, AnalyticsState())
+
+        /**
+         * The AI hint above the section picker (iOS `AIHintBanner`, ViewsAnalyticsView.swift:63-66): while AI & Automation
+         * is on and it hasn't been dismissed (`clearlist.ai.hint.analytics.dismissed`).
+         */
+        public val aiHint: StateFlow<Boolean> =
+            combine(settings.flow(AppSetting.AI_ENABLED), settings.flow(AppSetting.AI_HINT_ANALYTICS_DISMISSED)) { on, dismissed ->
+                on && !dismissed
+            }.distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /** Dismiss Tip: gone for good. */
+        public fun dismissAiHint() {
+            viewModelScope.launch { settings.set(AppSetting.AI_HINT_ANALYTICS_DISMISSED, true) }
+        }
 
         /** The section picker (also the overview's Loyalty Points card, which opens Points). */
         public fun selectSection(section: AnalyticsSection): Unit = selection.update { it.copy(section = section) }

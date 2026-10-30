@@ -179,6 +179,9 @@ internal enum class SettingsPage {
 
     /** Features ▸ Household. */
     HOUSEHOLD,
+
+    /** AI & Automation ▸ AI Shortcuts Pack. */
+    AI_SHORTCUTS,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -186,7 +189,7 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, AI_SHORTCUTS -> listOf(MAIN, this)
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -201,6 +204,8 @@ internal class SettingsSubpages(
     val household: @Composable (onBack: () -> Unit) -> Unit = { onBack -> HouseholdRoute(onBack) },
     /** Account ▸ Delete Account's sheet over Settings. */
     val deleteAccount: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> DeleteAccountRoute(onDismiss) },
+    /** AI & Automation ▸ AI Shortcuts Pack. */
+    val aiShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> AiShortcutsRoute(onBack) },
 )
 
 /**
@@ -377,6 +382,7 @@ internal fun SettingsSheet(
                         onDeleteAccount = { confirmingDelete = true },
                         onResumeDeletion = { deletingAccount = true },
                         onBackUpUnassigned = { confirmingBackup = true },
+                        onAiShortcuts = { push(SettingsPage.AI_SHORTCUTS) },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -414,6 +420,7 @@ internal fun SettingsSheet(
                     }
                 SettingsPage.LOYALTY_CARDS -> subpages.loyaltyCards(pop)
                 SettingsPage.HOUSEHOLD -> subpages.household(pop)
+                SettingsPage.AI_SHORTCUTS -> subpages.aiShortcuts(pop)
             }
         }
     }
@@ -518,6 +525,7 @@ private fun SettingsContent(
     onDeleteAccount: () -> Unit,
     onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
+    onAiShortcuts: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -539,6 +547,7 @@ private fun SettingsContent(
                     onDeleteAccount,
                     onResumeDeletion,
                     onBackUpUnassigned,
+                    onAiShortcuts,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

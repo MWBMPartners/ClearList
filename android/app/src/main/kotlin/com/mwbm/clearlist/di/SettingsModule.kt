@@ -1,8 +1,13 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.AccountDeletion
+import com.mwbm.clearlist.core.data.AiDataExport
+import com.mwbm.clearlist.core.data.AiSettings
+import com.mwbm.clearlist.core.data.AnalyticsStore
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppleAccountDeletion
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
@@ -19,6 +24,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
+import java.time.Clock
 import javax.inject.Singleton
 
 /**
@@ -69,6 +75,21 @@ object SettingsModule {
         steps: AppStartupSteps,
         @ApplicationScope scope: CoroutineScope,
     ): UnassignedListsBackup = UnassignedListsBackup(auth, lists, steps::startPersonalBackup, scope)
+
+    /**
+     * AI & Automation ▸ AI Shortcuts Pack's Share Data for AI (M12o): the AI export made when asked for, for the account
+     * signed in now.
+     */
+    @Provides
+    fun aiDataExport(
+        ai: AiSettings,
+        settings: AppSettings,
+        lists: ListStore,
+        receipts: AnalyticsStore,
+        nutrition: NutritionRepository,
+        auth: AuthClient,
+        clock: Clock,
+    ): AiDataExport = AiDataExport(ai, settings, lists, receipts, nutrition, { auth.accountScope }, clock::instant)
 
     /** Shared List Alerts (M9g): the account's choices on the server, and registering once notifications are on. */
     @Provides
