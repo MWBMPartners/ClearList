@@ -1,0 +1,320 @@
+diff -ruN a/ios/Clearlist/ClearlistWidgetViews.swift b/ios/Clearlist/ClearlistWidgetViews.swift
+--- a/ios/Clearlist/ClearlistWidgetViews.swift	2026-10-30 01:21:03
++++ b/ios/Clearlist/ClearlistWidgetViews.swift	2026-10-30 01:21:03
+@@ -91,7 +91,9 @@
+ 
+     var body: some View {
+         if let s = entry.snapshot {
+-            let unchecked = s.items.filter { !$0.isChecked }.prefix(4)
++            let event = liveEvent(s, at: entry.date)
++            // The countdown row takes one item row's place.
++            let unchecked = s.items.filter { !$0.isChecked }.prefix(event == nil ? 4 : 3)
+             VStack(alignment: .leading, spacing: 0) {
+ 
+                 // ── Header ──────────────────────────────────────────────
+@@ -107,6 +109,11 @@
+                 }
+                 .padding(.bottom, 6)
+ 
++                if let event {
++                    WidgetEventCountdown(eventDate: event, now: entry.date, color: accent(s))
++                        .padding(.bottom, 5)
++                }
++
+                 Divider().padding(.bottom, 5)
+ 
+                 // ── Item rows ────────────────────────────────────────────
+@@ -150,7 +157,8 @@
+ 
+     var body: some View {
+         if let s = entry.snapshot {
+-            let unchecked = s.items.filter { !$0.isChecked }.prefix(8)
++            let event = liveEvent(s, at: entry.date)
++            let unchecked = s.items.filter { !$0.isChecked }.prefix(event == nil ? 8 : 7)
+             VStack(alignment: .leading, spacing: 0) {
+ 
+                 // ── Header ──────────────────────────────────────────────
+@@ -166,6 +174,11 @@
+                 }
+                 .padding(.bottom, 8)
+ 
++                if let event {
++                    WidgetEventCountdown(eventDate: event, now: entry.date, color: accent(s))
++                        .padding(.bottom, 6)
++                }
++
+                 Divider().padding(.bottom, 6)
+ 
+                 // ── Interactive item rows ────────────────────────────────
+@@ -217,6 +230,36 @@
+     }
+ }
+ 
++// MARK: - Event Countdown
++
++/// The list's event: "2 days, 14 hours" far out, a ticking timer in its final
++/// day, then "It's time!". The provider adds timeline entries at each change.
++private struct WidgetEventCountdown: View {
++    let eventDate: Date
++    let now: Date
++    let color: Color
++
++    var body: some View {
++        HStack(spacing: 4) {
++            if EventPhase(date: eventDate, now: now) == .upcoming {
++                Image(systemName: "timer")
++                if eventDate.timeIntervalSince(now) <= 86_400 {
++                    Text(timerInterval: now...eventDate, countsDown: true)
++                        .monospacedDigit()
++                } else {
++                    Text(eventDate, style: .relative)
++                }
++            } else {
++                Image(systemName: "party.popper.fill")
++                Text("It's time!")
++            }
++        }
++        .font(.system(size: 12, weight: .semibold, design: .rounded))
++        .foregroundStyle(color)
++        .lineLimit(1)
++    }
++}
++
+ // MARK: - Empty State
+ 
+ private struct WidgetEmptyStateView: View {
+@@ -238,6 +281,11 @@
+ /// Deep link URL for tapping the widget — opens the specific list in the app.
+ private func listURL(_ s: WidgetListSnapshot) -> URL {
+     URL(string: "clearlist://list?id=\(s.id)") ?? URL(string: "clearlist://")!
++}
++
++/// The list's event date while its countdown still shows (until the celebration ends).
++private func liveEvent(_ s: WidgetListSnapshot, at now: Date) -> Date? {
++    s.eventDate.flatMap { EventPhase(date: $0, now: now) == .over ? nil : $0 }
+ }
+ 
+ /// Accent color from the list's hex string.
+diff -ruN a/ios/Clearlist/ExtensionsGallery.swift b/ios/Clearlist/ExtensionsGallery.swift
+--- a/ios/Clearlist/ExtensionsGallery.swift	1970-01-01 01:00:00
++++ b/ios/Clearlist/ExtensionsGallery.swift	2026-10-30 01:27:39
+@@ -0,0 +1,124 @@
++//
++//  ExtensionsGallery.swift
++//  Clearlist
++//
++//  Debug builds only, for reference screenshots (android/tools/capture_ios_extensions.sh): the home-screen widget's
++//  three views and the share extension's sheet, compiled into the app from copies of ClearlistWidget/ and
++//  ClearlistShare/ that the capture script makes. Nothing here ships.
++//
++
++#if DEBUG
++import SwiftUI
++import WidgetKit
++
++/// The widget's states (`-ClearlistGallery widget`, `widget-budget`, …) and the share sheet's (`sharetarget-items`, …).
++enum ExtensionsGallery {
++    static var widgetScreen: String? { StyleGallery.screen.flatMap { $0.hasPrefix("widget") ? $0 : nil } }
++    static var shareScreen: String? { StyleGallery.screen.flatMap { $0.hasPrefix("sharetarget-") ? $0 : nil } }
++
++    /// The widget's own sample (its placeholder and previews), changed per state.
++    static func snapshot(for screen: String) -> WidgetListSnapshot? {
++        var s = WidgetListSnapshot.sampleData
++        // As the app writes it for a list the user can change (the sample itself says nothing, so its rows are off).
++        s.isReadOnly = false
++        switch screen {
++        case "widget-empty": return nil
++        // The sample exactly as the widget's placeholder and previews use it: it says nothing about changes.
++        case "widget-preview": s.isReadOnly = nil
++        // £34 of a £40 budget: 85%, orange.
++        case "widget-budget": s.budget = 40; s.estimatedSpend = 34
++        // £36.60 of £30: 122%, red.
++        case "widget-over": s.budget = 30; s.estimatedSpend = 36.6
++        // ClearList PR #3's countdown row: far out ("2 days, 14 hours"), the final day (a ticking timer), reached.
++        case "widget-countdown": s.eventDate = Date(timeIntervalSinceNow: 2 * 86_400 + 14 * 3_600 + 30 * 60)
++        case "widget-timer": s.eventDate = Date(timeIntervalSinceNow: 5 * 3_600 + 12 * 60 + 30)
++        case "widget-time": s.eventDate = Date(timeIntervalSinceNow: -10 * 60)
++        // A view-only copy: the large widget's rows can't be ticked.
++        case "widget-viewonly": s.isReadOnly = true
++        // Everything collected: no rows left.
++        case "widget-done": s.items = s.items.map { var item = $0; item.isChecked = true; return item }
++        default: break
++        }
++        return s
++    }
++
++    /// What each share state shares, as Safari or Notes hands it to the extension.
++    static func shared(for screen: String) -> (title: String, url: URL?) {
++        switch screen {
++        case "sharetarget-recipe":
++            return ("Chicken tikka masala", URL(string: "https://www.bbcgoodfood.com/recipes/chicken-tikka-masala"))
++        case "sharetarget-travel":
++            return ("Your flight to Barcelona is confirmed. Booking reference ABC123, departing London Gatwick (LGW).", nil)
++        default:
++            return ("Milk, Eggs, Sourdough\nBananas", nil)
++        }
++    }
++}
++
++/// The three widget sizes at an iPhone Pro Max's widget sizes (170, 364 × 170, 364 × 382 pt) with the system's
++/// 16 pt content margins, on the widget's `.fill.tertiary` container background over the system background.
++struct WidgetGalleryView: View {
++    let screen: String
++
++    var body: some View {
++        if screen == "widget-texts" { WidgetTextsView() } else { widgets }
++    }
++
++    @ViewBuilder private var widgets: some View {
++        let entry = ClearlistEntry(date: .now, snapshot: ExtensionsGallery.snapshot(for: screen))
++        VStack(alignment: .leading, spacing: 20) {
++            tile(SmallWidgetView(entry: entry), width: 170, height: 170)
++            tile(MediumWidgetView(entry: entry), width: 364, height: 170)
++            tile(LargeWidgetView(entry: entry), width: 364, height: 382)
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)
++        .background(Color.systemGroupedBackground)
++    }
++
++    private func tile<V: View>(_ view: V, width: CGFloat, height: CGFloat) -> some View {
++        view
++            .padding(16)
++            .frame(width: width, height: height)
++            .background {
++                ZStack {
++                    Color.systemBackground
++                    Rectangle().fill(.fill.tertiary)
++                }
++            }
++            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
++    }
++}
++
++/// How the countdown row's system texts read (`-ClearlistGallery widget-texts`): `Text(date, style: .relative)` from a
++/// day out, and `Text(timerInterval:countsDown:)` in the final day, each beside its offset from now.
++struct WidgetTextsView: View {
++    private static let relative: [(String, TimeInterval)] = [
++        ("1d", 86_400 + 30), ("1d 1h", 90_000 + 30), ("1d 23h 59m", 172_740 + 30), ("2d", 172_800 + 30),
++        ("2d 14h 30m", 225_000 + 30), ("6d 23h", 601_200 + 30), ("7d", 604_800 + 30), ("13d 5h", 1_141_200 + 30),
++        ("30d", 2_592_000 + 30), ("45d", 3_888_000 + 30), ("400d", 34_560_000 + 30),
++    ]
++    private static let timers: [(String, TimeInterval)] = [
++        ("23h 59m 59s", 86_399), ("5h 12m 30s", 18_750), ("1h", 3_600), ("59m 59s", 3_599), ("5m 7s", 307), ("9s", 9),
++    ]
++
++    var body: some View {
++        let now = Date.now
++        VStack(alignment: .leading, spacing: 6) {
++            ForEach(Self.relative, id: \.0) { label, offset in
++                HStack { Text(label).frame(width: 110, alignment: .leading); Text(now.addingTimeInterval(offset), style: .relative) }
++            }
++            Divider()
++            ForEach(Self.timers, id: \.0) { label, offset in
++                HStack {
++                    Text(label).frame(width: 110, alignment: .leading)
++                    Text(timerInterval: now...now.addingTimeInterval(offset), countsDown: true).monospacedDigit()
++                }
++            }
++        }
++        .font(.system(size: 15))
++        .padding(24)
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++        .background(Color.systemBackground)
++    }
++}
++#endif
+diff -ruN a/ios/Clearlist/ShareView.swift b/ios/Clearlist/ShareView.swift
+--- a/ios/Clearlist/ShareView.swift	2026-10-30 01:21:03
++++ b/ios/Clearlist/ShareView.swift	2026-10-30 01:21:36
+@@ -216,6 +216,14 @@
+             items = [EditableItem(name: String(seed.prefix(Self.maxSeededNameLength)))]
+             recipeName = pageURL?.host ?? ""
+         }
++        #if DEBUG
++        // Reference screenshots: no lists on the phone yet, and one item ticked off by hand.
++        switch ExtensionsGallery.shareScreen {
++        case "sharetarget-nolists": lists = []; selectedListID = ""
++        case "sharetarget-unticked": items[1].isSelected = false
++        default: break
++        }
++        #endif
+     }
+ 
+     private static let maxSeededItems = 100
+diff -ruN a/ios/Clearlist/UtilitiesAppGroup.swift b/ios/Clearlist/UtilitiesAppGroup.swift
+--- a/ios/Clearlist/UtilitiesAppGroup.swift	2026-10-30 01:21:02
++++ b/ios/Clearlist/UtilitiesAppGroup.swift	2026-10-30 01:21:03
+@@ -111,6 +111,23 @@
+     var rawText: String
+ }
+ 
++// MARK: - Event Phase
++
++/// Where a list's event stands: still ahead, just reached (the hour after, while
++/// the countdown reads "It's time!"), or over. Shared by the app's countdown pill
++/// and the widget so both start and stop celebrating together.
++enum EventPhase: Equatable {
++    case upcoming, celebrating, over
++
++    static let celebrationWindow: TimeInterval = 3_600
++
++    init(date: Date, now: Date = .now) {
++        if now < date { self = .upcoming }
++        else if now < date.addingTimeInterval(Self.celebrationWindow) { self = .celebrating }
++        else { self = .over }
++    }
++}
++
+ // MARK: - Widget Snapshot Types
+ 
+ /// Full list snapshot written by the main app and read by the widget extension.
+@@ -122,6 +139,8 @@
+     let isPinned:       Bool
+     var budget:         Double? = nil
+     var estimatedSpend: Double? = nil
++    /// The list's event (the flight out, the party); the widget counts down to it.
++    var eventDate:      Date? = nil
+     var items:          [WidgetItemSnapshot]   // var — optimistic companion check-offs
+     var accountScope: String? = nil
+     var isReadOnly: Bool? = nil
+@@ -173,6 +192,7 @@
+         try container.encode(isPinned, forKey: .isPinned)
+         try container.encodeIfPresent(budget.flatMap { $0.isFinite ? $0 : nil }, forKey: .budget)
+         try container.encodeIfPresent(estimatedSpend.flatMap { $0.isFinite ? $0 : nil }, forKey: .estimatedSpend)
++        try container.encodeIfPresent(eventDate, forKey: .eventDate)
+         try container.encode(items, forKey: .items)
+         try container.encodeIfPresent(accountScope, forKey: .accountScope)
+         try container.encodeIfPresent(isReadOnly, forKey: .isReadOnly)
+diff -ruN a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-30 01:21:02
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-30 01:29:23
+@@ -67,6 +67,9 @@
+     #if DEBUG
+     /// A screen the style gallery opens over Lists (see `StyleGallery`).
+     @State private var galleryPage: GalleryPage?
++    /// The widget's views or the share sheet (see `ExtensionsGallery`).
++    @State private var widgetGallery: GalleryPage?
++    @State private var shareGallery: GalleryPage?
+     #endif
+     /// The list Compact's quick-add field adds to (nil: the primary grocery list).
+     @State private var quickAddListID: UUID?
+@@ -203,8 +206,19 @@
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+             case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
++            case _ where ExtensionsGallery.widgetScreen != nil: widgetGallery = GalleryPage(id: screen)
++            case _ where ExtensionsGallery.shareScreen != nil: shareGallery = GalleryPage(id: screen)
+             default: break
+             }
++        }
++        .fullScreenCover(item: $widgetGallery) { page in
++            WidgetGalleryView(screen: page.id)
++        }
++        .sheet(item: $shareGallery) { page in
++            let shared = ExtensionsGallery.shared(for: page.id)
++            // The extension has no accent colour of its own: the system's blue, not the app's.
++            ShareView(pageTitle: shared.title, pageURL: shared.url, onComplete: {}, onCancel: {})
++                .tint(.blue)
+         }
+         .sheet(item: $galleryPage) { page in
+             NavigationStack {

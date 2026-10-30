@@ -88,6 +88,8 @@ class OpenSourceNoticesTest {
             setOf(
                 "androidx.camera:camera-core",
                 "androidx.datastore:datastore-preferences-external-protobuf",
+                // Glance's own copy of Protocol Buffers (the widget, M13a), with protobuf's notice as DataStore's.
+                "androidx.glance:glance-appwidget-external-protobuf",
                 "org.checkerframework:checker-qual",
                 "org.slf4j:slf4j-api",
             ),

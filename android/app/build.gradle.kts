@@ -19,7 +19,7 @@ plugins {
 licensee {
     allow("Apache-2.0")
     // Each with its own notice in :feature:settings' assets/licenses/notices/ (Checker Framework; libyuv in CameraX;
-    // Protocol Buffers in DataStore).
+    // Protocol Buffers in DataStore and in Glance).
     allow("MIT")
     allow("BSD-3-Clause")
     allowUrl("https://developer.android.com/studio/terms.html") {
@@ -119,6 +119,8 @@ dependencies {
     implementation(project(":feature:sharing"))
     // Settings, a sheet over Home.
     implementation(project(":feature:settings"))
+    // The home-screen widget and its Select List screen.
+    implementation(project(":widget"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
@@ -141,4 +143,7 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     // The guard's own test here (every module's tests run with it).
     testImplementation(project(":testing:network-guard"))
+    // A widget placed on Robolectric's launcher, run by Glance's sessions on a test WorkManager.
+    testImplementation(libs.androidx.glance.appwidget)
+    testImplementation(libs.androidx.work.testing)
 }

@@ -4,6 +4,7 @@ import android.app.Application
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
+import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import javax.inject.Inject
@@ -14,6 +15,8 @@ class ClearlistApp : Application() {
     @Inject lateinit var restoreAtLaunch: RestoreAtLaunch
 
     @Inject lateinit var dueReminders: DueReminders
+
+    @Inject lateinit var widgetUpdates: WidgetUpdates
 
     @Inject
     @ApplicationScope
@@ -27,5 +30,7 @@ class ClearlistApp : Application() {
         ClearlistNotifications.createChannels(this)
         // Due reminders follow the lists from now on: a ticked, deleted or given-away item's goes.
         dueReminders.follow(scope)
+        // Placed widgets redraw as the lists change (iOS reloads its widget timelines when the App Group's lists do).
+        widgetUpdates.follow(scope)
     }
 }

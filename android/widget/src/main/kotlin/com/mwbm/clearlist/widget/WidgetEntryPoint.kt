@@ -1,0 +1,22 @@
+package com.mwbm.clearlist.widget
+
+import com.mwbm.clearlist.core.data.CompanionToggles
+import com.mwbm.clearlist.core.data.WidgetLists
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import java.time.Clock
+
+/**
+ * What the widget's Glance code, its row taps and its workers take from the app's graph: Android creates them, not
+ * Hilt, so they ask for these through the application.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+public interface WidgetEntryPoint {
+    public fun widgetLists(): WidgetLists
+
+    public fun companionToggles(): CompanionToggles
+
+    public fun clock(): Clock
+}

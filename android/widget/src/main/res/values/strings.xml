@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS ClearlistWidget.swift: configurationDisplayName and description. -->
+    <string name="widget_name">Clearlist</string>
+    <string name="widget_description">See your shopping list at a glance.</string>
+    <!-- iOS SelectListIntent.swift: the configuration's title, description and its one parameter. -->
+    <string name="widget_select_list">Select List</string>
+    <string name="widget_select_list_description">Choose which list to display in the widget.</string>
+    <string name="widget_list">List</string>
+    <!-- iOS ClearlistWidgetViews.swift. -->
+    <string name="widget_empty">Open Clearlist\nto sync lists</string>
+    <string name="widget_budget">budget</string>
+    <!-- ClearList PR #3's countdown row (ClearlistWidgetViews.swift on origin/claude/trusting-carson-0rj9kp). -->
+    <string name="widget_its_time">It\'s time!</string>
+</resources>
