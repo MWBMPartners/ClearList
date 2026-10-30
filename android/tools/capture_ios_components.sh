@@ -175,6 +175,11 @@
 #   household-delete        "Delete "Sam"?" as his row's Delete asks it
 # (Both captured with the Mac otherwise idle and CLEARLIST_IOS_SETTLE=10 CLEARLIST_IOS_WARMUP=20: beside a Gradle build
 # the push into Settings was missed or the screen still blank when the capture was taken.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_voice.patch opens Groceries for voice input (the simulator can't dictate):
+#   voice                  the mic recording, "Milk, eggs and bread" heard so far (red, mid-pulse)
+#   voice-added            "Added 3 items" held up above the add bar
+#   voice-tip              the first opens' "Tip: Tap [mic] to add multiple items at once" under the add bar
+#   voice-denied           "Microphone Access Required" over the list
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #

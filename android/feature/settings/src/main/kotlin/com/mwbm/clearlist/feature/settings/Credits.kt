@@ -118,10 +118,10 @@ internal fun rememberLibraries(): List<OpenSourceNotices.Library> {
 
 /**
  * Credits, pushed from About: iOS's two sections in Android's words where iOS names Apple's frameworks (Compose and
- * Room for SwiftUI and SwiftData, Material Symbols for SF Symbols, ML Kit for Vision, the ongoing shopping
- * notification's Live Updates for ActivityKit's Live Activities), the typefaces word for word, then Android's
- * Licenses: each typeface's SIL Open Font License, Material Symbols' Apache License, and every open-source library.
- * (iOS's voice input line comes with Android's voice input, M12l, between OCR and Live Updates as iOS orders them.)
+ * Room for SwiftUI and SwiftData, Material Symbols for SF Symbols, ML Kit for Vision, Android's speech recognition for
+ * Apple's Speech framework, the ongoing shopping notification's Live Updates for ActivityKit's Live Activities), the
+ * typefaces word for word, then Android's Licenses: each typeface's SIL Open Font License, Material Symbols' Apache
+ * License, and every open-source library.
  */
 @Composable
 internal fun CreditsPage(
@@ -149,6 +149,7 @@ internal fun CreditsPage(
                             line(R.string.credits_built_with),
                             line(R.string.credits_icons),
                             line(R.string.credits_ocr),
+                            line(R.string.credits_voice),
                             line(R.string.credits_live_updates),
                         ),
                     ),

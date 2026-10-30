@@ -5,6 +5,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeSpeechRecognition
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.ListRepository
@@ -70,6 +71,9 @@ abstract class ViewModelTestBase {
     protected val now: Instant = t0.plusSeconds(3_600)
     protected val account: String = "6f1c2b9e-0a4d-4c55-9b1e-2f3a4b5c6d7e"
     protected val sent: MutableList<String> = mutableListOf()
+
+    /** The add bar's speech recogniser, driven by the test. */
+    protected val speech: FakeSpeechRecognition = FakeSpeechRecognition()
 
     protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
 
@@ -182,6 +186,7 @@ abstract class ViewModelTestBase {
                 RoomReceiptSuggestionStore(db),
                 ItemDeleteUndoFactory(repository, PendingItemDelete(prefs), backgroundScope),
                 Clock.fixed(now, ZoneOffset.UTC),
+                speech,
             )
         runCurrent()
         return Screen(vm, store, db, repository, engine, auth)

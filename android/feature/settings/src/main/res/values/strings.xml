@@ -147,6 +147,8 @@
     <string name="credits_built_with">Clearlist is built with Jetpack Compose and Room.</string>
     <string name="credits_icons">Icons from Material Symbols by Google, under the Apache License 2.0.</string>
     <string name="credits_ocr">OCR powered by ML Kit text recognition.</string>
+    <!-- iOS "Voice input powered by Apple Speech framework.": Android's recogniser (M12l). -->
+    <string name="credits_voice">Voice input powered by Android speech recognition.</string>
     <string name="credits_live_updates">Live Updates powered by Android\'s ongoing notifications.</string>
     <string name="credits_typefaces">Typefaces</string>
     <string name="credits_plex">IBM Plex Sans and IBM Plex Mono by IBM (Ledger).</string>

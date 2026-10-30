@@ -80,14 +80,16 @@ internal class AddBarInput(
     val onAddReceiptVariant: (String) -> Unit,
     val onAddBoughtTogether: (BoughtTogether.Suggestion) -> Unit,
     val onMore: () -> Unit,
+    /** The mic: dictation, once the microphone is allowed (the screen asks first). */
+    val onMicTap: () -> Unit = {},
 )
 
 /**
  * The foot of the screen (iOS `bottomBar`, ViewsListDetailView.swift:1100-1187, with `AddItemPanel`, 2147-2218):
  * Start Shopping on a grocery list with something to get (once shopping mode exists, M10); the Quick Add chips
  * while the bar isn't focused; while it is, autocomplete, the usual amount and receipt names; frequently bought
- * together until the next item is typed; the deleted item's Undo; and the add bar, or for a view-only copy "View
- * only — ask the owner for edit access". The tip about the mic comes with voice input (M12).
+ * together until the next item is typed; "Added N items" after dictation; the deleted item's Undo; the add bar, or
+ * for a view-only copy "View only — ask the owner for edit access"; and the mic tip the first five times a list opens.
  */
 @Composable
 internal fun BottomBar(
@@ -124,6 +126,8 @@ internal fun BottomBar(
                 Symbol("eye", 13f, colors.textSecondary)
                 BasicText(stringResource(R.string.viewer_footer), style = appText(13f, colors.textSecondary, FontWeight.Medium))
             }
+            // iOS shows the tip under the viewer's footer too (it sits outside the add bar's `if`).
+            MicTip(panel.showsMicTip)
             return@Column
         }
         // The chips give way to the typing strips while the bar is focused (spring 0.38, 0.78).
@@ -146,6 +150,10 @@ internal fun BottomBar(
         PanelVisibility(offer != null, strips) {
             BoughtTogetherStrip(Latest(offer) ?: return@PanelVisibility, accent, input.onAddBoughtTogether, actions.dismissBoughtTogether)
         }
+        ToastVisibility(panel.voiceAdded != null) {
+            val added = Latest(panel.voiceAdded) ?: return@ToastVisibility
+            VoiceAddedBanner(added.count)
+        }
         ToastVisibility(pendingDelete != null) {
             val item = Latest(pendingDelete) ?: return@ToastVisibility
             UndoToast(item.name, onUndo = actions.undoDelete, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
@@ -157,12 +165,14 @@ internal fun BottomBar(
             onSubmit = { input.onAdd(input.text, null, null) },
             listColorHex = list.accentColorHex,
             liveEmoji = panel.liveEmoji,
-            onMicTap = actions.onVoiceInput ?: {},
+            isRecording = panel.isRecording,
+            onMicTap = input.onMicTap,
             onCameraTap = actions.onScanText ?: {},
             onBarcodeTap = actions.onScanBarcode ?: {},
             focusRequester = input.focusRequester,
             onFocusChange = input.onFocusChange,
         )
+        MicTip(panel.showsMicTip && !input.focused)
     }
 }
 

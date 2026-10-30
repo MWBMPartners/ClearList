@@ -341,6 +341,55 @@ class ListDetailStatesScreenshotTest(
 }
 
 /**
+ * Voice input on Groceries (tools/ios_gallery_voice.patch), in each style, light and dark, beside iOS's `voice-…` (the
+ * mic recording, "Milk, eggs and bread" heard so far), `voice-added-…` ("Added 3 items" above the add bar),
+ * `voice-tip-…` (the first opens' tip under it) and `voice-denied-…` ("Microphone Access Required").
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class ListDetailVoiceScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val state = Gallery.state(Gallery.groceries, Gallery.groceryItems)
+    private val panel = Gallery.panel(Gallery.groceries, Gallery.groceryItems)
+
+    /** iOS `voice-<style>-<mode>.png`: recording, the mic red, at the top of its pulse (1.2×), the words so far in the bar. */
+    @Test
+    fun voice() =
+        compose.captureListScreen(
+            "voice",
+            style,
+            dark,
+            state,
+            panel = panel.copy(isRecording = true, transcript = "Milk, eggs and bread"),
+            clockedMillis = 600,
+        )
+
+    /** iOS `voice-added-<style>-<mode>.png`: "Added 3 items" above the add bar. */
+    @Test
+    fun voiceAdded() = compose.captureListScreen("voice-added", style, dark, state, panel = panel.copy(voiceAdded = VoiceAdded(3)))
+
+    /** iOS `voice-tip-<style>-<mode>.png`: "Tip: Tap [mic] to add multiple items at once" under the add bar. */
+    @Test
+    fun voiceTip() = compose.captureListScreen("voice-tip", style, dark, state, panel = panel.copy(showsMicTip = true))
+
+    /** iOS `voice-denied-<style>-<mode>.png`: "Microphone Access Required" over the list. */
+    @Test
+    fun voiceDenied() = compose.captureListScreen("voice-denied", style, dark, state, panel = panel, micAlert = true)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
  * Draws the screen for [state] and [panel] in [style] under a phone's status bar, at the gallery's fixed time, and
  * captures it to src/test/screenshots/[screen]/<style>-<mode>.png. [text] is typed into the focused add bar. With
  * the sort menu or a sheet open, that is a window of its own, so the capture takes the whole screen.
@@ -357,7 +406,11 @@ private fun ComposeContentTestRule.captureListScreen(
     sheet: AddSheet? = null,
     shareOut: ShareOutChoices? = null,
     eventSheet: SheetDetent? = null,
+    micAlert: Boolean = false,
+    /** Captured on a stopped clock this long after the screen is drawn: the recording mic pulses for ever, so never settles. */
+    clockedMillis: Long? = null,
 ) {
+    if (clockedMillis != null) mainClock.autoAdvance = false
     setContentForCapture {
         ClearlistTheme(style = style, darkMode = dark) {
             CompositionLocalProvider(
@@ -378,13 +431,15 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialSheet = sheet,
                         initialShareOut = shareOut,
                         initialEventSheet = eventSheet,
+                        initialMicAlert = micAlert,
                     )
                 }
             }
         }
     }
+    clockedMillis?.let(mainClock::advanceTimeBy)
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null || eventSheet != null) captureScreen(path) else captureRoot(path)
+    if (sortMenu || sheet != null || shareOut != null || eventSheet != null || micAlert) captureScreen(path) else captureRoot(path)
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */

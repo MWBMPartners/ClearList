@@ -69,6 +69,8 @@ class CreditsTest {
             "Clearlist is built with Jetpack Compose and Room.",
             "Icons from Material Symbols by Google, under the Apache License 2.0.",
             "OCR powered by ML Kit text recognition.",
+            // iOS's "Voice input powered by Apple Speech framework.": the add bar's mic (M12l).
+            "Voice input powered by Android speech recognition.",
             // iOS's "Live Activities powered by ActivityKit.": the ongoing shopping notification (M10c).
             "Live Updates powered by Android's ongoing notifications.",
             // iOS's, word for word.
@@ -85,6 +87,7 @@ class CreditsTest {
         heading("Licenses").assertExists()
         compose.onNodeWithText("SF Symbols", substring = true).assertDoesNotExist()
         compose.onNodeWithText("ActivityKit", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Apple Speech", substring = true).assertDoesNotExist()
         back()
         heading("Settings").assertIsDisplayed()
     }

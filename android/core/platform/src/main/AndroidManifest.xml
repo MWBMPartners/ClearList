@@ -14,6 +14,17 @@
         its status-bar chip. A normal permission; the person can still turn Live Updates off for the app.
     -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!--
+        The add bar's mic (iOS NSMicrophoneUsageDescription): asked for the first time the mic is tapped, as iOS asks
+        then (AndroidSpeechRecognition).
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Android 11+ shows an app only the recognisers it declares it looks for (SpeechRecognizer.isRecognitionAvailable). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application>
         <!-- A due reminder's alarm going off: it posts the notice (only this app's alarms reach it). -->

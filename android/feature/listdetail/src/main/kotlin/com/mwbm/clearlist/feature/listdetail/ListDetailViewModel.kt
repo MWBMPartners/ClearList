@@ -11,6 +11,7 @@ import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.Dictation
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
@@ -19,6 +20,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SpeechRecognition
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.data.observeListFollowingRekeys
 import com.mwbm.clearlist.core.designsystem.component.MESSAGE_TOAST_MILLIS
@@ -150,7 +152,35 @@ public data class AddPanelState(
     val moreSections: List<SuggestionBank.Section> = emptyList(),
     /** Settings ▸ Smart Quantity Suggestions: off, no usual amount is offered or used. */
     val smartSuggestions: Boolean = true,
+    /** The mic is recording (red, pulsing; iOS `voice.isRecording`). */
+    val isRecording: Boolean = false,
+    /** What the recording has heard so far, which the add bar shows while it records (iOS `voice.transcript`). */
+    val transcript: String = "",
+    /** "Added 3 items" above the add bar for 2 s after dictated items are added, or none. */
+    val voiceAdded: VoiceAdded? = null,
+    /** "Tip: Tap [mic] to add multiple items at once": the first five times a list opens, until the mic is first used. */
+    val showsMicTip: Boolean = false,
 )
+
+/**
+ * The dictated items just added (iOS `voiceAddedCount` and `showVoiceConfirmation`). Each is a value of its own (no
+ * value equality), so the same count again plays the success haptic again, as each of iOS's adds does.
+ */
+public class VoiceAdded(
+    public val count: Int,
+)
+
+/** What dictation asks of the screen once: empty the add bar, play the error haptic, or say the mic isn't allowed. */
+public enum class VoiceEvent {
+    /** Dictated items were added: the bar empties (iOS `text = ""`). */
+    CLEARED,
+
+    /** Dictation couldn't start (iOS's error haptic). */
+    FAILED,
+
+    /** The microphone was refused: "Microphone Access Required" (iOS `onMicPermissionDenied`). */
+    NOT_ALLOWED,
+}
 
 /**
  * A message just above the add bar for 2.5 s (iOS `templateToast`, which Save Copy as Template, Mute / Unmute Alerts,
@@ -274,6 +304,7 @@ public class ListDetailViewModel
         private val receipts: ReceiptSuggestionStore,
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
+        speech: SpeechRecognition,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -306,6 +337,28 @@ public class ListDetailViewModel
 
         /** The pause before the stores are asked about the text typed (iOS `lookupTask`). */
         private var lookup: Job? = null
+
+        /** "Added N items" (iOS `showVoiceConfirmation`) and the wait before it goes. */
+        private val voiceAdded = MutableStateFlow<VoiceAdded?>(null)
+        private var voiceAddedTimer: Job? = null
+        private val voiceEvents = MutableSharedFlow<VoiceEvent>(extraBufferCapacity = 8)
+
+        /** What dictation asks of the screen, as it happens. */
+        public val voice: SharedFlow<VoiceEvent> = voiceEvents.asSharedFlow()
+
+        /**
+         * The add bar's dictation (iOS `AddItemPanel`'s `VoiceInputService`): once the mic records, the tip is never
+         * shown again (iOS `tipShownCount = 6`).
+         */
+        private val dictation =
+            Dictation(
+                speech,
+                addItems = ::addVoiceItems,
+                onStarted = { viewModelScope.launch { settings.set(AppSetting.TIP_SHOWN_COUNT, MIC_TIP_RETIRED) } },
+                onFailed = { voiceEvents.tryEmit(VoiceEvent.FAILED) },
+                onNotAllowed = { voiceEvents.tryEmit(VoiceEvent.NOT_ALLOWED) },
+                onCleared = { voiceEvents.tryEmit(VoiceEvent.CLEARED) },
+            )
 
         /**
          * Item deletion with Undo (iOS `deleteWithUndo`): available while the list and the item are still here; the
@@ -342,6 +395,12 @@ public class ListDetailViewModel
                 val first = list.filterNotNull().first().list ?: return@launch
                 learned.value = aisleMemory.learnedLayout(ShoppingTrip.storeName(first, null))
                 if (isShown) subscribe(first)
+            }
+            // The mic tip counts the list's first five openings (iOS `.task`: `if tipShownCount <= 5 { tipShownCount += 1 }`).
+            viewModelScope.launch {
+                list.filterNotNull().first().list ?: return@launch
+                val shown = settings[AppSetting.TIP_SHOWN_COUNT]
+                if (shown <= MIC_TIP_OPENS) settings.set(AppSetting.TIP_SHOWN_COUNT, shown + 1)
             }
             viewModelScope.launch {
                 val first = list.filterNotNull().first().list ?: return@launch
@@ -489,7 +548,8 @@ public class ListDetailViewModel
                 combine(chipPool, shownItems, usedChips, AddPanel::visibleChips),
                 moreSections,
                 settings.flow(AppSetting.SMART_SUGGESTIONS),
-            ) { typed, chips, sections, smart ->
+                combine(dictation.state, voiceAdded, settings.flow(AppSetting.TIP_SHOWN_COUNT), ::Voice),
+            ) { typed, chips, sections, smart, voice ->
                 AddPanelState(
                     chips = chips,
                     tappedChips = typed.tapped,
@@ -500,6 +560,10 @@ public class ListDetailViewModel
                     boughtTogether = typed.boughtTogether,
                     moreSections = sections,
                     smartSuggestions = smart,
+                    isRecording = voice.dictation.isRecording,
+                    transcript = voice.dictation.transcript,
+                    voiceAdded = voice.added,
+                    showsMicTip = voice.tipShownCount <= MIC_TIP_OPENS,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, AddPanelState())
 
@@ -519,10 +583,14 @@ public class ListDetailViewModel
             currentList?.let(::subscribe)
         }
 
-        /** The screen has gone (pushed over or closed): a waiting delete goes ahead, and the channel is released. */
+        /**
+         * The screen has gone (pushed over or closed): a waiting delete goes ahead, dictation stops (adding what it heard),
+         * and the channel is released.
+         */
         public fun hidden() {
             isShown = false
             undo.commit()
+            dictation.stop()
             lookup?.cancel()
             subscribedListId?.let(engine::unsubscribe)
             subscribedListId = null
@@ -974,10 +1042,13 @@ public class ListDetailViewModel
                 panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
                 return null
             }
-            AddBarPaste.items(old, new)?.let { pasted ->
-                // The bar is cleared, so the panel shows what it does for no text.
-                panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
-                return pasted
+            // Dictation fills the bar in jumps: never a paste (iOS skips the check while recording).
+            if (!dictation.state.value.isRecording) {
+                AddBarPaste.items(old, new)?.let { pasted ->
+                    // The bar is cleared, so the panel shows what it does for no text.
+                    panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                    return pasted
+                }
             }
             panel.update {
                 it.copy(
@@ -1005,6 +1076,37 @@ public class ListDetailViewModel
             return null
         }
 
+        // Voice (iOS `AddItemPanel.toggleDictation`, `stopDictation` and `ListDetailView.addVoiceItems`)
+
+        /**
+         * The mic, once the microphone is allowed (iOS `toggleDictation`): records, or stops recording and adds what was
+         * heard, each name as its own item.
+         */
+        public fun toggleDictation(): Unit = dictation.toggle()
+
+        /** The app is leaving the foreground (iOS `scenePhase != .active`): recording stops; what was heard is added. */
+        public fun stopDictation(): Unit = dictation.stop()
+
+        /**
+         * Dictated items (iOS `addVoiceItems`): each name added as typed text is (the remembered emoji and amount, the
+         * filtered person), without learning it or offering what's bought with it, then "Added N items" for 2 s with the
+         * success haptic; a second dictation restarts the wait. False, adding nothing, on a view-only list.
+         */
+        private fun addVoiceItems(names: List<String>): Boolean {
+            val content = writableContent() ?: return false
+            val adding = names.filter { it.isNotBlank() }
+            if (adding.isEmpty()) return false
+            viewModelScope.launch { for (name in adding) insert(content, name) }
+            voiceAdded.value = VoiceAdded(adding.size)
+            voiceAddedTimer?.cancel()
+            voiceAddedTimer =
+                viewModelScope.launch {
+                    delay(VOICE_ADDED_MILLIS)
+                    voiceAdded.value = null
+                }
+            return true
+        }
+
         // Deleting with Undo (iOS `deleteWithUndo`, `undoDelete`, `commitPendingDelete`)
 
         /**
@@ -1026,4 +1128,22 @@ public class ListDetailViewModel
         public fun commitPendingDelete() {
             undo.commit()
         }
+
+        private companion object {
+            /** The list opens the tip shows for (iOS `tipShownCount <= 5`). */
+            const val MIC_TIP_OPENS = 5
+
+            /** Past [MIC_TIP_OPENS]: the tip's gone for good once the mic has recorded (iOS `tipShownCount = 6`). */
+            const val MIC_TIP_RETIRED = 6
+
+            /** How long "Added N items" stays (iOS `voiceConfirmationTask`'s 2 s). */
+            const val VOICE_ADDED_MILLIS = 2_000L
+        }
     }
+
+/** Dictation as the add panel shows it. */
+private data class Voice(
+    val dictation: Dictation.State,
+    val added: VoiceAdded?,
+    val tipShownCount: Int,
+)

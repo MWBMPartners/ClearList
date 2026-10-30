@@ -1,0 +1,50 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 01:14:29
+@@ -87,7 +87,8 @@
+     static var listName: String? {
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+-        case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "grocery", "shopping", "more", "combine", "recipe",
++             "voice", "voice-added", "voice-tip", "voice-denied": return groceriesName
+         default: return nil
+         }
+     }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 01:14:29
+@@ -301,8 +301,17 @@
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
++            // Voice input's references (android/tools/ios_gallery_voice.patch): "Added 3 items" held up, the
++            // microphone alert, or the first opens' tip.
++            case "voice-added":
++                voiceAddedCount = 3
++                showVoiceConfirmation = true
++            case "voice-denied": showMicPermissionAlert = true
+             default: break
+             }
++            if StyleGallery.screen?.hasPrefix("voice") == true {
++                tipShownCount = StyleGallery.screen == "voice-tip" ? 1 : 6
++            }
+         }
+         #endif
+         .task(id: list.isSharedRemotely && list.eventDate != nil) {
+@@ -2215,6 +2224,15 @@
+         .onChange(of: scenePhase) {
+             if scenePhase != .active { stopDictation() }
+         }
++        #if DEBUG && canImport(UIKit)
++        .task {
++            // The mic recording, as if "Milk, eggs and bread" had been heard so far (the simulator can't dictate).
++            guard StyleGallery.screen == "voice" else { return }
++            try? await Task.sleep(for: .milliseconds(600))
++            voice.isRecording = true
++            voice.transcript = "Milk, eggs and bread"
++        }
++        #endif
+     }
+ 
+     // MARK: Adding

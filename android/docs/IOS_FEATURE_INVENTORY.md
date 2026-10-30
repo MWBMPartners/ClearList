@@ -275,7 +275,7 @@ Structure top→bottom:
    - Quick-add chips row (hidden while add bar focused or viewer) — §2.5.
    - Frequently-bought-together strip, voice confirmation ("Added N items", 2 s), undo toast, template/info toasts (2.5 s).
    - **Add item panel** (writable) or viewer footer: `eye` "View only — ask the owner for edit access".
-   - Tip label (first 5 opens, hidden while typing): "Tip: Tap [mic] to add multiple items at once" (12 tertiary).
+   - Tip label (first 5 opens, hidden while typing; gone once the mic has recorded): "Tip: Tap [mic] to add multiple items at once" (12 tertiary; iOS draws the inline mic in system orange, measured on the simulator).
 
 Toolbar (trailing; tint: Native accent, Tint list ink, others text; Soft icons in 44 white circles):
 - Edit mode: "Done".

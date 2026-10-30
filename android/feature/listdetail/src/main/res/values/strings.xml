@@ -187,4 +187,15 @@
     <!-- The chores cheer (ViewsListDetailView.swift:278-282) -->
     <string name="chores_done_mine">🌟 You finished all your jobs!</string>
     <string name="chores_done">🌟 %1$s finished every job!</string>
+    <!-- Voice input (ViewsListDetailView.swift:573-584, :1164-1172, :1209-1222) -->
+    <string name="mic_tip">Tip: Tap %1$s to add multiple items at once</string>
+    <!-- What TalkBack reads for the tip's mic (the SF Symbol's own label on iOS). -->
+    <string name="mic_tip_symbol">Microphone</string>
+    <plurals name="voice_added">
+        <item quantity="one">Added %d item</item>
+        <item quantity="other">Added %d items</item>
+    </plurals>
+    <string name="mic_access_title">Microphone Access Required</string>
+    <string name="mic_access_message">To use voice input, allow microphone access in Settings &gt; Privacy &gt; Microphone.</string>
+    <string name="mic_access_open_settings">Open Settings</string>
 </resources>

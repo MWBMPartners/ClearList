@@ -84,6 +84,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.platform.AskForNotifications
+import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
 import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
@@ -102,7 +103,7 @@ import java.util.UUID
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
  * (M7g); the screen opens Item Details, Share List, Start Shopping, the activity feed, the Event sheet and the barcode
  * scanner itself. The add bar's voice and text-scan buttons show as iOS always shows them; they do nothing until M12
- * passes them in.
+ * passes them in. [onVoiceInput] is the mic once the microphone is allowed (the screen asks for it first).
  */
 @Immutable
 public class ListDetailActions(
@@ -210,7 +211,11 @@ public fun ListDetailScreen(
         viewModel.shown()
         onDispose { viewModel.hidden() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.commitPendingDelete() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        viewModel.commitPendingDelete()
+        // iOS stops dictation once the app isn't active; what was heard is still added.
+        viewModel.stopDictation()
+    }
     val back by rememberUpdatedState(onBack)
     LaunchedEffect(state.isGone) { if (state.isGone) back() }
     // A shared list asks once for permission to post notifications: who gave you what, who collected what, and due
@@ -269,10 +274,11 @@ public fun ListDetailScreen(
                 saveEvent = viewModel::saveEvent,
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
+                onVoiceInput = viewModel::toggleDictation,
                 onScanBarcode = { scanningBarcode = true },
             )
         }
-    ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
+    ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems, voice = viewModel.voice)
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
@@ -301,6 +307,8 @@ internal fun ListDetailScreen(
     modifier: Modifier = Modifier,
     panel: AddPanelState = AddPanelState(),
     addedItems: Flow<UUID> = emptyFlow(),
+    /** What dictation asks of the screen: empty the add bar, the error haptic, the microphone alert. */
+    voice: Flow<VoiceEvent> = emptyFlow(),
     listState: LazyListState = rememberLazyListState(),
     initialMenuOpen: Boolean = false,
     initialSortMenuOpen: Boolean = false,
@@ -311,6 +319,8 @@ internal fun ListDetailScreen(
     initialShareOut: ShareOutChoices? = null,
     /** The Event sheet open at once, at this detent. */
     initialEventSheet: SheetDetent? = null,
+    /** "Microphone Access Required" up at once. */
+    initialMicAlert: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -357,6 +367,25 @@ internal fun ListDetailScreen(
         setText("")
         focusRequester.requestFocus()
     }
+    // Dictation (iOS `AddItemPanel`): while the mic records, the bar shows what's been heard; dictated items arrive with
+    // the success haptic; once added the bar empties; a start that fails is the error haptic; a refused microphone is
+    // "Microphone Access Required".
+    var askingMic by rememberSaveable { mutableStateOf(initialMicAlert) }
+    LaunchedEffect(panel.transcript) { if (panel.isRecording) setText(panel.transcript) }
+    LaunchedEffect(panel.voiceAdded) { if (panel.voiceAdded != null) haptics(ClearlistHaptic.SUCCESS) }
+    val currentSetText by rememberUpdatedState(setText)
+    LaunchedEffect(voice) {
+        voice.collect { event ->
+            when (event) {
+                VoiceEvent.CLEARED -> currentSetText("")
+                VoiceEvent.FAILED -> haptics(ClearlistHaptic.ERROR)
+                VoiceEvent.NOT_ALLOWED -> askingMic = true
+            }
+        }
+    }
+    val dictate by rememberUpdatedState(actions.onVoiceInput)
+    val askForMicrophone = rememberMicrophoneAccess(onAllowed = { dictate?.invoke() }, onRefused = { askingMic = true })
+    val recording by rememberUpdatedState(panel.isRecording)
     val input =
         AddBarInput(
             text = text,
@@ -368,6 +397,8 @@ internal fun ListDetailScreen(
             onAddReceiptVariant = { if (actions.addReceiptVariant(it)) added() },
             onAddBoughtTogether = { if (actions.addBoughtTogether(it)) haptics(ClearlistHaptic.SUCCESS) },
             onMore = { sheet = AddSheet.More },
+            // Stopping needs no microphone; starting asks for it first (iOS `voice.start()`).
+            onMicTap = { if (recording) dictate?.invoke() else askForMicrophone() },
         )
 
     val tint = tokens.metrics.listDetail.background == ListDetailBackground.LIST_WASH
@@ -488,6 +519,7 @@ internal fun ListDetailScreen(
     someoneElseFor?.let { itemId ->
         SomeoneElseAlert(onAdd = { name -> actions.assignToSomeoneElse(itemId, name) }, onDismiss = { someoneElseFor = null })
     }
+    if (askingMic) MicAccessAlert(onDismiss = { askingMic = false })
     if (askingClearAssignments) {
         ClearAssignmentsAlert(onConfirm = actions.clearAssignments, onDismiss = { askingClearAssignments = false })
     }
