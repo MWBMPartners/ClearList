@@ -1,6 +1,9 @@
 package com.mwbm.clearlist.shell
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -41,6 +45,7 @@ import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
+import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
@@ -242,6 +247,7 @@ fun ClearlistAppShell(
                     export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                     recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
+                    ShortcutReplies(viewModel)
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }
         }
@@ -400,6 +406,52 @@ private fun StyleTabBarIfDrawn(
     if (!ClearlistTheme.metrics.usesSystemTabBar) {
         StyleTabBar(tab.styleTab, onSelect = { onSelect(ShellTab.of(it)) }, modifier = Modifier.fillMaxWidth(), onNewList = onNewList)
     }
+}
+
+/**
+ * What a launcher shortcut or App Action answers (M13c; iOS: what Siri shows and says for an App Intent): the reply in
+ * an alert under the intent's title, or as a toast for Start Shopping, whose answer is the list it opens (iOS
+ * `openAppWhenRun`); Export Analytics Data's JSON in the share sheet, as AI Shortcuts Pack's Share Data for AI hands it.
+ */
+@Composable
+private fun ShortcutReplies(viewModel: ShellViewModel) {
+    val reply by viewModel.shortcutReply.collectAsStateWithLifecycle()
+    val export by viewModel.shortcutExport.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    reply?.let { shown ->
+        if (shown.isBrief) {
+            LaunchedEffect(shown) {
+                Toast.makeText(context, shown.message, Toast.LENGTH_LONG).show()
+                viewModel.shortcutReplyShown()
+            }
+        } else {
+            ShortcutReplyDialog(shown, onDismiss = viewModel::shortcutReplyShown)
+        }
+    }
+    LaunchedEffect(export) {
+        val json = export ?: return@LaunchedEffect
+        viewModel.shortcutExportShared()
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, json)
+        try {
+            context.startActivity(Intent.createChooser(send, null))
+        } catch (_: ActivityNotFoundException) {
+            // Nothing can take it: as iOS's Shortcuts action with no next action.
+        }
+    }
+}
+
+/** A shortcut's reply: the intent's title, iOS's words, and OK. */
+@Composable
+fun ShortcutReplyDialog(
+    reply: ShortcutReply,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(reply.title) },
+        text = { Text(reply.message) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
 }
 
 /** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:198-205, :784, :814). */

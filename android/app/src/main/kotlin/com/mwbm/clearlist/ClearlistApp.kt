@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
+import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,8 @@ class ClearlistApp : Application() {
     @Inject lateinit var listReminders: ListReminders
 
     @Inject lateinit var widgetUpdates: WidgetUpdates
+
+    @Inject lateinit var launcherShortcuts: LauncherShortcuts
 
     @Inject
     @ApplicationScope
@@ -37,5 +40,7 @@ class ClearlistApp : Application() {
         listReminders.follow(scope)
         // Placed widgets redraw as the lists change (iOS reloads its widget timelines when the App Group's lists do).
         widgetUpdates.follow(scope)
+        // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
+        launcherShortcuts.follow(scope)
     }
 }

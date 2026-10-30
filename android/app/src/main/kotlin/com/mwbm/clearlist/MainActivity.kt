@@ -15,20 +15,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.lifecycleScope
+import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.network.SupabaseOAuth
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.shell.ClearlistAppShell
 import com.mwbm.clearlist.shell.ShellViewModel
+import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * The single Activity: the app shell, and the links that open the app (iOS `onOpenURL` and universal links,
- * ClearlistApp.swift:194-205, ContentView.swift:192-197): `clearlist://…` and the App Link
- * `https://clearl1st.mwbm.io/join`. It is `singleTop`, so a link opened while the app runs reaches this Activity
+ * ClearlistApp.swift:194-205, ContentView.swift:192-197): `clearlist://…` (launcher shortcuts and App Actions among
+ * them, `clearlist://shortcut/…`) and the App Link `https://clearl1st.mwbm.io/join`. It is `singleTop`, so a link opened while the app runs reaches this Activity
  * (`onNewIntent`) rather than starting a second one.
  */
 @AndroidEntryPoint
@@ -40,6 +43,9 @@ class MainActivity : ComponentActivity() {
 
     /** Whether the app has asked to post notifications: screens that ask read it (a shared list's, as on iOS). */
     @Inject lateinit var notificationPrompt: NotificationPrompt
+
+    /** The launcher ranks its shortcuts by how often they're used. */
+    @Inject lateinit var launcherShortcuts: LauncherShortcuts
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -98,8 +104,15 @@ class MainActivity : ComponentActivity() {
     private fun openLink(intent: Intent?) {
         pushedList(intent)?.let(shell::openLink)
         if (intent?.action != Intent.ACTION_VIEW) return
-        intent.dataString?.let(shell::openLink)
+        val link = intent.dataString ?: return
+        // A browser marks what a web page opens, which may not run a shortcut (AppLinkRouter).
+        val fromBrowser = intent.hasCategory(Intent.CATEGORY_BROWSABLE)
+        if (!fromBrowser) shortcutIntent(link)?.let(launcherShortcuts::reportUsed)
+        shell.openLink(link, fromBrowser)
     }
+
+    /** The intent a launcher shortcut's or App Action's link runs. */
+    private fun shortcutIntent(link: String): AppIntent? = (DeepLink.parse(link) as? DeepLink.Shortcut)?.let { AppIntent.of(it.name) }
 
     /**
      * A shared-list alert FCM showed while the app was in the background opens the app with the message's data as

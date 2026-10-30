@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    App Actions' phrases (M13c): what someone says after "Hey Google," and before "in Clearlist" to run one of iOS's App
+    Intents (xml/shortcuts.xml). Android wording, for the owner: each is iOS's Siri phrase (AppIntentsShortcutsProvider.swift)
+    without "in Clearlist", with what Siri would ask for said in the phrase ($name, iOS's parameter), as Google Assistant
+    can't ask for it; iOS's six intents without Siri phrases take the phrase in their file's header comment. Intents on a
+    list by name say "the list called …", so a list's name can't be mistaken for "my grocery list".
+-->
+<resources>
+    <!-- The launcher shortcuts' icon tile, behind iOS's blue glyph. -->
+    <color name="shortcut_icon_background">#FFFFFFFF</color>
+
+    <!-- iOS: "Add items to my grocery list", "Add to my grocery list". The list's AI hint says the first. -->
+    <string-array name="shortcut_queries_add_to_grocery_list">
+        <item>add $itemNames to my grocery list</item>
+        <item>add $itemNames to the grocery list</item>
+    </string-array>
+    <!-- iOS: verbatim. -->
+    <string-array name="shortcut_queries_read_grocery_list">
+        <item>what\'s on my grocery list</item>
+        <item>read my grocery list</item>
+        <item>show my grocery list</item>
+    </string-array>
+    <!-- iOS: the first and last verbatim; the middle is the intent's header comment. -->
+    <string-array name="shortcut_queries_grocery_count">
+        <item>how many items on my grocery list</item>
+        <item>how many items are on my grocery list</item>
+        <item>count my grocery list</item>
+    </string-array>
+    <!-- iOS: verbatim. Analytics' AI hint says the second. -->
+    <string-array name="shortcut_queries_grocery_spending">
+        <item>how much did I spend on groceries</item>
+        <item>my grocery spending</item>
+    </string-array>
+    <!-- iOS: "Check off an item", "Mark an item as done"; header: "Check off milk from my grocery list". -->
+    <string-array name="shortcut_queries_check_off_item">
+        <item>check off $itemName</item>
+        <item>check off $itemName from my grocery list</item>
+        <item>mark $itemName as done</item>
+    </string-array>
+    <!-- iOS: verbatim. -->
+    <string-array name="shortcut_queries_start_shopping">
+        <item>start shopping</item>
+        <item>open shopping mode</item>
+    </string-array>
+    <!-- iOS: "Create a new list", "Make a list"; the type and items are its optional parameters. -->
+    <string-array name="shortcut_queries_create_list">
+        <item>create a new list called $listName</item>
+        <item>make a list called $listName</item>
+        <item>create a list called $listName with $items</item>
+        <item>create a $listType list called $listName</item>
+    </string-array>
+    <!-- iOS: "Read a list", "What's on my list". -->
+    <string-array name="shortcut_queries_read_list">
+        <item>read the list called $listName</item>
+        <item>what\'s on the list called $listName</item>
+    </string-array>
+    <!-- iOS: "Pack for a trip", "Generate packing list"; the days and trip type are its optional parameters. -->
+    <string-array name="shortcut_queries_generate_packing_list">
+        <item>pack for a trip to $destination</item>
+        <item>pack for a $days day trip to $destination</item>
+        <item>pack for a $tripType trip to $destination</item>
+        <item>pack for a $days day $tripType trip to $destination</item>
+        <item>generate a packing list for $destination</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "Add items to a Clearlist list". -->
+    <string-array name="shortcut_queries_add_items_to_list">
+        <item>add $itemNames to the list called $listName</item>
+        <item>add $itemNames to my list called $listName</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "Check off items in Clearlist". -->
+    <string-array name="shortcut_queries_check_off_items">
+        <item>check off $itemNames on the list called $listName</item>
+        <item>check off $itemNames on my list called $listName</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "Summarise my list in Clearlist". -->
+    <string-array name="shortcut_queries_get_list_summary">
+        <item>summarise the list called $listName</item>
+        <item>summarize the list called $listName</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "My spending summary in Clearlist". AI Shortcuts Pack's Budget Check says the second. -->
+    <string-array name="shortcut_queries_get_spending_data">
+        <item>my spending summary</item>
+        <item>get my spending data</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "Price history in Clearlist". -->
+    <string-array name="shortcut_queries_get_item_price_history">
+        <item>price history for $itemName</item>
+        <item>the price history of $itemName</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "Export my data from Clearlist". -->
+    <string-array name="shortcut_queries_get_full_analytics_export">
+        <item>export my data</item>
+        <item>export my analytics data</item>
+    </string-array>
+    <!-- iOS: no Siri phrase; header: "My nutrition profile in Clearlist". -->
+    <string-array name="shortcut_queries_get_nutrition_profile">
+        <item>my nutrition profile</item>
+    </string-array>
+</resources>

@@ -126,13 +126,16 @@ public interface LinkedItemImports {
 /**
  * Routes a link that opened the app. While the sign-in screen is showing only an invite is kept, for after sign-in
  * (ClearlistApp.swift:194-205); in the app every route is handled (ContentView.swift:661-678). An invite this device
- * is sending ([OutgoingShare]) is never taken as a join.
+ * is sending ([OutgoingShare]) is never taken as a join. A shortcut ([DeepLink.Shortcut], a launcher shortcut or an
+ * App Action) runs one of iOS's App Intents through [shortcuts], unless a web page opened it: iOS's intents can't be
+ * run from a page, so one that asks to read or change the lists that way does nothing.
  */
 public class AppLinkRouter(
     private val settings: AppSettings,
     private val outgoingShare: OutgoingShare,
     private val invites: InviteRedemption,
     private val imports: LinkedItemImports = LinkedItemImports.NOT_YET,
+    private val shortcuts: ShortcutLinks = ShortcutLinks.NONE,
 ) {
     /** On the sign-in screen (signed out, not skipped). */
     public suspend fun openOnSignIn(link: String) {
@@ -140,14 +143,18 @@ public class AppLinkRouter(
         settings.set(AppSetting.PENDING_INVITE_TOKEN, token)
     }
 
-    /** In the app. */
-    public suspend fun open(link: String) {
+    /** In the app; [fromBrowser] when a web page opened it (Android's `CATEGORY_BROWSABLE`). */
+    public suspend fun open(
+        link: String,
+        fromBrowser: Boolean = false,
+    ) {
         when (val route = DeepLink.parse(link) ?: return) {
             is DeepLink.Join -> outgoingShare.incomingToken(link)?.let { invites.handleJoinToken(it) }
             // Home opens it once it's there, on the Lists tab (ContentView.swift:188-191, :760-766).
             is DeepLink.OpenList -> settings.set(AppSetting.OPEN_LIST_ID, route.listId)
             is DeepLink.AddItems -> imports.addItems(route)
             is DeepLink.Recipe -> imports.importRecipe(route)
+            is DeepLink.Shortcut -> if (!fromBrowser) shortcuts.run(route)
         }
     }
 }

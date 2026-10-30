@@ -214,7 +214,7 @@ Status: ⬜ not started · 🟨 in progress · ✅ done · ❌ no Android equiva
 | Sign in with Apple (native) | Google (Credential Manager) + Apple via Custom Tabs | Same Supabase accounts; Apple Services ID grouped with the iOS App ID |
 | iCloud (CloudKit) personal sync | Room + Supabase backup (V1) | §2.3, §10. Settings ▸ Data's iCloud Sync row (the iCloud account, or a store opened in memory) has nothing in its place: Room never falls back to memory, and Account's footer says personal data stays on the device |
 | APNs | FCM | Backend ready |
-| Siri / App Intents spoken replies | App shortcuts + App Actions; results shown as a notification/toast | Best effort; Assistant → Gemini transition |
+| Siri / App Intents spoken replies | App shortcuts + App Actions; the reply shown in an alert (a toast for Start Shopping, which opens the list), not spoken | Best effort; Assistant → Gemini transition; App Actions need Google's review in the Play Console (M13c) |
 | Live Activity / Dynamic Island | Ongoing notification; Android 16 Live Updates (ProgressStyle, promoted ongoing) | |
 | WidgetKit timer text | Glance + RemoteViews Chronometer for the countdown | |
 | Forced emoji keyboard | Emoji2 EmojiPickerView in a sheet | |

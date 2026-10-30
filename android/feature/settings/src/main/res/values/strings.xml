@@ -136,8 +136,11 @@
         AI & Automation ▸ AI Shortcuts Pack (ViewsAIShortcutsPackView.swift). iOS's cards set up Apple Shortcuts and Siri;
         Android's keep each card's emoji, name, description, action tags and numbered steps, worded for Android:
         the share sheet into Clearlist (M13b), "Share Data for AI" (the AI export made on demand) and "Hey Google" (Google
-        Assistant, or Gemini where it has replaced it). Every changed step is an owner decision (STATUS M12o). The steps
-        naming "Hey Google, …" phrases and the launcher's Start Shopping shortcut need M13c's App Actions and shortcuts.
+        Assistant, or Gemini where it has replaced it). Every changed step is an owner decision (STATUS M12o). The "Hey
+        Google, …" phrases are M13c's App Actions (the app's values/shortcuts.xml, where AppShortcutsXmlTest checks each
+        phrase here has one) and Start Shopping its launcher shortcut. Google Assistant can't ask for what a phrase leaves
+        out, nor say a reply aloud (Clearlist shows it), so M13c rewords AI Trip Packer and Quick Weekly Shop to match
+        (owner decisions, STATUS M13c).
     -->
     <string name="ai_shortcuts_title">AI Shortcuts Pack</string>
     <string name="ai_shortcuts_how_to">How to set up</string>
@@ -180,16 +183,18 @@
     <string name="ai_trip_name">AI Trip Packer</string>
     <string name="ai_trip_description">Tell Clearlist where you\'re going and for how long, and it builds a packing list for the trip.</string>
     <string name="ai_trip_tag">Generate Packing List</string>
-    <string name="ai_trip_step_1">Say \'Hey Google, pack for a trip in Clearlist\'</string>
-    <string name="ai_trip_step_2">Tell it the destination and the number of days</string>
-    <string name="ai_trip_step_3">Optionally, say the trip type and the weather</string>
+    <!-- M13c: Google Assistant can't ask for the destination and days as Siri does, so they're said in the phrase; it can't take the weather. -->
+    <string name="ai_trip_step_1">Say \'Hey Google, pack for a trip to Lisbon in Clearlist\'</string>
+    <string name="ai_trip_step_2">Add the number of days: \'Hey Google, pack for a 5 day trip to Lisbon in Clearlist\'</string>
+    <string name="ai_trip_step_3">Optionally, add the kind of trip: \'Hey Google, pack for a 5 day ski trip to Geneva in Clearlist\'</string>
     <string name="ai_trip_step_4">Clearlist builds the packing list and adds it to your lists</string>
 
     <string name="ai_weekly_name">Quick Weekly Shop</string>
-    <string name="ai_weekly_description">One shortcut that reads out what\'s left on your grocery list, then opens Clearlist ready to shop.</string>
+    <!-- M13c: two phrases rather than one shortcut, and Clearlist shows what's left where Siri reads it out. -->
+    <string name="ai_weekly_description">Ask Google Assistant what\'s left on your grocery list, then open Clearlist ready to shop.</string>
     <string name="ai_weekly_tag_read">Read Grocery List</string>
     <string name="ai_weekly_tag_shop">Start Shopping</string>
-    <string name="ai_weekly_step_1">Say \'Hey Google, read my grocery list in Clearlist\' — it reads out your unchecked items</string>
+    <string name="ai_weekly_step_1">Say \'Hey Google, read my grocery list in Clearlist\' — Clearlist shows your unchecked items</string>
     <string name="ai_weekly_step_2">Then say \'Hey Google, start shopping in Clearlist\'</string>
     <string name="ai_weekly_step_3">Or touch and hold the Clearlist icon and drag \'Start Shopping\' to your Home screen</string>
 

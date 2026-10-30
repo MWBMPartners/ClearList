@@ -10,6 +10,8 @@ import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
 import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
+import com.mwbm.clearlist.core.data.ShortcutReply
+import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -82,6 +84,7 @@ class ShellViewModel
         private val recipeLinks: RecipeLinkImports,
         private val session: AppSession,
         private val signIn: SignInFlow,
+        private val shortcuts: ShortcutRunner,
         /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
         val joinNamePrompter: DisplayNamePrompter,
     ) : ViewModel() {
@@ -103,14 +106,24 @@ class ShellViewModel
         /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:784, :814). */
         val recipeNotice: StateFlow<RecipeLinkNotice?> get() = recipeLinks.notice
 
+        /** A launcher shortcut's or App Action's reply (iOS: what Siri shows and says for an App Intent). */
+        val shortcutReply: StateFlow<ShortcutReply?> get() = shortcuts.reply
+
+        /** Export Analytics Data's JSON, for the share sheet. */
+        val shortcutExport: StateFlow<String?> get() = shortcuts.export
+
         /**
          * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): the browser's sign-in callback
-         * goes to the sign-in under way, whatever is showing; others are routed by what is showing.
+         * goes to the sign-in under way, whatever is showing; others are routed by what is showing. [fromBrowser]: a
+         * web page opened it, so it may not run a shortcut.
          */
-        fun openLink(link: String) {
+        fun openLink(
+            link: String,
+            fromBrowser: Boolean = false,
+        ) {
             if (signIn.handleCallback(link)) return
             val onSignIn = gate.value == Gate.SignIn
-            saving { if (onSignIn) router.openOnSignIn(link) else router.open(link) }
+            saving { if (onSignIn) router.openOnSignIn(link) else router.open(link, fromBrowser) }
         }
 
         /** "Continue without signing in" (ViewsAuthView.swift:153-155). */
@@ -121,6 +134,10 @@ class ShellViewModel
         fun dismissJoinNotice() = invites.dismissNotice()
 
         fun dismissRecipeNotice() = recipeLinks.dismissNotice()
+
+        fun shortcutReplyShown() = shortcuts.replyShown()
+
+        fun shortcutExportShared() = shortcuts.exportShared()
 
         /** The tabs appeared for [lease]: the start-up pipeline runs for it (iOS ContentView's `.task`). */
         fun mainShown(lease: AccountLease) = session.mainShown(lease)
