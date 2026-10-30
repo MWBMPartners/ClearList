@@ -2,15 +2,18 @@ package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.AccountDeletion
 import com.mwbm.clearlist.core.data.AppleAccountDeletion
+import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.data.SupabaseListAlertPrefsStore
+import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseRpc
 import com.mwbm.clearlist.core.sync.ListAlerts
+import com.mwbm.clearlist.startup.AppStartupSteps
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -53,6 +56,19 @@ object SettingsModule {
      */
     @Provides
     fun appleAccountDeletion(): AppleAccountDeletion = AppleAccountDeletion.NotYet()
+
+    /**
+     * Account ▸ Back Up Unassigned Personal Lists (M12f): the lists made signed out become the account's, then the
+     * start-up pipeline's personal backup runs for it.
+     */
+    @Provides
+    @Singleton
+    fun unassignedListsBackup(
+        auth: AuthClient,
+        lists: ListStore,
+        steps: AppStartupSteps,
+        @ApplicationScope scope: CoroutineScope,
+    ): UnassignedListsBackup = UnassignedListsBackup(auth, lists, steps::startPersonalBackup, scope)
 
     /** Shared List Alerts (M9g): the account's choices on the server, and registering once notifications are on. */
     @Provides

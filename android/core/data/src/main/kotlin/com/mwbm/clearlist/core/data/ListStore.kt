@@ -87,6 +87,13 @@ public interface ListStore {
     )
 
     /**
+     * Settings ▸ Back Up Unassigned Personal Lists (iOS `AccountDataMigration.adoptUnassignedPersonalLists`): every
+     * personal list no account backs up yet ("unassigned", or none) becomes [scope]'s, so its backup sends them. Shared
+     * copies and lists another account backs up stay as they are. Returns how many changed.
+     */
+    public suspend fun adoptUnassignedPersonalLists(scope: String): Int
+
+    /**
      * Runs [change] on one copy's rows in a single write transaction, so nothing written meanwhile (a pull, another
      * screen) is lost between reading and writing. [change] gets the list as stored now. Null, with nothing
      * written, when that copy is gone.

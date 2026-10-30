@@ -88,6 +88,8 @@ public class SettingsActions(
     public val saveName: () -> Unit = {},
     /** Sign Out, once confirmed. */
     public val signOut: () -> Unit = {},
+    /** "Back up unassigned personal lists?" ▸ Back Up to This Account. */
+    public val backUpUnassignedLists: () -> Unit = {},
     /** Signed out: the sign-in sheet over Settings. */
     public val signIn: () -> Unit = {},
     /** About ▸ Share ClearList: the Android share sheet with "Shop together with ClearList:" and the app's link. */
@@ -258,6 +260,7 @@ public fun SettingsSheet(
                 editName = viewModel::editName,
                 saveName = viewModel::saveName,
                 signOut = viewModel::signOut,
+                backUpUnassignedLists = viewModel::backUpUnassignedLists,
                 signIn = { signingIn = true },
                 shareApp = {
                     // iOS `OutgoingShare.present(urlString:message:)`: the message, then the link on its own line, as text.
@@ -314,6 +317,7 @@ internal fun SettingsSheet(
     subpages: SettingsSubpages = SettingsSubpages(),
     initialConfirmingDelete: Boolean = false,
     initialDeletingAccount: Boolean = false,
+    initialConfirmingBackup: Boolean = false,
 ) {
     // The navigation stack, and the licence its licence page shows.
     var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
@@ -333,6 +337,8 @@ internal fun SettingsSheet(
     // "Delete your Clearlist account permanently?", then the Delete Account sheet over Settings (:171-176, :239).
     var confirmingDelete by rememberSaveable { mutableStateOf(initialConfirmingDelete) }
     var deletingAccount by rememberSaveable { mutableStateOf(initialDeletingAccount) }
+    // "Back up unassigned personal lists?" (:190-200).
+    var confirmingBackup by rememberSaveable { mutableStateOf(initialConfirmingBackup) }
     // The route "Reset Learned Route?" asks about (its stored name), and "Clear Purchase History?".
     var resetting by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
@@ -370,6 +376,7 @@ internal fun SettingsSheet(
                         onHousehold = { push(SettingsPage.HOUSEHOLD) },
                         onDeleteAccount = { confirmingDelete = true },
                         onResumeDeletion = { deletingAccount = true },
+                        onBackUpUnassigned = { confirmingBackup = true },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -444,6 +451,21 @@ internal fun SettingsSheet(
         )
     }
     if (deletingAccount) subpages.deleteAccount { deletingAccount = false }
+    if (confirmingBackup) {
+        // iOS's confirmation dialog (:190-200): Back Up to This Account, Cancel.
+        AlertDialog(
+            onDismissRequest = { confirmingBackup = false },
+            title = { Text(stringResource(R.string.settings_backup_title)) },
+            text = { Text(stringResource(R.string.settings_backup_message)) },
+            confirmButton = {
+                TextButton({
+                    confirmingBackup = false
+                    actions.backUpUnassignedLists()
+                }) { Text(stringResource(R.string.settings_backup_confirm)) }
+            },
+            dismissButton = { TextButton({ confirmingBackup = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
     resetting?.let { storeName ->
         // iOS's alert (ViewsSettingsView.swift:505-517): Reset in red, Cancel.
         AlertDialog(
@@ -495,6 +517,7 @@ private fun SettingsContent(
     onHousehold: () -> Unit,
     onDeleteAccount: () -> Unit,
     onResumeDeletion: () -> Unit,
+    onBackUpUnassigned: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -515,6 +538,7 @@ private fun SettingsContent(
                     onHousehold,
                     onDeleteAccount,
                     onResumeDeletion,
+                    onBackUpUnassigned,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

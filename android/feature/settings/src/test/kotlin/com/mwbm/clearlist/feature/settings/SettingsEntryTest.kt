@@ -41,6 +41,7 @@ import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -153,6 +154,7 @@ class SettingsEntryTest {
                         RoomPurchaseHistoryStore(db),
                         RoomListStore(db),
                         ReceiptAiSettings(ScanAllowance(auth, { throw IOException("offline") }, scope), InMemoryAnthropicKeyStore()),
+                        UnassignedListsBackup(auth, RoomListStore(db), {}, scope),
                     )
                 }
             }

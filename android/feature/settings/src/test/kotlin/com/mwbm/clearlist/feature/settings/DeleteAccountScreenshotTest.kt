@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
  * and the Delete Account sheet as it opens (settings-delete), sending (settings-delete-deleting), pending
  * (settings-delete-pending) and after a failed retry (settings-delete-error). iOS's account is an Apple one; Android's
  * samples are a Google account, so the sheet's words and button are Google's, and settings-delete-apple is the Apple
- * stopgap in Continue with Apple's place. iOS shows Back Up Unassigned Personal Lists (M12f) above Sign Out. Written to
+ * stopgap in Continue with Apple's place. Also M12f's "Back up unassigned personal lists?" (settings-backup). Written to
  * src/test/screenshots/settings/; `check` compares them pixel for pixel.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -74,6 +74,15 @@ class DeleteAccountScreenshotTest(
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
         compose.captureScreen(path("settings-delete-confirm"))
+    }
+
+    /** M12f: "Back up unassigned personal lists?", Material's alert over Settings. */
+    @Test
+    fun backup() {
+        compose.showSettings(style, dark) { SettingsFrame(SettingsSamples.account(style, dark), confirmingBackup = true) }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.captureScreen(path("settings-backup"))
     }
 
     @Test

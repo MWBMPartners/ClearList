@@ -138,6 +138,7 @@ internal fun SettingsFrame(
     subpages: SettingsSubpages = SettingsSubpages(),
     confirmingDelete: Boolean = false,
     deletingAccount: Boolean = false,
+    confirmingBackup: Boolean = false,
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -155,6 +156,7 @@ internal fun SettingsFrame(
                 subpages = subpages,
                 initialConfirmingDelete = confirmingDelete,
                 initialDeletingAccount = deletingAccount,
+                initialConfirmingBackup = confirmingBackup,
             )
         }
     }

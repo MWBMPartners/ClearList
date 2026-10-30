@@ -116,6 +116,8 @@ public class RoomListStore(
         }
     }
 
+    override suspend fun adoptUnassignedPersonalLists(scope: String): Int = listDao.adoptUnassignedPersonalLists(scope)
+
     override suspend fun <T> edit(
         key: ListKey,
         change: suspend ListRows.(list: ClearList) -> T,

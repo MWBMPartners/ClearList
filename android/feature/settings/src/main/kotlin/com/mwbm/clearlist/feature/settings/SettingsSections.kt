@@ -46,9 +46,10 @@ public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Features ▸ Store Locations, AI & Automation ▸ AI Shortcuts Pack, and Account's
- * backup and recovery rows. Travel ▸ Scan Calendar Now shows as iOS shows it without calendar access: off.
- * [onResetRoute], [onClearHistory] and [onDeleteAccount] ask before they act; [onResumeDeletion] opens Delete Account.
+ * build isn't drawn until they do: Features ▸ Store Locations and AI & Automation ▸ AI Shortcuts Pack. Account's
+ * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now shows as iOS shows it
+ * without calendar access: off. [onResetRoute], [onClearHistory], [onDeleteAccount] and [onBackUpUnassigned] ask before
+ * they act; [onResumeDeletion] opens Delete Account.
  */
 @Composable
 internal fun settingsSections(
@@ -65,9 +66,10 @@ internal fun settingsSections(
     onHousehold: () -> Unit = {},
     onDeleteAccount: () -> Unit = {},
     onResumeDeletion: () -> Unit = {},
+    onBackUpUnassigned: () -> Unit = {},
 ): List<FormSection> =
     listOfNotNull(
-        accountSection(state.account, actions, onSignOut, onDeleteAccount, onResumeDeletion),
+        accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
@@ -96,17 +98,19 @@ private fun switchRow(
 // Account (:262-347)
 
 /**
- * Signed in (:264-328): the account, its display name and any error, Sign Out (off while a deletion is pending, :321),
- * Resume Account Deletion and its note while one is, and Delete Account. iOS's `styledRow` draws every button in the
+ * Signed in (:264-328): the account, its display name and any error, Back Up Unassigned Personal Lists (always: it
+ * adopts whatever no account backs up), Sign Out (off while a deletion is pending, :321), Resume Account Deletion and
+ * its note while one is, and Delete Account. iOS's three recovery rows (:304-318) read data Android never has. iOS's `styledRow` draws every button in the
  * style's text colour, Sign Out and Delete Account too (settings-account-*).
  */
 @Composable
 private fun accountSection(
     rows: AccountRows,
-    actions: SettingsActions,
     onSignOut: () -> Unit,
     onDeleteAccount: () -> Unit,
     onResumeDeletion: () -> Unit,
+    onBackUpUnassigned: () -> Unit,
+    actions: SettingsActions,
 ): FormSection {
     val header = stringResource(R.string.settings_account)
     if (!rows.isSignedIn) {
@@ -149,6 +153,9 @@ private fun accountSection(
                 }
             }
         }
+    val backUp: @Composable (RowPosition) -> Unit = { position ->
+        ActionRow(position, stringResource(R.string.settings_backup), onBackUpUnassigned)
+    }
     val signOut: @Composable (RowPosition) -> Unit = { position ->
         ActionRow(position, stringResource(R.string.settings_sign_out), onSignOut, enabled = !rows.signOutBlocked)
     }
@@ -176,7 +183,7 @@ private fun accountSection(
     }
     return FormSection(
         header,
-        listOfNotNull(signedIn, name, error, signOut, resume, resumeNote, delete),
+        listOfNotNull(signedIn, name, error, backUp, signOut, resume, resumeNote, delete),
         footer = stringResource(R.string.settings_account_footer),
     )
 }

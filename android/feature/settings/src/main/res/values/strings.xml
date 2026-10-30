@@ -20,6 +20,10 @@
     <string name="settings_sign_in">Sign In</string>
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
     <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.</string>
+    <string name="settings_backup">Back Up Unassigned Personal Lists</string>
+    <string name="settings_backup_title">Back up unassigned personal lists?</string>
+    <string name="settings_backup_message">This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account will not be uploaded.</string>
+    <string name="settings_backup_confirm">Back Up to This Account</string>
     <string name="settings_resume_deletion">Resume Account Deletion</string>
     <!-- Android wording: iOS ends "personal iCloud data remains available". -->
     <string name="settings_resume_deletion_note">Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.</string>

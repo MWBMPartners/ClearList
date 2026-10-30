@@ -221,6 +221,7 @@ Status: ⬜ not started · 🟨 in progress · ✅ done · ❌ no Android equiva
 | Apple Watch | Wear OS app + Tile | |
 | SF Symbols | Material Symbols / custom vectors | Licence |
 | App Group inbox | In-process repositories | Simpler |
+| Settings ▸ Account's offline recovery: "Older Offline Changes Need Recovery", "Recover Older Queued Changes (n)", "Export Pending Changes (n)" and the Offline Recovery sheet (ViewsSettingsView.swift:201-238, :304-318) | None (❌) | Nothing to recover (M12f). The first row recovers shared copies saved before iOS scoped them to an account (`sharedAccountScope == nil && !legacyRecoveryCompleted`, `AccountDataMigration.recoverLegacyCopies`, ServicesAccountLifecycle.swift:113-146): Android keyed every shared copy by its account from its first build (Room's `(accountScope, id)`, SYNC_SPEC §1.2) and drops a restored install's copies (STATUS M5d), so none can exist. The other two export operations a widget, the Watch, Siri or the share extension queued in the App Group inbox for an unverified or this account (`AppGroupService.quarantinedOperationCount`, `pendingOperationCount`, `export…OperationsData`, UtilitiesAppGroup.swift:743-767): Android's widget and share target write through the app's repositories in its own process (§2.3, the row above), so nothing is ever queued. Settings shows none of the rows; Back Up Unassigned Personal Lists is ported |
 
 ---
 

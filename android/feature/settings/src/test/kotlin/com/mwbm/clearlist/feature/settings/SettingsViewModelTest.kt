@@ -27,6 +27,7 @@ import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomListStore
@@ -158,6 +159,9 @@ class SettingsViewModelTest {
     private val history by lazy { RoomPurchaseHistoryStore(db) }
     private val lists by lazy { RoomListStore(db) }
 
+    /** How often Back Up Unassigned Personal Lists started the personal backup. */
+    private var backups = 0
+
     /** The screens' view models, cleared (their reads of the database stopped) before the database closes. */
     private val viewModels = ViewModelStore()
 
@@ -254,6 +258,7 @@ class SettingsViewModelTest {
                         lists,
                         // The key's reads and writes on the test's clock: the store waits for the disk as they run.
                         ReceiptAiSettings(allowance, anthropicKeys, UnconfinedTestDispatcher(testScheduler)),
+                        UnassignedListsBackup(auth, lists, { backups++ }, backgroundScope),
                     )
                 }
             }
@@ -546,6 +551,39 @@ class SettingsViewModelTest {
             assertEquals(listOf("fcm-token"), unregistered)
             assertFalse(screen.auth.isAuthenticated)
             assertNull(screen.account.error)
+        }
+
+    /**
+     * Back Up Unassigned Personal Lists (iOS `adoptUnassignedPersonalLists`, then `SupabaseSyncService.syncAll`): the
+     * lists made signed out become the account's in Room, then the backup starts; another account's stay its own.
+     */
+    @Test
+    fun `Back Up Unassigned Personal Lists gives the account the lists made signed out, then backs them up`() =
+        runTest {
+            val screen = screen(signedIn = true)
+            val before = ClearList(name = "Before sign-in", backupAccountScope = ClearList.UNASSIGNED_SCOPE)
+            val theirs = ClearList(name = "Theirs", backupAccountScope = "someone-else")
+            lists.insertList(before)
+            lists.insertList(theirs)
+            screen.vm.backUpUnassignedLists()
+            eventually { backups == 1 }
+            val account = user.lowercase()
+            assertEquals(account, lists.list(before.key)?.backupAccountScope)
+            assertEquals("someone-else", lists.list(theirs.key)?.backupAccountScope)
+            assertNull(screen.account.error)
+        }
+
+    @Test
+    fun `signed out, backing up says so and adopts nothing`() =
+        runTest {
+            val screen = screen(signedIn = false)
+            val before = ClearList(name = "Before sign-in", backupAccountScope = ClearList.UNASSIGNED_SCOPE)
+            lists.insertList(before)
+            screen.vm.backUpUnassignedLists()
+            eventually { screen.account.error != null }
+            assertEquals("Not signed in to Supabase.", screen.account.error)
+            assertEquals(ClearList.UNASSIGNED_SCOPE, lists.list(before.key)?.backupAccountScope)
+            assertEquals(0, backups)
         }
 
     @Test

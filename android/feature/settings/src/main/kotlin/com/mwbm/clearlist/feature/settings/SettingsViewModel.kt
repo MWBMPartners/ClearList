@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
+import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.ListsTextExport
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -190,6 +191,7 @@ public class SettingsViewModel
         private val history: PurchaseHistoryStore,
         private val lists: ListStore,
         private val receiptAi: ReceiptAiSettings,
+        private val unassignedLists: UnassignedListsBackup,
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -348,6 +350,19 @@ public class SettingsViewModel
             val signingOut = account.signOut()
             viewModelScope.launch {
                 val error = signingOut.await() ?: return@launch
+                mutableState.update { it.copy(account = it.account.copy(error = error)) }
+            }
+        }
+
+        /**
+         * "Back up unassigned personal lists?" ▸ Back Up to This Account (ViewsSettingsView.swift:190-200): the lists
+         * made signed out become this account's and the backup sends them; a refusal shows under the name field, as iOS's
+         * `displayNameError`. It finishes even if Settings closes.
+         */
+        public fun backUpUnassignedLists() {
+            val backingUp = unassignedLists.run()
+            viewModelScope.launch {
+                val error = backingUp.await() ?: return@launch
                 mutableState.update { it.copy(account = it.account.copy(error = error)) }
             }
         }

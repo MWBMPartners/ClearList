@@ -109,7 +109,7 @@ Presentation key: **Push** = navigation push; **Sheet** = bottom sheet (iOS dete
 | 46 | StoreLocationsView ("Store Locations") | Push in Settings | Settings → Features | `app/ViewsStoreLocationsView.swift` |
 | 47 | AIShortcutsPackView ("AI Shortcuts Pack") | Push in Settings | Settings → AI & Automation (when enabled) | `app/ViewsAIShortcutsPackView.swift` |
 | 48 | Credits | Push in Settings | Settings → About | `app/ViewsSettingsView.swift` |
-| 49 | Offline Recovery | Sheet | Settings export-pending/recover-queued flow | `app/ViewsSettingsView.swift` |
+| 49 | Offline Recovery | Sheet | Settings export-pending/recover-queued flow | `app/ViewsSettingsView.swift` (→ Android: none, nothing to recover: PLAN §6.3) |
 | 50 | DeleteAccountView ("Delete Account") | Sheet (no swipe while deleting) | Settings "Delete Account" → confirm; "Resume Account Deletion" | `app/ViewsDeleteAccountView.swift` |
 | 51 | System share sheet | Activity sheet | Export CSV, export lists text, invite link, "Share ClearList", receipt export text | `app/UtilitiesOutgoingShare.swift`, `app/ViewsExportSheet.swift` |
 | 52 | Watch: Home / List detail | Watch app | — | `watch/` |
@@ -1028,6 +1028,7 @@ Internal state keys worth keeping: `clearlist.skippedAuth`, `clearlist.pendingIn
 - No onboarding carousel; the AuthView gate is the onboarding (feature rows) with "Continue without signing in". Display-name prompt before first share/join. Settings sign in later.
 - Sign out (confirmation; stops push alerts for this device; shared lists hidden; personal data kept).
 - Account-scoped data: personal lists (device/iCloud) vs shared copies (account scope); backup of unassigned lists; legacy recovery tools.
+- → Android (M12f): Back Up Unassigned Personal Lists is ported ("Back up unassigned personal lists?", "Back Up to This Account"; every personal list backed up by nobody, `unassigned` or none, templates and archived lists too, becomes the signed-in account's, then the personal backup runs; a refusal shows under the name field as iOS's `displayNameError`). The three recovery rows and the Offline Recovery sheet aren't: Android has neither pre-scope shared copies nor an App Group inbox (PLAN §6.3).
 - → Credential Manager / Supabase Auth (Apple via OAuth web flow, optionally Google).
 
 ### 5.27 Account deletion
