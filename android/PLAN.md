@@ -67,6 +67,8 @@ android/
 ├─ compat/                      (Android, never shipped) the JVM modules as the app runs them on ART:
 │  lint                         their sources compiled once more as an Android library at minSdk 26, for Android lint
 │  device                       their test classes on a device or emulator (`connectedDebugAndroidTest`)
+├─ baselineprofile/             (Android test, never shipped) the app's baseline profile and start-up benchmarks,
+│                               run on a device (docs/PERFORMANCE.md)
 ├─ widget/                      Glance widget (small/medium/large) + config activity
 ├─ wear/                        Wear OS companion (later milestone)
 └─ docs/

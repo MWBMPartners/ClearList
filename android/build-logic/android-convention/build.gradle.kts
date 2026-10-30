@@ -41,5 +41,26 @@ gradlePlugin {
             id = "clearlist.android.roborazzi"
             implementationClass = "AndroidRoborazziConventionPlugin"
         }
+        // The release build's check that R8 kept what the app reaches by name (M14c).
+        register("androidR8Check") {
+            id = "clearlist.android.r8check"
+            implementationClass = "R8KeepCheckPlugin"
+        }
+        // A module of device-only tests of the installed app (:baselineprofile).
+        register("androidTest") {
+            id = "clearlist.android.test"
+            implementationClass = "AndroidTestConventionPlugin"
+        }
     }
+}
+
+dependencies {
+    // R8KeepCheck is pure: its tests need no Android build.
+    testImplementation(kotlin("test"))
+    testImplementation(platform(libs.junit.bom))
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

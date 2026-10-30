@@ -16,6 +16,8 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.StoredValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -136,7 +138,12 @@ public class DataStoreAppSettings private constructor(
                     )
                 return SettingsFile(dataStore, dataStore.data.first())
             }
-            return DataStoreAppSettings(file(FILE_NAME), file(DEVICE_FILE_NAME))
+            // Both at once (M14c): the start-up waits for the slower read, not for one after the other.
+            return coroutineScope {
+                val settings = async { file(FILE_NAME) }
+                val device = async { file(DEVICE_FILE_NAME) }
+                DataStoreAppSettings(settings.await(), device.await())
+            }
         }
     }
 }

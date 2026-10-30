@@ -90,6 +90,18 @@ public class EncryptedSecretStore(
             null
         }
 
+    /**
+     * Reads the file, and opens it with the Keystore key, now (M14c: the start-up does it beside the other stores), so
+     * the first [get] finds it in memory. A file that can't be read now is left for [get] to meet.
+     */
+    public suspend fun warmUp() {
+        try {
+            dataStore.data.first()
+        } catch (_: IOException) {
+            // get() reads it again and answers null meanwhile.
+        }
+    }
+
     /** Stores the secret for [account] (null or empty removes it). Throws [IOException] when it couldn't be written. */
     public fun set(
         account: String,
