@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.turbine.test
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
+import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.Receipt
@@ -34,6 +35,34 @@ class RoomHomeCardsStoreTest : DatabaseTest() {
                 save(Receipt(id = id(3), storeName = "Lidl", receiptDate = T0.plusSeconds(60), total = 2.0))
                 assertEquals("Lidl", awaitItem()?.storeName)
             }
+        }
+
+    @Test
+    fun `a trip from a shared booking is kept as given, and saving it again updates it`() =
+        runTest {
+            val rome =
+                DetectedTrip(
+                    id = id(3),
+                    destination = "Rome",
+                    startDate = T0,
+                    endDate = T0.plusSeconds(5 * 86_400),
+                    tripTypeRaw = "city",
+                    weatherCategoryRaw = "mild",
+                    source = "shareSheet",
+                    detectedAt = T0,
+                    rawText = "Flight to Rome",
+                )
+            store.saveTrip(rome)
+            assertEquals(listOf(rome), db.detectedTripDao().all().map { it.toDomain() })
+            store.saveTrip(rome.copy(isConvertedToList = true, convertedListId = id(9)))
+            assertEquals(
+                id(9),
+                db
+                    .detectedTripDao()
+                    .all()
+                    .single()
+                    .convertedListID,
+            )
         }
 
     @Test

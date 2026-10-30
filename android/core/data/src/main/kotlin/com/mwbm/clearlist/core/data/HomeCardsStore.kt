@@ -17,6 +17,9 @@ public interface HomeCardsStore {
     /** Trips neither dismissed nor made into a list, soonest first. */
     public fun pendingTrips(): Flow<List<DetectedTrip>>
 
+    /** Keeps a trip found in a shared booking (or the calendar), or updates it by id (iOS `modelContext.insert(trip)`). */
+    public suspend fun saveTrip(trip: DetectedTrip)
+
     /** The trip card's ✕ (iOS `trip.isDismissed = true`). */
     public suspend fun dismissTrip(id: UUID)
 

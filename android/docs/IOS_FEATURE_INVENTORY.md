@@ -473,7 +473,8 @@ Sub-screens:
 
 ### 2.21 Share extension (`share/ShareView.swift`, `share/ShareViewController.swift`)
 - Activation: web URL (max 1) or text.
-- Item import form "Add to Clearlist": "Add to" list picker (default = primary grocery list); "From recipe (optional)" TextField "e.g. Tikka Masala"; "Items to add": editable rows with select circles; "Add item"; toolbar Cancel/Add. Seed: page title split on commas/newlines (≤100 items, ≤200 chars each); a single title becomes one item with the URL host as recipe name. "No lists found. Open Clearlist first to sync your lists."
+- Item import form "Add to Clearlist": "Add to" list picker (default = primary grocery list); "From recipe (optional)" TextField "e.g. Tikka Masala"; "Items to add": editable rows with select circles; "Add item"; toolbar Cancel/Add. Seed: page title split on commas/newlines only (ShareView.swift:204-210; not `ItemNameSplitting`, whose "and"/"also" and semicolons are voice input's and Siri's) (≤100 items, ≤200 chars each); a single title becomes one item with the URL host as recipe name. "No lists found. Open Clearlist first to sync your lists."
+- Applied by the app (ContentView.swift:443-566): items to their list if it's still open and writable, else to the primary writable list with the notice "Added to {list}"; each with the remembered emoji, aisle and amount, after the last item, from the recipe; inserted, so only the save observer sends them (no "added" in a shared list's feed).
 - Travel booking form (auto when text looks like a booking): "✈️ Travel Booking Detected"; Destination, Start/End dates, Trip Type picker (Beach, City, Business, Adventure, Ski, Camping, Road Trip, Cruise, Family, General); "Switch to Item Import"; "Create Packing List" → queued, app creates DetectedTrip + packing list.
 
 ---
@@ -960,13 +961,13 @@ App Shortcuts phrases (Siri, all "… in Clearlist"): "Add items to my grocery l
 → Android: App Actions via `shortcuts.xml` capabilities (built-in intents for item lists where available, e.g. create/get item list, plus `OPEN_APP_FEATURE`), static/dynamic shortcuts via `ShortcutManagerCompat` (+ Google Shortcuts Integration Library for Assistant), deep links as fulfilment. Spoken result dialogs have no direct equivalent: show a confirmation notification or toast. Note Assistant→Gemini transition affects App Actions; treat as best effort.
 
 ### 5.19 Widgets (`widget/`)
-- One configurable widget "Clearlist" — "See your shopping list at a glance."; families small, medium, large; configuration intent "Select List" (default primary list: grocery → first pinned → first); timeline refresh 15 min plus event boundaries (day before, at, +1 h).
+- One configurable widget "Clearlist" — "See your shopping list at a glance."; families small, medium, large; configuration intent "Select List" (default primary list: grocery → first pinned → first); timeline refresh 15 min (ClearlistWidget.swift:29-33), plus event boundaries (day before, at, +1 h) with ClearList PR #3.
   - Small: 82×82 ring (lineWidth 7, round cap) showing checked/total ("{c}" 24 bold rounded + "/ {t}") or budget % ("{p}%" + "budget"; ring orange ≥80%, red ≥100%); emoji + name.
-  - Medium: header emoji + name (15 bold) + "c of t"; optional countdown row; divider; up to 4 unchecked items (3 with countdown) with emoji, name, quantity; 3pt accent line at bottom (65%).
-  - Large: header (17 bold) "c / t"; countdown; up to 8 unchecked (7 with countdown) **interactive** rows (`circle` + emoji + name + qty) toggling via ToggleItemIntent (disabled for read-only); 5pt progress bar.
-  - Countdown: `timer` + relative time (>1 day) or live countdown timer (final day); then `party.popper.fill` "It's time!".
-  - Tap → `clearlist://list?id=…`. Empty: `checklist` "Open Clearlist\nto sync lists". Background `.fill.tertiary`.
-- → Jetpack Glance `GlanceAppWidget` with `SizeMode.Responsive` (3 sizes), `actionRunCallback` for toggles, configuration Activity (`android:configure`) to pick the list, `GlanceAppWidget.updateAll()` on data change + WorkManager periodic refresh; countdown via `AndroidRemoteViews` with `Chronometer` (`setChronometerCountDown`) since Glance lacks a timer text.
+  - Medium: header emoji + name (15 bold) + "c of t"; (PR #3: countdown row); divider; up to 4 unchecked items (3 with countdown) with emoji, name, quantity; 3pt accent line at bottom (65%).
+  - Large: header (17 bold) "c / t"; (PR #3: countdown); up to 8 unchecked (7 with countdown) **interactive** rows (`circle` + emoji + name + qty) toggling via ToggleItemIntent (disabled for read-only, drawn at half strength; a snapshot that doesn't say it can be changed, as the widget's own sample, counts as read-only); 5pt progress bar.
+  - Countdown (**ClearList PR #3 only**, commit 6391c18 on `origin/claude/trusting-carson-0rj9kp`; `main`'s widget has none): `timer` + `Text(date, style: .relative)` (>1 day: "2 days, 14 hrs", the two largest calendar units counted back from the date, short English units, no weeks) or `Text(timerInterval:countsDown:)` in the final day ("5:12:25", "59:54", "0:04"); then `party.popper.fill` "It's time!" for the hour after (`EventPhase`).
+  - Tap → `clearlist://list?id=…`. Empty: `checklist` "Open Clearlist\nto sync lists". Background `.fill.tertiary` (#EFEFF0 / #1C1C1F on the iOS 26.5 simulator).
+- → Jetpack Glance (M13a, `:widget`): one resizable widget drawn small, medium or large by the launcher's size (`SizeMode.Exact`; under 250 dp wide small, then under 250 dp tall medium), `actionRunCallback` for a large widget's rows (`ToggleItemAction` → M10c's `CompanionToggles`), Select List as the configuration Activity (`configuration_optional|reconfigurable`), redrawn from Room as the lists change (`WidgetLists` → `updateAll`), every 15 min and at the countdown's changes (WorkManager); the countdown follows PR #3, its final day a RemoteViews `Chronometer` counting down (PLAN §6.3).
 
 ### 5.20 Live Activity / Dynamic Island (`widget/ShoppingActivityWidget.swift`, `app/ServicesShoppingActivityService.swift`)
 - Modes: solo, combined, receiptScan. State: checkedCount, currentAisle ("🥦 Produce"), estimatedTotal, aisleProgress/totalAisles, scan items/store, up to 5 current-aisle items, totalItems.
@@ -978,6 +979,7 @@ App Shortcuts phrases (Siri, all "… in Clearlist"): "Add items to my grocery l
 
 ### 5.21 Share extension
 - §2.21. → `ShareActivity` with `<intent-filter>` `ACTION_SEND` `text/plain` (URL arrives as `EXTRA_TEXT`, optional `EXTRA_SUBJECT` as title); runs in-process, writes Room directly (no App Group queue needed). Consider registering as a Direct Share target.
+- Built (M13b, `:feature:share`): `text/plain` and `text/uri-list` (iOS's one web URL), `EXTRA_SUBJECT`/`EXTRA_TITLE` as the item's title; the sheet over the sharing app in the extension's look (iOS 26's raised grouped colours and the system's blue, whatever the app's style); `ShareImports` adds through `ListRepository` (as a link adds: sent after the pause, no feed entry) and makes the trip (`source: "shareSheet"`) and its packing list at once. Not a Direct Share target yet.
 
 ### 5.22 Apple Watch app
 - §2.20. → Wear OS app (Compose for Wear OS: `ScalingLazyColumn`, `Chip`/`ToggleChip`), Data Layer API: `DataClient` (`PutDataMapRequest` path `/lists` with snapshot JSON + grocery ID + account scope — equivalent of application context), `MessageClient` for toggles and `requestSync`, with an ordered local queue + ack (`queueAccepted`/`queueRejected`) for offline delivery. Optional Tile showing the grocery list count.

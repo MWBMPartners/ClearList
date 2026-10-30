@@ -7,12 +7,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.speech.SpeechRecognizer
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -122,8 +127,16 @@ class VoiceInputFlowTest {
         waitFor { shows("pasta and") }
         recognizer.triggerOnResults(results("pasta and pesto, parmesan"))
         // Added one after another, so each has its own wait (a loaded machine's Room writes are slow).
-        for (name in listOf("pasta", "pesto", "parmesan")) waitFor { tagShows("item-toggle-$name") }
-        assertTrue(shows("Added 3 items"))
+        for (name in listOf("pasta", "pesto", "parmesan")) waitFor { runBlocking { store.items(groceries.key) }.any { it.name == name } }
+        waitFor { shows("Added 3 items") }
+        // Robolectric's window is short: parmesan's aisle and the seasonal chips can push the others below it, where the
+        // list hasn't drawn them, so it scrolls to each row first.
+        for (name in listOf("pasta", "pesto", "parmesan")) {
+            compose
+                .onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+                .performScrollToNode(hasTestTag("item-toggle-$name"))
+            waitFor { tagShows("item-toggle-$name") }
+        }
         assertTrue("the bar is empty again", !shows("pasta and pesto, parmesan"))
         assertTrue(described("Add items by voice"))
         assertTrue(!shows("Tip: Tap Microphone to add multiple items at once"))
