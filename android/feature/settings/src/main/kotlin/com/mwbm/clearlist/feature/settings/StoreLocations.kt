@@ -200,7 +200,11 @@ internal fun StoreLocationsPage(
         )
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             if (state.loaded) {
-                FormSections(listOfNotNull(bannerSection(state, actions), storesSection(state, actions, zone)))
+                val sections = listOfNotNull(bannerSection(state, actions), storesSection(state, actions, zone))
+                // An inset-grouped List starting without a header leaves more room under the bar than a Form's
+                // first header does (stores-required-*, stores-empty-*: the card 39 below the bar).
+                if (sections.first().header == null) Spacer(Modifier.height(LIST_TOP_WITHOUT_HEADER - FORM_FIRST_TOP))
+                FormSections(sections)
             }
             Spacer(Modifier.height(footInset() + 32.dp))
         }
@@ -235,7 +239,7 @@ internal fun AddStorePrompt(
         stringResource(R.string.stores_add_title),
         onDismiss = onCancel,
         buttons = {
-            PromptButton(stringResource(R.string.settings_cancel), onCancel, bold = true)
+            PromptButton(stringResource(R.string.settings_cancel), onCancel)
             PromptButton(stringResource(R.string.stores_use_current_location), onUse)
         },
     ) {
@@ -261,7 +265,7 @@ internal fun LocationProblemPrompt(
                     actions.openSettings()
                 })
             }
-            PromptButton(stringResource(R.string.stores_ok), actions.dismissProblem, bold = true)
+            PromptButton(stringResource(R.string.stores_ok), actions.dismissProblem)
         },
     ) { PromptMessage(stringResource(problem.messageRes())) }
 }
@@ -274,8 +278,9 @@ private fun LocationProblem.messageRes(): Int =
     }
 
 /**
- * The banner (:48-89): its title with `location.slash` or `bell.slash` (15, medium), why (the caption, secondary), and
- * its button (15, the accent), 8 apart, 4 more above and below than a row; none once arrival alerts can fire.
+ * The banner (:48-89): its title with `location.slash` or `bell.slash` (15, medium) as a `Label`, why (the caption,
+ * secondary), and its button (15, in the label colour as iOS 26 draws it), 8 apart, 4 more above and below than a row;
+ * none once arrival alerts can fire.
  */
 @Composable
 private fun bannerSection(
@@ -295,16 +300,17 @@ private fun bannerSection(
             FormRow(position, vertical = BANNER_ROW_PADDING) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(BANNER_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
                             Symbol(if (required) "location.slash" else "bell.slash", 15f, colors.text)
                         }
                         BasicText(title, style = textStyle(AppTextStyle.SUBHEADLINE, colors.text).copy(fontWeight = FontWeight.Medium))
                     }
                     BasicText(message, style = textStyle(AppTextStyle.CAPTION, secondaryText()))
+                    // iOS 26 draws a plain Button in a List row in the label colour (stores-required-*).
                     BasicText(
                         button,
                         Modifier.clickable(role = Role.Button, onClick = actions.enableArrivalAlerts),
-                        style = textStyle(AppTextStyle.SUBHEADLINE, colors.accent),
+                        style = textStyle(AppTextStyle.SUBHEADLINE, colors.text),
                     )
                 }
             }
@@ -369,7 +375,9 @@ private fun StoreRow(
         allowsFullSwipe = true,
     ) {
         // The row reads as one element (the name and the last visit) with Delete as its action; the picker is its own.
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // iOS's VStack spacing is 6, but its picker line is only as tall as its caption label: 1 here, the body-sized
+        // choice making up the rest (stores-*: the name and "Linked List" 22 apart).
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Symbol("mappin.circle.fill", 17f, tokens.system.red)
                 Spacer(Modifier.width(PIN_GAP))
@@ -391,8 +399,8 @@ private fun StoreRow(
 }
 
 /**
- * "Linked List" (:185-196): iOS 26's menu `Picker` in the caption font: the title, and at the trailing edge the
- * choice in the accent with `chevron.up.chevron.down`. A tap opens None, the grocery lists, and "Unavailable list"
+ * "Linked List" (:185-196): iOS 26's menu `Picker`: the title in the caption font, and at the trailing edge the
+ * choice in the body font and the accent with `chevron.up.chevron.down`. A tap opens None, the grocery lists, and "Unavailable list"
  * for a link to any other list, the chosen one ticked.
  */
 @Composable
@@ -417,9 +425,10 @@ private fun LinkedListPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(title, Modifier.weight(1f), style = textStyle(AppTextStyle.CAPTION, colors.text))
-            BasicText(chosen, style = textStyle(AppTextStyle.CAPTION, colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // iOS 26's menu picker draws its choice in the body font whatever the label's (stores-*).
+            BasicText(chosen, style = body(colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(4.dp))
-            Symbol("chevron.up.chevron.down", 10f, colors.accent)
+            Symbol("chevron.up.chevron.down", 13f, colors.accent)
         }
         DropdownMenu(
             expanded = open,
@@ -468,9 +477,12 @@ private fun Context.findActivity(): Activity? =
     }
 
 /** The banner's row: iOS's 4 above and below inside the List's own. */
-private val BANNER_ROW_PADDING = 15.dp
-private val BANNER_ICON_WIDTH = 30.dp
+private val BANNER_ROW_PADDING = 18.5.dp
 private val EMPTY_ROW_PADDING = 27.dp
-private val STORE_ROW_PADDING = 13.dp
+private val STORE_ROW_PADDING = 15.5.dp
+private val LIST_TOP_WITHOUT_HEADER = 39.dp
+
+/** Where [FormSections] puts a first section without a header. */
+private val FORM_FIRST_TOP = 14.dp
 private val PIN_GAP = 8.dp
 private val MENU_RADIUS = 22.dp

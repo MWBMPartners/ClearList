@@ -133,7 +133,7 @@ class StoreLocationsScreenTest {
     fun `each store reads its name and last visit, newest first, with its linked list`() {
         show()
         assertTrue(heading("Saved Stores"))
-        compose.onNodeWithText("2 hrs, 30 mins").assertExists()
+        compose.onNodeWithText("2 hrs, 30 min").assertExists()
         compose.onNodeWithText("3 days, 4 hrs").assertExists()
         picker("Groceries").assertExists()
         picker("None").assertExists()

@@ -72,7 +72,7 @@ public object StoreLocations {
 
     /**
      * The row's last visit, as iOS's `Text(visited, style: .relative)` says it: how long ago, in M13a's [RelativeText]
-     * ("2 hrs, 30 mins", "3 days, 4 hrs"), without "ago".
+     * ("2 hrs, 30 min", "3 days, 4 hrs"), without "ago".
      */
     public fun visitText(
         visited: Instant,

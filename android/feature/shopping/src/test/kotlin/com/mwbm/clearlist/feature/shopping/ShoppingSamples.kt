@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.shopping
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -223,5 +224,9 @@ internal const val IPHONE_QUALIFIERS: String = "en-rGB-w402dp-h874dp-hdpi"
 /** Prompts drawn in place over a dim, centred as a dialog window centres them (Robolectric can't settle a field in one). */
 internal val CenteredPrompts: PromptWindow =
     PromptWindow { _, content ->
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), contentAlignment = Alignment.Center) { content() }
+        // A dialog window keeps its platform width's margins on a phone.
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) { content() }
     }

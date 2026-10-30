@@ -99,13 +99,13 @@ class StoreLocationsTest {
 
     @Test
     fun `the last visit reads as iOS's relative text, without ago`() {
-        assertEquals("2 hrs, 30 mins", StoreLocations.visitText(now.minusSeconds(2 * 3_600 + 30 * 60), now, london))
+        assertEquals("2 hrs, 30 min", StoreLocations.visitText(now.minusSeconds(2 * 3_600 + 30 * 60), now, london))
         assertEquals("3 days, 4 hrs", StoreLocations.visitText(now.minusSeconds(3 * 86_400 + 4 * 3_600), now, london))
         assertEquals("1 hr", StoreLocations.visitText(now.minusSeconds(3_600), now, london))
-        assertEquals("45 secs", StoreLocations.visitText(now.minusSeconds(45), now, london))
+        assertEquals("45 sec", StoreLocations.visitText(now.minusSeconds(45), now, london))
         // 145 hours across the clocks going back (25 Oct 2026) are six calendar days, as Foundation counts them.
         assertEquals("6 days", StoreLocations.visitText(Instant.parse("2026-10-24T11:00:00Z"), now, london))
         // A visit stamped ahead of the clock (it was changed) reads as the same distance.
-        assertEquals("5 mins", StoreLocations.visitText(now.plusSeconds(300), now, london))
+        assertEquals("5 min", StoreLocations.visitText(now.plusSeconds(300), now, london))
     }
 }

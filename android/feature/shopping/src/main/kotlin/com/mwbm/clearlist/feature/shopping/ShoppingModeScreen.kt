@@ -229,7 +229,7 @@ internal fun SaveStorePrompt(
         stringResource(R.string.shopping_save_store_title),
         onDismiss = onNotNow,
         buttons = {
-            PromptButton(stringResource(R.string.shopping_save_store_not_now), onNotNow, bold = true)
+            PromptButton(stringResource(R.string.shopping_save_store_not_now), onNotNow)
             PromptButton(stringResource(R.string.shopping_save_store_save), { onSave(name) }, enabled = canSave)
         },
     ) {
