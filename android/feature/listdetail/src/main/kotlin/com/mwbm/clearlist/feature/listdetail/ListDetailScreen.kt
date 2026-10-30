@@ -163,6 +163,8 @@ public class ListDetailActions(
     public val onOpenActivity: (() -> Unit)? = null,
     /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
     public val setAlertsMuted: ((Boolean) -> Unit)? = null,
+    /** More ▸ "Import Recipe" (not on a view-only copy): the Import Recipe sheet. */
+    public val onImportRecipe: (() -> Unit)? = null,
     public val onVoiceInput: (() -> Unit)? = null,
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
@@ -178,7 +180,7 @@ public class ListDetailActions(
  * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
  * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
  * `showCombineSheet`), and the add bar's barcode button the scanner ([barcodeScanner], iOS `showBarcodeScanner`), whose
- * product is added with its aisle.
+ * product is added with its aisle. More ▸ Import Recipe opens [recipeImport] (iOS `showRecipeImport`).
  */
 @Composable
 public fun ListDetailScreen(
@@ -200,6 +202,9 @@ public fun ListDetailScreen(
     },
     barcodeScanner: @Composable (onScanned: (BarcodeProduct) -> Unit, onDismiss: () -> Unit) -> Unit = { onScanned, onDismiss ->
         BarcodeScanner(onScanned, onDismiss)
+    },
+    recipeImport: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
+        RecipeImportSheet(recipeImportViewModel(listId), onDismiss)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -227,6 +232,8 @@ public fun ListDetailScreen(
     var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     // The add bar's barcode button (iOS `showBarcodeScanner`).
     var scanningBarcode by rememberSaveable { mutableStateOf(false) }
+    // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
+    var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
@@ -270,6 +277,7 @@ public fun ListDetailScreen(
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
                 onScanBarcode = { scanningBarcode = true },
+                onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
@@ -287,6 +295,9 @@ public fun ListDetailScreen(
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
     if (scanningBarcode) barcodeScanner(viewModel::addScanned) { scanningBarcode = false }
+    importingRecipeFor?.let(UUID::fromString)?.let { recipeListId ->
+        key(recipeListId) { recipeImport(recipeListId) { importingRecipeFor = null } }
+    }
 }
 
 /**
@@ -665,11 +676,11 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget, Add Event Details or Event Details (not on a template or a view-only
- * copy), Share Out Items… (off with nothing left to get), Take Turns (once two people have items) and Clear Who's
- * Getting What (once anything is someone's), Start List from Template (a template) or Save Copy as Template, and on a
- * shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts. Icon & Colour, Import Recipe,
- * Scan Receipt and Schedule & Reminders come with their milestones.
+ * Sort By and Reorder Items, Import Recipe and Set or Edit Budget (not on a view-only copy), Add Event Details or Event
+ * Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns (once two
+ * people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a template)
+ * or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute
+ * Alerts. Icon & Colour, Scan Receipt and Schedule & Reminders come with their milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -718,9 +729,24 @@ private fun MoreMenu(
                         },
                     )
                 }
+                // Import Recipe and the budget, one section, not on a view-only copy (Icon & Colour comes with M12p, Scan
+                // Receipt with M11).
+                val lookStart = size
+                if (!content.isReadOnly) {
+                    actions.onImportRecipe?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_import_recipe),
+                                "fork.knife",
+                                divided = size == lookStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                }
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
-                    add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
+                    add(MenuEntry(title, currency, divided = size == lookStart, onClick = onSetBudget))
                 }
                 // Schedule & Reminders (M12n) and the event, one section.
                 if (content.offersEventDetails) {

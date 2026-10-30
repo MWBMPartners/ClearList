@@ -187,4 +187,16 @@
     <!-- The chores cheer (ViewsListDetailView.swift:278-282) -->
     <string name="chores_done_mine">🌟 You finished all your jobs!</string>
     <string name="chores_done">🌟 %1$s finished every job!</string>
+    <!-- Import Recipe (ViewsRecipeImportSheet.swift; More's entry, ViewsListDetailView.swift:989-991) -->
+    <string name="menu_import_recipe">Import Recipe</string>
+    <string name="recipe_title">Import Recipe</string>
+    <string name="recipe_prompt">Paste a recipe URL to import ingredients</string>
+    <string name="recipe_url_placeholder">https://example.com/recipe...</string>
+    <string name="recipe_import">Import Recipe</string>
+    <string name="recipe_prep">Prep: %1$s</string>
+    <string name="recipe_cook">Cook: %1$s</string>
+    <string name="recipe_selected">%1$d of %2$d selected</string>
+    <string name="recipe_select_all">Select All</string>
+    <string name="recipe_deselect_all">Deselect All</string>
+    <string name="recipe_add">Add %1$d Items to %2$s</string>
 </resources>

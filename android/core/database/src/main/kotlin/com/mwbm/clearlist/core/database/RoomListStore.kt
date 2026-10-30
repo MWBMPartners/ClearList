@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.Recipe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +34,7 @@ public class RoomListStore(
     private val listDao = db.clearListDao()
     private val itemDao = db.listItemDao()
     private val householdDao = db.householdMemberDao()
+    private val recipeDao = db.recipeDao()
 
     private val ListKey.storage: String get() = accountScope ?: PERSONAL_SCOPE
 
@@ -141,6 +143,10 @@ public class RoomListStore(
 
         override suspend fun deletePhoto(itemId: UUID) {
             if (itemDao.item(scope, itemId)?.listId == key.id) itemDao.deletePhoto(scope, itemId)
+        }
+
+        override suspend fun saveRecipe(recipe: Recipe) {
+            recipeDao.upsert(recipe.toEntity(scope, key.id))
         }
 
         override suspend fun deleteList() {

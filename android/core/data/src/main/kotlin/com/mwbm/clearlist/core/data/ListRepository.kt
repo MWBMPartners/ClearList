@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.fitServerBounds
 import java.time.Instant
@@ -303,6 +304,25 @@ public class ListRepository(
         list: ClearList,
         announce: Boolean = true,
         make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
+    ): List<ListItem> = add(list, announce, recipe = null, make)
+
+    /**
+     * Import Recipe's "Add n Items to …" (iOS `RecipeImportSheet.addIngredientsToList`): the ingredients [make] builds
+     * are added as the add bar adds (each sent at once with "added" in a shared list's feed), and [recipe] is kept
+     * with the list on this device, in the same write. Nothing, and no recipe, on a view-only copy or a list that has
+     * gone.
+     */
+    public suspend fun addRecipe(
+        list: ClearList,
+        recipe: Recipe,
+        make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
+    ): List<ListItem> = add(list, announce = true, recipe, make)
+
+    private suspend fun add(
+        list: ClearList,
+        announce: Boolean,
+        recipe: Recipe?,
+        make: (list: ClearList, items: List<ListItem>) -> List<ListItem>,
     ): List<ListItem> =
         engine.localEdit {
             if (!isMine(list)) return@localEdit emptyList()
@@ -311,6 +331,7 @@ public class ListRepository(
                     if (current.isSharedViewer) return@edit null
                     val added = make(current, items()).map { it.asStored(current) }
                     added.forEach { saveItem(it) }
+                    recipe?.let { saveRecipe(it) }
                     current.copy(updatedAt = clock()).asStored().also { saveList(it) } to added
                 } ?: return@localEdit emptyList()
             for (item in added) if (announce) engine.itemAdded(item, written) else engine.itemEdited(item, written)

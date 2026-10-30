@@ -27,7 +27,9 @@ import com.mwbm.clearlist.core.featureslogic.BoughtTogether
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
+import com.mwbm.clearlist.core.featureslogic.ParsedRecipe
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.RecipeImport
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
@@ -330,6 +332,37 @@ object Gallery {
 
     /** What a paste of a recipe's shopping brought to Bulk Add. */
     val pasted: List<String> = listOf("chopped tomatoes", "Basil", "mozzarella", "Garlic bread")
+
+    /** tools/ios_gallery_recipe.patch's recipe: Pesto pasta as if just read from its page. */
+    val pesto: ParsedRecipe =
+        ParsedRecipe(
+            name = "Pesto pasta",
+            imageUrl = null,
+            servings = "4",
+            prepTime = "10m",
+            cookTime = "15m",
+            ingredients =
+                listOf(
+                    "400g spaghetti",
+                    "2 garlic cloves",
+                    "50g pine nuts",
+                    "1 large bunch of basil",
+                    "50g Parmesan, finely grated",
+                    "100ml olive oil",
+                ),
+            instructions = emptyList(),
+            sourceUrl = "https://example.com/pesto-pasta",
+        )
+
+    /**
+     * `recipe-rows`: Groceries after Import Recipe added three of Pesto pasta's ingredients (the first, third and
+     * fourth), as the sheet makes them, after the list's last item.
+     */
+    val recipeGroceryItems: List<ListItem> =
+        groceryItems +
+            RecipeImport
+                .ingredientItems(pesto, setOf(0, 2, 3), nextSortOrder = groceryItems.size, remembered = emptyMap(), now = NOW)
+                .mapIndexed { index, item -> item.copy(id = id(70 + index)) }
 
     /** The screen's state for [list] and [items], as the view model builds it. */
     fun state(

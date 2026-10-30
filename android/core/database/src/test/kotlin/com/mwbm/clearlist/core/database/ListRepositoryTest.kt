@@ -5,33 +5,49 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
 import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListLinkImports
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.Logged
 import com.mwbm.clearlist.core.data.PendingItemDelete
+import com.mwbm.clearlist.core.data.RecipeFetch
+import com.mwbm.clearlist.core.data.RecipeImports
+import com.mwbm.clearlist.core.data.RecipeLinkImports
+import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SharedRecipes
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_A
 import com.mwbm.clearlist.core.database.Fixtures.ACCOUNT_B
 import com.mwbm.clearlist.core.database.Fixtures.T0
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.CustomEmojiMappingEntity
+import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
+import com.mwbm.clearlist.core.featureslogic.ParsedRecipe
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.RecipePage
+import com.mwbm.clearlist.core.network.RecipePageFetcher
+import com.mwbm.clearlist.core.network.SharedRecipe
+import com.mwbm.clearlist.core.network.SharedRecipeIngredient
 import com.mwbm.clearlist.core.network.SupabaseConfig
+import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
@@ -58,8 +74,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.UnknownHostException
 import java.time.Instant
 import java.util.UUID
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Every write a screen makes, through [ListRepository] over Room, with the real sync engine against its scripted
@@ -1071,6 +1089,303 @@ class ListRepositoryTest {
 
             assertTrue(app.items(viewing).isEmpty() && app.items(theirs).isEmpty())
             assertTrue(backend.calls.isEmpty())
+        }
+
+    // Recipes (iOS RecipeImportSheet.addIngredientsToList and ContentView.handleRecipeLink)
+
+    private val pesto =
+        ParsedRecipe(
+            name = "Pesto pasta",
+            imageUrl = "https://example.com/pesto.jpg",
+            servings = "4",
+            prepTime = "10m",
+            cookTime = "15m",
+            ingredients = listOf("400g spaghetti", "2 garlic cloves", "50g pine nuts", "1 large bunch of basil", "Milk"),
+            instructions = listOf("Boil the pasta.", "Blend the rest."),
+            sourceUrl = "https://example.com/pesto-pasta",
+        )
+
+    private fun recipeImports(app: App) =
+        RecipeImports(RecipePageFetcher({ false }), app.repository, RoomRememberedEmoji(app.db), clock = { now })
+
+    @Test
+    fun `Import Recipe fetches what was typed over https and says why when there's no recipe, in iOS's words`() =
+        runTest {
+            val app = start()
+            val asked = mutableListOf<String>()
+            val page =
+                """
+                <html><head><script type="application/ld+json">
+                {"@context": "https://schema.org", "@type": "Recipe", "name": "Pesto pasta", "recipeYield": 4,
+                 "prepTime": "PT10M", "cookTime": "PT15M", "recipeIngredient": ["400g spaghetti", "50g pine nuts"]}
+                </script></head></html>
+                """.trimIndent()
+            val replies =
+                mapOf(
+                    "https://example.com/pesto" to RecipePage.Html(page),
+                    "https://example.com/blog" to RecipePage.Html("<html>No recipe here</html>"),
+                    "https://example.com/huge" to RecipePage.TooLarge,
+                    "https://example.com/offline" to RecipePage.FetchFailed("The Internet connection appears to be offline."),
+                )
+            val imports =
+                RecipeImports(
+                    { url: String -> replies[url] ?: RecipePage.InvalidUrl.also { asked += url } },
+                    app.repository,
+                    RoomRememberedEmoji(app.db),
+                    clock = { now },
+                    parsing = EmptyCoroutineContext,
+                )
+
+            val found = imports.fetch("  example.com/pesto ")
+            assertEquals(
+                RecipeFetch.Found(
+                    ParsedRecipe(
+                        "Pesto pasta",
+                        null,
+                        "4",
+                        "10m",
+                        "15m",
+                        listOf("400g spaghetti", "50g pine nuts"),
+                        emptyList(),
+                        "https://example.com/pesto",
+                    ),
+                ),
+                found,
+            )
+            assertEquals(RecipeFetch.Failed("No recipe data found on this page."), imports.fetch("example.com/blog"))
+            assertEquals(RecipeFetch.Failed("Could not parse the recipe data."), imports.fetch("https://example.com/huge"))
+            assertEquals(
+                RecipeFetch.Failed("Could not fetch the page: The Internet connection appears to be offline."),
+                imports.fetch("example.com/offline"),
+            )
+            assertEquals(RecipeFetch.Failed("The URL is not valid."), imports.fetch("http://example.com/pesto"))
+            assertEquals(listOf("http://example.com/pesto"), asked)
+        }
+
+    private suspend fun App.recipes(list: ClearList) =
+        db
+            .recipeDao()
+            .observeRecipes(list.sharedAccountScope ?: PERSONAL_SCOPE, list.id)
+            .first()
+
+    @Test
+    fun `a recipe's chosen ingredients go after the list's last item, in the recipe's order, and the recipe stays with the list`() =
+        runTest {
+            val app = start { put(personal, milk, eggs) }
+            app.db.customEmojiMappingDao().upsert(CustomEmojiMappingEntity(id(50), "50g pine nuts", "🌰", T0))
+
+            val added = recipeImports(app).add(personal, pesto, setOf(4, 0, 2))
+            runCurrent()
+
+            val items = app.items(personal).filter { it.recipeSource != null }.sortedBy { it.sortOrder }
+            assertEquals(added.map { it.id }.toSet(), items.map { it.id }.toSet())
+            assertEquals(listOf("400g spaghetti", "50g pine nuts", "Milk"), items.map { it.name })
+            assertEquals(listOf(2, 3, 4), items.map { it.sortOrder })
+            assertEquals(listOf("", "🌰", ""), items.map { it.emoji })
+            assertEquals(AisleCategory.DAIRY, items[2].category)
+            assertTrue(items.all { it.recipeSource == "Pesto pasta" && it.createdAt == now && !it.isChecked })
+            assertEquals(now, app.list(personal)?.updatedAt)
+            val recipe = app.recipes(personal).single().toDomain()
+            assertEquals(
+                Recipe(
+                    id = recipe.id,
+                    name = "Pesto pasta",
+                    sourceUrl = "https://example.com/pesto-pasta",
+                    imageUrl = "https://example.com/pesto.jpg",
+                    servings = "4",
+                    prepTime = "10m",
+                    cookTime = "15m",
+                    ingredients = pesto.ingredients,
+                    instructions = pesto.instructions,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+                recipe,
+            )
+            // A personal list tells the server nothing.
+            assertTrue(backend.calls.isEmpty())
+            // Deleting the list takes its recipe with it (iOS's cascade).
+            app.repository.deleteList(personal)
+            runCurrent()
+            assertTrue(app.recipes(personal).isEmpty())
+        }
+
+    @Test
+    fun `a recipe's ingredients reach a shared list's members at once, each in the feed, and the recipe stays on this device`() =
+        runTest {
+            val app = start { put(shared, milk) }
+
+            recipeImports(app).add(shared, pesto, setOf(1, 3))
+            runCurrent()
+
+            assertEquals(listOf("upsert", "upsert"), backend.requests())
+            assertEquals(listOf("2 garlic cloves", "1 large bunch of basil"), backend.upserted.map { it.text("name") })
+            assertEquals(listOf("Pesto pasta", "Pesto pasta"), backend.upserted.map { it.text("recipe_source") })
+            assertEquals(
+                listOf(Logged(ActivityAction.ADDED, "2 garlic cloves"), Logged(ActivityAction.ADDED, "1 large bunch of basil")),
+                backend.activity,
+            )
+            assertEquals("Pesto pasta", app.recipes(shared).single().name)
+        }
+
+    @Test
+    fun `a view-only copy, a list that has gone, or nothing chosen takes no ingredients and no recipe`() =
+        runTest {
+            val viewing = shared.copy(shareRole = ShareRole.VIEWER)
+            val app = start { put(viewing) }
+            val imports = recipeImports(app)
+
+            assertTrue(imports.add(viewing, pesto, setOf(0, 1)).isEmpty())
+            assertTrue(imports.add(personal, pesto, setOf(0)).isEmpty())
+            assertTrue(imports.add(viewing, pesto, setOf(9)).isEmpty())
+            runCurrent()
+
+            assertTrue(app.items(viewing).isEmpty())
+            assertTrue(app.recipes(viewing).isEmpty())
+            assertTrue(
+                app.db
+                    .recipeDao()
+                    .observeRecipes(PERSONAL_SCOPE, personal.id)
+                    .first()
+                    .isEmpty(),
+            )
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    /** The shared-recipe server: one recipe, its ingredients, and the imports counted. */
+    private class FakeSharedRecipes(
+        private val failure: Exception? = null,
+    ) : SharedRecipes {
+        val imports = mutableListOf<Pair<String, UUID>>()
+
+        override suspend fun fetchRecipe(shareCode: String): SharedRecipe {
+            failure?.let { throw it }
+            return SharedRecipe("r-1", "Banana bread", servings = 8, shareCode = shareCode, authorId = "a", saveCount = 0, importCount = 3)
+        }
+
+        override suspend fun fetchIngredients(recipeId: String): List<SharedRecipeIngredient> =
+            listOf(
+                SharedRecipeIngredient("i-1", "2 large ripe bananas", "banana", "🍌", null, null, "fruit & veg", false, 0),
+                SharedRecipeIngredient("i-2", "Self-raising flour", "flour", null, 250.0, "g", "bakery", false, 1),
+                SharedRecipeIngredient("i-3", "Oat milk", "milk", null, 2.0, null, "beverages", true, 2),
+            )
+
+        override suspend fun recordImport(
+            recipeId: String,
+            listId: UUID,
+        ) {
+            imports += recipeId to listId
+        }
+    }
+
+    @Test
+    fun `a shared recipe's link adds its ingredients to this device's Groceries, opens it and counts the import`() =
+        runTest {
+            val groceries = personal.copy(listType = ListType.GROCERY)
+            val other =
+                ClearList(id = id(3), name = "Party food", listType = ListType.GROCERY, isPinned = true, createdAt = T0, updatedAt = T0)
+            val app =
+                start {
+                    put(groceries, milk)
+                    put(other)
+                }
+            app.db.customEmojiMappingDao().upsert(CustomEmojiMappingEntity(id(50), "oat milk", "🥛", T0))
+            val settings = InMemoryAppSettings()
+            settings.set(AppSetting.NATIVE_GROCERY_LIST_ID, groceries.id.toString().uppercase())
+            val server = FakeSharedRecipes()
+            val links =
+                RecipeLinkImports(server, app.store, app.repository, auth, settings, RoomRememberedEmoji(app.db), this, clock = { now })
+
+            links.importRecipe(DeepLink.Recipe("ABCD1234"))
+            runCurrent()
+
+            val added = app.items(groceries).filter { it.recipeSource == "Banana bread" }.sortedBy { it.sortOrder }
+            assertEquals(listOf("2 large ripe bananas", "Self-raising flour", "Oat milk"), added.map { it.name })
+            assertEquals(listOf(1, 2, 3), added.map { it.sortOrder })
+            assertEquals(listOf(1.0, 250.0, 2.0), added.map { it.quantity })
+            assertEquals(listOf("each", "g", "each"), added.map { it.unit })
+            // Only the person's own emoji, never the recipe's; the recipe's aisle when it names one, else the catalog's.
+            assertEquals(listOf("", "", "🥛"), added.map { it.emoji })
+            assertEquals(listOf(AisleCategory.PRODUCE, AisleCategory.BAKERY, AisleCategory.BEVERAGES), added.map { it.category })
+            assertTrue(app.items(other).isEmpty())
+            assertEquals(groceries.id.toString(), settings[AppSetting.OPEN_LIST_ID])
+            assertEquals(listOf("r-1" to groceries.id), server.imports)
+            assertNull(links.notice.value)
+            assertTrue(backend.calls.isEmpty())
+        }
+
+    @Test
+    fun `a recipe link goes to the first writable grocery list, else the first writable list, else says to make one`() =
+        runTest {
+            val viewing = shared.copy(id = id(5), shareRole = ShareRole.VIEWER, listType = ListType.GROCERY, isPinned = true)
+            val todo = ClearList(id = id(3), name = "Jobs", listType = ListType.TODO, createdAt = T0, updatedAt = T0)
+            val app =
+                start {
+                    put(viewing)
+                    put(todo)
+                }
+            val server = FakeSharedRecipes()
+            val settings = InMemoryAppSettings()
+            val links =
+                RecipeLinkImports(server, app.store, app.repository, auth, settings, RoomRememberedEmoji(app.db), this, clock = { now })
+
+            // The view-only grocery copy is passed over: the to-do list is the only writable one.
+            links.importRecipe(DeepLink.Recipe("ABCD1234"))
+            runCurrent()
+            assertEquals(3, app.items(todo).size)
+            assertTrue(app.items(viewing).isEmpty())
+            assertEquals(todo.id.toString(), settings[AppSetting.OPEN_LIST_ID])
+
+            app.repository.deleteList(todo)
+            runCurrent()
+            links.importRecipe(DeepLink.Recipe("ABCD1234"))
+            runCurrent()
+            assertEquals(RecipeLinkNotice("Create a list first, then open the recipe link again."), links.notice.value)
+            assertEquals(1, server.imports.size)
+            links.dismissNotice()
+            assertNull(links.notice.value)
+        }
+
+    @Test
+    fun `a recipe link that fails says why in iOS's words, and one for an account that has changed says nothing`() =
+        runTest {
+            val app = start { put(personal) }
+            for ((failure, message) in listOf(
+                UnknownHostException("Unable to resolve host") to "The Internet connection appears to be offline.",
+                SupabaseError.Http(404, "Recipe not found (code: ZZZZ)") to "Supabase error 404: Recipe not found (code: ZZZZ)",
+            )) {
+                val links =
+                    RecipeLinkImports(
+                        FakeSharedRecipes(failure),
+                        app.store,
+                        app.repository,
+                        auth,
+                        InMemoryAppSettings(),
+                        RoomRememberedEmoji(app.db),
+                        this,
+                    )
+                links.importRecipe(DeepLink.Recipe("ZZZZ"))
+                runCurrent()
+                assertEquals(RecipeLinkNotice(message), links.notice.value)
+            }
+
+            // The reply arrives for an account that has signed out meanwhile: nothing is added and nothing is said.
+            val gate = CompletableDeferred<Unit>()
+            val slow =
+                object : SharedRecipes by FakeSharedRecipes() {
+                    override suspend fun fetchRecipe(shareCode: String): SharedRecipe {
+                        gate.await()
+                        return FakeSharedRecipes().fetchRecipe(shareCode)
+                    }
+                }
+            val links = RecipeLinkImports(slow, app.store, app.repository, auth, InMemoryAppSettings(), RoomRememberedEmoji(app.db), this)
+            links.importRecipe(DeepLink.Recipe("ABCD1234"))
+            runCurrent()
+            auth.signOut()
+            gate.complete(Unit)
+            runCurrent()
+            assertNull(links.notice.value)
+            assertTrue(app.items(personal).isEmpty())
         }
 
     @Test
