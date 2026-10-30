@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PersonalBackup
 import com.mwbm.clearlist.core.data.SharedListStore
+import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
@@ -105,6 +106,8 @@ class PersonalBackupGraphTest {
     @Inject lateinit var stored: Provider<SharedListStore>
 
     @Inject lateinit var repository: Provider<ListRepository>
+
+    @Inject lateinit var unassigned: Provider<UnassignedListsBackup>
 
     @Inject lateinit var prefs: PreferenceStore
 
@@ -253,7 +256,7 @@ class PersonalBackupGraphTest {
         assertEquals(ClearList.UNASSIGNED_SCOPE, before.backupAccountScope)
         foreground()
 
-        // Signing in adopts nothing (Settings' adoption is M12's): only a list made now is this account's to back up.
+        // Signing in adopts nothing (Back Up Unassigned Personal Lists does, below): only a list made now is this account's.
         supabase.signInAs = ACCOUNT_A
         onMain { auth.get().signInWithPkce("code", "verifier") }
         launch()
@@ -320,6 +323,29 @@ class PersonalBackupGraphTest {
         assertEquals(1, sentItems().size)
         assertEquals(3, sentItems().single().second.size)
         assertTrue(supabase.order(sentItems().single().first) > supabase.order(sentLists()[1].first))
+    }
+
+    /**
+     * M12f: Settings ▸ Back Up Unassigned Personal Lists (iOS `adoptUnassignedPersonalLists`, then `syncAll`) makes the
+     * lists made before signing in the account's and backs them up at once; another account's stay out.
+     */
+    @Test
+    fun `Back Up Unassigned Personal Lists sends the lists made before signing in, and no other account's`() {
+        launch()
+        val before = onMain { repository.get().createList(ClearList(name = "Picnic")) }
+        personal("Someone else's", ACCOUNT_B)
+        supabase.signInAs = ACCOUNT_A
+        onMain { auth.get().signInWithPkce("code", "verifier") }
+        launch()
+        foreground()
+        assertTrue(sentLists().isEmpty())
+
+        assertNull(onMain { unassigned.get().run().await() })
+        waitFor { ledger(ACCOUNT_A)?.keys?.contains(before.id.toString()) == true }
+        val names = sentLists().flatMap { it.second.names() }
+        assertTrue(names.toString(), "Picnic" in names && "Groceries" in names)
+        assertFalse(names.toString(), "Someone else's" in names)
+        assertEquals(ACCOUNT_A, onMain { stored.get().list(before.id, ACCOUNT_A) }!!.backupAccountScope)
     }
 
     @Test

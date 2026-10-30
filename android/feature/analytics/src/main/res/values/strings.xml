@@ -5,6 +5,11 @@
     <string name="analytics_title">Analytics</string>
     <string name="analytics_export">Export Spending</string>
     <string name="analytics_receipts">Receipts</string>
+    <!--
+        The AI hint (ViewsAnalyticsView.swift:63-66). Android wording, an owner decision: iOS says "Ask Siri about your
+        spending"; the phrase works once M13c's App Actions do.
+    -->
+    <string name="ai_hint_analytics">Ask Google Assistant about your spending — try \"My grocery spending in Clearlist\"</string>
 
     <string name="section_overview">Overview</string>
     <string name="section_spending">Spending</string>

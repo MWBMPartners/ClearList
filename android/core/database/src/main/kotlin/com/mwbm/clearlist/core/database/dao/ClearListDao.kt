@@ -4,6 +4,7 @@ import androidx.room3.Dao
 import androidx.room3.Query
 import androidx.room3.Upsert
 import com.mwbm.clearlist.core.database.entity.ClearListEntity
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.util.UUID
@@ -124,6 +125,17 @@ public interface ClearListDao {
         accountScope: String,
         id: UUID,
     ): Int
+
+    /**
+     * Settings ▸ Back Up Unassigned Personal Lists (iOS `AccountDataMigration.adoptUnassignedPersonalLists`,
+     * ServicesAccountLifecycle.swift:104-111): every personal list no account backs up yet ("unassigned", or none)
+     * becomes [scope]'s, templates and archived lists too. Returns how many.
+     */
+    @Query(
+        "UPDATE lists SET backupAccountScope = :scope WHERE accountScope = '${ClearListEntity.PERSONAL_SCOPE}' AND " +
+            "isSharedRemotely = 0 AND (backupAccountScope IS NULL OR backupAccountScope = '${ClearList.UNASSIGNED_SCOPE}')",
+    )
+    public suspend fun adoptUnassignedPersonalLists(scope: String): Int
 
     /** Deletes every shared copy of [scope] with their items (iOS `removeDeletedAccountData`); personal lists stay. */
     @Query("DELETE FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope")

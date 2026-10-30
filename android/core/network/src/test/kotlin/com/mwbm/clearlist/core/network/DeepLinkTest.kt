@@ -53,6 +53,26 @@ class DeepLinkTest {
     }
 
     @Test
+    fun `a shortcut names an intent and its parameters, as the link spells them`() {
+        assertEquals(DeepLink.Shortcut("StartShopping", emptyMap()), DeepLink.parse("clearlist://shortcut/StartShopping"))
+        assertEquals(
+            DeepLink.Shortcut("AddToGroceryList", mapOf("itemNames" to "milk and eggs")),
+            DeepLink.parse("clearlist://shortcut/AddToGroceryList?itemNames=milk%20and%20eggs"),
+        )
+        // Hosts in any case, the name as written (the app matches it), a trailing slash and a lone empty value kept.
+        assertEquals(
+            DeepLink.Shortcut("readList", mapOf("listName" to "", "days" to "5")),
+            DeepLink.parse("CLEARLIST://Shortcut/readList/?listName&days=5"),
+        )
+        assertEquals(DeepLink.Shortcut("Pack for 🧳", emptyMap()), DeepLink.parse("clearlist://shortcut/Pack%20for%20%F0%9F%A7%B3"))
+        // No intent named, or more than one: not a shortcut.
+        assertNull(DeepLink.parse("clearlist://shortcut"))
+        assertNull(DeepLink.parse("clearlist://shortcut/"))
+        assertNull(DeepLink.parse("clearlist://shortcut/Read/List"))
+        assertNull(DeepLink.parse("clearlist://shortcut/StartShopping?x=%zz"))
+    }
+
+    @Test
     fun `other links are not routes`() {
         assertNull(DeepLink.parse("clearlist://settings"))
         assertNull(DeepLink.parse("clearlist:list?id=x"))

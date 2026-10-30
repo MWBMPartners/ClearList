@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.LinkedItemImports
 import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.SharedListStore
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.ShortcutLinks
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomStartupMaintenance
 import com.mwbm.clearlist.core.network.AuthClient
@@ -84,7 +85,10 @@ object StartupModule {
         namePrompter: DisplayNamePrompter,
     ): InviteRedemption = InviteRedemption(auth, settings, engine, scope, namePrompter)
 
-    /** Items from a link go into their list, and a shared recipe's ingredients into the primary list ([ListsModule]). */
+    /**
+     * Items from a link go into their list, and a shared recipe's ingredients into the primary list ([ListsModule]); a
+     * launcher shortcut or App Action runs its intent ([ShortcutsModule]).
+     */
     @Provides
     @Singleton
     fun appLinkRouter(
@@ -92,7 +96,8 @@ object StartupModule {
         outgoingShare: OutgoingShare,
         invites: InviteRedemption,
         imports: LinkedItemImports,
-    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites, imports)
+        shortcuts: ShortcutLinks,
+    ): AppLinkRouter = AppLinkRouter(settings, outgoingShare, invites, imports, shortcuts)
 
     @Provides
     @ProcessLifecycle

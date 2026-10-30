@@ -214,13 +214,14 @@ Status: ⬜ not started · 🟨 in progress · ✅ done · ❌ no Android equiva
 | Sign in with Apple (native) | Google (Credential Manager) + Apple via Custom Tabs | Same Supabase accounts; Apple Services ID grouped with the iOS App ID |
 | iCloud (CloudKit) personal sync | Room + Supabase backup (V1) | §2.3, §10. Settings ▸ Data's iCloud Sync row (the iCloud account, or a store opened in memory) has nothing in its place: Room never falls back to memory, and Account's footer says personal data stays on the device |
 | APNs | FCM | Backend ready |
-| Siri / App Intents spoken replies | App shortcuts + App Actions; results shown as a notification/toast | Best effort; Assistant → Gemini transition |
+| Siri / App Intents spoken replies | App shortcuts + App Actions; the reply shown in an alert (a toast for Start Shopping, which opens the list), not spoken | Best effort; Assistant → Gemini transition; App Actions need Google's review in the Play Console (M13c) |
 | Live Activity / Dynamic Island | Ongoing notification; Android 16 Live Updates (ProgressStyle, promoted ongoing) | |
 | WidgetKit timer text | Glance + RemoteViews Chronometer for the countdown | |
 | Forced emoji keyboard | Emoji2 EmojiPickerView in a sheet | |
 | Apple Watch | Wear OS app + Tile | |
 | SF Symbols | Material Symbols / custom vectors | Licence |
 | App Group inbox | In-process repositories | Simpler |
+| Settings ▸ Account's offline recovery: "Older Offline Changes Need Recovery", "Recover Older Queued Changes (n)", "Export Pending Changes (n)" and the Offline Recovery sheet (ViewsSettingsView.swift:201-238, :304-318) | None (❌) | Nothing to recover (M12f). The first row recovers shared copies saved before iOS scoped them to an account (`sharedAccountScope == nil && !legacyRecoveryCompleted`, `AccountDataMigration.recoverLegacyCopies`, ServicesAccountLifecycle.swift:113-146): Android keyed every shared copy by its account from its first build (Room's `(accountScope, id)`, SYNC_SPEC §1.2) and drops a restored install's copies (STATUS M5d), so none can exist. The other two export operations a widget, the Watch, Siri or the share extension queued in the App Group inbox for an unverified or this account (`AppGroupService.quarantinedOperationCount`, `pendingOperationCount`, `export…OperationsData`, UtilitiesAppGroup.swift:743-767): Android's widget and share target write through the app's repositories in its own process (§2.3, the row above), so nothing is ever queued. Settings shows none of the rows; Back Up Unassigned Personal Lists is ported |
 
 ---
 
@@ -288,6 +289,7 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 - Google Play developer account (organisation account recommended: it avoids the 12-tester/14-day closed-test rule for new personal accounts; check current policy).
 - App signing via Play App Signing. Send the SHA-256 fingerprints to the website build (`ANDROID_CERT_SHA256`) and the SHA-1s to the Google OAuth Android client.
 - Data safety form, privacy policy URL (the website's `/privacy`), in-app and web account deletion.
+  - **Web deletion path (owner step, found in M12e):** Play's account-deletion policy wants a web page, entered in the Play Console's Data safety section, where someone can ask for their account and data to be deleted without the app. The website doesn't have one for Android yet: `/support` and `/privacy` (`web/src/pages/Legal.tsx`) send people to "Settings → Delete account in the iPhone app", or to email only for older email accounts. It needs a page (or `/support` reworded) that names ClearList for Android, says how to delete in the app (Settings ▸ Delete Account) and how to ask by email for any account (from the address linked to it), what is deleted and what is kept (personal lists stay on the device; a non-identifying deletion receipt is kept), and how long it takes. Android's Delete Account sheet links `/support` for accounts that sign in with Apple until the Apple decision (STATUS M12e) is made.
 - Target the latest API level Play requires; foreground-service and background-location declarations only if used (geofencing needs background location, which needs a justification).
 - `POST_NOTIFICATIONS` runtime prompt; exact alarms only if justified (reminders), otherwise inexact.
 

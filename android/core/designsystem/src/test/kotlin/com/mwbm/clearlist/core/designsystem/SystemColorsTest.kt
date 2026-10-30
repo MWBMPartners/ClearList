@@ -24,6 +24,7 @@ class SystemColorsTest {
             "systemRed" to colors.red,
             "systemTeal" to colors.teal,
             "systemGray" to colors.gray,
+            "systemYellow" to colors.yellow,
             "systemGray3" to colors.gray3,
             "systemGray4" to colors.gray4,
             "systemFill" to colors.fill,
@@ -41,6 +42,8 @@ class SystemColorsTest {
                 "systemRed" to ("#FF383C a=1.000" to "#FF4245 a=1.000"),
                 "systemTeal" to ("#00C3D0 a=1.000" to "#00D2E0 a=1.000"),
                 "systemGray" to ("#8E8E93 a=1.000" to "#8E8E93 a=1.000"),
+                // Measured for M12o's AI hint on the iOS 26.5 simulator.
+                "systemYellow" to ("#FFCC00 a=1.000" to "#FFD600 a=1.000"),
                 "systemGray3" to ("#C7C7CC a=1.000" to "#48484A a=1.000"),
                 "systemGray4" to ("#D1D1D6 a=1.000" to "#3A3A3C a=1.000"),
                 "systemFill" to ("#787880 a=0.200" to "#787880 a=0.361"),

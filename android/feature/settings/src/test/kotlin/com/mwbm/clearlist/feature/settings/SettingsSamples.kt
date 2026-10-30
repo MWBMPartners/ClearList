@@ -92,6 +92,21 @@ internal object SettingsSamples {
     ): SettingsState = opened(style, dark).copy(account = AccountRows(isSignedIn = true, nameDraft = "Sam", savedName = "Sam"))
 
     /**
+     * tools/ios_gallery_account.patch's Settings (`-ClearlistGallery settings-account`, `settings-account-pending`): the
+     * account section as a signed-in account sees it, "Xavier" in the name field (never read from a server, so Save is
+     * on), a Google account (an Apple one on iOS), and a deletion pending or not.
+     */
+    fun account(
+        style: ClearlistStyle,
+        dark: Boolean,
+        pending: Boolean = false,
+    ): SettingsState =
+        opened(style, dark).copy(
+            account = AccountRows(isSignedIn = true, nameDraft = "Xavier", deletionPending = pending, confirmsWithGoogle = true),
+            alerts = AlertRows(isShown = false),
+        )
+
+    /**
      * tools/ios_gallery_alerts.patch's Settings (`-ClearlistGallery settings-alerts`): Shared List Alerts shown though
      * nobody is signed in, as the gallery forces it on, "Items given to me" on and "Items others collect" off.
      */
@@ -122,6 +137,9 @@ internal fun SettingsFrame(
     license: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
     calendarAccess: Boolean = false,
+    confirmingDelete: Boolean = false,
+    deletingAccount: Boolean = false,
+    confirmingBackup: Boolean = false,
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -138,6 +156,9 @@ internal fun SettingsFrame(
                 initialLicense = license,
                 subpages = subpages,
                 calendarAccess = calendarAccess,
+                initialConfirmingDelete = confirmingDelete,
+                initialDeletingAccount = deletingAccount,
+                initialConfirmingBackup = confirmingBackup,
             )
         }
     }

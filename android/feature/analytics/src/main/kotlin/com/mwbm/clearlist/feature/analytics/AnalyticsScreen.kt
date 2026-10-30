@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSection
 import com.mwbm.clearlist.core.featureslogic.AnalyticsSectionData
@@ -58,6 +59,8 @@ internal data class AnalyticsActions(
     val onExport: (() -> Unit)? = null,
     val onScanReceipt: (() -> Unit)? = null,
     val onOpenBasketTracker: (() -> Unit)? = null,
+    /** The AI hint's Dismiss Tip. */
+    val onDismissAiHint: () -> Unit = {},
 )
 
 /**
@@ -77,6 +80,7 @@ public fun AnalyticsScreen(
     onOpenBasketTracker: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val aiHint by viewModel.aiHint.collectAsStateWithLifecycle()
     val actions =
         remember(viewModel, onOpenReceipts, onExport, onScanReceipt, onOpenBasketTracker) {
             AnalyticsActions(
@@ -88,9 +92,10 @@ public fun AnalyticsScreen(
                 onExport = onExport,
                 onScanReceipt = onScanReceipt,
                 onOpenBasketTracker = onOpenBasketTracker,
+                onDismissAiHint = viewModel::dismissAiHint,
             )
         }
-    AnalyticsFrame(state, actions, tabBar, modifier)
+    AnalyticsFrame(state, actions, tabBar, modifier, aiHint = aiHint)
 }
 
 /** The tab for [state]; [scroll] lets screenshots show a section further down. */
@@ -101,6 +106,8 @@ internal fun AnalyticsFrame(
     tabBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
+    /** The AI hint above the section picker (AI & Automation on, not dismissed). */
+    aiHint: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     Column(modifier.fillMaxSize().background(tokens.colors.canvas)) {
@@ -114,6 +121,8 @@ internal fun AnalyticsFrame(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // iOS `AIHintBanner` (ViewsAnalyticsView.swift:63-66): Siri's words, Android's assistant (an owner decision).
+                if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_analytics), actions.onDismissAiHint)
                 SectionPicker(state.section, actions.onSelectSection)
                 if (state.loaded) SectionContent(state, actions)
                 Spacer(Modifier.height(20.dp))

@@ -1,0 +1,150 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:46:35
+@@ -92,4 +92,27 @@
+         }
+     }
+ }
++
++/// Settings ▸ Account as a signed-in account sees it, for reference screenshots only (`-ClearlistGallery
++/// settings-account` and the screens below). Nobody is signed in, so the account section is forced signed in, its
++/// display name field holds "Xavier", and the deletion's pending state is the gallery's:
++///   settings-account          the account section: Back Up Unassigned Personal Lists, Sign Out, Delete Account
++///   settings-account-pending  the same with a deletion pending: Sign Out off, Resume Account Deletion and its note
++///   settings-delete-confirm   "Delete your Clearlist account permanently?" as Delete Account asks it
++///   settings-delete           the Delete Account sheet as it opens (Sign in with Apple's Continue)
++///   settings-delete-deleting  the same while the request is sent ("Deleting account…")
++///   settings-delete-pending   the sheet with a deletion pending (Retry Account Deletion and its note)
++///   settings-delete-error     the same after a retry failed (the server's message in red)
++///   settings-backup           "Back up unassigned personal lists?" as Back Up Unassigned Personal Lists asks it
++enum AccountGallery {
++    static let screens = ["settings-account", "settings-account-pending", "settings-delete-confirm", "settings-delete",
++                          "settings-delete-deleting", "settings-delete-pending", "settings-delete-error", "settings-backup"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++    static var isPending: Bool {
++        ["settings-account-pending", "settings-delete-pending", "settings-delete-error"].contains(screen ?? "")
++    }
++    static let displayName = "Xavier"
++    static let retryError = "Supabase error 500: Account deletion could not finish. Keep this screen open and try again."
++}
+ #endif
+diff -ru a/ios/Clearlist/ViewsDeleteAccountView.swift b/ios/Clearlist/ViewsDeleteAccountView.swift
+--- a/ios/Clearlist/ViewsDeleteAccountView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsDeleteAccountView.swift	2026-10-30 09:46:35
+@@ -9,6 +9,11 @@
+     @State private var isDeleting = false
+     @State private var errorMessage: String?
+     private let lease = SupabaseManager.shared.accountLease
++    #if DEBUG
++    private var isPending: Bool { manager.hasPendingAccountDeletion || AccountGallery.isPending }
++    #else
++    private var isPending: Bool { manager.hasPendingAccountDeletion }
++    #endif
+ 
+     var body: some View {
+         NavigationStack {
+@@ -21,7 +26,7 @@
+                     .font(.app(.body)).foregroundStyle(.secondary)
+                 if isDeleting {
+                     ProgressView("Deleting account…")
+-                } else if manager.hasPendingAccountDeletion {
++                } else if isPending {
+                     Button("Retry Account Deletion") {
+                         isDeleting = true
+                         errorMessage = nil
+@@ -61,6 +66,15 @@
+             }
+             .multilineTextAlignment(.center)
+             .padding(24)
++            #if DEBUG
++            .task {
++                switch AccountGallery.screen {
++                case "settings-delete-deleting": isDeleting = true
++                case "settings-delete-error": errorMessage = AccountGallery.retryError
++                default: break
++                }
++            }
++            #endif
+             .navigationTitle("Delete Account")
+             .toolbar {
+                 ToolbarItem(placement: .cancellationAction) {
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:46:35
+@@ -199,6 +199,7 @@
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
++            case _ where AccountGallery.isOn: showSettings = true
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:32:11
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:46:35
+@@ -107,6 +107,14 @@
+ 
+     // MARK: Body
+ 
++    #if DEBUG
++    private var showsSignedIn: Bool { supabase.isAuthenticated || AccountGallery.isOn }
++    private var showsPendingDeletion: Bool { supabase.hasPendingAccountDeletion || AccountGallery.isPending }
++    #else
++    private var showsSignedIn: Bool { supabase.isAuthenticated }
++    private var showsPendingDeletion: Bool { supabase.hasPendingAccountDeletion }
++    #endif
++
+     var body: some View {
+         NavigationStack {
+             Form {
+@@ -139,6 +147,20 @@
+                 }
+             }
+             .task { await loadiCloudStatus() }
++            #if DEBUG
++            .task {
++                guard let screen = AccountGallery.screen else { return }
++                displayNameDraft = AccountGallery.displayName
++                try? await Task.sleep(for: .milliseconds(1500))
++                switch screen {
++                case "settings-delete-confirm": showDeleteAccountConfirmation = true
++                case "settings-backup": showBackupConfirmation = true
++                case "settings-delete", "settings-delete-deleting", "settings-delete-pending", "settings-delete-error":
++                    showDeleteAccountSheet = true
++                default: break
++                }
++            }
++            #endif
+             .task { await scanAllowance.refresh() }
+             .task {
+                 guard supabase.isAuthenticated else { return }
+@@ -261,7 +283,7 @@
+     /// presence, and the activity feed), and sign out.
+     private var accountSection: some View {
+         Section {
+-            if supabase.isAuthenticated {
++            if showsSignedIn {
+                 HStack {
+                     Label("Signed in", systemImage: "person.crop.circle.badge.checkmark")
+                     Spacer()
+@@ -318,8 +340,8 @@
+                 }
+                 Button("Back Up Unassigned Personal Lists") { showBackupConfirmation = true }
+                 Button("Sign Out", role: .destructive) { showSignOutConfirmation = true }
+-                    .disabled(supabase.hasPendingAccountDeletion)
+-                if supabase.hasPendingAccountDeletion {
++                    .disabled(showsPendingDeletion)
++                if showsPendingDeletion {
+                     Button("Resume Account Deletion") { showDeleteAccountSheet = true }
+                     Text("Deletion is in progress. Retry it before signing out or changing accounts; personal iCloud data remains available.")
+                         .font(.app(.callout)).foregroundStyle(.secondary)
+@@ -340,7 +362,7 @@
+         } header: {
+             Text("Account")
+         } footer: {
+-            if supabase.isAuthenticated {
++            if showsSignedIn {
+                 Text("Personal lists, receipts, and history belong to your device and iCloud. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.")
+             }
+         }

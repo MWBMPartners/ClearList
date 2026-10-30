@@ -31,6 +31,11 @@ public class SharedListAccountTransitions(
         engine().suspendNetworking()
     }
 
+    /** The refused proof is gone and the account works again: catch up as on a foreground (iOS `handleScenePhaseActive`). */
+    override fun deletionProofDiscarded() {
+        engine().handleForeground()
+    }
+
     /** The old account's lease is still current here, so its queues are saved under its own scope. */
     override fun commit(scope: String) {
         engine().resetForAccountTransition()

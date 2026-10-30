@@ -71,6 +71,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
+import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -178,6 +179,8 @@ public class ListDetailActions(
     public val setListKind: ((ListKind) -> Unit)? = null,
     /** Icon & Colour's colours: the list's accent. */
     public val setListColour: ((String) -> Unit)? = null,
+    /** The AI hint's Dismiss Tip. */
+    public val dismissAiHint: () -> Unit = {},
     public val onVoiceInput: (() -> Unit)? = null,
     /**
      * The phone was shaken, with typing to undo in the add bar ([addBarBusy]) or something over the screen
@@ -232,6 +235,7 @@ public fun ListDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
     val listensForShakes by viewModel.listensForShakes.collectAsStateWithLifecycle()
+    val aiHint by viewModel.aiHint.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val panel by viewModel.addPanel.collectAsStateWithLifecycle()
@@ -313,6 +317,7 @@ public fun ListDetailScreen(
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
                 setListKind = viewModel::setKind,
                 setListColour = viewModel::setColour,
+                dismissAiHint = viewModel::dismissAiHint,
             )
         }
     // What this screen puts over the list itself (iOS `isPresentingSomething`'s detail item, share sheet, activity feed,
@@ -329,6 +334,7 @@ public fun ListDetailScreen(
         shakeSheet = shakeSheet,
         listensForShakes = listensForShakes,
         presentingOver = presentingOver,
+        aiHint = aiHint,
     )
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
@@ -385,6 +391,8 @@ internal fun ListDetailScreen(
     initialSchedule: Boolean = false,
     /** Icon & Colour open at once. */
     initialLookSheet: Boolean = false,
+    /** The AI hint under the header (AI & Automation on, not dismissed). */
+    aiHint: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -504,6 +512,8 @@ internal fun ListDetailScreen(
                 initialSortMenuOpen = initialSortMenuOpen,
             )
             ListDetailHeader(content, actions.onShare)
+            // iOS `AIHintBanner` (ViewsListDetailView.swift:351-354): Siri's words, Android's assistant (an owner decision).
+            if (aiHint) AiHintBanner(stringResource(R.string.ai_hint_list), actions.dismissAiHint)
             if (content.showsTemplateBanner) TemplateBanner(content, actions.onStartFromTemplate)
             content.budgetBanner?.let { BudgetBannerRow(it, content.list, state.currencyCode, onTap = { askingBudget = true }) }
             content.shoppingNowText?.let { ShoppingNowBanner(it) }

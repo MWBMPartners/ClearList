@@ -38,6 +38,7 @@ class AppLinksTest {
     private val backend = FakeBackend()
     private val store = InMemoryStore()
     private val imported = mutableListOf<DeepLink>()
+    private val shortcuts = mutableListOf<DeepLink.Shortcut>()
     private val imports =
         object : LinkedItemImports {
             override suspend fun addItems(link: DeepLink.AddItems) {
@@ -61,7 +62,7 @@ class AppLinksTest {
         val auth = AuthClient(SupabaseConfig("https://example.invalid", "anon"), offline, InMemorySessionStore(session), backgroundScope)
         val engine = SharedListSyncEngine(auth, backend, store, InMemoryPreferenceStore(), backgroundScope)
         val invites = InviteRedemption(auth, settings, engine, backgroundScope)
-        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports))
+        return App(auth, invites, AppLinkRouter(settings, outgoing, invites, imports) { shortcuts += it })
     }
 
     private val invite = "https://clearl1st.mwbm.io/join?token=abc123"
@@ -115,6 +116,19 @@ class AppLinksTest {
             app.router.open("clearlist://recipe?code=XYZ")
             app.router.open("clearlist://settings")
             assertEquals(listOf(DeepLink.AddItems("L1", listOf("Milk", "Eggs"), null), DeepLink.Recipe("XYZ")), imported)
+        }
+
+    @Test
+    fun `a shortcut runs its intent, unless a web page opened it, and never on the sign-in screen`() =
+        runTest {
+            val app = app(signedIn = false)
+            app.router.open("clearlist://shortcut/ReadGroceryList")
+            app.router.open("clearlist://shortcut/CheckOffItems?listName=Groceries&itemNames=milk", fromBrowser = true)
+            app.router.openOnSignIn("clearlist://shortcut/StartShopping")
+            // The other routes are links iOS opens from anywhere, a page too.
+            app.router.open("clearlist://list?id=ABC", fromBrowser = true)
+            assertEquals(listOf(DeepLink.Shortcut("ReadGroceryList", emptyMap())), shortcuts)
+            assertEquals("ABC", settings[AppSetting.OPEN_LIST_ID])
         }
 
     @Test

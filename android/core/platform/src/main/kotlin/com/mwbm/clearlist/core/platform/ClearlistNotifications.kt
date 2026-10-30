@@ -22,7 +22,9 @@ import java.util.UUID
  * The app's notifications (iOS `NotificationService` and `ListAlerts`' pushes, inventory §5.31): a channel for each
  * kind iOS posts, so each can be turned off on its own in Android's settings, and posting a notice that opens its
  * list when tapped (iOS writes `clearlist.openListID` from the request's `userInfo["listID"]`; here the app's own
- * `clearlist://list?id=` link, as a widget tap opens a list).
+ * `clearlist://list?id=` link, as a widget tap opens a list). iOS's notices have no actions (no categories) and are
+ * presented alike while the app is open (`willPresent`: banner, list, sound); only the shopping notification, iOS's
+ * Live Activity, has rows to tick.
  */
 public object ClearlistNotifications {
     /** A list's recurring reset and completion reminders (schedules, M12). */
@@ -40,16 +42,27 @@ public object ClearlistNotifications {
     /** "You're at {store}" on entering a saved store's geofence (iOS `LocationService`, M12i). */
     public const val STORE_ARRIVAL: String = "store_arrival"
 
-    /** One notification id per kind; each notice's own id is its tag. */
+    /** One notification id per kind; each notice's own id is its tag (the shopping notices have none). */
     private const val DUE_NOTIFICATION: Int = 1
     private const val SHARED_LIST_NOTIFICATION: Int = 2
     private const val LIST_REMINDER_NOTIFICATION: Int = 3
     private const val STORE_ARRIVAL_NOTIFICATION: Int = 4
 
+    /** What each channel is for, under its name in Android's settings. */
+    private val DESCRIPTIONS: Map<String, Int> =
+        mapOf(
+            REMINDERS to R.string.channel_reminders_description,
+            DUE_ITEMS to R.string.channel_due_items_description,
+            SHARED_LISTS to R.string.channel_shared_lists_description,
+            STORE_ARRIVAL to R.string.channel_store_arrival_description,
+            SHOPPING to R.string.channel_shopping_description,
+        )
+
     /**
-     * Creates the channels (again is harmless). iOS presents its notices as a banner with a sound, so they're high
-     * importance: Android's heads-up. A Live Activity makes no sound and never drops down as a banner: the shopping
-     * channel is default importance (a Live Update can't be promoted from a minimum one) with no sound or vibration.
+     * Creates the channels, each saying what it's for (again keeps what the person chose and updates the words). iOS
+     * presents its notices as a banner with the default sound, so they're high importance: Android's heads-up. A Live
+     * Activity makes no sound, never drops down as a banner and isn't counted on the app's icon: the shopping channel
+     * is default importance (a Live Update can't be promoted from a minimum one) with no sound, vibration or badge.
      */
     public fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -63,21 +76,25 @@ public object ClearlistNotifications {
                 NotificationChannel(SHOPPING, context.getString(R.string.channel_shopping), NotificationManager.IMPORTANCE_DEFAULT).apply {
                     setSound(null, null)
                     enableVibration(false)
+                    setShowBadge(false)
                 },
-            ),
+            ).onEach { channel -> channel.description = context.getString(DESCRIPTIONS.getValue(channel.id)) },
         )
     }
 
     /**
      * Where notifications stand for Settings ▸ Shared List Alerts (iOS `UNAuthorizationStatus`): allowed; not asked yet
      * (Android 13+, which asks once: "Turn On Notifications"); or refused or turned off ("Turn On Notifications in
-     * Settings"). [hasAsked] is whether the app has asked ([com.mwbm.clearlist.core.data.NotificationPrompt]).
+     * Settings"). [hasAsked] is whether the app has asked ([com.mwbm.clearlist.core.data.NotificationPrompt]). With a
+     * [channel], that kind turned off in Android's settings is turned off too: iOS has one switch for all of them.
      */
     public fun access(
         context: Context,
         hasAsked: Boolean,
+        channel: String? = null,
     ): NotificationAccess =
         when {
+            canPost(context) && channel != null && isTurnedOff(context, channel) -> NotificationAccess.REFUSED
             canPost(context) -> NotificationAccess.ALLOWED
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !hasAsked &&
@@ -85,11 +102,28 @@ public object ClearlistNotifications {
             else -> NotificationAccess.REFUSED
         }
 
-    /** Android's page of the app's notification settings, where the person can turn them on again. */
-    public fun settingsIntent(context: Context): Intent =
-        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    /**
+     * Android's page where the person can turn notifications on again: the app's, or with a [channel] turned off while
+     * the app's notifications are on, that channel's.
+     */
+    public fun settingsIntent(
+        context: Context,
+        channel: String? = null,
+    ): Intent {
+        val page =
+            if (channel != null && canPost(context) && isTurnedOff(context, channel)) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            }
+        return page.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /** [channel] turned off in Android's settings. */
+    private fun isTurnedOff(
+        context: Context,
+        channel: String,
+    ): Boolean = NotificationManagerCompat.from(context).getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE
 
     /** Whether the app may post now (Android 13+ asks; the person can also turn the app's notifications off). */
     public fun canPost(context: Context): Boolean {
@@ -113,6 +147,8 @@ public object ClearlistNotifications {
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
                 .setContentTitle(notice.title)
                 .setContentText(notice.body)
+                // A long list's name wraps, as iOS's banner does.
+                .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)

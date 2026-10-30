@@ -12,4 +12,17 @@
     <string name="join_sign_in_message">Sign in to join this shared list — open Settings → Account to sign in, and you\'ll join automatically.</string>
     <string name="ok">OK</string>
     <string name="recipe_import_failed_title">Couldn\'t Import Recipe</string>
+    <!--
+        The launcher's shortcuts (M13c): iOS's App Shortcuts' shortTitle (AppIntentsShortcutsProvider.swift) as the short
+        label and the intent's title (static let title) as the long one. Start Shopping is static (xml/shortcuts.xml);
+        the others are published while AI & Automation allows them (LauncherShortcuts).
+    -->
+    <string name="shortcut_start_shopping_short">Start Shopping</string>
+    <string name="shortcut_start_shopping_long">Start Shopping</string>
+    <string name="shortcut_read_grocery_list_short">Read Grocery List</string>
+    <string name="shortcut_read_grocery_list_long">Read Grocery List</string>
+    <string name="shortcut_grocery_count_short">Grocery Count</string>
+    <string name="shortcut_grocery_count_long">Grocery List Count</string>
+    <string name="shortcut_grocery_spending_short">Grocery Spending</string>
+    <string name="shortcut_grocery_spending_long">Grocery Spending</string>
 </resources>

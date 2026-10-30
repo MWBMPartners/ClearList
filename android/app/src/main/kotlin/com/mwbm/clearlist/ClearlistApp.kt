@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
+import com.mwbm.clearlist.shortcuts.LauncherShortcuts
 import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ class ClearlistApp : Application() {
     @Inject lateinit var widgetUpdates: WidgetUpdates
 
     @Inject lateinit var location: LocationService
+
+    @Inject lateinit var launcherShortcuts: LauncherShortcuts
 
     @Inject
     @ApplicationScope
@@ -44,5 +47,7 @@ class ClearlistApp : Application() {
         // The stores' geofences, set at every launch as iOS registers its regions when the location manager starts
         // (a store-arrival relaunch included): Android drops them with cleared data or Play services' own.
         scope.launch { location.register() }
+        // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
+        launcherShortcuts.follow(scope)
     }
 }

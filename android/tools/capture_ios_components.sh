@@ -226,6 +226,27 @@
 # and, with CLEARLIST_IOS_OUT=docs/ios-reference/settings, calendar access treated as granted and Calendar Scanning on:
 #   settings-travel        Settings scrolled to Travel: Calendar Scanning, Scan Calendar Now enabled
 #   settings-travel-scan   the same with "Calendar Scan Complete" up: "Found 1 new upcoming trip."
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_account.patch draws Settings ▸ Account as a signed-in account sees it (nobody
+# is signed in: the section is forced signed in, the display name field holds "Xavier", a pending deletion is the
+# gallery's), in British English. Capture with CLEARLIST_IOS_OUT=docs/ios-reference/settings:
+#   settings-account          the account section: Back Up Unassigned Personal Lists, Sign Out, Delete Account
+#   settings-account-pending  the same with a deletion pending: Sign Out off, Resume Account Deletion and its note
+#   settings-delete-confirm   "Delete your Clearlist account permanently?" as Delete Account asks it
+#   settings-delete           the Delete Account sheet as it opens (Sign in with Apple's Continue)
+#   settings-delete-deleting  the same while the request is sent ("Deleting account…")
+#   settings-delete-pending   the sheet with a deletion pending (Retry Account Deletion and its note)
+#   settings-delete-error     the same after a retry failed (the server's message in red)
+#   settings-backup           "Back up unassigned personal lists?" as Back Up Unassigned Personal Lists asks it
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_ai.patch draws AI & Automation's screens as with it on (the hints read the
+# switch from the gallery; nothing is stored), in British English. The Settings ones go in CLEARLIST_IOS_OUT=docs/
+# ios-reference/settings, hint-list in components and hint-analytics in analytics:
+#   settings-aishortcuts       Settings with AI Shortcuts Pack pushed, at the top
+#   settings-aishortcuts-open  the same with AI Meal Planner's "How to set up" open
+#   settings-aishortcuts-end   the same at its foot (Budget Check)
+#   hint-list                  the LOML list with its AI hint under the header (as after its first five opens: no mic tip)
+#   hint-analytics             the Analytics tab with its AI hint (no receipts)
+# (The two patches touch the same files: to capture both in one build, apply them in turn to one copy of ios/, adding
+# AIGallery's case to Home's switch by hand, and pass it as CLEARLIST_IOS_DIR.)
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
@@ -281,7 +302,7 @@ for screen in "${screens[@]}"; do
       # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
       # as in Britain, as the Android screenshots are taken.
       case "$screen" in
-        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|stores*|save-store*|trip*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|stores*|save-store*|trip*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
       esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
@@ -290,7 +311,7 @@ for screen in "${screens[@]}"; do
       case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|stores*|save-store*|trip*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|stores*|save-store*|trip*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every

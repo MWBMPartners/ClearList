@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 
 /**
@@ -62,6 +63,37 @@ public class AiSettings(
         on: Boolean,
     ) {
         settings?.set(switch, on)
+    }
+
+    /**
+     * Why [action], which needs all of [permissions], would be refused now ([require]'s message); null while it's
+     * allowed, and always for an action that needs none.
+     */
+    public fun refusal(
+        permissions: List<AppSetting<Boolean>>,
+        action: String,
+    ): String? =
+        when {
+            permissions.all(::allows) -> null
+            isEnabled -> AiPermissionException.FeatureDisabled(action).message
+            else -> AiPermissionException.AiDisabled().message
+        }
+
+    /** [refusal], as it changes. */
+    public fun refusalFlow(
+        permissions: List<AppSetting<Boolean>>,
+        action: String,
+    ): Flow<String?> {
+        if (permissions.isEmpty()) return flowOf(null)
+        val settings = settings ?: return flowOf(AiPermissionException.AiDisabled().message)
+        return combine(listOf(settings.flow(MASTER)) + permissions.map(settings::flow)) { values ->
+            val master = values.first()
+            when {
+                master && values.drop(1).all { it } -> null
+                master -> AiPermissionException.FeatureDisabled(action).message
+                else -> AiPermissionException.AiDisabled().message
+            }
+        }.distinctUntilChanged()
     }
 
     /** Called first by every AI action: throws why [action] isn't allowed (AI off, or that permission off). */

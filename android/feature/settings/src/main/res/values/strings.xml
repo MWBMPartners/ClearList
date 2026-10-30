@@ -20,6 +20,41 @@
     <string name="settings_sign_in">Sign In</string>
     <!-- Android wording: iOS says "belong to your device and iCloud". -->
     <string name="settings_account_footer">Personal lists, receipts, and history belong to your device. Shared lists and cloud backups belong to this signed-in Clearlist account. Your display name appears beside edits in shared lists.</string>
+    <string name="settings_backup">Back Up Unassigned Personal Lists</string>
+    <string name="settings_backup_title">Back up unassigned personal lists?</string>
+    <string name="settings_backup_message">This sends personal lists that have no known backup account to the account currently signed in. Lists already assigned to another account will not be uploaded.</string>
+    <string name="settings_backup_confirm">Back Up to This Account</string>
+    <string name="settings_resume_deletion">Resume Account Deletion</string>
+    <!-- Android wording: iOS ends "personal iCloud data remains available". -->
+    <string name="settings_resume_deletion_note">Deletion is in progress. Retry it before signing out or changing accounts; personal data on this device remains available.</string>
+    <string name="settings_delete_account">Delete Account</string>
+    <string name="settings_delete_title">Delete your Clearlist account permanently?</string>
+    <!--
+        Android wording: iOS says "Personal device and iCloud data will remain. You will confirm with Apple before
+        deletion."; an account Android deletes with Google confirms with Google.
+    -->
+    <string name="settings_delete_message_google">Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device data will remain. You will confirm with Google before deletion.</string>
+    <string name="settings_delete_message_apple">Your cloud backups, owned shared lists, and memberships will be deleted. Other members will lose access to lists you own. Personal device data will remain. You will confirm with Apple before deletion.</string>
+
+    <!-- The Delete Account sheet (ViewsDeleteAccountView.swift). -->
+    <string name="delete_account_title">Delete Account</string>
+    <string name="delete_account_heading_apple">Confirm your Apple ID</string>
+    <!-- Android: a Google account confirms with Google ("Google Account" is Google's own term). -->
+    <string name="delete_account_heading_google">Confirm your Google Account</string>
+    <!-- Android wording: iOS ends "stored on this device and in iCloud will remain". -->
+    <string name="delete_account_body_apple">Continue with the Apple ID linked to this Clearlist account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
+    <string name="delete_account_body_google">Continue with the Google Account linked to this Clearlist account to permanently delete your account, cloud backups, and lists you own in collaboration. Your memberships in other lists will be removed. Personal lists, receipts, and history stored on this device will remain.</string>
+    <!-- Google's own button text for this (its sign-in branding guidelines). -->
+    <string name="delete_account_continue_google">Continue with Google</string>
+    <string name="delete_account_deleting">Deleting account…</string>
+    <string name="delete_account_retry">Retry Account Deletion</string>
+    <string name="delete_account_retry_note">Deletion has started. This retries the saved request without signing in again. You can keep using personal data while the request is pending.</string>
+    <!--
+        Android only, the stopgap for an account that signs in with Apple (STATUS M12e, an owner decision): in Continue
+        with Apple's place, as Android can't get a fresh Apple authorisation yet.
+    -->
+    <string name="delete_account_apple_unavailable">Clearlist for Android can\'t confirm an Apple ID yet, so this account can\'t be deleted here. Delete it in Clearlist on an iPhone, or ask us to delete it through the support page.</string>
+    <string name="delete_account_support">Open Support Page</string>
 
     <!-- Shared List Alerts (ViewsComponentsListAlertsSection.swift). -->
     <string name="settings_alerts">Shared List Alerts</string>
@@ -95,6 +130,80 @@
     <string name="settings_ai_checking_off">Check Off Items</string>
     <string name="settings_ai_footer_on">Controls what Google Assistant, shortcuts, and other AI apps can access. All features are opt-in.</string>
     <string name="settings_ai_footer_off">Enable to allow Google Assistant, shortcuts, and AI apps to interact with your lists and data.</string>
+    <string name="settings_ai_shortcuts">AI Shortcuts Pack</string>
+
+    <!--
+        AI & Automation ▸ AI Shortcuts Pack (ViewsAIShortcutsPackView.swift). iOS's cards set up Apple Shortcuts and Siri;
+        Android's keep each card's emoji, name, description, action tags and numbered steps, worded for Android:
+        the share sheet into Clearlist (M13b), "Share Data for AI" (the AI export made on demand) and "Hey Google" (Google
+        Assistant, or Gemini where it has replaced it). Every changed step is an owner decision (STATUS M12o). The "Hey
+        Google, …" phrases are M13c's App Actions (the app's values/shortcuts.xml, where AppShortcutsXmlTest checks each
+        phrase here has one) and Start Shopping its launcher shortcut. Google Assistant can't ask for what a phrase leaves
+        out, nor say a reply aloud (Clearlist shows it), so M13c rewords AI Trip Packer and Quick Weekly Shop to match
+        (owner decisions, STATUS M13c).
+    -->
+    <string name="ai_shortcuts_title">AI Shortcuts Pack</string>
+    <string name="ai_shortcuts_how_to">How to set up</string>
+    <!-- Android: in place of iOS's "Open Shortcuts App" (Android has no Shortcuts app): Android's digital assistant. -->
+    <string name="ai_shortcuts_open_assistant">Open Assistant</string>
+    <!-- Android: the AI export made on demand, handed to the Android share sheet (iOS's Shortcuts action returns it). -->
+    <string name="ai_shortcuts_share_data">Share Data for AI</string>
+    <!-- %1$d: the step's number. -->
+    <string name="ai_shortcuts_step_number">%1$d.</string>
+    <!-- How to set up's state for TalkBack (iOS's DisclosureGroup says it). -->
+    <string name="ai_shortcuts_expanded">Expanded</string>
+    <string name="ai_shortcuts_collapsed">Collapsed</string>
+    <!-- Share Data for AI refused: AI &amp; Automation's message, then OK. -->
+    <string name="ai_shortcuts_ok">OK</string>
+
+    <string name="ai_meal_name">AI Meal Planner</string>
+    <string name="ai_meal_description">Ask ChatGPT or Claude to plan your weekly meals, then add the ingredients straight to your Clearlist grocery list.</string>
+    <!-- Android: the share sheet's Clearlist sheet (M13b), in place of iOS's "Add to Grocery List" action. -->
+    <string name="ai_meal_tag">Add to Clearlist</string>
+    <string name="ai_meal_step_1">Open ChatGPT, Claude or Gemini</string>
+    <string name="ai_meal_step_2">Prompt: \'Plan 7 dinners for the week. Reply with only the ingredients, as one comma-separated list\'</string>
+    <string name="ai_meal_step_3">Share the AI\'s response</string>
+    <string name="ai_meal_step_4">Choose Clearlist in the share sheet</string>
+    <string name="ai_meal_step_5">Under \'Add to\', pick your grocery list</string>
+    <string name="ai_meal_step_6">Tap Add</string>
+
+    <string name="ai_spending_name">AI Spending Analyst</string>
+    <string name="ai_spending_description">Send your spending data to an AI for personalised budget advice and spending pattern analysis.</string>
+    <string name="ai_export_tag">Export Analytics Data</string>
+    <string name="ai_export_step_1">In Clearlist Settings, turn on \'Read Lists\' and \'Read Spending &amp; Analytics\'</string>
+    <string name="ai_export_step_2">Tap \'Share Data for AI\' below</string>
+    <string name="ai_export_step_3">Choose ChatGPT, Claude, Gemini or your preferred AI app</string>
+    <string name="ai_spending_step_4">Prompt: \'Analyse my grocery spending and suggest ways to save\'</string>
+    <string name="ai_export_step_5">Send the prompt with the shared data</string>
+
+    <string name="ai_nutrition_name">AI Nutrition Review</string>
+    <string name="ai_nutrition_description">Get AI nutrition advice based on your actual purchases and their Nutri-Scores.</string>
+    <string name="ai_nutrition_step_4">Prompt: \'Using the nutrition section of this data, suggest healthier swaps\'</string>
+
+    <string name="ai_trip_name">AI Trip Packer</string>
+    <string name="ai_trip_description">Tell Clearlist where you\'re going and for how long, and it builds a packing list for the trip.</string>
+    <string name="ai_trip_tag">Generate Packing List</string>
+    <!-- M13c: Google Assistant can't ask for the destination and days as Siri does, so they're said in the phrase; it can't take the weather. -->
+    <string name="ai_trip_step_1">Say \'Hey Google, pack for a trip to Lisbon in Clearlist\'</string>
+    <string name="ai_trip_step_2">Add the number of days: \'Hey Google, pack for a 5 day trip to Lisbon in Clearlist\'</string>
+    <string name="ai_trip_step_3">Optionally, add the kind of trip: \'Hey Google, pack for a 5 day ski trip to Geneva in Clearlist\'</string>
+    <string name="ai_trip_step_4">Clearlist builds the packing list and adds it to your lists</string>
+
+    <string name="ai_weekly_name">Quick Weekly Shop</string>
+    <!-- M13c: two phrases rather than one shortcut, and Clearlist shows what's left where Siri reads it out. -->
+    <string name="ai_weekly_description">Ask Google Assistant what\'s left on your grocery list, then open Clearlist ready to shop.</string>
+    <string name="ai_weekly_tag_read">Read Grocery List</string>
+    <string name="ai_weekly_tag_shop">Start Shopping</string>
+    <string name="ai_weekly_step_1">Say \'Hey Google, read my grocery list in Clearlist\' — Clearlist shows your unchecked items</string>
+    <string name="ai_weekly_step_2">Then say \'Hey Google, start shopping in Clearlist\'</string>
+    <string name="ai_weekly_step_3">Or touch and hold the Clearlist icon and drag \'Start Shopping\' to your Home screen</string>
+
+    <string name="ai_budget_name">Budget Check</string>
+    <string name="ai_budget_description">A quick voice check of this month\'s grocery spending, with last month and top categories for context.</string>
+    <string name="ai_budget_tag_spending">Grocery Spending</string>
+    <string name="ai_budget_tag_data">Get Spending Data</string>
+    <string name="ai_budget_step_1">No setup needed: say \'Hey Google, my grocery spending in Clearlist\' for this month\'s total</string>
+    <string name="ai_budget_step_2">For more detail, say \'Hey Google, get my spending data in Clearlist\' — it adds last month and your top categories</string>
 
     <!-- Travel (:697-733). -->
     <string name="settings_travel">Travel</string>

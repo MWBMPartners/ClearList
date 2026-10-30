@@ -73,6 +73,13 @@ public interface AccountTransitions {
     /** A deletion proof was stored: stop the account's networking until the deletion finishes (iOS `suspendNetworking`). */
     public fun deletionStarted() {}
 
+    /**
+     * The server refused the stored proof and it was discarded: the account works again, so its networking starts
+     * again (iOS ContentView.swift:119-122, `.onChange(of: hasPendingAccountDeletion)` running `handleScenePhaseActive`
+     * while the account is still current). Must not fail.
+     */
+    public fun deletionProofDiscarded() {}
+
     public companion object {
         public val NONE: AccountTransitions = object : AccountTransitions {}
     }
@@ -125,6 +132,7 @@ public class AuthClient(
     private var proactiveRefresh: Job? = null
     private val refreshes = MutableSharedFlow<SupabaseSession>(extraBufferCapacity = 8)
     private val accountState = MutableStateFlow(AccountState(gate.lease, session != null))
+    private val pendingDeletionState = MutableStateFlow(pendingDeletion?.scope == gate.lease.scope)
 
     /** The name the identity provider shared at this sign-in (Apple: first authorisation only); the name prompt offers it. */
     public var providedName: String? = null
@@ -136,6 +144,18 @@ public class AuthClient(
 
     /** Settings shows "Retry Account Deletion" while this is true. */
     public val hasPendingAccountDeletion: Boolean get() = pendingDeletion?.scope == gate.lease.scope
+
+    /**
+     * [hasPendingAccountDeletion] now, then each change (iOS's `@Published pendingDeletionAttempt`): a proof stored, a
+     * refused one discarded, the deletion confirmed, another account's stray proof becoming this account's.
+     */
+    public val pendingAccountDeletion: StateFlow<Boolean> get() = pendingDeletionState.asStateFlow()
+
+    /**
+     * The identity providers the signed-in account is linked to, read from its access token ([AccessTokenClaims]):
+     * Delete Account asks the one Android can confirm. Empty when signed out or unreadable.
+     */
+    public val accountProviders: Set<String> get() = session?.accessToken?.let(AccessTokenClaims::providers).orEmpty()
 
     /** A stored session counts as signed in even after the access token lapses; requests refresh on demand. */
     public val isAuthenticated: Boolean get() = session != null
@@ -336,6 +356,7 @@ public class AuthClient(
     private fun storeDeletionAttempt(attempt: AccountDeletionAttempt?) {
         saveAuthState(PersistedAuthState(session, attempt))
         pendingDeletion = attempt
+        publishPendingDeletion()
         if (attempt != null) {
             proactiveRefresh?.cancel()
             proactiveRefresh = null
@@ -344,7 +365,12 @@ public class AuthClient(
             transitions.deletionStarted()
         } else {
             session?.let(::scheduleProactiveRefresh)
+            transitions.deletionProofDiscarded()
         }
+    }
+
+    private fun publishPendingDeletion() {
+        pendingDeletionState.value = hasPendingAccountDeletion
     }
 
     /** One write for the session and any proof; a failure keeps what was stored before. */
@@ -483,6 +509,7 @@ public class AuthClient(
 
     /** A refresh of the same account changes neither, so it publishes nothing. */
     private fun publishAccount() {
+        publishPendingDeletion()
         accountState.value = AccountState(gate.lease, session != null)
     }
 

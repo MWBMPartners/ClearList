@@ -290,7 +290,7 @@ private fun Buttons(
         if (state.isSigningIn) {
             SigningIn()
         } else {
-            GoogleButton(actions.signInWithGoogle)
+            GoogleProviderButton(stringResource(R.string.auth_sign_in_with_google), actions.signInWithGoogle)
             AppleButton(actions.signInWithApple)
         }
         state.errorMessage?.let { message ->
@@ -336,15 +336,24 @@ private fun SigningIn() {
 
 /**
  * Google's button as its branding guidelines draw it: white with a grey rim and dark text in light mode, near-black
- * with a lighter rim in dark, Google's own "G" (cropped from its sign-in assets) and Roboto Medium.
+ * with a lighter rim in dark, Google's own "G" (cropped from its sign-in assets) and Roboto Medium. [label] is one of
+ * the texts the guidelines give ("Sign in with Google" here, "Continue with Google" for Delete Account); [height] is
+ * the gate's 52 unless a screen draws its provider button otherwise (Delete Account's is 50, as iOS's).
  */
 @Composable
-private fun GoogleButton(onClick: () -> Unit) {
+public fun GoogleProviderButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = BUTTON_HEIGHT,
+) {
     val dark = ClearlistTheme.tokens.darkMode
     val shape = RoundedCornerShape(BUTTON_RADIUS)
     ProviderButton(
-        label = stringResource(R.string.auth_sign_in_with_google),
+        label = label,
         onClick = onClick,
+        outer = modifier,
+        height = height,
         modifier =
             Modifier
                 .background(
@@ -392,13 +401,15 @@ private fun ProviderButton(
     modifier: Modifier,
     textColor: Color,
     logoGap: Dp,
+    outer: Modifier = Modifier,
+    height: Dp = BUTTON_HEIGHT,
     logo: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(BUTTON_RADIUS)
     Row(
-        Modifier
+        outer
             .fillMaxWidth()
-            .height(BUTTON_HEIGHT)
+            .height(height)
             .clip(shape)
             .then(modifier)
             .clickable(role = Role.Button, onClick = onClick)

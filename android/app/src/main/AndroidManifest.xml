@@ -63,6 +63,14 @@
                 <data android:pathPrefix="/join/" />
                 <data android:path="/get" />
             </intent-filter>
+            <!--
+                The launcher's shortcuts and the App Actions (M13c, iOS's App Shortcuts and App Intents): Start Shopping,
+                and Google Assistant's phrases for each intent, opening clearlist://shortcut/… here. The launcher's other
+                shortcuts follow AI & Automation (LauncherShortcuts).
+            -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
         <!--
             Shared-list alerts (M9g, D3): FCM's messages and tokens. Firebase starts only in a build given a

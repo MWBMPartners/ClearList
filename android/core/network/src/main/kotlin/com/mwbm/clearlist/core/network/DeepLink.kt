@@ -35,6 +35,17 @@ public sealed interface DeepLink {
         val code: String,
     ) : DeepLink
 
+    /**
+     * `clearlist://shortcut/<intent>?…`, Android's own: a launcher shortcut or an App Action runs one of iOS's App
+     * Intents (`ios/Clearlist/AppIntents*.swift`, which Siri and the Shortcuts app run). [name] is the intent as the
+     * link spells it (iOS's type less "Intent": `StartShopping`, `AddToGroceryList`), [parameters] its parameters by
+     * iOS's names. The app decides which names it knows and what each needs (`AppIntentRequest` in `:core:data`).
+     */
+    public data class Shortcut(
+        val name: String,
+        val parameters: Map<String, String>,
+    ) : DeepLink
+
     public companion object {
         /** The route [link] names, or null for any other link (iOS ignores those). */
         public fun parse(link: String): DeepLink? {
@@ -59,6 +70,12 @@ public sealed interface DeepLink {
                 }
                 "list" -> params["id"]?.takeIf { it.isNotEmpty() }?.let(::OpenList)
                 "recipe" -> params["code"]?.takeIf { it.isNotEmpty() }?.let(::Recipe)
+                // One path segment, the intent (URI decodes it).
+                "shortcut" ->
+                    uri.path
+                        ?.trim('/')
+                        ?.takeIf { it.isNotEmpty() && '/' !in it }
+                        ?.let { Shortcut(it, params) }
                 else -> null
             }
         }

@@ -34,7 +34,6 @@ import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
-import com.mwbm.clearlist.core.platform.AlarmManagerDueReminderAlarms
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.startup.AppStartupSteps
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -174,14 +173,6 @@ class ScheduleFlowTest {
         settled()
         waitFor { alarms().size == 2 }
         val zone = ZoneId.systemDefault()
-
-        // Each alarm by the notice it carries: which goes off first depends on the time of day the test runs (after
-        // 17:00 the reminder's next is tomorrow, after the reset's today).
-        // Robolectric 4.17's ScheduledAlarm has only its deprecated `operation` field for the alarm's intent.
-        @Suppress("DEPRECATION")
-        val byNotice = alarms().associateBy { AlarmManagerDueReminderAlarms.notice(shadowOf(it.operation).savedIntent)?.first }
-        val reminder = byNotice.getValue(ListNotifications.reminderId(groceries().id))
-        val reset = byNotice.getValue(ListNotifications.resetId(groceries().id))
         val today = Instant.now().atZone(zone).toLocalDate()
 
         fun next(hour: Int) =
@@ -198,8 +189,10 @@ class ScheduleFlowTest {
                         .toInstant()
                 }
             }
-        assertEquals(next(17).toEpochMilli(), reminder.triggerAtMs)
-        assertEquals(next(20).toEpochMilli(), reset.triggerAtMs)
+        // The reminder at 17:00 and the reset at 20:00, each told by its time: between the two, tomorrow's reminder
+        // comes after today's reset.
+        assertEquals(setOf(next(17).toEpochMilli(), next(20).toEpochMilli()), alarms().map { it.triggerAtMs }.toSet())
+        val reset = alarms().single { it.triggerAtMs == next(20).toEpochMilli() }
         val list = groceries()
         assertEquals(
             setOf(ListNotifications.resetId(list.id), ListNotifications.reminderId(list.id)),

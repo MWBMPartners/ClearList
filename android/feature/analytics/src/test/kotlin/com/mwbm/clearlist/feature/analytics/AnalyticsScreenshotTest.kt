@@ -64,6 +64,28 @@ internal class AnalyticsScreenshotTest(
 
     @Test fun overview() = section(AnalyticsSection.OVERVIEW)
 
+    /**
+     * iOS `hint-analytics-<style>-<mode>.png` (tools/ios_gallery_ai.patch): the overview with no receipts and AI &
+     * Automation on, its AI hint above the section picker (Android's words name Google Assistant).
+     */
+    @Test
+    fun aiHint() {
+        compose.setContentForCapture {
+            ClearlistTheme(style = style, darkMode = dark) {
+                AnalyticsTabFrame { tabBar, modifier ->
+                    AnalyticsFrame(
+                        AnalyticsSamples.state(AnalyticsSection.OVERVIEW, inputs = AnalyticsInputs()),
+                        AnalyticsActions(onExport = {}),
+                        tabBar,
+                        modifier,
+                        aiHint = true,
+                    )
+                }
+            }
+        }
+        compose.captureRoot("src/test/screenshots/analytics/hint-analytics-${style.raw}-$mode.png")
+    }
+
     @Test fun spending() = section(AnalyticsSection.SPENDING)
 
     @Test fun categories() = section(AnalyticsSection.CATEGORIES)

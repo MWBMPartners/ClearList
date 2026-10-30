@@ -90,6 +90,8 @@ public class SettingsActions(
     public val saveName: () -> Unit = {},
     /** Sign Out, once confirmed. */
     public val signOut: () -> Unit = {},
+    /** "Back up unassigned personal lists?" ▸ Back Up to This Account. */
+    public val backUpUnassignedLists: () -> Unit = {},
     /** Signed out: the sign-in sheet over Settings. */
     public val signIn: () -> Unit = {},
     /** About ▸ Share ClearList: the Android share sheet with "Shop together with ClearList:" and the app's link. */
@@ -186,6 +188,9 @@ internal enum class SettingsPage {
 
     /** Features ▸ Store Locations. */
     STORE_LOCATIONS,
+
+    /** AI & Automation ▸ AI Shortcuts Pack. */
+    AI_SHORTCUTS,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -193,7 +198,7 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS, AI_SHORTCUTS -> listOf(MAIN, this)
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -207,6 +212,10 @@ internal class SettingsSubpages(
     val loyaltyCards: @Composable (onBack: () -> Unit) -> Unit = { onBack -> LoyaltyCardsRoute(onBack) },
     val household: @Composable (onBack: () -> Unit) -> Unit = { onBack -> HouseholdRoute(onBack) },
     val storeLocations: @Composable (onBack: () -> Unit) -> Unit = { onBack -> StoreLocationsRoute(onBack) },
+    /** Account ▸ Delete Account's sheet over Settings. */
+    val deleteAccount: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> DeleteAccountRoute(onDismiss) },
+    /** AI & Automation ▸ AI Shortcuts Pack. */
+    val aiShortcuts: @Composable (onBack: () -> Unit) -> Unit = { onBack -> AiShortcutsRoute(onBack) },
 )
 
 /**
@@ -225,11 +234,13 @@ public fun SettingsSheet(
     val context = LocalContext.current
     val message = stringResource(R.string.settings_share_app_message)
     // Where notifications stand, read again each time Settings comes back (from Android's settings, say): allowed
-    // there, this device registers for alerts as iOS's `enable` does once they're authorised.
+    // there, this device registers for alerts as iOS's `enable` does once they're authorised. Shared lists' own channel
+    // turned off counts as off.
     val prompt = LocalNotificationPrompt.current
-    var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true)) }
+    val alerts = ClearlistNotifications.SHARED_LISTS
+    var access by remember { mutableStateOf(ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)) }
     val readAccess = {
-        val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true)
+        val now = ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)
         if (now == NotificationAccess.ALLOWED && access != NotificationAccess.ALLOWED) viewModel.notificationsAllowed()
         access = now
     }
@@ -248,7 +259,7 @@ public fun SettingsSheet(
     val askToPost =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
             prompt?.answered(allowed)
-            access = ClearlistNotifications.access(context, prompt?.hasAsked ?: true)
+            access = ClearlistNotifications.access(context, prompt?.hasAsked ?: true, alerts)
         }
     val shareSheet = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     var signingIn by rememberSaveable { mutableStateOf(false) }
@@ -280,6 +291,7 @@ public fun SettingsSheet(
                 editName = viewModel::editName,
                 saveName = viewModel::saveName,
                 signOut = viewModel::signOut,
+                backUpUnassignedLists = viewModel::backUpUnassignedLists,
                 signIn = { signingIn = true },
                 shareApp = {
                     // iOS `OutgoingShare.present(urlString:message:)`: the message, then the link on its own line, as text.
@@ -306,7 +318,7 @@ public fun SettingsSheet(
                         prompt.asking()
                         askToPost.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        context.open(ClearlistNotifications.settingsIntent(context))
+                        context.open(ClearlistNotifications.settingsIntent(context, alerts))
                     }
                 },
             )
@@ -337,6 +349,9 @@ internal fun SettingsSheet(
     initialLicense: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
     calendarAccess: Boolean = false,
+    initialConfirmingDelete: Boolean = false,
+    initialDeletingAccount: Boolean = false,
+    initialConfirmingBackup: Boolean = false,
 ) {
     // The navigation stack, and the licence its licence page shows.
     var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
@@ -353,6 +368,11 @@ internal fun SettingsSheet(
         }
     }
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
+    // "Delete your Clearlist account permanently?", then the Delete Account sheet over Settings (:171-176, :239).
+    var confirmingDelete by rememberSaveable { mutableStateOf(initialConfirmingDelete) }
+    var deletingAccount by rememberSaveable { mutableStateOf(initialDeletingAccount) }
+    // "Back up unassigned personal lists?" (:190-200).
+    var confirmingBackup by rememberSaveable { mutableStateOf(initialConfirmingBackup) }
     // The route "Reset Learned Route?" asks about (its stored name), and "Clear Purchase History?".
     var resetting by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
@@ -390,6 +410,10 @@ internal fun SettingsSheet(
                         onLoyaltyCards = { push(SettingsPage.LOYALTY_CARDS) },
                         onHousehold = { push(SettingsPage.HOUSEHOLD) },
                         onStoreLocations = { push(SettingsPage.STORE_LOCATIONS) },
+                        onDeleteAccount = { confirmingDelete = true },
+                        onResumeDeletion = { deletingAccount = true },
+                        onBackUpUnassigned = { confirmingBackup = true },
+                        onAiShortcuts = { push(SettingsPage.AI_SHORTCUTS) },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -428,6 +452,7 @@ internal fun SettingsSheet(
                 SettingsPage.LOYALTY_CARDS -> subpages.loyaltyCards(pop)
                 SettingsPage.HOUSEHOLD -> subpages.household(pop)
                 SettingsPage.STORE_LOCATIONS -> subpages.storeLocations(pop)
+                SettingsPage.AI_SHORTCUTS -> subpages.aiShortcuts(pop)
             }
         }
     }
@@ -444,6 +469,40 @@ internal fun SettingsSheet(
                 }) { Text(stringResource(R.string.settings_sign_out), color = ClearlistTheme.tokens.system.red) }
             },
             dismissButton = { TextButton({ confirmingSignOut = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
+    if (confirmingDelete) {
+        // iOS's confirmation dialog (:171-176): Delete Account in red, then the sheet; Cancel.
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(stringResource(R.string.settings_delete_title)) },
+            text = {
+                val google = state.account.confirmsWithGoogle
+                Text(stringResource(if (google) R.string.settings_delete_message_google else R.string.settings_delete_message_apple))
+            },
+            confirmButton = {
+                TextButton({
+                    confirmingDelete = false
+                    deletingAccount = true
+                }) { Text(stringResource(R.string.settings_delete_account), color = ClearlistTheme.tokens.system.red) }
+            },
+            dismissButton = { TextButton({ confirmingDelete = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
+    if (deletingAccount) subpages.deleteAccount { deletingAccount = false }
+    if (confirmingBackup) {
+        // iOS's confirmation dialog (:190-200): Back Up to This Account, Cancel.
+        AlertDialog(
+            onDismissRequest = { confirmingBackup = false },
+            title = { Text(stringResource(R.string.settings_backup_title)) },
+            text = { Text(stringResource(R.string.settings_backup_message)) },
+            confirmButton = {
+                TextButton({
+                    confirmingBackup = false
+                    actions.backUpUnassignedLists()
+                }) { Text(stringResource(R.string.settings_backup_confirm)) }
+            },
+            dismissButton = { TextButton({ confirmingBackup = false }) { Text(stringResource(R.string.settings_cancel)) } },
         )
     }
     resetting?.let { storeName ->
@@ -506,6 +565,10 @@ private fun SettingsContent(
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
     onStoreLocations: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onResumeDeletion: () -> Unit,
+    onBackUpUnassigned: () -> Unit,
+    onAiShortcuts: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -525,6 +588,10 @@ private fun SettingsContent(
                     onLoyaltyCards,
                     onHousehold,
                     onStoreLocations,
+                    onDeleteAccount,
+                    onResumeDeletion,
+                    onBackUpUnassigned,
+                    onAiShortcuts,
                     calendarAccess,
                 ),
             )

@@ -41,10 +41,14 @@ import com.mwbm.clearlist.core.platform.NotificationAccess
 /** "Find Receipts in Photos" (iOS `auto-detect-receipts`, inventory §6). */
 public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
+/** Account ▸ Delete Account (iOS `delete-account`, inventory §6). */
+public const val DELETE_ACCOUNT_TAG: String = "delete-account"
+
 /**
- * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: AI & Automation ▸ AI Shortcuts Pack, and Account's deletion, backup and recovery
- * rows. Travel ▸ Scan Calendar Now is on only with Calendar Scanning on and the calendar readable ([calendarAccess]). [onResetRoute] and [onClearHistory] ask before they act.
+ * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. Account's
+ * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now is on only with Calendar
+ * Scanning on and the calendar readable ([calendarAccess]). [onResetRoute], [onClearHistory], [onDeleteAccount] and
+ * [onBackUpUnassigned] ask before they act; [onResumeDeletion] opens Delete Account.
  */
 @Composable
 internal fun settingsSections(
@@ -60,17 +64,21 @@ internal fun settingsSections(
     onLoyaltyCards: () -> Unit = {},
     onHousehold: () -> Unit = {},
     onStoreLocations: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
+    onResumeDeletion: () -> Unit = {},
+    onBackUpUnassigned: () -> Unit = {},
+    onAiShortcuts: () -> Unit = {},
     calendarAccess: Boolean = false,
 ): List<FormSection> =
     listOfNotNull(
-        accountSection(state.account, actions, onSignOut),
+        accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
         alertsSection(state.alerts, notificationAccess, actions).takeIf { state.alerts.isShown },
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
         featuresSection(state, actions, onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
-        aiSection(state, actions),
+        aiSection(state, actions, onAiShortcuts),
         travelSection(state, actions, calendarAccess),
         listsSection(state, actions),
         dataSection(state.data, actions, onClearHistory),
@@ -91,11 +99,20 @@ private fun switchRow(
 
 // Account (:262-347)
 
+/**
+ * Signed in (:264-328): the account, its display name and any error, Back Up Unassigned Personal Lists (always: it
+ * adopts whatever no account backs up), Sign Out (off while a deletion is pending, :321), Resume Account Deletion and
+ * its note while one is, and Delete Account. iOS's three recovery rows (:304-318) read data Android never has. iOS's `styledRow` draws every button in the
+ * style's text colour, Sign Out and Delete Account too (settings-account-*).
+ */
 @Composable
 private fun accountSection(
     rows: AccountRows,
-    actions: SettingsActions,
     onSignOut: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onResumeDeletion: () -> Unit,
+    onBackUpUnassigned: () -> Unit,
+    actions: SettingsActions,
 ): FormSection {
     val header = stringResource(R.string.settings_account)
     if (!rows.isSignedIn) {
@@ -138,25 +155,44 @@ private fun accountSection(
                 }
             }
         }
+    val backUp: @Composable (RowPosition) -> Unit = { position ->
+        ActionRow(position, stringResource(R.string.settings_backup), onBackUpUnassigned)
+    }
     val signOut: @Composable (RowPosition) -> Unit = { position ->
-        ActionRow(
-            position,
-            stringResource(R.string.settings_sign_out),
-            onSignOut,
-            enabled = !rows.signOutBlocked,
-            titleStyle = body(ClearlistTheme.tokens.system.red),
-        )
+        ActionRow(position, stringResource(R.string.settings_sign_out), onSignOut, enabled = !rows.signOutBlocked)
+    }
+    val resume: (@Composable (RowPosition) -> Unit)? =
+        if (rows.deletionPending) {
+            { position -> ActionRow(position, stringResource(R.string.settings_resume_deletion), onResumeDeletion) }
+        } else {
+            null
+        }
+    val resumeNote: (@Composable (RowPosition) -> Unit)? =
+        if (rows.deletionPending) {
+            { position ->
+                FormRow(position, vertical = 12.dp) {
+                    BasicText(
+                        stringResource(R.string.settings_resume_deletion_note),
+                        style = textStyle(AppTextStyle.CALLOUT, secondaryText()),
+                    )
+                }
+            }
+        } else {
+            null
+        }
+    val delete: @Composable (RowPosition) -> Unit = { position ->
+        ActionRow(position, stringResource(R.string.settings_delete_account), onDeleteAccount, Modifier.tagged(DELETE_ACCOUNT_TAG))
     }
     return FormSection(
         header,
-        listOfNotNull(signedIn, name, error, signOut),
+        listOfNotNull(signedIn, name, error, backUp, signOut, resume, resumeNote, delete),
         footer = stringResource(R.string.settings_account_footer),
     )
 }
 
 /**
- * The display name others see (:273-302): the field (words capitalised, capped at 60 as it's typed), then Save in the
- * accent, a spinner while saving, or the green tick once saved. Save is off for a blank name or the one already saved.
+ * The display name others see (:273-302): the field (words capitalised, capped at 60 as it's typed), then Save (14
+ * semibold), a spinner while saving, or the green tick once saved. Save is off for a blank name or the one already saved.
  */
 @Composable
 private fun DisplayNameRow(
@@ -190,7 +226,8 @@ private fun DisplayNameRow(
                 BasicText(
                     stringResource(R.string.settings_save),
                     Modifier.clickable(enabled = rows.canSaveName, role = Role.Button, onClick = actions.saveName),
-                    style = appText(14f, if (rows.canSaveName) colors.accent else secondaryText(), FontWeight.SemiBold),
+                    // In the style's text colour, as `styledRow` draws every button (settings-account-*'s Save).
+                    style = appText(14f, if (rows.canSaveName) colors.text else secondaryText(), FontWeight.SemiBold),
                 )
         }
     }
@@ -349,12 +386,13 @@ private fun featuresSection(
         ),
     )
 
-// AI & Automation (:664-692): AI Shortcuts Pack comes with its screen.
+// AI & Automation (:664-692): the switches, then AI Shortcuts Pack pushed.
 
 @Composable
 private fun aiSection(
     state: SettingsState,
     actions: SettingsActions,
+    onAiShortcuts: () -> Unit,
 ): FormSection {
     val master = switchRow(state, actions, AiSettings.MASTER, { stringResource(R.string.settings_ai_enable) }, symbol = "wand.and.stars")
     val permissions =
@@ -367,6 +405,15 @@ private fun aiSection(
                 switchRow(state, actions, AppSetting.AI_READING_SPENDING, { stringResource(R.string.settings_ai_reading_spending) }),
                 switchRow(state, actions, AppSetting.AI_CREATING_LISTS, { stringResource(R.string.settings_ai_creating_lists) }),
                 switchRow(state, actions, AppSetting.AI_CHECKING_OFF, { stringResource(R.string.settings_ai_checking_off) }),
+                { position ->
+                    ActionRow(
+                        position,
+                        stringResource(R.string.settings_ai_shortcuts),
+                        onAiShortcuts,
+                        symbol = "sparkles.rectangle.stack",
+                        chevron = true,
+                    )
+                },
             )
         }
     return FormSection(
