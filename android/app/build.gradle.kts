@@ -121,6 +121,8 @@ dependencies {
     implementation(project(":feature:settings"))
     // The home-screen widget and its Select List screen.
     implementation(project(":widget"))
+    // The share target: "Add to Clearlist" over the app that shared.
+    implementation(project(":feature:share"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)

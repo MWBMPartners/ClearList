@@ -68,6 +68,8 @@ if (androidSdkAvailable) {
         ":feature:barcode",
         ":feature:auth",
         ":feature:settings",
+        // The share target (iOS ClearlistShare): text and links shared from other apps.
+        ":feature:share",
         // The home-screen widget (Glance) and its Select List screen.
         ":widget",
         ":app",
