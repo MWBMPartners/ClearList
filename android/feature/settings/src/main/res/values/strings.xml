@@ -174,4 +174,54 @@
     <!-- iOS `ContentUnavailableView.search(text:)`. %1$s: what was typed. -->
     <string name="currency_no_results">No Results for “%1$s”</string>
     <string name="currency_no_results_hint">Check the spelling or try a new search.</string>
+
+    <!-- Features ▸ Loyalty Cards (ViewsLoyaltyCardsView.swift:15-164). -->
+    <string name="loyalty_title">Loyalty Cards</string>
+    <string name="loyalty_add_card">Add Card</string>
+    <string name="loyalty_empty_title">No Loyalty Cards</string>
+    <string name="loyalty_empty_message">Add your loyalty cards to track\npoints earned from receipts.</string>
+    <string name="loyalty_delete">Delete</string>
+    <!-- %1$s: the card's name, or loyalty_delete_fallback once it has gone. -->
+    <string name="loyalty_delete_title">Delete \"%1$s\"?</string>
+    <string name="loyalty_delete_fallback">card</string>
+    <string name="loyalty_delete_message">The card number and points settings will be removed. This can\'t be undone.</string>
+    <!-- Add Loyalty Card (:168-323). -->
+    <string name="loyalty_add_title">Add Loyalty Card</string>
+    <string name="loyalty_choose_template">Choose a Template</string>
+    <string name="loyalty_custom_emoji" translatable="false">📋</string>
+    <string name="loyalty_custom">Custom</string>
+    <string name="loyalty_card_details">Card Details</string>
+    <string name="loyalty_card_name">Card Name</string>
+    <string name="loyalty_store_name">Store Name</string>
+    <string name="loyalty_card_number">Card Number (optional)</string>
+    <string name="loyalty_points_system">Points System</string>
+    <string name="loyalty_points_name">Points Name</string>
+    <!-- %1$s: one unit of the app's currency, "£1". -->
+    <string name="loyalty_points_per">Points per %1$s</string>
+    <!-- %1$s: "pence" or "cents". -->
+    <string name="loyalty_point_value">Point value (%1$s)</string>
+    <string name="loyalty_rate_placeholder" translatable="false">1.0</string>
+    <!-- The card's detail (:327-444). %1$s: "£1". -->
+    <string name="loyalty_per_spent">per %1$s spent</string>
+    <string name="loyalty_per_point">per point</string>
+
+    <!-- Features ▸ Household (ViewsHouseholdView.swift). -->
+    <string name="household_title">Household</string>
+    <string name="household_add_member">Add Member</string>
+    <!-- The user's capsule beside their name. -->
+    <string name="household_you">You</string>
+    <!-- %1$s: the day they were added, "1 Mar 2026". -->
+    <string name="household_member_since">Member since %1$s</string>
+    <string name="household_empty_title">Household Members</string>
+    <string name="household_empty_message">Track who does the shopping\nand compare spending per person.</string>
+    <string name="household_delete">Delete</string>
+    <!-- %1$s: the member's name. -->
+    <string name="household_delete_title">Delete \"%1$s\"?</string>
+    <string name="household_delete_message">They\'ll be removed from your household. This can\'t be undone.</string>
+    <!-- Add Member (:182-283). -->
+    <string name="household_name">Name</string>
+    <string name="household_member_name">Member name</string>
+    <string name="household_avatar">Avatar</string>
+    <string name="household_color">Color</string>
+    <string name="household_add">Add</string>
 </resources>

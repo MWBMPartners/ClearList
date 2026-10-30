@@ -84,11 +84,16 @@ internal fun SheetBar(
     }
 }
 
-/** A sheet bar's text button on iOS 26's glass capsule, 44 tall ("Done"). */
+/**
+ * A sheet bar's text button on iOS 26's glass capsule, 44 tall ("Done"). Off ([enabled] false, iOS `.disabled`) it
+ * does nothing and TalkBack says so, but it's drawn as it is on: iOS 26 draws a sheet's disabled confirmation button
+ * undimmed (loyalty-add-*'s Save with no card name).
+ */
 @Composable
 internal fun SheetButton(
     text: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val shape = StyleMetrics.Capsule
@@ -97,11 +102,38 @@ internal fun SheetButton(
             .height(44.dp)
             .glass(shape)
             .clip(shape)
-            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
             .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center,
     ) { BasicText(text, style = appText(17f, ClearlistTheme.colors.text), maxLines = 1) }
 }
+
+/** A sheet bar's image button (a toolbar `Image(systemName:)` with an accessibility label): [symbol] in a 44-point glass circle. */
+@Composable
+internal fun SheetIconButton(
+    symbol: String,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val shape = StyleMetrics.Capsule
+    Box(
+        Modifier
+            .size(44.dp)
+            .glass(shape)
+            .clip(shape)
+            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Symbol(symbol, ICON_BUTTON_POINTS, ClearlistTheme.colors.text) }
+}
+
+/** UIKit's (elevated) `systemBackground`, which a sheet shows where no Form or List draws the style's canvas: white, or #1C1C1E in dark. */
+@Composable
+@ReadOnlyComposable
+internal fun systemSheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
+
+/** A toolbar symbol's size: the bar's 17-point text style, a little larger as UIKit draws bar images (loyalty-*'s +). */
+private const val ICON_BUTTON_POINTS = 19f
 
 /** A pushed screen's back button: UIKit's `chevron.backward` in a 44-point glass circle (as Archive's). */
 @Composable

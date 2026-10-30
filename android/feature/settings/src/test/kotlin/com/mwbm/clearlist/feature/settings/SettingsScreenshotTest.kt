@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
  * section with something in them (settings-routes and settings-data), Receipt AI with the month's scans and a saved key
  * (settings-receiptai; both from tools/ios_gallery_settings_data.patch), and the
  * Currency picker (currency). Written to src/test/screenshots/settings/; `check` compares them pixel for pixel. iOS
- * shows rows Android draws only once their tasks land (Features ▸ Loyalty Cards, Household and Store Locations…), and
+ * shows rows Android draws only once their tasks land (Features ▸ Store Locations…), and
  * Data's iCloud Sync, which Android has no counterpart for, so some pages don't line up row for row.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)

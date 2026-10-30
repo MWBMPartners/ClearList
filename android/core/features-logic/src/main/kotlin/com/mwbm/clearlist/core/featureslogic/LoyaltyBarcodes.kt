@@ -52,7 +52,39 @@ public sealed interface LoyaltyBarcode {
     public data class Matrix(
         val width: Int,
         val rows: List<List<Boolean>>,
-    ) : LoyaltyBarcode
+    ) : LoyaltyBarcode {
+        /** A Code 128's single row of bars, rather than a QR code's square. */
+        val isBars: Boolean get() = rows.size == 1
+
+        /**
+         * The quiet zone Core Image draws around the code, in modules (iOS `CICode128BarcodeGenerator`'s
+         * `inputQuietSpace`, 10, on every side; `CIQRCodeGenerator`'s one-module margin).
+         */
+        val quietZone: Int get() = if (isBars) CODE_128_QUIET_ZONE else QR_QUIET_ZONE
+
+        /** The picture's width in modules, quiet zone included (Core Image's 143 for a 16-digit Code 128, 23 for a small QR). */
+        val imageWidth: Int get() = width + 2 * quietZone
+
+        /** Its height: a Code 128's bars are 32 modules tall (`inputBarcodeHeight`), so 52 with the quiet zone. */
+        val imageHeight: Int get() = (if (isBars) CODE_128_HEIGHT else rows.size) + 2 * quietZone
+
+        /** Whether the module at ([x], [y]) of the picture (quiet zone included, top left first) is dark. */
+        public fun isDark(
+            x: Int,
+            y: Int,
+        ): Boolean {
+            val column = x - quietZone
+            val row = y - quietZone
+            if (column !in 0 until width || row < 0 || row >= imageHeight - 2 * quietZone) return false
+            return rows[if (isBars) 0 else row][column]
+        }
+
+        private companion object {
+            const val CODE_128_QUIET_ZONE = 10
+            const val CODE_128_HEIGHT = 32
+            const val QR_QUIET_ZONE = 1
+        }
+    }
 
     public companion object {
         /**
