@@ -44,7 +44,7 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
  * build isn't drawn until they do: AI & Automation ▸ AI Shortcuts Pack, and Account's deletion, backup and recovery
- * rows. Travel ▸ Scan Calendar Now shows as iOS shows it without calendar access: off. [onResetRoute] and [onClearHistory] ask before they act.
+ * rows. Travel ▸ Scan Calendar Now is on only with Calendar Scanning on and the calendar readable ([calendarAccess]). [onResetRoute] and [onClearHistory] ask before they act.
  */
 @Composable
 internal fun settingsSections(
@@ -60,6 +60,7 @@ internal fun settingsSections(
     onLoyaltyCards: () -> Unit = {},
     onHousehold: () -> Unit = {},
     onStoreLocations: () -> Unit = {},
+    calendarAccess: Boolean = false,
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, actions, onSignOut),
@@ -70,7 +71,7 @@ internal fun settingsSections(
         featuresSection(state, actions, onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions),
-        travelSection(state, actions),
+        travelSection(state, actions, calendarAccess),
         listsSection(state, actions),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
@@ -382,6 +383,7 @@ private fun aiSection(
 private fun travelSection(
     state: SettingsState,
     actions: SettingsActions,
+    calendarAccess: Boolean,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_travel),
@@ -394,13 +396,13 @@ private fun travelSection(
                 symbol = "calendar.badge.clock",
             ),
             { position ->
-                // iOS turns this on only with calendar access, which the app doesn't ask for yet (the travel task does).
+                // iOS `.disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())`.
                 ActionRow(
                     position,
                     stringResource(R.string.settings_scan_calendar_now),
-                    {},
+                    actions.scanCalendar,
                     symbol = "magnifyingglass",
-                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && HAS_CALENDAR_ACCESS,
+                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
                 )
             },
         ),
@@ -449,9 +451,6 @@ private fun aboutSection(
 @Composable
 @ReadOnlyComposable
 private fun footnote(color: Color): TextStyle = textStyle(AppTextStyle.FOOTNOTE, color)
-
-/** Calendar access (iOS `hasCalendarAccess`): the app doesn't declare or ask for `READ_CALENDAR` until travel detection is built. */
-private const val HAS_CALENDAR_ACCESS = false
 
 private val STYLE_ROW_PADDING = 18.5.dp
 private val STACK_ROW_PADDING = 15.dp

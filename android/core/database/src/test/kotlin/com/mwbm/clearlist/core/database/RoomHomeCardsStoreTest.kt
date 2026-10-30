@@ -85,4 +85,45 @@ class RoomHomeCardsStoreTest : DatabaseTest() {
             assertTrue(stored.getValue(rome.id).isConvertedToList)
             assertEquals(id(9), stored.getValue(rome.id).convertedListID)
         }
+
+    /** iOS Cycle1HomeTests `dismissedAndConvertedTripsAreNotSuggestedAgain`, on Room. */
+    @Test
+    fun `dismissed and converted trips are not suggested again`() =
+        runTest {
+            fun trip(
+                eventId: String?,
+                dismissed: Boolean = false,
+                converted: Boolean = false,
+            ) = DetectedTrip(
+                destination = "Paris",
+                startDate = T0,
+                endDate = T0,
+                calendarEventId = eventId,
+                isDismissed = dismissed,
+                isConvertedToList = converted,
+            )
+            store.saveTrip(trip("dismissed", dismissed = true))
+            store.saveTrip(trip("converted", converted = true))
+            store.saveTrip(trip("pending"))
+
+            val recurring = trip("new")
+            val scanned = listOf(trip("dismissed"), trip("converted"), trip("pending"), recurring, trip("new"), trip(null))
+            val unseen = store.addUnseenCalendarTrips(scanned)
+
+            assertEquals(listOf(recurring), unseen)
+            assertEquals(4, db.detectedTripDao().all().size)
+            assertEquals(
+                listOf("pending", "new"),
+                db
+                    .detectedTripDao()
+                    .all()
+                    .map { it.toDomain() }
+                    .filter {
+                        !it.isDismissed &&
+                            !it.isConvertedToList
+                    }.map { it.calendarEventId },
+            )
+            // Scanned again, nothing new.
+            assertTrue(store.addUnseenCalendarTrips(scanned).isEmpty())
+        }
 }

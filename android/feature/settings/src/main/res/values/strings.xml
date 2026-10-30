@@ -101,6 +101,13 @@
     <string name="settings_calendar_scanning">Calendar Scanning</string>
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
+    <!-- Scan Calendar Now's alert (:728-732). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
+    <string name="settings_travel_scan_title">Calendar Scan Complete</string>
+    <plurals name="settings_travel_scan_found">
+        <item quantity="one">Found %1$d new upcoming trip.</item>
+        <item quantity="other">Found %1$d new upcoming trips.</item>
+    </plurals>
+    <string name="settings_ok">OK</string>
 
     <!-- Lists (:738-759); the list types' names (ModelsEnums.swift:23-31). -->
     <string name="settings_lists">Lists</string>

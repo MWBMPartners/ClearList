@@ -219,6 +219,13 @@
 #                          it (nothing typed, Save off; no location fix needed)
 # (The gallery pushes the page and only then fills it: pushed straight from the gallery, its filtered list query kept it
 # from showing. A tap on the Store Locations row isn't affected.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_travel.patch shows travel detection, in British English. Home with the gallery's
+# lists under one pending trip, replaced on every launch (capture it on an app with no receipts, as receipt-detected, or
+# a Buy Again card shows above it):
+#   trip                   "Trip to Lisbon detected!", "12 Nov 2026 – 16 Nov 2026 · City", Create Packing List
+# and, with CLEARLIST_IOS_OUT=docs/ios-reference/settings, calendar access treated as granted and Calendar Scanning on:
+#   settings-travel        Settings scrolled to Travel: Calendar Scanning, Scan Calendar Now enabled
+#   settings-travel-scan   the same with "Calendar Scan Complete" up: "Found 1 new upcoming trip."
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
@@ -274,7 +281,7 @@ for screen in "${screens[@]}"; do
       # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
       # as in Britain, as the Android screenshots are taken.
       case "$screen" in
-        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|stores*|save-store*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|stores*|save-store*|trip*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
       esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
@@ -283,7 +290,7 @@ for screen in "${screens[@]}"; do
       case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|stores*|save-store*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|stores*|save-store*|trip*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every

@@ -4,6 +4,9 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
@@ -121,14 +124,42 @@ class SettingsScreenshotTest(
         capture("settings-data")
     }
 
+    /** iOS `settings-travel-*`: Travel with the calendar readable, so Scan Calendar Now is on. */
+    @Test
+    fun travel() {
+        scrolledTo("Travel", TRAVEL_HEADER_TOP, SettingsSamples.opened(style, dark), calendarAccess = true)
+        capture("settings-travel")
+    }
+
+    /** iOS `settings-travel-scan-*`: "Calendar Scan Complete" over it, one trip found (Material's alert, a window of its own). */
+    @Test
+    fun travelScan() {
+        val opened = SettingsSamples.opened(style, dark)
+        var state by mutableStateOf(opened)
+        val scroll = ScrollState(0)
+        compose.showSettings(style, dark) { SettingsFrame(state, scroll = scroll, calendarAccess = true) }
+        val header =
+            compose
+                .onNode(hasText("Travel") and isHeading())
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        val density = density()
+        compose.runOnIdle { runBlocking { scroll.scrollBy(header - TRAVEL_HEADER_TOP * density) } }
+        // The alert comes up once the page is where iOS's is: it's a window of its own.
+        state = opened.copy(travelScanFound = 1)
+        compose.waitForIdle()
+        compose.captureScreen("src/test/screenshots/settings/settings-travel-scan-${style.raw}-$mode.png")
+    }
+
     /** Settings showing [state], scrolled so the header [title]'s text starts [top] points below the screen's top. */
     private fun scrolledTo(
         title: String,
         top: Float,
         state: SettingsState,
+        calendarAccess: Boolean = false,
     ) {
         val scroll = ScrollState(0)
-        compose.showSettings(style, dark) { SettingsFrame(state, scroll = scroll) }
+        compose.showSettings(style, dark) { SettingsFrame(state, scroll = scroll, calendarAccess = calendarAccess) }
         val header =
             compose
                 .onNode(hasText(title) and isHeading())
@@ -165,6 +196,9 @@ class SettingsScreenshotTest(
         private const val ROUTES_HEADER_TOP = 422.5f
         private const val EMPTY_ROUTES_HEADER_TOP = 314f
         private const val DATA_HEADER_TOP = 428.5f
+
+        /** settings-travel-*: the Travel header 6 px lower than the routes' in iOS's 1000 px captures. */
+        private const val TRAVEL_HEADER_TOP = 428f
         private const val RECEIPT_AI_HEADER_TOP = 313f
 
         @JvmStatic

@@ -81,6 +81,26 @@ class HomeScreenshotTest(
         compose.mainClock.advanceTimeBy(ENTRANCE_MILLIS)
     }
 
+    /**
+     * iOS `trip-<style>-<mode>.png` (tools/ios_gallery_travel.patch): the trip card for Lisbon, 12 to 16 November 2026, a
+     * city trip, over the gallery's lists, as captured in the morning of 30 October 2026 (Soft's "Good morning").
+     */
+    @Test
+    fun trip() {
+        val at = Instant.parse("2026-10-30T10:50:00Z")
+        val trip =
+            DetectedTrip(
+                destination = "Lisbon",
+                startDate = Instant.parse("2026-11-12T12:00:00Z"),
+                endDate = Instant.parse("2026-11-16T12:00:00Z"),
+                tripTypeRaw = TripType.CITY.raw,
+                calendarEventId = "gallery-trip",
+            )
+        val state = HomeSamples.state(seed = HomeSamples.seed(at.minusSeconds(10)), cards = HomeCards(trip = trip)).copy(now = at)
+        compose.showHome(style, dark, state)
+        compose.captureRoot("src/test/screenshots/home/trip-${style.raw}-${if (dark) "dark" else "light"}.png")
+    }
+
     /** iOS `assign-home-<style>-<mode>.png` (tools/ios_gallery_assign.patch): the Example list's "1 yours". */
     @Test
     fun assignHome() {

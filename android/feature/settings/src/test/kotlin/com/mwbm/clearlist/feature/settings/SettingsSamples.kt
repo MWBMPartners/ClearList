@@ -121,6 +121,7 @@ internal fun SettingsFrame(
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
     license: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
+    calendarAccess: Boolean = false,
 ) {
     CompositionLocalProvider(LocalSheetsInPlace provides SheetsInPlace(topInset = 62.dp, bottomInset = 34.dp)) {
         Box(Modifier.fillMaxSize().background(ClearlistTheme.colors.canvas)) {
@@ -136,6 +137,7 @@ internal fun SettingsFrame(
                 notificationAccess = notificationAccess,
                 initialLicense = license,
                 subpages = subpages,
+                calendarAccess = calendarAccess,
             )
         }
     }
