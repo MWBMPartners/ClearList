@@ -70,12 +70,17 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.Prompt
+import com.mwbm.clearlist.core.designsystem.component.PromptButton
+import com.mwbm.clearlist.core.designsystem.component.PromptMessage
+import com.mwbm.clearlist.core.designsystem.component.PromptTextField
 import com.mwbm.clearlist.core.designsystem.component.SwipeToConfirmRow
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.ShoppingModeContent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
+import com.mwbm.clearlist.core.featureslogic.StoreLocations
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
@@ -102,6 +107,10 @@ public class ShoppingModeActions(
      * `StartShopping` does so through [ShoppingModeViewModel.scanReceipt]): null, and the button not drawn, without one.
      */
     public val scanReceipt: (() -> Unit)? = null,
+    /** "Save Store Location?" ▸ Save with the name typed. */
+    public val saveStore: (String) -> Unit = {},
+    /** "Save Store Location?" ▸ Not Now. */
+    public val notNow: () -> Unit = {},
 )
 
 /**
@@ -152,6 +161,8 @@ public fun ShoppingModeScreen(
                 keepShopping = viewModel::keepShopping,
                 finish = { viewModel.finish() },
                 scanReceipt = onScanReceipt,
+                saveStore = viewModel::saveStore,
+                notNow = viewModel::notNow,
             )
         }
     FullScreenCover(cover, onBack = { if (state.summary != null) viewModel.keepShopping() else close() }) {
@@ -198,6 +209,33 @@ internal fun ShoppingMode(
                 onScanReceipt = actions.scanReceipt?.takeIf { summary.isGrocery },
             )
         }
+    }
+    if (state.savingStore) SaveStorePrompt(actions.saveStore, actions.notNow)
+}
+
+/**
+ * "Save Store Location?" (ViewsShoppingModeView.swift:284-310), over the summary after Finish: a "Store name" field,
+ * Save (off while the name is blank) and Not Now; either closes shopping mode. [initialName] for screenshots.
+ */
+@Composable
+internal fun SaveStorePrompt(
+    onSave: (String) -> Unit,
+    onNotNow: () -> Unit,
+    initialName: String = "",
+) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    val canSave = StoreLocations.savedName(name) != null
+    Prompt(
+        stringResource(R.string.shopping_save_store_title),
+        onDismiss = onNotNow,
+        buttons = {
+            PromptButton(stringResource(R.string.shopping_save_store_not_now), onNotNow, bold = true)
+            PromptButton(stringResource(R.string.shopping_save_store_save), { onSave(name) }, enabled = canSave)
+        },
+    ) {
+        PromptMessage(stringResource(R.string.shopping_save_store_message))
+        Spacer(Modifier.height(16.dp))
+        PromptTextField(name, { name = it }, stringResource(R.string.shopping_save_store_name), onDone = { if (canSave) onSave(name) })
     }
 }
 

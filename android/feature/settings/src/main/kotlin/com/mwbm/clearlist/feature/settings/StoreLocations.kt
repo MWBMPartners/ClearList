@@ -1,0 +1,451 @@
+package com.mwbm.clearlist.feature.settings
+
+import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.Prompt
+import com.mwbm.clearlist.core.designsystem.component.PromptButton
+import com.mwbm.clearlist.core.designsystem.component.PromptMessage
+import com.mwbm.clearlist.core.designsystem.component.PromptTextField
+import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.LocationProblem
+import com.mwbm.clearlist.core.featureslogic.LocationRequest
+import com.mwbm.clearlist.core.featureslogic.StoreAccessBanner
+import com.mwbm.clearlist.core.featureslogic.LocationPermissions
+import com.mwbm.clearlist.core.featureslogic.StoreLink
+import com.mwbm.clearlist.core.featureslogic.StoreLocationRow
+import com.mwbm.clearlist.core.featureslogic.StoreLocations
+import com.mwbm.clearlist.core.platform.AndroidLocationAccess
+import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
+import java.time.ZoneId
+import java.util.UUID
+
+// Settings ▸ Store Locations (iOS `StoreLocationsView`, ViewsStoreLocationsView.swift), measured against
+// docs/ios-reference/stores/stores-*.
+
+/** What Store Locations' controls do: the view model's, except asking Android, which [StoreLocationsRoute] does. */
+@Immutable
+internal class StoreLocationsActions(
+    /** The banner's button. */
+    val enableArrivalAlerts: () -> Unit = {},
+    /** The toolbar's +: true when Add Store may open. */
+    val add: () -> Boolean = { true },
+    /** Add Store ▸ Use Current Location with the name typed. */
+    val useCurrentLocation: (String) -> Unit = {},
+    /** "Location Unavailable" ▸ Open Settings: the app's page in Android's settings. */
+    val openSettings: () -> Unit = {},
+    /** "Location Unavailable" closed. */
+    val dismissProblem: () -> Unit = {},
+    val link: (storeId: UUID, listId: UUID?) -> Unit = { _, _ -> },
+    val delete: (UUID) -> Unit = {},
+)
+
+/**
+ * Settings ▸ Store Locations on its own view model, made as the page is pushed and cleared once it has been popped.
+ * Location access is read from Android as the page shows and comes back (from Android's settings, say) and after each
+ * prompt; the prompts the view model asks for are shown here: notifications first when arrival alerts are being turned
+ * on (iOS asks for both), then foreground location, or background location ("Allow all the time", Android 10+, which
+ * Android 11+ shows as the app's location page in its settings).
+ */
+@Composable
+internal fun StoreLocationsRoute(onBack: () -> Unit) {
+    val viewModel = pageViewModel<StoreLocationsViewModel>()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val read = { AndroidLocationAccess.read(context, viewModel.askedBefore, activity) }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.accessChanged(read())
+        onPauseOrDispose {}
+    }
+    val askForeground =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { viewModel.promptAnswered(read()) }
+    val askBackground =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.promptAnswered(read()) }
+    val askLocation: (LocationRequest) -> Unit = { request ->
+        when (request) {
+            LocationRequest.ASK_WHEN_IN_USE -> askForeground.launch(AndroidLocationAccess.foregroundPermissions)
+            LocationRequest.ASK_ALWAYS ->
+                if (AndroidLocationAccess.hasBackgroundPermission) {
+                    askBackground.launch(AndroidLocationAccess.BACKGROUND_PERMISSION)
+                } else {
+                    viewModel.promptAnswered(read())
+                }
+        }
+    }
+    // Arrival alerts need notifications too (iOS asks for them with location): asked once, then location.
+    val notificationPrompt = LocalNotificationPrompt.current
+    var afterNotifications by remember { mutableStateOf<LocationRequest?>(null) }
+    val askNotifications =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            notificationPrompt?.answered(allowed)
+            afterNotifications?.let(askLocation)
+            afterNotifications = null
+        }
+    val asking by rememberUpdatedState(askLocation)
+    LaunchedEffect(state.ask) {
+        val ask = state.ask ?: return@LaunchedEffect
+        viewModel.askShown()
+        if (ask.notifications &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            notificationPrompt != null &&
+            !notificationPrompt.hasAsked
+        ) {
+            notificationPrompt.asking()
+            afterNotifications = ask.location
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            asking(ask.location)
+        }
+    }
+    val actions =
+        remember(viewModel, context) {
+            StoreLocationsActions(
+                enableArrivalAlerts = viewModel::enableArrivalAlerts,
+                add = viewModel::addTapped,
+                useCurrentLocation = viewModel::useCurrentLocation,
+                openSettings = {
+                    try {
+                        context.startActivity(AndroidLocationAccess.settingsIntent(context))
+                    } catch (_: ActivityNotFoundException) {
+                        // No settings app to open.
+                    }
+                },
+                dismissProblem = viewModel::problemDismissed,
+                link = viewModel::link,
+                delete = viewModel::delete,
+            )
+        }
+    StoreLocationsPage(state, actions, onBack)
+}
+
+/**
+ * Store Locations, pushed from Settings ▸ Features: "Store Locations" with Back and +; the banner while location isn't
+ * allowed ("Location Access Required" / Enable Location) or arrival alerts can't fire ("Arrival Alerts Off" / Turn On
+ * Arrival Alerts); then the saved stores ("Saved Stores": a red pin, the name, how long ago it was last visited, and its
+ * Linked List picker; a swipe deletes, at once as iOS's `onDelete` does) or "No saved stores". + opens "Add Store",
+ * which saves where the phone is under the name typed. [initialAdding] and [initialName] open it as screenshots need it.
+ */
+@Composable
+internal fun StoreLocationsPage(
+    state: StoreLocationsState,
+    actions: StoreLocationsActions,
+    onBack: () -> Unit,
+    scroll: ScrollState = rememberScrollState(),
+    initialAdding: Boolean = false,
+    initialName: String = "",
+    zone: ZoneId = ZoneId.systemDefault(),
+) {
+    var adding by rememberSaveable { mutableStateOf(initialAdding) }
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    val title = stringResource(R.string.stores_title)
+    Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
+        SheetBar(
+            title,
+            leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) },
+            trailing = { SheetIconButton("plus", stringResource(R.string.stores_add)) { if (actions.add()) adding = true } },
+        )
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            if (state.loaded) {
+                FormSections(listOfNotNull(bannerSection(state, actions), storesSection(state, actions, zone)))
+            }
+            Spacer(Modifier.height(footInset() + 32.dp))
+        }
+    }
+    if (adding) {
+        val close = {
+            adding = false
+            name = ""
+        }
+        // iOS's "Add Store" alert (:138-148): the name, Use Current Location, Cancel.
+        Prompt(
+            stringResource(R.string.stores_add_title),
+            onDismiss = close,
+            buttons = {
+                PromptButton(stringResource(R.string.settings_cancel), close, bold = true)
+                PromptButton(stringResource(R.string.stores_use_current_location), {
+                    actions.useCurrentLocation(name)
+                    close()
+                })
+            },
+        ) {
+            PromptMessage(stringResource(R.string.stores_add_message))
+            Spacer(Modifier.height(16.dp))
+            PromptTextField(name, { name = it }, stringResource(R.string.stores_store_name))
+        }
+    }
+    state.problem?.let { problem ->
+        // "Location Unavailable" (:149-165): Open Settings unless there was simply no position, and OK.
+        Prompt(
+            stringResource(R.string.stores_unavailable_title),
+            onDismiss = actions.dismissProblem,
+            buttons = {
+                if (problem != LocationProblem.NO_FIX) {
+                    PromptButton(stringResource(R.string.stores_open_settings), {
+                        actions.dismissProblem()
+                        actions.openSettings()
+                    })
+                }
+                PromptButton(stringResource(R.string.stores_ok), actions.dismissProblem, bold = true)
+            },
+        ) { PromptMessage(stringResource(problem.messageRes())) }
+    }
+}
+
+private fun LocationProblem.messageRes(): Int =
+    when (this) {
+        LocationProblem.DENIED -> R.string.stores_problem_denied
+        LocationProblem.NEEDS_ALWAYS -> R.string.stores_problem_needs_always
+        LocationProblem.NO_FIX -> R.string.stores_problem_no_fix
+    }
+
+/**
+ * The banner (:48-89): its title with `location.slash` or `bell.slash` (15, medium), why (the caption, secondary), and
+ * its button (15, the accent), 8 apart, 4 more above and below than a row; none once arrival alerts can fire.
+ */
+@Composable
+private fun bannerSection(
+    state: StoreLocationsState,
+    actions: StoreLocationsActions,
+): FormSection? {
+    val banner = LocationPermissions.banner(state.access)
+    if (banner == StoreAccessBanner.NONE) return null
+    val required = banner == StoreAccessBanner.LOCATION_REQUIRED
+    val title = stringResource(if (required) R.string.stores_access_required else R.string.stores_alerts_off)
+    val message = stringResource(if (required) R.string.stores_access_required_message else R.string.stores_alerts_off_message)
+    val button = stringResource(if (required) R.string.stores_enable_location else R.string.stores_turn_on_alerts)
+    return FormSection(
+        null,
+        listOf { position ->
+            val colors = ClearlistTheme.colors
+            FormRow(position, vertical = BANNER_ROW_PADDING) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(BANNER_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                            Symbol(if (required) "location.slash" else "bell.slash", 15f, colors.text)
+                        }
+                        BasicText(title, style = textStyle(AppTextStyle.SUBHEADLINE, colors.text).copy(fontWeight = FontWeight.Medium))
+                    }
+                    BasicText(message, style = textStyle(AppTextStyle.CAPTION, secondaryText()))
+                    BasicText(
+                        button,
+                        Modifier.clickable(role = Role.Button, onClick = actions.enableArrivalAlerts),
+                        style = textStyle(AppTextStyle.SUBHEADLINE, colors.accent),
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** "Saved Stores" and their rows, or "No saved stores" (:91-116). */
+@Composable
+private fun storesSection(
+    state: StoreLocationsState,
+    actions: StoreLocationsActions,
+    zone: ZoneId,
+): FormSection {
+    if (state.rows.isEmpty()) {
+        return FormSection(null, listOf { position -> EmptyStores(position) })
+    }
+    return FormSection(
+        stringResource(R.string.stores_saved),
+        state.rows.map { row -> { position: RowPosition -> StoreRow(position, row, state, actions, zone) } },
+    )
+}
+
+/** "No saved stores" (:93-108): `mappin.circle` (36, secondary), the title and the hint (tertiary), centred, 12 apart. */
+@Composable
+private fun EmptyStores(position: RowPosition) {
+    FormRow(position, vertical = EMPTY_ROW_PADDING) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Symbol("mappin.circle", 36f, secondaryText())
+            BasicText(stringResource(R.string.stores_empty_title), style = textStyle(AppTextStyle.SUBHEADLINE, secondaryText()))
+            BasicText(
+                stringResource(R.string.stores_empty_message),
+                style = textStyle(AppTextStyle.CAPTION, tertiaryLabel()).copy(textAlign = TextAlign.Center),
+            )
+        }
+    }
+}
+
+/**
+ * A saved store (:170-200): `mappin.circle.fill` in red, the name (15 semibold), and the time since its last visit
+ * (the caption, tertiary) at the trailing edge; under them, 6 apart, its Linked List picker. A swipe deletes it.
+ */
+@Composable
+private fun StoreRow(
+    position: RowPosition,
+    row: StoreLocationRow,
+    state: StoreLocationsState,
+    actions: StoreLocationsActions,
+    zone: ZoneId,
+) {
+    val tokens = ClearlistTheme.tokens
+    val colors = tokens.colors
+    val store = row.store
+    SwipeFormRow(
+        position,
+        listOf(SwipeAction(stringResource(R.string.stores_delete), "trash", tokens.system.red) { actions.delete(store.id) }),
+        vertical = STORE_ROW_PADDING,
+        allowsFullSwipe = true,
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Symbol("mappin.circle.fill", 17f, tokens.system.red)
+                Spacer(Modifier.width(PIN_GAP))
+                BasicText(
+                    store.name,
+                    Modifier.weight(1f),
+                    style = appText(15f, colors.text, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                store.lastVisitedAt?.let { visited ->
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(StoreLocations.visitText(visited, state.now, zone), style = textStyle(AppTextStyle.CAPTION, tertiaryLabel()))
+                }
+            }
+            LinkedListPicker(row) { actions.link(store.id, it) }
+        }
+    }
+}
+
+/**
+ * "Linked List" (:185-196): iOS 26's menu `Picker` in the caption font: the title, and at the trailing edge the
+ * choice in the accent with `chevron.up.chevron.down`. A tap opens None, the grocery lists, and "Unavailable list"
+ * for a link to any other list, the chosen one ticked.
+ */
+@Composable
+private fun LinkedListPicker(
+    row: StoreLocationRow,
+    onPick: (UUID?) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.stores_linked_list)
+    val chosen = linkName(row.selected)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.DropdownList) { open = true }
+                .clearAndSetSemantics {
+                    contentDescription = title
+                    stateDescription = chosen
+                    role = Role.DropdownList
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(title, Modifier.weight(1f), style = textStyle(AppTextStyle.CAPTION, colors.text))
+            BasicText(chosen, style = textStyle(AppTextStyle.CAPTION, colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+            Symbol("chevron.up.chevron.down", 10f, colors.accent)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.widthIn(min = 220.dp),
+            shape = RoundedCornerShape(MENU_RADIUS),
+            containerColor = colors.surface,
+        ) {
+            for (link in row.links) {
+                val picked = link == row.selected
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                                if (picked) Symbol("checkmark", 14f, colors.text)
+                            }
+                            BasicText(linkName(link), style = appText(17f, colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onPick(link.listId)
+                    },
+                    modifier = Modifier.semantics { selected = picked },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun linkName(link: StoreLink): String =
+    when (link) {
+        StoreLink.None -> stringResource(R.string.stores_linked_none)
+        is StoreLink.Linked -> link.name
+        is StoreLink.Unavailable -> stringResource(R.string.stores_linked_unavailable)
+    }
+
+/** The Activity hosting [this], for asking whether Android would show a refused prompt again. */
+private fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
+
+/** The banner's row: iOS's 4 above and below inside the List's own. */
+private val BANNER_ROW_PADDING = 15.dp
+private val BANNER_ICON_WIDTH = 30.dp
+private val EMPTY_ROW_PADDING = 27.dp
+private val STORE_ROW_PADDING = 13.dp
+private val PIN_GAP = 8.dp
+private val MENU_RADIUS = 22.dp

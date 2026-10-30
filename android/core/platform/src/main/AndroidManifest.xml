@@ -19,6 +19,17 @@
         then (AndroidSpeechRecognition).
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+        Store locations (iOS NSLocationWhenInUseUsageDescription and NSLocationAlwaysAndWhenInUseUsageDescription): the
+        position a store is saved at, asked for when a store is first added or arrival alerts are turned on, precise
+        (approximate alone can't place a store or set a geofence) with approximate as Android 12+ wants it asked too.
+        Then, as iOS asks for Always as a second prompt, background location ("Allow all the time", Android 10+),
+        which geofences need to wake the app on arrival (FusedLocationProvider, GmsGeofencing). Play reviews apps
+        that ask for background location: see STATUS M12i for the declaration and disclosure it needs.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Android 11+ shows an app only the recognisers it declares it looks for (SpeechRecognizer.isRecognitionAvailable). -->
     <queries>
         <intent>

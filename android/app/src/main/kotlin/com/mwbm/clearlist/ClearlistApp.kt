@@ -3,11 +3,13 @@ package com.mwbm.clearlist
 import android.app.Application
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.ListReminders
+import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.widget.WidgetUpdates
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** The application (iOS `ClearlistApp`). Hilt's component graph starts here. */
@@ -20,6 +22,8 @@ class ClearlistApp : Application() {
     @Inject lateinit var listReminders: ListReminders
 
     @Inject lateinit var widgetUpdates: WidgetUpdates
+
+    @Inject lateinit var location: LocationService
 
     @Inject
     @ApplicationScope
@@ -37,5 +41,8 @@ class ClearlistApp : Application() {
         listReminders.follow(scope)
         // Placed widgets redraw as the lists change (iOS reloads its widget timelines when the App Group's lists do).
         widgetUpdates.follow(scope)
+        // The stores' geofences, set at every launch as iOS registers its regions when the location manager starts
+        // (a store-arrival relaunch included): Android drops them with cleared data or Play services' own.
+        scope.launch { location.register() }
     }
 }

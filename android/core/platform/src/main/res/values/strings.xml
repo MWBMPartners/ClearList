@@ -4,6 +4,7 @@
     <string name="channel_reminders">Reminders</string>
     <string name="channel_due_items">Due items</string>
     <string name="channel_shared_lists">Shared lists</string>
+    <string name="channel_store_arrival">Store arrival</string>
     <!-- Android's own: iOS shows a trip as a Live Activity, which has no channel. -->
     <string name="channel_shopping">Shopping progress</string>
 </resources>
