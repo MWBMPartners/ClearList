@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -184,7 +186,10 @@ private fun ConceptCard(
                 Modifier.weight(1f),
                 style = appText(14f, colors.text, FontWeight.Medium),
             )
-            Symbol("chevron.right", 14f, colors.text, Modifier.rotate(if (expanded) 90f else 0f))
+            // Turned to point down when open. Right to left the chevron is drawn mirrored, pointing left, so it turns
+            // the other way (M14b).
+            val down = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
+            Symbol("chevron.right", 14f, colors.text, Modifier.rotate(if (expanded) down else 0f))
         }
         if (expanded) {
             Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

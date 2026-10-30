@@ -207,7 +207,8 @@ internal fun SwipeActionsRowLayout(
         }
         Box(
             Modifier
-                .offset { IntOffset((if (rtl) -offset.value else offset.value).roundToInt(), 0) }
+                // Leading-positive moves the row towards its end: offset {} mirrors x right to left itself (M14b).
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
                 .draggable(
                     dragState,
                     Orientation.Horizontal,
@@ -292,7 +293,9 @@ internal fun SwipeToConfirmRowLayout(
     val system = ClearlistTheme.tokens.system
     val haptics = rememberClearlistHaptics()
     val scope = rememberCoroutineScope()
-    // In dp, as the iOS thresholds are.
+    // Right to left the row collects towards its end, the left, and puts back towards its start (M14b).
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // In dp, as the iOS thresholds are; positive is towards the row's end (offset {} mirrors it right to left).
     val offset = remember { SwipeOffset(initialOffset.value) }
     var confirming by remember { mutableStateOf(false) }
     val confirm by rememberUpdatedState(onSwipeConfirm)
@@ -315,7 +318,7 @@ internal fun SwipeToConfirmRowLayout(
                     if (!isEnabled) {
                         Modifier
                     } else {
-                        Modifier.pointerInput(Unit) {
+                        Modifier.pointerInput(rtl) {
                             val minDistance = SwipeToConfirm.MIN_DISTANCE.dp.toPx()
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -332,7 +335,8 @@ internal fun SwipeToConfirmRowLayout(
                                 }
                                 val ended =
                                     horizontalDrag(down.id) { change ->
-                                        offset.value = SwipeToConfirm.offset(checked, (change.position.x - down.position.x).toDp().value)
+                                        val across = (change.position.x - down.position.x).toDp().value
+                                        offset.value = SwipeToConfirm.offset(checked, if (rtl) -across else across)
                                         change.consume()
                                     }
                                 val at = offset.value

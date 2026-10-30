@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift, ViewsComponentsImagePicker.swift), word for word. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- The receipt scanner (iOS ViewsReceiptScannerView.swift:61-292, ViewsComponentsImagePicker.swift:77), word for word. -->
     <string name="scanner_title">Scan Receipt</string>
     <string name="scanner_cancel">Cancel</string>
     <string name="scanner_add_receipt">Add Receipt</string>
@@ -19,19 +19,22 @@
     <string name="scanner_enter_manually">Enter Items Manually</string>
 
     <!--
-        The camera. iOS opens UIKit's camera picker (UIImagePickerController), whose wording is UIKit's own: "Cancel",
-        "Retake", "Use Photo" and VoiceOver's "Take Picture". Android asks for the camera with the system prompt; once
-        it is refused, the camera screen explains with iOS's title for a refused camera (ViewsBarcodeScannerSheet.swift)
-        and iOS's camera usage description (Info.plist NSCameraUsageDescription).
+        The camera, Android only: iOS opens UIKit's camera picker (UIImagePickerController), whose wording is UIKit's
+        own: "Cancel", "Retake", "Use Photo" and VoiceOver's "Take Picture".
     -->
     <string name="camera_take_picture">Take Picture</string>
     <string name="camera_retake">Retake</string>
     <string name="camera_use_photo">Use Photo</string>
+    <!--
+        Android asks for the camera with the system prompt; once it is refused, the camera screen explains with iOS's
+        title for a refused camera (ViewsBarcodeScannerSheet.swift:126, :190) and iOS's camera usage description
+        (Info.plist:24, NSCameraUsageDescription).
+    -->
     <string name="camera_access_needed">Camera Access Needed</string>
     <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>
     <string name="camera_open_settings">Open Settings</string>
 
-    <!-- The receipt review (iOS ViewsReceiptReviewView.swift), word for word. -->
+    <!-- The receipt review (iOS ViewsReceiptReviewView.swift:100-198), word for word. -->
     <string name="review_title">Review Receipt</string>
     <string name="review_store_details">STORE DETAILS</string>
     <string name="review_store">Store</string>
@@ -42,8 +45,8 @@
     <string name="review_card">Card</string>
     <string name="review_card_none">None</string>
     <string name="review_by">By</string>
-    <string name="review_by_nobody">—</string>
-    <!-- A loyalty card or household member in its picker: the emoji, then the name. -->
+    <string name="review_by_nobody" translatable="false">—</string>
+    <!-- A loyalty card or household member in its picker: the emoji, then the name (ViewsReceiptReviewView.swift:181-487). -->
     <string name="review_emoji_name">%1$s %2$s</string>
     <string name="review_items">ITEMS (%1$d)</string>
     <string name="review_new_item">New Item</string>
@@ -53,7 +56,7 @@
     <string name="review_name_placeholder">Item name</string>
     <string name="review_qty">Qty</string>
     <string name="review_unit_price">Unit Price</string>
-    <string name="review_price_placeholder">0.00</string>
+    <string name="review_price_placeholder" translatable="false">0.00</string>
     <string name="review_category">Category</string>
     <string name="review_verified">Verified</string>
     <string name="review_remove_item">Remove Item</string>
@@ -63,7 +66,7 @@
     <string name="review_total">Total</string>
     <string name="review_mismatch">Items total (%1$s) doesn\'t match receipt total (%2$s)</string>
     <string name="review_add_difference">Add Difference</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review". -->
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") need\(n == 1 ? "s" : "") review" (ViewsReceiptReviewView.swift:539). -->
     <plurals name="review_need_review">
         <item quantity="one">%1$d item needs review</item>
         <item quantity="other">%1$d items need review</item>
@@ -71,14 +74,14 @@
     <string name="review_mark_all_verified">Mark All Verified</string>
     <string name="review_save">Save Receipt</string>
     <string name="review_check_off_title">Check off grocery items?</string>
-    <!-- iOS's own words, "Items" whatever the count. -->
-    <string name="review_check_off">Check Off %1$d Items</string>
+    <!-- iOS's own words, "Items" whatever the count (ViewsReceiptReviewView.swift:115, :119, :121). -->
+    <string name="review_check_off" tools:ignore="PluralsCandidate">Check Off %1$d Items</string>
     <string name="review_skip">Skip</string>
-    <string name="review_check_off_message">Found %1$d matching items in %2$s.</string>
+    <string name="review_check_off_message" tools:ignore="PluralsCandidate">Found %1$d matching items in %2$s.</string>
 
     <!--
-        TalkBack's words where VoiceOver reads a symbol iOS gives no label: the stepper's buttons (as Item Details names
-        them), a price alert's direction, and a line's status.
+        TalkBack's words where VoiceOver reads a symbol iOS gives no label: the stepper's buttons, as Item Details names
+        them (ViewsItemDetailSheet.swift:407, :428), then, Android only, a price alert's direction and a line's status.
     -->
     <string name="review_decrease_quantity">Decrease Quantity</string>
     <string name="review_increase_quantity">Increase Quantity</string>
@@ -90,12 +93,12 @@
     <string name="buy_again_title">Buy Again</string>
     <string name="buy_again_cancel">Cancel</string>
     <string name="buy_again_quantity">Qty: %1$d</string>
-    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added". -->
+    <!-- iOS writes "\(n) item\(n == 1 ? "" : "s") added" (ViewsBuyAgainSheet.swift:211). -->
     <plurals name="buy_again_added">
         <item quantity="one">%1$d item added</item>
         <item quantity="other">%1$d items added</item>
     </plurals>
-    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List". -->
+    <!-- iOS writes "Add \(n) Item\(n == 1 ? "" : "s") to List" (ViewsBuyAgainSheet.swift:220-255; ViewsReceiptDetailView.swift:604-610). -->
     <plurals name="buy_again_add">
         <item quantity="one">Add %1$d Item to List</item>
         <item quantity="other">Add %1$d Items to List</item>

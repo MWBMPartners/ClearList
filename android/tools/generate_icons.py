@@ -24,6 +24,31 @@ from pathlib import Path
 
 MATERIAL_SYMBOLS_VERSION = "0.48.2"
 
+# The SF Symbols whose drawables mirror right to left (`android:autoMirrored`, M14b): those that point the way a line
+# reads or stand for lines of text, as Material mirrors its own (its auto-mirrored icons: keyboard_arrow_right, undo,
+# format_list_bulleted, list_alt, assignment, open_in_new, logout, directions_run, help, manage_search, menu_book,
+# library_books, call_split; checklist's mirror image is Material's checklist_rtl). Carts, clocks, charts and
+# up-and-down arrows stay as drawn. RightToLeftComponentsTest checks this list.
+MIRRORED = {
+    "chevron.right",
+    "arrow.uturn.backward",
+    "arrow.uturn.backward.circle.fill",
+    "arrow.uturn.left",
+    "list.bullet",
+    "list.bullet.rectangle",
+    "list.bullet.clipboard",
+    "checklist",
+    "arrow.up.right.square",
+    "rectangle.portrait.and.arrow.right",
+    "figure.run",
+    "questionmark.circle.fill",
+    "text.magnifyingglass",
+    "book",
+    "books.vertical",
+    "arrow.triangle.branch",
+}
+MIRROR_AFTER = '    android:height="24dp"\n'
+
 # SF Symbol → Material Symbol: "name" (outlined), "name:fill" (filled), "ring:name" (glyph in a ring),
 # "disc:name" (glyph cut out of a filled disc; uses the glyph's filled form), or "draw:name" (drawn below, where
 # Material has nothing that means the same: its "toys" is a toy car).
@@ -486,6 +511,9 @@ def main():
         name, xml = drawable(package, spec)
         written[name] = xml
         resources[sf] = name
+    # Right to left, the symbols that point along a line turn round with it (M14b, MIRRORED).
+    for name in sorted({resources[sf] for sf in MIRRORED}):
+        written[name] = written[name].replace(MIRROR_AFTER, MIRROR_AFTER + '    android:autoMirrored="true"\n', 1)
     for old in DRAWABLES.glob(f"{PREFIX}*.xml"):
         if old.stem not in written:
             old.unlink()

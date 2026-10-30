@@ -32,6 +32,10 @@ internal fun Project.configureAndroid(
         defaultConfig.minSdk = libs.sdkLevel("android-minSdk")
         compileOptions.sourceCompatibility = JavaVersion.VERSION_17
         compileOptions.targetCompatibility = JavaVersion.VERSION_17
+        // M14b: debug builds carry Android's pseudo-locales, en-XA (accented and longer) and ar-XB (right to left),
+        // made from the English strings at build time; Robolectric renders screens in them, and so can a device set
+        // to them in Developer options. Release builds never include them.
+        android.buildTypes.matching { it.name == "debug" }.configureEach { isPseudoLocalesEnabled = true }
         testOptions.unitTests.isIncludeAndroidResources = true
         testOptions.unitTests.all {
             // Robolectric reaches into JDK internals; these are the flags it documents for JDK 17+.

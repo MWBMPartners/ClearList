@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The Start Shopping sheet (ViewsCombineShoppingSheet.swift). -->
+    <!-- The Start Shopping sheet (ViewsCombineShoppingSheet.swift:84-213), its counts' nouns worded inline (:142, :158, :195). -->
     <string name="start_shopping_title">Start Shopping</string>
     <string name="start_shopping_cancel">Cancel</string>
     <string name="start_shopping_current_list">Current List</string>
     <plurals name="start_shopping_list_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
     </plurals>
     <plurals name="start_shopping_solo">
-        <item quantity="one">Start Shopping (%d item)</item>
-        <item quantity="other">Start Shopping (%d items)</item>
+        <item quantity="one">Start Shopping (%1$d item)</item>
+        <item quantity="other">Start Shopping (%1$d items)</item>
     </plurals>
     <string name="start_shopping_combine_with">Combine With</string>
     <string name="start_shopping_combine_footer">Items with the same name will be merged and quantities added together.</string>
@@ -18,15 +18,17 @@
     <string name="start_shopping_summary_lists">Lists</string>
     <string name="start_shopping_summary_total">Total items</string>
     <plurals name="start_shopping_combined">
-        <item quantity="one">Start Combined (%d item)</item>
-        <item quantity="other">Start Combined (%d items)</item>
+        <item quantity="one">Start Combined (%1$d item)</item>
+        <item quantity="other">Start Combined (%1$d items)</item>
     </plurals>
     <string name="start_shopping_just">Just %1$s</string>
     <string name="start_shopping_selected">Selected</string>
     <string name="start_shopping_not_selected">Not selected</string>
 
-    <!-- Shopping mode (ViewsShoppingModeView.swift). -->
-    <!-- iOS says "items" whatever the count ("1 of 1 items"), so these stay strings, not plurals. -->
+    <!--
+        Shopping mode (ViewsShoppingModeView.swift:132-727). iOS says "items" whatever the count ("1 of 1 items"), so
+        these stay strings, not plurals.
+    -->
     <string name="shopping_mode_count" tools:ignore="PluralsCandidate">%1$d of %2$d items</string>
     <string name="shopping_mode_tell_everyone">Tell everyone you\'re shopping</string>
     <string name="shopping_mode_everyone_knows">Everyone knows you\'re shopping</string>
@@ -40,17 +42,19 @@
     <string name="shopping_mode_of_budget">of %1$s</string>
     <string name="shopping_mode_done">Done Shopping</string>
 
-    <!-- The summary Done Shopping opens (ShoppingSummaryView). -->
+    <!-- The summary Done Shopping opens (ShoppingSummaryView, ViewsShoppingModeView.swift:819-859). -->
     <string name="shopping_summary_emoji" translatable="false">✅</string>
-    <string name="shopping_summary_count">%1$d of %2$d</string>
+    <string name="shopping_summary_count" tools:ignore="PluralsCandidate">%1$d of %2$d</string>
     <string name="shopping_summary_items_collected">items collected</string>
     <string name="shopping_summary_clears">Finishing clears collected items from this list. The trip is saved in Archive.</string>
     <string name="shopping_summary_scan_receipt">Scan Receipt</string>
     <string name="shopping_summary_finish">Finish</string>
     <string name="shopping_summary_keep_shopping">Keep Shopping</string>
 
-    <!-- Combined shopping mode (ViewsCombinedShoppingModeView.swift, ModelsCombinedSession.swift); its Finish and Keep
-         Shopping are the summary's above. iOS says "lists" whatever the count, so these stay strings, not plurals. -->
+    <!--
+        Combined shopping mode (ViewsCombinedShoppingModeView.swift:145-159, ModelsCombinedSession.swift:50); its Finish
+        and Keep Shopping are the summary's above. iOS says "lists" whatever the count, so these stay strings, not plurals.
+    -->
     <string name="combined_shopping_lists_combined" tools:ignore="PluralsCandidate">%1$d lists combined</string>
     <string name="combined_summary_emoji" translatable="false">🎉</string>
     <string name="combined_summary_title">Shopping Complete!</string>

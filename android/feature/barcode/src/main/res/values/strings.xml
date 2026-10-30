@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The barcode scanner (iOS ViewsBarcodeScannerSheet.swift), verbatim. -->
+    <!-- The barcode scanner (iOS ViewsBarcodeScannerSheet.swift:58-192), verbatim. -->
     <string name="barcode_cancel">Cancel</string>
     <string name="barcode_looking_up">Looking up product…</string>
     <string name="barcode_point">Point at a product barcode</string>

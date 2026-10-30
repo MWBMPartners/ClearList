@@ -240,7 +240,12 @@ private fun FilterChip(
                     (if (chip.isChores) "⭐️$progress" else progress)
             }
         }
-    val spoken = stringResource(R.string.filter_chip_label, label.replace("👑 ", "Leader, "), detail.replace("⭐️", "stars "))
+    // TalkBack reads the crown and the star as words, as iOS swaps them for VoiceOver (ViewsListDetailView.swift:2093).
+    val leader = (chip as? PeopleFilterChip.Person)?.takeIf { it.isLeader }
+    val chores = (chip as? PeopleFilterChip.Person)?.takeIf { it.isChores }
+    val spokenLabel = if (leader != null) stringResource(R.string.filter_chip_leader, leader.person.displayName) else label
+    val spokenDetail = if (chores != null) stringResource(R.string.filter_chip_stars, detail.removePrefix("⭐️")) else detail
+    val spoken = stringResource(R.string.filter_chip_label, spokenLabel, spokenDetail)
     Row(
         Modifier
             .heightIn(min = 36.dp)

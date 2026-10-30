@@ -162,13 +162,19 @@ class ShoppingSourcesTest {
     fun `the counted strings say item for one and items otherwise, as iOS does`() {
         val counted = "\\(list.uncheckedCount) \\(list.uncheckedCount == 1 ? \"item\" : \"items\")"
         assertTrue(swift(sheet).contains("Text(\"$counted\")"))
-        assertEquals(mapOf("one" to "%d item", "other" to "%d items"), plurals["start_shopping_list_items"])
+        assertEquals(mapOf("one" to "%1\$d item", "other" to "%1\$d items"), plurals["start_shopping_list_items"])
         val solo = "Start Shopping (\\(primaryList.uncheckedCount) \\(primaryList.uncheckedCount == 1 ? \"item\" : \"items\"))"
         assertTrue(swift(sheet).contains("Text(\"$solo\")"))
-        assertEquals(mapOf("one" to "Start Shopping (%d item)", "other" to "Start Shopping (%d items)"), plurals["start_shopping_solo"])
+        assertEquals(
+            mapOf("one" to "Start Shopping (%1\$d item)", "other" to "Start Shopping (%1\$d items)"),
+            plurals["start_shopping_solo"],
+        )
         val combinedStart = "Start Combined (\\(totalUnchecked) \\(totalUnchecked == 1 ? \"item\" : \"items\"))"
         assertTrue(swift(sheet).contains("Text(\"$combinedStart\")"))
-        assertEquals(mapOf("one" to "Start Combined (%d item)", "other" to "Start Combined (%d items)"), plurals["start_shopping_combined"])
+        assertEquals(
+            mapOf("one" to "Start Combined (%1\$d item)", "other" to "Start Combined (%1\$d items)"),
+            plurals["start_shopping_combined"],
+        )
     }
 
     @Test

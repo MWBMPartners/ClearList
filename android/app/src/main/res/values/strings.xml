@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- iOS product name (Clearlist.xcodeproj, target Clearlist). -->
-    <string name="app_name">Clearlist</string>
+    <!-- iOS's product name (Clearlist.xcodeproj: target Clearlist), as its sign-in screen writes it (ViewsAuthView.swift:106). -->
+    <string name="app_name" translatable="false">Clearlist</string>
 
     <!-- The tabs (ContentView.swift:62, :71; ViewsComponentsStyleKit.swift:20). -->
     <string name="tab_lists">Lists</string>
@@ -15,7 +15,8 @@
     <!--
         The launcher's shortcuts (M13c): iOS's App Shortcuts' shortTitle (AppIntentsShortcutsProvider.swift) as the short
         label and the intent's title (static let title) as the long one. Start Shopping is static (xml/shortcuts.xml);
-        the others are published while AI & Automation allows them (LauncherShortcuts).
+        the others are published while AI & Automation allows them (LauncherShortcuts). iOS:
+        AppIntentsShortcutsProvider.swift:34, :44, :54, :74; AppIntentsGroceryCountIntent.swift:13.
     -->
     <string name="shortcut_start_shopping_short">Start Shopping</string>
     <string name="shortcut_start_shopping_long">Start Shopping</string>
