@@ -1,0 +1,22 @@
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-30 18:18:33
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-30 18:29:08
+@@ -200,6 +200,18 @@
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
+             case "settings": showSettings = true
++            case "settings-tap", "newlist-tap":
++                // A notification tapped while a sheet is up: the app delegate writes the tapped list's id
++                // (ClearlistApp.swift:41-46), 4 s after the sheet shows; then, 6 s on, the sheet is put away.
++                if screen == "settings-tap" { showSettings = true } else { showNewListSheet = true }
++                let groceries = lists.first { $0.name == StyleGallery.groceriesName }?.id.uuidString
++                Task { @MainActor in
++                    try? await Task.sleep(for: .seconds(4))
++                    UserDefaults.standard.set(groceries, forKey: "clearlist.openListID")
++                    try? await Task.sleep(for: .seconds(6))
++                    showSettings = false
++                    showNewListSheet = false
++                }
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+             case "loyalty", "household", "stores", "aishortcuts", "receipts", "basket": galleryPage = GalleryPage(id: screen)
