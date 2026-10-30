@@ -177,7 +177,15 @@ public class WatchSession(
     private suspend fun flushLocked() {
         if (!activated) return
         reporting {
-            val scope = outbox.activeScope()
+            // No account yet (the phone has sent nothing): nothing can be queued, so there's nothing to send. iOS
+            // reports this as "Open Clearlist before adding changes from another app." at a new Watch's first start.
+            val scope =
+                try {
+                    outbox.activeScope()
+                } catch (e: WatchInboxException) {
+                    if (e.error == WatchInboxError.UNAVAILABLE) return@reporting
+                    throw e
+                }
             val pending = outbox.orderedToggles(scope).filter { it.id !in inFlight }
             if (pending.any { it.toggle.sourceId == null || it.toggle.sourceSequence == null }) {
                 throw WatchInboxException(WatchInboxError.CORRUPT)

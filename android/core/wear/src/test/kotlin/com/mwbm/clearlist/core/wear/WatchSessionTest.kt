@@ -85,6 +85,21 @@ class WatchSessionTest {
             assertTrue(session.state.value.isReadyForChanges)
             assertEquals(1, phone.syncs())
 
+            // A new watch the phone hasn't sent anything yet starts quietly (iOS shows "Open Clearlist before adding
+            // changes from another app." until the phone's first lists).
+            val fresh =
+                WatchSession(
+                    WatchOutbox(InMemoryBlobStore()),
+                    WatchSnapshotCache(InMemoryBlobStore(), WatchOutbox(InMemoryBlobStore())),
+                    phone,
+                )
+            fresh.activate(available = true, received = null)
+            assertNull(fresh.state.value.syncError)
+            assertTrue(
+                fresh.state.value.lists
+                    .isEmpty(),
+            )
+
             // Without the Data Layer nothing can be ticked.
             val offline = session()
             offline.activate(available = false, received = null)
