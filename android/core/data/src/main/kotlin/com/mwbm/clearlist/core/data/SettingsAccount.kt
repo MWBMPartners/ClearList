@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.network.AccountState
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.sync.ListAlerts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,15 @@ public class SettingsAccount(
 
     /** A deletion the server hasn't confirmed: Sign Out is off until it's retried (ViewsSettingsView.swift:320-321). */
     public val hasPendingAccountDeletion: Boolean get() = auth.hasPendingAccountDeletion
+
+    /**
+     * [hasPendingAccountDeletion] as it changes: Sign Out turns off and Resume Account Deletion shows the moment a
+     * deletion starts, and both go back if the server refuses its proof (iOS's `@Published` state).
+     */
+    public val pendingAccountDeletion: StateFlow<Boolean> get() = auth.pendingAccountDeletion
+
+    /** The account confirms its deletion with Google (else Apple): "Delete your Clearlist account permanently?" names it. */
+    public val confirmsDeletionWithGoogle: Boolean get() = IdTokenProvider.GOOGLE.raw in auth.accountProviders
 
     /** The profile's name once read (or saved here); null until then, or when it has none. */
     public val savedDisplayName: String? get() = engine.myDisplayNameIfLoaded

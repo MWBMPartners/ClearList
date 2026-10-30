@@ -1,4 +1,4 @@
-# Cross-platform checklist (PLAN §8.3, items 1–10)
+# Cross-platform checklist (PLAN §8.3)
 
 The manual acceptance run for M8 (sign-in and sharing): an iPhone running the iOS app and the Android emulator (or an
 Android phone) sharing lists through the same Supabase project. Items 11–16 need M9 (assignees, push, events) and
@@ -296,6 +296,31 @@ open, as a heads-up banner. Step 6's tap opens Cross 11; after Sign Out, a give 
 **Look:** `clearlist_push_devices` has A's `fcm` row from sign-in until step 6; `clearlist_notification_prefs` for A
 after step 3; `list_shares.alerts_muted` for A during step 4; the Edge Function logs for each send and skip.
 
+## 16. Account deletion on Android (M12e; PLAN §8.3 item 16)
+
+Needs ClearList PR #3's `delete-account` deployed with `GOOGLE_CLIENT_IDS` (the web client ID) and a third, throwaway
+account **G** that signs in to Android with Google; never delete I or A. Before: on Android as G, make a personal list
+"Keep me" and share a list "Cross 16" (iPhone joins as I and adds Bread); on the iPhone, share "Cross 16b" and have G
+join it on Android and add Eggs.
+
+1. Android: Settings ▸ **Delete Account** ▸ the confirmation ("…You will confirm with Google before deletion.") ▸
+   **Delete Account** ▸ **Continue with Google**, choosing a *different* Google account in Google's sheet.
+2. Then the same with G's own Google account, airplane mode on just before choosing it.
+3. Leave Settings and come back (or force-stop and reopen the app): **Resume Account Deletion** ▸ **Retry Account
+   Deletion**, online.
+4. On the iPhone, open Cross 16 and Cross 16b.
+5. Optional, an account that signs in with Apple on Android: Settings ▸ Delete Account ▸ Delete Account.
+
+**Expect:** step 1 shows "Deletion could not be completed. Your personal device data is preserved. Supabase error 409:
+Use the Google account linked to this ClearList account." and Continue with Google again. Step 2 shows a network error,
+Sign Out turns off and Resume Account Deletion appears; nothing shared syncs meanwhile. Step 3 signs Android out: the
+gate or signed-out Settings, "Keep me" still there, the shared copies gone. Step 4: the iPhone loses Cross 16, which
+G owned (record what it shows); Cross 16b stays, Eggs kept and now its owner's. Step 5 explains Android can't confirm
+an Apple ID yet and opens the website's support page, sending nothing.
+**Look:** `auth.users` has no G; `clearlist_account_deletions` has one `complete` row with no user; G's
+`grocery_lists`, `list_shares` and `clearlist_push_devices` rows are gone; Cross 16b's Eggs row has the owner's
+`user_id`; the Edge Function logs show two requests (step 2's never left the phone; step 3 sent the proof it stored).
+
 ## Results
 
 | # | Date | iOS build | Android build | Result | Notes |
@@ -314,5 +339,6 @@ after step 3; `list_shares.alerts_muted` for A during step 4; the Edge Function 
 | 13 | | | | | |
 | 13c | | | | | |
 | 14 | | | | | |
+| 16 | | | | | |
 
 Record anything that differs from **Expect** in STATUS.md under M8 with the phone, the step and what was seen.

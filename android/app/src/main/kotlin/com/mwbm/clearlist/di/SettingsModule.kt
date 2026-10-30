@@ -1,9 +1,12 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.AccountDeletion
+import com.mwbm.clearlist.core.data.AppleAccountDeletion
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.data.SupabaseListAlertPrefsStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.SupabaseRpc
@@ -30,6 +33,26 @@ object SettingsModule {
         alerts: ListAlerts,
         @ApplicationScope scope: CoroutineScope,
     ): SettingsAccount = SettingsAccount(auth, engine, alerts, scope)
+
+    /**
+     * Account ▸ Delete Account (M12e): Google accounts confirm with a fresh Credential Manager ID token; requests run on
+     * the main-thread [ApplicationScope] the auth client is confined to, so they finish if the sheet closes.
+     */
+    @Provides
+    @Singleton
+    fun accountDeletion(
+        auth: AuthClient,
+        providers: SignInProviders,
+        apple: AppleAccountDeletion,
+        @ApplicationScope scope: CoroutineScope,
+    ): AccountDeletion = AccountDeletion(auth, providers, apple, scope)
+
+    /**
+     * How an Apple account is deleted from Android: the owner/backend decision in STATUS M12e. Until it's made, the
+     * sheet's stopgap (iOS's words, Android can't confirm an Apple ID yet, the support page).
+     */
+    @Provides
+    fun appleAccountDeletion(): AppleAccountDeletion = AppleAccountDeletion.NotYet()
 
     /** Shared List Alerts (M9g): the account's choices on the server, and registering once notifications are on. */
     @Provides

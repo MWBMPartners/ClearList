@@ -197,6 +197,8 @@ internal enum class SettingsPage {
 internal class SettingsSubpages(
     val loyaltyCards: @Composable (onBack: () -> Unit) -> Unit = { onBack -> LoyaltyCardsRoute(onBack) },
     val household: @Composable (onBack: () -> Unit) -> Unit = { onBack -> HouseholdRoute(onBack) },
+    /** Account ▸ Delete Account's sheet over Settings. */
+    val deleteAccount: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> DeleteAccountRoute(onDismiss) },
 )
 
 /**
@@ -310,6 +312,8 @@ internal fun SettingsSheet(
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
     initialLicense: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
+    initialConfirmingDelete: Boolean = false,
+    initialDeletingAccount: Boolean = false,
 ) {
     // The navigation stack, and the licence its licence page shows.
     var pages by rememberSaveable { mutableStateOf(initialPage.stack) }
@@ -326,6 +330,9 @@ internal fun SettingsSheet(
         }
     }
     var confirmingSignOut by rememberSaveable { mutableStateOf(false) }
+    // "Delete your Clearlist account permanently?", then the Delete Account sheet over Settings (:171-176, :239).
+    var confirmingDelete by rememberSaveable { mutableStateOf(initialConfirmingDelete) }
+    var deletingAccount by rememberSaveable { mutableStateOf(initialDeletingAccount) }
     // The route "Reset Learned Route?" asks about (its stored name), and "Clear Purchase History?".
     var resetting by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingClear by rememberSaveable { mutableStateOf(false) }
@@ -361,6 +368,8 @@ internal fun SettingsSheet(
                         onClearHistory = { confirmingClear = true },
                         onLoyaltyCards = { push(SettingsPage.LOYALTY_CARDS) },
                         onHousehold = { push(SettingsPage.HOUSEHOLD) },
+                        onDeleteAccount = { confirmingDelete = true },
+                        onResumeDeletion = { deletingAccount = true },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -416,6 +425,25 @@ internal fun SettingsSheet(
             dismissButton = { TextButton({ confirmingSignOut = false }) { Text(stringResource(R.string.settings_cancel)) } },
         )
     }
+    if (confirmingDelete) {
+        // iOS's confirmation dialog (:171-176): Delete Account in red, then the sheet; Cancel.
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(stringResource(R.string.settings_delete_title)) },
+            text = {
+                val google = state.account.confirmsWithGoogle
+                Text(stringResource(if (google) R.string.settings_delete_message_google else R.string.settings_delete_message_apple))
+            },
+            confirmButton = {
+                TextButton({
+                    confirmingDelete = false
+                    deletingAccount = true
+                }) { Text(stringResource(R.string.settings_delete_account), color = ClearlistTheme.tokens.system.red) }
+            },
+            dismissButton = { TextButton({ confirmingDelete = false }) { Text(stringResource(R.string.settings_cancel)) } },
+        )
+    }
+    if (deletingAccount) subpages.deleteAccount { deletingAccount = false }
     resetting?.let { storeName ->
         // iOS's alert (ViewsSettingsView.swift:505-517): Reset in red, Cancel.
         AlertDialog(
@@ -465,6 +493,8 @@ private fun SettingsContent(
     onCredits: () -> Unit,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    onResumeDeletion: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -483,6 +513,8 @@ private fun SettingsContent(
                     onCredits,
                     onLoyaltyCards,
                     onHousehold,
+                    onDeleteAccount,
+                    onResumeDeletion,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

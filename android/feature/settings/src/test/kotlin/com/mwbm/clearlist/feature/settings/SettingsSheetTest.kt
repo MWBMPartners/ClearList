@@ -369,7 +369,7 @@ class SettingsSheetTest {
     @Test
     fun `a failure shows in red under the name, and a pending deletion turns Sign Out off`() {
         val signedIn = SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false)
-        show(signedIn.copy(account = signedIn.account.copy(error = "The network connection was lost.", signOutBlocked = true)))
+        show(signedIn.copy(account = signedIn.account.copy(error = "The network connection was lost.", deletionPending = true)))
         compose.onNodeWithText("The network connection was lost.").assertIsDisplayed()
         compose.onNodeWithText("Sign Out").performScrollTo().assertIsNotEnabled()
     }

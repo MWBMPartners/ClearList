@@ -925,8 +925,9 @@ public class SharedListSyncEngine(
         if (subscriberCounts.remove(listId)) closeChannel(listId)
     }
 
+    /** Nothing opens while an account deletion is pending, at start-up too (iOS `openChannel`'s guard, :297). */
     private fun openChannel(list: ClearList) {
-        if (!auth.isAuthenticated || !syncs(list) || list.shareRole == ShareRole.REVOKED) return
+        if (!auth.isAuthenticated || auth.hasPendingAccountDeletion || !syncs(list) || list.shareRole == ShareRole.REVOKED) return
         val listId = list.id
         if (sharedListIds.add(listId)) launch { seedMissingBaselines(list) }
         if (listId in subscribedLists) {
@@ -938,7 +939,7 @@ public class SharedListSyncEngine(
         val channel = realtime.channel(CoopChannel.topic(listId))
         channel.onPostgresChange = { change -> launch { inbound.withLock { handleRemoteChange(change, listId) } } }
         channel.onPresenceChange = { members ->
-            if (configuredLease == auth.accountLease) {
+            if (configuredLease == auth.accountLease && !auth.hasPendingAccountDeletion) {
                 online.value = online.value + (listId to CoopChannel.onlineUserIds(members))
                 shoppersByList.value = shoppersByList.value + (listId to CoopChannel.shoppers(members, myUserId))
             }
@@ -1602,7 +1603,8 @@ public class SharedListSyncEngine(
         val lease = configuredLease ?: return
         val job =
             scope.launch {
-                withContext(AccountOperation(lease)) { if (isCurrentOperation()) work() }
+                // iOS `launch` (:171): nothing runs for an account whose deletion is pending.
+                withContext(AccountOperation(lease)) { if (isCurrentOperation() && !auth.hasPendingAccountDeletion) work() }
             }
         operations += job
         job.invokeOnCompletion { operations -= job }

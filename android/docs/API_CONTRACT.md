@@ -623,6 +623,8 @@ Android with a Google account sends instead:
 ```
 The Google token must be requested with nonce = sha256(raw) and an audience listed in `GOOGLE_CLIENT_IDS` (`delete-account/handler.ts:23-55`, `README.md`). The nonce length must be 16–256; each field ≤ 16384 characters; the body ≤ 32 KB.
 
+> **Android (M12e).** The Google body is accepted only by ClearList PR #3's `delete-account` (with `GOOGLE_CLIENT_IDS` set); the function on `main` reads every body as Apple's and answers a Google one `409 {"error":"Authorize with Apple again to delete your account.","retryWithFreshAppleAuthorization":true}`, which discards the proof. Android chooses the proof from the access token's `app_metadata.providers` (Supabase Auth puts them in every token; read, not verified, by `AccessTokenClaims`): Google when the account has a Google identity, else Apple. Android has no Apple proof to send: Supabase's web sign-in (§1.7) exchanges Apple's authorisation code itself, so the app never holds one, and nothing is sent for an Apple account (an owner/backend decision, STATUS M12e). The Credential Manager request is Google's "Sign in with Google" option for the web client ID with the hashed nonce, as at sign-in.
+
 Responses:
 - `200 {"deleted":true}` on success.
 - Errors return `{"error":"…","retryWithFreshAppleAuthorization":bool}` with status 401 (identity invalid or expired; also a missing bearer), 409 (wrong Apple/Google account or malformed body), 502 (provider or storage, retryable), or 500.

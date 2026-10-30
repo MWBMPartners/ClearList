@@ -93,9 +93,17 @@ public data class AccountRows(
     val nameSaved: Boolean = false,
     /** The last failure (a save, a sign-out), in red under the field. */
     val error: String? = null,
-    /** A deletion the server hasn't confirmed: Sign Out is off until it's retried. */
-    val signOutBlocked: Boolean = false,
+    /**
+     * A deletion the server hasn't confirmed (ViewsSettingsView.swift:320-326): Sign Out is off, and Resume Account
+     * Deletion shows with its note, until it's retried.
+     */
+    val deletionPending: Boolean = false,
+    /** The account confirms its deletion with Google, else Apple: "Delete your Clearlist account permanently?" says which. */
+    val confirmsWithGoogle: Boolean = false,
 ) {
+    /** Sign Out is off while a deletion is pending (:321). */
+    val signOutBlocked: Boolean get() = deletionPending
+
     /** The name Save sends: iOS trims `.whitespacesAndNewlines`. */
     val trimmedName: String get() = nameDraft.trim()
 
@@ -237,6 +245,12 @@ public class SettingsViewModel
                     .flatMapLatest(::visibleLists)
                     .collect { visible -> updateData { it.copy(listCount = visible.size) } }
             }
+            // A deletion starting, refused or confirmed shows at once (iOS's `@Published` pending proof).
+            viewModelScope.launch {
+                account.pendingAccountDeletion.collect { pending ->
+                    mutableState.update { it.copy(account = it.account.copy(deletionPending = pending)) }
+                }
+            }
             viewModelScope.launch {
                 account.account.map { it.isAuthenticated }.distinctUntilChanged().collect { signedIn ->
                     mutableState.update {
@@ -245,7 +259,7 @@ public class SettingsViewModel
                                 it.account.copy(
                                     isSignedIn = signedIn,
                                     savedName = account.savedDisplayName,
-                                    signOutBlocked = account.hasPendingAccountDeletion,
+                                    confirmsWithGoogle = account.confirmsDeletionWithGoogle,
                                 ),
                         )
                     }

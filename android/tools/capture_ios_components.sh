@@ -203,6 +203,17 @@
 #   schedule-shared        as a member of a shared list sees it: no Recurring reset, the owner-only footnote
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_account.patch draws Settings ▸ Account as a signed-in account sees it (nobody
+# is signed in: the section is forced signed in, the display name field holds "Xavier", a pending deletion is the
+# gallery's), in British English. Capture with CLEARLIST_IOS_OUT=docs/ios-reference/settings:
+#   settings-account          the account section: Back Up Unassigned Personal Lists, Sign Out, Delete Account
+#   settings-account-pending  the same with a deletion pending: Sign Out off, Resume Account Deletion and its note
+#   settings-delete-confirm   "Delete your Clearlist account permanently?" as Delete Account asks it
+#   settings-delete           the Delete Account sheet as it opens (Sign in with Apple's Continue)
+#   settings-delete-deleting  the same while the request is sent ("Deleting account…")
+#   settings-delete-pending   the sheet with a deletion pending (Retry Account Deletion and its note)
+#   settings-delete-error     the same after a retry failed (the server's message in red)
+#   settings-backup           "Back up unassigned personal lists?" as Back Up Unassigned Personal Lists asks it
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
