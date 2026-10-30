@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -62,10 +61,10 @@ import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.PromptTextField
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
+import com.mwbm.clearlist.core.featureslogic.LocationPermissions
 import com.mwbm.clearlist.core.featureslogic.LocationProblem
 import com.mwbm.clearlist.core.featureslogic.LocationRequest
 import com.mwbm.clearlist.core.featureslogic.StoreAccessBanner
-import com.mwbm.clearlist.core.featureslogic.LocationPermissions
 import com.mwbm.clearlist.core.featureslogic.StoreLink
 import com.mwbm.clearlist.core.featureslogic.StoreLocationRow
 import com.mwbm.clearlist.core.featureslogic.StoreLocations
@@ -207,43 +206,64 @@ internal fun StoreLocationsPage(
         }
     }
     if (adding) {
-        val close = {
-            adding = false
-            name = ""
-        }
-        // iOS's "Add Store" alert (:138-148): the name, Use Current Location, Cancel.
-        Prompt(
-            stringResource(R.string.stores_add_title),
-            onDismiss = close,
-            buttons = {
-                PromptButton(stringResource(R.string.settings_cancel), close, bold = true)
-                PromptButton(stringResource(R.string.stores_use_current_location), {
-                    actions.useCurrentLocation(name)
-                    close()
+        AddStorePrompt(
+            name,
+            onName = { name = it },
+            onUse = {
+                actions.useCurrentLocation(name)
+                adding = false
+                name = ""
+            },
+            onCancel = {
+                adding = false
+                name = ""
+            },
+        )
+    }
+    state.problem?.let { LocationProblemPrompt(it, actions) }
+}
+
+/** iOS's "Add Store" alert (:138-148): why, the "Store name" field, Use Current Location and Cancel. */
+@Composable
+internal fun AddStorePrompt(
+    name: String,
+    onName: (String) -> Unit,
+    onUse: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Prompt(
+        stringResource(R.string.stores_add_title),
+        onDismiss = onCancel,
+        buttons = {
+            PromptButton(stringResource(R.string.settings_cancel), onCancel, bold = true)
+            PromptButton(stringResource(R.string.stores_use_current_location), onUse)
+        },
+    ) {
+        PromptMessage(stringResource(R.string.stores_add_message))
+        Spacer(Modifier.height(16.dp))
+        PromptTextField(name, onName, stringResource(R.string.stores_store_name), onDone = onUse)
+    }
+}
+
+/** "Location Unavailable" (:149-165): why, Open Settings unless there was simply no position, and OK. */
+@Composable
+internal fun LocationProblemPrompt(
+    problem: LocationProblem,
+    actions: StoreLocationsActions,
+) {
+    Prompt(
+        stringResource(R.string.stores_unavailable_title),
+        onDismiss = actions.dismissProblem,
+        buttons = {
+            if (problem != LocationProblem.NO_FIX) {
+                PromptButton(stringResource(R.string.stores_open_settings), {
+                    actions.dismissProblem()
+                    actions.openSettings()
                 })
-            },
-        ) {
-            PromptMessage(stringResource(R.string.stores_add_message))
-            Spacer(Modifier.height(16.dp))
-            PromptTextField(name, { name = it }, stringResource(R.string.stores_store_name))
-        }
-    }
-    state.problem?.let { problem ->
-        // "Location Unavailable" (:149-165): Open Settings unless there was simply no position, and OK.
-        Prompt(
-            stringResource(R.string.stores_unavailable_title),
-            onDismiss = actions.dismissProblem,
-            buttons = {
-                if (problem != LocationProblem.NO_FIX) {
-                    PromptButton(stringResource(R.string.stores_open_settings), {
-                        actions.dismissProblem()
-                        actions.openSettings()
-                    })
-                }
-                PromptButton(stringResource(R.string.stores_ok), actions.dismissProblem, bold = true)
-            },
-        ) { PromptMessage(stringResource(problem.messageRes())) }
-    }
+            }
+            PromptButton(stringResource(R.string.stores_ok), actions.dismissProblem, bold = true)
+        },
+    ) { PromptMessage(stringResource(problem.messageRes())) }
 }
 
 private fun LocationProblem.messageRes(): Int =
@@ -312,7 +332,11 @@ private fun storesSection(
 @Composable
 private fun EmptyStores(position: RowPosition) {
     FormRow(position, vertical = EMPTY_ROW_PADDING) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Symbol("mappin.circle", 36f, secondaryText())
             BasicText(stringResource(R.string.stores_empty_title), style = textStyle(AppTextStyle.SUBHEADLINE, secondaryText()))
             BasicText(
@@ -344,8 +368,9 @@ private fun StoreRow(
         vertical = STORE_ROW_PADDING,
         allowsFullSwipe = true,
     ) {
+        // The row reads as one element (the name and the last visit) with Delete as its action; the picker is its own.
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Symbol("mappin.circle.fill", 17f, tokens.system.red)
                 Spacer(Modifier.width(PIN_GAP))
                 BasicText(

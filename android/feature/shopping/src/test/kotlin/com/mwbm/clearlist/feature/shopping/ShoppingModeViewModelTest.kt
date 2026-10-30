@@ -2,9 +2,11 @@ package com.mwbm.clearlist.feature.shopping
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
+import com.mwbm.clearlist.core.data.GeoPoint
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.LocationAccess
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
@@ -13,6 +15,7 @@ import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
+import com.mwbm.clearlist.core.model.StoreLocation
 import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -333,6 +336,90 @@ class ShoppingModeViewModelTest : ShoppingTestBase() {
                     .paths("groceries")
                     .size,
             )
+        }
+
+    @Test
+    fun `with location allowed and no store saved nearby, Finish asks to save the store, and Save links it to the list`() =
+        runTest {
+            locationProvider.access = LocationAccess.WHEN_IN_USE
+            locationProvider.current = GeoPoint(51.5014, -0.1419)
+            val shop = shop { it.insertList(groceries, shopItems) }
+            shop.vm.shown()
+            runCurrent()
+            // iOS refreshes the position as shopping starts (`refreshCurrentLocation`).
+            assertEquals(1, locationProvider.fixesAsked)
+            shop.vm.done()
+            shop.vm.finish()
+            runCurrent()
+
+            assertTrue(shop.vm.state.value.savingStore)
+            assertFalse(shop.vm.state.value.isFinished)
+            // The summary stays under the question, as iOS's alert sits over it, and the notification stays ended.
+            assertNotNull(shop.vm.state.value.summary)
+            assertNull(shop.vm.liveState.value)
+
+            // Save is off for a blank name.
+            shop.vm.saveStore(" \n ")
+            runCurrent()
+            assertTrue(shop.vm.state.value.savingStore)
+
+            locationProvider.current = GeoPoint(51.5016, -0.1420)
+            shop.vm.saveStore("  Tesco Extra ")
+            runCurrent()
+            assertTrue(shop.vm.state.value.isFinished)
+            assertFalse(shop.vm.state.value.savingStore)
+            val saved = storeLocations.all().single()
+            assertEquals("Tesco Extra", saved.name)
+            assertEquals(groceries.id, saved.linkedListId)
+            // A fresh position for the store, as iOS asks again on Save.
+            assertEquals(51.5016, saved.latitude, 0.0)
+            shop.vm.hidden()
+        }
+
+    @Test
+    fun `Not Now closes shopping mode, and nothing is asked without access or near a saved store`() =
+        runTest {
+            locationProvider.access = LocationAccess.ALWAYS
+            locationProvider.current = GeoPoint(51.5014, -0.1419)
+            val shop = shop { it.insertList(groceries, shopItems) }
+            shop.vm.shown()
+            shop.vm.done()
+            shop.vm.finish()
+            runCurrent()
+            assertTrue(shop.vm.state.value.savingStore)
+            shop.vm.notNow()
+            runCurrent()
+            assertTrue(shop.vm.state.value.isFinished)
+            assertTrue(storeLocations.all().isEmpty())
+            shop.vm.hidden()
+
+            // A store saved 100 m away: nothing asked.
+            storeLocations.add(StoreLocation(name = "Tesco Extra", latitude = 51.5014 + 100.0 / 111_200.0, longitude = -0.1419))
+            val again = shop.again()
+            runCurrent()
+            again.shown()
+            again.done()
+            again.finish()
+            runCurrent()
+            assertTrue(again.state.value.isFinished)
+            assertFalse(again.state.value.savingStore)
+            again.hidden()
+        }
+
+    @Test
+    fun `without location access Finish just closes`() =
+        runTest {
+            locationProvider.access = LocationAccess.DENIED
+            locationProvider.last = GeoPoint(51.5014, -0.1419)
+            val shop = shop { it.insertList(groceries, shopItems) }
+            shop.vm.shown()
+            shop.vm.done()
+            shop.vm.finish()
+            runCurrent()
+            assertTrue(shop.vm.state.value.isFinished)
+            assertFalse(shop.vm.state.value.savingStore)
+            assertEquals(0, locationProvider.fixesAsked)
+            shop.vm.hidden()
         }
 
     @Test

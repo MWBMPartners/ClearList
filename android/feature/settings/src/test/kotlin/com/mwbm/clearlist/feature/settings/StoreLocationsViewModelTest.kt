@@ -108,7 +108,12 @@ class StoreLocationsViewModelTest {
             viewModelFactory {
                 initializer { StoreLocationsViewModel(location, lists, auth, settings, prompt, Clock.fixed(now, ZoneOffset.UTC)) }
             }
-        return ViewModelProvider.create(viewModels, factory)[UUID.randomUUID().toString(), StoreLocationsViewModel::class].also { runCurrent() }
+        return ViewModelProvider
+            .create(
+                viewModels,
+                factory,
+            )[UUID.randomUUID().toString(), StoreLocationsViewModel::class]
+            .also { runCurrent() }
     }
 
     private fun StoreLocationsViewModel.read(access: LocationAccess) {
@@ -121,20 +126,32 @@ class StoreLocationsViewModelTest {
         runTest(scheduler) {
             lists.insertList(groceries, emptyList())
             lists.insertList(ClearList(name = "Chores", listType = ListType.TODO), emptyList())
-            stores.add(StoreLocation(name = "Tesco Extra", latitude = 51.5, longitude = -0.12, linkedListId = groceries.id, lastVisitedAt = now))
+            stores.add(
+                StoreLocation(name = "Tesco Extra", latitude = 51.5, longitude = -0.12, linkedListId = groceries.id, lastVisitedAt = now),
+            )
             val vm = page()
             assertTrue(vm.state.value.loaded)
-            val row = vm.state.value.rows.single()
+            val row =
+                vm.state.value.rows
+                    .single()
             assertEquals("Tesco Extra", row.store.name)
             assertEquals(listOf(StoreLink.None, StoreLink.Linked(groceries.id, "Groceries")), row.links)
             assertEquals(now, vm.state.value.now)
 
             vm.link(row.store.id, null)
             runCurrent()
-            assertEquals(StoreLink.None, vm.state.value.rows.single().selected)
+            assertEquals(
+                StoreLink.None,
+                vm.state.value.rows
+                    .single()
+                    .selected,
+            )
             vm.delete(row.store.id)
             runCurrent()
-            assertTrue(vm.state.value.rows.isEmpty())
+            assertTrue(
+                vm.state.value.rows
+                    .isEmpty(),
+            )
         }
 
     @Test
@@ -229,7 +246,11 @@ class StoreLocationsViewModelTest {
             assertNull(saved.linkedListId)
             assertNull(vm.state.value.problem)
             // And, as on iOS, background access is asked for next.
-            assertEquals(LocationRequest.ASK_ALWAYS, vm.state.value.ask?.location)
+            assertEquals(
+                LocationRequest.ASK_ALWAYS,
+                vm.state.value.ask
+                    ?.location,
+            )
         }
 
     @Test

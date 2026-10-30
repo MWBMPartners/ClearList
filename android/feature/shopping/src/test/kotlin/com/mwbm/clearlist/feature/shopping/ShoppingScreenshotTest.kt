@@ -3,10 +3,12 @@ package com.mwbm.clearlist.feature.shopping
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.testing.screenshot.captureRoot
@@ -23,7 +25,8 @@ import org.robolectric.annotation.GraphicsMode
  * (`shopping`), with prices, a budget, a learned route and the collected rows open (`shopping-basket`), the summary
  * after Done Shopping (`shopping-summary`), the Start Shopping sheet (`combine`), and with tools/ios_gallery_combined.patch's
  * second grocery list chosen under Combine With at both detents (`combine-two`, `combine-two-large`), combined shopping
- * mode (`combined`) and its summary (`combined-summary`). `check` compares them pixel for pixel.
+ * mode (`combined`) and its summary (`combined-summary`), and tools/ios_gallery_stores.patch's "Save Store Location?" over
+ * the summary (`save-store`). `check` compares them pixel for pixel.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,6 +73,26 @@ class ShoppingScreenshotTest(
             )
         }
         capture("shopping-summary")
+    }
+
+    /**
+     * iOS `save-store-*` (tools/ios_gallery_stores.patch): "Save Store Location?" over the summary after Finish, nothing
+     * typed, Save off. The prompt is drawn in place over a dim, as a dialog window centres it.
+     */
+    @Test
+    fun saveStore() {
+        compose.showForCapture(style, dark) {
+            CompositionLocalProvider(LocalPromptWindow provides CenteredPrompts) {
+                ShoppingMode(
+                    ShoppingSamples
+                        .state(
+                            summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = false),
+                        ).copy(savingStore = true),
+                    ShoppingModeActions(scanReceipt = {}),
+                )
+            }
+        }
+        capture("save-store")
     }
 
     /** iOS `combine-*`: the Start Shopping sheet at its medium detent, the current list locked. */

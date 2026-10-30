@@ -209,8 +209,8 @@ internal fun ShoppingMode(
                 onScanReceipt = actions.scanReceipt?.takeIf { summary.isGrocery },
             )
         }
+        if (state.savingStore) SaveStorePrompt(actions.saveStore, actions.notNow)
     }
-    if (state.savingStore) SaveStorePrompt(actions.saveStore, actions.notNow)
 }
 
 /**

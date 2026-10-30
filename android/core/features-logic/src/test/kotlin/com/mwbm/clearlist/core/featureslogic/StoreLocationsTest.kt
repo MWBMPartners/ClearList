@@ -35,7 +35,15 @@ class StoreLocationsTest {
         visited: Instant? = null,
         linked: UUID? = null,
         created: Instant = now,
-    ) = StoreLocation(id = UUID.nameUUIDFromBytes(name.toByteArray()), name = name, latitude = 51.5, longitude = -0.12, linkedListId = linked, createdAt = created, lastVisitedAt = visited)
+    ) = StoreLocation(
+        id = UUID.nameUUIDFromBytes(name.toByteArray()),
+        name = name,
+        latitude = 51.5,
+        longitude = -0.12,
+        linkedListId = linked,
+        createdAt = created,
+        lastVisitedAt = visited,
+    )
 
     @Test
     fun `a store links to grocery lists not archived, templates too, newest updated first`() {

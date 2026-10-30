@@ -17,7 +17,8 @@ import kotlin.test.assertTrue
 /** Saved stores and arrival alerts (iOS `LocationService`, ServicesLocationService.swift) over fakes of Android's parts. */
 class LocationServiceTest {
     private var now: Instant = Instant.parse("2026-10-30T12:00:00Z")
-    private val groceries = ClearList(id = UUID.fromString("00000000-0000-0000-0000-0000000000a1"), name = "Groceries", listType = ListType.GROCERY)
+    private val groceries =
+        ClearList(id = UUID.fromString("00000000-0000-0000-0000-0000000000a1"), name = "Groceries", listType = ListType.GROCERY)
     private val sharedCopy =
         ClearList(
             id = UUID.fromString("00000000-0000-0000-0000-0000000000a2"),

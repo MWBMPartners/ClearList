@@ -67,7 +67,9 @@ public object AndroidLocationAccess {
             hasBackground(context) -> LocationAccess.ALWAYS
             hasForeground(context) -> LocationAccess.WHEN_IN_USE
             !askedBefore -> LocationAccess.NOT_DETERMINED
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) == true -> LocationAccess.NOT_DETERMINED
+            activity?.shouldShowRequestPermissionRationale(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == true -> LocationAccess.NOT_DETERMINED
             else -> LocationAccess.DENIED
         }
 
@@ -164,7 +166,12 @@ public class GmsGeofencing(
                     .build()
             }
         // No initial trigger: like iOS's `startMonitoring`, a store you're already in alerts only once you've left and come back.
-        val request = GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(fences).build()
+        val request =
+            GeofencingRequest
+                .Builder()
+                .setInitialTrigger(0)
+                .addGeofences(fences)
+                .build()
         try {
             awaitOrNull(client.addGeofences(request, pendingIntent))
         } catch (_: SecurityException) {

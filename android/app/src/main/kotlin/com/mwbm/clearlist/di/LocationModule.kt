@@ -10,6 +10,7 @@ import com.mwbm.clearlist.core.data.StoreArrivalNotices
 import com.mwbm.clearlist.core.data.StoreLocationStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomStoreLocationStore
+import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.FusedLocationProvider
 import com.mwbm.clearlist.core.platform.GmsGeofencing
@@ -23,7 +24,6 @@ import dagger.hilt.components.SingletonComponent
 import java.time.Clock
 import javax.inject.Provider
 import javax.inject.Singleton
-import com.mwbm.clearlist.core.network.AuthClient
 
 /**
  * Saved stores and their arrival alerts (iOS `LocationService.shared`): the stores on Room, the alert on Store arrival,

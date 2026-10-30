@@ -1,13 +1,20 @@
 package com.mwbm.clearlist.feature.shopping
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.PromptWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.featureslogic.CombinedShoppingContent
 import com.mwbm.clearlist.core.featureslogic.CombinedShoppingSession
@@ -212,3 +219,9 @@ internal fun ComposeContentTestRule.showForCapture(
 
 /** An iPhone 17 Pro's screen in dp (402 × 874 pt), at 1.5×, in British English as the iOS references were taken. */
 internal const val IPHONE_QUALIFIERS: String = "en-rGB-w402dp-h874dp-hdpi"
+
+/** Prompts drawn in place over a dim, centred as a dialog window centres them (Robolectric can't settle a field in one). */
+internal val CenteredPrompts: PromptWindow =
+    PromptWindow { _, content ->
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)), contentAlignment = Alignment.Center) { content() }
+    }

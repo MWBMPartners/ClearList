@@ -18,7 +18,12 @@ public class RoomStoreLocationStore(
     private val dao = db.storeLocationDao()
 
     /** Room tells of every write to the table; the stores are told only when they change. */
-    override fun stores(): Flow<List<StoreLocation>> = dao.observeAll().map { rows -> ordered(rows.map { it.toDomain() }) }.distinctUntilChanged()
+    override fun stores(): Flow<List<StoreLocation>> =
+        dao
+            .observeAll()
+            .map { rows ->
+                ordered(rows.map { it.toDomain() })
+            }.distinctUntilChanged()
 
     override suspend fun all(): List<StoreLocation> = ordered(dao.all().map { it.toDomain() })
 
