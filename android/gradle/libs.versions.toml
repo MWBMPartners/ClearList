@@ -69,6 +69,10 @@ google-services = "4.5.0"
 # metadata) reads every library's licence from the app's dependency graph, fails `check` on one not allowed, and
 # bundles the report into the app's assets for Settings ▸ Credits.
 licensee = "1.14.1"
+# Store arrival alerts (M12i), pinned 2026-10-30, latest stable in Google's Maven metadata (21.4.0, updated
+# 2026-06-25): Play services' GeofencingClient for the geofences around saved stores (iOS region monitoring) and the
+# fused location provider for the one-shot position a store is saved at, as PLAN §2.2 and inventory §5.14 chose.
+play-services-location = "21.4.0"
 # Home-screen widget (M13a), pinned 2026-10-30, latest stable in the Maven metadata: Jetpack Glance 1.2.0 (with its
 # appwidget testing library for the widget's unit tests), as PLAN §2.2 chose, and WorkManager 2.12.0 (2026-09-23) for
 # the widget's periodic refresh (Glance itself brings an older one).
@@ -155,6 +159,7 @@ mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 google-services-plugin = { module = "com.google.gms:google-services", version.ref = "google-services" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 androidx-glance-appwidget-testing = { module = "androidx.glance:glance-appwidget-testing", version.ref = "glance" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }

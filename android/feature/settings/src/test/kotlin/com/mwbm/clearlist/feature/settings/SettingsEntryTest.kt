@@ -31,6 +31,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeCalendarEvents
 import com.mwbm.clearlist.core.data.FakeListAlertPrefsStore
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
@@ -41,9 +42,11 @@ import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
+import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
@@ -81,6 +84,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -155,6 +159,7 @@ class SettingsEntryTest {
                         RoomListStore(db),
                         ReceiptAiSettings(ScanAllowance(auth, { throw IOException("offline") }, scope), InMemoryAnthropicKeyStore()),
                         UnassignedListsBackup(auth, RoomListStore(db), {}, scope),
+                        TravelDetectionService(FakeCalendarEvents(), RoomHomeCardsStore(db), Instant::now),
                     )
                 }
             }

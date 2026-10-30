@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.mwbm.clearlist.core.data.SharedListPush
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
+import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
 import java.util.UUID
 
 /**
@@ -45,6 +46,7 @@ public object ClearlistNotifications {
     private const val DUE_NOTIFICATION: Int = 1
     private const val SHARED_LIST_NOTIFICATION: Int = 2
     private const val LIST_REMINDER_NOTIFICATION: Int = 3
+    private const val STORE_ARRIVAL_NOTIFICATION: Int = 4
 
     /** What each channel is for, under its name in Android's settings. */
     private val DESCRIPTIONS: Map<String, Int> =
@@ -187,6 +189,37 @@ public object ClearlistNotifications {
                 .build()
         try {
             NotificationManagerCompat.from(context).notify(id, LIST_REMINDER_NOTIFICATION, notification)
+        } catch (_: SecurityException) {
+            // The permission went between the check and the post.
+        }
+    }
+
+    /**
+     * "You're at {store}" / "Start shopping for {list}?" (iOS `sendStoreArrivalNotification`) on Store arrival, replacing
+     * an earlier one for the same store (iOS's request identifier `storeArrival-{name}`), its tap opening the linked list
+     * (or the app, for a store linked to none); nothing when the app may not post.
+     */
+    public fun postStoreArrival(
+        context: Context,
+        notification: StoreArrivalNotification,
+    ) {
+        createChannels(context)
+        if (!canPost(context)) return
+        val tap = notification.listId?.let { openList(context, it) } ?: openApp(context)
+        val built =
+            NotificationCompat
+                .Builder(context, STORE_ARRIVAL)
+                .setSmallIcon(R.drawable.ic_stat_clearlist)
+                .setContentTitle(notification.title)
+                .setContentText(notification.body)
+                .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .apply { tap?.let(::setContentIntent) }
+                .build()
+        try {
+            NotificationManagerCompat.from(context).notify(notification.id, STORE_ARRIVAL_NOTIFICATION, built)
         } catch (_: SecurityException) {
             // The permission went between the check and the post.
         }

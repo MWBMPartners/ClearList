@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptAiSettings
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
+import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.featureslogic.ListsTextExport
@@ -65,6 +66,8 @@ public data class SettingsState(
     val alerts: AlertRows = AlertRows(),
     val data: DataRows = DataRows(),
     val receiptAi: ReceiptAiRows = ReceiptAiRows(),
+    /** Scan Calendar Now's "Calendar Scan Complete": how many new trips it found, while the alert is up. */
+    val travelScanFound: Int? = null,
 ) {
     public fun isOn(switch: AppSetting<Boolean>): Boolean = switches[switch] ?: switch.default
 
@@ -192,6 +195,7 @@ public class SettingsViewModel
         private val lists: ListStore,
         private val receiptAi: ReceiptAiSettings,
         private val unassignedLists: UnassignedListsBackup,
+        private val travel: TravelDetectionService,
     ) : ViewModel() {
         public companion object {
             /** Every switch Settings shows, in its order (Shopping, Features, AI & Automation, Travel, Lists). */
@@ -312,6 +316,22 @@ public class SettingsViewModel
         ) {
             require(switch in SWITCHES) { "$switch isn't a Settings switch" }
             write(switch, on)
+        }
+
+        /**
+         * Travel ▸ Scan Calendar Now (ViewsSettingsView.swift:710-718): the next 60 days' trips never suggested before
+         * are kept for Home's card, finished even if Settings closes, and "Calendar Scan Complete" says how many.
+         */
+        public fun scanCalendarNow() {
+            viewModelScope.launch {
+                val found = withContext(NonCancellable) { travel.scanAndSave() }
+                mutableState.update { it.copy(travelScanFound = found) }
+            }
+        }
+
+        /** "Calendar Scan Complete" ▸ OK. */
+        public fun travelScanSeen() {
+            mutableState.update { it.copy(travelScanFound = null) }
         }
 
         /** The display-name field changed: capped at 60 characters, as the server takes no more; the tick goes. */

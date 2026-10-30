@@ -8,7 +8,10 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Due reminders are re-armed after a reboot, which clears every alarm (RearmRemindersReceiver). -->
+    <!--
+        Due reminders are re-armed after a reboot, which clears every alarm (RearmRemindersReceiver), and the stores'
+        geofences set again, which a reboot clears too (StoreArrivalReceiver).
+    -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Backups and device transfers carry the database and the backed-up settings only (res/xml). -->
@@ -106,6 +109,18 @@
         <receiver
             android:name=".startup.ListReminderReceiver"
             android:exported="false" />
+        <!--
+            Store arrival (M12i): Play services' geofence entries (its PendingIntent names this receiver), and setting the
+            geofences again after a reboot or an update, as Android drops them on a reboot.
+        -->
+        <receiver
+            android:name=".startup.StoreArrivalReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".startup.RearmRemindersReceiver"
             android:exported="false">

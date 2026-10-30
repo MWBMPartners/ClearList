@@ -16,7 +16,9 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
+import com.mwbm.clearlist.core.data.CalendarEvent
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeCalendarEvents
 import com.mwbm.clearlist.core.data.FakeListAlertPrefsStore
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.InMemoryStore
@@ -27,9 +29,11 @@ import com.mwbm.clearlist.core.data.ScanAllowance
 import com.mwbm.clearlist.core.data.SettingsAccount
 import com.mwbm.clearlist.core.data.SharedListAlertsSettings
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.data.UnassignedListsBackup
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
+import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
 import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.entity.toEntity
@@ -99,6 +103,7 @@ import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -158,6 +163,10 @@ class SettingsViewModelTest {
     private val routes by lazy { RoomAisleMemoryStore(db) }
     private val history by lazy { RoomPurchaseHistoryStore(db) }
     private val lists by lazy { RoomListStore(db) }
+
+    /** The device's calendar (no access until a test gives it), and the trips Home's card reads. */
+    private val calendar = FakeCalendarEvents()
+    private val trips by lazy { RoomHomeCardsStore(db) }
 
     /** How often Back Up Unassigned Personal Lists started the personal backup. */
     private var backups = 0
@@ -259,6 +268,7 @@ class SettingsViewModelTest {
                         // The key's reads and writes on the test's clock: the store waits for the disk as they run.
                         ReceiptAiSettings(allowance, anthropicKeys, UnconfinedTestDispatcher(testScheduler)),
                         UnassignedListsBackup(auth, lists, { backups++ }, backgroundScope),
+                        TravelDetectionService(calendar, trips, { Instant.parse("2026-10-30T12:00:00Z") }) { ZoneOffset.UTC },
                     )
                 }
             }
@@ -430,6 +440,27 @@ class SettingsViewModelTest {
             screen.settings.set(AppSetting.APP_STYLE, AppStyle.SOFT)
             screen.settings.set(AppSetting.AI_ENABLED, true)
             eventually { screen.state.style == AppStyle.SOFT && screen.state.showsAiPermissions }
+        }
+
+    /** iOS Scan Calendar Now (ViewsSettingsView.swift:710-718): new trips saved for Home, counted in the alert. */
+    @Test
+    fun `scan calendar now keeps the calendar's new trips and says how many`() =
+        runTest {
+            calendar.access = true
+            val now = Instant.parse("2026-10-30T12:00:00Z")
+            calendar.events +=
+                CalendarEvent("7", "Flight to Lisbon", null, null, now.plusSeconds(13 * 86_400), now.plusSeconds(17 * 86_400), false)
+            calendar.events += CalendarEvent("8", "Dentist", null, null, now.plusSeconds(86_400), now.plusSeconds(90_000), false)
+            val screen = screen()
+            screen.vm.scanCalendarNow()
+            eventually { screen.state.travelScanFound == 1 }
+            assertEquals(listOf("Lisbon"), trips.pendingTrips().first().map { it.destination })
+            screen.vm.travelScanSeen()
+            assertNull(screen.state.travelScanFound)
+
+            // Again: nothing new.
+            screen.vm.scanCalendarNow()
+            eventually { screen.state.travelScanFound == 0 }
         }
 
     @Test

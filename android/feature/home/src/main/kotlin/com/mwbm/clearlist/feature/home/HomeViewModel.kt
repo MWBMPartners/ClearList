@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.TravelDetectionService
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
@@ -136,6 +137,7 @@ public class HomeViewModel
         private val rememberedEmoji: RememberedEmoji,
         private val aisleMemory: AisleMemoryStore,
         private val clock: Clock,
+        private val travel: TravelDetectionService,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -366,6 +368,17 @@ public class HomeViewModel
         /** A nudge's ✕, or its Archive (which then asks for a reason): gone for this session. */
         public fun dismissNudge(list: ClearList) {
             dismissedNudges.value += list.id
+        }
+
+        /**
+         * The calendar scan Home runs each time it shows (iOS `HomeView`'s `.task`, ViewsHomeView.swift:257-264): with
+         * Calendar Scanning on and the calendar readable, the next 60 days' trips never suggested before are kept, and
+         * the first pending one shows as the trip card.
+         */
+        public fun scanCalendar() {
+            viewModelScope.launch {
+                if (settings[AppSetting.TRAVEL_DETECTION_ENABLED] && travel.hasCalendarAccess()) travel.scanAndSave()
+            }
         }
 
         public fun dismissTrip(trip: DetectedTrip) {

@@ -122,6 +122,19 @@ fun ClearlistAppShell(
                     var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
                     // Export Data while it shows (iOS `showExportSheet` on Analytics): a new showing each time it opens.
                     var export by rememberSaveable { mutableStateOf<String?>(null) }
+                    // A list asked for from outside (a notification's tap, a widget, a link, a shortcut) is what the
+                    // person wants to see. These sheets are windows of their own over every screen, so the list would
+                    // open behind whichever was up: they go first. (iOS pushes the list under its sheet: Settings stays
+                    // up over it until closed, while New List goes, docs/ios-reference/notification-tap.)
+                    val closeSheets = {
+                        settingsShown = false
+                        newListPresentation = null
+                        templateStartId = null
+                        receiptScan = null
+                        receiptScanPhoto = null
+                        buyAgain = null
+                        export = null
+                    }
                     MainShell(
                         navController = rememberNavController(),
                         openListId = openListId,
@@ -160,7 +173,10 @@ fun ClearlistAppShell(
                             }
                         },
                         listsTab = { homeEntry, openList ->
-                            ListsTabEffects(hiltViewModel(homeEntry), openList)
+                            ListsTabEffects(hiltViewModel(homeEntry)) { id ->
+                                closeSheets()
+                                openList(id)
+                            }
                             // "Start from Template" over the template's screen; Start opens the new list in its place
                             // (iOS sets `openListID`, ViewsListDetailView.swift:421).
                             templateStartId?.let(Ids::parse)?.let { templateId ->
@@ -256,15 +272,15 @@ fun ClearlistAppShell(
 
 /**
  * What runs while the Lists tab shows, whichever of its screens is on top: Home opens the lists it is asked to
- * (`clearlist.openListID`, ViewsHomeView.swift:243-256), and leaving the foreground ends a delete's Undo window
- * (ViewsComponentsListDeletionUndo.swift:116-118) so the deletion can't outlive the app.
+ * (`clearlist.openListID`, ViewsHomeView.swift:243-256) through [openRequested], and leaving the foreground ends a
+ * delete's Undo window (ViewsComponentsListDeletionUndo.swift:116-118) so the deletion can't outlive the app.
  */
 @Composable
 private fun ListsTabEffects(
     home: HomeViewModel,
-    openList: (UUID) -> Unit,
+    openRequested: (UUID) -> Unit,
 ) {
-    val open by rememberUpdatedState(openList)
+    val open by rememberUpdatedState(openRequested)
     LaunchedEffect(home) { home.openRequests.collect { open(it) } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP, ProcessLifecycleOwner.get()) { home.commitDelete() }
 }

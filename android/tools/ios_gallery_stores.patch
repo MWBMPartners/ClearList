@@ -1,0 +1,223 @@
+diff -ru a/ios/Clearlist/ServicesLocationService.swift b/ios/Clearlist/ServicesLocationService.swift
+--- a/ios/Clearlist/ServicesLocationService.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ServicesLocationService.swift	2026-10-30 09:34:09
+@@ -37,6 +37,9 @@
+         locationManager.delegate = self
+         locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+         authorizationStatus = locationManager.authorizationStatus
++        #if DEBUG
++        if let status = StoresGallery.authorization { authorizationStatus = status }
++        #endif
+     }
+ 
+     func configure(with context: ModelContext) {
+@@ -239,6 +242,10 @@
+     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+         let status = manager.authorizationStatus
+         Task { @MainActor in
++            #if DEBUG
++            // The style gallery's access stands, whatever Core Location reports.
++            guard StoresGallery.authorization == nil else { return }
++            #endif
+             let previous = authorizationStatus
+             authorizationStatus = status
+             switch authorizationStatus {
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 09:33:54
+@@ -10,6 +10,9 @@
+ #if DEBUG
+ import Foundation
+ import SwiftData
++#if canImport(UIKit)
++import CoreLocation
++#endif
+ 
+ /// A screen the gallery opens over Lists.
+ struct GalleryPage: Identifiable {
+@@ -87,9 +90,58 @@
+     static var listName: String? {
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+-        case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "grocery", "shopping", "more", "combine", "recipe", "save-store": return groceriesName
+         default: return nil
+         }
++    }
++}
++
++/// Settings ▸ Store Locations for reference screenshots only (`-ClearlistGallery stores`, `stores-required`,
++/// `stores-alerts-off`, `stores-empty`, `stores-add`, `stores-denied`): Settings opens with Store Locations pushed, over
++/// Tesco Extra (linked to Groceries, visited 2 h 30 min ago), Sainsbury's Local (no list, visited 3 days 4 h ago) and
++/// Corner Shop (linked to a list that doesn't exist, never visited), or no stores for `stores-empty`. Replaced on every
++/// launch, the visits relative to it. Location access is the gallery's, not the simulator's (`authorization`).
++/// `save-store` raises "Save Store Location?" over Groceries' shopping summary, as Finish raises it.
++enum StoresGallery {
++    static let screens = ["stores", "stores-required", "stores-alerts-off", "stores-empty", "stores-add", "stores-denied"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++    /// No list has it, so the store's picker shows "Unavailable list".
++    static let missingListID = UUID(uuidString: "00000000-0000-0000-0000-00000000c0de")!
++
++    #if canImport(UIKit)
++    /// The location access each screen shows, in place of Core Location's: not asked yet (`stores-required`), While
++    /// Using (`stores-alerts-off`), denied (`stores-denied`), Always for the others.
++    static var authorization: CLAuthorizationStatus? {
++        switch screen {
++        case nil: return nil
++        case "stores-required": return .notDetermined
++        case "stores-alerts-off": return .authorizedWhenInUse
++        case "stores-denied": return .denied
++        default: return .authorizedAlways
++        }
++    }
++    #endif
++
++    private static func day(_ text: String) -> Date { ISO8601DateFormatter().date(from: "\(text)T12:00:00Z") ?? .now }
++
++    static func seed(in context: ModelContext) {
++        guard let screen else { return }
++        for store in (try? context.fetch(FetchDescriptor<StoreLocation>())) ?? [] { context.delete(store) }
++        if screen != "stores-empty" {
++            let groceries = ((try? context.fetch(FetchDescriptor<ClearList>())) ?? [])
++                .first { $0.name == StyleGallery.groceriesName && !$0.isArchived }
++            let hour: TimeInterval = 60 * 60
++            context.insert(StoreLocation(name: "Tesco Extra", latitude: 51.5014, longitude: -0.1419, radius: 100,
++                                         linkedListID: groceries?.id, createdAt: day("2026-10-01"),
++                                         lastVisitedAt: Date(timeIntervalSinceNow: -2.5 * hour)))
++            context.insert(StoreLocation(name: "Sainsbury's Local", latitude: 51.5079, longitude: -0.1281, radius: 100,
++                                         createdAt: day("2026-09-15"),
++                                         lastVisitedAt: Date(timeIntervalSinceNow: -(3 * 24 + 4) * hour)))
++            context.insert(StoreLocation(name: "Corner Shop", latitude: 51.5155, longitude: -0.0922, radius: 100,
++                                         linkedListID: missingListID, createdAt: day("2026-10-20")))
++        }
++        try? context.save()
+     }
+ }
+ #endif
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-30 09:34:09
+@@ -199,6 +199,7 @@
+             try? await Task.sleep(for: .milliseconds(600))
+             if let name = StyleGallery.listName { selectedList = lists.first { $0.name == name } }
+             switch screen {
++            case _ where StoresGallery.isOn: showSettings = true
+             case "settings": showSettings = true
+             case "newlist": showNewListSheet = true
+             case "archive": showArchive = true
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 09:34:09
+@@ -292,7 +292,7 @@
+             try? await Task.sleep(for: .milliseconds(500))
+             switch StyleGallery.screen {
+             case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+-            case "shopping": showShoppingMode = true
++            case "shopping", "save-store": showShoppingMode = true
+             case "share": showShareListSheet = true
+             case "schedule": showScheduleSheet = true
+             case "event": showEventSheet = true
+diff -ru a/ios/Clearlist/ViewsSettingsView.swift b/ios/Clearlist/ViewsSettingsView.swift
+--- a/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsSettingsView.swift	2026-10-30 10:23:41
+@@ -104,6 +104,9 @@
+     // ── iCloud / icon ─────────────────────────────────────────────────────
+     @State private var iCloudStatus: String   = "Checking…"
+     @State private var cloudKitNote = ""
++    #if DEBUG
++    @State private var galleryStores = false
++    #endif
+ 
+     // MARK: Body
+ 
+@@ -129,6 +132,14 @@
+                 .styledRow()
+             }
+             .styledList()
++            #if DEBUG
++            .navigationDestination(isPresented: $galleryStores) { GalleryStoresPage() }
++            .task {
++                guard StoresGallery.isOn else { return }
++                try? await Task.sleep(for: .milliseconds(1500))
++                galleryStores = true
++            }
++            #endif
+             .navigationTitle("Settings")
+             #if canImport(UIKit)
+             .navigationBarTitleDisplayMode(.inline)
+@@ -148,6 +159,9 @@
+                 }
+             }
+             .onAppear {
++                #if DEBUG
++                StoresGallery.seed(in: modelContext)
++                #endif
+                 refreshHistoryCount()
+                 do {
+                     quarantinedOperationCount = try AppGroupService.quarantinedOperationCount()
+diff -ru a/ios/Clearlist/ViewsShoppingModeView.swift b/ios/Clearlist/ViewsShoppingModeView.swift
+--- a/ios/Clearlist/ViewsShoppingModeView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsShoppingModeView.swift	2026-10-30 09:34:09
+@@ -251,6 +251,17 @@
+             }
+             .task {
+                 learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
++                #if DEBUG
++                // The summary as Done Shopping opens it, then the prompt as Finish raises it over it (no location fix).
++                if StyleGallery.screen == "save-store" {
++                    summaryCollected = list.checkedCount
++                    summaryTotal = list.totalCount
++                    showSummary = true
++                    try? await Task.sleep(for: .milliseconds(1200))
++                    saveStoreName = ""
++                    showSaveStorePrompt = true
++                }
++                #endif
+             }
+ 
+             if showSummary {
+diff -ru a/ios/Clearlist/ViewsStoreLocationsView.swift b/ios/Clearlist/ViewsStoreLocationsView.swift
+--- a/ios/Clearlist/ViewsStoreLocationsView.swift	2026-10-30 09:33:38
++++ b/ios/Clearlist/ViewsStoreLocationsView.swift	2026-10-30 10:23:41
+@@ -163,6 +163,17 @@
+         } message: { problem in
+             Text(problem.message)
+         }
++        #if DEBUG
++        .task {
++            guard let screen = StoresGallery.screen else { return }
++            try? await Task.sleep(for: .milliseconds(900))
++            switch screen {
++            case "stores-add": showAddStore = true  // as the + button raises it
++            case "stores-denied": locationProblem = .denied  // as Enable Location raises it when denied
++            default: break
++            }
++        }
++        #endif
+     }
+ 
+     // MARK: - Store Row
+@@ -238,3 +249,22 @@
+         newStoreName = ""
+     }
+ }
++
++#if DEBUG
++/// Settings ▸ Store Locations as the style gallery pushes it (`StoresGallery`). The page comes in once the push has
++/// finished: pushed straight from `navigationDestination(isPresented:)`, its filtered ClearList query keeps the pushed
++/// page from showing (tapping the row isn't affected).
++struct GalleryStoresPage: View {
++    @State private var ready = false
++
++    var body: some View {
++        Group {
++            if ready { StoreLocationsView() } else { Color.clear }
++        }
++        .task {
++            try? await Task.sleep(for: .milliseconds(700))
++            ready = true
++        }
++    }
++}
++#endif

@@ -95,6 +95,11 @@ class SettingsSheetTest {
             saveKey = { calls += "save key" },
             clearKey = { calls += "clear key" },
             openLink = { calls += "link $it" },
+            scanCalendar = { calls += "scan calendar" },
+            dismissTravelScan = {
+                calls += "scan seen"
+                state = state.copy(travelScanFound = null)
+            },
         )
 
     private var state by mutableStateOf(SettingsSamples.opened(ClearlistStyle.NATIVE, dark = false))
@@ -102,11 +107,14 @@ class SettingsSheetTest {
 
     private var view: View? = null
 
+    /** Whether the calendar can be read (iOS `hasCalendarAccess`). */
+    private var calendarAccess by mutableStateOf(false)
+
     private fun show(initial: SettingsState = state) {
         state = initial
         compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
             view = LocalView.current
-            SettingsFrame(state, actions, onDismiss = { dismissed++ })
+            SettingsFrame(state, actions, onDismiss = { dismissed++ }, calendarAccess = calendarAccess)
         }
     }
 
@@ -576,5 +584,32 @@ class SettingsSheetTest {
         show(SettingsSamples.signedIn(ClearlistStyle.NATIVE, dark = false))
         compose.onNodeWithText("Anthropic API Key").performScrollTo()
         compose.onNodeWithText("Active").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Scan Calendar Now is on only with Calendar Scanning on and the calendar readable, and its alert counts the trips`() {
+        show()
+        val scan = compose.onNode(hasText("Scan Calendar Now") and hasClickAction())
+        scan.performScrollTo().assertIsNotEnabled()
+        calendarAccess = true
+        compose.waitForIdle()
+        scan.performScrollTo().assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("scan calendar"), calls)
+        state = state.copy(switches = state.switches + (AppSetting.TRAVEL_DETECTION_ENABLED to false))
+        compose.waitForIdle()
+        scan.assertIsNotEnabled()
+
+        state = state.copy(travelScanFound = 1)
+        compose.waitForIdle()
+        compose.onNodeWithText("Calendar Scan Complete").assertExists()
+        compose.onNodeWithText("Found 1 new upcoming trip.").assertExists()
+        state = state.copy(travelScanFound = 3)
+        compose.waitForIdle()
+        compose.onNodeWithText("Found 3 new upcoming trips.").assertExists()
+        compose.onNodeWithText("OK").performClick()
+        compose.waitForIdle()
+        assertEquals("scan seen", calls.last())
+        compose.onNodeWithText("Calendar Scan Complete").assertDoesNotExist()
     }
 }

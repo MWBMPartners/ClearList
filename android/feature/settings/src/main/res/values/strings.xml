@@ -210,6 +210,13 @@
     <string name="settings_calendar_scanning">Calendar Scanning</string>
     <string name="settings_scan_calendar_now">Scan Calendar Now</string>
     <string name="settings_travel_footer">Scans your calendar for upcoming flights, hotels, and travel events to suggest smart packing lists.</string>
+    <!-- Scan Calendar Now's alert (:728-732). %1$d: the new trips found; iOS: "trip" for one, "trips" otherwise. -->
+    <string name="settings_travel_scan_title">Calendar Scan Complete</string>
+    <plurals name="settings_travel_scan_found">
+        <item quantity="one">Found %1$d new upcoming trip.</item>
+        <item quantity="other">Found %1$d new upcoming trips.</item>
+    </plurals>
+    <string name="settings_ok">OK</string>
 
     <!-- Lists (:738-759); the list types' names (ModelsEnums.swift:23-31). -->
     <string name="settings_lists">Lists</string>
@@ -340,4 +347,34 @@
     <string name="household_avatar">Avatar</string>
     <string name="household_color">Color</string>
     <string name="household_add">Add</string>
+    <!-- Features ▸ Store Locations (ViewsStoreLocationsView.swift). -->
+    <string name="stores_title">Store Locations</string>
+    <!-- The toolbar's plus (iOS draws `plus` with no label; VoiceOver reads it "Add"). -->
+    <string name="stores_add">Add</string>
+    <string name="stores_access_required">Location Access Required</string>
+    <string name="stores_access_required_message">Enable location access to get notified when you arrive at a saved store.</string>
+    <string name="stores_enable_location">Enable Location</string>
+    <string name="stores_alerts_off">Arrival Alerts Off</string>
+    <!-- Android wording: Android's "Allow all the time" for iOS's "Always". -->
+    <string name="stores_alerts_off_message">Arrival alerts need location set to “Allow all the time” so ClearList can notice when you reach a store.</string>
+    <string name="stores_turn_on_alerts">Turn On Arrival Alerts</string>
+    <string name="stores_empty_title">No saved stores</string>
+    <string name="stores_empty_message">Stores can be saved after completing a shopping session, or added manually below.</string>
+    <string name="stores_saved">Saved Stores</string>
+    <string name="stores_linked_list">Linked List</string>
+    <string name="stores_linked_none">None</string>
+    <string name="stores_linked_unavailable">Unavailable list</string>
+    <string name="stores_delete">Delete</string>
+    <!-- "Add Store" (:138-148). -->
+    <string name="stores_add_title">Add Store</string>
+    <string name="stores_add_message">Save your current location as a store for arrival notifications.</string>
+    <string name="stores_store_name">Store name</string>
+    <string name="stores_use_current_location">Use Current Location</string>
+    <!-- "Location Unavailable" (:149-165, :30-43). Android wording: "Allow all the time" for "Always". -->
+    <string name="stores_unavailable_title">Location Unavailable</string>
+    <string name="stores_problem_denied">Location access is off for Clearlist. Turn it on in Settings to save stores and get arrival alerts.</string>
+    <string name="stores_problem_needs_always">Arrival alerts need location access set to “Allow all the time”. You can change this in Settings.</string>
+    <string name="stores_problem_no_fix">Couldn\'t find your current location. Check your signal and try again.</string>
+    <string name="stores_open_settings">Open Settings</string>
+    <string name="stores_ok">OK</string>
 </resources>

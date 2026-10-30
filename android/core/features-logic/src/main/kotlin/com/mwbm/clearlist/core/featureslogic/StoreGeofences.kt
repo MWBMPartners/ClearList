@@ -128,12 +128,19 @@ public object StoreGeofences {
         limit: Int = LIMIT,
     ): List<StoreLocation> =
         stores
-            .sortedWith(
-                compareByDescending<StoreLocation, Instant?>(nullsFirst()) { it.lastVisitedAt }
-                    .thenByDescending { it.createdAt }
-                    .thenBy { it.id },
-            ).filter { isValidCoordinate(it.latitude, it.longitude) && it.radius.isFinite() && it.radius > 0 }
+            .sortedWith(ORDER)
+            .filter { isValidCoordinate(it.latitude, it.longitude) && it.radius.isFinite() && it.radius > 0 }
             .take(limit)
+
+    /**
+     * iOS's order for saved stores (`SortDescriptor(\StoreLocation.lastVisitedAt, order: .reverse)`, which SQLite
+     * sorts with never-visited stores last): the most recently visited first, then the newest saved, then by id, so
+     * stores iOS leaves in no order always come out the same way.
+     */
+    public val ORDER: Comparator<StoreLocation> =
+        compareByDescending<StoreLocation, Instant?>(nullsFirst()) { it.lastVisitedAt }
+            .thenByDescending { it.createdAt }
+            .thenBy { it.id }
 
     /** iOS `CLLocationCoordinate2DIsValid`. */
     public fun isValidCoordinate(

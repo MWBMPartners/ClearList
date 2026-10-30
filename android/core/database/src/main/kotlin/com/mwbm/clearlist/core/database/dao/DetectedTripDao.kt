@@ -19,6 +19,10 @@ public interface DetectedTripDao {
     @Query("SELECT * FROM detected_trips WHERE isDismissed = 0 AND isConvertedToList = 0 ORDER BY startDate")
     public fun observePending(): Flow<List<DetectedTripEntity>>
 
+    /** Every calendar event already suggested as a trip, in any state (iOS `unseenTrips`' `known` fetch). */
+    @Query("SELECT calendarEventID FROM detected_trips WHERE calendarEventID IS NOT NULL")
+    public suspend fun calendarEventIds(): List<String>
+
     /** The trip already made from a calendar event, if any. */
     @Query("SELECT * FROM detected_trips WHERE calendarEventID = :calendarEventID")
     public suspend fun forCalendarEvent(calendarEventID: String): List<DetectedTripEntity>

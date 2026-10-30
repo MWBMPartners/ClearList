@@ -130,6 +130,22 @@ class ShoppingSourcesTest {
             ),
             listOf("shopping_summary_finish", shopping, "Text(\"Finish\")", "Finish"),
             listOf("shopping_summary_keep_shopping", shopping, "Button(\"Keep Shopping\", action: onKeepShopping)", "Keep Shopping"),
+            // "Save Store Location?" after Finish (M12i).
+            listOf(
+                "shopping_save_store_title",
+                shopping,
+                ".alert(\"Save Store Location?\", isPresented: \$showSaveStorePrompt)",
+                "Save Store Location?",
+            ),
+            listOf(
+                "shopping_save_store_message",
+                shopping,
+                "Text(\"Remember this location so we can remind you next time you're nearby.\")",
+                "Remember this location so we can remind you next time you're nearby.",
+            ),
+            listOf("shopping_save_store_name", shopping, "TextField(\"Store name\", text: \$saveStoreName)", "Store name"),
+            listOf("shopping_save_store_save", shopping, "Button(\"Save\") {", "Save"),
+            listOf("shopping_save_store_not_now", shopping, "Button(\"Not Now\", role: .cancel) {", "Not Now"),
         )
 
     @Test

@@ -49,11 +49,10 @@ public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
- * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. What later tasks
- * build isn't drawn until they do: Features ▸ Store Locations. Account's
- * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now shows as iOS shows it
- * without calendar access: off. [onResetRoute], [onClearHistory], [onDeleteAccount] and [onBackUpUnassigned] ask before
- * they act; [onResumeDeletion] opens Delete Account.
+ * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. Account's
+ * recovery rows have nothing to recover on Android (PLAN §6.3). Travel ▸ Scan Calendar Now is on only with Calendar
+ * Scanning on and the calendar readable ([calendarAccess]). [onResetRoute], [onClearHistory], [onDeleteAccount] and
+ * [onBackUpUnassigned] ask before they act; [onResumeDeletion] opens Delete Account.
  */
 @Composable
 internal fun settingsSections(
@@ -68,10 +67,12 @@ internal fun settingsSections(
     onCredits: () -> Unit = {},
     onLoyaltyCards: () -> Unit = {},
     onHousehold: () -> Unit = {},
+    onStoreLocations: () -> Unit = {},
     onDeleteAccount: () -> Unit = {},
     onResumeDeletion: () -> Unit = {},
     onBackUpUnassigned: () -> Unit = {},
     onAiShortcuts: () -> Unit = {},
+    calendarAccess: Boolean = false,
 ): List<FormSection> =
     listOfNotNull(
         accountSection(state.account, onSignOut, onDeleteAccount, onResumeDeletion, onBackUpUnassigned, actions),
@@ -79,10 +80,10 @@ internal fun settingsSections(
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
-        featuresSection(state, actions, onLoyaltyCards, onHousehold),
+        featuresSection(state, actions, onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
-        travelSection(state, actions),
+        travelSection(state, actions, calendarAccess),
         listsSection(state, actions),
         dataSection(state.data, actions, onClearHistory),
         aboutSection(version, actions, onCredits),
@@ -344,7 +345,7 @@ private fun shoppingSection(
         footer = stringResource(R.string.settings_shopping_footer),
     )
 
-// Features (:540-571): Loyalty Cards and Household push their pages; Store Locations comes with its screen.
+// Features (:540-571): Loyalty Cards, Household and Store Locations push their pages.
 
 @Composable
 private fun featuresSection(
@@ -352,6 +353,7 @@ private fun featuresSection(
     actions: SettingsActions,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
+    onStoreLocations: () -> Unit,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_features),
@@ -360,12 +362,15 @@ private fun featuresSection(
                 ActionRow(position, stringResource(R.string.loyalty_title), onLoyaltyCards, symbol = "creditcard.fill", chevron = true)
             },
             { position ->
+                ActionRow(position, stringResource(R.string.household_title), onHousehold, symbol = "person.2.fill", chevron = true)
+            },
+            { position ->
                 // The last link before Find Receipts, whose text starts at the card's padding: so does its separator.
                 ActionRow(
                     position,
-                    stringResource(R.string.household_title),
-                    onHousehold,
-                    symbol = "person.2.fill",
+                    stringResource(R.string.stores_title),
+                    onStoreLocations,
+                    symbol = "mappin.circle.fill",
                     chevron = true,
                     separatorStart = CARD_PADDING,
                 )
@@ -429,6 +434,7 @@ private fun aiSection(
 private fun travelSection(
     state: SettingsState,
     actions: SettingsActions,
+    calendarAccess: Boolean,
 ): FormSection =
     FormSection(
         stringResource(R.string.settings_travel),
@@ -441,13 +447,13 @@ private fun travelSection(
                 symbol = "calendar.badge.clock",
             ),
             { position ->
-                // iOS turns this on only with calendar access, which the app doesn't ask for yet (the travel task does).
+                // iOS `.disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())`.
                 ActionRow(
                     position,
                     stringResource(R.string.settings_scan_calendar_now),
-                    {},
+                    actions.scanCalendar,
                     symbol = "magnifyingglass",
-                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && HAS_CALENDAR_ACCESS,
+                    enabled = state.isOn(AppSetting.TRAVEL_DETECTION_ENABLED) && calendarAccess,
                 )
             },
         ),
@@ -509,9 +515,6 @@ private fun aboutSection(
 @Composable
 @ReadOnlyComposable
 private fun footnote(color: Color): TextStyle = textStyle(AppTextStyle.FOOTNOTE, color)
-
-/** Calendar access (iOS `hasCalendarAccess`): the app doesn't declare or ask for `READ_CALENDAR` until travel detection is built. */
-private const val HAS_CALENDAR_ACCESS = false
 
 private val STYLE_ROW_PADDING = 18.5.dp
 private val STACK_ROW_PADDING = 15.dp

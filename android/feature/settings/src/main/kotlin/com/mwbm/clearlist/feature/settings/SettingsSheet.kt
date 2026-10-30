@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +69,7 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.ShareLinks
+import com.mwbm.clearlist.core.platform.AndroidCalendarEvents
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
 import com.mwbm.clearlist.core.platform.NotificationAccess
@@ -120,6 +122,10 @@ public class SettingsActions(
     public val clearKey: () -> Unit = {},
     /** A web page in the browser: About ▸ Privacy Policy, and Credits ▸ a library's licence named only by its terms' address. */
     public val openLink: (String) -> Unit = {},
+    /** Travel ▸ Scan Calendar Now. */
+    public val scanCalendar: () -> Unit = {},
+    /** "Calendar Scan Complete" ▸ OK. */
+    public val dismissTravelScan: () -> Unit = {},
 )
 
 /**
@@ -180,6 +186,9 @@ internal enum class SettingsPage {
     /** Features ▸ Household. */
     HOUSEHOLD,
 
+    /** Features ▸ Store Locations. */
+    STORE_LOCATIONS,
+
     /** AI & Automation ▸ AI Shortcuts Pack. */
     AI_SHORTCUTS,
     ;
@@ -189,7 +198,7 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, AI_SHORTCUTS -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS, AI_SHORTCUTS -> listOf(MAIN, this)
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -202,6 +211,7 @@ internal enum class SettingsPage {
 internal class SettingsSubpages(
     val loyaltyCards: @Composable (onBack: () -> Unit) -> Unit = { onBack -> LoyaltyCardsRoute(onBack) },
     val household: @Composable (onBack: () -> Unit) -> Unit = { onBack -> HouseholdRoute(onBack) },
+    val storeLocations: @Composable (onBack: () -> Unit) -> Unit = { onBack -> StoreLocationsRoute(onBack) },
     /** Account ▸ Delete Account's sheet over Settings. */
     val deleteAccount: @Composable (onDismiss: () -> Unit) -> Unit = { onDismiss -> DeleteAccountRoute(onDismiss) },
     /** AI & Automation ▸ AI Shortcuts Pack. */
@@ -234,10 +244,18 @@ public fun SettingsSheet(
         if (now == NotificationAccess.ALLOWED && access != NotificationAccess.ALLOWED) viewModel.notificationsAllowed()
         access = now
     }
+    // Calendar access (iOS `hasCalendarAccess`), read again as Settings comes back and once the prompt is answered.
+    var calendarAccess by remember { mutableStateOf(AndroidCalendarEvents.hasAccess(context)) }
     LifecycleResumeEffect(Unit) {
         readAccess()
+        calendarAccess = AndroidCalendarEvents.hasAccess(context)
         onPauseOrDispose {}
     }
+    val askCalendar =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            calendarAccess = AndroidCalendarEvents.hasAccess(context)
+        }
+    val calendarReadable by rememberUpdatedState(calendarAccess)
     val askToPost =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
             prompt?.answered(allowed)
@@ -262,7 +280,13 @@ public fun SettingsSheet(
                 setColorScheme = viewModel::setColorScheme,
                 setDefaultAccent = viewModel::setDefaultAccent,
                 setCurrency = viewModel::setCurrency,
-                setSwitch = viewModel::setSwitch,
+                setSwitch = { setting, on ->
+                    viewModel.setSwitch(setting, on)
+                    // iOS asks for the calendar when Calendar Scanning is turned on without access (ViewsSettingsView.swift:702-708).
+                    if (setting == AppSetting.TRAVEL_DETECTION_ENABLED && on && !calendarReadable) {
+                        askCalendar.launch(Manifest.permission.READ_CALENDAR)
+                    }
+                },
                 setDefaultListType = viewModel::setDefaultListType,
                 editName = viewModel::editName,
                 saveName = viewModel::saveName,
@@ -286,6 +310,8 @@ public fun SettingsSheet(
                 saveKey = viewModel::saveKey,
                 clearKey = viewModel::clearKey,
                 openLink = { url -> context.open(Intent(Intent.ACTION_VIEW, url.toUri())) },
+                scanCalendar = viewModel::scanCalendarNow,
+                dismissTravelScan = viewModel::travelScanSeen,
                 turnOnNotifications = {
                     // iOS prompts while undetermined, else opens the app's settings (ViewsComponentsListAlertsSection.swift:21-31).
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && prompt != null && !prompt.hasAsked) {
@@ -297,7 +323,7 @@ public fun SettingsSheet(
                 },
             )
         }
-    SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access)
+    SettingsSheet(state, actions, appVersion(), onDismiss, notificationAccess = access, calendarAccess = calendarAccess)
     // The sign-in sheet over Settings (iOS `AuthView()`); signing in rebuilds the app for the account.
     if (signingIn) SignInSheet(hiltViewModel(), onDismiss = { signingIn = false })
     // Data ▸ Export Spending (CSV): M11g's Export Data over Settings (iOS `ExportSheet()`).
@@ -322,6 +348,7 @@ internal fun SettingsSheet(
     notificationAccess: NotificationAccess = NotificationAccess.ALLOWED,
     initialLicense: CreditsLicense? = null,
     subpages: SettingsSubpages = SettingsSubpages(),
+    calendarAccess: Boolean = false,
     initialConfirmingDelete: Boolean = false,
     initialDeletingAccount: Boolean = false,
     initialConfirmingBackup: Boolean = false,
@@ -370,6 +397,7 @@ internal fun SettingsSheet(
                         version,
                         notificationAccess,
                         scroll,
+                        calendarAccess = calendarAccess,
                         onDone = close,
                         onCurrency = {
                             query = ""
@@ -381,6 +409,7 @@ internal fun SettingsSheet(
                         onClearHistory = { confirmingClear = true },
                         onLoyaltyCards = { push(SettingsPage.LOYALTY_CARDS) },
                         onHousehold = { push(SettingsPage.HOUSEHOLD) },
+                        onStoreLocations = { push(SettingsPage.STORE_LOCATIONS) },
                         onDeleteAccount = { confirmingDelete = true },
                         onResumeDeletion = { deletingAccount = true },
                         onBackUpUnassigned = { confirmingBackup = true },
@@ -422,6 +451,7 @@ internal fun SettingsSheet(
                     }
                 SettingsPage.LOYALTY_CARDS -> subpages.loyaltyCards(pop)
                 SettingsPage.HOUSEHOLD -> subpages.household(pop)
+                SettingsPage.STORE_LOCATIONS -> subpages.storeLocations(pop)
                 SettingsPage.AI_SHORTCUTS -> subpages.aiShortcuts(pop)
             }
         }
@@ -490,6 +520,15 @@ internal fun SettingsSheet(
             dismissButton = { TextButton({ resetting = null }) { Text(stringResource(R.string.settings_cancel)) } },
         )
     }
+    state.travelScanFound?.let { found ->
+        // iOS's alert (:728-732): how many new trips, and OK.
+        AlertDialog(
+            onDismissRequest = actions.dismissTravelScan,
+            title = { Text(stringResource(R.string.settings_travel_scan_title)) },
+            text = { Text(pluralStringResource(R.plurals.settings_travel_scan_found, found, found)) },
+            confirmButton = { TextButton(actions.dismissTravelScan) { Text(stringResource(R.string.settings_ok)) } },
+        )
+    }
     if (confirmingClear) {
         // :240-245: Clear in red, Cancel; clearing plays the success haptic (:897).
         AlertDialog(
@@ -516,6 +555,7 @@ private fun SettingsContent(
     version: String,
     notificationAccess: NotificationAccess,
     scroll: ScrollState,
+    calendarAccess: Boolean,
     onDone: () -> Unit,
     onCurrency: () -> Unit,
     onSignOut: () -> Unit,
@@ -524,6 +564,7 @@ private fun SettingsContent(
     onCredits: () -> Unit,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
+    onStoreLocations: () -> Unit,
     onDeleteAccount: () -> Unit,
     onResumeDeletion: () -> Unit,
     onBackUpUnassigned: () -> Unit,
@@ -546,10 +587,12 @@ private fun SettingsContent(
                     onCredits,
                     onLoyaltyCards,
                     onHousehold,
+                    onStoreLocations,
                     onDeleteAccount,
                     onResumeDeletion,
                     onBackUpUnassigned,
                     onAiShortcuts,
+                    calendarAccess,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

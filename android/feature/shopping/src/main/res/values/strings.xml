@@ -57,4 +57,10 @@
     <string name="combined_summary_count" tools:ignore="PluralsCandidate">%1$d of %2$d items collected</string>
     <string name="combined_summary_from" tools:ignore="PluralsCandidate">From %1$d lists</string>
     <string name="combined_summary_clears">Finishing clears collected items from permanent lists. The trip is saved in Archive.</string>
+    <!-- "Save Store Location?" after Finish (ViewsShoppingModeView.swift:284-310). -->
+    <string name="shopping_save_store_title">Save Store Location?</string>
+    <string name="shopping_save_store_message">Remember this location so we can remind you next time you\'re nearby.</string>
+    <string name="shopping_save_store_name">Store name</string>
+    <string name="shopping_save_store_save">Save</string>
+    <string name="shopping_save_store_not_now">Not Now</string>
 </resources>

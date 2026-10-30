@@ -203,6 +203,29 @@
 #   schedule-shared        as a member of a shared list sees it: no Recurring reset, the owner-only footnote
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_stores.patch opens Settings with Store Locations pushed, replacing the stores on
+# every launch with Tesco Extra (linked to Groceries, visited 2 h 30 min before the launch), Sainsbury's Local (no list,
+# visited 3 days 4 h before) and Corner Shop (linked to a list that doesn't exist, never visited), in British English.
+# Location access is the gallery's, whatever the simulator's. Capture with CLEARLIST_IOS_OUT=docs/ios-reference/stores:
+#   stores                 Always: the three stores, no banner ("2 hrs, 30 min", "3 days, 4 hrs"; Linked List Groceries,
+#                          None and "Unavailable list")
+#   stores-required        not asked yet: "Location Access Required" and Enable Location above them
+#   stores-alerts-off      While Using: "Arrival Alerts Off" and Turn On Arrival Alerts above them
+#   stores-empty           no stores: "No saved stores"
+#   stores-add             "Add Store" as the + button raises it, nothing typed (the keyboard up)
+#   stores-denied          denied: "Location Unavailable" with the denied message, as Enable Location raises it then
+# and, with the default CLEARLIST_IOS_OUT:
+#   save-store             Groceries' shopping summary ("3 of 4") with "Save Store Location?" over it, as Finish raises
+#                          it (nothing typed, Save off; no location fix needed)
+# (The gallery pushes the page and only then fills it: pushed straight from the gallery, its filtered list query kept it
+# from showing. A tap on the Store Locations row isn't affected.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_travel.patch shows travel detection, in British English. Home with the gallery's
+# lists under one pending trip, replaced on every launch (capture it on an app with no receipts, as receipt-detected, or
+# a Buy Again card shows above it):
+#   trip                   "Trip to Lisbon detected!", "12 Nov 2026 – 16 Nov 2026 · City", Create Packing List
+# and, with CLEARLIST_IOS_OUT=docs/ios-reference/settings, calendar access treated as granted and Calendar Scanning on:
+#   settings-travel        Settings scrolled to Travel: Calendar Scanning, Scan Calendar Now enabled
+#   settings-travel-scan   the same with "Calendar Scan Complete" up: "Found 1 new upcoming trip."
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_account.patch draws Settings ▸ Account as a signed-in account sees it (nobody
 # is signed in: the section is forced signed in, the display name field holds "Xavier", a pending deletion is the
 # gallery's), in British English. Capture with CLEARLIST_IOS_OUT=docs/ios-reference/settings:
@@ -279,7 +302,7 @@ for screen in "${screens[@]}"; do
       # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
       # as in Britain, as the Android screenshots are taken.
       case "$screen" in
-        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|stores*|save-store*|trip*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
       esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
@@ -288,7 +311,7 @@ for screen in "${screens[@]}"; do
       case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|stores*|save-store*|trip*|hint-*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every
