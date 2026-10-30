@@ -64,7 +64,7 @@ public class DueReminders(
     public companion object {
         /**
          * iOS arms up to 60 (a margin under its 64 pending requests) less the lists' own reset and reminder requests.
-         * Android has no such cap; the lists' requests come with schedules (M12), so all 60 are the items'.
+         * Android has no such cap, so the lists' own notices ([ListReminders]) leave all 60 to the items.
          */
         public const val ROOM: Int = 60
 
@@ -73,10 +73,45 @@ public class DueReminders(
 
         /** How long [follow] lets the store settle before it looks again (a pull writes many rows at once). */
         public val SETTLE: Duration = 1.seconds
-
-        private val json = Json { ignoreUnknownKeys = true }
     }
 
+    private val ledger = ArmedReminders(prefs, KEY, alarms)
+
+    /** The reminders armed now, nearest first, as recorded. */
+    public val armed: List<ListNotifications.DueReminder> get() = ledger.armed
+
+    /** Re-arms every due reminder for the account now: the ones no longer wanted go, the rest are armed afresh. */
+    public suspend fun refresh() {
+        val scope = accountScope.first()
+        ledger.apply(plan(dueItems(scope).first()), rearmAll = true)
+    }
+
+    /** Follows the store and the account from now on, arming and cancelling what changed. */
+    public fun follow(scope: CoroutineScope): Job =
+        scope.launch {
+            accountScope
+                .distinctUntilChanged()
+                .flatMapLatest { account -> dueItems(account) }
+                .debounce(SETTLE)
+                .map { items -> plan(items) }
+                .distinctUntilChanged()
+                .collect { ledger.apply(it, rearmAll = false) }
+        }
+
+    private fun plan(items: List<Pair<ListItem, ClearList>>): List<ListNotifications.DueReminder> =
+        ListNotifications.dueReminders(items, myUserId(), ROOM, now = clock(), zone = zone())
+}
+
+/**
+ * Notices armed in [alarms], recorded under [key] in [prefs] (AlarmManager can't be asked what's armed): [apply] cancels
+ * what's no longer wanted and arms what's new or changed (or everything, to re-arm after a reboot), so a notice no
+ * longer wanted is cancelled even after the app restarts. Due reminders and lists' own notices each keep one.
+ */
+internal class ArmedReminders(
+    private val prefs: PreferenceStore,
+    private val key: String,
+    private val alarms: DueReminderAlarms,
+) {
     @Serializable
     private data class Armed(
         val at: Long,
@@ -95,32 +130,11 @@ public class DueReminders(
 
     private val serial = Mutex()
 
-    /** The reminders armed now, nearest first, as recorded. */
-    public val armed: List<ListNotifications.DueReminder>
+    /** The notices armed now, soonest first, as recorded. */
+    val armed: List<ListNotifications.DueReminder>
         get() = load().map { (id, armed) -> armed.reminder(id) }.sortedBy { it.at }
 
-    /** Re-arms every due reminder for the account now: the ones no longer wanted go, the rest are armed afresh. */
-    public suspend fun refresh() {
-        val scope = accountScope.first()
-        apply(plan(dueItems(scope).first()), rearmAll = true)
-    }
-
-    /** Follows the store and the account from now on, arming and cancelling what changed. */
-    public fun follow(scope: CoroutineScope): Job =
-        scope.launch {
-            accountScope
-                .distinctUntilChanged()
-                .flatMapLatest { account -> dueItems(account) }
-                .debounce(SETTLE)
-                .map { items -> plan(items) }
-                .distinctUntilChanged()
-                .collect { apply(it, rearmAll = false) }
-        }
-
-    private fun plan(items: List<Pair<ListItem, ClearList>>): List<ListNotifications.DueReminder> =
-        ListNotifications.dueReminders(items, myUserId(), ROOM, now = clock(), zone = zone())
-
-    private suspend fun apply(
+    suspend fun apply(
         wanted: List<ListNotifications.DueReminder>,
         rearmAll: Boolean,
     ) {
@@ -136,12 +150,16 @@ public class DueReminders(
     }
 
     private fun load(): Map<String, Armed> =
-        prefs.getString(KEY)?.let { text ->
+        prefs.getString(key)?.let { text ->
             runCatching { json.decodeFromString<Map<String, Armed>>(text) }.getOrNull()
         } ?: emptyMap()
 
     private fun save(armed: Map<String, Armed>) {
-        if (armed.isEmpty()) prefs.remove(KEY) else prefs.putString(KEY, json.encodeToString(armed))
+        if (armed.isEmpty()) prefs.remove(key) else prefs.putString(key, json.encodeToString(armed))
+    }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true }
     }
 }
 

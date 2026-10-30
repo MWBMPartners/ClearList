@@ -35,6 +35,12 @@ public interface ListStore {
      */
     public fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>>
 
+    /**
+     * The lists [scope] sees that recur or remind and aren't archived, each with its items: what their reset and
+     * completion-reminder notices are armed for ([ListReminders]) and which resets come due ([ListScheduleResets]).
+     */
+    public fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>>
+
     /** The household's "you" (iOS `householdMe`, the first current-user member): personal-list items are given to that name. */
     public fun householdMeName(): Flow<String?>
 

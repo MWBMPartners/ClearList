@@ -82,6 +82,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.platform.AskForNotifications
@@ -97,6 +98,7 @@ import com.mwbm.clearlist.feature.shopping.StartShopping
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
@@ -156,6 +158,8 @@ public class ListDetailActions(
     public val onSaveCopyAsTemplate: (() -> Unit)? = null,
     /** The Event sheet is showing: a shared list's replies are read again (iOS the sheet's `loadReplies`). */
     public val eventShown: () -> Unit = {},
+    /** A change in Schedule & Reminders: the list as stored and the time give the list to write. */
+    public val editSchedule: (change: (list: ClearList, now: Instant) -> ClearList) -> Unit = {},
     /** The Event sheet's Done or Remove Event Details, with its form. */
     public val saveEvent: (EventForm) -> Unit = {},
     /** "Your reply" on a shared list's event; null takes it back. */
@@ -284,6 +288,7 @@ public fun ListDetailScreen(
                 onOpenActivity = { showingActivity = true },
                 setAlertsMuted = viewModel::setAlertsMuted,
                 eventShown = viewModel::eventShown,
+                editSchedule = viewModel::editSchedule,
                 saveEvent = viewModel::saveEvent,
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
@@ -357,6 +362,8 @@ internal fun ListDetailScreen(
     initialEventSheet: SheetDetent? = null,
     /** "Microphone Access Required" up at once. */
     initialMicAlert: Boolean = false,
+    /** Schedule & Reminders open at once. */
+    initialSchedule: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -376,6 +383,8 @@ internal fun ListDetailScreen(
     var sharingOut by remember { mutableStateOf(initialShareOut) }
     // The event card's tap, or More ▸ Add Event Details / Event Details (iOS `showEventSheet`).
     var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
+    // More ▸ Schedule & Reminders (iOS `showScheduleSheet`).
+    var showingSchedule by rememberSaveable { mutableStateOf(initialSchedule) }
     var sheet by remember { mutableStateOf(initialSheet) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var focused by remember { mutableStateOf(false) }
@@ -428,6 +437,7 @@ internal fun ListDetailScreen(
             sheet != null ||
             sharingOut != null ||
             showingEvent ||
+            showingSchedule ||
             askingBudget ||
             askingClear ||
             askingClearAssignments ||
@@ -465,6 +475,7 @@ internal fun ListDetailScreen(
                 onClearAssignments = { askingClearAssignments = true },
                 onShareOut = { sharingOut = ShareOutChoices() },
                 onOpenEvent = { showingEvent = true },
+                onOpenSchedule = { showingSchedule = true },
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
@@ -551,6 +562,9 @@ internal fun ListDetailScreen(
                 onDismiss = { showingEvent = false },
                 initialDetent = initialEventSheet ?: SheetDetent.Medium,
             )
+        }
+        if (showingSchedule) {
+            ScheduleSheet(content.list, onChange = actions.editSchedule, onDismiss = { showingSchedule = false })
         }
         shakeSheet?.let { suggestions ->
             ShakeSheet(
@@ -660,6 +674,7 @@ private fun TopBar(
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
     onOpenEvent: () -> Unit,
+    onOpenSchedule: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -727,6 +742,7 @@ private fun TopBar(
                             onClearAssignments,
                             onShareOut,
                             onOpenEvent,
+                            onOpenSchedule,
                             initialMenuOpen,
                             initialSortMenuOpen,
                         )
@@ -744,6 +760,7 @@ private fun TopBar(
                         onClearAssignments,
                         onShareOut,
                         onOpenEvent,
+                        onOpenSchedule,
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
@@ -758,8 +775,8 @@ private fun TopBar(
  * Sort By and Reorder Items, Set or Edit Budget, Add Event Details or Event Details (not on a template or a view-only
  * copy), Share Out Items… (off with nothing left to get), Take Turns (once two people have items) and Clear Who's
  * Getting What (once anything is someone's), Start List from Template (a template) or Save Copy as Template, and on a
- * shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts. Icon & Colour, Import Recipe,
- * Scan Receipt and Schedule & Reminders come with their milestones.
+ * shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts; Schedule & Reminders (with ✓
+ * once set) before the event. Icon & Colour, Import Recipe and Scan Receipt come with their milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -773,6 +790,7 @@ private fun MoreMenu(
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
     onOpenEvent: () -> Unit,
+    onOpenSchedule: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -812,10 +830,14 @@ private fun MoreMenu(
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
                     add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
                 }
-                // Schedule & Reminders (M12n) and the event, one section.
+                // Schedule & Reminders and the event, one section.
+                if (content.offersSchedule) {
+                    val title = stringResource(if (content.hasSchedule) R.string.menu_schedule_set else R.string.menu_schedule)
+                    add(MenuEntry(title, "bell.badge", divided = true, onClick = onOpenSchedule))
+                }
                 if (content.offersEventDetails) {
                     val title = stringResource(if (content.hasEventDetails) R.string.menu_event else R.string.menu_add_event)
-                    add(MenuEntry(title, "calendar", divided = true, onClick = onOpenEvent))
+                    add(MenuEntry(title, "calendar", divided = !content.offersSchedule, onClick = onOpenEvent))
                 }
                 // Who's getting what: Share Out, Take Turns and Clear, one section.
                 if (content.offersShareOut) {

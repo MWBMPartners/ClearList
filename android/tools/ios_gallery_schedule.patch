@@ -1,0 +1,72 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 01:26:01
+@@ -83,10 +83,32 @@
+         try? context.save()
+     }
+ 
++    /// Schedule & Reminders' references (android/tools/ios_gallery_schedule.patch), set on the LOML list on every launch
++    /// before its sheet opens: `schedule` nothing set; `schedule-weekly` resetting on Mondays at 08:00 with a reminder
++    /// at 07:30; `schedule-once` a one-time reminder on 2 Nov 2026 at 18:00; `schedule-shared` as a member of a shared
++    /// list sees it (no Recurring reset).
++    static func prepareSchedule(_ list: ClearList) {
++        guard screen?.hasPrefix("schedule") == true else { return }
++        UserDefaults.standard.set(6, forKey: "clearlist.tipShownCount")
++        list.recurrenceFrequency = screen == "schedule-weekly" ? 2 : 0
++        list.recurrenceWeekday = screen == "schedule-weekly" ? 2 : nil
++        list.recurrenceDay = nil
++        list.recurrenceHour = screen == "schedule-weekly" ? 8 : 20
++        list.recurrenceMinute = 0
++        list.lastResetAt = nil
++        list.reminderEnabled = screen == "schedule-weekly" || screen == "schedule-once"
++        list.reminderHour = screen == "schedule-weekly" ? 7 : 17
++        list.reminderMinute = screen == "schedule-weekly" ? 30 : 0
++        list.reminderWeekday = nil
++        list.reminderDate = screen == "schedule-once"
++            ? Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 18, minute: 0)) : nil
++    }
++
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
++        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look",
++             "schedule-weekly", "schedule-once", "schedule-shared": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
+         default: return nil
+         }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 01:26:01
+@@ -290,11 +290,12 @@
+         .task {
+             guard StyleGallery.screen != nil else { return }
+             try? await Task.sleep(for: .milliseconds(500))
++            StyleGallery.prepareSchedule(list)
+             switch StyleGallery.screen {
+             case "item", "emoji": detailItem = list.items.filter { !$0.isChecked }.min { $0.sortOrder < $1.sortOrder }
+             case "shopping": showShoppingMode = true
+             case "share": showShareListSheet = true
+-            case "schedule": showScheduleSheet = true
++            case "schedule", "schedule-weekly", "schedule-once", "schedule-shared": showScheduleSheet = true
+             case "event": showEventSheet = true
+             case "shareout": showShareOut = true
+             case "more": showQuickAddMore = true
+diff -ru a/ios/Clearlist/ViewsListScheduleSheet.swift b/ios/Clearlist/ViewsListScheduleSheet.swift
+--- a/ios/Clearlist/ViewsListScheduleSheet.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/ViewsListScheduleSheet.swift	2026-10-30 01:26:01
+@@ -49,7 +49,13 @@
+     }
+ 
+     /// A shared list repeats for everyone, so only its owner sets that.
+-    private var canRepeat: Bool { !list.isSharedRemotely || list.shareRole == "owner" }
++    private var canRepeat: Bool {
++        #if DEBUG
++        // As a member of a shared list sees the sheet (the gallery's list is personal).
++        if StyleGallery.screen == "schedule-shared" { return false }
++        #endif
++        return !list.isSharedRemotely || list.shareRole == "owner"
++    }
+ 
+     private var doneButton: some View {
+         Button("Done") { dismiss() }.fontWeight(.semibold)

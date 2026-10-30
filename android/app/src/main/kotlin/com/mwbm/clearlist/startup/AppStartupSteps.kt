@@ -2,6 +2,8 @@ package com.mwbm.clearlist.startup
 
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.InviteRedemption
+import com.mwbm.clearlist.core.data.ListReminders
+import com.mwbm.clearlist.core.data.ListScheduleResets
 import com.mwbm.clearlist.core.data.PersonalBackup
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.data.SharedListStore
@@ -35,6 +37,8 @@ class AppStartupSteps
         private val invites: InviteRedemption,
         private val alerts: ListAlerts,
         private val dueReminders: DueReminders,
+        private val scheduleResets: ListScheduleResets,
+        private val listReminders: ListReminders,
         private val push: PushRegistration,
         private val shoppingActivities: ShoppingActivityService,
         @param:ApplicationScope private val scope: CoroutineScope,
@@ -53,7 +57,12 @@ class AppStartupSteps
 
         override suspend fun updateListCompletionDates() = maintenance.updateListCompletionDates()
 
-        override suspend fun refreshDueReminders() = dueReminders.refresh()
+        /** iOS `NotificationService.reconcile`: the resets that came due, each list's notices, then the due items'. */
+        override suspend fun reconcileNotifications() {
+            scheduleResets.reconcile()
+            listReminders.refresh()
+            dueReminders.refresh()
+        }
 
         /** iOS `SupabaseSyncService.syncAll` in a plain `Task`, for the account that started it. */
         override fun startPersonalBackup() {

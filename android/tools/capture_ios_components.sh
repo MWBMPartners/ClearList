@@ -186,6 +186,12 @@
 #                          apples 2)
 #   shake-common           no history: the commonly forgotten not on Groceries
 #   shake-added            the first two chips added: "Done · 2 added"
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_schedule.patch sets the LOML list's schedule on every launch before More ▸
+# Schedule & Reminders opens (`schedule` itself needs no patch), in British English:
+#   schedule               nothing set: Repeat Off, Remind me to finish off
+#   schedule-weekly        resetting weekly on Mondays at 08:00, reminding at 07:30, with both footers
+#   schedule-once          a one-time reminder on 2 Nov 2026 at 18:00
+#   schedule-shared        as a member of a shared list sees it: no Recurring reset, the owner-only footnote
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #
@@ -243,7 +249,7 @@ for screen in "${screens[@]}"; do
       # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
       # as in Britain, as the Android screenshots are taken.
       case "$screen" in
-        review*|buyagain*|export*|settings-*|basket*|receipt-detected) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
       esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
@@ -252,7 +258,7 @@ for screen in "${screens[@]}"; do
       case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every

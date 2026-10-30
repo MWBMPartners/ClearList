@@ -87,6 +87,10 @@
         <receiver
             android:name=".startup.ShoppingTapReceiver"
             android:exported="false" />
+        <!-- A list's reset or completion reminder going off: it posts the notice and arms the next (only this app's alarms reach it). -->
+        <receiver
+            android:name=".startup.ListReminderReceiver"
+            android:exported="false" />
         <receiver
             android:name=".startup.RearmRemindersReceiver"
             android:exported="false">

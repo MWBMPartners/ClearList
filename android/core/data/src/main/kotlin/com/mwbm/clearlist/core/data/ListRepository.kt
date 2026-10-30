@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.CompanionToggle
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListDetail
+import com.mwbm.clearlist.core.featureslogic.ListSchedule
 import com.mwbm.clearlist.core.featureslogic.ListTemplates
 import com.mwbm.clearlist.core.featureslogic.PermanentListCycle
 import com.mwbm.clearlist.core.featureslogic.ToggleRequest
@@ -262,6 +263,34 @@ public class ListRepository(
                 }
             written?.let(engine::listEdited)
             trip.archive
+        }
+
+    /**
+     * A recurring list's reset (iOS `ClearList.resetForNewCycle`, run by `NotificationService.reconcile`): what was ticked
+     * before [due] is unticked, keeping the items and who's doing them (ticks since belong to the new cycle), the list
+     * is no longer complete, and its reset clock moves to now. Only where it resets: a personal list, or the owner's
+     * copy of a shared list, which resets it for everyone; each item it unticks goes as iOS's save observer sends it
+     * (after the pause, no feed entry). Null when nothing was written.
+     */
+    public suspend fun resetForNewCycle(
+        list: ClearList,
+        due: Instant,
+    ): ClearList? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val now = clock()
+            val (written, unticked) =
+                store.edit(list.key) { current ->
+                    if (!ListSchedule.resetsHere(current) || current.isSharedViewer) return@edit null
+                    val before = items()
+                    val (reset, after) = ListSchedule.resetForNewCycle(current, before, due, now)
+                    val unticked = after.zip(before).filter { (new, old) -> new != old }.map { (new, _) -> new.asStored(current) }
+                    unticked.forEach { saveItem(it) }
+                    reset.asStored().also { saveList(it) } to unticked
+                } ?: return@localEdit null
+            for (item in unticked) engine.itemEdited(item, written)
+            engine.listEdited(written)
+            written
         }
 
     private suspend fun writeList(

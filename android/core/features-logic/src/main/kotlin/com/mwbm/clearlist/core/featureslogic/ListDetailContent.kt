@@ -61,6 +61,15 @@ public data class ListDetailContent(
      */
     val offersEventDetails: Boolean get() = !isReadOnly && !list.isTemplate
 
+    /**
+     * More ▸ "Schedule & Reminders" (or "Schedule & Reminders ✓" once [hasSchedule]): on any list but a template that
+     * this user can change, in the event's section (ViewsListDetailView.swift:1005-1012).
+     */
+    val offersSchedule: Boolean get() = !isReadOnly && !list.isTemplate
+
+    /** The list recurs or reminds (iOS `hasSchedule`). */
+    val hasSchedule: Boolean get() = ListSchedule.hasSchedule(list)
+
     /** The list has an event date or a place, even an empty one (iOS `list.eventDate != nil || list.eventPlace != nil`). */
     val hasEventDetails: Boolean get() = list.eventDate != null || list.eventPlace != null
 

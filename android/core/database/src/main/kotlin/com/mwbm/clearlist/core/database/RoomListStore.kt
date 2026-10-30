@@ -59,6 +59,20 @@ public class RoomListStore(
             }
         }
 
+    override fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>> =
+        combine(listDao.observeScheduledLists(scope), itemDao.observeVisibleItems(scope)) { lists, rows ->
+            val items =
+                rows.groupBy({
+                    ListKey(
+                        it.listId,
+                        it.accountScope.takeUnless { stored ->
+                            stored == PERSONAL_SCOPE
+                        },
+                    )
+                }, { it.toDomain() })
+            lists.map { row -> row.toDomain().let { list -> list to items[list.key].orEmpty() } }
+        }
+
     override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }
 
     override fun householdMembers(): Flow<List<HouseholdMember>> = householdDao.observeAll().map { rows -> rows.map { it.toDomain() } }

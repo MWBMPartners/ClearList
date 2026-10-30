@@ -57,7 +57,7 @@ class AppStartupTest {
             record("completion")
         }
 
-        override suspend fun refreshDueReminders() {
+        override suspend fun reconcileNotifications() {
             record("reminders")
         }
 

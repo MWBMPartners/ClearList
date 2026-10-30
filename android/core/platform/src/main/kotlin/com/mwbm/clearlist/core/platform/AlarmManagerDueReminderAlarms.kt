@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.platform
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -19,6 +20,8 @@ import java.util.UUID
  */
 public class AlarmManagerDueReminderAlarms(
     private val context: Context,
+    /** The receiver an alarm goes to: [DueReminderReceiver] for due items; a list's notices go to the app's own. */
+    private val receiver: Class<out BroadcastReceiver> = DueReminderReceiver::class.java,
 ) : DueReminderAlarms {
     public companion object {
         /** An inexact reminder fires within ten minutes of its minute (Android 12's shortest alarm window). */
@@ -37,7 +40,7 @@ public class AlarmManagerDueReminderAlarms(
         }
 
         /** The notice an alarm's intent carries, or null for an intent that isn't one. */
-        internal fun notice(intent: Intent): Pair<String, ListNotifications.Notice>? {
+        public fun notice(intent: Intent): Pair<String, ListNotifications.Notice>? {
             if (intent.action != ACTION) return null
             val id = intent.getStringExtra(EXTRA_ID) ?: return null
             val title = intent.getStringExtra(EXTRA_TITLE) ?: return null
@@ -51,7 +54,7 @@ public class AlarmManagerDueReminderAlarms(
 
     /** One intent per reminder, told apart by its data: arming, replacing and cancelling all find it. */
     private fun intent(id: String): Intent =
-        Intent(context, DueReminderReceiver::class.java)
+        Intent(context, receiver)
             .setAction(ACTION)
             .setData(Uri.fromParts("clearlist-reminder", id, null))
 

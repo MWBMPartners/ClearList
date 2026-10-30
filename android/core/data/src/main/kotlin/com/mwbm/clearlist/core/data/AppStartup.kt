@@ -42,10 +42,10 @@ public interface StartupSteps {
     public suspend fun updateListCompletionDates()
 
     /**
-     * Re-arms this device's due-item reminders (iOS `NotificationService.reconcile`, ContentView.swift:135-137, whose
-     * list resets and reminders join it with schedules, M12).
+     * Runs the recurring lists' resets that came due, then re-arms each list's reset and completion reminder and the due
+     * items' reminders (iOS `NotificationService.reconcile`, ContentView.swift:135-137).
      */
-    public suspend fun refreshDueReminders()
+    public suspend fun reconcileNotifications()
 
     /** Starts the personal backup, a no-op when signed out; it runs on its own (ContentView.swift:100-107, :142-146). */
     public fun startPersonalBackup()
@@ -119,7 +119,7 @@ public class AppStartup(
                         steps::finishInterruptedItemDelete,
                         steps::runReceiptMaintenance,
                         steps::archiveEndedPermanentTrips,
-                        steps::refreshDueReminders,
+                        steps::reconcileNotifications,
                         steps::updateListCompletionDates,
                     )
                 }
@@ -146,7 +146,7 @@ public class AppStartup(
                         steps::syncInForeground,
                         ::settleStarterList,
                         steps::archiveEndedPermanentTrips,
-                        steps::refreshDueReminders,
+                        steps::reconcileNotifications,
                         steps::updateListCompletionDates,
                     )
                 }

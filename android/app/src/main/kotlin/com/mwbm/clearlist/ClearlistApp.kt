@@ -2,6 +2,7 @@ package com.mwbm.clearlist
 
 import android.app.Application
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.HiltAndroidApp
@@ -15,6 +16,8 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var dueReminders: DueReminders
 
+    @Inject lateinit var listReminders: ListReminders
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -27,5 +30,7 @@ class ClearlistApp : Application() {
         ClearlistNotifications.createChannels(this)
         // Due reminders follow the lists from now on: a ticked, deleted or given-away item's goes.
         dueReminders.follow(scope)
+        // And each list's own notices: a schedule set, the last item ticked, a list archived.
+        listReminders.follow(scope)
     }
 }

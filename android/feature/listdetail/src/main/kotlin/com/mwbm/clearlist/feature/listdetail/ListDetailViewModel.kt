@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -740,6 +741,19 @@ public class ListDetailViewModel
                     }
                 showToast(ListToast(answer))
             }
+        }
+
+        // Schedule & Reminders (iOS `ListScheduleSheet`, ViewsListScheduleSheet.swift)
+
+        /**
+         * A change in Schedule & Reminders (iOS's bindings to the list, then `apply`): [change] gets the list as stored
+         * now and the time, and its result is written, marking the list updated; the list's notices follow it (and its
+         * due items' are untouched). Not on a view-only copy or a template, which More doesn't offer it for. The write
+         * finishes even if the screen closes at once.
+         */
+        public fun editSchedule(change: (list: ClearList, now: Instant) -> ClearList) {
+            val list = writableContent()?.list?.takeIf { !it.isTemplate } ?: return
+            work.launch { repository.editList(list) { stored -> change(stored, clock.instant()) } }
         }
 
         // The event (iOS `ListEventSheet` and its replies, ViewsListEventSheet.swift:171-336)

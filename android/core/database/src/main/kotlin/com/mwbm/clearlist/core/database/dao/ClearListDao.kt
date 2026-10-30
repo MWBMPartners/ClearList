@@ -72,6 +72,13 @@ public interface ClearListDao {
     )
     public fun observeHomeLists(scope: String): Flow<List<ClearListEntity>>
 
+    /**
+     * The lists [scope] sees that recur or remind and aren't archived (iOS `NotificationService.reconcile`'s fetch, with
+     * the one-time reminders iOS's notification centre keeps for it): what their own notices are armed for.
+     */
+    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND (recurrenceFrequency != 0 OR reminderEnabled = 1)")
+    public fun observeScheduledLists(scope: String): Flow<List<ClearListEntity>>
+
     /** Home's templates (iOS `HomeView.templateFilter`), by name. */
     @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 0 AND isTemplate = 1 ORDER BY name COLLATE NOCASE")
     public fun observeTemplates(scope: String): Flow<List<ClearListEntity>>

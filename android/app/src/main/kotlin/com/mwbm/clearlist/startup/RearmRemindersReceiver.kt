@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +12,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Re-arms the due reminders when Android loses or moves them: after a reboot (alarms don't survive one), a change of
+ * Re-arms the due reminders and the lists' own notices when Android loses or moves them: after a reboot (alarms don't survive one), a change of
  * time zone or of the clock (a reminder fires at its minute where the phone is now, as iOS's calendar trigger does),
  * the app being updated, and exact alarms being allowed (they can now fire on the minute). iOS's system keeps its
  * pending requests through all of these.
@@ -19,6 +20,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class RearmRemindersReceiver : BroadcastReceiver() {
     @Inject lateinit var reminders: DueReminders
+
+    @Inject lateinit var listReminders: ListReminders
 
     @Inject
     @ApplicationScope
@@ -33,6 +36,7 @@ class RearmRemindersReceiver : BroadcastReceiver() {
         scope.launch {
             try {
                 reminders.refresh()
+                listReminders.refresh()
             } finally {
                 pending.finish()
             }

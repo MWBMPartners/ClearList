@@ -204,4 +204,34 @@
     <string name="shake_common">Common items people forget</string>
     <string name="shake_dismiss">Dismiss</string>
     <string name="shake_done">Done · %1$d added</string>
+    <!-- Schedule & Reminders (ViewsListScheduleSheet.swift; More, ViewsListDetailView.swift:1006-1012) -->
+    <string name="menu_schedule">Schedule &amp; Reminders</string>
+    <string name="menu_schedule_set">Schedule &amp; Reminders ✓</string>
+    <string name="schedule_title">Schedule &amp; Reminders</string>
+    <string name="schedule_recurring">Recurring reset</string>
+    <string name="schedule_repeat">Repeat</string>
+    <string name="schedule_off">Off</string>
+    <string name="schedule_daily">Daily</string>
+    <string name="schedule_weekly">Weekly</string>
+    <string name="schedule_monthly">Monthly</string>
+    <string name="schedule_on">On</string>
+    <string-array name="schedule_weekdays">
+        <item>Sun</item>
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+    </string-array>
+    <string name="schedule_day_of_month">Day of month</string>
+    <string name="schedule_time">Time</string>
+    <string name="schedule_recurring_shared">The list un-ticks everything for everyone on it, keeping the items and who\'s doing them — perfect for weekly chores.</string>
+    <string name="schedule_recurring_personal">The list un-ticks everything (keeping the same items) and alerts you — perfect for weekly packing or trips.</string>
+    <string name="schedule_reminder">Completion reminder</string>
+    <string name="schedule_remind_me">Remind me to finish</string>
+    <string name="schedule_remind_at">Remind at</string>
+    <string name="schedule_reminder_footer">You\'ll only be alerted if items are still unticked — e.g. a nudge before you leave to check you\'ve packed everything.</string>
+    <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time.</string>
+    <string name="schedule_note_member">Reminders are delivered on this device. Only the list\'s owner can make a shared list repeat.</string>
 </resources>

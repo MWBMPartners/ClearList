@@ -36,7 +36,7 @@ class AppSessionTest {
 
         override suspend fun updateListCompletionDates() = Unit
 
-        override suspend fun refreshDueReminders() = Unit
+        override suspend fun reconcileNotifications() = Unit
 
         override fun startPersonalBackup() {
             ran += "backup"

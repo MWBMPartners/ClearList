@@ -299,11 +299,11 @@ private fun StartsRow(
     }
 }
 
-private enum class StartsPart { DATE, TIME }
+internal enum class StartsPart { DATE, TIME }
 
 /** A capsule of iOS's compact date picker: the value in the system body font, on the card darkened (12% black, 11% white in dark). */
 @Composable
-private fun PickerCapsule(
+internal fun PickerCapsule(
     text: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -326,7 +326,7 @@ private fun PickerCapsule(
 /** Android's date picker for "Starts", in the style's accent: the day picked keeps the time. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventDateDialog(
+internal fun EventDateDialog(
     date: Instant,
     zone: ZoneId,
     accent: Color,
@@ -361,7 +361,7 @@ private fun EventDateDialog(
 /** Android's time picker for "Starts", on the device's 12- or 24-hour clock, in the style's accent: the time picked keeps the day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventTimeDialog(
+internal fun EventTimeDialog(
     date: Instant,
     zone: ZoneId,
     accent: Color,
@@ -568,14 +568,14 @@ internal const val WEB_MAPS_SEARCH: String = "https://www.google.com/maps/search
 private val EVENT_DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** iOS 26's bar over a Form: the content 66 below the sheet's top, the title and Done 37 down (event-*.png, as settings-*.png). */
-private val FORM_BAR_HEIGHT = 66.dp
-private val FORM_BAR_CENTRE = 37.dp
+internal val FORM_BAR_HEIGHT = 66.dp
+internal val FORM_BAR_CENTRE = 37.dp
 
 /** The "Starts" row is 66 tall: the 36-point capsules with 15 above and below (event-rsvp-*.png). */
-private val STARTS_ROW_PADDING = 15.dp
+internal val STARTS_ROW_PADDING = 15.dp
 private val PICKER_HEIGHT = 36.dp
 private val PICKER_PADDING = 11.dp
-private val PICKER_GAP = 5.dp
+internal val PICKER_GAP = 5.dp
 
 /** A member's row is 56 tall: the 26-point avatar with 15 above and below, the name 10 after it (event-rsvp-*.png). */
 private val PERSON_ROW_PADDING = 15.dp

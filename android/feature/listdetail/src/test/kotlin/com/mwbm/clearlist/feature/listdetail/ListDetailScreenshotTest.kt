@@ -11,6 +11,9 @@ import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -20,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 
 /**
  * A list's screen in each style, light and dark, with the iOS style gallery's data, for review beside the iOS
@@ -449,6 +453,65 @@ class ListDetailShakeScreenshotTest(
 }
 
 /**
+ * Schedule & Reminders on the LOML list (tools/ios_gallery_schedule.patch), in each style, light and dark, in British
+ * English as the iOS captures are, beside iOS's `schedule-…` (nothing set), `schedule-weekly-…` (Mondays at 08:00,
+ * reminding at 07:30), `schedule-once-…` (a one-time reminder on 2 Nov 2026 at 18:00) and `schedule-shared-…` (a
+ * member of a shared list: no Recurring reset).
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailScheduleScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun capture(
+        screen: String,
+        list: ClearList,
+        items: List<ListItem> = Gallery.lomlItems,
+    ) = compose.captureListScreen(screen, style, dark, Gallery.state(list, items), panel = Gallery.panel(list, items), schedule = true)
+
+    /** iOS `schedule-<style>-<mode>.png`: nothing set, Repeat Off, Remind me to finish off. */
+    @Test
+    fun schedule() = capture("schedule", Gallery.loml)
+
+    /** iOS `schedule-weekly-<style>-<mode>.png`: weekly on Mondays at 08:00, reminding at 07:30, with both footers. */
+    @Test
+    fun scheduleWeekly() =
+        capture(
+            "schedule-weekly",
+            Gallery.loml.copy(
+                recurrence = RecurrenceFrequency.WEEKLY,
+                recurrenceWeekday = 2,
+                recurrenceHour = 8,
+                recurrenceMinute = 0,
+                lastResetAt = Gallery.NOW,
+                reminderEnabled = true,
+                reminderHour = 7,
+                reminderMinute = 30,
+            ),
+        )
+
+    /** iOS `schedule-once-<style>-<mode>.png`: a one-time reminder on 2 Nov 2026 at 18:00 (London is on GMT then). */
+    @Test
+    fun scheduleOnce() =
+        capture("schedule-once", Gallery.loml.copy(reminderEnabled = true, reminderDate = Instant.parse("2026-11-02T18:00:00Z")))
+
+    /** iOS `schedule-shared-<style>-<mode>.png`: an editor of Aleesha's shared copy, who can only set a reminder. */
+    @Test
+    fun scheduleShared() = capture("schedule-shared", Gallery.editorCopy, Gallery.sharedLomlItems)
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
  * Draws the screen for [state] and [panel] in [style] under a phone's status bar, at the gallery's fixed time, and
  * captures it to src/test/screenshots/[screen]/<style>-<mode>.png. [text] is typed into the focused add bar. With
  * the sort menu or a sheet open, that is a window of its own, so the capture takes the whole screen.
@@ -467,6 +530,7 @@ private fun ComposeContentTestRule.captureListScreen(
     eventSheet: SheetDetent? = null,
     micAlert: Boolean = false,
     shakeSheet: ShakeSuggest.Sheet? = null,
+    schedule: Boolean = false,
     /** Captured on a stopped clock this long after the screen is drawn: the recording mic pulses for ever, so never settles. */
     clockedMillis: Long? = null,
 ) {
@@ -493,6 +557,7 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialEventSheet = eventSheet,
                         initialMicAlert = micAlert,
                         shakeSheet = shakeSheet,
+                        initialSchedule = schedule,
                     )
                 }
             }
@@ -500,7 +565,7 @@ private fun ComposeContentTestRule.captureListScreen(
     }
     clockedMillis?.let(mainClock::advanceTimeBy)
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null || eventSheet != null || micAlert || shakeSheet != null) {
+    if (sortMenu || sheet != null || shareOut != null || eventSheet != null || micAlert || shakeSheet != null || schedule) {
         captureScreen(path)
     } else {
         captureRoot(path)

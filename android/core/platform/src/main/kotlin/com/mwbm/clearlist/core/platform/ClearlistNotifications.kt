@@ -39,6 +39,7 @@ public object ClearlistNotifications {
     /** One notification id per kind; each notice's own id is its tag. */
     private const val DUE_NOTIFICATION: Int = 1
     private const val SHARED_LIST_NOTIFICATION: Int = 2
+    private const val LIST_REMINDER_NOTIFICATION: Int = 3
 
     /**
      * Creates the channels (again is harmless). iOS presents its notices as a banner with a sound, so they're high
@@ -114,6 +115,38 @@ public object ClearlistNotifications {
                 .build()
         try {
             NotificationManagerCompat.from(context).notify(id, DUE_NOTIFICATION, notification)
+        } catch (_: SecurityException) {
+            // The permission went between the check and the post.
+        }
+    }
+
+    /**
+     * Posts a list's reset or completion reminder [notice] ("🧳 Packing" / "Your list has reset — …"), named [id] (iOS's
+     * request identifier, `clearlist.reset.…` or `clearlist.reminder.…`), on Reminders, opening the list when tapped;
+     * nothing when the app may not post.
+     */
+    public fun postReminder(
+        context: Context,
+        id: String,
+        notice: ListNotifications.Notice,
+    ) {
+        createChannels(context)
+        if (!canPost(context)) return
+        val notification =
+            NotificationCompat
+                .Builder(context, REMINDERS)
+                .setSmallIcon(R.drawable.ic_stat_clearlist)
+                .setContentTitle(notice.title)
+                .setContentText(notice.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setAutoCancel(true)
+                .setContentIntent(openList(context, notice.listId))
+                .build()
+        try {
+            NotificationManagerCompat.from(context).notify(id, LIST_REMINDER_NOTIFICATION, notification)
         } catch (_: SecurityException) {
             // The permission went between the check and the post.
         }
