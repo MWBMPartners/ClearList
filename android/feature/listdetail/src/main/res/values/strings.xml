@@ -199,4 +199,9 @@
     <string name="recipe_select_all">Select All</string>
     <string name="recipe_deselect_all">Deselect All</string>
     <string name="recipe_add">Add %1$d Items to %2$s</string>
+    <!-- Icon & Colour (ListLookSheet, ViewsComponentsListKinds.swift:245-330; More's entry, ViewsListDetailView.swift:986-988) -->
+    <string name="menu_icon_colour">Icon &amp; Colour</string>
+    <string name="look_title">Icon &amp; Colour</string>
+    <string name="look_icon">Icon</string>
+    <string name="look_colour">Colour</string>
 </resources>

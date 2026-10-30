@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -77,7 +75,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -87,19 +84,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.ListColourSwatches
+import com.mwbm.clearlist.core.designsystem.component.ListKindPicker
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.listKindTag
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
-import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.launch
 
@@ -110,7 +108,7 @@ public const val NEW_LIST_NAME_TAG: String = "new-list-name"
 public const val CREATE_LIST_TAG: String = "create-list"
 
 /** A kind in the picker (iOS `kind-{id}`). */
-public fun kindTag(kind: ListKind): String = "kind-${kind.id}"
+public fun kindTag(kind: ListKind): String = listKindTag(kind)
 
 /** New List's heights (iOS `.presentationDetents([.fraction(0.68), .large])`): it opens at 0.68, a keyboard raises it. */
 public val NewListDetents: List<SheetDetent> = listOf(SheetDetent.Fraction(0.68f), SheetDetent.Large)
@@ -223,8 +221,8 @@ internal fun NewListContent(
         ) {
             if (state.templates.isNotEmpty()) TemplateSection(state, actions.chooseTemplate)
             NameRow(state, tint, actions.typeName, focusesName)
-            Section(stringResource(R.string.new_list_type)) { KindPicker(state.form.kind, tint, actions.pickKind) }
-            Section(stringResource(R.string.new_list_colour)) { ColourSwatches(state.form.colorHex, actions.pickColor) }
+            Section(stringResource(R.string.new_list_type)) { ListKindPicker(state.form.kind, tint, actions.pickKind) }
+            Section(stringResource(R.string.new_list_colour)) { ListColourSwatches(state.form.colorHex, actions.pickColor) }
             BudgetSection(state, tint, actions.typeBudget, actions.useSuggestedBudget)
         }
         Box(Modifier.fillMaxWidth().height(Dp.Hairline).background(separator()))
@@ -417,145 +415,6 @@ private fun NameRow(
                 }
             },
         )
-    }
-}
-
-/**
- * The kinds (iOS `ListKindPicker`, ViewsComponentsListKinds.swift:193-240): two rows of 78 swiped sideways, filled
- * column by column, each kind 74 wide, 8 apart: a 42 × 42 tile (the tint, or a 12% wash of it) with its icon, and its
- * name, which is what TalkBack reads. The selected kind scrolls to the middle (0.25 s) as the sheet opens and whenever
- * it changes.
- */
-@Composable
-private fun KindPicker(
-    selected: ListKind?,
-    tint: Color,
-    onPick: (ListKind) -> Unit,
-) {
-    val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    LaunchedEffect(selected?.id, scroll.viewportSize) {
-        val index = ListKind.all.indexOf(selected).takeIf { it >= 0 } ?: return@LaunchedEffect
-        if (scroll.viewportSize == 0) return@LaunchedEffect
-        val column = index / KIND_ROWS
-        val center = with(density) { (2.dp + KIND_PITCH * column + KIND_WIDTH / 2).toPx() }
-        val target = (center - scroll.viewportSize / 2f).toInt().coerceIn(0, scroll.maxValue)
-        scroll.animateScrollTo(target, tween(250, easing = ClearlistEasing.EaseInOut))
-    }
-    KindColumns(scroll, selected, tint, onPick)
-}
-
-@Composable
-private fun KindColumns(
-    scroll: ScrollState,
-    selected: ListKind?,
-    tint: Color,
-    onPick: (ListKind) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(scroll)
-            .padding(horizontal = 2.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(KIND_SPACING),
-    ) {
-        for (column in ListKind.all.chunked(KIND_ROWS)) {
-            Column(verticalArrangement = Arrangement.spacedBy(KIND_SPACING)) {
-                for (kind in column) KindButton(kind, kind == selected, tint, onPick)
-            }
-        }
-    }
-}
-
-@Composable
-private fun KindButton(
-    kind: ListKind,
-    selected: Boolean,
-    tint: Color,
-    onPick: (ListKind) -> Unit,
-) {
-    val tokens = ClearlistTheme.tokens
-    val fill by animateColorAsState(
-        if (selected) tint else tint.copy(alpha = 0.12f),
-        tween(150, easing = ClearlistEasing.EaseInOut),
-        label = "kind tile",
-    )
-    val icon by animateColorAsState(
-        if (selected) tokens.onListColor else tint,
-        tween(150, easing = ClearlistEasing.EaseInOut),
-        label = "kind icon",
-    )
-    Column(
-        Modifier
-            .width(KIND_WIDTH)
-            .height(KIND_ROW_HEIGHT)
-            .clickable(role = Role.Button) { onPick(kind) }
-            .semantics { this.selected = selected }
-            .testTag(kindTag(kind)),
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(42.dp).background(fill, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Symbol(kind.symbol, 20f, icon, scales = false)
-        }
-        BasicText(
-            kind.name,
-            style =
-                text(
-                    11f,
-                    if (selected) tokens.colors.text else tokens.colors.textSecondary,
-                    if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ).copy(textAlign = TextAlign.Center),
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-        )
-    }
-}
-
-/**
- * The ten colours (ViewsNewListSheet.swift:234-248, 332-357): 34 circles 12 apart, swiped sideways; the chosen one
- * ringed in the text colour at 70% and ticked in white. TalkBack reads each colour's name.
- */
-@Composable
-private fun ColourSwatches(
-    selectedHex: String,
-    onPick: (String) -> Unit,
-) {
-    val primary = label()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 2.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        for (preset in AccentColors.presets) {
-            val selected = preset.hex == selectedHex
-            val ring by animateFloatAsState(if (selected) 1f else 0f, tween(150, easing = ClearlistEasing.EaseInOut), label = "swatch")
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Rgb.fromHex(preset.hex).toColor(), CircleShape)
-                    .clickable(role = Role.Button) { onPick(preset.hex) }
-                    .semantics {
-                        this.selected = selected
-                        contentDescription = preset.label
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (ring > 0f) {
-                    Box(
-                        Modifier
-                            .alpha(ring)
-                            .padding(3.dp)
-                            .fillMaxSize()
-                            .border(2.5.dp, primary.copy(alpha = 0.7f), CircleShape),
-                    )
-                    Symbol("checkmark", 11f, Color.White, Modifier.alpha(ring), scales = false)
-                }
-            }
-        }
     }
 }
 
@@ -768,10 +627,5 @@ internal fun sheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Colo
 private fun separator(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99545458) else Color(0x4A3C3C43)
 
 private const val SYMBOL_BOX = 1.25f
-private const val KIND_ROWS = 2
 private val SIDE_PADDING = 20.dp
 private val BAR_BUTTON_HEIGHT = 44.dp
-private val KIND_WIDTH = 74.dp
-private val KIND_ROW_HEIGHT = 78.dp
-private val KIND_SPACING = 8.dp
-private val KIND_PITCH = KIND_WIDTH + KIND_SPACING

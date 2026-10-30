@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.catalog.ListIcon
+import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
@@ -165,6 +167,10 @@ public class ListDetailActions(
     public val setAlertsMuted: ((Boolean) -> Unit)? = null,
     /** More ▸ "Import Recipe" (not on a view-only copy): the Import Recipe sheet. */
     public val onImportRecipe: (() -> Unit)? = null,
+    /** Icon & Colour's kinds (not on a view-only copy): the list's icon, its type kept. With [setListColour], More offers the sheet. */
+    public val setListKind: ((ListKind) -> Unit)? = null,
+    /** Icon & Colour's colours: the list's accent. */
+    public val setListColour: ((String) -> Unit)? = null,
     public val onVoiceInput: (() -> Unit)? = null,
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
@@ -278,6 +284,8 @@ public fun ListDetailScreen(
                 openMaps = { place -> context.openMaps(place) },
                 onScanBarcode = { scanningBarcode = true },
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
+                setListKind = viewModel::setKind,
+                setListColour = viewModel::setColour,
             )
         }
     ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems)
@@ -322,6 +330,8 @@ internal fun ListDetailScreen(
     initialShareOut: ShareOutChoices? = null,
     /** The Event sheet open at once, at this detent. */
     initialEventSheet: SheetDetent? = null,
+    /** Icon & Colour open at once. */
+    initialLookSheet: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -341,6 +351,8 @@ internal fun ListDetailScreen(
     var sharingOut by remember { mutableStateOf(initialShareOut) }
     // The event card's tap, or More ▸ Add Event Details / Event Details (iOS `showEventSheet`).
     var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
+    // More ▸ Icon & Colour (iOS `showLookSheet`).
+    var showingLook by rememberSaveable { mutableStateOf(initialLookSheet) }
     var sheet by remember { mutableStateOf(initialSheet) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var focused by remember { mutableStateOf(false) }
@@ -395,6 +407,7 @@ internal fun ListDetailScreen(
                 onClearAssignments = { askingClearAssignments = true },
                 onShareOut = { sharingOut = ShareOutChoices() },
                 onOpenEvent = { showingEvent = true },
+                onOpenLook = { showingLook = true },
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
@@ -481,6 +494,11 @@ internal fun ListDetailScreen(
                 onDismiss = { showingEvent = false },
                 initialDetent = initialEventSheet ?: SheetDetent.Medium,
             )
+        }
+        val pickKind = actions.setListKind
+        val pickColour = actions.setListColour
+        if (showingLook && pickKind != null && pickColour != null) {
+            ListLookSheet(content.list, pickKind, pickColour, onDismiss = { showingLook = false })
         }
     }
 
@@ -581,6 +599,7 @@ private fun TopBar(
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
     onOpenEvent: () -> Unit,
+    onOpenLook: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -648,6 +667,7 @@ private fun TopBar(
                             onClearAssignments,
                             onShareOut,
                             onOpenEvent,
+                            onOpenLook,
                             initialMenuOpen,
                             initialSortMenuOpen,
                         )
@@ -665,6 +685,7 @@ private fun TopBar(
                         onClearAssignments,
                         onShareOut,
                         onOpenEvent,
+                        onOpenLook,
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
@@ -676,11 +697,11 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Import Recipe and Set or Edit Budget (not on a view-only copy), Add Event Details or Event
+ * Sort By and Reorder Items, Icon & Colour, Import Recipe and Set or Edit Budget (not on a view-only copy), Add Event Details or Event
  * Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns (once two
  * people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a template)
  * or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute
- * Alerts. Icon & Colour, Scan Receipt and Schedule & Reminders come with their milestones.
+ * Alerts. Scan Receipt and Schedule & Reminders come with their milestones.
  */
 @Composable
 private fun MoreMenu(
@@ -694,6 +715,7 @@ private fun MoreMenu(
     onClearAssignments: () -> Unit,
     onShareOut: () -> Unit,
     onOpenEvent: () -> Unit,
+    onOpenLook: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -729,10 +751,20 @@ private fun MoreMenu(
                         },
                     )
                 }
-                // Import Recipe and the budget, one section, not on a view-only copy (Icon & Colour comes with M12p, Scan
-                // Receipt with M11).
+                // Icon & Colour, Import Recipe and the budget, one section, not on a view-only copy (Scan Receipt comes
+                // with M11).
                 val lookStart = size
                 if (!content.isReadOnly) {
+                    if (actions.setListKind != null && actions.setListColour != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_icon_colour),
+                                ListIcon.symbol(content.list.emoji, content.list.listType),
+                                divided = true,
+                                onClick = onOpenLook,
+                            ),
+                        )
+                    }
                     actions.onImportRecipe?.let { open ->
                         add(
                             MenuEntry(

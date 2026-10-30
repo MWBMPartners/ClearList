@@ -568,8 +568,8 @@ internal const val WEB_MAPS_SEARCH: String = "https://www.google.com/maps/search
 private val EVENT_DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** iOS 26's bar over a Form: the content 66 below the sheet's top, the title and Done 37 down (event-*.png, as settings-*.png). */
-private val FORM_BAR_HEIGHT = 66.dp
-private val FORM_BAR_CENTRE = 37.dp
+internal val FORM_BAR_HEIGHT = 66.dp
+internal val FORM_BAR_CENTRE = 37.dp
 
 /** The "Starts" row is 66 tall: the 36-point capsules with 15 above and below (event-rsvp-*.png). */
 private val STARTS_ROW_PADDING = 15.dp

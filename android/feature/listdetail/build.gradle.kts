@@ -40,11 +40,20 @@ dependencies {
     testImplementation(testFixtures(project(":core:data")))
 }
 
-// EventSourcesTest and RecipeSourcesTest read the Swift views their words come from: a change there reruns the tests.
+// EventSourcesTest, RecipeSourcesTest and ListLookSourcesTest read the Swift views their words come from: a change there
+// reruns the tests.
 val iosSources = rootProject.layout.projectDirectory.dir("../ios/Clearlist")
 tasks.withType<Test>().configureEach {
     inputs
-        .files(fileTree(iosSources) { include("ViewsListEventSheet.swift", "ViewsListDetailView.swift", "ViewsRecipeImportSheet.swift") })
-        .withPropertyName("iosSources")
+        .files(
+            fileTree(iosSources) {
+                include(
+                    "ViewsListEventSheet.swift",
+                    "ViewsListDetailView.swift",
+                    "ViewsRecipeImportSheet.swift",
+                    "ViewsComponentsListKinds.swift",
+                )
+            },
+        ).withPropertyName("iosSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
