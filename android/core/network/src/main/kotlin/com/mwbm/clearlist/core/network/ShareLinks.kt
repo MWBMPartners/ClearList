@@ -16,6 +16,12 @@ public object ShareLinks {
     /** Share the app itself. */
     public const val APP: String = "$ORIGIN/get"
 
+    /**
+     * The privacy policy (web/src/pages/Legal.tsx `PrivacyPage`), Settings ▸ About ▸ Privacy Policy on Android: Play's
+     * User Data policy wants it linked in the app as well as on the store listing. iOS has no such row yet.
+     */
+    public const val PRIVACY: String = "$ORIGIN/privacy"
+
     /** Share one list so the other person can join it. */
     public fun listInvite(token: String): String =
         "$ORIGIN/join"

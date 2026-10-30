@@ -604,6 +604,24 @@ class ListRepositoryTest {
             assertTrue(backend.calls.isEmpty())
         }
 
+    /**
+     * What docs/PLAY_DATA_SAFETY.md says about deletion: deleting a personal item here sends nothing (the personal
+     * backup only ever upserts, API_CONTRACT §8), so the server copy goes only with the account.
+     */
+    @Test
+    fun `deleting one item of a personal list tells the server nothing`() =
+        runTest {
+            val app = start { put(personal, milk, eggs) }
+
+            assertTrue(app.repository.deleteItem(personal, milk.id))
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+
+            assertEquals(listOf(eggs.id), app.items(personal).map { it.id })
+            assertTrue(backend.calls.isEmpty())
+            assertTrue(backend.activity.isEmpty())
+        }
+
     // Which copy a write reaches
 
     @Test

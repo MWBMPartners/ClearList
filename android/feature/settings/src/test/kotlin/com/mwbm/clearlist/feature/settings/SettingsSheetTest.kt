@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -93,6 +94,7 @@ class SettingsSheetTest {
             editKey = { calls += "key $it" },
             saveKey = { calls += "save key" },
             clearKey = { calls += "clear key" },
+            openLink = { calls += "link $it" },
         )
 
     private var state by mutableStateOf(SettingsSamples.opened(ClearlistStyle.NATIVE, dark = false))
@@ -381,13 +383,19 @@ class SettingsSheetTest {
     }
 
     @Test
-    fun `About shows the version and hands Share, Get and Feedback to other apps`() {
+    fun `About shows the version and hands Share, Get, Feedback and the privacy policy to other apps`() {
         show()
         compose.onNodeWithText("1.0 (1)").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Share ClearList").performScrollTo().performClick()
         compose.onNodeWithText("Get ClearList").performScrollTo().performClick()
         compose.onNodeWithText("Send Feedback").performScrollTo().performClick()
-        assertEquals(listOf("share", "get", "feedback"), calls)
+        // Android only (Play's User Data policy wants the policy linked in the app): the website's /privacy.
+        compose
+            .onNodeWithTag(PRIVACY_POLICY_TAG)
+            .performScrollTo()
+            .assertTextEquals("Privacy Policy")
+            .performClick()
+        assertEquals(listOf("share", "get", "feedback", "link https://clearl1st.mwbm.io/privacy"), calls)
     }
     // Learned Shopping Routes and Data (ViewsSettingsView.swift:465-536, :761-815)
 

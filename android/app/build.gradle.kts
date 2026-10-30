@@ -83,12 +83,25 @@ android {
 
 // OpenSourceNoticesTest checks the typefaces' licences are the files the iOS app bundles (this repository's ios/).
 val iosFonts = rootProject.layout.projectDirectory.dir("../ios/Clearlist/Fonts")
+// PlayDataSafetyTest reads the Data safety answers (docs/PLAY_DATA_SAFETY.md); WebsiteLinksTest, the website's routes.
+val androidDocs = rootProject.layout.projectDirectory.dir("docs")
+val website = rootProject.layout.projectDirectory.dir("../web")
 tasks.withType<Test>().configureEach {
     inputs
         .files(fileTree(iosFonts) { include("OFL-*.txt") })
         .withPropertyName("iosFontLicences")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.iosFonts", iosFonts.asFile.absolutePath)
+    inputs
+        .files(androidDocs.file("PLAY_DATA_SAFETY.md"))
+        .withPropertyName("dataSafetyAnswers")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.androidDocs", androidDocs.asFile.absolutePath)
+    inputs
+        .files(website.file("src/App.tsx"), website.file("src/pages/Legal.tsx"))
+        .withPropertyName("websiteRoutes")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.web", website.asFile.absolutePath)
 }
 
 dependencies {

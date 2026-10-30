@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        Supabase, the receipt AI, Open Food Facts and recipe pages (OkHttp). Firebase and Play services declare it too,
+        but the app's own requests shouldn't depend on a library bringing it. Every permission here and in the merged
+        manifest has its reason in docs/PLAY_DATA_SAFETY.md §5 (PlayDataSafetyTest).
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Due reminders are re-armed after a reboot, which clears every alarm (RearmRemindersReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
