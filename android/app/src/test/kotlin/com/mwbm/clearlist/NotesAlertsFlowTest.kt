@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -72,6 +73,10 @@ import kotlin.time.Duration as KotlinDuration
  * the 20 s pause is over (on Robolectric's clock) `list-notify` is asked to tell them (`noted`, with the item;
  * SYNC_SPEC §8.3). A note on nobody's item tells nobody and shows on its row as "💬 …". Only the project is scripted
  * ([TestServer], the same project as [AssignmentsGraphTest]'s).
+ *
+ * The pause is timed from the moment the note is typed (it can't join the batch before), and the waits for the sheet
+ * and the patch never run the clock past the moment checked: each poll moved it on 50 ms, so a slow round trip under
+ * load used to take it past the pause before the check (the failure M12g saw once in a loaded `check`).
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -189,12 +194,19 @@ class NotesAlertsFlowTest {
         }
     }
 
-    /** Waits for [condition], letting the main thread's clock run on meanwhile (the engine's 400 ms pause). */
-    private fun waitFor(condition: () -> Boolean) =
-        compose.waitUntil(10_000) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-            condition()
-        }
+    /**
+     * Waits for [condition], letting the main thread's clock run on meanwhile (the engine's 400 ms pause), but never
+     * past [notAfter] (Robolectric's uptime): from there it only runs what's due, so however long the wait takes in
+     * real time, the clock is where the test left it.
+     */
+    private fun waitFor(
+        notAfter: Long = Long.MAX_VALUE,
+        condition: () -> Boolean,
+    ) = compose.waitUntil(10_000) {
+        val step = minOf(50, notAfter - SystemClock.uptimeMillis())
+        if (step > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(step)) else shadowOf(Looper.getMainLooper()).idle()
+        condition()
+    }
 
     /** Robolectric's clock moves on by [time]: the alert batcher's pause runs out. */
     private fun later(time: KotlinDuration) {
@@ -210,11 +222,15 @@ class NotesAlertsFlowTest {
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** Opens Item Details from [item]'s row, writes [note] in Notes, and closes it with Done. */
+    /**
+     * Opens Item Details from [item]'s row, writes [note] in Notes, and closes it with Done, the clock kept within
+     * [quiet] of the note being typed. Returns that moment plus [quiet] (Robolectric's uptime).
+     */
     private fun writeNote(
         item: String,
         note: String,
-    ) {
+        quiet: KotlinDuration = KotlinDuration.INFINITE,
+    ): Long {
         // Robolectric's window is short: the list scrolls to the row first.
         compose
             .onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
@@ -222,10 +238,13 @@ class NotesAlertsFlowTest {
         compose.onNodeWithText(item).performClick()
         waitFor { runCatching { compose.onNodeWithTag("item-emoji").assertIsDisplayed() }.isSuccess }
         // The sheet's fields in order, after the list's add bar: the name, the price, the notes.
-        val notes = compose.onAllNodes(hasSetTextAction() and !hasTestTag("add-item"))[2]
-        notes.performScrollTo().performTextInput(note)
+        val notes = compose.onAllNodes(hasSetTextAction() and !hasTestTag("add-item"))[2].performScrollTo()
+        // The note can't join the alert batch before it's typed.
+        val notAfter = if (quiet.isInfinite()) Long.MAX_VALUE else SystemClock.uptimeMillis() + quiet.inWholeMilliseconds
+        notes.performTextInput(note)
         compose.onNodeWithText("Done").performClick()
-        waitFor { compose.onAllNodesWithText("Item Details").fetchSemanticsNodes().isEmpty() }
+        waitFor(notAfter) { compose.onAllNodesWithText("Item Details").fetchSemanticsNodes().isEmpty() }
+        return notAfter
     }
 
     @Test
@@ -238,13 +257,17 @@ class NotesAlertsFlowTest {
         later(1.seconds)
         project.sent.clear()
 
-        writeNote("Milk", "the oat one")
-        waitFor { sent("PATCH", "/rest/v1/list_items?id=eq.$MILK").isNotEmpty() && !engines.get().hasUnsentItems(LIST) }
+        // Nobody is told for all but the last 2 s of the pause after the note was typed.
+        val quietUntil = writeNote("Milk", "the oat one", quiet = ListAlerts.GIVEN_PAUSE - 2.seconds)
+        waitFor(notAfter = quietUntil) {
+            sent("PATCH", "/rest/v1/list_items?id=eq.$MILK").isNotEmpty() && !engines.get().hasUnsentItems(LIST)
+        }
         val patch = sent("PATCH", "/rest/v1/list_items?id=eq.$MILK").single().json()
         assertEquals(setOf("notes"), patch.keys)
         assertEquals("the oat one", patch["notes"]?.jsonPrimitive?.content)
 
-        later(ListAlerts.GIVEN_PAUSE - 2.seconds)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(quietUntil - SystemClock.uptimeMillis()))
+        assertEquals(quietUntil, SystemClock.uptimeMillis())
         assertEquals(emptyList<AssignmentsGraphTest.Sent>(), sent("POST", "/functions/v1/list-notify"))
         later(4.seconds)
         waitFor { sent("POST", "/functions/v1/list-notify").isNotEmpty() }
