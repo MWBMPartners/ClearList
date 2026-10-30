@@ -230,13 +230,14 @@ public sealed interface WidgetCountdown {
  * iOS `Text(date, style: .relative)` for a date ahead, as the countdown row shows it a day or more out (measured on the
  * iOS 26.5 simulator, docs/ios-reference/widget/widget-texts-*): the two largest units from the first that isn't zero,
  * a zero second one left out, each whole ("1 day, 23 hrs" until the 23rd hour has gone), in the short English units
- * ("1 day", "2 days", "1 hr", "14 hrs", "1 mth", "1 yr"); weeks are never used ("13 days, 5 hrs"). Years, months and
- * days are calendar ones, counted back from the date: 45 days after 30 October is "1 mth, 15 days" (14 December back a
- * month is 14 November). The app's words are English, as iOS's are.
+ * ("1 day", "2 days", "1 hr", "14 hrs", "1 mth", "1 yr"; minutes and seconds the same either way, "30 min", "45 sec",
+ * as Settings ▸ Store Locations' last visits show them, docs/ios-reference/stores/stores-*); weeks are never used
+ * ("13 days, 5 hrs"). Years, months and days are calendar ones, counted back from the date: 45 days after 30 October is
+ * "1 mth, 15 days" (14 December back a month is 14 November). The app's words are English, as iOS's are.
  */
 public object RelativeText {
     private val units =
-        listOf("yr" to "yrs", "mth" to "mths", "day" to "days", "hr" to "hrs", "min" to "mins", "sec" to "secs")
+        listOf("yr" to "yrs", "mth" to "mths", "day" to "days", "hr" to "hrs", "min" to "min", "sec" to "sec")
 
     public fun of(
         date: Instant,
@@ -245,7 +246,7 @@ public object RelativeText {
     ): String {
         val counts = components(date, now, zone).counts
         val first = counts.indexOfFirst { it > 0 }
-        if (first < 0) return "0 secs"
+        if (first < 0) return "0 sec"
         return (first..minOf(first + 1, counts.lastIndex))
             .filter { counts[it] > 0 }
             .joinToString(", ") { index ->

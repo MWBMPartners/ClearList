@@ -148,4 +148,6 @@ dependencies {
     // A widget placed on Robolectric's launcher, run by Glance's sessions on a test WorkManager.
     testImplementation(libs.androidx.glance.appwidget)
     testImplementation(libs.androidx.work.testing)
+    // Location access, positions and geofences a test sets, in place of Play services (TestLocationModule).
+    testImplementation(testFixtures(project(":core:data")))
 }

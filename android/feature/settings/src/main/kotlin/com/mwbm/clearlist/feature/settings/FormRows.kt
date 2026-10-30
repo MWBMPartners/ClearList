@@ -188,7 +188,7 @@ internal fun FormRow(
 
 /**
  * A row with iOS swipe actions in a Form (SwiftUI `.swipeActions(edge: .trailing, allowsFullSwipe: false)` on a
- * section's row): the row slides inside its card, which clips it and the [trailing] buttons it reveals to its rounded
+ * section's row, or [allowsFullSwipe] for `.onDelete`'s, where a full swipe deletes): the row slides inside its card, which clips it and the [trailing] buttons it reveals to its rounded
  * corners; TalkBack offers each button as an action of the row ([SwipeActionsRow]).
  */
 @Composable
@@ -198,6 +198,7 @@ internal fun SwipeFormRow(
     modifier: Modifier = Modifier,
     separatorStart: Dp = CARD_PADDING,
     vertical: Dp = ROW_VERTICAL_PADDING,
+    allowsFullSwipe: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = position.shape(CARD_RADIUS)
@@ -207,7 +208,7 @@ internal fun SwipeFormRow(
             .padding(horizontal = CARD_INSET)
             .clip(shape),
     ) {
-        SwipeActionsRow(modifier, trailing = trailing, allowsFullSwipeTrailing = false) {
+        SwipeActionsRow(modifier, trailing = trailing, allowsFullSwipeTrailing = allowsFullSwipe) {
             Row(
                 Modifier
                     .fillMaxWidth()

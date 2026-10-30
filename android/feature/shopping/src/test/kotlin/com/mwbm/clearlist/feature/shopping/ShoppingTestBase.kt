@@ -5,10 +5,15 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import com.mwbm.clearlist.core.data.FakeBackend
+import com.mwbm.clearlist.core.data.FakeGeofencing
+import com.mwbm.clearlist.core.data.FakeLocationProvider
 import com.mwbm.clearlist.core.data.FakeShoppingNotices
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
+import com.mwbm.clearlist.core.data.InMemoryStoreLocationStore
 import com.mwbm.clearlist.core.data.ListRepository
+import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
+import com.mwbm.clearlist.core.data.RecordingStoreArrivalNotices
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.ShoppingActivityService
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -75,6 +80,11 @@ abstract class ShoppingTestBase {
     /** The ongoing notification's notices, and the service shopping mode drives them through. */
     protected val notices: FakeShoppingNotices = FakeShoppingNotices()
     protected val activities: ShoppingActivityService by lazy { ShoppingActivityService(notices) { account } }
+
+    /** Where the phone is (no location access until a test gives it) and the stores saved, for "Save Store Location?". */
+    protected val locationProvider: FakeLocationProvider = FakeLocationProvider()
+    protected val storeLocations: InMemoryStoreLocationStore = InMemoryStoreLocationStore()
+    protected val geofencing: FakeGeofencing = FakeGeofencing(locationProvider)
     private val opened = mutableListOf<ClearlistDatabase>()
     protected val t0: Instant = Instant.parse("2026-10-28T18:00:00Z")
     protected val now: Instant = Instant.parse("2026-10-28T18:30:00Z")
@@ -270,6 +280,15 @@ abstract class ShoppingTestBase {
                 world.alerts,
                 Clock.fixed(now, ZoneOffset.UTC),
                 activities,
+                LocationService(
+                    storeLocations,
+                    locationProvider,
+                    geofencing,
+                    RecordingStoreArrivalNotices(),
+                    world.store::copies,
+                    { account },
+                    { now },
+                ),
             )
         }
         val vm = make()

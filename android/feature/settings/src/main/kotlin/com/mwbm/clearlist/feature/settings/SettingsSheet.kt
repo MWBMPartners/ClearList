@@ -177,6 +177,9 @@ internal enum class SettingsPage {
 
     /** Features ▸ Household. */
     HOUSEHOLD,
+
+    /** Features ▸ Store Locations. */
+    STORE_LOCATIONS,
     ;
 
     /** The stack that shows this page: from Settings, through Credits for its own pages. */
@@ -184,7 +187,7 @@ internal enum class SettingsPage {
         get() =
             when (this) {
                 MAIN -> listOf(MAIN)
-                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD -> listOf(MAIN, this)
+                CURRENCY, CREDITS, LOYALTY_CARDS, HOUSEHOLD, STORE_LOCATIONS -> listOf(MAIN, this)
                 LIBRARIES, LICENSE -> listOf(MAIN, CREDITS, this)
             }
 }
@@ -197,6 +200,7 @@ internal enum class SettingsPage {
 internal class SettingsSubpages(
     val loyaltyCards: @Composable (onBack: () -> Unit) -> Unit = { onBack -> LoyaltyCardsRoute(onBack) },
     val household: @Composable (onBack: () -> Unit) -> Unit = { onBack -> HouseholdRoute(onBack) },
+    val storeLocations: @Composable (onBack: () -> Unit) -> Unit = { onBack -> StoreLocationsRoute(onBack) },
 )
 
 /**
@@ -361,6 +365,7 @@ internal fun SettingsSheet(
                         onClearHistory = { confirmingClear = true },
                         onLoyaltyCards = { push(SettingsPage.LOYALTY_CARDS) },
                         onHousehold = { push(SettingsPage.HOUSEHOLD) },
+                        onStoreLocations = { push(SettingsPage.STORE_LOCATIONS) },
                     )
                 SettingsPage.CURRENCY ->
                     CurrencyPicker(
@@ -398,6 +403,7 @@ internal fun SettingsSheet(
                     }
                 SettingsPage.LOYALTY_CARDS -> subpages.loyaltyCards(pop)
                 SettingsPage.HOUSEHOLD -> subpages.household(pop)
+                SettingsPage.STORE_LOCATIONS -> subpages.storeLocations(pop)
             }
         }
     }
@@ -465,6 +471,7 @@ private fun SettingsContent(
     onCredits: () -> Unit,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
+    onStoreLocations: () -> Unit,
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
@@ -483,6 +490,7 @@ private fun SettingsContent(
                     onCredits,
                     onLoyaltyCards,
                     onHousehold,
+                    onStoreLocations,
                 ),
             )
             Spacer(Modifier.height(footInset() + 32.dp))

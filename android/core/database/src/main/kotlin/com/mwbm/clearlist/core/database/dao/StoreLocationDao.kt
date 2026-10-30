@@ -31,4 +31,14 @@ public interface StoreLocationDao {
 
     @Query("DELETE FROM store_locations WHERE id = :id")
     public suspend fun delete(id: UUID): Int
+
+    @Query("DELETE FROM store_locations WHERE id IN (:ids)")
+    public suspend fun delete(ids: List<UUID>): Int
+
+    /** A store's Linked List picker (iOS `store.linkedListID = …`). */
+    @Query("UPDATE store_locations SET linkedListID = :listId WHERE id = :id")
+    public suspend fun setLinkedList(
+        id: UUID,
+        listId: UUID?,
+    ): Int
 }

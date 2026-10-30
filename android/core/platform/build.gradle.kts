@@ -15,6 +15,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // Asking for POST_NOTIFICATIONS from a screen.
     implementation(libs.androidx.activity.compose)
+    // Store arrival alerts (M12i): geofences around saved stores and the position a store is saved at.
+    implementation(libs.play.services.location)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

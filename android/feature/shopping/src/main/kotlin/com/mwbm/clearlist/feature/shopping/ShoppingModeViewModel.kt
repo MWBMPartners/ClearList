@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
@@ -21,6 +22,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingLiveState
 import com.mwbm.clearlist.core.featureslogic.ShoppingModeContent
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
+import com.mwbm.clearlist.core.featureslogic.StoreLocations
 import com.mwbm.clearlist.core.featureslogic.afterCollecting
 import com.mwbm.clearlist.core.featureslogic.solo
 import com.mwbm.clearlist.core.model.AisleCategory
@@ -35,6 +37,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +52,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.util.Locale
 import java.util.UUID
@@ -77,6 +81,8 @@ public data class ShoppingModeState(
     val rememberedEmoji: Map<String, String>,
     /** The summary's Scan Receipt was tapped: the receipt scanner shows over shopping mode, which finishes once it closes. */
     val scanningReceipt: Boolean = false,
+    /** Finish has run and "Save Store Location?" is up over the summary; shopping mode closes once it's answered. */
+    val savingStore: Boolean = false,
 ) {
     public companion object {
         public val LOADING: ShoppingModeState =
@@ -103,6 +109,7 @@ private data class Session(
     val told: Boolean = false,
     val telling: Boolean = false,
     val scanningReceipt: Boolean = false,
+    val savingStore: Boolean = false,
 )
 
 /** The list and its rows as read: [list] null once it has gone; [itemsKey] the copy [items] were read for. */
@@ -145,6 +152,7 @@ public class ShoppingModeViewModel
         private val alerts: ListAlerts,
         private val clock: Clock,
         activities: ShoppingActivityService,
+        private val location: LocationService,
     ) : ViewModel() {
         @AssistedFactory
         public interface Factory {
@@ -228,6 +236,7 @@ public class ShoppingModeViewModel
                     currencyCode = currency,
                     rememberedEmoji = emoji,
                     scanningReceipt = current.scanningReceipt,
+                    savingStore = current.savingStore,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ShoppingModeState.LOADING)
 
@@ -264,6 +273,8 @@ public class ShoppingModeViewModel
             isShown = true
             currentList?.let(::subscribe)
             trip.shown()
+            // A fresh position for Finish's "Save Store Location?" (iOS `refreshCurrentLocation`), when location is allowed.
+            viewModelScope.launch { location.refreshCurrentLocation() }
         }
 
         /** Shopping mode has gone: the list no longer shows this user shopping, and the channel is released. */
@@ -377,8 +388,9 @@ public class ShoppingModeViewModel
 
         /**
          * Finish (iOS `finishShopping`): once only, the trip's route is recorded for the list's store and a permanent
-         * list is archived and cleared ([ShoppingTripFinisher]); then shopping mode closes. A list that has gone just
-         * closes. The prompt to save the store's location comes with store locations (M12).
+         * list is archived and cleared ([ShoppingTripFinisher]); then, with location allowed, a position known and no
+         * saved store within 200 m of it, "Save Store Location?" asks ([saveStore], [notNow]), else shopping mode
+         * closes. A list that has gone just closes.
          */
         public fun finish(locale: Locale = Locale.getDefault()) {
             val list = currentList
@@ -391,8 +403,29 @@ public class ShoppingModeViewModel
             checkOffSequence = emptyList()
             viewModelScope.launch {
                 finisher.finish(listOf(list), sequence, itemCount = items.value.size, zone = clock.zone, locale = locale)
-                session.update { it.copy(finished = true) }
+                if (location.offersToSaveStore()) {
+                    session.update { it.copy(savingStore = true) }
+                } else {
+                    session.update { it.copy(finished = true) }
+                }
             }
+        }
+
+        /**
+         * "Save Store Location?" ▸ Save (ViewsShoppingModeView.swift:284-310): [typed] trimmed (Save is off while it's
+         * blank), a fresh position, and the store saved there linked to this list, while shopping mode closes (the
+         * trip is already finished). No position, no store.
+         */
+        public fun saveStore(typed: String) {
+            val name = StoreLocations.savedName(typed) ?: return
+            val listId = currentList?.id
+            viewModelScope.launch { withContext(NonCancellable) { location.saveStoreHere(name, listId) } }
+            session.update { it.copy(savingStore = false, finished = true) }
+        }
+
+        /** "Save Store Location?" ▸ Not Now: shopping mode closes. */
+        public fun notNow() {
+            session.update { it.copy(savingStore = false, finished = true) }
         }
 
         public companion object {

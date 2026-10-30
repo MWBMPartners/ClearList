@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.shopping
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,15 +15,20 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.InPlacePrompts
+import com.mwbm.clearlist.core.designsystem.component.LocalPromptWindow
 import com.mwbm.clearlist.core.featureslogic.ShoppingSummary
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
@@ -275,5 +281,32 @@ class ShoppingModeScreenTest {
     fun `a viewer's sheet can't start shopping`() {
         showSheet(ShoppingSamples.startState(ShoppingSamples.sharedGroceries.copy(shareRole = ShareRole.VIEWER)))
         compose.onNodeWithTag("start-shopping-solo").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `after Finish, Save Store Location asks for a name, Save stays off until one is typed, and Not Now closes`() {
+        state = ShoppingSamples.state(summary = ShoppingSummary(3, 4, isGrocery = true, clearsCollected = false)).copy(savingStore = true)
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(LocalPromptWindow provides InPlacePrompts) {
+                    Phone {
+                        ShoppingMode(
+                            state,
+                            ShoppingModeActions(saveStore = { calls += "save $it" }, notNow = { calls += "not now" }),
+                        )
+                    }
+                }
+            }
+        }
+        settle()
+        compose.onNodeWithText("Save Store Location?").assertExists()
+        compose.onNodeWithText("Remember this location so we can remind you next time you're nearby.").assertExists()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNode(hasText("Store name")).performTextInput("   ")
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Tesco Extra")
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        compose.onNodeWithText("Not Now").performClick()
+        assertEquals(listOf("save Tesco Extra", "not now"), calls)
     }
 }

@@ -203,6 +203,22 @@
 #   schedule-shared        as a member of a shared list sees it: no Recurring reset, the owner-only footnote
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_stores.patch opens Settings with Store Locations pushed, replacing the stores on
+# every launch with Tesco Extra (linked to Groceries, visited 2 h 30 min before the launch), Sainsbury's Local (no list,
+# visited 3 days 4 h before) and Corner Shop (linked to a list that doesn't exist, never visited), in British English.
+# Location access is the gallery's, whatever the simulator's. Capture with CLEARLIST_IOS_OUT=docs/ios-reference/stores:
+#   stores                 Always: the three stores, no banner ("2 hrs, 30 min", "3 days, 4 hrs"; Linked List Groceries,
+#                          None and "Unavailable list")
+#   stores-required        not asked yet: "Location Access Required" and Enable Location above them
+#   stores-alerts-off      While Using: "Arrival Alerts Off" and Turn On Arrival Alerts above them
+#   stores-empty           no stores: "No saved stores"
+#   stores-add             "Add Store" as the + button raises it, nothing typed (the keyboard up)
+#   stores-denied          denied: "Location Unavailable" with the denied message, as Enable Location raises it then
+# and, with the default CLEARLIST_IOS_OUT:
+#   save-store             Groceries' shopping summary ("3 of 4") with "Save Store Location?" over it, as Finish raises
+#                          it (nothing typed, Save off; no location fix needed)
+# (The gallery pushes the page and only then fills it: pushed straight from the gallery, its filtered list query kept it
+# from showing. A tap on the Store Locations row isn't affected.)
 #
 # Usage: tools/capture_ios_components.sh [simulator UDID] [screen …]   (default: iPhone 17 Pro, the first ten screens)
 # CLEARLIST_IOS_DIR builds another copy of ios/ (e.g. `git archive HEAD ios` when the working tree's won't build).
@@ -258,7 +274,7 @@ for screen in "${screens[@]}"; do
       # Dates and money in the review, Buy Again, Export, Settings, the Basket Tracker and the receipt-detected banner read
       # as in Britain, as the Android screenshots are taken.
       case "$screen" in
-        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
+        review*|buyagain*|export*|settings-*|basket*|receipt-detected|schedule*|stores*|save-store*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;;
       esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
@@ -267,7 +283,7 @@ for screen in "${screens[@]}"; do
       case "$screen" in name) sleep 10 ;; basket*) sleep 9 ;; *) sleep 7 ;; esac
       # Dates and money in the review, Buy Again, Export, Settings, loyalty cards and the household read as in Britain,
       # as the Android screenshots are taken.
-      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
+      case "$screen" in review*|buyagain*|export*|settings-*|loyalty*|household*|schedule*|stores*|save-store*) opens+=(-AppleLanguages "(en-GB)" -AppleLocale en_GB) ;; esac
       xcrun simctl launch --terminate-running-process "$udid" com.mwbm.Clearlist \
         "${opens[@]}" -ClearlistStyle "$style" -clearlist.colorScheme "$mode" > /dev/null
       # The name prompt opens over the share sheet, a second presentation; CLEARLIST_IOS_SETTLE waits longer for every
