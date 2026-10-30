@@ -80,10 +80,12 @@ import com.mwbm.clearlist.core.featureslogic.EventForm
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.platform.AskForNotifications
+import com.mwbm.clearlist.core.platform.ListenForShakes
 import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
 import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
@@ -165,6 +167,15 @@ public class ListDetailActions(
     /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
     public val setAlertsMuted: ((Boolean) -> Unit)? = null,
     public val onVoiceInput: (() -> Unit)? = null,
+    /**
+     * The phone was shaken, with typing to undo in the add bar ([addBarBusy]) or something over the screen
+     * ([presenting]); true when it counted ("Forgotten something?" may follow).
+     */
+    public val shaken: (addBarBusy: Boolean, presenting: Boolean) -> Boolean = { _, _ -> false },
+    /** A chip of "Forgotten something?", by its place; false when nothing was added. */
+    public val addShakeSuggestion: (index: Int) -> Boolean = { false },
+    /** "Forgotten something?" went (Dismiss, Done, a drag, Back). */
+    public val dismissShake: () -> Unit = {},
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
 )
@@ -204,6 +215,8 @@ public fun ListDetailScreen(
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
+    val listensForShakes by viewModel.listensForShakes.collectAsStateWithLifecycle()
     val activity by viewModel.activity.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val panel by viewModel.addPanel.collectAsStateWithLifecycle()
@@ -275,10 +288,27 @@ public fun ListDetailScreen(
                 replyToEvent = viewModel::replyToEvent,
                 openMaps = { place -> context.openMaps(place) },
                 onVoiceInput = viewModel::toggleDictation,
+                shaken = viewModel::shaken,
+                addShakeSuggestion = viewModel::addShakeSuggestion,
+                dismissShake = viewModel::shakeDismissed,
                 onScanBarcode = { scanningBarcode = true },
             )
         }
-    ListDetailScreen(state, actions, modifier, panel = panel, addedItems = viewModel.addedItems, voice = viewModel.voice)
+    // What this screen puts over the list itself (iOS `isPresentingSomething`'s detail item, share sheet, activity feed,
+    // shopping and the scanner), where a shake does nothing.
+    val presentingOver =
+        detailItemId != null || sharingListId != null || showingActivity || shoppingListId != null || scanningBarcode
+    ListDetailScreen(
+        state,
+        actions,
+        modifier,
+        panel = panel,
+        addedItems = viewModel.addedItems,
+        voice = viewModel.voice,
+        shakeSheet = shakeSheet,
+        listensForShakes = listensForShakes,
+        presentingOver = presentingOver,
+    )
     val listId = state.content?.list?.id
     val itemId = detailItemId?.let(UUID::fromString)
     if (listId != null && itemId != null) {
@@ -309,6 +339,12 @@ internal fun ListDetailScreen(
     addedItems: Flow<UUID> = emptyFlow(),
     /** What dictation asks of the screen: empty the add bar, the error haptic, the microphone alert. */
     voice: Flow<VoiceEvent> = emptyFlow(),
+    /** "Forgotten something?" after a shake, or none. */
+    shakeSheet: ShakeSuggest.Sheet? = null,
+    /** Shakes are read (a grocery list the user can add to, with Shake to Suggest on). */
+    listensForShakes: Boolean = false,
+    /** Something the caller shows is over the list (Item Details, Share List, shopping …). */
+    presentingOver: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     initialMenuOpen: Boolean = false,
     initialSortMenuOpen: Boolean = false,
@@ -386,6 +422,20 @@ internal fun ListDetailScreen(
     val dictate by rememberUpdatedState(actions.onVoiceInput)
     val askForMicrophone = rememberMicrophoneAccess(onAllowed = { dictate?.invoke() }, onRefused = { askingMic = true })
     val recording by rememberUpdatedState(panel.isRecording)
+    // A shake (iOS `.onShake`): only while nothing is over the list, as iOS's `isPresentingSomething` guard has it.
+    val presenting =
+        presentingOver ||
+            sheet != null ||
+            sharingOut != null ||
+            showingEvent ||
+            askingBudget ||
+            askingClear ||
+            askingClearAssignments ||
+            someoneElseFor != null ||
+            askingMic ||
+            shakeSheet != null
+    val shake by rememberUpdatedState { actions.shaken(focused && text.isNotEmpty(), presenting) }
+    ListenForShakes(listensForShakes && !presenting) { if (shake()) haptics(ClearlistHaptic.MEDIUM) }
     val input =
         AddBarInput(
             text = text,
@@ -500,6 +550,14 @@ internal fun ListDetailScreen(
                 actions,
                 onDismiss = { showingEvent = false },
                 initialDetent = initialEventSheet ?: SheetDetent.Medium,
+            )
+        }
+        shakeSheet?.let { suggestions ->
+            ShakeSheet(
+                suggestions,
+                accent,
+                onAdd = { index -> if (actions.addShakeSuggestion(index)) haptics(ClearlistHaptic.SUCCESS) },
+                onDismiss = actions.dismissShake,
             )
         }
     }

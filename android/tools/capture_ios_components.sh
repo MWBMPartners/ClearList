@@ -180,6 +180,12 @@
 #   voice-added            "Added 3 items" held up above the add bar
 #   voice-tip              the first opens' "Tip: Tap [mic] to add multiple items at once" under the add bar
 #   voice-denied           "Microphone Access Required" over the list
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_shake.patch shakes Groceries (calls its `handleShake`), its purchase history and
+# the shake's cooldown and dismissals replaced on every launch:
+#   shake                  "Forgotten something?" from purchase history (coffee 5 times this week, yoghurt 4, pasta 3,
+#                          apples 2)
+#   shake-common           no history: the commonly forgotten not on Groceries
+#   shake-added            the first two chips added: "Done · 2 added"
 # (On a freshly erased simulator, let it sit booted for a couple of minutes first: a system notification banner
 # shows over the first launches.)
 #

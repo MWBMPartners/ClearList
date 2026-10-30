@@ -198,4 +198,10 @@
     <string name="mic_access_title">Microphone Access Required</string>
     <string name="mic_access_message">To use voice input, allow microphone access in Settings &gt; Privacy &gt; Microphone.</string>
     <string name="mic_access_open_settings">Open Settings</string>
+    <!-- Shake to suggest (ViewsShakeSuggestSheet.swift) -->
+    <string name="shake_title">Forgotten something? 🤔</string>
+    <string name="shake_personalized">Based on your past purchases</string>
+    <string name="shake_common">Common items people forget</string>
+    <string name="shake_dismiss">Dismiss</string>
+    <string name="shake_done">Done · %1$d added</string>
 </resources>

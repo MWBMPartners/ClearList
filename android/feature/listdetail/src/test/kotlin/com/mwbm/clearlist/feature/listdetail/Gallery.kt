@@ -28,6 +28,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
@@ -85,6 +86,16 @@ object Gallery {
             createdAt = NOW,
             updatedAt = NOW.minusSeconds(51 * 60),
         )
+
+    /**
+     * tools/ios_gallery_shake.patch's purchase history: coffee bought on each of the last five days, yoghurt four,
+     * pasta three, apples two, all checked off Groceries.
+     */
+    val shakeHistory: List<PurchaseRecord> =
+        listOf("coffee" to 5, "yoghurt" to 4, "pasta" to 3, "apples" to 2).flatMap { (name, times) ->
+            List(times) { n -> PurchaseRecord.create(name, 1.0, "each", NOW.minusSeconds((n + 1) * 86_400L), listName = "Groceries") }
+        }
+
     val groceryItems: List<ListItem> =
         items(
             51,

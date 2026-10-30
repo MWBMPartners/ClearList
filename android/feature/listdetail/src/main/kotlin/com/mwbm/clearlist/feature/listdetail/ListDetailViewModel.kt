@@ -41,6 +41,7 @@ import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.featureslogic.PurchaseHistory
+import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -66,6 +67,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -345,6 +347,10 @@ public class ListDetailViewModel
 
         /** What dictation asks of the screen, as it happens. */
         public val voice: SharedFlow<VoiceEvent> = voiceEvents.asSharedFlow()
+
+        /** "Forgotten something?" after a shake (iOS `shakeSuggestions` and `showShakeSuggest`), or none. */
+        private val shakeSheet = MutableStateFlow<ShakeSuggest.Sheet?>(null)
+        public val shake: StateFlow<ShakeSuggest.Sheet?> = shakeSheet.asStateFlow()
 
         /**
          * The add bar's dictation (iOS `AddItemPanel`'s `VoiceInputService`): once the mic records, the tip is never
@@ -1105,6 +1111,74 @@ public class ListDetailViewModel
                     voiceAdded.value = null
                 }
             return true
+        }
+
+        // Shake to suggest (iOS `handleShake` and the sheet's `onAdd` and `onDismiss`, ViewsListDetailView.swift:550-571, 1614-1652)
+
+        /** Whether a shake could open the sheet here: Settings ▸ Shake to Suggest is on and this is a grocery list the user can add to. */
+        public val listensForShakes: StateFlow<Boolean> =
+            combine(settings.flow(AppSetting.SHAKE_ENABLED), state) { enabled, shown ->
+                enabled && shown.content?.let { it.list.listType == ListType.GROCERY && !it.isReadOnly } == true
+            }.distinctUntilChanged()
+                .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+        /**
+         * The phone was shaken (iOS `handleShake`): on a grocery list the user can add to, while the screen is in front
+         * with nothing over it ([presenting]) and Shake to Suggest is on, and not while there's typing to undo
+         * ([addBarBusy]: iOS's shake-to-undo owns the gesture then), once 10 s have passed since the last shake that
+         * counted (60 s after three sheets dismissed without adding): "Forgotten something?" with the person's usual buys
+         * not on the list, else the commonly forgotten not on it (none left: no sheet, but the shake still counted).
+         * True when the shake counted (iOS's medium haptic).
+         */
+        public fun shaken(
+            addBarBusy: Boolean,
+            presenting: Boolean,
+        ): Boolean {
+            val content = writableContent() ?: return false
+            if (!settings[AppSetting.SHAKE_ENABLED] || !isShown || content.list.listType != ListType.GROCERY) return false
+            if (presenting || shakeSheet.value != null || addBarBusy) return false
+            val now = clock.instant()
+            val seconds = now.toEpochMilli() / 1_000.0
+            if (ShakeSuggest.isCoolingDown(seconds, settings[AppSetting.SHAKE_LAST_TRIGGER], settings[AppSetting.SHAKE_DISMISS_NO_ADD])) {
+                return false
+            }
+            val names = items.value.map { it.name }
+            viewModelScope.launch {
+                settings.set(AppSetting.SHAKE_LAST_TRIGGER, seconds)
+                val records = purchases.all()
+                val emoji = rememberedEmoji.remembered().also { remembered.value = it }
+                shakeSheet.value = ShakeSuggest.sheet(names, records, emoji, now, clock.zone)
+            }
+            return true
+        }
+
+        /**
+         * A suggestion's chip (iOS `ShakeSuggestion.markAdded`, then `addItem`): it's marked added and added with its
+         * aisle as a single add is (the remembered emoji and amount, what's often bought with it); a second tap adds
+         * nothing. True when it was added (iOS's success haptic).
+         */
+        public fun addShakeSuggestion(index: Int): Boolean {
+            val content = writableContent() ?: return false
+            val (marked, suggestion) = shakeSheet.value?.markingAdded(index) ?: return false
+            shakeSheet.value = marked
+            viewModelScope.launch {
+                val item = insert(content, suggestion.name, suggestion.category) ?: return@launch
+                offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /**
+         * The sheet went (Dismiss, Done, a drag; iOS `onDismiss`): with nothing added it counts towards the longer
+         * cooldown, anything added starts that count again.
+         */
+        public fun shakeDismissed() {
+            val sheet = shakeSheet.value ?: return
+            shakeSheet.value = null
+            viewModelScope.launch {
+                val before = settings[AppSetting.SHAKE_DISMISS_NO_ADD]
+                settings.set(AppSetting.SHAKE_DISMISS_NO_ADD, ShakeSuggest.dismissedWithoutAdding(sheet.addedCount, before))
+            }
         }
 
         // Deleting with Undo (iOS `deleteWithUndo`, `undoDelete`, `commitPendingDelete`)

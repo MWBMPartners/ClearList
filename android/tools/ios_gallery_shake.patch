@@ -1,0 +1,61 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-30 01:25:17
+@@ -30,6 +30,7 @@
+     /// Adds the design's lists once (a store that already has them is left alone).
+     static func seedIfNeeded(in context: ModelContext) {
+         guard screen != nil else { return }
++        seedShake(in: context)
+         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+         guard !existing.contains(where: { $0.name == lovedName }) else { return }
+ 
+@@ -83,11 +84,33 @@
+         try? context.save()
+     }
+ 
++    /// Shake to suggest's references (android/tools/ios_gallery_shake.patch): `shake` and `shake-added` with purchase
++    /// history (coffee 5 times, yoghurt 4, pasta 3, apples 2 in the last week, none on the list), `shake-common` with
++    /// none, so the commonly forgotten. Replaced on every launch, with the shake's cooldown and dismissals cleared.
++    static func seedShake(in context: ModelContext) {
++        guard screen?.hasPrefix("shake") == true else { return }
++        for record in (try? context.fetch(FetchDescriptor<PurchaseHistory>())) ?? [] { context.delete(record) }
++        if screen != "shake-common" {
++            for (name, times) in [("coffee", 5), ("yoghurt", 4), ("pasta", 3), ("apples", 2)] {
++                for n in 0..<times {
++                    context.insert(PurchaseHistory(itemName: name, quantity: 1, unit: "each",
++                                                   purchasedAt: Date(timeIntervalSinceNow: -Double(n + 1) * 86_400),
++                                                   listName: groceriesName))
++                }
++            }
++        }
++        try? context.save()
++        UserDefaults.standard.set(0.0, forKey: "clearlist.shakeLastTrigger")
++        UserDefaults.standard.set(0, forKey: "clearlist.shakeDismissNoAdd")
++        UserDefaults.standard.set(6, forKey: "clearlist.tipShownCount")
++    }
++
+     /// The list `screen` opens, by name.
+     static var listName: String? {
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+-        case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case "grocery", "shopping", "more", "combine", "recipe",
++             "shake", "shake-common", "shake-added": return groceriesName
+         default: return nil
+         }
+     }
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 00:56:40
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-30 01:25:17
+@@ -301,6 +301,11 @@
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
+             case "look": showLookSheet = true
++            // Shake to suggest's references: the sheet as a shake opens it, or with its first two chips added.
++            case "shake", "shake-common": handleShake()
++            case "shake-added":
++                handleShake()
++                for index in shakeSuggestions.indices.prefix(2) { shakeSuggestions[index].isAdded = true }
+             default: break
+             }
+         }

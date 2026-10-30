@@ -1037,7 +1037,7 @@ Internal state keys worth keeping: `clearlist.skippedAuth`, `clearlist.pendingIn
 - Archive (§2.14), list undo 6 s (§2.2), item undo 4 s (§2.4), Home search (§2.2), receipts search (§2.18), currency search, quick-add More search, Item Lookup.
 
 ### 5.30 Misc smart features
-- **Buy Again** card and sheet; **Frequently bought together**; **price alerts** on receipt review; **basket tracker**; **shake to suggest** (→ `SensorManager` accelerometer shake detector, threshold ≈ 2.7 g); **AI hint banners**; **tip label**; **Live countdown**; **store-arrival suggestion**; **trip suggestion**; **completion nudge**.
+- **Buy Again** card and sheet; **Frequently bought together**; **price alerts** on receipt review; **basket tracker**; **shake to suggest** (→ `SensorManager` accelerometer shake detector, threshold ≈ 2.7 g; Android counts two swings past it within a second, so a knock isn't a shake: M12m `ShakeDetector`); **AI hint banners**; **tip label**; **Live countdown**; **store-arrival suggestion**; **trip suggestion**; **completion nudge**.
 
 ### 5.31 Notifications summary (`app/ServicesNotificationService.swift`, `app/ServicesListAlerts.swift`, `app/ServicesLocationService.swift`)
 | Notification | Trigger | Title / body | Tap |

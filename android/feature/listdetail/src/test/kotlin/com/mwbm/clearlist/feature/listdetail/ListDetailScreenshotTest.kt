@@ -9,6 +9,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.captureScreen
@@ -390,6 +391,64 @@ class ListDetailVoiceScreenshotTest(
 }
 
 /**
+ * Shake to suggest on Groceries (tools/ios_gallery_shake.patch), in each style, light and dark, beside iOS's `shake-…`
+ * ("Forgotten something?" from purchase history: coffee bought five times this week, yoghurt four, pasta three, apples
+ * two), `shake-common-…` (no history: the commonly forgotten not on the list) and `shake-added-…` (the first two added:
+ * "Done · 2 added").
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = SCREENSHOT_QUALIFIERS)
+class ListDetailShakeScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val state = Gallery.state(Gallery.groceries, Gallery.groceryItems)
+    private val panel = Gallery.panel(Gallery.groceries, Gallery.groceryItems)
+
+    private fun sheet(history: Boolean) =
+        checkNotNull(
+            ShakeSuggest.sheet(
+                Gallery.groceryItems.map { it.name },
+                if (history) Gallery.shakeHistory else emptyList(),
+                emptyMap(),
+                Gallery.NOW,
+                Gallery.ZONE,
+            ),
+        )
+
+    private fun capture(
+        screen: String,
+        sheet: ShakeSuggest.Sheet,
+    ) = compose.captureListScreen(screen, style, dark, state, panel = panel, shakeSheet = sheet)
+
+    /** iOS `shake-<style>-<mode>.png`: Coffee, Yoghurt, Pasta and Apples, "Based on your past purchases". */
+    @Test
+    fun shake() = capture("shake", sheet(history = true))
+
+    /** iOS `shake-common-<style>-<mode>.png`: the eight commonly forgotten not on Groceries. */
+    @Test
+    fun shakeCommon() = capture("shake-common", sheet(history = false))
+
+    /** iOS `shake-added-<style>-<mode>.png`: Coffee and Yoghurt added, "Done · 2 added". */
+    @Test
+    fun shakeAdded() =
+        capture(
+            "shake-added",
+            sheet(history = true).let { sheet -> checkNotNull(checkNotNull(sheet.markingAdded(0)).first.markingAdded(1)).first },
+        )
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
  * Draws the screen for [state] and [panel] in [style] under a phone's status bar, at the gallery's fixed time, and
  * captures it to src/test/screenshots/[screen]/<style>-<mode>.png. [text] is typed into the focused add bar. With
  * the sort menu or a sheet open, that is a window of its own, so the capture takes the whole screen.
@@ -407,6 +466,7 @@ private fun ComposeContentTestRule.captureListScreen(
     shareOut: ShareOutChoices? = null,
     eventSheet: SheetDetent? = null,
     micAlert: Boolean = false,
+    shakeSheet: ShakeSuggest.Sheet? = null,
     /** Captured on a stopped clock this long after the screen is drawn: the recording mic pulses for ever, so never settles. */
     clockedMillis: Long? = null,
 ) {
@@ -432,6 +492,7 @@ private fun ComposeContentTestRule.captureListScreen(
                         initialShareOut = shareOut,
                         initialEventSheet = eventSheet,
                         initialMicAlert = micAlert,
+                        shakeSheet = shakeSheet,
                     )
                 }
             }
@@ -439,7 +500,11 @@ private fun ComposeContentTestRule.captureListScreen(
     }
     clockedMillis?.let(mainClock::advanceTimeBy)
     val path = "src/test/screenshots/$screen/${style.raw}-${if (dark) "dark" else "light"}.png"
-    if (sortMenu || sheet != null || shareOut != null || eventSheet != null || micAlert) captureScreen(path) else captureRoot(path)
+    if (sortMenu || sheet != null || shareOut != null || eventSheet != null || micAlert || shakeSheet != null) {
+        captureScreen(path)
+    } else {
+        captureRoot(path)
+    }
 }
 
 /** The iPhone 17 Pro the iOS references were captured on, 402 × 874 pt, less the home indicator, at 1.5×. */
