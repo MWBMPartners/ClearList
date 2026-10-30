@@ -1,0 +1,74 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 22:37:57
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 22:38:36
+@@ -88,8 +88,25 @@
+         switch screen {
+         case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
++        case _ where RecipeGallery.isOn: return groceriesName
+         default: return nil
+         }
+     }
++}
++
++/// The Import Recipe sheet's other states for reference screenshots only (`-ClearlistGallery recipe-error`,
++/// `recipe-preview`, `recipe-some`, `recipe-rows`), over Groceries: a page without a recipe, the Pesto pasta recipe as
++/// if just read (4 servings, 10m prep, 15m cook, six ingredients), four of them chosen, and the list after adding
++/// three of them (added once; later launches find them there and close the sheet).
++enum RecipeGallery {
++    static let screens = ["recipe-error", "recipe-preview", "recipe-some", "recipe-rows"]
++    static var screen: String? { StyleGallery.screen.flatMap { screens.contains($0) ? $0 : nil } }
++    static var isOn: Bool { screen != nil }
++
++    static let recipe = ParsedRecipe(
++        name: "Pesto pasta", imageURL: nil, servings: "4", prepTime: "10m", cookTime: "15m",
++        ingredients: ["400g spaghetti", "2 garlic cloves", "50g pine nuts", "1 large bunch of basil",
++                      "50g Parmesan, finely grated", "100ml olive oil"],
++        instructions: [], sourceURL: "https://example.com/pesto-pasta")
+ }
+ #endif
+diff -ru a/ios/Clearlist/ViewsListDetailView.swift b/ios/Clearlist/ViewsListDetailView.swift
+--- a/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 22:37:57
++++ b/ios/Clearlist/ViewsListDetailView.swift	2026-10-29 22:38:36
+@@ -300,6 +300,7 @@
+             case "more": showQuickAddMore = true
+             case "combine": showCombineSheet = true
+             case "recipe": showRecipeImport = true
++            case _ where RecipeGallery.isOn: showRecipeImport = true
+             case "look": showLookSheet = true
+             default: break
+             }
+diff -ru a/ios/Clearlist/ViewsRecipeImportSheet.swift b/ios/Clearlist/ViewsRecipeImportSheet.swift
+--- a/ios/Clearlist/ViewsRecipeImportSheet.swift	2026-10-29 22:37:57
++++ b/ios/Clearlist/ViewsRecipeImportSheet.swift	2026-10-29 22:38:36
+@@ -51,6 +51,30 @@
+                 }
+                 #endif
+             }
++            #if DEBUG
++            .task {
++                guard let screen = RecipeGallery.screen else { return }
++                let recipe = RecipeGallery.recipe
++                switch screen {
++                case "recipe-error":
++                    urlText = "example.com/pasta"
++                    errorMessage = RecipeImportError.noRecipeFound.localizedDescription
++                case "recipe-preview":
++                    includedIngredients = Set(recipe.ingredients.indices)
++                    parsedRecipe = recipe
++                case "recipe-some":
++                    includedIngredients = [0, 2, 3, 4]
++                    parsedRecipe = recipe
++                case "recipe-rows":
++                    if list.items.contains(where: { $0.recipeSource == recipe.name }) { dismiss(); return }
++                    includedIngredients = [0, 2, 3]
++                    parsedRecipe = recipe
++                    try? await Task.sleep(for: .milliseconds(300))
++                    addIngredientsToList(recipe)
++                default: break
++                }
++            }
++            #endif
+         }
+     }
+ 

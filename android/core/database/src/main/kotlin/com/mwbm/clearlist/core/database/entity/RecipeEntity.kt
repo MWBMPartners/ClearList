@@ -4,6 +4,10 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.mwbm.clearlist.core.model.Recipe
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.util.UUID
 
@@ -41,3 +45,42 @@ public data class RecipeEntity(
     val listAccountScope: String? = null,
     val listId: UUID? = null,
 )
+
+private val strings = ListSerializer(String.serializer())
+
+/** [this] recipe, kept with the list stored as `(listAccountScope, listId)`; ingredients and instructions as JSON arrays. */
+internal fun Recipe.toEntity(
+    listAccountScope: String,
+    listId: UUID,
+): RecipeEntity =
+    RecipeEntity(
+        id = id,
+        name = name,
+        sourceURL = sourceUrl,
+        imageURL = imageUrl,
+        servings = servings,
+        prepTime = prepTime,
+        cookTime = cookTime,
+        ingredientsJSON = Json.encodeToString(strings, ingredients),
+        instructionsJSON = Json.encodeToString(strings, instructions),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        listAccountScope = listAccountScope,
+        listId = listId,
+    )
+
+/** The recipe; a JSON column that doesn't hold a list of strings reads as none (iOS stores "[]" when encoding fails). */
+internal fun RecipeEntity.toDomain(): Recipe =
+    Recipe(
+        id = id,
+        name = name,
+        sourceUrl = sourceURL,
+        imageUrl = imageURL,
+        servings = servings,
+        prepTime = prepTime,
+        cookTime = cookTime,
+        ingredients = runCatching { Json.decodeFromString(strings, ingredientsJSON) }.getOrDefault(emptyList()),
+        instructions = runCatching { Json.decodeFromString(strings, instructionsJSON) }.getOrDefault(emptyList()),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )

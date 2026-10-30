@@ -84,7 +84,7 @@ object StartupModule {
         namePrompter: DisplayNamePrompter,
     ): InviteRedemption = InviteRedemption(auth, settings, engine, scope, namePrompter)
 
-    /** Items from a link go into their list ([ListsModule]); recipe imports come with recipes (M12). */
+    /** Items from a link go into their list, and a shared recipe's ingredients into the primary list ([ListsModule]). */
     @Provides
     @Singleton
     fun appLinkRouter(

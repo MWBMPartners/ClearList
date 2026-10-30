@@ -104,9 +104,9 @@ public class InviteRedemption(
 }
 
 /**
- * What adding items from a link and importing a shared recipe do (ContentView.swift:725-817): they write items into
- * a list, so they come with the list screens (M7) and recipes (M12). Until then such a link opens the app and does
- * nothing, as on iOS when its list isn't there.
+ * What adding items from a link and importing a shared recipe do (ContentView.swift:725-817): [ListLinkImports] adds a
+ * link's items to its list, and hands a recipe link to [RecipeLinkImports]. [NOT_YET] does nothing, as iOS does when
+ * a link's list isn't there.
  */
 public interface LinkedItemImports {
     public suspend fun addItems(link: DeepLink.AddItems)

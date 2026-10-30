@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwbm.clearlist.core.catalog.ListIcon
+import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
@@ -170,6 +172,12 @@ public class ListDetailActions(
     public val onOpenActivity: (() -> Unit)? = null,
     /** More ▸ "Mute Alerts" (true) or "Unmute Alerts" (false) on a shared list, answered by a toast. */
     public val setAlertsMuted: ((Boolean) -> Unit)? = null,
+    /** More ▸ "Import Recipe" (not on a view-only copy): the Import Recipe sheet. */
+    public val onImportRecipe: (() -> Unit)? = null,
+    /** Icon & Colour's kinds (not on a view-only copy): the list's icon, its type kept. With [setListColour], More offers the sheet. */
+    public val setListKind: ((ListKind) -> Unit)? = null,
+    /** Icon & Colour's colours: the list's accent. */
+    public val setListColour: ((String) -> Unit)? = null,
     public val onVoiceInput: (() -> Unit)? = null,
     /**
      * The phone was shaken, with typing to undo in the add bar ([addBarBusy]) or something over the screen
@@ -194,7 +202,7 @@ public class ListDetailActions(
  * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
  * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
  * `showCombineSheet`), and the add bar's barcode button the scanner ([barcodeScanner], iOS `showBarcodeScanner`), whose
- * product is added with its aisle.
+ * product is added with its aisle. More ▸ Import Recipe opens [recipeImport] (iOS `showRecipeImport`).
  */
 @Composable
 public fun ListDetailScreen(
@@ -216,6 +224,9 @@ public fun ListDetailScreen(
     },
     barcodeScanner: @Composable (onScanned: (BarcodeProduct) -> Unit, onDismiss: () -> Unit) -> Unit = { onScanned, onDismiss ->
         BarcodeScanner(onScanned, onDismiss)
+    },
+    recipeImport: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
+        RecipeImportSheet(recipeImportViewModel(listId), onDismiss)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -249,6 +260,8 @@ public fun ListDetailScreen(
     var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     // The add bar's barcode button (iOS `showBarcodeScanner`).
     var scanningBarcode by rememberSaveable { mutableStateOf(false) }
+    // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
+    var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
@@ -297,6 +310,9 @@ public fun ListDetailScreen(
                 addShakeSuggestion = viewModel::addShakeSuggestion,
                 dismissShake = viewModel::shakeDismissed,
                 onScanBarcode = { scanningBarcode = true },
+                onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
+                setListKind = viewModel::setKind,
+                setListColour = viewModel::setColour,
             )
         }
     // What this screen puts over the list itself (iOS `isPresentingSomething`'s detail item, share sheet, activity feed,
@@ -328,6 +344,9 @@ public fun ListDetailScreen(
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
     if (scanningBarcode) barcodeScanner(viewModel::addScanned) { scanningBarcode = false }
+    importingRecipeFor?.let(UUID::fromString)?.let { recipeListId ->
+        key(recipeListId) { recipeImport(recipeListId) { importingRecipeFor = null } }
+    }
 }
 
 /**
@@ -364,6 +383,8 @@ internal fun ListDetailScreen(
     initialMicAlert: Boolean = false,
     /** Schedule & Reminders open at once. */
     initialSchedule: Boolean = false,
+    /** Icon & Colour open at once. */
+    initialLookSheet: Boolean = false,
 ) {
     val tokens = ClearlistTheme.tokens
     val content = state.content
@@ -385,6 +406,8 @@ internal fun ListDetailScreen(
     var showingEvent by rememberSaveable { mutableStateOf(initialEventSheet != null) }
     // More ▸ Schedule & Reminders (iOS `showScheduleSheet`).
     var showingSchedule by rememberSaveable { mutableStateOf(initialSchedule) }
+    // More ▸ Icon & Colour (iOS `showLookSheet`).
+    var showingLook by rememberSaveable { mutableStateOf(initialLookSheet) }
     var sheet by remember { mutableStateOf(initialSheet) }
     var text by rememberSaveable { mutableStateOf(initialText) }
     var focused by remember { mutableStateOf(false) }
@@ -476,6 +499,7 @@ internal fun ListDetailScreen(
                 onShareOut = { sharingOut = ShareOutChoices() },
                 onOpenEvent = { showingEvent = true },
                 onOpenSchedule = { showingSchedule = true },
+                onOpenLook = { showingLook = true },
                 initialMenuOpen = initialMenuOpen,
                 initialSortMenuOpen = initialSortMenuOpen,
             )
@@ -573,6 +597,11 @@ internal fun ListDetailScreen(
                 onAdd = { index -> if (actions.addShakeSuggestion(index)) haptics(ClearlistHaptic.SUCCESS) },
                 onDismiss = actions.dismissShake,
             )
+        }
+        val pickKind = actions.setListKind
+        val pickColour = actions.setListColour
+        if (showingLook && pickKind != null && pickColour != null) {
+            ListLookSheet(content.list, pickKind, pickColour, onDismiss = { showingLook = false })
         }
     }
 
@@ -675,6 +704,7 @@ private fun TopBar(
     onShareOut: () -> Unit,
     onOpenEvent: () -> Unit,
     onOpenSchedule: () -> Unit,
+    onOpenLook: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -743,6 +773,7 @@ private fun TopBar(
                             onShareOut,
                             onOpenEvent,
                             onOpenSchedule,
+                            onOpenLook,
                             initialMenuOpen,
                             initialSortMenuOpen,
                         )
@@ -761,6 +792,7 @@ private fun TopBar(
                         onShareOut,
                         onOpenEvent,
                         onOpenSchedule,
+                        onOpenLook,
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
@@ -772,11 +804,11 @@ private fun TopBar(
 
 /**
  * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Set or Edit Budget, Add Event Details or Event Details (not on a template or a view-only
- * copy), Share Out Items… (off with nothing left to get), Take Turns (once two people have items) and Clear Who's
- * Getting What (once anything is someone's), Start List from Template (a template) or Save Copy as Template, and on a
- * shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute Alerts; Schedule & Reminders (with ✓
- * once set) before the event. Icon & Colour, Import Recipe and Scan Receipt come with their milestones.
+ * Sort By and Reorder Items, Icon & Colour, Import Recipe and Set or Edit Budget (not on a view-only copy), Add Event Details or Event
+ * Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns (once two
+ * people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a template)
+ * or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute
+ * Alerts; Schedule & Reminders (with ✓ once set) before the event. Scan Receipt comes with its milestone.
  */
 @Composable
 private fun MoreMenu(
@@ -791,6 +823,7 @@ private fun MoreMenu(
     onShareOut: () -> Unit,
     onOpenEvent: () -> Unit,
     onOpenSchedule: () -> Unit,
+    onOpenLook: () -> Unit,
     initialMenuOpen: Boolean,
     initialSortMenuOpen: Boolean,
 ) {
@@ -826,9 +859,34 @@ private fun MoreMenu(
                         },
                     )
                 }
+                // Icon & Colour, Import Recipe and the budget, one section, not on a view-only copy (Scan Receipt comes
+                // with M11).
+                val lookStart = size
+                if (!content.isReadOnly) {
+                    if (actions.setListKind != null && actions.setListColour != null) {
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_icon_colour),
+                                ListIcon.symbol(content.list.emoji, content.list.listType),
+                                divided = true,
+                                onClick = onOpenLook,
+                            ),
+                        )
+                    }
+                    actions.onImportRecipe?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_import_recipe),
+                                "fork.knife",
+                                divided = size == lookStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                }
                 if (content.offersBudget) {
                     val title = stringResource(if (content.list.budget == null) R.string.menu_set_budget else R.string.menu_edit_budget)
-                    add(MenuEntry(title, currency, divided = true, onClick = onSetBudget))
+                    add(MenuEntry(title, currency, divided = size == lookStart, onClick = onSetBudget))
                 }
                 // Schedule & Reminders and the event, one section.
                 if (content.offersSchedule) {

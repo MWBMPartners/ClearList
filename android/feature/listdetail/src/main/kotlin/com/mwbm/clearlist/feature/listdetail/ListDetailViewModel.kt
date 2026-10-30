@@ -3,6 +3,7 @@ package com.mwbm.clearlist.feature.listdetail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.catalog.ItemCatalog
+import com.mwbm.clearlist.core.catalog.ListKind
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
@@ -700,6 +701,23 @@ public class ListDetailViewModel
         private fun setBudget(budget: Double?) {
             val list = currentList?.takeIf { !it.isSharedViewer } ?: return
             viewModelScope.launch { repository.editList(list) { it.copy(budget = budget) } }
+        }
+
+        // Icon & Colour (iOS `ListLookSheet`, ViewsComponentsListKinds.swift:245-330)
+
+        /**
+         * A kind picked: the list's emoji becomes the kind's (its type stays as it is) and the list is marked updated; a
+         * shared list's members get the new emoji. Not on a view-only copy. The write finishes even if the screen goes.
+         */
+        public fun setKind(kind: ListKind) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            work.launch { repository.editList(list) { it.copy(emoji = kind.emoji) } }
+        }
+
+        /** A colour picked: the list's accent, as [setKind] writes the emoji. */
+        public fun setColour(hex: String) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            work.launch { repository.editList(list) { it.copy(accentColorHex = hex) } }
         }
 
         // Templates (iOS `moreMenu`'s last section, ViewsListDetailView.swift:1038-1050)

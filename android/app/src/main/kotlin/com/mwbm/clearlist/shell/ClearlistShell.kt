@@ -40,6 +40,7 @@ import androidx.navigation.toRoute
 import com.mwbm.clearlist.R
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.StyleTabBar
@@ -93,6 +94,7 @@ fun ClearlistAppShell(
                     LaunchedEffect(Unit) { viewModel.mainShown(current.lease) }
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
+                    val recipeNotice by viewModel.recipeNotice.collectAsStateWithLifecycle()
                     // The New List sheet while it shows: a new presentation each time it opens (iOS
                     // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                     var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -239,6 +241,7 @@ fun ClearlistAppShell(
                     buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
                     export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
+                    recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }
         }
@@ -397,6 +400,20 @@ private fun StyleTabBarIfDrawn(
     if (!ClearlistTheme.metrics.usesSystemTabBar) {
         StyleTabBar(tab.styleTab, onSelect = { onSelect(ShellTab.of(it)) }, modifier = Modifier.fillMaxWidth(), onNewList = onNewList)
     }
+}
+
+/** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:198-205, :784, :814). */
+@Composable
+fun RecipeNoticeDialog(
+    notice: RecipeLinkNotice,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.recipe_import_failed_title)) },
+        text = { Text(notice.message) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
 }
 
 /** "Couldn't Join List" with its reason and OK (ContentView.swift:198-205). */

@@ -234,4 +234,21 @@
     <string name="schedule_reminder_footer">You\'ll only be alerted if items are still unticked — e.g. a nudge before you leave to check you\'ve packed everything.</string>
     <string name="schedule_note">Reset alerts and reminders are delivered on this device. A recurring list un-ticks its items the next time you open Clearlist after the scheduled time.</string>
     <string name="schedule_note_member">Reminders are delivered on this device. Only the list\'s owner can make a shared list repeat.</string>
+    <!-- Import Recipe (ViewsRecipeImportSheet.swift; More's entry, ViewsListDetailView.swift:989-991) -->
+    <string name="menu_import_recipe">Import Recipe</string>
+    <string name="recipe_title">Import Recipe</string>
+    <string name="recipe_prompt">Paste a recipe URL to import ingredients</string>
+    <string name="recipe_url_placeholder">https://example.com/recipe...</string>
+    <string name="recipe_import">Import Recipe</string>
+    <string name="recipe_prep">Prep: %1$s</string>
+    <string name="recipe_cook">Cook: %1$s</string>
+    <string name="recipe_selected">%1$d of %2$d selected</string>
+    <string name="recipe_select_all">Select All</string>
+    <string name="recipe_deselect_all">Deselect All</string>
+    <string name="recipe_add">Add %1$d Items to %2$s</string>
+    <!-- Icon & Colour (ListLookSheet, ViewsComponentsListKinds.swift:245-330; More's entry, ViewsListDetailView.swift:986-988) -->
+    <string name="menu_icon_colour">Icon &amp; Colour</string>
+    <string name="look_title">Icon &amp; Colour</string>
+    <string name="look_icon">Icon</string>
+    <string name="look_colour">Colour</string>
 </resources>

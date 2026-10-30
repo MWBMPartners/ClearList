@@ -19,6 +19,15 @@
 #   signin   the sign-in screen the app opens on when nobody is signed in (`-clearlist.skippedAuth NO`, no gallery)
 #   share    the LOML list's Share List sheet signed out ("Sign in to share lists"), saved as share-signin-*
 #   combine  Groceries' Start Shopping sheet (iOS `CombineShoppingSheet`; the gallery has no other grocery list to combine)
+#   recipe   Groceries' Import Recipe sheet as More opens it (iOS `RecipeImportSheet`), nothing typed
+#
+# Import Recipe's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_recipe.patch sets the sheet's state from the
+# gallery (`#if DEBUG` only), over Groceries:
+#   recipe-error    "example.com/pasta" typed and "No recipe data found on this page." under it
+#   recipe-preview  Pesto pasta as if just read (4, Prep: 10m, Cook: 15m; six ingredients, all chosen)
+#   recipe-some     four of the six chosen ("4 of 6 selected", Select All, "Add 4 Items to Groceries")
+#   recipe-rows     Groceries after adding three of them through the sheet's own add (once; later launches find them
+#                   and close the sheet): each row's "Pesto pasta" second line
 #
 # Shopping mode's other states: CLEARLIST_IOS_PATCH=tools/ios_gallery_shopping.patch adds them the same way:
 #   shopping-summary  the summary over shopping mode, as Done Shopping opens it ("3 of 4", Scan Receipt, Finish)

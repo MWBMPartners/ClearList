@@ -13,8 +13,8 @@ import java.time.Instant
  * `clearlist://addItems?listId=…&items=a,b,c&recipe=…` appends each name to that list when this account can see it
  * and edit it (archived lists and templates too, as iOS looks through every list), each with the person's own
  * emoji for the name and the catalog's aisle, placed after the list's last item, from the recipe when the link
- * names one. Nothing happens for a list that isn't here; the app doesn't open it. Recipe links come with recipes
- * (M12), through [recipes].
+ * names one. Nothing happens for a list that isn't here; the app doesn't open it. Recipe links go to [recipes]
+ * ([RecipeLinkImports] in the app).
  *
  * Ids compare ignoring case (iOS compares its upper-case `uuidString` with the link's text, so only an upper-case
  * id works there; Android takes either).

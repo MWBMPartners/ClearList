@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
+import com.mwbm.clearlist.core.model.Recipe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.util.UUID
@@ -118,6 +119,9 @@ public interface ListRows {
 
     /** Removes an item's photo. */
     public suspend fun deletePhoto(itemId: UUID)
+
+    /** Keeps a recipe imported into this copy, which goes when the copy does (iOS `recipeModel.list = list`). */
+    public suspend fun saveRecipe(recipe: Recipe)
 
     /** Deletes this copy with its items. */
     public suspend fun deleteList()

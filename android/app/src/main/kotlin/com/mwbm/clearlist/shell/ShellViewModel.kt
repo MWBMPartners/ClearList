@@ -8,6 +8,8 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.data.InviteRedemption
 import com.mwbm.clearlist.core.data.JoinNotice
+import com.mwbm.clearlist.core.data.RecipeLinkImports
+import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -77,6 +79,7 @@ class ShellViewModel
         private val auth: AuthClient,
         private val router: AppLinkRouter,
         private val invites: InviteRedemption,
+        private val recipeLinks: RecipeLinkImports,
         private val session: AppSession,
         private val signIn: SignInFlow,
         /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
@@ -97,6 +100,9 @@ class ShellViewModel
 
         val joinNotice: StateFlow<JoinNotice?> get() = invites.notice
 
+        /** "Couldn't Import Recipe" for a recipe link that failed (ContentView.swift:784, :814). */
+        val recipeNotice: StateFlow<RecipeLinkNotice?> get() = recipeLinks.notice
+
         /**
          * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): the browser's sign-in callback
          * goes to the sign-in under way, whatever is showing; others are routed by what is showing.
@@ -113,6 +119,8 @@ class ShellViewModel
         }
 
         fun dismissJoinNotice() = invites.dismissNotice()
+
+        fun dismissRecipeNotice() = recipeLinks.dismissNotice()
 
         /** The tabs appeared for [lease]: the start-up pipeline runs for it (iOS ContentView's `.task`). */
         fun mainShown(lease: AccountLease) = session.mainShown(lease)

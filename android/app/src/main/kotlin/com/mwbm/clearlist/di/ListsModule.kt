@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.di
 
 import com.mwbm.clearlist.core.data.AisleMemoryStore
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.BarcodeLookup
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
@@ -13,8 +14,11 @@ import com.mwbm.clearlist.core.data.PendingItemDelete
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
 import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
+import com.mwbm.clearlist.core.data.RecipeImports
+import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
+import com.mwbm.clearlist.core.data.SupabaseSharedRecipes
 import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
@@ -24,6 +28,9 @@ import com.mwbm.clearlist.core.database.RoomReceiptSuggestionStore
 import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.BarcodeLookupClient
+import com.mwbm.clearlist.core.network.RecipePageFetcher
+import com.mwbm.clearlist.core.network.SupabaseRest
+import com.mwbm.clearlist.core.network.SupabaseRpc
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -64,7 +71,7 @@ object ListsModule {
         @ApplicationScope writes: CoroutineScope,
     ): ItemDeleteUndoFactory = ItemDeleteUndoFactory(repository, pendingItemDelete, writes)
 
-    /** `clearlist://addItems` adds to its list; recipe links come with recipes (M12). */
+    /** `clearlist://addItems` adds to its list; `clearlist://recipe` imports the shared recipe ([RecipeLinkImports]). */
     @Provides
     @Singleton
     fun linkedItemImports(
@@ -72,8 +79,35 @@ object ListsModule {
         repository: ListRepository,
         auth: AuthClient,
         emoji: RememberedEmoji,
+        recipes: RecipeLinkImports,
         clock: Clock,
-    ): LinkedItemImports = ListLinkImports(store, repository, auth, emoji, clock = clock::instant)
+    ): LinkedItemImports = ListLinkImports(store, repository, auth, emoji, recipes, clock::instant)
+
+    /** A shared recipe's link: its ingredients into the primary list, which opens; "Couldn't Import Recipe" when it can't. */
+    @Provides
+    @Singleton
+    fun recipeLinkImports(
+        rpc: SupabaseRpc,
+        rest: SupabaseRest,
+        store: ListStore,
+        repository: ListRepository,
+        auth: AuthClient,
+        settings: AppSettings,
+        emoji: RememberedEmoji,
+        @ApplicationScope scope: CoroutineScope,
+        clock: Clock,
+    ): RecipeLinkImports =
+        RecipeLinkImports(SupabaseSharedRecipes(rpc, rest), store, repository, auth, settings, emoji, scope, clock::instant)
+
+    /** More ▸ Import Recipe: a recipe page fetched safely and read, its ingredients added with the recipe kept. */
+    @Provides
+    @Singleton
+    fun recipeImports(
+        fetcher: RecipePageFetcher,
+        repository: ListRepository,
+        emoji: RememberedEmoji,
+        clock: Clock,
+    ): RecipeImports = RecipeImports(fetcher, repository, emoji, clock::instant)
 
     /** Purchases ticked off on this device (iOS `PurchaseHistory`), recorded as grocery items are ticked. */
     @Provides
