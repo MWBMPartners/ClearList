@@ -38,7 +38,7 @@ internal object HomeSamples {
         return { UUID.fromString("00000000-0000-4000-8000-%012d".format(++next)) }
     }
 
-    fun seed(): StyleGallery.Seed = StyleGallery.home(seededAt, ids = ids())
+    fun seed(at: Instant = seededAt): StyleGallery.Seed = StyleGallery.home(at, ids = ids())
 
     /** Home over the gallery, searched for [query], with [hidden] lists waiting out a delete. */
     fun state(
@@ -127,6 +127,7 @@ internal fun HomeFrame(
     iPhoneSafeArea: Boolean = true,
     archiveShown: Boolean = false,
     onArchiveClosed: () -> Unit = {},
+    detectedReceipt: com.mwbm.clearlist.core.featureslogic.LibraryPhoto? = null,
 ) {
     val canvas = ClearlistTheme.colors.canvas
     Column(Modifier.fillMaxSize().background(canvas)) {
@@ -148,6 +149,7 @@ internal fun HomeFrame(
             Modifier.weight(1f),
             archiveShown = archiveShown,
             onArchiveClosed = onArchiveClosed,
+            detectedReceipt = detectedReceipt,
         )
         if (ClearlistTheme.metrics.usesSystemTabBar) StyleTabBar(ClearlistTab.LISTS, onSelect = {})
         if (iPhoneSafeArea) Spacer(Modifier.height(34.dp))

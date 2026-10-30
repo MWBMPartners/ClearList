@@ -1,0 +1,83 @@
+diff -ru a/ios/Clearlist/UtilitiesStyleGallery.swift b/ios/Clearlist/UtilitiesStyleGallery.swift
+--- a/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/UtilitiesStyleGallery.swift	2026-10-29 21:00:26
+@@ -24,6 +24,9 @@
+         return arguments[index + 1]
+     }()
+ 
++    /// Home with the receipt-detected banner up (`receipt-detected`), on a drawn receipt and with no Photos scan.
++    static var showsDetectedReceipt: Bool { screen == "receipt-detected" }
++
+     static let lovedName = "Things to do with the LOML"
+     static let groceriesName = "Groceries"
+ 
+@@ -92,4 +95,29 @@
+         }
+     }
+ }
++#if canImport(UIKit)
++import UIKit
++
++extension StyleGallery {
++    /// The photo the receipt-detected banner shows (`receipt-detected`): a till receipt, 600 x 900.
++    static func receiptImage() -> UIImage {
++        let format = UIGraphicsImageRendererFormat.default()
++        format.scale = 1
++        return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 900), format: format).image { _ in
++            UIColor.white.setFill()
++            UIRectFill(CGRect(x: 0, y: 0, width: 600, height: 900))
++            let title: [NSAttributedString.Key: Any] = [.font: UIFont(name: "Menlo-Bold", size: 64)!, .foregroundColor: UIColor.black]
++            let body: [NSAttributedString.Key: Any] = [.font: UIFont(name: "Menlo-Regular", size: 34)!, .foregroundColor: UIColor.black]
++            ("TESCO" as NSString).draw(at: CGPoint(x: 205, y: 60), withAttributes: title)
++            let rows = [("MILK", "1.45"), ("BREAD", "1.40"), ("EGGS", "3.70"), ("BANANAS", "0.95"), ("CHEDDAR", "3.25"), ("", ""), ("TOTAL", "10.75")]
++            for (index, row) in rows.enumerated() {
++                let y = 220 + CGFloat(index) * 70
++                (row.0 as NSString).draw(at: CGPoint(x: 50, y: y), withAttributes: body)
++                let price = row.1 as NSString
++                price.draw(at: CGPoint(x: 550 - price.size(withAttributes: body).width, y: y), withAttributes: body)
++            }
++        }
++    }
++}
++#endif
+ #endif
+diff -ru a/ios/Clearlist/ViewsHomeView.swift b/ios/Clearlist/ViewsHomeView.swift
+--- a/ios/Clearlist/ViewsHomeView.swift	2026-10-29 20:58:59
++++ b/ios/Clearlist/ViewsHomeView.swift	2026-10-29 21:00:26
+@@ -150,11 +150,19 @@
+                                         templates: templateLists, query: searchText)
+         return VStack(spacing: 0) {
+             #if canImport(UIKit)
++            #if DEBUG
++            // The style gallery's `receipt-detected` shows the banner with the setting off (turning it on would scan).
++            if (autoDetectReceipts || StyleGallery.showsDetectedReceipt) && receiptDetector.showBanner {
++                receiptDetectedBanner
++                    .transition(.move(edge: .top).combined(with: .opacity))
++            }
++            #else
+             if autoDetectReceipts && receiptDetector.showBanner {
+                 receiptDetectedBanner
+                     .transition(.move(edge: .top).combined(with: .opacity))
+             }
+             #endif
++            #endif
+ 
+             if firstGroceryList != nil, let latestReceipt = recentReceipt,
+                latestReceipt.id.uuidString != dismissedBuyAgainReceiptID {
+@@ -264,6 +272,16 @@
+         }
+         #if canImport(UIKit)
+         .task {
++            #if DEBUG
++            // The style gallery's `receipt-detected`: as if a scan had just found a receipt, with no scan (and no
++            // Photos permission prompt).
++            if StyleGallery.showsDetectedReceipt {
++                receiptDetector.detectedImage = StyleGallery.receiptImage()
++                receiptDetector.detectedAssetIdentifier = "gallery"
++                receiptDetector.showBanner = true
++                return
++            }
++            #endif
+             receiptDetector.scanRecentPhotosIfNeeded()
+         }
+         .onChange(of: autoDetectReceipts) { _, enabled in
