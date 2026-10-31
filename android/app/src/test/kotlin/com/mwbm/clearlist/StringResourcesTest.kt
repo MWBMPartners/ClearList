@@ -35,8 +35,8 @@ class StringResourcesTest {
     }
 
     private val swiftFiles: Map<String, File> by lazy {
-        // The app's own files first, so its Info.plist is the one cited (each extension has another).
-        listOf("Clearlist", "ClearlistShare", "ClearlistWidget")
+        // The app's own files first, so its Info.plist is the one cited (each extension and the Watch app has another).
+        listOf("Clearlist", "ClearlistShare", "ClearlistWidget", "ClearlistWatch Watch App")
             .flatMap {
                 File(ios, it)
                     .walkTopDown()
@@ -463,6 +463,7 @@ class StringResourcesTest {
                 "ai_budget_step_2" to "Google Assistant's phrases (M13c owner decision)",
                 "stores_alerts_off_message" to "Android wording: Android's \"Allow all the time\" for iOS's \"Always\"",
                 "stores_problem_needs_always" to "Android wording: Android's \"Allow all the time\" for iOS's \"Always\"",
+                "watch_empty" to "Android wording: \"your phone\" for iOS's \"your iPhone\" (WatchHomeView.swift:71)",
                 "sheet_collapse" to "TalkBack's action on a sheet's grabber (iOS's sheets collapse by VoiceOver's own escape gesture)",
                 "channel_due_items" to "Android notification channel (M13e): iOS has no per-kind notification settings",
                 "channel_store_arrival" to "Android notification channel (M13e, M12i)",

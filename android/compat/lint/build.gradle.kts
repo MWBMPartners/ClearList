@@ -9,7 +9,7 @@ plugins {
 // rest. Lint can't do this from the JVM modules themselves: AGP lints each module on its own, and lint's API checks
 // run only on Android modules (ApiDetector skips a Kotlin/JVM one, with or without `checkDependencies`). Compiling
 // against android.jar also fails on any java.* API Android doesn't have. Nothing depends on this module.
-val jvmModules = listOf("model", "common", "catalog", "sync", "network", "data", "features-logic")
+val jvmModules = listOf("model", "common", "catalog", "sync", "network", "data", "features-logic", "wear")
 
 android {
     namespace = "com.mwbm.clearlist.compat.lint"

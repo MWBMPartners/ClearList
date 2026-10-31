@@ -1,0 +1,108 @@
+diff -ruN a/ios/ClearlistWatch Watch App/WatchConnectivityManager.swift b/ios/ClearlistWatch Watch App/WatchConnectivityManager.swift
+--- a/ios/ClearlistWatch Watch App/WatchConnectivityManager.swift	2026-10-30 18:41:30
++++ b/ios/ClearlistWatch Watch App/WatchConnectivityManager.swift	2026-10-30 18:58:36
+@@ -27,6 +27,15 @@
+     override init() {
+         session = WCSession.default
+         super.init()
++        #if DEBUG
++        if WatchGallery.screen != nil {
++            lists = WatchGallery.lists
++            groceryListID = WatchGallery.groceriesID
++            isReadyForChanges = WatchGallery.isReadyForChanges
++            syncError = WatchGallery.syncError
++            return
++        }
++        #endif
+         session.delegate = self
+         session.activate()
+         // Load cached data from App Group as initial state
+diff -ruN a/ios/ClearlistWatch Watch App/WatchGallery.swift b/ios/ClearlistWatch Watch App/WatchGallery.swift
+--- a/ios/ClearlistWatch Watch App/WatchGallery.swift	1970-01-01 01:00:00
++++ b/ios/ClearlistWatch Watch App/WatchGallery.swift	2026-10-30 18:58:36
+@@ -0,0 +1,66 @@
++//
++//  WatchGallery.swift
++//  ClearlistWatch
++//
++//  Debug builds only, for reference screenshots (Android's Wear OS app, M13d):
++//  `-ClearlistWatchGallery <screen>` shows the gallery's lists without a phone.
++//
++
++#if DEBUG
++import Foundation
++
++enum WatchGallery {
++    /// home, home-empty, detail, detail-done, detail-readonly, detail-offline, alert, notfound.
++    static let screen: String? = {
++        let arguments = ProcessInfo.processInfo.arguments
++        guard let index = arguments.firstIndex(of: "-ClearlistWatchGallery"), index + 1 < arguments.count else { return nil }
++        return arguments[index + 1]
++    }()
++
++    static let groceriesID = "8F6C7A5E-1B2C-4D3E-9F00-112233445566"
++
++    private static func item(_ id: Int, _ name: String, _ emoji: String, _ quantity: Double = 1, _ unit: String = "each",
++                             checked: Bool = false) -> WidgetItemSnapshot {
++        WidgetItemSnapshot(id: "0A1B2C3D-0000-4000-8000-00000000000\(id)", name: name, emoji: emoji, quantity: quantity,
++                           unit: unit, isChecked: checked)
++    }
++
++    static var lists: [WidgetListSnapshot] {
++        let done = screen == "detail-done"
++        let groceries = WidgetListSnapshot(
++            id: groceriesID, name: "Groceries", emoji: "🛒", accentColorHex: "#34C759", isPinned: true,
++            items: [
++                item(1, "Milk", "🥛", 2, "L", checked: done),
++                item(2, "Sourdough", "🍞", checked: true),
++                item(3, "Bananas", "🍌", 6, checked: done),
++                item(4, "Eggs", "🥚", 12, checked: true),
++                item(5, "Cheddar", "🧀", 200, "g", checked: done),
++            ],
++            accountScope: "gallery", isReadOnly: screen == "detail-readonly")
++        let loved = WidgetListSnapshot(
++            id: "loml", name: "Things to do with the LOML", emoji: "❤️", accentColorHex: "#FF2D55", isPinned: false,
++            items: (1...8).map { item($0, "Idea \($0)", "") }, accountScope: "gallery", isReadOnly: false)
++        let packing = WidgetListSnapshot(
++            id: "packing", name: "Generic packing", emoji: "🧳", accentColorHex: "#FF9500", isPinned: true,
++            items: [], accountScope: "gallery", isReadOnly: false)
++        switch screen {
++        case "home-empty": return []
++        default: return [loved, groceries, packing]
++        }
++    }
++
++    static var path: [String] {
++        switch screen {
++        case "detail", "detail-done", "detail-readonly", "detail-offline": return [groceriesID]
++        case "notfound": return ["gone"]
++        default: return []
++        }
++    }
++
++    static var isReadyForChanges: Bool { screen != "detail-offline" }
++
++    static var syncError: String? {
++        screen == "alert" ? "This list is read-only. Open Clearlist to refresh your access." : nil
++    }
++}
++#endif
+diff -ruN a/ios/ClearlistWatch Watch App/WatchHomeView.swift b/ios/ClearlistWatch Watch App/WatchHomeView.swift
+--- a/ios/ClearlistWatch Watch App/WatchHomeView.swift	2026-10-30 18:41:30
++++ b/ios/ClearlistWatch Watch App/WatchHomeView.swift	2026-10-30 18:58:36
+@@ -10,9 +10,14 @@
+ 
+ struct WatchHomeView: View {
+     @EnvironmentObject var connectivity: WatchConnectivityManager
++    #if DEBUG
++    @State private var path: [String] = WatchGallery.path
++    #else
++    @State private var path: [String] = []
++    #endif
+ 
+     var body: some View {
+-        NavigationStack {
++        NavigationStack(path: $path) {
+             Group {
+                 if connectivity.lists.isEmpty {
+                     emptyState

@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
+import com.mwbm.clearlist.core.data.WatchCompanion
+import com.mwbm.clearlist.core.data.WidgetLists
 import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
@@ -30,6 +32,10 @@ class ClearlistApp : Application() {
 
     @Inject lateinit var launcherShortcuts: LauncherShortcuts
 
+    @Inject lateinit var watchCompanion: WatchCompanion
+
+    @Inject lateinit var widgetLists: WidgetLists
+
     @Inject
     @ApplicationScope
     lateinit var scope: CoroutineScope
@@ -54,6 +60,8 @@ class ClearlistApp : Application() {
         scope.launch { location.register() }
         // The launcher's shortcuts follow AI & Automation (iOS's intents refuse while it's off).
         launcherShortcuts.follow(scope)
+        // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
+        watchCompanion.follow(widgetLists.scoped, scope)
     }
 
     /** Android sets the default locale from the device's again before telling the application of a new configuration. */

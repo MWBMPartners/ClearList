@@ -1,0 +1,90 @@
+package com.mwbm.clearlist.core.wear
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The lists the watch last had, with its optimistic ticks, kept for the next launch and for the Tile (iOS's Watch keeps
+ * them in its App Group, `writeWidgetData` and `writeGroceryListID`, UtilitiesAppGroup.swift:612-675). Like iOS's
+ * snapshots they belong to an account: written only for the [WatchOutbox]'s active account and read back only while
+ * it's still active, so another account's lists never show.
+ */
+public class WatchSnapshotCache(
+    private val storage: BlobStore,
+    private val outbox: WatchOutbox,
+) {
+    private data class Stored(
+        val accountScope: String,
+        val lists: List<WatchListSnapshot>,
+        val groceryListId: String,
+    )
+
+    /** The lists kept for the active account; none when there is none or they were another account's (iOS `readWidgetData`). */
+    public fun lists(): List<WatchListSnapshot> = current()?.lists.orEmpty()
+
+    /** The grocery list's id, "" when none was kept (iOS `readGroceryListID`). */
+    public fun groceryListId(): String = current()?.groceryListId.orEmpty()
+
+    /** Keeps [lists] for [scope] if it's the active account; whether what's kept changed (iOS `writeWidgetData`). */
+    public fun writeLists(
+        lists: List<WatchListSnapshot>,
+        scope: String,
+    ): Boolean = write(scope) { it.copy(lists = lists) }
+
+    /** Keeps the grocery list's id for [scope] if it's the active account (iOS `writeGroceryListID`). */
+    public fun writeGroceryListId(
+        id: String,
+        scope: String,
+    ): Boolean = write(scope) { it.copy(groceryListId = id) }
+
+    /** Forgets the lists (iOS `deactivateAccountScope` removes the snapshots); whether anything was kept. */
+    public fun clear(): Boolean =
+        synchronized(this) {
+            if (storage.read()?.isNotEmpty() != true) return false
+            storage.write(ByteArray(0))
+            true
+        }
+
+    private fun current(): Stored? {
+        val active = runCatching { outbox.activeScope() }.getOrNull() ?: return null
+        return load()?.takeIf { it.accountScope == active }
+    }
+
+    private fun write(
+        scope: String,
+        change: (Stored) -> Stored,
+    ): Boolean =
+        synchronized(this) {
+            val active = runCatching { outbox.activeScope() }.getOrNull()
+            if (active == null || active != scope) return false
+            val previous = load()?.takeIf { it.accountScope == scope } ?: Stored(scope, emptyList(), "")
+            val bytes = encode(change(previous))
+            if (bytes contentEquals storage.read()) return false
+            storage.write(bytes)
+            true
+        }
+
+    private fun load(): Stored? =
+        runCatching {
+            val bytes = storage.read()?.takeIf { it.isNotEmpty() } ?: return null
+            val o = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)) as? JsonObject ?: return null
+            val lists = o["lists"] as? JsonArray ?: return null
+            Stored(
+                accountScope = o.string("accountScope") ?: return null,
+                lists = lists.map { WatchSnapshotJson.readList(it) ?: return null },
+                groceryListId = o.string("groceryListID") ?: return null,
+            )
+        }.getOrNull()
+
+    private fun encode(stored: Stored): ByteArray =
+        JsonObject(
+            sortedMapOf<String, JsonElement>(
+                "accountScope" to JsonPrimitive(stored.accountScope),
+                "groceryListID" to JsonPrimitive(stored.groceryListId),
+                "lists" to JsonArray(stored.lists.map(WatchSnapshotJson::list)),
+            ),
+        ).toString().toByteArray(Charsets.UTF_8)
+}

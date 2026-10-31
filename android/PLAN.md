@@ -54,6 +54,8 @@ android/
 │  ├─ database/     (Android)   Room: entities, DAOs, migrations; scope-aware (accountScope, id) keys
 │  ├─ data/         (JVM)       SharedListSyncEngine (the orchestrator) over store interfaces that :core:database implements;
 │  │                            repositories binding Room ⇄ engine ⇄ network. JVM so the engine is tested without an SDK.
+│  ├─ wear/         (JVM)       The phone ⇄ watch wire format (snapshot, queued ticks, answers), the watch's ordered queue
+│  │                            and its session logic (iOS WatchConnectivity); :app and :wear both build on it.
 │  ├─ datastore/    (Android)   Preferences (settings keys mirror iOS `clearlist.*`), encrypted secrets (Tink)
 │  ├─ designsystem/ (Android)   Theme tokens for the 5 styles, fonts, AppFont (.app/.appNumber), components:
 │  │                            ListMarker, ItemRow, CheckboxButton, ConfettiView, chips (glassPill), StyleTabBar,
@@ -70,7 +72,7 @@ android/
 ├─ baselineprofile/             (Android test, never shipped) the app's baseline profile and start-up benchmarks,
 │                               run on a device (docs/PERFORMANCE.md)
 ├─ widget/                      Glance widget (small/medium/large) + config activity
-├─ wear/                        Wear OS companion (later milestone)
+├─ wear/                        Wear OS companion app and Tile (same applicationId; Wear OS release track)
 └─ docs/
 ```
 

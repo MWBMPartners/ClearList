@@ -224,6 +224,10 @@ dependencies {
     // Shared-list alerts through FCM (M9g): always compiled in, started only with a google-services.json (D3).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    // The Wear OS companion (M13d): the Data Layer to the watch app (`:wear`).
+    implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
+
     // Installs the baseline profile where Play doesn't (a sideloaded APK, older Play Store), and the profile itself.
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
