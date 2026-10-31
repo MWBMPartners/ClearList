@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.compose.runtime.produceState
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.lifecycle.lifecycleScope
+import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.WidgetData
@@ -27,6 +29,12 @@ import kotlinx.coroutines.withContext
  * for this widget, redraws it and closes.
  */
 public class SelectListActivity : ComponentActivity() {
+    /** In the app's locale (AppLocales, M14b). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        AppLocales.applyTo(this, newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val widgetId = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)

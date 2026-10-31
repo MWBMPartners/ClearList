@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!--
-        Home: the Lists screen (ViewsHomeView.swift, ViewsComponentsListCard.swift). Counts iOS doesn't pluralise
+        Home: the Lists screen (ViewsHomeView.swift:190, ViewsComponentsListCard.swift). Counts iOS doesn't pluralise
         ("2 yours", "13 open", "All 4 items checked off") stay single strings, as on iOS.
     -->
     <string name="home_title">Lists</string>
-    <!-- Ledger's toolbar title and Tint's header (ViewsHomeView.swift:291, :732). -->
-    <string name="app_brand">Clearlist</string>
+    <!-- Ledger's toolbar title and Tint's header (ViewsHomeView.swift:291, :732), and the search field's prompt (:236). -->
+    <string name="app_brand" translatable="false">Clearlist</string>
     <string name="home_search_prompt">Search lists and items</string>
 
     <!-- The toolbar (ViewsHomeView.swift:280, :308, :333). -->
@@ -27,26 +27,27 @@
     <!--
         The headers (ViewsHomeView.swift:704-779). Native: "{n} items to get across {m} lists"; Soft: the same with
         the count set large ("13" then "items to get across 4 lists"); Ledger: "items to get\nacross 4 lists";
-        Tint: "13 things left across 4 lists".
+        Tint: "13 things left across 4 lists". iOS words each count's noun inline (ViewsHomeView.swift:706-707, :712,
+        :722, :736, :748), so here the counts are plurals set into each header. Soft's greeting (:686-692) and title (:750).
     -->
     <string name="home_summary">%1$s to get across %2$s</string>
     <string name="home_ledger_summary">%1$s to get\nacross %2$s</string>
     <string name="home_tint_summary">%1$s left across %2$s</string>
     <plurals name="home_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
     </plurals>
     <plurals name="home_item_word">
         <item quantity="one">item</item>
         <item quantity="other">items</item>
     </plurals>
     <plurals name="home_things">
-        <item quantity="one">%d thing</item>
-        <item quantity="other">%d things</item>
+        <item quantity="one">%1$d thing</item>
+        <item quantity="other">%1$d things</item>
     </plurals>
     <plurals name="home_lists">
-        <item quantity="one">%d list</item>
-        <item quantity="other">%d lists</item>
+        <item quantity="one">%1$d list</item>
+        <item quantity="other">%1$d lists</item>
     </plurals>
     <string name="home_good_morning">Good morning</string>
     <string name="home_good_afternoon">Good afternoon</string>
@@ -60,21 +61,26 @@
     <string name="home_quick_add_to">Quick add to %1$s</string>
     <string name="home_quick_add_list">Add to %1$s</string>
 
-    <!-- What a row says (ViewsComponentsListCard.swift:73-271). -->
-    <string name="home_yours" tools:ignore="PluralsCandidate">%1$d yours</string>
-    <string name="home_yours_suffix" tools:ignore="PluralsCandidate">" · %1$d yours"</string>
+    <!-- What a row says (ViewsComponentsListCard.swift:73-271): its icons' labels and its lines' words. -->
     <string name="home_shared">Shared</string>
     <string name="home_pinned">Pinned</string>
-    <string name="home_to_get_count">%1$d to get</string>
-    <string name="home_ledger_shared">Shared · %1$s</string>
     <string name="home_nothing_yet">Nothing yet</string>
     <string name="home_all_done">All done</string>
     <string name="home_empty_list">Empty</string>
-    <string name="home_verb_to_get">to get</string>
-    <string name="home_verb_to_do">to do</string>
-    <string name="home_verb_left">left</string>
-    <string name="home_with_member">" · with %1$s"</string>
-    <string name="home_shared_suffix">" · shared"</string>
+    <!--
+        A row's line in parts (ViewsComponentsListCard.swift:251-271): "1 to get · with Aleesha · 2 yours", "Shared ·
+        51 min. ago", "1 item · shared". iOS adds " · …" suffixes to a string; here each part is whole and home_row_join
+        sets " · " between two, so a translation can order them. The count goes with the list's verb, "to get", "to do"
+        or "left" (:236-241), as does Compact's count's label (:212).
+    -->
+    <string name="home_row_join">%1$s · %2$s</string>
+    <string name="home_to_get_count" tools:ignore="PluralsCandidate">%1$d to get</string>
+    <string name="home_to_do_count" tools:ignore="PluralsCandidate">%1$d to do</string>
+    <string name="home_left_count" tools:ignore="PluralsCandidate">%1$d left</string>
+    <string name="home_yours" tools:ignore="PluralsCandidate">%1$d yours</string>
+    <string name="home_with_member">with %1$s</string>
+    <string name="home_shared_part">shared</string>
+    <string name="home_ledger_shared">Shared · %1$s</string>
 
     <!-- Templates (ViewsHomeView.swift:1184-1241). -->
     <string name="home_use">Use</string>
@@ -90,23 +96,30 @@
     <string name="home_start_from_template_message">Creates a new list with every item from %1$s, ready to tick off.</string>
     <string name="home_start">Start</string>
 
-    <!-- The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift, ViewsArchivedListDetailView.swift). -->
+    <!--
+        The Archive sheet and an archived list's read-only view (ViewsArchivedListsView.swift:40, :46, :76, :115;
+        ViewsArchivedListDetailView.swift). iOS words the count's noun inline (:76).
+    -->
     <string name="archive_title">Archive</string>
     <string name="archive_done">Done</string>
     <plurals name="archive_count">
-        <item quantity="one">%d archived list</item>
-        <item quantity="other">%d archived lists</item>
+        <item quantity="one">%1$d archived list</item>
+        <item quantity="other">%1$d archived lists</item>
     </plurals>
     <string name="archive_no_items">No items</string>
-    <!-- "Archived 4 wk ago" on a row; "Archived 28 Oct 2026" on the read-only view. -->
+    <!--
+        "Archived 4 wk ago" on a row; "Archived 28 Oct 2026" on the read-only view (ViewsArchivedListsView.swift:127-191;
+        ViewsArchivedListDetailView.swift:162). A row's hint follows TalkBack's own "Double-tap to", so iOS's "Shows the
+        list's items" (:137) reads "show the list's items".
+    -->
     <string name="archive_archived">Archived %1$s</string>
     <string name="archive_restore">Restore</string>
-    <string name="archive_row_hint">Shows the list\'s items</string>
+    <string name="archive_row_hint">show the list\'s items</string>
     <string name="archive_empty_title">Nothing archived</string>
     <string name="archive_empty_message">Swipe left on a list and tap Archive to store it here.</string>
     <string name="archive_collected">Collected</string>
     <string name="archive_not_collected">Not collected</string>
-    <!-- The read-only view's back button reads as UIKit's does. -->
+    <!-- Android only: the read-only view's back button, which UIKit's navigation bar labels "Back" itself. -->
     <string name="archive_back">Back</string>
 
     <!-- Row actions: swipes and the long-press menu (ViewsHomeView.swift:1057-1165). -->

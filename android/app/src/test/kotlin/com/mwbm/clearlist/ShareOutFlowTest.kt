@@ -170,7 +170,9 @@ class ShareOutFlowTest {
         assertEquals(setOf("You", "Lily"), stored.mapNotNull { it.assignedTo }.toSet())
         assertTrue(stored.all { it.assignedTo != null })
 
-        // Give Lemonade to Lily from its row; her chip shows only her items.
+        // Give Lemonade to Lily from its row; her chip shows only her items. The test's small window leaves the list a
+        // few rows above the add panel, and Lemonade's row below them, so it is scrolled to, as XCUITest's tap would.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("assign-Lemonade"))
         compose.onNodeWithTag("assign-Lemonade").performClick()
         menuEntry("Lily").performClick()
         waitFor { runBlocking { items.items("", groceries.id) }.single { it.name == "Lemonade" }.toDomain().assignedTo == "Lily" }

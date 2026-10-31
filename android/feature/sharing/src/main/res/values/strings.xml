@@ -6,12 +6,13 @@
     <string name="name_prompt_field">Your name</string>
     <string name="name_prompt_cancel">Cancel</string>
     <string name="name_prompt_save">Save</string>
-    <!-- The Share List sheet (ViewsShareListSheet.swift). -->
+    <!-- The Share List sheet (ViewsShareListSheet.swift:79, :85, :95, :99). -->
     <string name="share_title">Share List</string>
     <string name="share_title_shared">Shared List</string>
     <string name="share_done">Done</string>
     <string name="share_error_title">Sharing Error</string>
     <string name="share_ok">OK</string>
+    <!-- Android only: its dialogs' Cancel, which iOS's confirmationDialog adds itself. -->
     <string name="share_cancel">Cancel</string>
     <!-- Signed out (:142-167). -->
     <string name="share_sign_in_title">Sign in to share lists</string>
@@ -46,13 +47,13 @@
     <string name="share_invite_send">Send %1$s invite link</string>
     <string name="share_invite_elsewhere">Created on another device · revoke and make a new one here</string>
     <string name="share_invite_single_use">Single use</string>
-    <!-- %1$s: when it expires, e.g. "next week", "in 6 days". -->
+    <!-- %1$s: when it expires, e.g. "next week", "in 6 days" (ViewsShareListSheet.swift:360). -->
     <string name="share_invite_expires">Single use · expires %1$s</string>
-    <!-- What the share sheet sends before the link (%1$s: the list's name). -->
+    <!-- What the share sheet sends before the link (%1$s: the list's name) (ViewsShareListSheet.swift:321, :337, :353). -->
     <string name="share_invite_message">Tap to join %1$s on ClearList:</string>
     <string name="share_copy_link">Copy Link</string>
     <string name="share_revoke">Revoke</string>
-    <!-- %1$s: why, in the failed step's words. -->
+    <!-- %1$s: why, in the failed step's words (ViewsShareListSheet.swift:349). -->
     <string name="share_revoke_failed">Couldn\'t revoke the link, so it may still work. %1$s</string>
     <!-- Members (:382-492). -->
     <string name="share_members">Members</string>
@@ -63,7 +64,7 @@
     <string name="share_role_owner">Owner</string>
     <string name="share_role_editor">Editor</string>
     <string name="share_role_viewer">Viewer</string>
-    <!-- TalkBack: "Alex, Editor". -->
+    <!-- TalkBack: "Alex, Editor" (ViewsShareListSheet.swift:396-467). -->
     <string name="share_member_label">%1$s, %2$s</string>
     <string name="share_manage_member">Manage %1$s</string>
     <string name="share_remove_from_list">Remove from List</string>

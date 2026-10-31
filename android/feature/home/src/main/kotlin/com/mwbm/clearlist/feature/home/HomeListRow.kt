@@ -274,10 +274,21 @@ private fun SharedIcon(
 @ReadOnlyComposable
 private fun yoursText(count: Int): String = stringResource(R.string.home_yours, count)
 
+/** "2 yours", when any of the list's items are the person's. */
 @Composable
 @ReadOnlyComposable
-private fun yoursSuffix(summary: HomeRowSummary): String =
-    if (summary.yours > 0) stringResource(R.string.home_yours_suffix, summary.yours) else ""
+private fun yoursPart(summary: HomeRowSummary): String? = if (summary.yours > 0) yoursText(summary.yours) else null
+
+/**
+ * A row's line from its parts, " · " between them as iOS joins them (`home_row_join`, M14b): each part is a whole
+ * phrase and the join a pattern, so a translation can reorder them where iOS adds suffixes to a string.
+ */
+@Composable
+@ReadOnlyComposable
+private fun joined(vararg parts: String?): String {
+    val present = parts.filterNotNull()
+    return present.drop(1).fold(present.first()) { line, part -> stringResource(R.string.home_row_join, line, part) }
+}
 
 /** "Shared · 51 min. ago · 2 yours". */
 @Composable
@@ -287,8 +298,7 @@ internal fun ledgerLine(
     now: Instant,
 ): String {
     val age = relativeText(RelativeAge.of(summary.list.updatedAt, now), currentLocale())
-    val line = if (summary.isShared) stringResource(R.string.home_ledger_shared, age) else age
-    return line + yoursSuffix(summary)
+    return joined(if (summary.isShared) stringResource(R.string.home_ledger_shared, age) else age, yoursPart(summary))
 }
 
 /** "1 to get · with Aleesha", "Nothing yet", "All done". */
@@ -299,21 +309,22 @@ internal fun tintLine(summary: HomeRowSummary): String =
         HomeRowSummary.Line.NOTHING_YET, HomeRowSummary.Line.EMPTY -> stringResource(R.string.home_nothing_yet)
         HomeRowSummary.Line.ALL_DONE -> stringResource(R.string.home_all_done)
         HomeRowSummary.Line.REMAINING -> {
-            val verb =
+            val remaining =
                 stringResource(
                     when (summary.verb) {
-                        HomeRowSummary.Verb.TO_GET -> R.string.home_verb_to_get
-                        HomeRowSummary.Verb.TO_DO -> R.string.home_verb_to_do
-                        HomeRowSummary.Verb.LEFT -> R.string.home_verb_left
+                        HomeRowSummary.Verb.TO_GET -> R.string.home_to_get_count
+                        HomeRowSummary.Verb.TO_DO -> R.string.home_to_do_count
+                        HomeRowSummary.Verb.LEFT -> R.string.home_left_count
                     },
+                    summary.remaining,
                 )
             val who =
                 when {
-                    !summary.isShared -> ""
+                    !summary.isShared -> null
                     summary.otherMember != null -> stringResource(R.string.home_with_member, summary.otherMember!!)
-                    else -> stringResource(R.string.home_shared_suffix)
+                    else -> stringResource(R.string.home_shared_part)
                 }
-            "${summary.remaining} $verb$who${yoursSuffix(summary)}"
+            joined(remaining, who, yoursPart(summary))
         }
     }
 
@@ -325,9 +336,11 @@ internal fun softLine(summary: HomeRowSummary): String =
         HomeRowSummary.Line.EMPTY, HomeRowSummary.Line.NOTHING_YET -> stringResource(R.string.home_empty_list)
         HomeRowSummary.Line.ALL_DONE -> stringResource(R.string.home_all_done)
         HomeRowSummary.Line.REMAINING ->
-            pluralStringResource(R.plurals.home_items, summary.remaining, summary.remaining) +
-                (if (summary.isShared) stringResource(R.string.home_shared_suffix) else "") +
-                yoursSuffix(summary)
+            joined(
+                pluralStringResource(R.plurals.home_items, summary.remaining, summary.remaining),
+                if (summary.isShared) stringResource(R.string.home_shared_part) else null,
+                yoursPart(summary),
+            )
     }
 
 @Composable

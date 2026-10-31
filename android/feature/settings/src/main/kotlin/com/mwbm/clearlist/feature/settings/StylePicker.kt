@@ -2,14 +2,17 @@ package com.mwbm.clearlist.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,7 +53,9 @@ public fun styleTag(style: AppStyle): String = "style-${style.raw}"
  * Settings ▸ Appearance's five styles as small previews (iOS `StylePicker`, ViewsComponentsStyleKit.swift:355-380),
  * spread evenly across the row: each drawn in its own colours and typeface (in the current Light & Dark), the chosen
  * one ringed in the current style's accent with its name in the accent. Choosing one plays the light haptic and
- * restyles the app at once. TalkBack reads "Native: Familiar iOS lists" and which one is chosen.
+ * restyles the app at once. TalkBack reads "Native: Familiar iOS lists" and which one is chosen. At a font scale where
+ * a name is wider than its share of the row, each swatch takes the widest name's room and the row scrolls sideways,
+ * rather than cut a name off (M14a).
  */
 @Composable
 internal fun StylePicker(
@@ -57,27 +63,49 @@ internal fun StylePicker(
     onSelect: (AppStyle) -> Unit,
 ) {
     val haptics = rememberClearlistHaptics()
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        for (style in AppStyle.entries) {
-            val design = ClearlistStyle.fromRaw(style.raw)
-            val name = stringResource(design.displayName)
-            val label = stringResource(R.string.settings_style_label, name, stringResource(design.summary))
-            val chosen = style == selection
-            Box(
-                Modifier
-                    .weight(1f)
-                    .testTag(styleTag(style))
-                    .selectable(selected = chosen, interactionSource = null, indication = null, role = Role.Button) {
-                        haptics(ClearlistHaptic.LIGHT)
-                        onSelect(style)
-                    }.clearAndSetSemantics {
-                        contentDescription = label
-                        selected = chosen
-                        role = Role.Button
-                    },
-                contentAlignment = Alignment.TopCenter,
-            ) { StyleSwatch(design, name, chosen) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val available = constraints.maxWidth
+        val gap = with(LocalDensity.current) { NAME_GAP.roundToPx() }
+        Layout(
+            content = { StyleChoices(selection, onSelect, haptics) },
+            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        ) { measurables, constraints ->
+            val share = available / measurables.size
+            val widest = measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }
+            val slot = if (widest > share) widest + gap else share
+            val placeables = measurables.map { it.measure(Constraints(slot, slot, 0, constraints.maxHeight)) }
+            layout(slot * placeables.size, placeables.maxOf { it.height }) {
+                placeables.forEachIndexed { index, placeable -> placeable.placeRelative(slot * index, 0) }
+            }
         }
+    }
+}
+
+/** Each style's swatch, chosen with a tap. */
+@Composable
+private fun StyleChoices(
+    selection: AppStyle,
+    onSelect: (AppStyle) -> Unit,
+    haptics: (ClearlistHaptic) -> Unit,
+) {
+    for (style in AppStyle.entries) {
+        val design = ClearlistStyle.fromRaw(style.raw)
+        val name = stringResource(design.displayName)
+        val label = stringResource(R.string.settings_style_label, name, stringResource(design.summary))
+        val chosen = style == selection
+        Box(
+            Modifier
+                .testTag(styleTag(style))
+                .selectable(selected = chosen, interactionSource = null, indication = null, role = Role.Button) {
+                    haptics(ClearlistHaptic.LIGHT)
+                    onSelect(style)
+                }.clearAndSetSemantics {
+                    contentDescription = label
+                    selected = chosen
+                    role = Role.Button
+                },
+            contentAlignment = Alignment.TopCenter,
+        ) { StyleSwatch(design, name, chosen) }
     }
 }
 
@@ -218,5 +246,8 @@ private fun swatchLabel(style: ClearlistStyle): TextStyle {
 private val SAMPLE: List<Pair<String, Float>> = listOf("#34C759" to 0.7f, "#FF2D55" to 0.85f, "#007AFF" to 0.55f)
 
 private val SWATCH_WIDTH: Dp = 56.dp
+
+/** Between two names when they take more than their share of the row. */
+private val NAME_GAP: Dp = 12.dp
 private val SWATCH_HEIGHT: Dp = 84.dp
 private val SWATCH_RADIUS: Dp = 12.dp

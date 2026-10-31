@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +102,7 @@ public fun SwipeActionsRow(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
+    contentDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     SwipeActionsRowLayout(
@@ -115,6 +117,7 @@ public fun SwipeActionsRow(
         onLongClick,
         onLongClickLabel,
         interactionSource,
+        contentDescription,
         content,
     )
 }
@@ -133,6 +136,7 @@ internal fun SwipeActionsRowLayout(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
+    contentDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -196,7 +200,11 @@ internal fun SwipeActionsRowLayout(
                 } else {
                     Modifier
                 },
-            ).semantics(mergeDescendants = true) { customActions = actions },
+            ).semantics(mergeDescendants = true) {
+                customActions = actions
+                // What TalkBack reads for the whole row, in place of its texts, as an iOS label replaces a button's.
+                contentDescription?.let { this.contentDescription = it }
+            },
     ) {
         val value = offset.value
         val tall = with(density) { height.toDp() } >= TITLED_ROW_HEIGHT
@@ -207,7 +215,8 @@ internal fun SwipeActionsRowLayout(
         }
         Box(
             Modifier
-                .offset { IntOffset((if (rtl) -offset.value else offset.value).roundToInt(), 0) }
+                // Leading-positive moves the row towards its end: offset {} mirrors x right to left itself (M14b).
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
                 .draggable(
                     dragState,
                     Orientation.Horizontal,
@@ -249,7 +258,9 @@ private fun ActionButtons(
                     .width(with(density) { px.toDp() })
                     .fillMaxHeight()
                     .background(action.tint)
-                    .clickable { onClick(action) },
+                    .clickable(role = Role.Button) { onClick(action) }
+                    // A short row shows the symbol alone: TalkBack reads the action's name (M14a).
+                    .semantics(mergeDescendants = true) { contentDescription = action.label },
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -292,7 +303,9 @@ internal fun SwipeToConfirmRowLayout(
     val system = ClearlistTheme.tokens.system
     val haptics = rememberClearlistHaptics()
     val scope = rememberCoroutineScope()
-    // In dp, as the iOS thresholds are.
+    // Right to left the row collects towards its end, the left, and puts back towards its start (M14b).
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // In dp, as the iOS thresholds are; positive is towards the row's end (offset {} mirrors it right to left).
     val offset = remember { SwipeOffset(initialOffset.value) }
     var confirming by remember { mutableStateOf(false) }
     val confirm by rememberUpdatedState(onSwipeConfirm)
@@ -315,7 +328,7 @@ internal fun SwipeToConfirmRowLayout(
                     if (!isEnabled) {
                         Modifier
                     } else {
-                        Modifier.pointerInput(Unit) {
+                        Modifier.pointerInput(rtl) {
                             val minDistance = SwipeToConfirm.MIN_DISTANCE.dp.toPx()
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -332,7 +345,8 @@ internal fun SwipeToConfirmRowLayout(
                                 }
                                 val ended =
                                     horizontalDrag(down.id) { change ->
-                                        offset.value = SwipeToConfirm.offset(checked, (change.position.x - down.position.x).toDp().value)
+                                        val across = (change.position.x - down.position.x).toDp().value
+                                        offset.value = SwipeToConfirm.offset(checked, if (rtl) -across else across)
                                         change.consume()
                                     }
                                 val at = offset.value

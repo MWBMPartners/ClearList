@@ -1,11 +1,13 @@
 package com.mwbm.clearlist
 
 import android.app.Application
+import android.content.res.Configuration
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.LocationService
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.data.WidgetLists
+import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
 import com.mwbm.clearlist.shortcuts.LauncherShortcuts
@@ -40,6 +42,9 @@ class ClearlistApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Dates, numbers and money in English with the person's region, as on iOS (M14b): the JVM modules format with
+        // the default locale, which Android sets from the device's.
+        AppLocales.setDefault(this)
         // Before any screen or worker reads data restored from a backup or another phone.
         restoreAtLaunch.start()
         // The kinds of notification, each with its own switch in Android's settings.
@@ -57,5 +62,11 @@ class ClearlistApp : Application() {
         launcherShortcuts.follow(scope)
         // A paired watch gets the widget's lists as they change (iOS sends the Watch its App Group snapshot).
         watchCompanion.follow(widgetLists.scoped, scope)
+    }
+
+    /** Android sets the default locale from the device's again before telling the application of a new configuration. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLocales.setDefault(this)
     }
 }

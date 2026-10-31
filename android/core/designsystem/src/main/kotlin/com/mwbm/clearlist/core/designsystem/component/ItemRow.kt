@@ -199,7 +199,7 @@ private fun SecondLine(
                 )
                 line.dueText?.let {
                     BasicText(
-                        "· $it",
+                        stringResource(R.string.item_due_beside_person, it),
                         style = style.copy(color = if (line.isOverdue) red else colors.textSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -212,7 +212,7 @@ private fun SecondLine(
                 line.dueText?.let { LabelText(it, "clock", if (line.isOverdue) red else colors.textSecondary) }
                 if (line.note.isNotEmpty()) {
                     BasicText(
-                        (if (line.dueText == null) "" else "· ") + "💬 " + line.note,
+                        stringResource(if (line.dueText == null) R.string.item_note else R.string.item_note_beside_due, line.note),
                         style = appText(12f, colors.textSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

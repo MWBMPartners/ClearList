@@ -98,6 +98,14 @@ android {
         buildConfigField("boolean", "PUSH_CONFIGURED", pushConfigured.toString())
     }
     buildFeatures.buildConfig = true
+    androidResources {
+        // M14b: the app is written in English only, as iOS is (knownRegions `en` and `Base`; AppLocale.LANGUAGES), so
+        // the libraries' own translations stay out: a German phone sees English throughout, Material's and Compose's
+        // words included, as an iPhone shows an app written in English. No `localeConfig`: with one language iOS
+        // offers no language choice, and Android 13's per-app language list would offer only English
+        // (AppLanguagesTest). Debug builds add their pseudo-locales below.
+        localeFilters += "en"
+    }
     // Run only by NetworkGuardRobolectricTest, which expects them to fail.
     testOptions.unitTests.all { it.exclude("**/networkguard/fixtures/**") }
     buildTypes {
@@ -119,11 +127,24 @@ android {
     }
 }
 
+// The pseudo-locales debug builds make (AndroidConventions) pass the filter in debug only: ar-XB's keeps the libraries'
+// Arabic, which release builds leave out.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.androidResources.localeFilters.addAll("en-rXA", "ar-rXB")
+    }
+}
+
 // OpenSourceNoticesTest checks the typefaces' licences are the files the iOS app bundles (this repository's ios/).
 val iosFonts = rootProject.layout.projectDirectory.dir("../ios/Clearlist/Fonts")
 // PlayDataSafetyTest reads the Data safety answers (docs/PLAY_DATA_SAFETY.md); WebsiteLinksTest, the website's routes.
 val androidDocs = rootProject.layout.projectDirectory.dir("docs")
 val website = rootProject.layout.projectDirectory.dir("../web")
+val iosProject = rootProject.layout.projectDirectory.dir("../ios/Clearlist.xcodeproj")
+val iosSources = rootProject.layout.projectDirectory.dir("../ios")
+
+// The iOS targets whose Swift and Info.plist the string audit reads.
+val iosTargets = listOf("Clearlist", "ClearlistShare", "ClearlistWidget", "ClearlistWatch Watch App")
 tasks.withType<Test>().configureEach {
     inputs
         .files(fileTree(iosFonts) { include("OFL-*.txt") })
@@ -140,6 +161,31 @@ tasks.withType<Test>().configureEach {
         .withPropertyName("websiteRoutes")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.web", website.asFile.absolutePath)
+    // AppLanguagesTest reads iOS's languages; StringResourcesTest every module's strings and the Swift they come from.
+    inputs
+        .files(iosProject.file("project.pbxproj"))
+        .withPropertyName("iosProject")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.iosProject", iosProject.asFile.absolutePath)
+    inputs
+        .files(
+            fileTree(iosSources) {
+                for (target in iosTargets) {
+                    include("$target/**/*.swift", "$target/**/*.plist")
+                }
+            },
+        ).withPropertyName("iosSwiftSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.iosSources", iosSources.asFile.absolutePath)
+    inputs
+        .files(
+            fileTree(rootProject.layout.projectDirectory) {
+                include("**/src/main/res/values/strings*.xml")
+                exclude("**/build/**")
+            },
+        ).withPropertyName("stringResources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.androidRoot", rootProject.layout.projectDirectory.asFile.absolutePath)
 }
 
 dependencies {
@@ -198,6 +244,8 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    // The Accessibility Test Framework's checks over the main screens (M14a, AccessibilityScreensTest).
+    testImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     testImplementation(libs.kotlinx.coroutines.test)
     // Supabase over real HTTP for the graph tests that check what is sent (the personal backup).
     testImplementation(libs.okhttp.mockwebserver)

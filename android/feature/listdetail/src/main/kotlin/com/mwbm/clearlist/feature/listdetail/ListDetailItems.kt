@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -210,7 +212,7 @@ internal fun ItemsList(
                     is ListEntry.Item -> ItemEntry(entry.item, entry.position, content, state, actions, onSomeoneElse, animated)
                     is ListEntry.Reorder -> ReorderableSection(entry.section, content, state, actions, animated)
                     is ListEntry.CollectedTitle ->
-                        TitleChrome(animated) {
+                        TitleChrome(animated, touchable = true) {
                             CollectedHeader(
                                 entry.count,
                                 state.isCollectedExpanded,
@@ -225,22 +227,35 @@ internal fun ItemsList(
     }
 }
 
-/** A section title row (iOS `DetailTitleChrome`): 16 above, 4 below (Ledger 0), centred in a row at least 52 tall. */
+/**
+ * A section title row (iOS `DetailTitleChrome`): 16 above, 4 below (Ledger 0), centred in a row at least 52 tall.
+ * [touchable] leaves the space above and below to the content ([titlePadding]), whose buttons then take the row's height
+ * to touch (M14a).
+ */
 @Composable
 private fun TitleChrome(
     modifier: Modifier = Modifier,
+    touchable: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
     val inset = tokens.metrics.listDetail.sectionTitleInset
+    val vertical = if (touchable) PaddingValues(0.dp) else titlePadding()
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = LIST_ROW_MIN_HEIGHT)
-            .padding(start = inset, end = inset, top = 16.dp, bottom = if (tokens.style == ClearlistStyle.LEDGER) 0.dp else 4.dp),
+            .padding(start = inset, end = inset)
+            .padding(vertical),
         contentAlignment = Alignment.CenterStart,
     ) { content() }
 }
+
+/** A section title's space above and below, inside its row. */
+@Composable
+@ReadOnlyComposable
+private fun titlePadding(): PaddingValues =
+    PaddingValues(top = 16.dp, bottom = if (ClearlistTheme.tokens.style == ClearlistStyle.LEDGER) 0.dp else 4.dp)
 
 /**
  * "COLLECTED 3 ⌄" and the red Clear (iOS `CollectedSectionHeader`, ViewsListDetailView.swift:1671-1708): tapping the
@@ -257,15 +272,18 @@ internal fun CollectedHeader(
     val red = tokens.system.red
     val toggleLabel = stringResource(if (isExpanded) R.string.collected_hide else R.string.collected_show)
     val value = stringResource(R.string.collected_value, count)
+    // The row's own space above and below the title is the toggle's to touch: 52 tall, not the title's 15 (M14a).
+    val padding = titlePadding()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f)
+                .heightIn(min = LIST_ROW_MIN_HEIGHT)
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onToggle)
                 .semantics(mergeDescendants = true) {
                     contentDescription = toggleLabel
                     stateDescription = value
-                },
+                }.padding(padding),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -277,6 +295,7 @@ internal fun CollectedHeader(
             BasicText(
                 stringResource(R.string.collected_clear),
                 Modifier
+                    .padding(padding)
                     .background(red.copy(alpha = 0.1f), StyleMetrics.Capsule)
                     .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onClear)
                     .semantics { contentDescription = label }
@@ -388,7 +407,8 @@ private fun ItemEntry(
             leading = leading,
             trailing = trailing,
             onClick = open?.let { { it(item) } },
-            onClickLabel = open?.let { stringResource(R.string.row_details, item.name) },
+            // VoiceOver reads the row as "Milk, details" (ViewsListDetailView.swift:850), its checkbox apart.
+            contentDescription = open?.let { stringResource(R.string.row_details, item.name) },
         ) {
             RowChrome(
                 position,

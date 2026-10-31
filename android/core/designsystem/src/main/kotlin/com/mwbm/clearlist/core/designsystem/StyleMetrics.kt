@@ -140,7 +140,8 @@ public data class StyleMetrics(
                         innerTrailingPadding = if (ledger) 0.dp else 6.dp,
                         plus = TextToken(17f, FontWeight.SemiBold),
                         text = TextToken(if (compact) 15f else 16f),
-                        iconButtonWidth = 38.dp,
+                        // iOS's are 38 wide: Android's 48 dp to touch (M14a).
+                        iconButtonWidth = 48.dp,
                         iconButtonHeight = 44.dp,
                         micFilled = tint || soft || compact,
                         micFillIsListColor = tint,

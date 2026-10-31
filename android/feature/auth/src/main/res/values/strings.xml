@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The sign-in screen and sheet (ViewsAuthView.swift:107-160). -->
-    <string name="auth_title">Clearlist</string>
+    <string name="auth_title" translatable="false">Clearlist</string>
     <string name="auth_subtitle">Your smart shopping companion</string>
-    <!-- %1$d: the free AI scans a month (ScanBalance.defaultPerMonth, 4; iOS has the plural form only). -->
+    <!-- %1$d: the free AI scans a month (ScanBalance.defaultPerMonth, 4; iOS has the plural form only, ViewsAuthView.swift:82-156). -->
     <plurals name="auth_feature_receipts">
         <item quantity="one">AI receipt scanning — %1$d free scan a month</item>
         <item quantity="other">AI receipt scanning — %1$d free scans a month</item>
@@ -15,7 +15,8 @@
     <string name="auth_continue_without_signing_in">Continue without signing in</string>
     <string name="auth_cancel">Cancel</string>
     <!--
-        Android's two providers (iOS signs in with Apple only): the button texts Google's and Apple's guidelines give.
+        Android only: its two providers' buttons, in the words Google's and Apple's guidelines give them (iOS draws
+        Apple's own SignInWithAppleButton).
     -->
     <string name="auth_sign_in_with_google">Sign in with Google</string>
     <string name="auth_sign_in_with_apple">Sign in with Apple</string>

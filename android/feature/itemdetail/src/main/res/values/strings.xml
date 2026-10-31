@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Item Details (ViewsItemDetailSheet.swift), verbatim. -->
+    <!-- Item Details (ViewsItemDetailSheet.swift:107, :114), verbatim. -->
     <string name="item_title">Item Details</string>
     <string name="item_done">Done</string>
 
@@ -28,10 +28,11 @@
     <string name="item_increase_quantity">Increase Quantity</string>
     <string name="item_unit">Unit</string>
     <string name="item_category">Category</string>
-    <!-- Quoted, so the two spaces iOS puts between them stay two. -->
+    <!-- Quoted, so the two spaces iOS puts between them stay two (ViewsItemDetailSheet.swift:457, :467, :474). -->
     <string name="item_category_option">"%1$s  %2$s"</string>
     <string name="item_estimated_price">Estimated Price</string>
-    <string name="item_price_placeholder">0.00</string>
+    <!-- iOS's placeholder is the same in every region (:474). -->
+    <string name="item_price_placeholder" translatable="false">0.00</string>
 
     <!-- Purchase Intelligence (:498-522). -->
     <string name="item_purchase_intelligence">Purchase Intelligence</string>
@@ -51,12 +52,13 @@
     <string name="item_collected">Collected</string>
     <string name="item_added_by">Added by</string>
 
-    <!-- Delete (:149-161, 586-596). -->
+    <!-- Delete (ViewsItemDetailSheet.swift:149-161, :586-596). -->
     <string name="item_delete">Delete Item</string>
     <string name="item_delete_title">Delete \"%1$s\"?</string>
+    <!-- The emoji sheet's Cancel (ViewsComponentsEmojiPicker.swift:68), which Android's dialogs here use too. -->
     <string name="item_cancel">Cancel</string>
 
-    <!-- The emoji sheet (ViewsComponentsEmojiPicker.swift). -->
+    <!-- The emoji sheet (ViewsComponentsEmojiPicker.swift:35, :42, :62). -->
     <string name="emoji_title">Emoji</string>
     <string name="emoji_message">Pick any emoji from the keyboard. Clearlist uses it for this item from now on.</string>
     <string name="emoji_remove">Remove Emoji</string>

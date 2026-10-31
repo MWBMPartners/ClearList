@@ -1,5 +1,6 @@
 package com.mwbm.clearlist
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -18,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.mwbm.clearlist.core.data.AppIntent
 import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.SharedListPush
+import com.mwbm.clearlist.core.designsystem.AppLocales
 import com.mwbm.clearlist.core.network.DeepLink
 import com.mwbm.clearlist.core.network.SupabaseOAuth
 import com.mwbm.clearlist.core.platform.LocalNotificationPrompt
@@ -46,6 +48,12 @@ class MainActivity : ComponentActivity() {
 
     /** The launcher ranks its shortcuts by how often they're used. */
     @Inject lateinit var launcherShortcuts: LauncherShortcuts
+
+    /** English with the person's region, as iOS runs the app (AppLocales, M14b). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        AppLocales.applyTo(this, newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

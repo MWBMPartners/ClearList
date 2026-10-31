@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -142,7 +143,7 @@ class ListDetailScreenTest {
         compose.onNodeWithContentDescription("Manage shared list").performClick()
         val people =
             compose.onNode(
-                SemanticsMatcher("opens sharing") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Manage who it's shared with" },
+                SemanticsMatcher("opens sharing") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "manage who it's shared with" },
             )
         people.performClick()
         assertEquals(listOf("share", "share", "share"), shares)
@@ -184,9 +185,9 @@ class ListDetailScreenTest {
                 }
             }
         }
-        val click = row("Milk").fetchSemanticsNode().config[SemanticsActions.OnClick]
         // iOS reads the row as "Milk, details", apart from its checkbox, which reads the name alone.
-        assertEquals("Milk, details", click.label)
+        row("Milk").assertContentDescriptionEquals("Milk, details")
+        assertTrue(row("Milk").fetchSemanticsNode().config.contains(SemanticsActions.OnClick))
         row("Milk").performClick()
         row("Milk").performTouchInput { longClick() }
         compose.onNodeWithText("View Details").performClick()
@@ -568,7 +569,7 @@ class ListDetailScreenTest {
 
         val empty = compose.onNodeWithTag("assign-Balloons")
         empty.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Who's getting Balloons")))
-        empty.assert(SemanticsMatcher("its hint") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Choose who's getting it" })
+        empty.assert(SemanticsMatcher("its hint") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "choose who's getting it" })
         compose
             .onNodeWithTag("assign-Order the cake")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Order the cake: Sam")))

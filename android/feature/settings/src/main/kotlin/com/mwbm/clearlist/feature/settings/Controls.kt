@@ -138,7 +138,8 @@ internal fun AccentSwatches(
                 .horizontalScroll(rememberScrollState())
                 .padding(vertical = 2.dp)
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // iOS sets them 10 apart; 18 gives each 30 dp circle Android's 48 dp to touch (M14a).
+            horizontalArrangement = Arrangement.spacedBy(ACCENT_GAP),
         ) {
             AccentSwatch("", stringResource(R.string.settings_accent_auto), tokens.system.gray4, selectedHex.isEmpty(), onPick)
             for (preset in AccentColors.presets) {
@@ -299,6 +300,7 @@ internal fun listTypeSymbol(type: ListType): String =
 private val SEGMENT_HEIGHT = 32.dp
 private val SEGMENT_INSET = 2.dp
 private val ACCENT_SIZE = 30.dp
+private val ACCENT_GAP = 18.dp
 private val PICKER_ROW_PADDING = 13.dp
 private val PICKER_ICON_WIDTH = 28.dp
 private val STACKED_VALUE_INDENT = 12.dp

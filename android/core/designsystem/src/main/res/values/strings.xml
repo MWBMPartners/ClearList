@@ -12,15 +12,25 @@
     <string name="style_compact">Compact</string>
     <string name="style_compact_summary">Dense, more on screen</string>
     <!-- Components (M6b), verbatim from the iOS views each cites. -->
-    <!-- CheckboxButton (ViewsComponentsItemRow.swift:307-309): the value, and the hint after TalkBack's "Double-tap to". -->
+    <!--
+        CheckboxButton (ViewsComponentsItemRow.swift:307-309): the value, and the hint after TalkBack's own "Double-tap
+        to" (VoiceOver's hint is "Double-tap to mark collected").
+    -->
     <string name="checkbox_collected">Collected</string>
     <string name="checkbox_not_collected">Not collected</string>
     <string name="checkbox_action_collect">mark collected</string>
     <string name="checkbox_action_uncollect">mark not collected</string>
-    <!-- ItemRow (ViewsComponentsItemRow.swift:62, 164, 193). -->
+    <!-- ItemRow (ViewsComponentsItemRow.swift:62, :164, :193). -->
     <string name="item_has_photo">Has a photo</string>
     <string name="item_yours">Yours</string>
     <string name="item_collected_by">Collected by %1$s</string>
+    <!--
+        The second line's due date beside who's getting it, and a note on its own or after the due date
+        (ViewsComponentsItemRow.swift:167, :181): texts of their own beside the others, their separators in them.
+    -->
+    <string name="item_due_beside_person">· %1$s</string>
+    <string name="item_note">💬 %1$s</string>
+    <string name="item_note_beside_due">· 💬 %1$s</string>
     <!-- QuickAddChipsRow (ViewsComponentsQuickAddChips.swift:48, 61, 127). -->
     <string name="chips_suggested">"Suggested: "</string>
     <string name="chips_more_ellipsis">More…</string>
@@ -48,9 +58,10 @@
     <string name="countdown_its_time">It\'s time!</string>
     <string name="countdown_label">Countdown: %1$s</string>
     <string name="countdown_reached">Event time reached</string>
-    <!-- The sheet grabber's TalkBack actions: UIKit's grabber offers these; Dismiss is also the app's own label. -->
+    <!-- The sheet grabber's TalkBack actions, Android only: UIKit's grabber offers them to VoiceOver itself. -->
     <string name="sheet_expand">Expand</string>
     <string name="sheet_collapse">Collapse</string>
+    <!-- And closing it, in the app's own word for that (ViewsHomeView.swift:493). -->
     <string name="sheet_dismiss">Dismiss</string>
     <!-- AIHintBanner (ViewsComponentsAIHintBanner.swift:46): the xmark's label. -->
     <string name="ai_hint_dismiss">Dismiss Tip</string>

@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -350,6 +351,9 @@ public fun ClearlistSheetLayout(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = (if (tokens.darkMode) DIM_DARK else DIM_LIGHT) * shown))
+                // A tap closes the sheet, but TalkBack never lands on the dim, as VoiceOver never does on iOS's: the
+                // grabber's Dismiss and Back close it there (M14a).
+                .clearAndSetSemantics {}
                 .clickable(remember { MutableInteractionSource() }, indication = null, enabled = state.dismissible, onClick = onDismiss),
         )
 

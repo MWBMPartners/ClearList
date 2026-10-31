@@ -143,7 +143,8 @@ class EventScreenTest {
         val card = compose.onNodeWithTag("event-card", useUnmergedTree = false)
         card.assert(role(Role.Button)).assert(hasClickAction())
         val node = card.fetchSemanticsNode()
-        assertEquals("Shows the event details", node.config.getOrNull(SemanticsActions.OnClick)?.label)
+        // iOS's hint "Shows the event details", after TalkBack's own "Double-tap to".
+        assertEquals("show the event details", node.config.getOrNull(SemanticsActions.OnClick)?.label)
         val read =
             node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
                 node.config

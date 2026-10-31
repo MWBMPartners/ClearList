@@ -27,12 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -176,7 +178,9 @@ private fun SectionPicker(
 ) {
     val colors = ClearlistTheme.colors
     val scroll = rememberScrollState()
-    // Each chip's extent along the row's content, as last placed.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Each chip's extent along the row's content from its start, as last placed: the scroll counts from the start,
+    // the right right to left (M14b).
     val extents = remember { mutableStateMapOf<AnalyticsSection, IntRange>() }
     var shown by remember { mutableStateOf(false) }
     val target = extents[selected]
@@ -210,7 +214,9 @@ private fun SectionPicker(
                 Modifier
                     .onPlaced { placed ->
                         val left = placed.positionInParent().x.toInt()
-                        extents[section] = left..(left + placed.size.width)
+                        val right = left + placed.size.width
+                        val row = placed.parentLayoutCoordinates?.size?.width ?: right
+                        extents[section] = if (rtl) (row - right)..(row - left) else left..right
                     }.clip(StyleMetrics.Capsule)
                     .background(fill, StyleMetrics.Capsule)
                     .clickable(role = Role.Tab) { onSelect(section) }
@@ -236,9 +242,14 @@ internal fun PeriodPicker(
     selected: TimePeriod,
     onSelect: (TimePeriod) -> Unit,
 ) {
+    // 9 apart (iOS: 6) and 3 further below the section picker, so each capsule has 48 dp to touch (docs/ACCESSIBILITY.md).
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag(AnalyticsTags.PERIOD_PICKER),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 3.dp)
+            .horizontalScroll(rememberScrollState())
+            .testTag(AnalyticsTags.PERIOD_PICKER),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         for (period in TimePeriod.entries) {
             PickerCapsule(period.label(), period == selected, 13f, FontWeight.SemiBold, 12.dp, 6.dp, AnalyticsTags.period(period)) {

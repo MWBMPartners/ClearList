@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -566,7 +567,11 @@ private fun ShoppingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (row.emoji != null) {
-            Box(Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else 1f), contentAlignment = Alignment.Center) {
+            // Decorative, as iOS hides it from VoiceOver (ViewsShoppingModeView.swift:750): the name says what it is.
+            Box(
+                Modifier.width(52.dp).alpha(if (row.isChecked) 0.45f else 1f).clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) {
                 BasicText(row.emoji, style = appText(40f, colors.text))
             }
         }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -368,11 +369,13 @@ internal fun CategoriesSection(
                                 Modifier.weight(1f),
                             )
                             Line(money.of(item.amount), digitsText(14f, colors.text))
+                            // iOS's 36 wide, wider at a large font scale rather than cut (M14a).
                             BasicText(
                                 "${AnalyticsText.fixed(item.percentage, 0)}%",
-                                Modifier.width(36.dp),
+                                Modifier.widthIn(min = 36.dp),
                                 style = appText(13f, colors.textSecondary).copy(textAlign = TextAlign.End),
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }

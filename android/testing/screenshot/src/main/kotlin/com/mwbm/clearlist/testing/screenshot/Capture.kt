@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -19,14 +20,14 @@ public fun ComposeContentTestRule.setContentForCapture(content: @Composable () -
 }
 
 /** Captures the root window to [path] once it shows what Compose has now ([awaitWindowsDrawn]). */
-public fun ComposeContentTestRule.captureRoot(path: String) {
+public fun ComposeTestRule.captureRoot(path: String) {
     awaitWindowsDrawn()
     onRoot().captureRoboImage(path)
 }
 
 /** Captures the whole screen to [path], with any dialog's or menu's window over it, once every window shows what Compose has now. */
 @OptIn(ExperimentalRoborazziApi::class)
-public fun ComposeContentTestRule.captureScreen(path: String) {
+public fun ComposeTestRule.captureScreen(path: String) {
     awaitWindowsDrawn()
     captureScreenRoboImage(path)
 }
@@ -40,7 +41,7 @@ public fun ComposeContentTestRule.captureScreen(path: String) {
  * left uncommitted, Soft's "All lists" card came out as invisible as its entrance starts (M6b's undrawn windows fit
  * this too). So a frame that hasn't committed within a few milliseconds is followed by another, which commits it.
  */
-public fun ComposeContentTestRule.awaitWindowsDrawn() {
+public fun ComposeTestRule.awaitWindowsDrawn() {
     val views = onAllNodes(isRoot()).fetchSemanticsNodes().map { (it.root as ViewRootForTest).view }
     for (view in views) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) awaitFrameCommitted(view) else drawAgain(view)
@@ -48,7 +49,7 @@ public fun ComposeContentTestRule.awaitWindowsDrawn() {
 }
 
 @RequiresApi(Build.VERSION_CODES.Q)
-private fun ComposeContentTestRule.awaitFrameCommitted(view: View) {
+private fun ComposeTestRule.awaitFrameCommitted(view: View) {
     var committed = false
     val deadline = System.nanoTime() + DRAWN_TIMEOUT_NANOS
     while (!committed) {
@@ -66,7 +67,7 @@ private fun ComposeContentTestRule.awaitFrameCommitted(view: View) {
 }
 
 /** Before API 29 there's no frame-commit callback: the window is only drawn again (screenshots run at the target SDK). */
-private fun ComposeContentTestRule.drawAgain(view: View) {
+private fun ComposeTestRule.drawAgain(view: View) {
     runOnUiThread { view.invalidate() }
     waitForIdle()
 }

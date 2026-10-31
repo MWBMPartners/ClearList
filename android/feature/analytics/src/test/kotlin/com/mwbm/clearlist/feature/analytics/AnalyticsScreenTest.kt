@@ -1,5 +1,11 @@
 package com.mwbm.clearlist.feature.analytics
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -87,6 +94,32 @@ class AnalyticsScreenTest : LondonTest() {
         // The section picker and the period labels read as iOS writes them.
         compose.onNodeWithText("Spending").assertIsDisplayed()
         compose.onNodeWithText("3M").assertIsDisplayed()
+    }
+
+    /** The chosen section's chip is scrolled wholly into view, from either edge (right to left, from the right: M14b). */
+    @Test
+    fun `the chosen section is scrolled into view in either layout direction`() {
+        var shown by mutableStateOf(LayoutDirection.Ltr to AnalyticsSection.HOUSEHOLD)
+        compose.setContent {
+            // Each a fresh screen, its picker opening on the chosen section.
+            key(shown) {
+                CompositionLocalProvider(LocalLayoutDirection provides shown.first) {
+                    ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                        AnalyticsFrame(AnalyticsSamples.state(shown.second), recording(), tabBar = {})
+                    }
+                }
+            }
+        }
+        for (direction in LayoutDirection.entries) {
+            for (section in listOf(AnalyticsSection.HOUSEHOLD, AnalyticsSection.CATEGORIES)) {
+                shown = direction to section
+                compose.waitForIdle()
+                val picker = compose.onNodeWithTag(AnalyticsTags.SECTION_PICKER).fetchSemanticsNode().boundsInRoot
+                val chip = compose.onNodeWithTag(AnalyticsTags.section(section)).fetchSemanticsNode().boundsInRoot
+                assertTrue("$direction $section: $chip in $picker", chip.left >= picker.left - 1f && chip.right <= picker.right + 1f)
+                assertTrue("$direction $section: $chip", chip.width > 40f)
+            }
+        }
     }
 
     @Test
