@@ -32,6 +32,7 @@ import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.featureslogic.ReceiptItem
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
@@ -125,15 +126,21 @@ abstract class MainScreensTest {
 
     private fun shows(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
 
-    /** Seeds the lists (and, for Analytics, receipts), starts the app on Home and goes to [screen]. */
-    protected fun open(screen: Screen) {
-        runBlocking { settings.set(AppSetting.SKIPPED_AUTH, true) }
+    /** Seeds the lists (and, for Analytics, receipts), starts the app on Home in [style] and goes to [screen]. */
+    protected fun open(
+        screen: Screen,
+        style: AppStyle = AppStyle.NATIVE,
+    ) {
+        runBlocking {
+            settings.set(AppSetting.SKIPPED_AUTH, true)
+            settings.set(AppSetting.APP_STYLE, style)
+        }
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         compose.waitForIdle()
         val groceries = seedLists()
         if (screen == Screen.ANALYTICS) seedReceipts()
         // Home has drawn the seeded lists.
-        waitFor { shows(hasText(WEEKEND.name)) && shows(hasText(word(HomeR.string.home_section_lists))) }
+        waitFor { shows(hasText(WEEKEND.name)) }
         when (screen) {
             Screen.HOME -> Unit
             Screen.LIST -> openList(groceries)

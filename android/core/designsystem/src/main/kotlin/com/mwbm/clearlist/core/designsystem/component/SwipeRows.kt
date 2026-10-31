@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +102,7 @@ public fun SwipeActionsRow(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
+    contentDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     SwipeActionsRowLayout(
@@ -115,6 +117,7 @@ public fun SwipeActionsRow(
         onLongClick,
         onLongClickLabel,
         interactionSource,
+        contentDescription,
         content,
     )
 }
@@ -133,6 +136,7 @@ internal fun SwipeActionsRowLayout(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
+    contentDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -196,7 +200,11 @@ internal fun SwipeActionsRowLayout(
                 } else {
                     Modifier
                 },
-            ).semantics(mergeDescendants = true) { customActions = actions },
+            ).semantics(mergeDescendants = true) {
+                customActions = actions
+                // What TalkBack reads for the whole row, in place of its texts, as an iOS label replaces a button's.
+                contentDescription?.let { this.contentDescription = it }
+            },
     ) {
         val value = offset.value
         val tall = with(density) { height.toDp() } >= TITLED_ROW_HEIGHT
@@ -250,7 +258,9 @@ private fun ActionButtons(
                     .width(with(density) { px.toDp() })
                     .fillMaxHeight()
                     .background(action.tint)
-                    .clickable { onClick(action) },
+                    .clickable(role = Role.Button) { onClick(action) }
+                    // A short row shows the symbol alone: TalkBack reads the action's name (M14a).
+                    .semantics(mergeDescendants = true) { contentDescription = action.label },
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

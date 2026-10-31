@@ -768,8 +768,9 @@ private fun TopBar(
                 val shareLabel = stringResource(if (content.list.isSharedRemotely) R.string.list_manage_share else R.string.list_share)
                 val shareSymbol = if (content.list.isSharedRemotely) "person.2" else "square.and.arrow.up"
                 if (style == ClearlistStyle.NATIVE) {
-                    // iOS 26 groups Native's toolbar buttons on one glass capsule.
-                    Row(Modifier.glass(RoundedCornerShape(50))) {
+                    // iOS 26 groups Native's toolbar buttons on one glass capsule; 4 apart, each has 48 dp to touch
+                    // (Compose reaches 2 dp past a 44 dp button, docs/ACCESSIBILITY.md).
+                    Row(Modifier.glass(RoundedCornerShape(50)), horizontalArrangement = Arrangement.spacedBy(TOOLBAR_GAP)) {
                         share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, onClick = it) }
                         MoreMenu(
                             content,
@@ -991,6 +992,9 @@ private fun MoreMenu(
         )
     }
 }
+
+/** Between toolbar buttons drawn 44 dp, as iOS draws them: each then has Android's 48 dp to touch. */
+private val TOOLBAR_GAP = 4.dp
 
 /** A toolbar icon, 44 × 44 (Soft: on a white circle). */
 @Composable

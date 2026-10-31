@@ -238,7 +238,12 @@ public fun QuickAddChipsRow(
     LazyRow(
         modifier,
         state = listState,
-        contentPadding = PaddingValues(horizontal = if (style == ClearlistStyle.SOFT) 20.dp else 16.dp, vertical = 8.dp),
+        // iOS's 8 above and below; Compact's 30 dp chips take 9, the half of 48 dp they don't fill, to touch (M14a).
+        contentPadding =
+            PaddingValues(
+                horizontal = if (style == ClearlistStyle.SOFT) 20.dp else 16.dp,
+                vertical = if (style == ClearlistStyle.COMPACT) 9.dp else 8.dp,
+            ),
         horizontalArrangement = Arrangement.spacedBy(if (style == ClearlistStyle.COMPACT) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -274,7 +279,8 @@ private fun LedgerLinks(
     Row(
         modifier
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 2.dp),
+            // iOS's 2 above and below; 6 gives each 36 dp link the 48 dp Android touches (M14a).
+            .padding(horizontal = 24.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(stringResource(R.string.chips_suggested), style = secondary)
@@ -305,11 +311,13 @@ private fun LedgerLinks(
             }
             BasicText(", ", style = secondary)
         }
-        BasicText(
-            stringResource(R.string.chips_more_ellipsis),
-            Modifier.clickable(role = Role.Button, onClick = onMoreTap),
-            style = secondary,
-        )
+        // As tall as a link, to touch (iOS's is its line).
+        Box(
+            Modifier
+                .heightIn(min = 36.dp)
+                .clickable(role = Role.Button, onClick = onMoreTap),
+            contentAlignment = Alignment.Center,
+        ) { BasicText(stringResource(R.string.chips_more_ellipsis), style = secondary) }
     }
 }
 

@@ -28,13 +28,16 @@
     <string name="alerts_on">Alerts back on for this list</string>
     <string name="alerts_failed">Couldn\'t change alerts. Check your connection.</string>
 
-    <!-- Header (ViewsListDetailView.swift:1838, :1863, :1869, :1886, :1891, :1923). iOS doesn't pluralise its counts. -->
+    <!--
+        Header (ViewsListDetailView.swift:1838, :1863, :1869, :1886, :1891, :1923). iOS doesn't pluralise its counts. The
+        hint follows TalkBack's own "Double-tap to": iOS's "Manage who it's shared with" (:1923).
+    -->
     <string name="header_with">With %1$s</string>
     <string name="header_done_of" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
     <string name="header_shared_with">Shared with %1$s</string>
     <string name="header_you_and">You &amp; %1$s</string>
     <string name="header_progress">%1$d/%2$d</string>
-    <string name="header_share_hint">Manage who it\'s shared with</string>
+    <string name="header_share_hint">manage who it\'s shared with</string>
 
     <!-- Template banner (ViewsListDetailView.swift:668-690). -->
     <string name="template_title">Template</string>
@@ -47,8 +50,11 @@
     <string name="budget_estimated">estimated</string>
     <string name="budget_over">Over budget</string>
 
-    <!-- Event card (ViewsListEventSheet.swift:123-167). -->
-    <string name="event_card_hint">Shows the event details</string>
+    <!--
+        Event card (ViewsListEventSheet.swift:123-167): its hint follows TalkBack's own "Double-tap to", iOS's "Shows the
+        event details" (:165).
+    -->
+    <string name="event_card_hint">show the event details</string>
 
     <!-- More's event entry (ViewsListDetailView.swift:1012-1015). -->
     <string name="menu_add_event">Add Event Details</string>
@@ -141,7 +147,10 @@
     <string name="clear_collected_confirm">Clear Collected</string>
     <string name="clear_collected_shared">They\'re removed for everyone on this list. Items still to get stay put.</string>
     <string name="clear_collected_personal">They\'re removed from this list. Items still to get stay put.</string>
-    <!-- Who's getting what (ViewsListDetailView.swift:316-342, 820-896, 1018-1035, 1436-1465, 2012-2108) -->
+    <!--
+        Who's getting what (ViewsListDetailView.swift:316-342, 820-896, 1018-1035, 1436-1465, 2012-2108). The hint
+        follows TalkBack's own "Double-tap to": iOS's "Choose who's getting it" (:839).
+    -->
     <string name="assign_me_get">I\'ll Get It</string>
     <string name="assign_me_do">I\'ll Do It</string>
     <string name="assign_give_to">Give To</string>
@@ -149,7 +158,7 @@
     <string name="assign_nobody">Nobody</string>
     <string name="assign_label_nobody">Who\'s getting %1$s</string>
     <string name="assign_label_person">%1$s: %2$s</string>
-    <string name="assign_hint">Choose who\'s getting it</string>
+    <string name="assign_hint">choose who\'s getting it</string>
     <string name="menu_whos_getting_it">Who\'s Getting It</string>
     <string name="someone_else_title">Someone Else</string>
     <string name="someone_else_field">Name</string>

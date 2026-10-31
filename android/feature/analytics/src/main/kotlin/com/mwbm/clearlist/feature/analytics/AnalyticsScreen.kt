@@ -242,9 +242,14 @@ internal fun PeriodPicker(
     selected: TimePeriod,
     onSelect: (TimePeriod) -> Unit,
 ) {
+    // 9 apart (iOS: 6) and 3 further below the section picker, so each capsule has 48 dp to touch (docs/ACCESSIBILITY.md).
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag(AnalyticsTags.PERIOD_PICKER),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 3.dp)
+            .horizontalScroll(rememberScrollState())
+            .testTag(AnalyticsTags.PERIOD_PICKER),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         for (period in TimePeriod.entries) {
             PickerCapsule(period.label(), period == selected, 13f, FontWeight.SemiBold, 12.dp, 6.dp, AnalyticsTags.period(period)) {

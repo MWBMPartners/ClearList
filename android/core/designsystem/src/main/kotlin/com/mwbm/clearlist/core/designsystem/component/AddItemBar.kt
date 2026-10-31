@@ -51,6 +51,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -103,7 +105,7 @@ public fun AddItemBar(
             .then(
                 bar.topRule?.let { rule -> Modifier.drawBehind { drawRect(rule, Offset.Zero, Size(size.width, 1.dp.toPx())) } } ?: Modifier,
             ).padding(start = bar.innerLeadingPadding, end = bar.innerTrailingPadding),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(BAR_SPACING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The typed item's remembered emoji (decorative), else a plus.
@@ -149,7 +151,12 @@ public fun AddItemBar(
                             } else {
                                 R.string.add_bar_placeholder
                             }
-                        BasicText(stringResource(placeholder), style = bar.text.style(tokens.system.placeholder), maxLines = 1)
+                        BasicText(
+                            stringResource(placeholder),
+                            style = bar.text.style(tokens.system.placeholder),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     field()
                 }
@@ -223,6 +230,8 @@ private fun MicButton(
     val label = stringResource(if (isRecording) R.string.add_bar_stop_voice else R.string.add_bar_voice)
     Box(
         Modifier
+            // Compact's 40 dp mic reaches 4 dp to its side for Android's 48 to touch: past the bar's 2 dp gap (M14a).
+            .padding(start = ((MINIMUM_TOUCH - bar.micSize) / 2 - BAR_SPACING).coerceAtLeast(0.dp))
             .size(bar.micSize)
             .clip(bar.micShape)
             .then(if (bar.micFilled) Modifier.background(fill, bar.micShape) else Modifier)
@@ -273,3 +282,9 @@ private fun EndEditingWithTheKeyboard(focused: Boolean) {
         }
     }
 }
+
+/** The add bar's gap between its parts. */
+private val BAR_SPACING = 2.dp
+
+/** Android's minimum touch target (iOS's is 44 pt): docs/ACCESSIBILITY.md. */
+private val MINIMUM_TOUCH = 48.dp

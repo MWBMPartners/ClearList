@@ -356,6 +356,11 @@ class StringResourcesTest {
                 // TalkBack's "Double-tap to" starts the hint (ViewsComponentsItemRow.swift:309).
                 "checkbox_action_collect" to "\"Double-tap to mark collected\"",
                 "checkbox_action_uncollect" to "\"Double-tap to mark not collected\"",
+                // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
+                "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
+                "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
+                "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
+                "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",
                 // Home's headers, each count's noun worded inline (ViewsHomeView.swift:706-748).
                 "home_summary" to "\"\\(totals.remaining) \\(itemWord) to get across \\(totals.lists) \\(listWord)\"",
                 "home_ledger_summary" to "\"\\(itemWord) to get\\nacross \\(totals.lists) \\(listWord)\"",

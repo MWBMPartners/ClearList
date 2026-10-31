@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -369,7 +370,13 @@ internal fun GlassButtons(
                 .dropShadow(shape, Shadow(radius = 10.dp, color = Color.Black.copy(alpha = 0.08f), offset = DpOffset(0.dp, 2.dp)))
                 .background(Color.White, shape)
         }
-    Row(modifier.height(BAR_HEIGHT).then(glass), verticalAlignment = Alignment.CenterVertically, content = content)
+    // 4 apart, each 44 dp button has 48 dp to touch (Compose reaches 2 dp past it, docs/ACCESSIBILITY.md).
+    Row(
+        modifier.height(BAR_HEIGHT).then(glass),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 /** A toolbar icon (20 pt in the text colour, as iOS 26's bar draws them) in a 44 dp circle. */

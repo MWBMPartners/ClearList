@@ -109,11 +109,12 @@
     <string name="archive_no_items">No items</string>
     <!--
         "Archived 4 wk ago" on a row; "Archived 28 Oct 2026" on the read-only view (ViewsArchivedListsView.swift:127-191;
-        ViewsArchivedListDetailView.swift:162).
+        ViewsArchivedListDetailView.swift:162). A row's hint follows TalkBack's own "Double-tap to", so iOS's "Shows the
+        list's items" (:137) reads "show the list's items".
     -->
     <string name="archive_archived">Archived %1$s</string>
     <string name="archive_restore">Restore</string>
-    <string name="archive_row_hint">Shows the list\'s items</string>
+    <string name="archive_row_hint">show the list\'s items</string>
     <string name="archive_empty_title">Nothing archived</string>
     <string name="archive_empty_message">Swipe left on a list and tap Archive to store it here.</string>
     <string name="archive_collected">Collected</string>

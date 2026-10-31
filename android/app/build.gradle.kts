@@ -232,6 +232,8 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    // The Accessibility Test Framework's checks over the main screens (M14a, AccessibilityScreensTest).
+    testImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     testImplementation(libs.kotlinx.coroutines.test)
     // Supabase over real HTTP for the graph tests that check what is sent (the personal backup).
     testImplementation(libs.okhttp.mockwebserver)

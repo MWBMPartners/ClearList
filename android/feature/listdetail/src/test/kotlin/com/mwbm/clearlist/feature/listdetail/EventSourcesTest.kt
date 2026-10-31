@@ -45,7 +45,8 @@ class EventSourcesTest {
         listOf(
             listOf("menu_add_event", screen, "? \"Add Event Details\" : \"Event Details\"", "Add Event Details"),
             listOf("menu_event", screen, "? \"Add Event Details\" : \"Event Details\"", "Event Details"),
-            listOf("event_card_hint", sheet, ".accessibilityHint(\"Shows the event details\")", "Shows the event details"),
+            // What follows TalkBack's own "Double-tap to" (M14a).
+            listOf("event_card_hint", sheet, ".accessibilityHint(\"Shows the event details\")", "show the event details"),
             listOf("event_title", sheet, ".navigationTitle(\"Event\")", "Event"),
             listOf("event_when", sheet, "Section(\"When\")", "When"),
             listOf("event_date_and_time", sheet, "Toggle(\"Date & Time\", isOn: \$hasDate)", "Date & Time"),
