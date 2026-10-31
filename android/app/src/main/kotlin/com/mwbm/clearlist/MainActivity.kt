@@ -120,7 +120,14 @@ class MainActivity : ComponentActivity() {
      */
     private fun pushedList(intent: Intent?): String? {
         val extras = intent?.extras ?: return null
-        return SharedListPush.openLink(extras.keySet().associateWith { extras.getString(it) })
+        // Only the alert's own keys: other apps' extras (a browser's, a launcher's) needn't be text, and Android logs a
+        // warning for each one read as text.
+        return SharedListPush.openLink(PUSH_TAP_KEYS.associateWith { extras.getString(it) })
+    }
+
+    private companion object {
+        /** What a tap on an alert FCM showed carries that [SharedListPush.openLink] reads. */
+        val PUSH_TAP_KEYS = listOf(SharedListPush.FCM_MESSAGE_ID_KEY, SharedListPush.LIST_ID_KEY)
     }
 
     /** System bar icons follow the app's Light & Dark choice, not only the system's (iOS `preferredColorScheme`). */

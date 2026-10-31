@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -55,6 +56,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -254,6 +256,24 @@ class PushFlowTest {
                 .putExtra("listID", LIST.toString())
         launch(tapped)
         waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `a link whose extras aren't all text has only the alert's keys read as text`() {
+        // Chrome opens a link with extras of its own (seen on the API 37 emulator), not all of them text. Looking for an
+        // alert's tap reads only the alert's keys: read as text, each of the others made Android log a type warning
+        // with a stack trace.
+        ShadowLog.clear()
+        val fromChrome =
+            Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=$LIST"), context, MainActivity::class.java)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .putExtra("com.android.browser.application_id", "com.android.chrome")
+                .putExtra("create_new_tab", true)
+                .putExtra("org.chromium.chrome.browser.eenp", Bundle())
+        launch(fromChrome)
+        waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+        val warnings = ShadowLog.getLogsForTag("Bundle").map { it.msg }
+        assertTrue("$warnings", warnings.none { "expected String" in it })
     }
 
     /** An FCM message as `fcm.ts` sends it: the notification's title and body, `data.listID`, and its id. */
