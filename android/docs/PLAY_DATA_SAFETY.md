@@ -1,0 +1,213 @@
+# Play Data safety answers (ClearList for Android)
+
+The answer sheet for Play Console ▸ App content ▸ **Data safety**, derived from what the Android code sends, not from what it is meant to send. Every row cites the code that does it; paths are under `android/` unless they start with `supabase/`, `web/` or `ios/`. Written in M14d (2026-10-30) against the build branch at 02740ed3, plus two features still on their branches when this was written: store locations (M12i, `android/m12ij` at ec91e40a) and travel detection (M12j, `wip/m12j` at e980526d). Re-check §2 and §5 whenever a feature, a library or a backend function changes what leaves the phone: `PlayDataSafetyTest` (`app/src/test`) fails when the merged manifest asks for a permission §5 doesn't list.
+
+Play's terms, as this sheet uses them (Play Console Help, "Provide information for Google Play's Data safety section"):
+- **Collected:** sent off the phone by the app or a library in it, to anyone. Data that stays on the phone isn't collected, and needn't be declared.
+- **Shared:** handed to a third party. Not sharing: a **service provider** processing it for us (Supabase, Anthropic through our `parse-receipt`, Google's Firebase), a transfer the person starts and expects (sharing an invite link or an export through the share sheet, using their own Anthropic key), and data shown to people the person invited to a list.
+- **Ephemeral:** kept in memory only as long as one request needs it. Declared, but not shown on the listing.
+- **Optional:** the person can use the app without it (ClearList works fully signed out: "Continue without signing in").
+
+---
+
+## 1. Form, first page
+
+| Question | Answer | Why (code) |
+|---|---|---|
+| Privacy policy URL (App content ▸ Privacy policy, and the Data safety form) | **https://clearl1st.mwbm.io/privacy** | The website's `PrivacyPage` (`web/src/pages/Legal.tsx`, routed in `web/src/App.tsx`). The app links it at Settings ▸ About ▸ Privacy Policy (`ShareLinks.PRIVACY`, core/network ShareLinks.kt; `SettingsSections.kt` `aboutSection`), as Play's User Data policy asks for a link inside the app. **The policy doesn't cover Android yet: §7.** |
+| Does your app collect or share any of the required user data types? | **Yes** | §2. |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** | Every destination is HTTPS or WSS: Supabase REST, Auth, Edge functions and Realtime (`SupabaseConfig.PRODUCTION`, core/network SupabaseConfig.kt:16, `wss://` realtime), Anthropic (`AnthropicReceipts.ENDPOINT`, AnthropicReceipts.kt:67), Open Food Facts (`OpenFoodFacts.SEARCH_ENDPOINT`, OpenFoodFacts.kt:46; `BarcodeLookup.BASE_URL`, BarcodeLookup.kt:29), recipe pages (`RecipePageFetcher.fetch` refuses anything but https to a public host, RecipePageFetcher.kt:90-97), Firebase and ML Kit (HTTPS, per Google's disclosures). No `networkSecurityConfig` and target SDK 37, so Android refuses cleartext. |
+| Which methods of account creation does your app support? | **OAuth** (Sign in with Google; Sign in with Apple) | Google through Credential Manager (`AuthClient.signInWithIdToken`, AuthClient.kt:184; API_CONTRACT §1.7); Apple through Supabase's web flow in a Custom Tab (`SupabaseOAuth.authorizeUrl`, SupabaseOAuth.kt:57). No passwords. An account is optional. |
+| Delete account URL | **Owner step, §6.3.** Until the website has an Android-ready page, enter https://clearl1st.mwbm.io/support (it names only the iPhone app today, so Play may refuse it). | Play wants a page naming the app as listed, how to ask for deletion without the app, and what is deleted and kept. |
+| Do you provide a way for users to request that some or all of their data is deleted, without requiring them to delete their account? | **Owner decision, §9 D-c.** Recommended: **Yes, by email** (the policy already offers "access requests, corrections, or help with deletion" at feedback@clearlist.app). If the owner won't handle such requests, answer **No**. | In the app, deleting a personal list or item deletes the phone's copy only: the personal backup only ever upserts, so the server copy stays until the account goes (API_CONTRACT §8; `PersonalBackup.upload`, PersonalBackup.kt:151; pinned by `ListRepositoryTest` "personal lists change here and tell the server nothing" and "deleting one item of a personal list tells the server nothing"). An owner deleting a shared list soft-deletes it on the server (`deleted_at`, `SupabaseRest.softDeleteList`, SupabaseRest.kt:129): the row stays. |
+| Independent security review | No | |
+
+---
+
+## 2. Data types
+
+One row per Play data type. "—" in Collected means not collected; the reason is in §4.
+
+### 2.1 Declared
+
+| Play type | Collected | Shared | Ephemeral | Required or optional | Purposes | What exactly, and where it goes (code) |
+|---|---|---|---|---|---|---|
+| **Personal info ▸ Name** | Yes | No | No | Optional (signed in only) | App functionality; Account management | The display name: Google's or Apple's name fills an empty profile at sign-in (`AuthClient.upsertProfile`, AuthClient.kt:446-485, the PATCH with `display_name=is.null`); the person sets it with `set_display_name` (`SupabaseRest.setDisplayName`, SupabaseRest.kt:309), which also writes it on every list membership (`list_shares.display_name`). It is shown to the members of lists the person shares or joins (realtime presence `name`, RealtimeClient.kt:481-489; `list_activity.user_name`; `list_items.added_by`, `checked_by` and `assignee_name` carry the name as text). Supabase Auth also keeps the provider's profile claims (name, and for Google a profile-picture URL) in the auth user's metadata; the app never reads the picture. |
+| **Personal info ▸ Email address** | Yes | No | No | Optional | Account management | The sign-in provider's email, kept by Supabase Auth and copied to `clearlist_profiles.email` (`upsertProfile`, AuthClient.kt:457; the `handle_new_user` trigger, API_CONTRACT §1.3). Apple's may be a relay address. Never shown to other people. |
+| **Personal info ▸ User IDs** | Yes | No | No | Optional | App functionality; Account management; Fraud prevention, security, and compliance | The Supabase account id (a UUID) on every row the person writes (`user_id`, `invited_by`, `last_modified_by`), in presence (`user_id`), and in the receipt-scan allowance (`clearlist_scan_balance`, SupabaseRpc.kt:141; `parse-receipt` reserves scans per account, `supabase/functions/parse-receipt/handler.ts:134-144`). Supabase Auth keeps the Google or Apple account's subject id as the identity behind it. Deleting the account sends a fresh Google ID token to prove it's the owner (`AccountDeletion`, core/network AccountDeletion.kt:43; API_CONTRACT §3.11). |
+| **Financial info ▸ Purchase history** | Yes | **Yes: Open Food Facts** (owner may argue otherwise, §9 D-d) | No | Optional | App functionality | (a) Shopping-list items with quantities, prices and ticks, for lists the person shares (SYNC_SPEC; `SupabaseRest.upsertListItemRows`/`patchListItemRow`, SupabaseRest.kt:87-103) and for personal lists backed up while signed in (`PersonalBackup.syncAll`, PersonalBackup.kt:92, run at launch and foreground, AppStartupSteps.kt:67-72). (b) Receipt photos read by AI (§ Photos), whose reply is the receipt's items and prices; the receipts themselves are kept on the phone (Room `receipts`). (c) **Shared:** item names from saved receipts, Analytics' nutrition and the AI export are sent as search terms to Open Food Facts (`NutritionRepository.nutrition`, NutritionRepository.kt:33-60, over `OpenFoodFacts.searchUrl`, OpenFoodFacts.kt:52), and a scanned barcode's number to its product API (`BarcodeLookup`, BarcodeLookup.kt:29). No account id goes with them, but Open Food Facts sees the phone's IP address and isn't our processor. |
+| **Financial info ▸ Other financial info** | Yes | No | No | Optional | App functionality | A list's budget (`grocery_lists.budget`), sent with shared and backed-up lists (API_CONTRACT §2.1). Loyalty cards stay on the phone (§4). |
+| **Photos and videos ▸ Photos** | Yes | No | **No** (recommended; §9 D-e) | Optional | App functionality | A receipt the person scans, picks from the photo library or Files, or chooses from Find Receipts in Photos, sent as a JPEG to read it with AI: to our `parse-receipt` function, which passes it to Anthropic and keeps nothing of it (`SupabaseRpc.parseReceipt`, SupabaseRpc.kt:148; `supabase/functions/parse-receipt/handler.ts:155-224`: no storage, only a usage row, §2.1 App interactions), or, with the person's own Anthropic key (Settings ▸ Receipt AI), straight to Anthropic (`AnthropicReceipts`, AnthropicReceipts.kt:67; `ReceiptScanning`, core/data ReceiptScanning.kt). Our server holds it only for the request, but Anthropic's API keeps inputs for a while under its own terms, so "ephemeral" is safe only if the owner confirms zero retention with Anthropic. Item photos stay on the phone (§4). |
+| **Files and docs** | Yes (conservative) | No | No | Optional | App functionality | A receipt picked from Files (`ActivityResultContracts.OpenDocument`, feature/receipts ReceiptScannerScreen.kt:184) is sent the same way, as an image. If the owner reads that as Photos only, answer No here. |
+| **App activity ▸ App interactions** | Yes | No | No | Optional | App functionality; Fraud prevention, security, and compliance | Shared lists' activity feed: who added, ticked, gave or deleted what, joined or left (`SupabaseRest.logActivity`, SupabaseRest.kt:261; `list_activity`). "Is shopping now" presence (RealtimeClient.kt:481-489). Alert reports that start pushes to other members (`list-notify`, `SupabaseRpc.notifyList`, SupabaseRpc.kt:123). Alert preferences and per-list mutes (`clearlist_set_notification_prefs`, `clearlist_set_list_muted`, SupabaseRpc.kt:81-107). Recipe imports (`recipe_imports`, `SupabaseRest.recordRecipeImport`, SupabaseRest.kt:323). Each AI receipt scan's outcome, model, token counts and time, kept for the monthly allowance and abuse limits (`clearlist_api_usage`, `handler.ts:160-171`). |
+| **App activity ▸ Other user-generated content** | Yes | No | No | Optional | App functionality | Shared and backed-up lists: names, emoji, colours, items, quantities, units, aisles, notes, due dates, who an item is given to, event date and place, RSVPs (`clearlist_set_rsvp`, SupabaseRpc.kt:109), memberships and roles, invite links (only a hash of the token is kept, API_CONTRACT §2.4). Shown only to the people the person invited. Item notes reach other members' phones as push alerts ("X on milk: …", API_CONTRACT §3.12); if the owner reads that as messaging, also declare Messages ▸ Other in-app messages with the same answers. |
+| **App info and performance ▸ Diagnostics** | Yes | No | No | Optional | Analytics | **ML Kit** (text recognition for receipts and Find Receipts in Photos, barcode scanning) sends Google device and app information, per-installation identifiers, API configuration and latency "for diagnostics and usage analytics", over HTTPS, and doesn't pass it on (Google, "ML Kit: data disclosure", developers.google.com/ml-kit/android-data-disclosure). It runs only when the person scans or turns Find Receipts in Photos on. No crash reporter or analytics SDK is in the app (the release dependency graph, `app/build/reports/licensee/androidRelease/artifacts.json`, has no Crashlytics, Analytics or measurement library). |
+| **Device or other IDs** | Yes | No | No | **Required** in a build with Firebase (§9 D-f) | App functionality; Analytics | (a) The FCM registration token, from Firebase (`FirebasePushMessaging.token`, app push/FirebasePushMessaging.kt:27), stored by our server for shared-list alerts while signed in with notifications allowed (`ListAlerts.uploadToken`, core/sync ListAlerts.kt:173; `clearlist_register_push_device`, SupabaseRpc.kt:60; `clearlist_push_devices`), removed at sign-out (`unregisterPushDevice`, :76). (b) The Firebase installation ID that Firebase Installations makes for FCM, sent to Firebase at launch in a build given a `google-services.json` (D3), signed in or not: Firebase's auto-init isn't turned off. (c) ML Kit's per-installation identifiers (Diagnostics above). |
+
+### 2.2 Not collected
+
+| Play type | Answer | Why |
+|---|---|---|
+| Location ▸ Approximate, Precise | **Not collected** | Store locations (M12i) are saved in Room on the phone (`StoreLocationStore`, `RoomStoreLocationStore`; android/m12ij `core/data/.../LocationService.kt`: "Device-only on Android"); the one-shot fix and the geofences run in Google Play services on the phone (`FusedLocationProvider`, `GmsGeofencing`, android/m12ij `core/platform/.../AndroidLocation.kt`). Nothing the app sends carries a position. (Play services' own location handling is Google's, under the person's Google settings.) Background location still needs Play's declaration: §8. |
+| Calendar ▸ Calendar events | **Not collected** | Travel detection (M12j) reads the next 60 days' events on the phone (`AndroidCalendarEvents`, `TravelDetectionService.scanCalendar`, wip/m12j) and keeps the trips it finds in Room for Home's card. A packing list the person then makes is a list like any other (user content above), named after the destination. |
+| Audio ▸ Voice or sound recordings | **Not collected** | The add bar's mic hands the audio to Android's speech recogniser, on the device where Android 12+ has one for the language, else the phone's default recognition service (`AndroidSpeechRecognition`, core/platform AndroidSpeechRecognition.kt:13-51). The app gets text back and never has the audio. A network recogniser is the platform's (Google's), under the person's own settings, as Apple's is on iOS. |
+| Photos (item photos, the library) | Covered above | An item's photo is kept on the phone and never sent, shared lists included (`ItemDetailViewModelTest` "a picked photo is kept on this device, shown, and removed, and none of it is sent"). Find Receipts in Photos reads the last 7 days' photos on the phone with ML Kit (`MediaStoreReceiptPhotoLibrary`, feature/receipts MediaStoreReceiptPhotoLibrary.kt:26-35); only a photo the person then scans is sent. |
+| Personal info ▸ Address, Phone number, Race and ethnicity, Political or religious beliefs, Sexual orientation, Other info | Not collected | Household members (a name, an emoji and a colour each) and loyalty cards (numbers, points) are Room only (`RoomHouseholdStore`, `RoomLoyaltyCardStore`). |
+| Financial info ▸ User payment info, Credit score | Not collected | No payments. Receipts' payment method stays in Room. |
+| Health and fitness | Not collected | Nutrition figures come *from* Open Food Facts and stay in Room's cache. |
+| Messages ▸ Emails, SMS or MMS | Not collected | Send Feedback opens the person's mail app (`FEEDBACK_MAIL`); nothing is sent by the app. |
+| Contacts | Not collected | Invites go out through the share sheet; the app never reads contacts. |
+| App activity ▸ In-app search history, Installed apps, Other actions | Not collected | Searches run on the phone. The manifest's `<queries>` names only the speech-recognition service so Android 11+ shows it to the app. |
+| Web browsing history | Not collected | A recipe link the person pastes is fetched by the phone from that site (`RecipePageFetcher`); the address isn't sent to us. |
+| App info and performance ▸ Crash logs, Other app performance data | Not collected | No crash reporter. |
+
+---
+
+## 3. Where data goes
+
+| Recipient | Role | What | When |
+|---|---|---|---|
+| Supabase (our backend: Postgres with row-level security, Auth, Realtime, Edge functions) | Service provider | Account, profile, shared and backed-up lists, memberships, invites, feed, RSVPs, push tokens and preferences, scan usage | Signed in; signed out, only a shared recipe fetched by its code, with the public key (`SupabaseRpc.fetchRecipe`, SupabaseRpc.kt:167-193) |
+| Anthropic | Service provider (through `parse-receipt`); the person's own processor with their own key | Receipt images | When the person reads a receipt with AI |
+| Open Food Facts | **Third party** | Product names (from receipts, analytics, the AI export) and scanned barcodes | Receipt save, Analytics' nutrition, a barcode scan |
+| Google: Credential Manager / Sign in with Google | Sign-in provider | The person's Google account, chosen in Google's own sheet | Sign-in and account deletion |
+| Apple: Sign in with Apple (web) | Sign-in provider | The person's Apple ID, in Apple's page | Sign-in |
+| Google: Firebase Cloud Messaging and Installations | Service provider | Installation id, FCM token, app version | Launch, in a build with Firebase (D3) |
+| Google: ML Kit | SDK provider (diagnostics) | Device and app information, per-installation ids, performance | Receipt and barcode scanning |
+| Recipe websites | The site the person chose | An HTTPS GET from the phone | Recipe import from a link |
+| Android backup (the person's Google account) | Platform, not us | `clearlist.db` and the backed-up settings (`res/xml/data_extraction_rules.xml`, `backup_rules.xml`; `BackupRulesTest`) | Android's schedule, if the person has backup on |
+
+Android's own backup: Auto Backup and device transfer carry the database (lists, receipts, loyalty cards, household, store locations) and the backed-up settings to the person's Google account, end-to-end encrypted with the screen lock where the phone has one; secrets and sync state never go (STATUS M5d). We can't read it; this sheet doesn't declare it as our collection (as iOS doesn't declare iCloud), but the privacy policy should say it happens (§7). `disableIfNoEncryptionCapabilities` is off, so a phone without a screen lock backs up without that encryption (owner decision noted in M5d).
+
+---
+
+## 4. Kept on the phone only
+
+Not declared, because none of it leaves the phone through the app: personal lists while signed out (and every list before Back Up Unassigned Personal Lists adopts it); receipts, their lines and their photos (Android never stores a receipt photo); purchase history and learned store routes; loyalty cards; household members; store locations and visits (M12i); calendar events and detected trips (M12j); item photos; remembered emoji and learned custom items; the nutrition cache; settings; the session and the personal Anthropic key (sealed with a Keystore key in the no-backup directory, `EncryptedSecretStore`); speech (handed to the platform, above).
+
+---
+
+## 5. Permissions in the manifest
+
+Every permission in the release build's merged manifest (`app/build/intermediates/merged_manifest/release/…`, the debug one is the same), with its reason. `PlayDataSafetyTest` reads this table: a permission the manifest gains fails it until a row is added here. The last two location rows and `READ_CALENDAR` arrive with M12i and M12j.
+
+| Permission | From | Why | Asked | Play declaration or risk |
+|---|---|---|---|---|
+| `android.permission.INTERNET` | app (declared since M14d; also Firebase, Play services) | Every request above | Install-time | None |
+| `android.permission.ACCESS_NETWORK_STATE` | firebase-messaging, play-services-cloud-messaging | FCM checks connectivity | Install-time | None |
+| `android.permission.WAKE_LOCK` | firebase-messaging, play-services-cloud-messaging | FCM delivers a message while the phone sleeps | Install-time | None |
+| `com.google.android.c2dm.permission.RECEIVE` | firebase-messaging | Receiving FCM messages | Install-time | None |
+| `android.permission.POST_NOTIFICATIONS` | core/platform; firebase-messaging | Reminders, due items, shared-list alerts, store arrival, shopping progress (`ClearlistNotifications`) | Runtime (13+): the first shared list, the Schedule sheet, Shared List Alerts, store arrival setup (inventory §5.31) | None |
+| `android.permission.POST_PROMOTED_NOTIFICATIONS` | core/platform | The shopping notification as an Android 16 Live Update (M10c) | Install-time | None |
+| `android.permission.SCHEDULE_EXACT_ALARM` | core/platform | Due reminders and list reminders at their minute (`AlarmManagerDueReminderAlarms`); Android 14+ denies it until the person allows "Alarms & reminders", and an inexact window is used meanwhile | Settings page (14+) | **Low.** A user-facing reminder justifies it; no Play form. Not `USE_EXACT_ALARM`, which Play keeps for alarm-clock and calendar apps. |
+| `android.permission.RECEIVE_BOOT_COMPLETED` | app; work-runtime | Re-arming reminders (`RearmRemindersReceiver`) and, with M12i, geofences (`StoreArrivalReceiver`) after a reboot | Install-time | None |
+| `android.permission.FOREGROUND_SERVICE` | work-runtime | WorkManager's `SystemForegroundService`; the app never calls `setForeground`, and declares no `FOREGROUND_SERVICE_*` type | Install-time | **None needed:** Play's foreground-service declaration is for typed foreground services, which the app has none of. Revisit if a worker ever runs in the foreground. |
+| `android.permission.RECORD_AUDIO` | core/platform | The add bar's mic (M12l, `AndroidSpeechRecognition`) | Runtime, at the first tap of the mic | **Low.** No Play form. Data safety: Audio not collected (§2.2). Don't add audio recording elsewhere without revisiting §2. |
+| `android.permission.CAMERA` | feature/barcode, feature/receipts | The barcode scanner and Scan Paper Receipt (CameraX) | Runtime, when either opens | None. `uses-feature` camera entries are `required="false"`, so phones without a camera still install. |
+| `android.permission.READ_MEDIA_IMAGES` | feature/receipts | Find Receipts in Photos reads the last 7 days' photos itself (`MediaStoreReceiptPhotoLibrary`) | Runtime, when the setting first runs | **High (§8.2).** Play's Photo and Video Permissions policy keeps broad photo access for apps whose core function needs it, with a Play Console declaration; a shopping list's receipt finder is unlikely to qualify. The receipt scanner's own library picker already uses the photo picker and needs no permission. |
+| `android.permission.READ_MEDIA_VISUAL_USER_SELECTED` | feature/receipts | Android 14's "Select photos" (iOS's limited library) for the same feature | With the above | Goes with the decision on `READ_MEDIA_IMAGES`. |
+| `android.permission.READ_EXTERNAL_STORAGE` | feature/receipts (`maxSdkVersion="32"`) | The same feature before Android 13 | Runtime | Goes with the decision on `READ_MEDIA_IMAGES`. |
+| `android.permission.USE_BIOMETRIC` | androidx.biometric, through androidx.credentials | Credential Manager may confirm a passkey with the screen lock | Install-time | None; the app never asks for biometrics itself. |
+| `android.permission.USE_FINGERPRINT` | androidx.biometric | Its pre-Android 9 twin | Install-time | None. |
+| `com.mwbm.clearlist.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | androidx.core | AndroidX's guard for receivers registered at run time (signature-level, this app only) | — | None |
+| `android.permission.ACCESS_FINE_LOCATION` | core/platform (M12i) | Saving a store where the person stands and its geofence | Runtime, Enable Location on Store Locations | Part of §8.1. |
+| `android.permission.ACCESS_COARSE_LOCATION` | core/platform (M12i) | Asked with fine, as Android 12+ requires | With fine | Part of §8.1. |
+| `android.permission.ACCESS_BACKGROUND_LOCATION` | core/platform (M12i) | Arrival alerts: Android reports a geofence entry only to an app allowed location all the time | Runtime, second step ("Allow all the time"), Android 10+ | **High (§8.1).** Location permissions declaration, a video, and a prominent in-app disclosure. |
+| `android.permission.READ_CALENDAR` | core/platform (M12j) | Travel detection reads the next 60 days' events on the phone | Runtime, when Settings ▸ Calendar Scanning is turned on | **Low (§8.4).** Not a restricted permission; no form. |
+
+---
+
+## 6. Deletion
+
+### 6.1 In the app
+
+Every delete iOS offers on user data has its Android twin with tests (audited in M14d against `ios/Clearlist`): lists (Home swipe and menu, with Undo), templates, archived lists, items (swipe, menu, Item Details, Clear Collected), a shared list's Stop Sharing, Leave List, Remove Member and Revoke Invite, an RSVP's "No Reply", event details, budgets, assignments, item photos and emoji, receipts, Clear Purchase History, Reset Learned Route, loyalty cards, household members, store locations (M12i), tracked baskets, the personal Anthropic key, Sign Out and **Delete Account**. What each reaches:
+
+| Action | On the phone | On the server |
+|---|---|---|
+| Delete a personal list or item | Gone (after the Undo window) | **Nothing is sent.** The personal backup only upserts (API_CONTRACT §8), so a backed-up copy stays until the account is deleted. Same on iOS. |
+| Owner deletes a shared list | Gone | Stop Sharing, then `deleted_at` on the list (a soft delete: the row stays, members lose it) (`SharedListSyncEngine.deleteList`, SharedListSyncEngine.kt:824-846) |
+| Delete a shared item, Clear Collected on a shared list | Gone | `deleted_at` on each item (a tombstone; the row stays so other phones learn of it) |
+| Leave List, Remove Member | The copy goes | The membership row is deleted; the person's assignments on that list are cleared by trigger |
+| Revoke Invite | — | `revoked_at` set |
+| Clear the Anthropic key | Removed from the sealed store | — |
+| Sign Out | Session replaced with a signed-out record; shared copies hidden (kept in Room for the next sign-in to the same account) | This phone's push token unregistered |
+| **Delete Account** (Settings ▸ Account, Google accounts) | The account's shared copies, queues and journals removed (`SharedListSyncEngine.kt:238-256`); personal lists, receipts and the rest stay on the phone, still marked as the deleted account's so no other account backs them up | `delete-account` (§6.2) |
+
+Delete Account is in place for **Google** accounts only (M12e). An account that signs in with Apple gets iOS's words, "Clearlist for Android can't confirm an Apple ID yet…", and Open Support Page (`AppleAccountDeletion.NotYet`): **owner decision** (STATUS M12e). Play requires an in-app path for every account the app lets people create, so that decision blocks release for anyone who can sign in with Apple on Android.
+
+### 6.2 What `delete-account` removes (`supabase/functions/delete-account/index.ts`)
+
+It checks the fresh Google (or Apple) proof, records a deletion ledger row, signs out every session, removes the account's storage objects, hands the person's items in **other people's** lists over to those lists' owners (`clearlist_handover_shared_items`, `supabase/migrations/20260926182918_account_deletion_lifecycle.sql:126-140`), and deletes the auth user, which cascades to the profile, owned lists and their items, memberships, invites, feed entries, RSVPs and push devices. Kept: a ledger row with no user id, only a hash of the request, so a lost reply can be retried safely; items the person added to others' lists (re-owned by the list's owner), and on them, as text, the name they were added or ticked by (`added_by`, `checked_by`) and the names in other members' feed entries about them (`target_name`). The privacy policy should say so (§7).
+
+### 6.3 On the web (owner step)
+
+Play wants a page, entered in the Data safety form, where someone can ask for their account and data to be deleted without the app. The website's `/support` and `/privacy` (`web/src/pages/Legal.tsx`) only tell iPhone users to use Settings → Delete account, and offer email for older email accounts. It needs a section (an anchor on `/support` or `/privacy` will do) that:
+- names **ClearList** as listed on Google Play and the developer;
+- says how to delete in the Android app (Settings ▸ Account ▸ Delete Account) and in the iPhone app;
+- says how to ask without the app: email feedback@clearlist.app from the address linked to the account (Google or Apple; Apple's may be a relay), and how ownership is checked;
+- says what is deleted and what is kept (§6.2), that personal lists also stay on the person's own phones, and how long it takes.
+
+---
+
+## 7. Where the privacy policy doesn't cover Android, or doesn't match the app (owner steps)
+
+`web/src/pages/Legal.tsx` `PrivacyPage`, "Last updated 26 September 2026". Each is an edit to the website (not done here: `web/` belongs to the website's owner).
+
+1. **It names only Apple platforms.** "Personal lists and app data may sync between your Apple devices through iCloud" and "In the iPhone app, use Settings → Delete account". Name ClearList for Android, and Android's deletion path (Settings ▸ Delete Account; Apple accounts by email until §6.1's decision).
+2. **Sign-in providers.** Say the account comes from Google or Apple, and what each shares (name, email; Supabase keeps the provider's profile details, including Google's picture URL).
+3. **The personal-list backup isn't mentioned.** Signed in, both apps upload personal lists and their items to our server (write-only, never restored; API_CONTRACT §8), and deleting a list in the app doesn't delete that copy; only account deletion does. The policy says only that shared lists are stored with Supabase.
+4. **Receipt scanning.** It says "the image and recognised text are sent"; the apps send the image only. Add the own-key path (straight to Anthropic under the person's own Anthropic account, signed out too), the 4-a-month allowance and the usage record kept for it (`clearlist_api_usage`), and whether Anthropic keeps images.
+5. **Open Food Facts isn't named.** Product names from receipts and scanned barcodes go to Open Food Facts for nutrition and product details (iOS too). It is a third party, not our processor.
+6. **Push notifications.** Google's Firebase Cloud Messaging (Android) and Apple's push service (iOS): the device token stored with the account, notification preferences and per-list mutes, removed at sign-out.
+7. **Location.** "Optional location features use device location" should say that on Android it includes location in the background for arrival alerts, that store locations stay on the phone (and in the person's Android backup), and that nothing about where the person is reaches us.
+8. **Calendar, microphone, camera and photos** aren't mentioned: travel detection reads the calendar on the phone; the mic uses the phone's speech recogniser (which may be Google's online service, as Apple's is on iOS); Find Receipts in Photos reads recent photos on the phone.
+9. **Google's SDK diagnostics.** ML Kit sends Google device and performance information (§2.1 Diagnostics); Firebase makes an installation id.
+10. **Android backup.** Lists, receipts and settings can be in the person's Google backup, as iOS's are in iCloud.
+11. **Retention and deletion** need the detail Play's account-deletion policy asks for: what is deleted, what is kept after deletion (§6.2: the anonymous ledger row; items and names left in other people's lists), and how long deletion takes.
+12. **Play's User Data policy** wants the developer named, a privacy contact, the kinds of parties data is shared with (§3), and how data is kept safe (HTTPS everywhere, row-level security, secrets sealed on the device). The page names none of these but the contact email.
+13. **Terms.** Neither the website nor either app has terms of use; Play doesn't require them (owner decision whether to add a page and an About row on both apps).
+14. **The page is a client-side route.** `/privacy` serves `index.html` and the text appears once JavaScript runs (`web/public/.htaccess`, `_redirects`). Play's review loads it in a browser, so this works, but a static `privacy.html` (as `/join` and `/get` have) would also read without JavaScript.
+15. **iOS has no in-app privacy link either.** App Review guideline 5.1.1(i) asks for one "within the app in an easily accessible manner"; Android now has About ▸ Privacy Policy. Owner step: add the same row to iOS's About.
+
+---
+
+## 8. Play declarations and policy risks (owner steps)
+
+### 8.1 Background location (M12i), **high**
+Play Console ▸ App content ▸ Sensitive app permissions ▸ Location permissions: declare `ACCESS_BACKGROUND_LOCATION` for **arrival alerts** ("When you arrive at a store you saved, ClearList reminds you of the list linked to it, even when the app is closed"), why background is needed (Android reports a geofence entry only to an app allowed location all the time), and a short video: turning arrival alerts on, the disclosure, "Allow all the time", and an alert arriving with the app closed. Play also wants a **prominent in-app disclosure** right before the background request (what is accessed, that it is used when the app is closed, for which feature, that it stays on the phone), with an explicit yes; iOS shows none before its second prompt. **Owner decision** recorded in STATUS M12i (the proposed wording is there). Without both, expect rejection.
+
+### 8.2 Photos (`READ_MEDIA_IMAGES`), **high**
+Find Receipts in Photos reads the photo library itself. Under Play's Photo and Video Permissions policy only apps whose core function needs broad photo access may keep it, and must explain in a Play Console declaration why the photo picker isn't enough. **Owner decision:** (a) declare it (the feature scans the last 7 days' photos on the phone for receipts, opt-in under Settings ▸ Features), accepting a likely refusal; or (b) recommended: on Android, drop `READ_MEDIA_IMAGES`, `READ_MEDIA_VISUAL_USER_SELECTED` and `READ_EXTERNAL_STORAGE` and hide Find Receipts in Photos (a PLAN §6.3 substitution: Scan Receipt ▸ Choose from Library already uses the photo picker).
+
+### 8.3 Exact alarms, **low**
+`SCHEDULE_EXACT_ALARM` only, for reminders the person sets; the app copes when it is refused (an inexact window). No declaration expected; if Play Console's App content shows an exact-alarm question, answer "reminders the user schedules". Never add `USE_EXACT_ALARM`.
+
+### 8.4 Microphone and calendar, **low**
+`RECORD_AUDIO` and `READ_CALENDAR` aren't restricted permissions and need no form. Both are asked at the moment of use (the mic's first tap; Calendar Scanning's switch), which is Play's expectation. Neither's data leaves the phone through the app (§2.2), so the Data safety answers stay "not collected"; keep it that way or revisit §2.
+
+### 8.5 Account deletion, **blocking**
+In-app: Google accounts only (§6.1); the Apple decision must be made before release. Web: the page in §6.3, entered as the Data safety form's delete-account URL.
+
+### 8.6 Other App content items
+- **Ads:** no ads.
+- **Target audience:** not for children (owner to confirm the age groups).
+- **Government apps, financial features, health:** none.
+- **App Actions** (M13c): Google reviews `shortcuts.xml`'s custom intents in the Play Console.
+- **Foreground service types:** none (§5).
+
+---
+
+## 9. Owner decisions and steps, in one list
+
+- **D-a Privacy policy:** rewrite `/privacy` for Android and the gaps in §7, then update "Last updated".
+- **D-b Web deletion page** (§6.3) and its URL in the form.
+- **D-c Partial deletion question** (§1): "Yes, by email" if requests to feedback@clearlist.app will be honoured, else "No".
+- **D-d Open Food Facts:** declared here as sharing Purchase history (conservative). The alternative reading (anonymous lookups, no account data) is the owner's to take; the privacy policy must name Open Food Facts either way.
+- **D-e Receipt photos ephemeral:** "No" unless Anthropic zero data retention is confirmed for the server's key.
+- **D-f Firebase at launch:** the installation id goes to Firebase for everyone in a build with `google-services.json`. Setting `firebase_messaging_auto_init_enabled` to false and starting FCM only at sign-in would make Device IDs optional; until then answer Required.
+- **D-g Apple account deletion on Android** (STATUS M12e): blocking for release.
+- **D-h Background-location disclosure** (STATUS M12i; §8.1) and the Play declaration with video.
+- **D-i Find Receipts in Photos on Android** (§8.2).
+- **D-j iOS:** an About ▸ Privacy Policy row like Android's (§7.15).
+- **D-k Terms of use:** none on either platform (§7.13).

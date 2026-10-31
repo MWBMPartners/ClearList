@@ -120,7 +120,7 @@ public class SettingsActions(
     public val saveKey: () -> Unit = {},
     /** Receipt AI ▸ the field's clear button: empties it and removes the saved key. */
     public val clearKey: () -> Unit = {},
-    /** Credits ▸ a library's licence named only by its terms' address: the browser. */
+    /** A web page in the browser: About ▸ Privacy Policy, and Credits ▸ a library's licence named only by its terms' address. */
     public val openLink: (String) -> Unit = {},
     /** Travel ▸ Scan Calendar Now. */
     public val scanCalendar: () -> Unit = {},

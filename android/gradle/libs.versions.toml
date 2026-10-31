@@ -88,6 +88,12 @@ wear-tiles = "1.6.2"
 wear-protolayout = "1.4.2"
 play-services-wearable = "20.0.1"
 androidx-concurrent = "1.3.0"
+# Performance (M14c), pinned 2026-10-30, latest stable in Google's Maven metadata: the baseline-profile Gradle plugin
+# and Macrobenchmark 1.5.0 (2026-09-09; 1.6.0 is at alpha01), ProfileInstaller 1.4.1 (2024-10-02, still the latest)
+# and UI Automator 2.4.0 (2026-07-01) for the journeys.
+benchmark = "1.5.0"
+profileinstaller = "1.4.1"
+uiautomator = "2.4.0"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -181,6 +187,10 @@ androidx-wear-protolayout-expression = { module = "androidx.wear.protolayout:pro
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "play-services-wearable" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 androidx-concurrent-futures-ktx = { module = "androidx.concurrent:concurrent-futures-ktx", version.ref = "androidx-concurrent" }
+androidx-baselineprofile-gradle-plugin = { module = "androidx.benchmark:benchmark-baseline-profile-gradle-plugin", version.ref = "benchmark" }
+androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

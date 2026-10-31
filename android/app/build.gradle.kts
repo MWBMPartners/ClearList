@@ -5,6 +5,10 @@ plugins {
     id("clearlist.android.compose")
     id("clearlist.android.hilt")
     id("clearlist.android.roborazzi")
+    // Fails assembleRelease/bundleRelease when R8 broke something the app reaches by name (M14c).
+    id("clearlist.android.r8check")
+    // The baseline profile :baselineprofile generates on a device, shipped with the release (M14c, docs/PERFORMANCE.md).
+    id("androidx.baselineprofile")
     // Navigation's type-safe routes are @Serializable.
     alias(libs.plugins.kotlin.serialization)
     // Settings ▸ Credits' open-source notices, from the dependency graph.
@@ -61,6 +65,23 @@ val pushConfigured =
         .exists()
 if (pushConfigured) apply(plugin = "com.google.gms.google-services")
 
+/**
+ * The local-only fallback for running a release build on a device (M14c): `-Pclearlist.debugSignedRelease=true` signs
+ * `release` with the debug keystore. Off by default, so `assembleRelease` makes an unsigned APK; never set in CI.
+ */
+val debugSignedRelease = providers.gradleProperty("clearlist.debugSignedRelease").orNull == "true"
+
+/** The build types androidx.baselineprofile adds beside release. */
+val baselineProfileBuildTypes = setOf("nonMinifiedRelease", "benchmarkRelease")
+
+baselineProfile {
+    // Generated on a device and committed (app/src/release/generated/baselineProfiles/), never during a build: a
+    // release builds anywhere, with the last profile generated.
+    automaticGenerationDuringBuild = false
+    // The start-up profile's classes first in the dex, so a cold start reads fewer pages.
+    dexLayoutOptimization = true
+}
+
 android {
     namespace = "com.mwbm.clearlist"
     defaultConfig {
@@ -79,16 +100,46 @@ android {
     buildFeatures.buildConfig = true
     // Run only by NetworkGuardRobolectricTest, which expects them to fail.
     testOptions.unitTests.all { it.exclude("**/networkguard/fixtures/**") }
+    buildTypes {
+        // M14c: R8 shrinks, optimises and obfuscates the release app, and drops unused resources. proguard-rules.pro
+        // has the app's own keep rules; verifyReleaseR8Keeps (clearlist.android.r8check) checks they held.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Real signing is Play App Signing with the owner's upload key (D7, M14e). Without a key the release APK
+            // is unsigned (app-release-unsigned.apk) and can't be installed. For a local smoke run on a device or the
+            // emulator only, -Pclearlist.debugSignedRelease=true signs it with this machine's debug key: never upload
+            // such a build, Play refuses debug-signed apps anyway.
+            if (debugSignedRelease) signingConfig = signingConfigs.getByName("debug")
+        }
+        // The baseline-profile plugin's copies of release, which only ever run on a device or the emulator (the
+        // profile's generation, the benchmarks): signed with the debug key so they install.
+        matching { it.name in baselineProfileBuildTypes }.configureEach { signingConfig = signingConfigs.getByName("debug") }
+    }
 }
 
 // OpenSourceNoticesTest checks the typefaces' licences are the files the iOS app bundles (this repository's ios/).
 val iosFonts = rootProject.layout.projectDirectory.dir("../ios/Clearlist/Fonts")
+// PlayDataSafetyTest reads the Data safety answers (docs/PLAY_DATA_SAFETY.md); WebsiteLinksTest, the website's routes.
+val androidDocs = rootProject.layout.projectDirectory.dir("docs")
+val website = rootProject.layout.projectDirectory.dir("../web")
 tasks.withType<Test>().configureEach {
     inputs
         .files(fileTree(iosFonts) { include("OFL-*.txt") })
         .withPropertyName("iosFontLicences")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("clearlist.iosFonts", iosFonts.asFile.absolutePath)
+    inputs
+        .files(androidDocs.file("PLAY_DATA_SAFETY.md"))
+        .withPropertyName("dataSafetyAnswers")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.androidDocs", androidDocs.asFile.absolutePath)
+    inputs
+        .files(website.file("src/App.tsx"), website.file("src/pages/Legal.tsx"))
+        .withPropertyName("websiteRoutes")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("clearlist.web", website.asFile.absolutePath)
 }
 
 dependencies {
@@ -138,6 +189,10 @@ dependencies {
     // The Wear OS companion (M13d): the Data Layer to the watch app (`:wear`).
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.play.services)
+
+    // Installs the baseline profile where Play doesn't (a sideloaded APK, older Play Store), and the profile itself.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
     testImplementation(libs.androidx.lifecycle.runtime.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

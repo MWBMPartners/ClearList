@@ -36,6 +36,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
+import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.NotificationAccess
 
 /** "Find Receipts in Photos" (iOS `auto-detect-receipts`, inventory §6). */
@@ -43,6 +44,9 @@ public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
 
 /** Account ▸ Delete Account (iOS `delete-account`, inventory §6). */
 public const val DELETE_ACCOUNT_TAG: String = "delete-account"
+
+/** About ▸ Privacy Policy (Android only: iOS has no such row, so no identifier to copy). */
+public const val PRIVACY_POLICY_TAG: String = "privacy-policy"
 
 /**
  * The form, in iOS's order (ViewsSettingsView.swift:113-128), Shared List Alerts only while signed in. Account's
@@ -472,8 +476,12 @@ private fun listsSection(
         ),
     )
 
-// About (:828-861).
+// About (:828-861), with Android's Privacy Policy before Credits.
 
+/**
+ * iOS's rows, then Privacy Policy (Android only, M14d): Play's User Data policy wants a link to the privacy policy
+ * inside the app, so the website's /privacy opens in the browser, with Apple's privacy glyph (`hand.raised`).
+ */
 @Composable
 private fun aboutSection(
     version: String,
@@ -489,6 +497,15 @@ private fun aboutSection(
             },
             { position -> ActionRow(position, stringResource(R.string.settings_get_app), actions.getApp, symbol = "arrow.down.app") },
             { position -> ActionRow(position, stringResource(R.string.settings_send_feedback), actions.sendFeedback, symbol = "envelope") },
+            { position ->
+                ActionRow(
+                    position,
+                    stringResource(R.string.settings_privacy_policy),
+                    { actions.openLink(ShareLinks.PRIVACY) },
+                    Modifier.tagged(PRIVACY_POLICY_TAG),
+                    symbol = "hand.raised",
+                )
+            },
             // iOS `NavigationLink("Credits")`: no icon, the push's chevron.
             { position -> ActionRow(position, stringResource(R.string.credits_title), onCredits, chevron = true) },
         ),

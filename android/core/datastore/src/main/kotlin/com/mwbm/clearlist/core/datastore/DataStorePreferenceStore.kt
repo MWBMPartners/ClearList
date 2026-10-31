@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.sync.PreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -183,21 +184,26 @@ public class DataStorePreferenceStore private constructor(
                     .filter { it.isFile && it.name.endsWith(SUFFIX) }
                     .map { it.name.removeSuffix(SUFFIX) }
                     .filter { it == DEVICE_FILE || scopeOfFile(it) != null }
-            for (name in (names + DEVICE_FILE).distinct()) {
-                val file = File(directory, name + SUFFIX)
-                // Emptied by its account's deletion: nothing of the account is left behind, not even its id.
-                if (name != DEVICE_FILE && file.length() == 0L) {
-                    file.delete()
-                    continue
+            // Every file at once (M14c): the start-up waits for the slowest read, not for each in turn.
+            coroutineScope {
+                for (name in (names + DEVICE_FILE).distinct()) {
+                    val file = File(directory, name + SUFFIX)
+                    // Emptied by its account's deletion: nothing of the account is left behind, not even its id.
+                    if (name != DEVICE_FILE && file.length() == 0L) {
+                        file.delete()
+                        continue
+                    }
+                    launch {
+                        val dataStore = store.dataStore(name)
+                        val values =
+                            dataStore.data
+                                .first()
+                                .asMap()
+                                .mapNotNull { (key, value) -> (value as? String)?.let { key.name to it } }
+                                .toMap()
+                        synchronized(store.lock) { store.register(name, dataStore, values) }
+                    }
                 }
-                val dataStore = store.dataStore(name)
-                val values =
-                    dataStore.data
-                        .first()
-                        .asMap()
-                        .mapNotNull { (key, value) -> (value as? String)?.let { key.name to it } }
-                        .toMap()
-                synchronized(store.lock) { store.register(name, dataStore, values) }
             }
             return store
         }

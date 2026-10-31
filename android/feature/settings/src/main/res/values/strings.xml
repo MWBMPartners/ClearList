@@ -253,6 +253,11 @@
     <string name="settings_share_app_message">Shop together with ClearList:</string>
     <string name="settings_get_app">Get ClearList</string>
     <string name="settings_send_feedback">Send Feedback</string>
+    <!--
+        Android only (M14d): Play's User Data policy wants the privacy policy linked inside the app; iOS's About has no
+        such row (owner decision: add it to iOS too, as App Review guideline 5.1.1(i) asks the same).
+    -->
+    <string name="settings_privacy_policy">Privacy Policy</string>
 
     <!--
         Credits (:863-889). Android's own where iOS names Apple's frameworks: Jetpack Compose and Room for SwiftUI and

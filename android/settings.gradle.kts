@@ -82,5 +82,7 @@ if (androidSdkAvailable) {
         ":compat:device",
         // What every screenshot test captures through (test code only).
         ":testing:screenshot",
+        // The app's baseline profile and start-up benchmarks, run on a device (docs/PERFORMANCE.md).
+        ":baselineprofile",
     )
 }

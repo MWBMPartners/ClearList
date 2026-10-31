@@ -56,7 +56,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.runBlocking
 import java.time.Clock
 import javax.inject.Singleton
 
@@ -154,26 +153,36 @@ object DatabaseModule {
 
 /**
  * Preferences and settings (iOS UserDefaults) and the encrypted secrets (iOS
- * Keychain), one of each per process. Both DataStore stores read their files
- * when first injected, as iOS reads UserDefaults at launch, so their reads
- * never wait afterwards; that first read blocks for a few kilobytes of disk.
+ * Keychain), one of each per process. Both DataStore stores have their files
+ * read when first injected, as iOS reads UserDefaults at launch, so their
+ * reads never wait afterwards. [StorageOpening] reads them and the secrets
+ * together on the storage threads from the first injection of either, so
+ * that first injection waits for the slowest read, not all of them in turn.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object DataStoreModule {
     @Provides
     @Singleton
-    fun preferenceStore(
+    fun storageOpening(
         restore: RestoredInstall,
         @StorageScope scope: CoroutineScope,
-    ): PreferenceStore = runBlocking { DataStorePreferenceStore.open(restore.dataStoreDirectory, scope) }
+        secrets: EncryptedSecretStore,
+    ): StorageOpening =
+        StorageOpening(
+            scope,
+            openPreferences = { DataStorePreferenceStore.open(restore.dataStoreDirectory, scope) },
+            openSettings = { DataStoreAppSettings.open(restore.dataStoreDirectory, scope) },
+            warmSecrets = secrets::warmUp,
+        )
 
     @Provides
     @Singleton
-    fun appSettings(
-        restore: RestoredInstall,
-        @StorageScope scope: CoroutineScope,
-    ): AppSettings = runBlocking { DataStoreAppSettings.open(restore.dataStoreDirectory, scope) }
+    fun preferenceStore(opening: StorageOpening): PreferenceStore = opening.preferences()
+
+    @Provides
+    @Singleton
+    fun appSettings(opening: StorageOpening): AppSettings = opening.settings()
 
     @Provides
     @Singleton

@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -163,6 +164,36 @@ class EncryptedSecretStoreTest {
             assertNull(busy.get("supabaseSession"))
             assertTrue(runCatching { busy.set("inviteToken.a", "t") }.exceptionOrNull() is IOException)
             assertTrue(before.contentEquals(file.readBytes()))
+            assertEquals("session", relaunch().get("supabaseSession"))
+        }
+
+    /** M14c: the start-up reads the secrets beside the other stores; the session's first read then finds them in memory. */
+    @Test
+    fun `a warmed-up store answers from memory, without opening the file again`() =
+        runTest {
+            open().set("supabaseSession", "session")
+            val opened = AtomicInteger()
+            val counting =
+                SecretKeyProvider {
+                    opened.incrementAndGet()
+                    key.aead()
+                }
+            val again = relaunch(counting)
+
+            again.warmUp()
+            assertEquals(1, opened.get())
+            assertEquals("session", again.get("supabaseSession"))
+            assertEquals(1, opened.get())
+        }
+
+    @Test
+    fun `a warm-up while the Keystore can't be reached leaves the file for the first read`() =
+        runTest {
+            open().set("supabaseSession", "session")
+            val busy = relaunch { throw java.security.KeyStoreException("Keystore busy") }
+
+            busy.warmUp()
+            assertNull(busy.get("supabaseSession"))
             assertEquals("session", relaunch().get("supabaseSession"))
         }
 

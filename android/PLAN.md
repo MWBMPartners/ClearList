@@ -69,6 +69,8 @@ android/
 ├─ compat/                      (Android, never shipped) the JVM modules as the app runs them on ART:
 │  lint                         their sources compiled once more as an Android library at minSdk 26, for Android lint
 │  device                       their test classes on a device or emulator (`connectedDebugAndroidTest`)
+├─ baselineprofile/             (Android test, never shipped) the app's baseline profile and start-up benchmarks,
+│                               run on a device (docs/PERFORMANCE.md)
 ├─ widget/                      Glance widget (small/medium/large) + config activity
 ├─ wear/                        Wear OS companion app and Tile (same applicationId; Wear OS release track)
 └─ docs/
@@ -290,7 +292,7 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 ## 9. Release requirements (Play)
 - Google Play developer account (organisation account recommended: it avoids the 12-tester/14-day closed-test rule for new personal accounts; check current policy).
 - App signing via Play App Signing. Send the SHA-256 fingerprints to the website build (`ANDROID_CERT_SHA256`) and the SHA-1s to the Google OAuth Android client.
-- Data safety form, privacy policy URL (the website's `/privacy`), in-app and web account deletion.
+- Data safety form, privacy policy URL (the website's `/privacy`), in-app and web account deletion. **The answers are in [docs/PLAY_DATA_SAFETY.md](docs/PLAY_DATA_SAFETY.md)** (M14d): each data type with the code that sends it, every manifest permission with its reason (`PlayDataSafetyTest` fails on a new one), the deletion paths, the privacy policy's gaps for Android, and the Play declarations (background location, photos) as owner steps. Settings ▸ About ▸ Privacy Policy links `/privacy` in the app, as Play's User Data policy asks (Android only: iOS has no such row yet).
   - **Web deletion path (owner step, found in M12e):** Play's account-deletion policy wants a web page, entered in the Play Console's Data safety section, where someone can ask for their account and data to be deleted without the app. The website doesn't have one for Android yet: `/support` and `/privacy` (`web/src/pages/Legal.tsx`) send people to "Settings → Delete account in the iPhone app", or to email only for older email accounts. It needs a page (or `/support` reworded) that names ClearList for Android, says how to delete in the app (Settings ▸ Delete Account) and how to ask by email for any account (from the address linked to it), what is deleted and what is kept (personal lists stay on the device; a non-identifying deletion receipt is kept), and how long it takes. Android's Delete Account sheet links `/support` for accounts that sign in with Apple until the Apple decision (STATUS M12e) is made.
 - Target the latest API level Play requires; foreground-service and background-location declarations only if used (geofencing needs background location, which needs a justification).
 - `POST_NOTIFICATIONS` runtime prompt; exact alarms only if justified (reminders), otherwise inexact.
