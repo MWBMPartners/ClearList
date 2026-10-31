@@ -9,10 +9,10 @@ What M14c set up, what it measured, and what is left for a device. Commands run 
 | | Before M14c | After |
 |---|---|---|
 | R8 | off | `isMinifyEnabled = true`, `isShrinkResources = true`, `proguard-android-optimize.txt` + `app/proguard-rules.pro` |
-| APK (`app/build/outputs/apk/release/`, unsigned) | 88.1 MB | 71.6 MB |
-| `classes.dex` | (unshrunk, several dex files) | 8.9 MB, one dex |
+| APK (`app/build/outputs/apk/release/`, unsigned) | 88.1 MB | 71.6 MB (71.9 MB with M13d's code and the app's profile, debug-signed) |
+| `classes.dex` | (unshrunk, several dex files) | 8.9 MB, one dex; with the start-up profile, 3.4 MB of start-up classes first and 6.3 MB in `classes2.dex` (§3) |
 | Checks | lint vital | lint vital + `verifyReleaseR8Keeps` (§2.1) |
-| Baseline profile | the libraries' own (Compose and others ship theirs) | + the app's, once generated on a device (§3) |
+| Baseline profile | the libraries' own (Compose and others ship theirs) | + the app's, generated on the emulator (§3): `assets/dexopt/baseline.prof`, 16 KB |
 
 What's left in the APK is mostly native code for four ABIs (61 MB: ML Kit's on-device text recognition, `libmlkit_google_ocr_pipeline.so`, 11 MB per ABI, and its barcode reader, `libbarhopper_v3.so`, 5 MB), then resources and the bundled fonts. Play delivers an app bundle split by ABI and density, so a phone downloads one ABI's libraries: `./gradlew :app:bundleRelease` and Play Console's size report give the real download size once signing exists (M14e).
 
@@ -73,7 +73,24 @@ It builds `:app`'s `nonMinifiedRelease` and `:baselineprofile`'s test APK, insta
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 ```
 
-The second measures cold start and opening a list with and without the profile (on an emulator only the comparison means anything; the results are in the test output and `baselineprofile/build/outputs/connected_android_test_additional_output/`). Don't run a bare `./gradlew connectedCheck` with a device attached: it would run `:baselineprofile`'s journeys too, which replace the installed app.
+The second measures cold start and opening a list with and without the profile (on an emulator only the comparison means anything; the results are in the test output and `baselineprofile/build/outputs/connected_android_test_additional_output/`). Don't run a bare `./gradlew connectedCheck` with a device attached: it would run `:baselineprofile`'s journeys too, which replace the installed app. Generating also runs `StartupBenchmarks` once and reports its four tests as failed: they are assumption failures (`MacrobenchmarkRule` skips itself while a profile is collected), and the build passes.
+
+**Generated (2026-10-31, iteration 112)** on `ClearList_Pixel_9_API_37` (API 37, arm64, software rendering) from a fresh install, `--max-workers=3`. The journey ran as written: UI Automator found "Continue without signing in", `list-Groceries` and the way back, and the run took 3.5 minutes. `baseline-prof.txt` has 31,925 rules, 6,339 of them the app's (`com/mwbm/clearlist`), most in `:core:data`, `:feature:listdetail`, `:feature:home`, `:core:features-logic`, Hilt's graph (`di/`), Room's DAOs and the shell. `startup-prof.txt` is the same file, as the whole journey counts as start-up (`includeInStartupProfile = true`), so opening a list's classes sit in the first dex too. On a fresh install the starter Groceries is empty, so the journey (and `StartupBenchmarks`' list opening) opens an empty list: the rows' code isn't in the profile (§6).
+
+### 3.1 Measured on the emulator (indicative only)
+
+An emulator's numbers aren't a phone's: the CPU is shared with the Mac, the GPU is software (SwiftShader/lavapipe), and the Mac's load average was 25 to 40 throughout, from other builds. Only the comparison between modes might mean something, and here even that is lost in the noise. Measure on a real phone before deciding anything (the same Gradle command, without `suppressErrors`).
+
+`StartupBenchmarks` (`benchmarkRelease`, 10 iterations each, run one after another as the class orders them):
+
+| | Without compilation | With the baseline profile |
+|---|---|---|
+| Cold start to Home, `timeToInitialDisplayMs` | min 1,057 · median 2,533 · max 4,249 | min 1,599 · median 3,753 · max 5,098 |
+| Opening Groceries, `frameDurationCpuMs` P50 / P90 / P99 | 99.8 / 178.7 / 310.4 | 114.2 / 257.6 / 402.1 |
+| Opening Groceries, `frameOverrunMs` P50 / P90 / P99 | 120.7 / 220.8 / 339.4 | 140.7 / 313.4 / 480.6 |
+| Frames drawn, median | 21.5 | 17 |
+
+The profiled runs came first (00:34–00:38) and the uncompiled ones last (00:39–00:43), while the Mac's load fell, so the profile looks slower than no compilation. To take the drift out, the same release APK was started cold 8 times in each mode, alternating (`am start -W`'s TotalTime; a mode switch is `cmd package compile -f -m verify`, or `--reset`, ProfileInstaller's `INSTALL_PROFILE` broadcast and `-m speed-profile`, as Macrobenchmark does): without compilation min 1,724 · median 2,942 · max 4,061 ms; with the profile min 1,893 · median 2,498 · max 3,272 ms. The profile's runs are steadier and their median 15% lower, but the spread of each mode covers the other's. Nothing here says the profile hurts, and nothing proves how much it helps.
 
 ## 4. Start-up
 
@@ -85,17 +102,40 @@ The path from tap to first frame, as M14c read it:
 
 **What M14c changed.** The three stores were each read with `runBlocking` on the main thread, one after another, as Hilt made them. `StorageOpening` now starts all three reads on the storage threads the moment the first is needed, and the two files of the settings and the preference store's files are read at once too: the main thread waits for the slowest read, not the sum, and the Keystore decryption overlaps the DataStore reads. `StorageOpeningTest` pins it (the three reads run together, off the caller's thread; each store is read once; a failed secrets warm-up holds nothing up; a failed read fails where it's asked for, as before).
 
-**What remains on the main thread.**
-- Waiting for the stores at the first injection (the slowest of a few kilobytes' reads). Taking it off entirely would mean a first frame without the person's style (a splash held by `setKeepOnScreenCondition` until the settings are read) or settings read asynchronously everywhere; iOS reads UserDefaults synchronously at launch too. Measure with a trace (below) before deciding.
-- `RestoredInstall`'s marker check (a few `File.exists` and one `createNewFile`), which must come before any store opens.
-- Creating the notification channels (binder calls; Android needs them before the first notification).
+**Traced on the emulator (iteration 112).** One cold start of the debug-signed release, profile compiled (`speed-profile`), recorded with `atrace` (am, wm, gfx, view, dalvik, res, aidl, binder_driver, sched) and read with a script that follows the main thread's slices, its scheduling states, who woke it and the binder calls it made. The launch (system_server's `launching:` slice) took 3.18 s; tracing itself slows it (TotalTime 3.94 s).
+- 0.33 s before the process exists, then 0.56 s to `bindApplication` (the zygote's fork, `attachApplication` waiting on system_server 142 ms).
+- `bindApplication`, 635 ms: the framework's own work is about 300 ms (font map 55, configuration 65, the dex and its app image 44, graphics 28 ms); androidx.startup 54 ms (WorkManager 14, ProfileInstaller 18 ms, 15 of them a service lookup); then `ClearlistApp.onCreate`, about 100 ms and nearly all of it running (Hilt's graph): it waited 5 ms for the stores (woken by a storage thread) and 7.5 ms for `createNotificationChannels`.
+- `activityStart`, 457 ms, mostly waiting on system_server (`createBaseActivityResources` 95 ms, settings-provider reads and service lookups); `MainActivity.onCreate` 65 ms.
+- `activityResume`, 344 ms, 300 of them waiting for the RenderThread to start (software GL); the first frame 587 ms (Compose's first composition 57 ms, measure 74 ms, then software drawing).
 
-**To trace on the emulator:** `adb shell am start -W -S com.mwbm.clearlist/.MainActivity` (TotalTime) on a release build, or Android Studio's System Trace of a cold start, looking for `runBlocking` under `Hilt_ClearlistApp.onCreate`; `StartupBenchmarks` gives the same with and without the profile.
+On the emulator, then, the app's own start-up is about a tenth of the launch. A cold start after `am force-stop` (as here and in Macrobenchmark) also gets `BOOT_COMPLETED`, which Android 15+ sends an app leaving the stopped state; the two boot receivers (reminders, geofences) took under 1 ms of the main thread.
+
+**With a secret stored** (a personal Anthropic key saved in Settings ▸ Receipt AI; a signed-in session is the same case, needing D4): the warm-up did its work on a storage thread as designed, the Keystore's key lookup (78 ms, keystore2's first call since boot), `createOperation`, `updateAad`, `update` and `finish`, 150 ms in all; but the main thread blocked 157 ms in `ClearlistApp.onCreate` until it finished. `AuthClient` reads its session in its constructor (`store.loadState()`), as Hilt makes it, and that read joins the warm-up's. The key read back after the cold start (Settings ▸ Receipt AI showed it Active), so the release build's Keystore path works. With no secret the file is empty, no Keystore call is made, and the wait is the 5 ms above.
+
+**What remains on the main thread.**
+- Waiting for the stores at the first injection, which in practice is waiting for the secrets' Keystore decryption whenever there is a session or a key: 157 ms on the loaded emulator. A phone does it in its TEE, so measure there. Taking it off means `AuthClient` not reading the session as it's made: the account state read asynchronously, with the gate or Home shown once it's known (a splash held by `setKeepOnScreenCondition`). iOS reads the Keychain synchronously at launch, so this would go further than iOS; decide after measuring on a phone (**owner decision** if it's large).
+- `RestoredInstall`'s marker check (a few `File.exists` and one `createNewFile`), which must come before any store opens.
+- Creating the notification channels (7.5 ms in the trace; Android needs them before the first notification).
+
+**To trace on the emulator:** `adb shell am start -W -S com.mwbm.clearlist/.MainActivity` (TotalTime) on a release build, or `adb shell atrace --async_start -b 65536 -a com.mwbm.clearlist am wm gfx view dalvik res aidl binder_driver sched`, a cold start, then `atrace --async_stop` with the same arguments into a file (Perfetto's UI opens it, or Android Studio's System Trace); `StartupBenchmarks` writes a Perfetto trace for every iteration beside its results.
 
 ## 5. Release smoke run (emulator)
 
-After §1's debug-signed install: launch cold; Continue without signing in; open Groceries, add, tick and delete an item (Undo); New List; Settings (each section, Credits ▸ Open-Source Libraries, About ▸ Privacy Policy); Analytics and Receipts; the barcode scanner and the receipt scanner's camera; place the widget and tap a row; a launcher shortcut; share text to "Add to Clearlist". Then `adb logcat -d | grep -E 'ClassNotFound|NoSuchMethod|NoSuchField|SerializationException|Unable to instantiate|AndroidRuntime'` should find nothing.
+After §1's debug-signed install: launch cold; Continue without signing in; open Groceries, add, tick and delete an item (Undo); New List; Settings (each section, Credits ▸ Open-Source Libraries, About ▸ Privacy Policy); Analytics and Receipts; the barcode scanner and the receipt scanner's camera; place the widget and tap a row; a launcher shortcut; share text to "Add to Clearlist". Then `adb logcat -d | grep -E 'ClassNotFound|NoSuchMethod|NoSuchField|SerializationException|Unable to instantiate|FATAL'` and the crash buffer (`adb logcat -b crash -d`) should find nothing.
+
+**Run (2026-10-31, iteration 112)** on `ClearList_Pixel_9_API_37`, the release built with the app's profile, R8 and `verifyReleaseR8Keeps` (39,870 input classes; 42 `@Serializable` classes, the Room database, the widget's worker and Glance callback, 61 classes the manifest names, 13 protobuf messages, all kept), installed fresh:
+- the sign-in gate, Continue without signing in, Home with Groceries;
+- Groceries: Milk and Bread typed, Pumpkin from a chip, Milk ticked into Collected, Bread swiped away and back with Undo (4 s window); New List "Weekend party" created and opened;
+- Settings, every section to the foot (Account, Appearance, Shopping, Features, Receipt AI, AI & Automation, Travel, Lists, Data, About); Credits ▸ Open-Source Libraries listed every library (the licence report decodes) and one opened its licence; About ▸ Privacy Policy opened Chrome on clearl1st.mwbm.io/privacy; a personal Anthropic key saved, and read back after a cold start (above);
+- Analytics (Overview, Spending, Categories, Stores) and Receipts; the barcode scanner after the camera prompt, with CameraX's preview; Scan Receipt ▸ Scan Paper Receipt, a photo taken, Retake, Cancel (no receipt was read, so nothing went to a server);
+- the widget placed from the picker (2 × 2, Groceries' ring), resized to the list, a row ticked from the home screen (Glance's callback), its header opening Groceries;
+- the static Start Shopping shortcut from the launcher, the three dynamic ones and a pinned copy (M13c, STATUS iteration 113);
+- text shared from the system share sheet to Clearlist ("Pears, Lemons"), both added to Groceries.
+
+The grep and the crash buffer were empty across the run, and again for a second fresh install kept whole in logcat (first launch, Continue without signing in, an item added, a link from Chrome). The app's only warnings were Android's `Bundle` type warnings when Chrome opened a link (the push-tap check read every extra as text; iteration 113) and CameraX's about the emulator's camera. No R8 keep gap found, so `verifyReleaseR8Keeps` needed nothing new.
 
 ## 6. Left for later
 
+- Measure on a real phone: `StartupBenchmarks` without `suppressErrors`, and the main thread's wait for the secrets' Keystore decryption with a session stored (§4); the emulator's numbers decide nothing.
+- The journeys open an empty Groceries. Adding a few items first (typed into `add-item`) would put the rows' code in the profile and make the list-opening benchmark representative; regenerate after, preferably on a phone.
 - `io.ktor:ktor-client-*` is declared by `:core:network` but no code uses it (the client is OkHttp itself); R8 removes it from the release app, but it still costs build time and appears in Credits' library list. Removing the dependency is a one-line change with Credits' notices re-checked.
