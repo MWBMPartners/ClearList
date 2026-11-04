@@ -1,7 +1,14 @@
 package com.mwbm.clearlist.feature.receipts
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -36,6 +43,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +63,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import kotlinx.coroutines.CancellationException
@@ -65,10 +75,50 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/** Whether the camera may be used: asked for at Scan Paper Receipt, with the system's prompt. */
+/** Whether the camera may be used: asked for at Scan Paper Receipt or Take a Photo, with the system's prompt. */
 internal enum class CameraAccess {
     GRANTED,
     DENIED,
+}
+
+/** Whether the device has a camera: the scanners offer theirs only then (iOS `isSourceTypeAvailable(.camera)`). */
+@Composable
+internal fun rememberHasCamera(): Boolean {
+    val context = LocalContext.current
+    return remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+}
+
+/**
+ * What a scanner's camera button does (Scan Paper Receipt, Take a Photo): with the camera allowed it opens ([camera]
+ * becomes GRANTED, and the scanner shows [ReceiptCameraScreen]); else the system asks, and refused it opens to say so
+ * (DENIED). Back from the settings with the camera allowed, it works.
+ */
+@Composable
+internal fun rememberCameraOpener(camera: MutableState<CameraAccess?>): () -> Unit {
+    val context = LocalContext.current
+
+    fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    LifecycleResumeEffect(camera.value) {
+        if (camera.value == CameraAccess.DENIED && allowed()) camera.value = CameraAccess.GRANTED
+        onPauseOrDispose {}
+    }
+    val permission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            camera.value = if (granted) CameraAccess.GRANTED else CameraAccess.DENIED
+        }
+    return remember(context, permission, camera) {
+        {
+            if (allowed()) camera.value = CameraAccess.GRANTED else permission.launch(Manifest.permission.CAMERA)
+        }
+    }
+}
+
+/** This app's page in the system settings, where a refused camera is turned back on. */
+internal fun Context.openAppSettings() {
+    startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
 }
 
 /** A camera showing what it sees and taking a photo; CameraX's in the app ([rememberCameraXSession]). */

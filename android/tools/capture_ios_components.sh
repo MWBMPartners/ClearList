@@ -189,6 +189,15 @@
 #   voice-added            "Added 3 items" held up above the add bar
 #   voice-tip              the first opens' "Tip: Tap [mic] to add multiple items at once" under the add bar
 #   voice-denied           "Microphone Access Required" over the list
+# CLEARLIST_IOS_PATCH=tools/ios_gallery_ocr.patch opens Groceries' Scan List (the add bar's Scan text with camera, iOS
+# `OCRScanSheet`), the camera button forced on as the simulator has none; the preview's lines are parsed by the sheet's
+# own `parseItems` from a shopping list as if just read, milk's emoji 🥛 saved first (it stays in the simulator's store):
+#   ocr                    "Scan a List": Take a Photo and Choose from Library
+#   ocr-reading            "Reading text…"
+#   ocr-preview            "6 items found", Deselect All, every line chosen, "Add 6 Items"
+#   ocr-some               only Milk chosen: Select All, "Add 1 Item"
+#   ocr-none               none chosen: "Select Items to Add"
+#   ocr-notext             "No Text Found" and Try Again
 # CLEARLIST_IOS_PATCH=tools/ios_gallery_shake.patch shakes Groceries (calls its `handleShake`), its purchase history and
 # the shake's cooldown and dismissals replaced on every launch:
 #   shake                  "Forgotten something?" from purchase history (coffee 5 times this week, yoghurt 4, pasta 3,

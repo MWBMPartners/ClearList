@@ -17,6 +17,19 @@ public fun String.graphemePrefix(count: Int): String {
     return substring(0, end)
 }
 
+/** Swift's `Character`s of a string: its user-perceived characters, each whole (an emoji, a keycap, a letter and its marks). */
+public fun String.graphemes(): List<String> {
+    val clusters = BreakIterator.getCharacterInstance().apply { setText(this@graphemes) }
+    val out = mutableListOf<String>()
+    var start = clusters.first()
+    while (true) {
+        val end = clusters.next()
+        if (end == BreakIterator.DONE) return out
+        out += substring(start, end)
+        start = end
+    }
+}
+
 /** Swift `String.count`: user-perceived characters, not UTF-16 units. */
 public fun String.graphemeCount(): Int {
     val clusters = BreakIterator.getCharacterInstance().apply { setText(this@graphemeCount) }

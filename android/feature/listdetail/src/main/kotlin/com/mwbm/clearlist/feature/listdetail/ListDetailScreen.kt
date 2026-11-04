@@ -94,6 +94,7 @@ import com.mwbm.clearlist.core.platform.rememberMicrophoneAccess
 import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
+import com.mwbm.clearlist.feature.receipts.OcrScanSheet
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
@@ -109,8 +110,9 @@ import java.util.UUID
  * What the screen's controls do. The view model's writes, and the features later milestones bring, each null (and
  * its control not drawn, as iOS hides what a list can't do) until its screen exists: starting a list from a template
  * (M7g); the screen opens Item Details, Share List, Start Shopping, the activity feed, the Event sheet and the barcode
- * scanner itself. The add bar's voice and text-scan buttons show as iOS always shows them; they do nothing until M12
- * passes them in. [onVoiceInput] is the mic once the microphone is allowed (the screen asks for it first).
+ * and text scanners itself. The add bar's voice and text-scan buttons show as iOS always shows them, doing nothing
+ * without [onVoiceInput] and [onScanText]. [onVoiceInput] is the mic once the microphone is allowed (the screen asks for
+ * it first).
  */
 @Immutable
 public class ListDetailActions(
@@ -191,6 +193,7 @@ public class ListDetailActions(
     public val addShakeSuggestion: (index: Int) -> Boolean = { false },
     /** "Forgotten something?" went (Dismiss, Done, a drag, Back). */
     public val dismissShake: () -> Unit = {},
+    /** The add bar's camera, "Scan text with camera": Scan List. */
     public val onScanText: (() -> Unit)? = null,
     public val onScanBarcode: (() -> Unit)? = null,
 )
@@ -205,7 +208,9 @@ public class ListDetailActions(
  * More ▸ Activity the list's activity feed ([activitySheet], iOS `showActivityFeed`), which follows new entries
  * while it shows, and Start Shopping its sheet, then shopping mode for the person filter in force ([shopping], iOS
  * `showCombineSheet`), and the add bar's barcode button the scanner ([barcodeScanner], iOS `showBarcodeScanner`), whose
- * product is added with its aisle. More ▸ Import Recipe opens [recipeImport] (iOS `showRecipeImport`).
+ * product is added with its aisle. The add bar's camera opens Scan List ([textScanner], iOS `showScanSheet`), whose
+ * chosen lines are added as Bulk Add's are, with the success haptic (iOS `processBulkAdd`). More ▸ Import Recipe opens
+ * [recipeImport] (iOS `showRecipeImport`).
  */
 @Composable
 public fun ListDetailScreen(
@@ -230,6 +235,13 @@ public fun ListDetailScreen(
     },
     recipeImport: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
         RecipeImportSheet(recipeImportViewModel(listId), onDismiss)
+    },
+    textScanner: @Composable (
+        accent: Color,
+        onAdd: (names: List<String>) -> Unit,
+        onDismiss: () -> Unit,
+    ) -> Unit = { accent, onAdd, onDismiss ->
+        OcrScanSheet(accent, onAdd, onDismiss)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -264,6 +276,8 @@ public fun ListDetailScreen(
     var shoppingListId by rememberSaveable { mutableStateOf<String?>(null) }
     // The add bar's barcode button (iOS `showBarcodeScanner`).
     var scanningBarcode by rememberSaveable { mutableStateOf(false) }
+    // The add bar's camera, Scan text with camera (iOS `showScanSheet`).
+    var scanningText by rememberSaveable { mutableStateOf(false) }
     // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
     var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
@@ -314,6 +328,7 @@ public fun ListDetailScreen(
                 addShakeSuggestion = viewModel::addShakeSuggestion,
                 dismissShake = viewModel::shakeDismissed,
                 onScanBarcode = { scanningBarcode = true },
+                onScanText = { scanningText = true },
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
                 setListKind = viewModel::setKind,
                 setListColour = viewModel::setColour,
@@ -321,9 +336,9 @@ public fun ListDetailScreen(
             )
         }
     // What this screen puts over the list itself (iOS `isPresentingSomething`'s detail item, share sheet, activity feed,
-    // shopping and the scanner), where a shake does nothing.
+    // shopping and the scanners), where a shake does nothing.
     val presentingOver =
-        detailItemId != null || sharingListId != null || showingActivity || shoppingListId != null || scanningBarcode
+        detailItemId != null || sharingListId != null || showingActivity || shoppingListId != null || scanningBarcode || scanningText
     ListDetailScreen(
         state,
         actions,
@@ -350,6 +365,17 @@ public fun ListDetailScreen(
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
     if (scanningBarcode) barcodeScanner(viewModel::addScanned) { scanningBarcode = false }
+    val list = state.content?.list
+    if (scanningText && list != null) {
+        val haptics = rememberClearlistHaptics()
+        textScanner(
+            listAccent(list),
+            { names ->
+                viewModel.addBulk(names)
+                haptics(ClearlistHaptic.SUCCESS)
+            },
+        ) { scanningText = false }
+    }
     importingRecipeFor?.let(UUID::fromString)?.let { recipeListId ->
         key(recipeListId) { recipeImport(recipeListId) { importingRecipeFor = null } }
     }

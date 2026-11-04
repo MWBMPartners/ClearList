@@ -25,7 +25,7 @@ Each Activity (`MainActivity`, `ShareActivity`, the widget's `SelectListActivity
 
 ## 2. The strings audit
 
-`StringResourcesTest` (`:app`) reads every module's `res/values/strings*.xml` (1,096 strings, plurals and arrays) and fails on:
+`StringResourcesTest` (`:app`) reads every module's `res/values/strings*.xml` (1,096 strings, plurals and arrays at M14b; Scan List's 15 joined them in M12q) and fails on:
 
 1. **A string that isn't iOS's text.** Each string's nearest comment cites the Swift file it comes from with a line (`ViewsHomeView.swift:280`, or `:308` after a file named before), and the test finds the string, as a whole Swift string literal, in that file: `"` written `\"`, `\n` as Swift writes it, each `%1$s` as an interpolation `\(…)`, comment lines left out, `\u{201C}` escapes resolved, emoji compared as code points. Info.plist's permission prompts are found in its `<string>`s. A `<plurals>` passes when either form is found, or iOS's inline ending (`item\(n == 1 ? "" : "s")`) or inline noun (`\(n == 1 ? "item" : "items")`).
    - `ASSEMBLED` lists 24 strings iOS builds rather than writes whole, each with the Swift that builds it (Home's headers and rows, VoiceOver's "Double-tap to" hints, the crown and star a people chip reads as "Leader, " and "stars ").

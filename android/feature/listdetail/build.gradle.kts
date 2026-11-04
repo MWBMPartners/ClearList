@@ -25,6 +25,8 @@ dependencies {
     implementation(project(":feature:shopping"))
     // The add bar's barcode scanner.
     implementation(project(":feature:barcode"))
+    // The add bar's Scan text with camera (Scan List: the receipt scanner's camera and on-device text recognition).
+    implementation(project(":feature:receipts"))
     implementation(libs.androidx.compose.foundation)
     // The More menu and the alerts.
     implementation(libs.androidx.compose.material3)

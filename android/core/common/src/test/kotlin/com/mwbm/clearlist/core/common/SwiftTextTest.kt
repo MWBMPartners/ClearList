@@ -2,6 +2,8 @@ package com.mwbm.clearlist.core.common
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SwiftTextTest {
     @Test
@@ -26,5 +28,56 @@ class SwiftTextTest {
         assertEquals("\u0085", SwiftText.trimmedOfSpaces("\u0085"))
         assertEquals("\u2028", SwiftText.trimmedOfSpaces("\u2028"))
         assertEquals("", SwiftText.trimmedOfSpaces("\t "))
+    }
+}
+
+/**
+ * Swift's `Character.isNumber` and `isLetter`, `String.lowercased()` and `uppercased()`, and String equality, as iOS's
+ * OCR scan reads a line with them (ViewsOCRScanSheet.swift:247-291). The answers are Swift's, printed by
+ * tools/print_ios_ocr_lines.swift; every character here is old enough for ART's Unicode at minSdk 26.
+ */
+class SwiftCharacterTest {
+    @Test
+    fun `a number is a character whose first scalar has a numeric value, whatever its category`() {
+        // Digits (Nd), letter numbers (Nl), other numbers (No), and ideographs and cuneiform Unicode gives a value (Lo).
+        for (number in listOf("7", "٣", "๒", "Ⅻ", "½", "⅚", "①", "²", "㊈", "五", "〇", "萬", "𒀸")) {
+            assertTrue(SwiftText.isNumber(number), number)
+        }
+        // A digit with a mark on it is still one character, and a number; a keycap too.
+        assertTrue(SwiftText.isNumber("3́"))
+        assertTrue(SwiftText.isNumber("1️⃣"))
+        for (other in listOf("a", "É", "-", ".", " ", "日", "́", "🍎", "")) assertFalse(SwiftText.isNumber(other), other)
+    }
+
+    @Test
+    fun `a letter is a character whose first scalar is alphabetic`() {
+        for (letter in listOf("a", "É", "é", "ǅ", "日", "ڈ", "ᚨ", "𝐀", "Ⅻ", "五", "〇", "𒀸")) {
+            assertTrue(SwiftText.isLetter(letter), letter)
+        }
+        for (other in listOf("7", "٣", "½", "①", "3́", "-", ".", " ", "́", "🍎", "")) assertFalse(SwiftText.isLetter(other), other)
+    }
+
+    @Test
+    fun `cases change scalar by scalar, with the full mappings and no context`() {
+        // No final sigma: Swift lowercases every capital sigma to σ.
+        assertEquals("οδοσ τεστ", SwiftText.lowercased("ΟΔΟΣ τεστ"))
+        assertEquals("i̇stanbul", SwiftText.lowercased("İstanbul"))
+        assertEquals("milk & eggs", SwiftText.lowercased("MILK & Eggs"))
+        assertEquals("SSEER", SwiftText.uppercased("ßeer"))
+        assertEquals("FISH", SwiftText.uppercased("ﬁsh"))
+        assertEquals("ʼN", SwiftText.uppercased("ŉ"))
+        assertEquals("J̌", SwiftText.uppercased("ǰ"))
+        assertEquals("Ǆ", SwiftText.uppercased("ǅ"))
+        assertEquals("🍎 APPLES", SwiftText.uppercased("🍎 apples"))
+    }
+
+    @Test
+    fun `strings are equal as Swift compares them, by canonical equivalence`() {
+        assertTrue(SwiftText.equivalent("Café", "Café"))
+        // GREEK ANO TELEIA is canonically a middle dot.
+        assertTrue(SwiftText.equivalent("·", "·"))
+        assertFalse(SwiftText.equivalent("ﬁ", "fi"))
+        assertFalse(SwiftText.equivalent("Milk", "milk"))
+        assertEquals(SwiftText.canonical("Café"), SwiftText.canonical("Café"))
     }
 }

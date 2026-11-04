@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.screens
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -10,12 +12,20 @@ import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
+import com.mwbm.clearlist.core.data.ReceiptPhoto
+import com.mwbm.clearlist.core.featureslogic.OcrFragment
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.feature.receipts.ReceiptImages
+import com.mwbm.clearlist.feature.receipts.ReceiptTextRecognizer
+import com.mwbm.clearlist.feature.receipts.ReceiptsModule
+import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.android.testing.UninstallModules
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,13 +36,31 @@ import org.robolectric.annotation.GraphicsMode
  * TalkBack and touch on the main screens (M14a), walking each screen's semantics: every element a person can act on
  * says what it is (a label from inventory §6 or its own text) and, when tapped, what kind of thing it is (a role), each
  * screen has a heading, every touch target is at least 48 dp each way (Android's minimum; iOS's is 44 pt,
- * docs/ACCESSIBILITY.md), and Google's Accessibility Test Framework finds nothing to fix.
+ * docs/ACCESSIBILITY.md), and Google's Accessibility Test Framework finds nothing to fix. Scan List's photos and their
+ * text are the test's own (Robolectric has no ML Kit or photo library).
  */
 @HiltAndroidTest
+@UninstallModules(ReceiptsModule::class)
 @Config(application = HiltTestApplication::class, qualifiers = "w360dp-h780dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(AndroidJUnit4::class)
 class AccessibilityScreensTest : MainScreensTest() {
+    /** Every photo picked opens. */
+    @BindValue
+    @JvmField
+    val images: ReceiptImages =
+        object : ReceiptImages {
+            override suspend fun load(uri: Uri): Bitmap = createBitmap(8, 8)
+
+            override fun photo(bitmap: Bitmap): ReceiptPhoto = error("Scan List reads the text itself")
+        }
+
+    /** Every photo reads as a short shopping list, Milk's emoji the gallery's (none chosen here). */
+    @BindValue
+    @JvmField
+    val recognizer: ReceiptTextRecognizer =
+        ReceiptTextRecognizer { listOf("- milk", "• Bread", "2) bananas", "Greek yoghurt").map { OcrFragment(it, 1f, null) } }
+
     @Test
     fun home() = check(Screen.HOME)
 
@@ -50,6 +78,12 @@ class AccessibilityScreensTest : MainScreensTest() {
 
     @Test
     fun analytics() = check(Screen.ANALYTICS)
+
+    @Test
+    fun `scan text`() = check(Screen.SCAN_TEXT)
+
+    @Test
+    fun `scan text preview`() = check(Screen.SCAN_TEXT_PREVIEW)
 
     /** A list's add panel, toolbar and rows are each style's own: every style's list is walked. */
     @Test

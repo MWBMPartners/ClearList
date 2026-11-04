@@ -8,14 +8,18 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.di.ClockModule
 import com.mwbm.clearlist.testing.screenshot.captureScreen
+import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.android.testing.UninstallModules
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Clock
 
 /**
  * The main screens at font scale 2.0, Android's largest (M14a): recorded in src/test/screenshots/fontscale for review,
@@ -25,10 +29,16 @@ import org.robolectric.annotation.GraphicsMode
  * and then by a fifth of its scaled size at most.
  */
 @HiltAndroidTest
+@UninstallModules(ClockModule::class)
 @Config(application = HiltTestApplication::class, qualifiers = "w360dp-h780dp-hdpi", fontScale = 2.0f)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(AndroidJUnit4::class)
 class FontScaleScreensTest : MainScreensTest() {
+    /** The month its images were recorded in, whatever today's (a list's seasonal chips follow it). */
+    @BindValue
+    @JvmField
+    val recordedClock: Clock = MainScreensTest.recordedMonth()
+
     private fun check(screen: Screen) {
         open(screen)
         assertEquals(2.0f, context.resources.configuration.fontScale)

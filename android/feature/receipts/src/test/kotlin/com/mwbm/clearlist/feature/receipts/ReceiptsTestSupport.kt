@@ -102,6 +102,13 @@ internal object ReceiptSamples {
         return bitmap
     }
 
+    /** A photographed shopping list, as tools/ios_gallery_ocr.patch reads one for iOS's references (`OCRGallery.lines`). */
+    val listLines: List<String> =
+        listOf("SHOPPING LIST", "- milk", "• Bread", "2) free range eggs", "Bananas", "bread", "Greek yoghurt", "x", "Olive oil")
+
+    /** Groceries' colour in the gallery, whose list Scan List is opened over. */
+    const val GROCERIES_HEX: String = "#34C759"
+
     val tillLines: List<OcrLine> =
         listOf(OcrLine("TESCO", 1f), OcrLine("MILK 1.45", 0.98f), OcrLine("BREAD 1.40", 0.7f), OcrLine("TOTAL 2.85", 1f))
 

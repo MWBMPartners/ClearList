@@ -109,4 +109,32 @@
     <string name="buy_again_no_list">No List to Add To</string>
     <string name="buy_again_no_list_message">Create a shopping list first, then use Buy Again to add this receipt\'s items to it.</string>
     <string name="buy_again_done">Done</string>
+
+    <!-- Scan List, the add bar's Scan text with camera (iOS ViewsOCRScanSheet.swift:54-218), word for word. -->
+    <string name="ocr_title">Scan List</string>
+    <string name="ocr_cancel">Cancel</string>
+    <string name="ocr_rescan">Rescan</string>
+    <string name="ocr_pick_title">Scan a List</string>
+    <string name="ocr_pick_message">Take a photo or choose a screenshot\nto import items automatically.</string>
+    <string name="ocr_take_photo">Take a Photo</string>
+    <string name="ocr_choose_library">Choose from Library</string>
+    <string name="ocr_reading">Reading text…</string>
+    <!-- iOS writes "\(items.count) item\(items.count == 1 ? "" : "s") found" (ViewsOCRScanSheet.swift:150). -->
+    <plurals name="ocr_found">
+        <item quantity="one">%1$d item found</item>
+        <item quantity="other">%1$d items found</item>
+    </plurals>
+    <!-- ViewsOCRScanSheet.swift:155-181. -->
+    <string name="ocr_deselect_all">Deselect All</string>
+    <string name="ocr_select_all">Select All</string>
+    <string name="ocr_select_items">Select Items to Add</string>
+    <!-- iOS writes "Add \(selectedCount) Item\(selectedCount == 1 ? "" : "s")" (ViewsOCRScanSheet.swift:182). -->
+    <plurals name="ocr_add">
+        <item quantity="one">Add %1$d Item</item>
+        <item quantity="other">Add %1$d Items</item>
+    </plurals>
+    <!-- ViewsOCRScanSheet.swift:211-218. -->
+    <string name="ocr_no_text">No Text Found</string>
+    <string name="ocr_no_text_message">Couldn\'t find any text in that photo.\nTry a clearer image with better lighting.</string>
+    <string name="ocr_try_again">Try Again</string>
 </resources>

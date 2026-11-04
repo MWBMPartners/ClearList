@@ -8,9 +8,9 @@ What M14a checked and changed. The iOS app is the reference: its VoiceOver label
 
 | | |
 |---|---|
-| Match | 130: the label as `contentDescription` (or the merged text reads it), a value as `stateDescription`, `.isHeader` as `heading()`, `.isSelected` as `selected`, `.isButton` as `Role.Button`, `children: .combine` as `mergeDescendants`, `.ignore` plus a label as `clearAndSetSemantics`, a hidden image with no label, a named action as a custom action, the Undo bar's announcement as a live region |
+| Match | 132 (130 in M14a, Scan List's 2 in M12q): the label as `contentDescription` (or the merged text reads it), a value as `stateDescription`, `.isHeader` as `heading()`, `.isSelected` as `selected`, `.isButton` as `Role.Button`, `children: .combine` as `mergeDescendants`, `.ignore` plus a label as `clearAndSetSemantics`, a hidden image with no label, a named action as a custom action, the Undo bar's announcement as a live region |
 | Fixed in M14a | 4, below |
-| No Android twin | 21: the Live Activity's 16 (Android's shopping notification instead), the forced emoji keyboard's field (the Jetpack emoji picker), the OCR scan sheet's 2 (no Android screen yet: the add bar's "Scan text with camera" does nothing, a gap for the owner), ContentView's temporary-store banner (none on Android) |
+| No Android twin | 19: the Live Activity's 16 (Android's shopping notification instead), the forced emoji keyboard's field (the Jetpack emoji picker), ContentView's temporary-store banner (none on Android) |
 
 Fixed:
 
@@ -50,8 +50,9 @@ Compose reaches past an element drawn smaller than 48 dp: a touch within the 48 
 | Compact's Quick Add chips | 30 tall, 8 above and below | 9 above and below |
 | Ledger's suggested words (and More…) | 36 tall, 2 above and below (More… its line) | 6 above and below (More… 36 tall) |
 | Settings ▸ Default Accent Color | 30-point circles 10 apart | 18 apart |
+| Scan List's Select All / Deselect All (M12q) | its 13-point line in the section header, 47 points between the bar's buttons and the card | the header's 48 dp, 2 below the buttons so Rescan keeps its reach; the card 3 lower |
 
-`AccessibilityScreensTest` walks each main screen's semantics (Home, a list, Item Details, Settings, shopping mode, Analytics, and a list in each of the other four styles, whose add panels, toolbars and rows are their own) and works out what Compose gives each element to touch, its neighbours taken into account; it fails on anything under 48 × 48 dp, on anything a person can tap, hold, type in or toggle that has no label, on anything tapped that has no role for TalkBack to say (button, tab, switch: VoiceOver says iOS's traits; a field and a toggle say what they are themselves), and on a screen with no heading (iOS's navigation titles and section headers are headers to VoiceOver). The window's top edge doesn't stop a reach (the status bar, drawn over edge to edge, takes touches for the app; Robolectric's windows have none).
+`AccessibilityScreensTest` walks each main screen's semantics (Home, a list, Item Details, Settings, shopping mode, Analytics, a list in each of the other four styles, whose add panels, toolbars and rows are their own, and Scan List's sources and lines, M12q) and works out what Compose gives each element to touch, its neighbours taken into account; it fails on anything under 48 × 48 dp, on anything a person can tap, hold, type in or toggle that has no label, on anything tapped that has no role for TalkBack to say (button, tab, switch: VoiceOver says iOS's traits; a field and a toggle say what they are themselves), and on a screen with no heading (iOS's navigation titles and section headers are headers to VoiceOver). The window's top edge doesn't stop a reach (the status bar, drawn over edge to edge, takes touches for the app; Robolectric's windows have none).
 
 ## 4. The Accessibility Test Framework
 
@@ -59,6 +60,6 @@ Compose reaches past an element drawn smaller than 48 dp: a touch within the 48 
 
 ## 5. On a device (not yet checked)
 
-- **TalkBack** on the emulator: Home (Settings, Archived lists (n), each row "Groceries, …", New list), a list (the toolbar, a row "Milk, details" with its checkbox "Milk, Not collected, Double-tap to mark collected", Who's getting it, Collected's "Show collected items, 3 collected", swipe actions in the actions menu), Item Details (Add Emoji/Change Emoji, Decrease/Increase Quantity, Remove Photo), Settings (each style "Native: Familiar iOS lists, selected"), shopping mode (Close Shopping Mode, Shopping progress, each row's Collect action), Analytics (the section and period tabs, each chart read as one element), a sheet's grabber (Expand, Collapse, Dismiss).
+- **TalkBack** on the emulator: Home (Settings, Archived lists (n), each row "Groceries, …", New list), a list (the toolbar, a row "Milk, details" with its checkbox "Milk, Not collected, Double-tap to mark collected", Who's getting it, Collected's "Show collected items, 3 collected", swipe actions in the actions menu), Item Details (Add Emoji/Change Emoji, Decrease/Increase Quantity, Remove Photo), Settings (each style "Native: Familiar iOS lists, selected"), shopping mode (Close Shopping Mode, Shopping progress, each row's Collect action), Analytics (the section and period tabs, each chart read as one element), a sheet's grabber (Expand, Collapse, Dismiss), Scan List (each line read as its name alone, "Selected" while chosen, a button; "6 items found" a heading).
 - **Accessibility Scanner** (ATF on the device) over the same screens, for contrast and anything the walk can't see.
 - **Font size and display size at their largest** (Settings ▸ Display), the same screens.

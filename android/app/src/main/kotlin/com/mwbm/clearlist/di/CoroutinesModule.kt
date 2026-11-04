@@ -66,8 +66,15 @@ object CoroutinesModule {
     fun storageScope(
         @IoDispatcher io: CoroutineDispatcher,
     ): CoroutineScope = CoroutineScope(SupervisorJob() + io)
+}
 
-    /** Wall-clock time in UTC; the core types take `clock::instant`. */
+/**
+ * Wall-clock time in UTC; the core types take `clock::instant`. A module of its own, so a screenshot test can keep the
+ * month its images were taken in (a list's seasonal Quick Add chips follow it).
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object ClockModule {
     @Provides
     @Singleton
     fun clock(): Clock = Clock.systemUTC()

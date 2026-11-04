@@ -1,12 +1,7 @@
 package com.mwbm.clearlist.feature.receipts
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -66,9 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -166,32 +159,18 @@ public fun ReceiptScannerSheet(
         onDispose { if (activity?.isChangingConfigurations != true) viewModel.close() }
     }
     val context = LocalContext.current
-    val cameraAvailable = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
-    var camera by rememberSaveable { mutableStateOf<CameraAccess?>(null) }
-    // Back from the settings with the camera allowed: the camera opens.
-    LifecycleResumeEffect(camera) {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (camera == CameraAccess.DENIED && granted) camera = CameraAccess.GRANTED
-        onPauseOrDispose {}
-    }
-    val permission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            camera = if (granted) CameraAccess.GRANTED else CameraAccess.DENIED
-        }
+    val cameraAvailable = rememberHasCamera()
+    val cameraState = rememberSaveable { mutableStateOf<CameraAccess?>(null) }
+    var camera by cameraState
+    val openCamera = rememberCameraOpener(cameraState)
     val library =
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(viewModel::process) }
     // iOS's document picker types: images (PNG, JPEG, HEIC…) and PDF.
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::process) }
     val actions =
-        remember(viewModel, context) {
+        remember(viewModel, openCamera) {
             ReceiptScannerActions(
-                scanPaperReceipt = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        camera = CameraAccess.GRANTED
-                    } else {
-                        permission.launch(Manifest.permission.CAMERA)
-                    }
-                },
+                scanPaperReceipt = openCamera,
                 uploadPhoto = { library.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 importFiles = { files.launch(arrayOf("image/*", "application/pdf")) },
                 tryAnotherPhoto = viewModel::tryAnotherPhoto,
@@ -211,14 +190,6 @@ public fun ReceiptScannerSheet(
             onOpenSettings = { context.openAppSettings() },
         )
     }
-}
-
-/** This app's page in the system settings, where a refused camera is turned back on. */
-private fun Context.openAppSettings() {
-    startActivity(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
 }
 
 /** What the scanner's controls do. */
@@ -308,9 +279,9 @@ internal fun ReceiptScannerSheet(
 private val DETENTS = listOf(SheetDetent.Large)
 
 /**
- * "Add Receipt" (iOS `ImageSourcePicker`, ViewsComponentsImagePicker.swift:44-99): the receipt glyph, the title and
- * prompt, the camera (when there is one), the photo library and Files; at the foot, this month's AI scans
- * (`scan-allowance`) once the server has said.
+ * "Add Receipt" ([ImageSourcePicker]): the receipt glyph in the scanner's teal, the title and prompt, the camera (when
+ * there is one), the photo library and Files; at the foot, this month's AI scans (`scan-allowance`) once the server
+ * has said.
  */
 @Composable
 private fun PickSource(
@@ -318,35 +289,16 @@ private fun PickSource(
     actions: ReceiptScannerActions,
     cameraAvailable: Boolean,
 ) {
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(1f))
-        Symbol("doc.text.viewfinder", 64f, ScannerAccent)
-        Spacer(Modifier.height(32.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicText(
-                stringResource(R.string.scanner_add_receipt),
-                Modifier.semantics { heading() },
-                style = appText(24f, SystemLabel.primary(), FontWeight.Bold),
-            )
-            BasicText(
-                stringResource(R.string.scanner_add_receipt_message),
-                style = appText(16f, SystemLabel.secondary()).copy(textAlign = TextAlign.Center),
-            )
-        }
-        Spacer(Modifier.height(32.dp))
-        Column(Modifier.padding(horizontal = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (cameraAvailable) {
-                SourceButton(
-                    stringResource(R.string.scanner_scan_paper),
-                    "camera.fill",
-                    primary = true,
-                    actions.scanPaperReceipt,
-                )
-            }
-            SourceButton(stringResource(R.string.scanner_upload_photo), "photo.on.rectangle.angled", primary = false, actions.uploadPhoto)
-            SourceButton(stringResource(R.string.scanner_import_files), "folder.fill", primary = false, actions.importFiles)
-        }
-        Spacer(Modifier.weight(1f))
+    ImageSourcePicker(
+        title = stringResource(R.string.scanner_add_receipt),
+        message = stringResource(R.string.scanner_add_receipt_message),
+        accent = ScannerAccent,
+        cameraTitle = stringResource(R.string.scanner_scan_paper),
+        libraryTitle = stringResource(R.string.scanner_upload_photo),
+        onCamera = actions.scanPaperReceipt.takeIf { cameraAvailable },
+        onLibrary = actions.uploadPhoto,
+        onFiles = actions.importFiles,
+    ) {
         // iOS `safeAreaInset(edge: .bottom)`: the line sits on the foot, the rest centred above it.
         state.allowance?.let { balance ->
             Row(
@@ -362,32 +314,6 @@ private fun PickSource(
                 )
             }
         }
-    }
-}
-
-/** A source (iOS `sourceButton`): the camera in the accent, the others on the style's field colour. */
-@Composable
-private fun SourceButton(
-    title: String,
-    symbol: String,
-    primary: Boolean,
-    onClick: () -> Unit,
-) {
-    val tokens = ClearlistTheme.tokens
-    val content = if (primary) tokens.onListColor else SystemLabel.primary()
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (primary) ScannerAccent else tokens.colors.field, shape)
-            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
-            .padding(vertical = 15.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Symbol(symbol, 16f, content)
-        BasicText(title, style = appText(16f, content, FontWeight.SemiBold))
     }
 }
 

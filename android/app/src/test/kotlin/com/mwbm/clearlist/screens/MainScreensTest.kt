@@ -1,7 +1,9 @@
 package com.mwbm.clearlist.screens
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
 import androidx.annotation.StringRes
@@ -42,12 +44,16 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.robolectric.Shadows.shadowOf
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import com.mwbm.clearlist.R as AppR
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.feature.home.R as HomeR
 import com.mwbm.clearlist.feature.listdetail.R as ListR
+import com.mwbm.clearlist.feature.receipts.R as ReceiptsR
 import com.mwbm.clearlist.feature.shopping.R as ShoppingR
 
 /**
@@ -81,6 +87,9 @@ abstract class MainScreensTest {
 
     @Inject lateinit var receipts: ReceiptDao
 
+    /** The app's clock: the receipts Analytics shows are seeded by it. */
+    @Inject lateinit var clock: Clock
+
     protected val context: Context = ApplicationProvider.getApplicationContext()
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -94,6 +103,15 @@ abstract class MainScreensTest {
         SETTINGS("settings"),
         SHOPPING("shopping"),
         ANALYTICS("analytics"),
+
+        /** Groceries' Scan text with camera: Scan List's sources. */
+        SCAN_TEXT("scan-text"),
+
+        /**
+         * Scan List with a photo's lines to choose from: the photo picker is answered with a photo, which reads as the
+         * test's own recogniser has it (the subclass binds one; Robolectric has no ML Kit).
+         */
+        SCAN_TEXT_PREVIEW("scan-text-preview"),
     }
 
     @Before
@@ -135,6 +153,8 @@ abstract class MainScreensTest {
             settings.set(AppSetting.SKIPPED_AUTH, true)
             settings.set(AppSetting.APP_STYLE, style)
         }
+        // Robolectric's device has no camera unless it's given one: the add bar's Scan text with camera needs one.
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java))
         compose.waitForIdle()
         val groceries = seedLists()
@@ -159,6 +179,25 @@ abstract class MainScreensTest {
                 waitFor { compose.onAllNodesWithTag("start-shopping-solo").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("start-shopping-solo").tap()
                 waitFor { shows(hasContentDescription(word(ShoppingR.string.shopping_mode_close))) }
+            }
+            Screen.SCAN_TEXT, Screen.SCAN_TEXT_PREVIEW -> {
+                openList(groceries)
+                compose.onNode(hasContentDescription(word(DesignR.string.add_bar_camera)) and hasClickAction()).tap()
+                waitFor { shows(hasText(word(ReceiptsR.string.ocr_pick_title))) }
+                if (screen == Screen.SCAN_TEXT_PREVIEW) {
+                    compose.onNode(hasText(word(ReceiptsR.string.ocr_choose_library)) and hasClickAction()).tap()
+                    compose.waitForIdle()
+                    scenario!!.onActivity { activity ->
+                        val shadow = shadowOf(activity)
+                        val picker = checkNotNull(shadow.nextStartedActivityForResult) { "the photo picker didn't open" }
+                        shadow.receiveResult(
+                            picker.intent,
+                            Activity.RESULT_OK,
+                            Intent().setData(Uri.parse("content://media/picker/0/list.jpg")),
+                        )
+                    }
+                    waitFor { shows(hasText(word(ReceiptsR.string.ocr_deselect_all))) }
+                }
             }
             Screen.ANALYTICS -> {
                 compose
@@ -206,7 +245,7 @@ abstract class MainScreensTest {
     }
 
     private fun seedReceipts() {
-        val now = Instant.now()
+        val now = clock.instant()
         val tesco =
             Receipt(
                 id = UUID.fromString("00000000-0000-4000-8000-0000000000a1"),
@@ -242,13 +281,23 @@ abstract class MainScreensTest {
         createdAt = SEEDED,
     )
 
-    private companion object {
-        const val SETTLE_MILLIS = 3_000L
+    companion object {
+        /**
+         * The app's clock moved back to 29 October 2026, the week the screenshots were recorded, and running from there: a
+         * list's seasonal Quick Add chips follow the month (Toffee Apples, Sweets and Pumpkin in October; Pumpkin Pie,
+         * Sweet Potatoes and Turkey in November), so the screenshot tests bind it (`ClockModule`) to draw the same every
+         * month.
+         */
+        fun recordedMonth(): Clock = Clock.offset(Clock.systemUTC(), Duration.between(Instant.now(), RECORDED))
+
+        private val RECORDED: Instant = Instant.parse("2026-10-29T12:00:00Z")
+
+        private const val SETTLE_MILLIS = 3_000L
 
         /** When the seeded lists and items were made: a fixed time, so the screens that show one draw the same. */
-        val SEEDED: Instant = Instant.parse("2026-10-01T12:00:00Z")
+        private val SEEDED: Instant = Instant.parse("2026-10-01T12:00:00Z")
 
-        val WEEKEND =
+        private val WEEKEND =
             ClearList(
                 id = UUID.fromString("00000000-0000-4000-8000-0000000000b1"),
                 name = "Weekend away",
@@ -257,7 +306,7 @@ abstract class MainScreensTest {
                 createdAt = SEEDED,
                 updatedAt = SEEDED,
             )
-        val CHORES =
+        private val CHORES =
             ClearList(
                 id = UUID.fromString("00000000-0000-4000-8000-0000000000b2"),
                 name = "Chores",

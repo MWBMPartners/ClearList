@@ -4,7 +4,6 @@ import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.LearnedItem
 import com.mwbm.clearlist.core.catalog.SuggestionBank
-import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -202,46 +201,5 @@ public object ListAdd {
                 createdAt = now,
             )
         return if (person != null) item.assigned(person) else item
-    }
-}
-
-/** Lines read from a photo of a handwritten or printed list (iOS `OCRScanSheet.parseItems`). */
-public object ScannedListLines {
-    public data class Line(
-        val name: String,
-        val emoji: String,
-    )
-
-    private val bullets = setOf("-", "•", "–", "—", "*", "✓", "☑", "☐", "□", "✗", "·", "◦", "▪")
-
-    /** Each line once (ignoring case), bullets and numbering removed, first letter capitalised; headers ("PRODUCE") and odd lengths skipped. */
-    public fun parse(
-        lines: List<String>,
-        remembered: Map<String, String>,
-    ): List<Line> {
-        val seen = HashSet<String>()
-        return lines.mapNotNull { raw ->
-            val cleaned = clean(raw)
-            val length = cleaned.graphemeCount()
-            if (length !in 2..80) return@mapNotNull null
-            if (cleaned.count { it.isLetter() } > 1 && cleaned == cleaned.uppercase() && length <= 20) return@mapNotNull null
-            if (!seen.add(cleaned.lowercase())) return@mapNotNull null
-            Line(cleaned, EmojiMemory.customEmoji(cleaned, remembered).orEmpty())
-        }
-    }
-
-    private fun clean(raw: String): String {
-        var s = raw.trim()
-        if (s.isEmpty()) return s
-        val first = s.substring(0, s.offsetByCodePoints(0, 1))
-        if (first in bullets) {
-            s = s.substring(first.length).trim()
-        } else if (s[0].isDigit()) {
-            // "1. ", "2) ", "3: " numbering.
-            val afterDigits = s.dropWhile { it.isDigit() }
-            if (afterDigits.isNotEmpty() && afterDigits[0] in ".):") s = afterDigits.drop(1).trim()
-        }
-        if (s.isEmpty()) return s
-        return s.substring(0, s.offsetByCodePoints(0, 1)).uppercase() + s.substring(s.offsetByCodePoints(0, 1))
     }
 }
