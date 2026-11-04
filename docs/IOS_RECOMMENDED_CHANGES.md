@@ -18,6 +18,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 1.8 | The Linked List picker for a store also offers grocery templates. | Offer real lists only. | Same as iOS for now | M12i |
 | 1.9 | The "Checked off" reply from Siri has a double space ("Checked off  Bread.") when the item has no emoji. | Drop the space with the emoji. | Same as iOS (word for word) | M13c |
 | 1.10 | Several Siri replies don't handle a count of one: "You have 1 items left on your grocery list." (AppIntentsGroceryCountIntent.swift:29, :34; AppIntentsReadGroceryListIntent.swift:32; AppIntentsReadListIntent.swift:33, :36; AppIntentsGetListSummaryIntent.swift:32; AppIntentsCreateListIntent.swift:36). Only Add to Grocery List and Add Items to List get one right. | Use "1 item" for one, in every reply. | Same as iOS (word for word); seen on the emulator | iteration 113 |
+| 1.11 | On Scan List's "No Text Found", the Try Again label is unreadable in Ledger: black on black in light mode, white on white in dark (ViewsOCRScanSheet.swift:218-220), as 1.3. | Use the fill's contrasting ink. | Readable | M12q |
 
 ## 2. Better behaviour Android already has (bring iOS in line)
 
@@ -26,6 +27,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 2.1 | A new Apple Watch opens on "Couldn't Sync Changes" before the phone has sent any lists. | A new watch starts quietly with the "open Clearlist on your phone" empty state. | There's no failure to report yet; an error on first launch looks broken. | M13d |
 | 2.2 | Tapping a notification while Settings is open pushes the list *under* the Settings sheet, which stays up until closed. New List does go away. | Every notification tap closes whatever sheet is up and shows the list. | The tap is a request to see that list; leaving Settings on top hides it, and the two sheets behave differently. | iteration 108 (under M12i) |
 | 2.3 | About has no Privacy Policy row. | Settings ▸ About ▸ Privacy Policy opens `/privacy`. | Play requires it, and App Review guideline 5.1.1(i) asks for an easily reached policy link too. | M14d |
+| 2.4 | Scan List's Select All / Deselect All is only its 13-point text in the section header, well under the 44-point minimum touch target. | Select All has a full 48 dp target. | Easier to hit, and meets Apple's own 44-point guideline. | M12q |
 
 ## 3. Both apps: decide once, change both
 
@@ -37,6 +39,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 3.4 | Only the 20 most recently visited stores are watched for arrival, so a newly added store that hasn't been visited may never be watched. | Pick the 20 nearest to the current location, or always include stores added recently. | M12i |
 | 3.5 | Loyalty cards have no edit screen, and the screen doesn't brighten when showing the barcode. | Add an edit screen, and raise brightness while a card's code is shown, as wallet apps do. | M12g |
 | 3.6 | Adding a store links no list, and swiping a store away deletes it without asking. | Offer the list link while adding, and give delete an undo. | M12i |
+| 3.7 | A line Scan List misreads can't be corrected before adding: it has to be added, then renamed. | Let each line be edited in the preview (the model's `name` is already a `var`). | M12q |
 
 ## 4. iOS project setup
 
