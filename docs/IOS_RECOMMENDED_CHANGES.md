@@ -19,6 +19,18 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 1.9 | The "Checked off" reply from Siri has a double space ("Checked off  Bread.") when the item has no emoji. | Drop the space with the emoji. | Same as iOS (word for word) | M13c |
 | 1.10 | Several Siri replies don't handle a count of one: "You have 1 items left on your grocery list." (AppIntentsGroceryCountIntent.swift:29, :34; AppIntentsReadGroceryListIntent.swift:32; AppIntentsReadListIntent.swift:33, :36; AppIntentsGetListSummaryIntent.swift:32; AppIntentsCreateListIntent.swift:36). Only Add to Grocery List and Add Items to List get one right. | Use "1 item" for one, in every reply. | Same as iOS (word for word); seen on the emulator | iteration 113 |
 | 1.11 | On Scan List's "No Text Found", the Try Again label is unreadable in Ledger: black on black in light mode, white on white in dark (ViewsOCRScanSheet.swift:218-220), as 1.3. | Use the fill's contrasting ink. | Readable | M12q |
+| 1.12 | Scan Receipt shows on a grocery *template* (ViewsListDetailView.swift:992-996), and the review then checks off the template's items (ViewsReceiptReviewView.swift:753-757). | Hide Scan Receipt on templates. | Same as iOS for now | parity audit |
+| 1.13 | On a view-only copy the checkbox still bounces, plays its haptic and shows confetti (ViewsComponentsItemRow.swift:256-267, before the guard at ViewsListDetailView.swift:1388). | Check the guard before the animation and haptic. | Same as iOS for now | parity audit |
+| 1.14 | "Couldn't change alerts…" plays the *success* haptic (ViewsListDetailView.swift:1428 → `showTemplateToast`, :1071). | Play the error haptic. | Same as iOS for now | parity audit |
+| 1.15 | A shake with nothing to suggest still plays the haptic and starts the cooldown (ViewsListDetailView.swift:1625-1646). | Do nothing when there's nothing to suggest. | Same as iOS for now | parity audit |
+| 1.16 | Export's From date can be set after To, which exports nothing (ViewsExportSheet.swift:110-114). | Keep From ≤ To (limit each picker by the other). | Same as iOS for now | parity audit |
+| 1.17 | Loyalty Cards' Save and Household's Add accept a name of only spaces (ViewsLoyaltyCardsView.swift:285, ViewsHouseholdView.swift:267). | Trim before the empty check. | Same as iOS for now | parity audit |
+| 1.18 | Add Loyalty Card's Custom keeps the last template's colour and barcode format (ViewsLoyaltyCardsView.swift:211-219). | Reset them when Custom is chosen. | Same as iOS for now | parity audit |
+| 1.19 | A receipt with no lines saves as fully verified, because `allSatisfy` on an empty list is true (ViewsReceiptReviewView.swift:621). | Treat an empty receipt as unverified. | Same as iOS for now | parity audit |
+| 1.20 | Shopping under a person filter counts the filtered rows over the whole list's total (ViewsShoppingModeView.swift:170-174, :198-199). | Count both from the same rows. | Same as iOS for now | parity audit |
+| 1.21 | Clearing the Anthropic key shows "Saved ✓" (ViewsSettingsView.swift:616-617), and its 2 s timer isn't cancelled (:657). | Say "Cleared" (or nothing), and restart the timer on each save. | Restarts the timer | parity audit |
+| 1.22 | "Add 1 Items to {list}" in Import Recipe (ViewsRecipeImportSheet.swift:200). | "Add 1 Item". | Same as iOS for now | parity audit |
+| 1.23 | The phone's alert for a refused Watch tick says "Reopen this action and try again" (UtilitiesAppGroup.swift:349, ContentView.swift:206-212), which makes no sense on the phone. | Word it for the Watch ("Try again on your Watch"). | Same as iOS for now | parity audit |
 
 ## 2. Better behaviour Android already has (bring iOS in line)
 
@@ -30,6 +42,10 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 2.4 | Scan List's Select All / Deselect All is only its 13-point text in the section header, well under the 44-point minimum touch target. | Select All has a full 48 dp target. | Easier to hit, and meets Apple's own 44-point guideline. | M12q |
 | 2.5 | Most text uses `Font.app(size:)`, which ignores Dynamic Type, so people who set large text get almost no enlargement. | Text grows with the system font size, and fits at its largest (2.0). | Large-text users can read the app; this is an accessibility gap, not just polish. | M14a, iteration 115 |
 | 2.6 | Item Details' "Details", "Notes" and "Info" headers (ViewsItemDetailSheet.swift:600-607) and the Collected toggle (ViewsListDetailView.swift:1681-1693) aren't marked as headers. | They're headings, so screen-reader heading navigation reaches them. | Add `.accessibilityAddTraits(.isHeader)` so VoiceOver's headings rotor finds them. | iteration 115 |
+| 2.7 | A shake fires under Schedule & Reminders: `isPresentingSomething` (ViewsListDetailView.swift:102-110) leaves that sheet out. | The shake guard counts every sheet. | A suggestion sheet popping over another sheet is confusing. | parity audit |
+| 2.8 | `clearlist://addItems` matches list ids only in iOS's upper-case spelling (ContentView.swift:737). | Matches ids in any case. | UUIDs are case-insensitive; the backend writes them lower-case. | parity audit |
+| 2.9 | The Receipts tab's camera button has no accessibility label (ViewsReceiptsHistoryView.swift:82-84). | Reads "Scan Receipt". | VoiceOver users hear an unnamed button. | parity audit |
+| 2.10 | A checkbox tap plays two haptics (ViewsComponentsItemRow.swift:259 and ViewsListDetailView.swift:1391). | Plays one. | A double buzz feels like an error. | parity audit |
 
 ## 3. Both apps: decide once, change both
 
@@ -43,6 +59,10 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 3.6 | Adding a store links no list, and swiping a store away deletes it without asking. | Offer the list link while adding, and give delete an undo. | M12i |
 | 3.7 | A line Scan List misreads can't be corrected before adding: it has to be added, then renamed. | Let each line be edited in the preview (the model's `name` is already a `var`). | M12q |
 | 3.8 | Several colours fall below the 4.5:1 contrast minimum: the placeholder (1.7:1), Item Details' tertiary text (1.7:1), `textTertiary` (3.1:1), white on systemGreen for Done Shopping (2.2:1), half-strength captions (4.0:1). Play's pre-launch report will likely flag them on Android. | Darken them on both apps, or accept the report's warnings. | iteration 115 |
+| 3.9 | Item Details' Add Photo shows a camera glyph but opens only the photo library (ViewsItemDetailSheet.swift:125-126, ViewsComponentsImagePicker.swift:14). | Offer Take a Photo too, or use a photo glyph. | parity audit |
+| 3.10 | A full swipe on an invite link revokes it with no question and no undo (ViewsShareListSheet.swift:341-355). | Ask first, or offer Undo. | parity audit |
+| 3.11 | Combined shopping (several lists at once) has no Tell everyone, Scan Receipt, Save Store Location or "shopping now" (ViewsCombinedShoppingModeView.swift:97-198). | Bring it in line with single-list shopping. | parity audit |
+| 3.12 | Any other app on the phone can open `clearlist://addItems` (and, on Android, the shortcut links) to add items, create lists or check items off, limited only by the AI & Automation switches. | Accept links that write only from the system's own surfaces (Siri/Shortcuts, the launcher, Assistant), or ask before writing. | parity audit; Android task M14h |
 
 ## 4. iOS project setup
 
