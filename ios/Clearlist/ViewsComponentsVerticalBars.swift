@@ -175,6 +175,9 @@ private struct StyleRailModifier<Header: View>: ViewModifier {
         content.safeAreaInset(edge: edge ?? .trailing, spacing: 0) {
             if let edge {
                 StyleRail(edge: edge, tabs: tabs) { header }
+                    // The rail runs on down behind the keyboard, its tab
+                    // switch at the foot, as a tab bar along the bottom would.
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
             }
         }
     }
@@ -229,7 +232,10 @@ struct StyleRail<Header: View>: View {
             }
         }
         .frame(width: Self.width)
-        .frame(maxHeight: .infinity)
+        // Never taller than the screen beside it: where the rail doesn't fit
+        // (the keyboard up on the Duo open), its foot runs on below, out of
+        // sight, rather than stretching the screen past the top and bottom.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { proxy in
             if #available(iOS 27.1, macOS 27.1, *) {
                 return RailLayout.headerTop(occlusions: proxy.reservedRegions(kind: .occlusion).map(\.frame),
