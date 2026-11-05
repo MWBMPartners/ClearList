@@ -23,6 +23,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.room3.Room
@@ -72,8 +73,10 @@ import com.mwbm.clearlist.core.sync.ListAlertsHost
 import com.mwbm.clearlist.core.sync.NotifyReply
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,13 +109,24 @@ class SettingsEntryTest {
             .setDriver(AndroidSQLiteDriver())
             .build()
 
-    /** The sheet's view model, cleared (its reads of the database stopped) before the database closes. */
+    /** The sheet's view model, cleared before the database closes. */
     private val viewModels = ViewModelStore()
 
+    /** The view models' coroutines: they read the database, on Room's IO thread. */
+    private val viewModelJobs = mutableListOf<Job>()
+
+    /**
+     * Clearing the view model cancels its reads, but one already running on Room's IO thread runs on until it returns,
+     * and its coroutine ends on the main looper. The database closes once every coroutine that can reach it (the view
+     * models' and the app scope's) has ended: closed under a read, it fails that read ("connection pool has been
+     * closed"), and the test with it.
+     */
     @After
     fun tearDown() {
         viewModels.clear()
         scope.cancel()
+        val users = viewModelJobs + scope.coroutineContext.job
+        waitFor { users.all { it.isCompleted } }
         db.close()
     }
 
@@ -163,7 +177,9 @@ class SettingsEntryTest {
                     )
                 }
             }
-        return ViewModelProvider.create(viewModels, factory)[SettingsViewModel::class]
+        return ViewModelProvider.create(viewModels, factory)[SettingsViewModel::class].also {
+            viewModelJobs += it.viewModelScope.coroutineContext.job
+        }
     }
 
     /** The sheet over a screen themed from the settings, as the app's shell themes everything. */
