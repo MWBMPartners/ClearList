@@ -2,11 +2,13 @@ package com.mwbm.clearlist.core.common
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 /**
  * Locale-aware currency formatting and input parsing (iOS `CurrencyFormat`,
@@ -78,21 +80,38 @@ public object CurrencyFormat {
     /** The currency's usual number of minor-unit digits (GBP 2, JPY 0, BHD 3), within 0…4. */
     public fun fractionDigits(code: String): Int = digits.getOrPut(code) { (currency(code)?.defaultFractionDigits ?: 2).coerceIn(0, 4) }
 
-    /** [value] as currency with a fixed number of fraction digits. */
+    /**
+     * [value] as currency with a fixed number of fraction digits: the amount written with the locale's own decimal and
+     * grouping separators, as its numbers are (and as typed amounts are read, [parseInput]), between the currency
+     * format's prefix and suffix for the sign. ART's money symbols for English with a European region (en-DE, en-FR,
+     * en-NL) keep English's ".", so its currency format wrote £57.82 on a German phone, whose numbers read "1.234,5"
+     * and where iOS writes 57,82 £ (M14b device check); the JDK, like iOS, uses the region's.
+     */
     public fun string(
         value: Double,
         fractionDigits: Int,
         code: String,
         locale: Locale = Locale.getDefault(),
-    ): String =
-        NumberFormat
-            .getCurrencyInstance(locale)
-            .apply {
+    ): String {
+        val money =
+            NumberFormat.getCurrencyInstance(locale).apply {
                 currency(code)?.let { currency = it }
                 minimumFractionDigits = fractionDigits
                 maximumFractionDigits = fractionDigits
                 roundingMode = RoundingMode.HALF_EVEN
-            }.format(asWritten(value))
+            }
+        if (money !is DecimalFormat || !value.isFinite()) return money.format(asWritten(value))
+        val amount =
+            NumberFormat.getInstance(locale).apply {
+                minimumFractionDigits = fractionDigits
+                maximumFractionDigits = fractionDigits
+                roundingMode = RoundingMode.HALF_EVEN
+                isGroupingUsed = true
+            }
+        val negative = value < 0.0 || (value == 0.0 && 1.0 / value < 0.0)
+        val body = amount.format(asWritten(abs(value)))
+        return if (negative) money.negativePrefix + body + money.negativeSuffix else money.positivePrefix + body + money.positiveSuffix
+    }
 
     /** "£1.50", "¥150": the currency's usual decimals (iOS `asCurrency`). */
     public fun asCurrency(

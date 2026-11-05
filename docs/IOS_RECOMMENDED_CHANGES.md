@@ -28,6 +28,8 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 2.2 | Tapping a notification while Settings is open pushes the list *under* the Settings sheet, which stays up until closed. New List does go away. | Every notification tap closes whatever sheet is up and shows the list. | The tap is a request to see that list; leaving Settings on top hides it, and the two sheets behave differently. | iteration 108 (under M12i) |
 | 2.3 | About has no Privacy Policy row. | Settings ▸ About ▸ Privacy Policy opens `/privacy`. | Play requires it, and App Review guideline 5.1.1(i) asks for an easily reached policy link too. | M14d |
 | 2.4 | Scan List's Select All / Deselect All is only its 13-point text in the section header, well under the 44-point minimum touch target. | Select All has a full 48 dp target. | Easier to hit, and meets Apple's own 44-point guideline. | M12q |
+| 2.5 | Most text uses `Font.app(size:)`, which ignores Dynamic Type, so people who set large text get almost no enlargement. | Text grows with the system font size, and fits at its largest (2.0). | Large-text users can read the app; this is an accessibility gap, not just polish. | M14a, iteration 115 |
+| 2.6 | Item Details' "Details", "Notes" and "Info" headers (ViewsItemDetailSheet.swift:600-607) and the Collected toggle (ViewsListDetailView.swift:1681-1693) aren't marked as headers. | They're headings, so screen-reader heading navigation reaches them. | Add `.accessibilityAddTraits(.isHeader)` so VoiceOver's headings rotor finds them. | iteration 115 |
 
 ## 3. Both apps: decide once, change both
 
@@ -40,6 +42,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 3.5 | Loyalty cards have no edit screen, and the screen doesn't brighten when showing the barcode. | Add an edit screen, and raise brightness while a card's code is shown, as wallet apps do. | M12g |
 | 3.6 | Adding a store links no list, and swiping a store away deletes it without asking. | Offer the list link while adding, and give delete an undo. | M12i |
 | 3.7 | A line Scan List misreads can't be corrected before adding: it has to be added, then renamed. | Let each line be edited in the preview (the model's `name` is already a `var`). | M12q |
+| 3.8 | Several colours fall below the 4.5:1 contrast minimum: the placeholder (1.7:1), Item Details' tertiary text (1.7:1), `textTertiary` (3.1:1), white on systemGreen for Done Shopping (2.2:1), half-strength captions (4.0:1). Play's pre-launch report will likely flag them on Android. | Darken them on both apps, or accept the report's warnings. | iteration 115 |
 
 ## 4. iOS project setup
 

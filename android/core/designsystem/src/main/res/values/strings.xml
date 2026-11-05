@@ -58,7 +58,11 @@
     <string name="countdown_its_time">It\'s time!</string>
     <string name="countdown_label">Countdown: %1$s</string>
     <string name="countdown_reached">Event time reached</string>
-    <!-- The sheet grabber's TalkBack actions, Android only: UIKit's grabber offers them to VoiceOver itself. -->
+    <!--
+        The sheet grabber's label and TalkBack actions, Android only: UIKit's grabber is a VoiceOver element of its
+        own ("Sheet Grabber") with these actions. Without a label TalkBack never focused it, so none could be used.
+    -->
+    <string name="sheet_grabber">Sheet Grabber</string>
     <string name="sheet_expand">Expand</string>
     <string name="sheet_collapse">Collapse</string>
     <!-- And closing it, in the app's own word for that (ViewsHomeView.swift:493). -->

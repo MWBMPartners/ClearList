@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +65,10 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  * @param secondLine [ItemSecondLine.of].
  * @param compactMeta [ItemRowText.compactMeta]; drawn in Compact only.
  * @param isMine the item is assigned to the user and still to get.
+ * @param labelledByRow the row around it has a label of its own ("Milk, details", iOS's `accessibilityLabel`), which
+ *   TalkBack would read before the row's words rather than in place of them (Compose reads a merged element's
+ *   description first, then its children's): the words are hidden from TalkBack, as iOS's label replaces them, and
+ *   the checkbox and [assignControl] stay apart. Tests still find them.
  */
 @Composable
 public fun ItemRow(
@@ -78,8 +84,10 @@ public fun ItemRow(
     compactMeta: String? = null,
     isMine: Boolean = false,
     isNewFromCollaborator: Boolean = false,
+    labelledByRow: Boolean = false,
     assignControl: @Composable RowScope.() -> Unit = {},
 ) {
+    val words = if (labelledByRow) Modifier.semantics { hideFromAccessibility() } else Modifier
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val row = tokens.metrics.itemRow
@@ -145,26 +153,26 @@ public fun ItemRow(
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(
                     name,
-                    Modifier.weight(1f, fill = false),
+                    Modifier.weight(1f, fill = false).then(words),
                     style = row.name.style(nameColor).copy(textDecoration = if (isChecked) TextDecoration.LineThrough else null),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (hasPhoto) {
-                    Symbol("camera.fill", 11f, colors.textTertiary, contentDescription = stringResource(R.string.item_has_photo))
+                    Symbol("camera.fill", 11f, colors.textTertiary, words, contentDescription = stringResource(R.string.item_has_photo))
                 }
             }
-            secondLine?.let { SecondLine(it, base) }
+            secondLine?.let { SecondLine(it, base, words) }
         }
         // SwiftUI's Spacer(minLength: 6) between the text and what follows.
         Spacer(Modifier.width(6.dp))
         if (compact && compactMeta != null) {
-            BasicText(compactMeta, style = AppFont.appNumber(12f).copy(color = colors.textTertiary), maxLines = 1)
+            BasicText(compactMeta, words, style = AppFont.appNumber(12f).copy(color = colors.textTertiary), maxLines = 1)
         }
         if (quantityText.isNotEmpty()) {
             BasicText(
                 quantityText,
-                Modifier
+                words
                     .background(colors.field, StyleMetrics.Capsule)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 style = row.quantity.style(colors.textSecondary),
@@ -179,6 +187,7 @@ public fun ItemRow(
 private fun SecondLine(
     line: ItemSecondLine,
     base: Color,
+    words: Modifier,
 ) {
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
@@ -192,7 +201,7 @@ private fun SecondLine(
                 PersonAvatar(line.person, 14.dp)
                 BasicText(
                     if (me) stringResource(R.string.item_yours) else line.person.name,
-                    Modifier.weight(1f, fill = false),
+                    Modifier.weight(1f, fill = false).then(words),
                     style = style,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -200,6 +209,7 @@ private fun SecondLine(
                 line.dueText?.let {
                     BasicText(
                         stringResource(R.string.item_due_beside_person, it),
+                        words,
                         style = style.copy(color = if (line.isOverdue) red else colors.textSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -209,26 +219,28 @@ private fun SecondLine(
         }
         is ItemSecondLine.DueAndNote ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                line.dueText?.let { LabelText(it, "clock", if (line.isOverdue) red else colors.textSecondary) }
+                line.dueText?.let { LabelText(it, "clock", if (line.isOverdue) red else colors.textSecondary, words) }
                 if (line.note.isNotEmpty()) {
                     BasicText(
                         stringResource(if (line.dueText == null) R.string.item_note else R.string.item_note_beside_due, line.note),
+                        words,
                         style = appText(12f, colors.textSecondary),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        is ItemSecondLine.Recipe -> LabelText(line.name, "fork.knife", colors.textSecondary)
+        is ItemSecondLine.Recipe -> LabelText(line.name, "fork.knife", colors.textSecondary, words)
         is ItemSecondLine.CollectedBy ->
             BasicText(
                 stringResource(R.string.item_collected_by, line.name),
+                words,
                 style = appText(12f, colors.textTertiary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         is ItemSecondLine.Added ->
-            BasicText(line.text, style = appText(12f, colors.textTertiary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(line.text, words, style = appText(12f, colors.textTertiary), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -242,10 +254,11 @@ private fun LabelText(
     text: String,
     symbol: String,
     color: Color,
+    words: Modifier,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(LABEL_SPACING), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(LABEL_ICON_COLUMN), contentAlignment = Alignment.Center) { Symbol(symbol, LABEL_ICON_SIZE, color) }
-        BasicText(text, style = appText(12f, color), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(text, words, style = appText(12f, color), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

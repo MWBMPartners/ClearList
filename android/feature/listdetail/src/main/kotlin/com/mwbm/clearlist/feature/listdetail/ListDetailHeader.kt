@@ -219,7 +219,7 @@ internal fun CollaboratorAvatars(
         val height = placeables.maxOfOrNull { it.height } ?: 0
         layout(width, height) {
             // Earlier avatars sit on top, as iOS's zIndex orders them.
-            placeables.forEachIndexed { index, placeable -> placeable.place(step * index, 0, (placeables.size - index).toFloat()) }
+            placeables.forEachIndexed { index, placeable -> placeable.placeRelative(step * index, 0, (placeables.size - index).toFloat()) }
         }
     }
 }

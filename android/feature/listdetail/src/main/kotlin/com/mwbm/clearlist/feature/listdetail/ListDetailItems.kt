@@ -46,6 +46,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -283,11 +284,13 @@ internal fun CollectedHeader(
                 .semantics(mergeDescendants = true) {
                     contentDescription = toggleLabel
                     stateDescription = value
+                    // The group's title is this button's face, so the button is the heading TalkBack finds.
+                    heading()
                 }.padding(padding),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StyleSectionTitle(stringResource(R.string.collected_title), Modifier.weight(1f), detail = "$count")
+            StyleSectionTitle(stringResource(R.string.collected_title), Modifier.weight(1f), detail = "$count", labelledByParent = true)
             Symbol(if (isExpanded) "chevron.up" else "chevron.down", 11f, tokens.colors.textSecondary)
         }
         if (onClear != null) {
@@ -416,7 +419,7 @@ private fun ItemEntry(
                 state,
                 item,
             ) {
-                ItemRowFor(item, content, state, onToggle = { if (canEdit) actions.toggle(item.id) }) {
+                ItemRowFor(item, content, state, onToggle = { if (canEdit) actions.toggle(item.id) }, labelledByRow = open != null) {
                     if (canEdit && content.roster.showsControls && !item.isChecked) AssignButton(item, content, assign, someoneElse)
                 }
             }
@@ -433,13 +436,17 @@ private fun ItemEntry(
     }
 }
 
-/** The design system's [ItemRow] for [item]: its emoji, amount, photo badge, second line, Compact's meta and the glow. */
+/**
+ * The design system's [ItemRow] for [item]: its emoji, amount, photo badge, second line, Compact's meta and the glow.
+ * [labelledByRow]: the row around it reads "Milk, details" in place of its words.
+ */
 @Composable
 internal fun ItemRowFor(
     item: ListItem,
     content: ListDetailContent,
     state: ListDetailState,
     onToggle: () -> Unit,
+    labelledByRow: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val style = ClearlistTheme.style
@@ -482,6 +489,7 @@ internal fun ItemRowFor(
         compactMeta = ItemRowText.compactMeta(list.isSharedRemotely, item.isChecked, item.addedBy, item.createdAt, now),
         isMine = assignee?.isMe == true,
         isNewFromCollaborator = item.id in state.recentlyChanged,
+        labelledByRow = labelledByRow,
         assignControl = trailing,
     )
 }

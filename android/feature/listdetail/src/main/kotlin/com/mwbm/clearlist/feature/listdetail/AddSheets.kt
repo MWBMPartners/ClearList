@@ -164,7 +164,8 @@ private fun MoreRow(
         position,
         Modifier
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { selected = isAdded },
+            // "Selected" once added; not "Not selected" on every other item, where iOS says nothing.
+            .semantics(mergeDescendants = true) { if (isAdded) selected = true },
     ) {
         Column(Modifier.weight(1f).padding(vertical = ROW_TEXT_PADDING), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
@@ -371,9 +372,9 @@ internal fun SheetBar(
         val x = if (text.width <= constraints.maxWidth - 2 * margin) centred else leadingEdge
         layout(constraints.maxWidth, constraints.maxHeight) {
             val middle = centre?.roundToPx() ?: (constraints.maxHeight / 2)
-            start.place(0, middle - start.height / 2)
-            text.place(x, middle - text.height / 2)
-            end.place(constraints.maxWidth - end.width, middle - end.height / 2)
+            start.placeRelative(0, middle - start.height / 2)
+            text.placeRelative(x, middle - text.height / 2)
+            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
         }
     }
 }

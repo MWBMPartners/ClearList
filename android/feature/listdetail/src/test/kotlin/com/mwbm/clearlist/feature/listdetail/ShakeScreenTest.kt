@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -178,7 +177,8 @@ class ShakeScreenTest {
                 hasText("Butter") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button),
                 useUnmergedTree = false,
             )
-        butter.assertIsNotSelected()
+        // No state until added: iOS says nothing, and TalkBack read "Not selected" before each one (M14a device check).
+        butter.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
         compose.onNodeWithText("Dismiss").assertIsDisplayed()
 
         compose.onNodeWithText("Salt").performClick()

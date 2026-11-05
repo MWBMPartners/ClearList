@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -228,8 +229,8 @@ public fun rememberClearlistSheetState(
  * detent over a dimmed window (black 20%, 50% in dark mode) and rests at [ClearlistSheetState.detents]; below
  * large it floats 8 dp in from the edges with 36 dp corners, at large it reaches them. Drag it (or scroll its
  * content past the top) to move between detents or, when dismissible, down and away; tapping the dim, Back or
- * TalkBack's Dismiss action closes it too. With several detents it shows iOS's grabber, which offers Expand and
- * Collapse to TalkBack. A keyboard raises it to large, as on iOS. [onDismissRequest] runs once it has slid away.
+ * TalkBack's Dismiss action closes it too. With several detents it shows iOS's grabber, "Sheet Grabber" to TalkBack,
+ * which offers Expand and Collapse. A keyboard raises it to large, as on iOS. [onDismissRequest] runs once it has slid away.
  *
  * It's a full-screen dialog window, so it covers the tab bar as an iOS sheet does. Content draws on [containerColor]
  * (the style's canvas, as the app's `styledList` sheets do) and should pad itself for the keyboard (`imePadding`).
@@ -371,6 +372,7 @@ public fun ClearlistSheetLayout(
         val shape = RoundedCornerShape(SHEET_RADIUS, SHEET_RADIUS, bottomRadius, bottomRadius)
         val drag = rememberDraggableState { delta -> state.dragBy(delta) }
         val nestedScroll = remember(state) { SheetNestedScroll(state, scope, onDismiss) }
+        val grabberLabel = stringResource(R.string.sheet_grabber)
         val expandLabel = stringResource(R.string.sheet_expand)
         val collapseLabel = stringResource(R.string.sheet_collapse)
         val dismissLabel = stringResource(R.string.sheet_dismiss)
@@ -386,7 +388,7 @@ public fun ClearlistSheetLayout(
                     val placeable = measurable.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
                     // Raised by [lift] (a keyboard under a sheet that can't grow), never above the status bar.
                     val shown = if (lift > 0f) maxOf(top - lift, topInset) else top
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, shown.roundToInt()) }
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(insetPx, shown.roundToInt()) }
                 }.clip(shape)
                 .background(containerColor, shape)
                 .draggable(
@@ -409,6 +411,8 @@ public fun ClearlistSheetLayout(
                             if (tokens.darkMode) GRABBER_DARK else GRABBER_LIGHT,
                             RoundedCornerShape(GRABBER_HEIGHT / 2),
                         ).semantics {
+                            // TalkBack focuses only what says something: without a label its actions were out of reach.
+                            contentDescription = grabberLabel
                             customActions =
                                 buildList {
                                     if (index > 0) {

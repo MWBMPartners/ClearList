@@ -71,7 +71,7 @@ private fun DismissButton(
                 // iOS `.padding(.vertical, -10)`: the target reaches into the card's padding without making it taller.
                 val placeable = measurable.measure(constraints)
                 val trim = overhang.roundToPx()
-                layout(placeable.width, (placeable.height - 2 * trim).coerceAtLeast(0)) { placeable.place(0, -trim) }
+                layout(placeable.width, (placeable.height - 2 * trim).coerceAtLeast(0)) { placeable.placeRelative(0, -trim) }
             }.size(hit)
             .clip(StyleMetrics.Capsule)
             .clickable(role = Role.Button, onClick = onClick)

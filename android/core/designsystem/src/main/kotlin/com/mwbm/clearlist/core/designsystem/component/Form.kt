@@ -220,25 +220,33 @@ public fun FormToggleRow(
 ) {
     val colors = ClearlistTheme.colors
     val inline = symbol != null && !iconAbove
+    val vertical = if (caption != null) CAPTION_ROW_PADDING else SWITCH_ROW_PADDING
     FormRow(
         position,
         modifier
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .then(if (enabled) Modifier else Modifier.alpha(DISABLED_ALPHA)),
         separatorStart = if (inline) CARD_PADDING + LABEL_ICON_WIDTH else CARD_PADDING,
-        vertical = if (caption != null) CAPTION_ROW_PADDING else SWITCH_ROW_PADDING,
+        vertical = vertical,
     ) {
-        if (caption != null || iconAbove) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CAPTION_SPACING)) {
-                if (iconAbove && symbol != null) Symbol(symbol, 17f, colors.text)
-                BasicText(title, style = formBody(colors.text))
-                caption?.let { BasicText(it, style = formTextStyle(AppTextStyle.CAPTION, formSecondaryText())) }
-            }
-        } else {
-            FormRowTitle(title, symbol.takeIf { inline })
-        }
-        Spacer(Modifier.width(SWITCH_GAP))
-        FormSwitch(checked)
+        // The switch goes under the title when the title's longest word won't fit beside it (the largest font and
+        // display size split words there).
+        LabelValueRow(
+            // As tall as the row inside its padding, so the icon centres on the row as it did in a Row.
+            Modifier.weight(1f).heightIn(min = ROW_MIN_HEIGHT - vertical * 2),
+            gap = SWITCH_GAP,
+            label = {
+                if (caption != null || iconAbove) {
+                    Column(verticalArrangement = Arrangement.spacedBy(CAPTION_SPACING)) {
+                        if (iconAbove && symbol != null) Symbol(symbol, 17f, colors.text)
+                        BasicText(title, style = formBody(colors.text))
+                        caption?.let { BasicText(it, style = formTextStyle(AppTextStyle.CAPTION, formSecondaryText())) }
+                    }
+                } else {
+                    FormRowTitle(title, symbol.takeIf { inline })
+                }
+            },
+        ) { FormSwitch(checked) }
     }
 }
 
@@ -330,6 +338,8 @@ public fun FormValueRow(
     val colors = ClearlistTheme.colors
     FormRow(position, Modifier.semantics(mergeDescendants = true) {}) {
         BasicText(title, Modifier.weight(1f), style = formBody(colors.text))
+        // SwiftUI's Spacer keeps 8 points: at the largest font size a title ran into its value.
+        Spacer(Modifier.width(8.dp))
         BasicText(value, style = formBody(formSecondaryText()), maxLines = 1)
     }
 }

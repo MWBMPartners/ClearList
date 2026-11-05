@@ -114,9 +114,9 @@ internal fun SheetBar(
         val x = if (text.width <= constraints.maxWidth - 2 * margin) centred else leadingEdge
         layout(constraints.maxWidth, constraints.maxHeight) {
             val middle = centre.roundToPx()
-            start.place(0, middle - start.height / 2)
-            text.place(x, middle - text.height / 2)
-            end.place(constraints.maxWidth - end.width, middle - end.height / 2)
+            start.placeRelative(0, middle - start.height / 2)
+            text.placeRelative(x, middle - text.height / 2)
+            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
         }
     }
 }

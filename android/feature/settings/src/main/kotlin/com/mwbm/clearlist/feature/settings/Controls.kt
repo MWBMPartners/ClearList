@@ -211,7 +211,14 @@ internal fun ListTypePicker(
                         Box(Modifier.width(PICKER_ICON_WIDTH), contentAlignment = Alignment.Center) {
                             Symbol(listTypeSymbol(selection), 17f, colors.text)
                         }
-                        BasicText(chosen, style = body(colors.accent), maxLines = 1)
+                        // A menu picker's value ends in "…" when it can't fit, as iOS's does.
+                        BasicText(
+                            chosen,
+                            Modifier.weight(1f, fill = false),
+                            style = body(colors.accent),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Spacer(Modifier.width(4.dp))
                         Symbol("chevron.up.chevron.down", 13f, colors.accent)
                     }
@@ -225,16 +232,16 @@ internal fun ListTypePicker(
                 if (label.width + gap + value.width <= constraints.maxWidth) {
                     val height = maxOf(label.height, value.height)
                     layout(constraints.maxWidth, height) {
-                        label.place(0, (height - label.height) / 2)
-                        value.place(constraints.maxWidth - value.width, (height - value.height) / 2)
+                        label.placeRelative(0, (height - label.height) / 2)
+                        value.placeRelative(constraints.maxWidth - value.width, (height - value.height) / 2)
                     }
                 } else {
                     // Stacked, as iOS lays out a value too wide to sit beside its label: the value's icon 14 in.
                     val indent = STACKED_VALUE_INDENT.roundToPx()
                     val spacing = STACKED_SPACING.roundToPx()
                     layout(constraints.maxWidth, label.height + spacing + value.height) {
-                        label.place(0, 0)
-                        value.place(indent, label.height + spacing)
+                        label.placeRelative(0, 0)
+                        value.placeRelative(indent, label.height + spacing)
                     }
                 }
             }
