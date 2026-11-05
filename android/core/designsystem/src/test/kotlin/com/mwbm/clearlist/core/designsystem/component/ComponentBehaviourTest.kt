@@ -425,6 +425,66 @@ class ComponentBehaviourTest {
         assertEquals(1, dismissed)
     }
 
+    /**
+     * TalkBack focuses only what is merged, acts or says something, and its actions menu offers the focused element's
+     * actions: the grabber, with its actions and no words, was never focused on the emulator (M14a device check).
+     */
+    @Test
+    fun `the grabber reads Sheet Grabber, so TalkBack can focus it and offer its actions`() {
+        show {
+            val state =
+                remember { ClearlistSheetState(listOf(SheetDetent.Medium, SheetDetent.Large), SheetDetent.Medium, true, presented = true) }
+            Box(Modifier.size(360.dp, 700.dp)) {
+                ClearlistSheetLayout(state, onDismiss = {}) { Box(Modifier.fillMaxWidth().height(300.dp)) }
+            }
+        }
+        val grabber = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode()
+        assertEquals(listOf("Sheet Grabber"), grabber.config.getOrNull(SemanticsProperties.ContentDescription))
+    }
+
+    /**
+     * iOS adds `.isSelected` to a collected shopping row and to nothing else (ViewsComponentsSwipeableRow.swift:33);
+     * `selected = false` made TalkBack say "Not selected" before every row still to get (M14a device check).
+     */
+    @Test
+    fun `a shopping row reads Selected once collected and no state before`() {
+        show {
+            SwipeToConfirmRow(isChecked = false, onSwipeConfirm = {}, Modifier.testTag("to-get")) { BasicText("Bread") }
+            SwipeToConfirmRow(isChecked = true, onSwipeConfirm = {}, Modifier.testTag("collected")) { BasicText("Milk") }
+        }
+        assertEquals(
+            null,
+            compose
+                .onNodeWithTag("to-get")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Selected),
+        )
+        compose.onNodeWithTag("collected").assertIsSelected()
+    }
+
+    /** A Quick Add chip and a suggestion say "Selected" once ticked, and nothing before: iOS's say nothing. */
+    @Test
+    fun `chips read no state until ticked`() {
+        show {
+            QuickAddChipButton("Turkey", checked = false, accentColor = Color.Green, onClick = {}, Modifier.testTag("chip"))
+            QuickAddChipButton("Apples", checked = true, accentColor = Color.Green, onClick = {}, Modifier.testTag("ticked"))
+            PillChip("Milk", onClick = {}, Modifier.testTag("pill"))
+        }
+        for (tag in listOf("chip", "pill")) {
+            assertEquals(
+                tag,
+                null,
+                compose
+                    .onNodeWithTag(tag)
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsProperties.Selected),
+            )
+        }
+        compose.onNodeWithTag("ticked").assertIsSelected()
+    }
+
     @Test
     fun `a sheet slides up to its detent as it opens, and above its lowest detent reaches the bottom of the window`() {
         // Opened in place (as tests and screenshots draw sheets), at large of [medium, large]: the effect that shows it

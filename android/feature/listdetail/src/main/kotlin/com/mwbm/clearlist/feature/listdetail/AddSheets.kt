@@ -164,7 +164,8 @@ private fun MoreRow(
         position,
         Modifier
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { selected = isAdded },
+            // "Selected" once added; not "Not selected" on every other item, where iOS says nothing.
+            .semantics(mergeDescendants = true) { if (isAdded) selected = true },
     ) {
         Column(Modifier.weight(1f).padding(vertical = ROW_TEXT_PADDING), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(

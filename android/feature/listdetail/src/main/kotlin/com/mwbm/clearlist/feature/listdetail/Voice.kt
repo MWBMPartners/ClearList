@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
@@ -64,7 +65,9 @@ internal fun MicTip(visible: Boolean) {
             )
         BasicText(
             text,
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            // One stop with its mic: a text with an icon in its line isn't a leaf, so Compose leaves it out of
+            // TalkBack's order, and TalkBack found it anyway, out of place (between a row and its checkbox).
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).semantics(mergeDescendants = true) {},
             style = appText(12f, colors.textTertiary).copy(textAlign = TextAlign.Center),
             inlineContent = mic,
         )

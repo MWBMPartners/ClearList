@@ -149,7 +149,8 @@ private fun ShakeChip(
             .background(if (added) accent else colors.field, shape)
             .border(1.dp, if (added) accent else tokens.system.gray4, shape)
             .clickable(role = Role.Button, onClick = onAdd)
-            .semantics { selected = added }
+            // "Selected" once added; not "Not selected" on every other suggestion, where iOS says nothing.
+            .semantics { if (added) selected = true }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

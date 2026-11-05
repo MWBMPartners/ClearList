@@ -100,7 +100,8 @@ public fun PillChip(
             .clip(tokens.metrics.chip.shape)
             .glassPill(accent, selected)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected }
+            // Selected only when it is: TalkBack says "Not selected" for false, on every suggestion (iOS says nothing).
+            .semantics { if (selected) this.selected = true }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         style = appText(14f, tokens.colors.text, FontWeight.Medium),
         maxLines = 1,
@@ -141,7 +142,8 @@ public fun QuickAddChipButton(
             }.clip(shape)
             .background(fill, shape)
             .clickable(interactionSource = interactionSource, indication = ripple(), role = Role.Button, onClick = onClick)
-            .semantics { selected = checked }
+            // Ticked reads "Selected"; TalkBack would say "Not selected" on every other chip, where iOS says nothing.
+            .semantics { if (checked) selected = true }
             .height(if (compact) 30.dp else 34.dp)
             .padding(horizontal = if (compact) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -291,7 +293,7 @@ private fun LedgerLinks(
                 Modifier
                     .heightIn(min = 36.dp)
                     .clickable(role = Role.Button) { onTap(chip) }
-                    .semantics { selected = done },
+                    .semantics { if (done) selected = true },
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(

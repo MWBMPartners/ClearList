@@ -202,7 +202,8 @@ internal fun SwipeActionsRowLayout(
                 },
             ).semantics(mergeDescendants = true) {
                 customActions = actions
-                // What TalkBack reads for the whole row, in place of its texts, as an iOS label replaces a button's.
+                // What TalkBack reads for the whole row. Compose reads it before the row's words, not in place of them
+                // as an iOS label does, so content under a label hides its words (ItemRow's labelledByRow).
                 contentDescription?.let { this.contentDescription = it }
             },
     ) {
@@ -316,7 +317,8 @@ internal fun SwipeToConfirmRowLayout(
         modifier
             .clipToBounds()
             .semantics(mergeDescendants = true) {
-                selected = isChecked
+                // iOS adds .isSelected to a collected row only; TalkBack says "Not selected" for false (M14a device check).
+                if (isChecked) selected = true
                 customActions = listOf(CustomAccessibilityAction(actionLabel) { true.also { if (isEnabled) confirm() } })
             },
     ) {
