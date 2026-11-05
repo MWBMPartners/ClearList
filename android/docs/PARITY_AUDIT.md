@@ -91,6 +91,15 @@ Most user impact first: a missing everyday entry point, then wrong words a perso
 13. **The watch's empty Home has no "Clearlist" title.** iOS's `.navigationTitle` covers the empty state too (WatchHomeView.swift:23).
     - **Fixed in M13f (iteration 118):** `WatchEmptyHome` draws the `ListHeader` with "Clearlist" where Home's list puts it, and the empty state centred under it. Large text on a small watch scrolls rather than being cut off. Tests: `WatchScreensTest`'s title over the empty state, and its large-text scroll; `home-empty-round` and `home-empty-square` re-recorded.
 
+**Checked on the API 37 emulator (iteration 122),** on the debug build, the titles also on a debug-signed release:
+- Gap 1: More ▸ Scan Receipt (after Import Recipe) on a second grocery list, Weekend Shop. A rendered receipt chosen through Upload Screenshot or Photo was read by ML Kit into the review; Save Receipt asked "Found 4 matching items in Weekend Shop.", and Check Off ticked them there, leaving the permanent Groceries' Milk unticked.
+- Gaps 2 and 3: Analytics' sections read "Store Comparison" and "Household Spending"; the share target is titled "Add to Clearlist". (Its "Couldn't Save Changes" alert wasn't raised.)
+- Gap 4: with Juice once bought in litres, Compact's quick add put it on another list as "1 L".
+- Gap 5: Home's search shows its clear button while edited, which empties the field, and the keyboard's Search key closes the keyboard and keeps the search.
+- Gap 6: a shake (the emulator's accelerometer, from its console) opened "Forgotten something? 🤔" on a grocery list, and nothing over Import Recipe, Icon & Colour or Scan Receipt, then or after they closed.
+- Gaps 9, 10 and 13: STATUS M12r, M12s and M13f (the crown on the watch's empty Home was fixed then).
+- Gap 12: the scanned product's haptic wasn't observed. The emulator's virtual-scene camera stayed black without a window, so no barcode could be read.
+
 **Also found, not a parity gap (Android only, security):** `MainActivity` is exported, so any installed app (not just a web page, which `CATEGORY_BROWSABLE` already stops) can send `clearlist://shortcut/<Intent>` and run the write intents (Add Items, Create List, Check Off), limited only by the AI & Automation switches. iOS's App Intents can't be run by URL, though iOS's `clearlist://addItems` link has the same exposure on both apps. Worth an owner decision before App Actions ship (M13c). Options: an activity alias for the shortcuts that only the launcher and Assistant can reach, or a per-install token in the dynamic shortcuts.
 
 ## The full table
