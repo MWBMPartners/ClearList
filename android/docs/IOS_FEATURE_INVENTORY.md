@@ -119,7 +119,7 @@ Presentation key: **Push** = navigation push; **Sheet** = bottom sheet (iOS dete
 
 | Link | Effect |
 |---|---|
-| `clearlist://list?id=<UUID>` | Opens that list (widget taps). Sets `clearlist.openListID`; HomeView switches to Lists tab and pushes the list once it exists (retries on each save; request expires after 30 s). |
+| `clearlist://list?id=<UUID>` | Opens that list (widget taps). Sets `clearlist.openListID`; HomeView switches to Lists tab and pushes the list once it exists (retries on each save; request expires after 30 s). Every account change removes it (`prepareIdentityTransition`, ServicesSupabaseManager.swift:542); Android's `SharedListAccountTransitions.prepare` does the same (iteration 116). |
 | `clearlist://addItems?listId=<UUID>&items=a,b,c&recipe=<name>` | Appends comma-separated items to that list (if visible and writable), `recipeSource` = recipe. |
 | `clearlist://recipe?code=<shareCode>` | Fetches a shared recipe + ingredients from Supabase (`recipes`, `recipe_ingredients`), appends to primary grocery list (else first writable list), opens it, logs `recipe_imports`. Errors: "Couldn't Import Recipe". |
 | `clearlist://joinList?token=<t>` | Join a shared list via invite. If not signed in: stores token, alert "Couldn't Join List — Sign in to join this shared list — open Settings → Account to sign in, and you'll join automatically." |
