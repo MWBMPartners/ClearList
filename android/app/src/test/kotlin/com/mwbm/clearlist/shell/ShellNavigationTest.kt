@@ -79,6 +79,12 @@ class ShellNavigationTest {
 
     private fun push(route: Any) = compose.runOnIdle { nav.navigate(route) }
 
+    /** Changes tab as a link or a shortcut does ([ShellTab.select]), from a list too, which has no tab bar. */
+    private fun select(tab: ShellTab) {
+        compose.runOnIdle { tab.select(nav) }
+        compose.waitForIdle()
+    }
+
     private fun back() =
         compose.runOnIdle {
             compose.activity.onBackPressedDispatcher.onBackPressed()
@@ -93,12 +99,15 @@ class ShellNavigationTest {
         tab("Analytics").assertIsNotSelected()
     }
 
+    /**
+     * A list has no tab bar (M12s), so the Lists tab is left from its list by [ShellTab.select], as a link or a shortcut
+     * changes tab, and comes back from Receipts' bar.
+     */
     @Test
     fun `each tab keeps its own back stack`() {
         show()
         push(ListRoute("L1"))
-        tab("Analytics").performClick()
-        compose.waitForIdle()
+        select(ShellTab.ANALYTICS)
         assertTrue(on(AnalyticsRoute::class))
         tab("Analytics").assertIsSelected()
         push(ReceiptsRoute)
@@ -108,8 +117,7 @@ class ShellNavigationTest {
         assertTrue(on(ListRoute::class))
         assertEquals("L1", nav.currentBackStackEntry?.arguments?.getString("listId"))
 
-        tab("Analytics").performClick()
-        compose.waitForIdle()
+        select(ShellTab.ANALYTICS)
         assertTrue(on(ReceiptsRoute::class))
     }
 
@@ -132,26 +140,60 @@ class ShellNavigationTest {
     @Test
     fun `tapping Native's selected tab returns it to its first screen`() {
         show()
-        push(ListRoute("L1"))
-        tab("Lists").performClick()
+        tab("Analytics").performClick()
+        push(ReceiptsRoute)
+        push(ReceiptRoute("R1"))
+        tab("Analytics").performClick()
         compose.waitForIdle()
-        assertTrue(on(HomeRoute::class))
+        assertTrue(on(AnalyticsRoute::class))
     }
 
     @Test
-    fun `Native's system tab bar stays on pushed screens, the style bars only on a tab's first screen`() {
+    fun `Native's system tab bar stays on Analytics' pushed screens, the style bars only on a tab's first screen`() {
         show()
-        push(ListRoute("L1"))
-        compose.waitForIdle()
-        assertTrue(tabIsShown("Analytics"))
+        tab("Analytics").performClick()
+        for (route in listOf(ReceiptsRoute, ReceiptRoute("R1"), BasketTrackerRoute, BasketRoute("B1"))) {
+            push(route)
+            compose.waitForIdle()
+            assertTrue("$route", tabIsShown("Lists"))
+            tab("Analytics").assertIsSelected()
+        }
 
         style = ClearlistStyle.LEDGER
         compose.waitForIdle()
+        assertFalse(tabIsShown("Lists"))
+        repeat(4) {
+            back()
+            compose.waitForIdle()
+        }
+        assertTrue(on(AnalyticsRoute::class))
+        assertTrue(tabIsShown("Lists"))
+        tab("Analytics").assertIsSelected()
+    }
+
+    /** iOS hides the tab bar on a list (`.toolbar(.hidden, for: .tabBar)`, ViewsListDetailView.swift:395; M12s). */
+    @Test
+    fun `Native's system tab bar hides on a list and is back on Home, and no style draws one there`() {
+        show()
+        push(ListRoute("L1"))
+        compose.waitForIdle()
+        assertFalse(tabIsShown("Lists"))
         assertFalse(tabIsShown("Analytics"))
         back()
         compose.waitForIdle()
-        assertTrue(tabIsShown("Analytics"))
+        assertTrue(on(HomeRoute::class))
         tab("Lists").assertIsSelected()
+        tab("Analytics").assertIsNotSelected()
+
+        for (each in ClearlistStyle.entries) {
+            style = each
+            push(ListRoute("L1"))
+            compose.waitForIdle()
+            assertFalse("$each", tabIsShown("Analytics"))
+            back()
+            compose.waitForIdle()
+            assertTrue("$each", tabIsShown("Analytics"))
+        }
     }
 
     @Test
@@ -176,17 +218,18 @@ class ShellNavigationTest {
     @Test
     fun `changing style keeps both tabs' screens`() {
         show()
-        push(ListRoute("L1"))
         tab("Analytics").performClick()
         push(ReceiptsRoute)
+        tab("Lists").performClick()
+        push(ListRoute("L1"))
         style = ClearlistStyle.SOFT
         compose.waitForIdle()
-        assertTrue(on(ReceiptsRoute::class))
+        assertTrue(on(ListRoute::class))
         back()
         compose.waitForIdle()
-        tab("Lists").performClick()
+        tab("Analytics").performClick()
         compose.waitForIdle()
-        assertTrue(on(ListRoute::class))
+        assertTrue(on(ReceiptsRoute::class))
     }
 
     @Test
@@ -269,15 +312,15 @@ class ShellNavigationTest {
                 })
             }
         }
-        push(ListRoute("L1"))
         tab("Analytics").performClick()
         push(ReceiptsRoute)
+        tab("Lists").performClick()
+        push(ListRoute("L1"))
         compose.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
-        assertTrue(on(ReceiptsRoute::class))
-        tab("Lists").performClick()
-        compose.waitForIdle()
         assertTrue(on(ListRoute::class))
+        select(ShellTab.ANALYTICS)
+        assertTrue(on(ReceiptsRoute::class))
     }
 }

@@ -34,6 +34,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -299,7 +300,8 @@ fun NavHostController.openList(id: UUID) {
 
 /**
  * The two tabs, each with its own back stack (iOS `ContentView`'s `TabView`, ContentView.swift:57-73). Native keeps
- * the system tab bar on every screen; the other styles draw their own on each tab's first screen only. Changing
+ * the system tab bar on every screen but a list, which hides it as iOS's does (`.toolbar(.hidden, for: .tabBar)`,
+ * ViewsListDetailView.swift:395); the other styles draw their own on each tab's first screen only. Changing
  * style changes only the bar: both tabs keep their screens. A list Home is asked to open ([openListId]) brings the
  * Lists tab forward (ContentView.swift:188-191).
  *
@@ -356,7 +358,9 @@ fun MainShell(
         containerColor = ClearlistTheme.colors.canvas,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (usesSystemTabBar) SystemTabBar(selected, onSelect = select, onReselect = { it.popToRoot(navController) })
+            if (usesSystemTabBar && backStack?.destination?.hasRoute<ListRoute>() != true) {
+                SystemTabBar(selected, onSelect = select, onReselect = { it.popToRoot(navController) })
+            }
         },
     ) { padding ->
         NavHost(

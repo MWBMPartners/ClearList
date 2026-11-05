@@ -45,7 +45,8 @@ ContentView = TabView (2 tabs)
  ├─ Tab 0 "Lists"     (SF `list.bullet`)      → HomeView (owns its own NavigationStack)
  └─ Tab 1 "Analytics" (SF `chart.bar.fill`)   → NavigationStack { AnalyticsView }
  • Top inset banner when the store is temporary (TemporaryStoreBanner, red, white text)
- • Native style: system tab bar. Ledger/Tint/Soft/Compact: system tab bar hidden; custom
+ • Native style: system tab bar, hidden on a list (`.toolbar(.hidden, for: .tabBar)`,
+   ViewsListDetailView.swift:395). Ledger/Tint/Soft/Compact: system tab bar hidden; custom
    StyleTabBar drawn as a bottom inset on each tab's root screen (and pushed screens hide it).
 ```
 

@@ -80,7 +80,7 @@ Most user impact first: a missing everyday entry point, then wrong words a perso
    - **Fixed in M12r (iteration 119):** `ReorderColumn` scrolls the list while the dragged row is within 48 dp of its top or bottom edge, faster nearer it (1,200 dp a second at the edge). The row stays under the finger and stops at its aisle's first and last rows, and the scrolling stops there too. An edge the row is picked up near waits until the row has left it. TalkBack's Move Up and Move Down are unchanged. Tests: two Compose drags on a 30-item aisle in a short window (down to the last place, and up to the first), the drop's order through `ListDetailViewModel.reorder`, and `ReorderTest`.
 10. **Native's system tab bar stays on a list.** iOS hides it there (ViewsListDetailView.swift:395).
     - **Where:** STATUS M7d "Later".
-    - **Open:** STATUS task **M12s**. The fix is small, but it reverses M5e's tested rule that the bar is on every screen. Four navigation tests and the `:app` screenshots of a Native list change with it, so it's written up for a loop iteration rather than done here.
+    - **Fixed in M12s (iteration 120):** `MainShell` leaves out `SystemTabBar` on `ListRoute` only. Receipts, a receipt, the Basket Tracker and a basket keep it, as iOS's do. This reverses M5e's rule that the bar is on every screen. Five `ShellNavigationTest` tests that tapped a tab on a list now use Analytics' pushed screens or `ShellTab.select`, keeping what each tests, and `AppShellTest`'s widget link checks the bar is gone on the list and Lists selected back on Home. New test: the bar is gone on a list and back on Home, in every style. Re-recorded: `fontscale`, `largest` and `rtl` `list` and `item-details`.
 11. **The phone said nothing when it refused a Watch tick.** On iOS the open phone app also shows "Couldn't Save Changes" with the reason (ServicesWatchConnectivityService.swift:150-155 → ContentView.swift:180-182, :206-212). Android only answered the watch, which shows "Couldn't Sync Changes".
     - **Fixed in `c99e250c`:** `WatchCompanion.refusal`, and the shell's alert.
     - **For iOS:** its phone wording is odd ("Reopen this action and try again"). Recorded for iOS.
@@ -109,7 +109,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Compact's toolbar New list (:305-311) | `HomeChrome.kt:198-200` → shell New List | ✅ |  |
 | Ledger's and Compact's leading titles (:289-298) | `HomeChrome.kt:184-192` | ✅ |  |
 | Native's New List at the foot, once there are lists (:356-379) | `HomeChrome.kt:328`, `HomeScreen.kt:314-315` | ✅ |  |
-| The style tab bars' New list (not Compact, once there are lists) (:381-382) | shell `ClearlistShell.kt:368-372` → `StyleTabBar` | ✅ |  |
+| The style tab bars' New list (not Compact, once there are lists) (:381-382) | shell `ClearlistShell.kt:375-380` → `StyleTabBar` | ✅ |  |
 | Search, "Search lists and items" (:236) | `HomeChrome.kt:269-321` → `HomeViewModel.search` | **GAP** | G5: no clear button; the keyboard's Search key does nothing. **Fixed in `7437f16e`** |
 | No results (:785-799) | `HomeChrome.kt:399`, `HomeScreen.kt:308` | ✅ |  |
 | Empty state, Create a list (:176, :1607-1657) | `HomeChrome.kt:354-395`, `HomeScreen.kt:307` | ✅ |  |
@@ -264,7 +264,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Shopping now (:366-369) | `ListDetailBanners.kt:163` | ✅ |  |
 | People filter with the light haptic (:375-380, :2035-2096) | `Assignments.kt:197` | ✅ |  |
 | Empty states (:383-384, :694-718, :765-773) | `ListDetailItems.kt:311`, `:573` | ✅ |  |
-| The tab bar hidden on a list (:395) | `ClearlistShell.kt:354-356` draws Native's system bar on every screen | **GAP** | G10: STATUS M7d "Later". **Open: STATUS task M12s** |
+| The tab bar hidden on a list (:395) | `ClearlistShell.kt:360-364` | ✅ | G10: fixed in M12s |
 | Set Budget: Save, Remove Budget, Cancel (:399-420) | `ListDetailScreen.kt:644`, `:1084` | ✅ |  |
 | Item Details from a row's tap and View Details (:422-429, :823, :873) | `ListDetailScreen.kt:356-358` | ✅ |  |
 | More sheet from the More chip (:430-436) | `ListDetailScreen.kt:586` | ✅ |  |

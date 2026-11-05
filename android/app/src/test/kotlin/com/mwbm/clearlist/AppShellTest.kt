@@ -218,11 +218,13 @@ class AppShellTest {
         // Widgets write iOS's upper-case ids.
         open("clearlist://list?id=${groceries.id.toString().uppercase()}")
         waitFor { settings[AppSetting.OPEN_LIST_ID].isEmpty() && !homeShows("Groceries") }
-        tab("Lists").assertIsSelected()
+        // A list hides Native's tab bar, as iOS's does (M12s).
+        assertTrue(compose.onAllNodes(isTab("Lists")).fetchSemanticsNodes().isEmpty())
 
-        // Back to Home, which lists it again.
+        // Back to Home on the Lists tab, which lists it again.
         scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor { homeShows("Groceries") }
+        tab("Lists").assertIsSelected()
     }
 
     /**
