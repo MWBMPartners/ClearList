@@ -3,24 +3,40 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.network.AccountTransitions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * What an account change means for shared lists (iOS
  * `prepareIdentityTransition` / `commitIdentityTransition`): the old account's
- * queues are written first and the shopping notification goes (its rows tick the
- * old account's lists), then the engine forgets it, and once the change is
- * complete it starts again for the new account. Pass this to `AuthClient`;
- * [engine] is read lazily because the engine itself needs the `AuthClient`.
+ * queues are written first, the list asked to open is forgotten and the shopping
+ * notification goes (its rows tick the old account's lists), then the engine
+ * forgets it, and once the change is complete it starts again for the new
+ * account. Pass this to `AuthClient`; [engine] is read lazily because the engine
+ * itself needs the `AuthClient`.
  */
 public class SharedListAccountTransitions(
     private val scope: CoroutineScope,
     /** The shopping notification, which goes with the account (iOS `ShoppingActivityService.shared.endAll()`). */
     private val shoppingActivities: () -> ShoppingActivityService? = { null },
+    /** Where `clearlist.openListID` is kept, which the change clears. */
+    private val settings: AppSettings? = null,
     private val engine: () -> SharedListSyncEngine,
 ) : AccountTransitions {
     override fun prepare() {
         engine().saveBeforeAccountTransition()
+        // A list asked for just before the change was the old account's: the next account mustn't open it, even one it
+        // can see (iOS removes `clearlist.openListID`, ServicesSupabaseManager.swift:542). A sign-in that opens a
+        // list asks for it once the change is complete (SignInFlow).
+        settings?.let { stored -> scope.launch { forgetOpenList(stored) } }
         shoppingActivities()?.endAll()
+    }
+
+    private suspend fun forgetOpenList(stored: AppSettings) {
+        try {
+            stored.remove(AppSetting.OPEN_LIST_ID)
+        } catch (_: IOException) {
+            // Kept: Home drops a request it can't open after 30 s, as before.
+        }
     }
 
     override suspend fun removeDeletedAccountData(scope: String) {

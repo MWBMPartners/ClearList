@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.di
 
+import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.InviteSharing
 import com.mwbm.clearlist.core.data.NutritionCacheStore
 import com.mwbm.clearlist.core.data.NutritionRepository
@@ -46,7 +47,8 @@ object SyncModule {
         @ApplicationScope scope: CoroutineScope,
         engine: Provider<SharedListSyncEngine>,
         shoppingActivities: Provider<ShoppingActivityService>,
-    ): SharedListAccountTransitions = SharedListAccountTransitions(scope, { shoppingActivities.get() }) { engine.get() }
+        settings: AppSettings,
+    ): SharedListAccountTransitions = SharedListAccountTransitions(scope, { shoppingActivities.get() }, settings) { engine.get() }
 
     @Provides
     @Singleton
