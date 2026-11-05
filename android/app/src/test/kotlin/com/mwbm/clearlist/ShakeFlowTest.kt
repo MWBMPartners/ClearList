@@ -6,9 +6,13 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -19,6 +23,9 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -138,6 +145,39 @@ class ShakeFlowTest {
         shake(3_000)
         repeat(10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         assertTrue(!shows("Forgotten something? 🤔"))
+    }
+
+    /**
+     * iOS reads no shake while anything is over the list (`isPresentingSomething`, ViewsListDetailView.swift:102-110):
+     * Import Recipe, Scan Receipt and a template's Start from Template prompt among them.
+     */
+    @Test
+    fun `no shake is read while Import Recipe, Scan Receipt or a template's prompt is over the list`() {
+        openGroceries()
+        val listening = { shadowOf(sensors).listeners.isNotEmpty() }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNode(hasText("Import Recipe") and hasAnyAncestor(isPopup())).performClick()
+        waitFor { shows("Paste a recipe URL to import ingredients") }
+        waitFor { !listening() }
+        compose.onNodeWithText("Cancel").performClick()
+        waitFor { !shows("Paste a recipe URL to import ingredients") && listening() }
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNode(hasText("Scan Receipt") and hasAnyAncestor(isPopup())).performClick()
+        waitFor { shows("Add Receipt") }
+        waitFor { !listening() }
+        compose.onNodeWithText("Cancel").performClick()
+        waitFor { !shows("Add Receipt") && listening() }
+
+        // A grocery template reads shakes too, until its Start List asks for a name.
+        val template = ClearList(name = "Weekly basics", listType = ListType.GROCERY, isTemplate = true)
+        runBlocking { store.insertList(template, listOf(ListItem(name = "Milk"))) }
+        scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${template.id}"))) }
+        waitFor { shows("Weekly basics") && listening() }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNode(hasText("Start List from Template") and hasAnyAncestor(isPopup())).performClick()
+        waitFor { shows("Start from Template") }
+        waitFor { !listening() }
     }
 
     @Test

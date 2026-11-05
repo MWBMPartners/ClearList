@@ -169,6 +169,8 @@ fun ClearlistAppShell(
                                         hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
                                         onBack = onBack,
                                         onStartFromTemplate = { templateStartId = listId.toString() },
+                                        // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
+                                        callerPresenting = templateStartId == listId.toString(),
                                     )
                             }
                         },

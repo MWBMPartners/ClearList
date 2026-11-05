@@ -251,6 +251,8 @@ public fun ListDetailScreen(
     receiptScanner: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
         ReceiptScanner(onDismiss, targetListId = listId)
     },
+    /** The caller shows something over this screen (the template's Start from Template prompt): a shake does nothing. */
+    callerPresenting: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shakeSheet by viewModel.shake.collectAsStateWithLifecycle()
@@ -346,8 +348,8 @@ public fun ListDetailScreen(
                 dismissAiHint = viewModel::dismissAiHint,
             )
         }
-    // What this screen puts over the list itself (iOS `isPresentingSomething`'s detail item, share sheet, activity feed,
-    // shopping and the scanners), where a shake does nothing.
+    // What this screen and its caller put over the list itself (iOS `isPresentingSomething`'s detail item, share sheet,
+    // activity feed, shopping, the scanners, Import Recipe and the template prompt), where a shake does nothing.
     val presentingOver =
         detailItemId != null ||
             sharingListId != null ||
@@ -355,7 +357,9 @@ public fun ListDetailScreen(
             shoppingListId != null ||
             scanningBarcode ||
             scanningText ||
-            scanningReceiptFor != null
+            scanningReceiptFor != null ||
+            importingRecipeFor != null ||
+            callerPresenting
     ListDetailScreen(
         state,
         actions,
@@ -515,6 +519,7 @@ internal fun ListDetailScreen(
             sharingOut != null ||
             showingEvent ||
             showingSchedule ||
+            showingLook ||
             askingBudget ||
             askingClear ||
             askingClearAssignments ||

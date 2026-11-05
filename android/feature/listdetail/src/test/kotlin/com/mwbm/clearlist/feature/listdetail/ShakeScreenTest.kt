@@ -138,6 +138,28 @@ class ShakeScreenTest {
     }
 
     @Test
+    fun `no shakes are read while Icon & Colour is over the list`() {
+        // iOS counts `showLookSheet` as something over the list (ViewsListDetailView.swift:102-110).
+        shadowOf(sensors).addSensor(accelerometer)
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }, LocalSheetWindow provides inPlaceSheetWindow()) {
+                    ListDetailScreen(
+                        Gallery.state(Gallery.groceries, Gallery.groceryItems),
+                        ListDetailActions(shaken = { _, _ -> true }, setListKind = {}, setListColour = {}, typed = { _, _ -> null }),
+                        panel = Gallery.panel(Gallery.groceries, Gallery.groceryItems),
+                        listensForShakes = true,
+                        initialLookSheet = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Icon & Colour").assertIsDisplayed()
+        assertTrue("no shakes read while Icon & Colour is up", !listening)
+    }
+
+    @Test
     fun `nothing reads the phone's motion where shakes don't apply`() {
         show(listening = false)
         assertTrue(!listening)
