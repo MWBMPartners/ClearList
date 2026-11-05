@@ -2,6 +2,9 @@ package com.mwbm.clearlist.feature.listdetail
 
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewConfiguration
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
+import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
@@ -102,7 +106,30 @@ class ListDetailScreenTest {
             clearAssignments = { calls += "clear assignments" },
         )
 
-    private val everything = Gallery.groceryItems + Gallery.lomlItems + Gallery.bigShopItems + Gallery.exampleItems
+    /** A 30-item aisle (Produce), and the aisle after it (Bakery), for dragging on a list longer than the screen. */
+    private val longAisle =
+        (1..30).map { n ->
+            ListItem(
+                id = UUID.fromString("00000000-0000-4000-8000-%012d".format(900 + n)),
+                name = "Item $n",
+                category = AisleCategory.PRODUCE,
+                sortOrder = n - 1,
+                createdAt = Gallery.NOW,
+            )
+        }
+    private val nextAisle =
+        (1..6).map { n ->
+            ListItem(
+                id = UUID.fromString("00000000-0000-4000-8000-%012d".format(950 + n)),
+                name = "Loaf $n",
+                category = AisleCategory.BAKERY,
+                sortOrder = n - 1,
+                createdAt = Gallery.NOW,
+            )
+        }
+
+    private val everything =
+        Gallery.groceryItems + Gallery.lomlItems + Gallery.bigShopItems + Gallery.exampleItems + longAisle + nextAisle
 
     private fun name(id: UUID): String = everything.first { it.id == id }.name
 
@@ -111,12 +138,15 @@ class ListDetailScreenTest {
     private fun show(
         initial: ListDetailState = state,
         style: ClearlistStyle = ClearlistStyle.NATIVE,
+        listState: LazyListState? = null,
     ) {
         state = initial
         compose.setContent {
             view = LocalView.current
             ClearlistTheme(style = style, darkMode = false) {
-                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) { ListDetailScreen(state, actions) }
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) {
+                    ListDetailScreen(state, actions, listState = listState ?: rememberLazyListState())
+                }
             }
         }
     }
@@ -125,6 +155,9 @@ class ListDetailScreenTest {
 
     /** What the screen's view last played (Robolectric records it). */
     private fun lastHaptic(): Int = shadowOf(checkNotNull(view)).lastHapticFeedbackPerformed()
+
+    /** How far a finger goes before a drag starts: a dragged row trails the finger by this much. */
+    private fun slop(): Float = ViewConfiguration.get(checkNotNull(view).context).scaledTouchSlop.toFloat()
 
     private fun row(text: String) = compose.onNodeWithText(text)
 
@@ -390,6 +423,91 @@ class ListDetailScreenTest {
         assertEquals(listOf("reorder other ${moved.map { it.name }} 1 3", "reordering false"), calls)
         // No swipe actions while reordering.
         assertTrue(row("Thailand").fetchSemanticsNode().actionLabels().isEmpty())
+    }
+
+    /**
+     * iOS's `List` scrolls while a row is dragged near its edge (`.onMove`, ViewsListDetailView.swift:785-787): the
+     * first row of a 30-item aisle, held at the bottom of a short window, stays under the finger as the list scrolls,
+     * passes the rows that scroll in, and stops at the aisle's last row (the next aisle is still below). Dropped there,
+     * it's last: iOS onMove from 0 to 30.
+     */
+    @Test
+    @Config(qualifiers = "w402dp-h560dp")
+    fun `a row held at the bottom edge scrolls a long aisle and drops last`() {
+        val listState = LazyListState()
+        show(Gallery.state(Gallery.groceries, longAisle + nextAisle, reordering = true), listState = listState)
+        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode()
+        val grip = compose.onNodeWithContentDescription("Reorder Item 1")
+        val start =
+            grip
+                .fetchSemanticsNode()
+                .boundsInRoot.center.y
+        // To 10 dp above the list's bottom edge, then held there.
+        val edge = list.boundsInRoot.bottom - with(compose.density) { 10.dp.toPx() }
+        grip.performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(0f, (edge - start) / 20)) }
+        }
+        // Held: the test's clock runs until nothing moves.
+        compose.waitForIdle()
+        assertTrue("${listState.firstVisibleItemIndex}", listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+        // Stopped at the aisle's end, the next aisle still to come, the row under the finger (but for the touch slop).
+        assertTrue(listState.canScrollForward)
+        val held = grip.fetchSemanticsNode().boundsInRoot
+        assertTrue("$held at $edge", edge in (held.top - slop())..(held.bottom + slop()))
+        grip.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf("reorder produce ${longAisle.map { it.name }} 0 30"), calls)
+        // Shown last at once: only Move Up.
+        assertEquals(listOf("Move Up"), grip.fetchSemanticsNode().actionLabels())
+    }
+
+    /**
+     * Up as well (M12r): a row picked up near the bottom edge moves up without the list scrolling down under it, then
+     * held at the top edge scrolls the list back up, stopping at the aisle's first row (its title still above), and
+     * drops first.
+     */
+    @Test
+    @Config(qualifiers = "w402dp-h560dp")
+    fun `a row picked up near the bottom edge moves up without scrolling, and held at the top edge drops first`() {
+        val listState = LazyListState(firstVisibleItemIndex = 1, firstVisibleItemScrollOffset = 600)
+        show(Gallery.state(Gallery.groceries, longAisle + nextAisle, reordering = true), listState = listState)
+        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNode()
+        val band = with(compose.density) { 48.dp.toPx() }
+        // The lowest row whose grip shows, in the bottom edge's band.
+        val name =
+            longAisle.map { it.name }.last { name ->
+                val grip = compose.onNodeWithContentDescription("Reorder $name").fetchSemanticsNode().boundsInRoot
+                grip.height > 0f && grip.center.y < list.boundsInRoot.bottom - 2
+            }
+        val grip = compose.onNodeWithContentDescription("Reorder $name")
+        val start = grip.fetchSemanticsNode().boundsInRoot
+        assertTrue("$start in ${list.boundsInRoot}", start.bottom > list.boundsInRoot.bottom - band)
+        val scrolled = listState.firstVisibleItemScrollOffset
+        val lift = with(compose.density) { 12.dp.toPx() }
+        grip.performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -lift / 6)) }
+        }
+        compose.waitForIdle()
+        assertEquals(1 to scrolled, listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+
+        // On to 10 dp below the list's top edge, and held there.
+        val edge = list.boundsInRoot.top + with(compose.density) { 10.dp.toPx() }
+        val finger = start.center.y - lift
+        grip.performTouchInput { repeat(20) { moveBy(Offset(0f, (edge - finger) / 20)) } }
+        // Held: the test's clock runs until nothing moves.
+        compose.waitForIdle()
+        assertTrue("${listState.firstVisibleItemScrollOffset}", listState.firstVisibleItemScrollOffset < scrolled)
+        // Stopped at the aisle's first row, its title still above, the row under the finger (but for the touch slop).
+        assertTrue(listState.canScrollBackward)
+        val held = grip.fetchSemanticsNode().boundsInRoot
+        assertTrue("$held at $edge", edge in (held.top - slop())..(held.bottom + slop()))
+        grip.performTouchInput { up() }
+        compose.waitForIdle()
+        val from = longAisle.indexOfFirst { it.name == name }
+        assertEquals(listOf("reorder produce ${longAisle.map { it.name }} $from 0"), calls)
+        assertEquals(listOf("Move Down"), grip.fetchSemanticsNode().actionLabels())
     }
 
     @Test

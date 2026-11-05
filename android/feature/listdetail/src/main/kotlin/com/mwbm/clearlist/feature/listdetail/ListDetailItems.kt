@@ -211,7 +211,10 @@ internal fun ItemsList(
                     is ListEntry.SectionTitle ->
                         TitleChrome(animated) { StyleSectionTitle(entry.category.displayName, detail = "${entry.count}") }
                     is ListEntry.Item -> ItemEntry(entry.item, entry.position, content, state, actions, onSomeoneElse, animated)
-                    is ListEntry.Reorder -> ReorderableSection(entry.section, content, state, actions, animated)
+                    is ListEntry.Reorder -> {
+                        val viewport = remember(listState, entry.key) { ReorderViewport(listState, entry.key) }
+                        ReorderableSection(entry.section, content, state, actions, viewport, animated)
+                    }
                     is ListEntry.CollectedTitle ->
                         TitleChrome(animated, touchable = true) {
                             CollectedHeader(
@@ -550,8 +553,9 @@ internal fun RowChrome(
 
 /**
  * An aisle in edit mode (iOS `.onMove` in `EditMode.active`): its rows with a grip at the trailing edge; dragging
- * one moves it among the aisle's others, and dropping it reorders the aisle ([ListDetailActions.reorder] with the
- * ids as shown, as iOS's `ListViewSafety.reorder` takes them). TalkBack offers Move Up and Move Down on each grip.
+ * one moves it among the aisle's others, scrolling the list ([viewport]) near its top or bottom edge, and dropping it
+ * reorders the aisle ([ListDetailActions.reorder] with the ids as shown, as iOS's `ListViewSafety.reorder` takes
+ * them). TalkBack offers Move Up and Move Down on each grip.
  */
 @Composable
 private fun ReorderableSection(
@@ -559,12 +563,14 @@ private fun ReorderableSection(
     content: ListDetailContent,
     state: ListDetailState,
     actions: ListDetailActions,
+    viewport: ReorderViewport,
     modifier: Modifier = Modifier,
 ) {
     ReorderColumn(
         ids = section.items.map { it.id },
         onMove = { shown, from, to -> actions.reorder(section.category, shown, from, to) },
         modifier = modifier,
+        viewport = viewport,
     ) { index, position, handle ->
         val item = section.items[index]
         RowChrome(RowPosition.of(position, section.items.size), content, state, item) {

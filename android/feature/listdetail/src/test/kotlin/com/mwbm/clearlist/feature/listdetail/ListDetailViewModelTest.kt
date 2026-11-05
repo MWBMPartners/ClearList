@@ -199,6 +199,36 @@ class ListDetailViewModelTest : ViewModelTestBase() {
             assertEquals(listOf(listOf("Tea", "Oats", "Rice")), screen.names())
         }
 
+    /**
+     * A long aisle's drop after the drag scrolled the list (M12r): its first row taken to the end, iOS onMove from 0
+     * to 30, is written last, and the rest keep their order.
+     */
+    @Test
+    fun `a long aisle's first row dropped after the last is written last`() =
+        runTest {
+            val rows = (1..30).map { ListItem(id = id(100 + it), name = "Item $it", sortOrder = it - 1, createdAt = t0) }
+            val screen = screen { it.insertList(groceries, rows) }
+            screen.vm.setReordering(true)
+            screen.vm.reorder(AisleCategory.OTHER, rows.map { it.id }, 0, 30)
+            runCurrent()
+            val expected = rows.drop(1).map { it.name } + "Item 1"
+            assertEquals(listOf(expected), screen.names())
+            assertEquals(
+                expected,
+                screen.store
+                    .items(groceries.key)
+                    .sortedBy { it.sortOrder }
+                    .map { it.name },
+            )
+            assertEquals(
+                (0 until 30).toList(),
+                screen.store
+                    .items(groceries.key)
+                    .map { it.sortOrder }
+                    .sorted(),
+            )
+        }
+
     @Test
     fun `Clear Collected removes the ticked items and closes the group`() =
         runTest {

@@ -77,7 +77,7 @@ Most user impact first: a missing everyday entry point, then wrong words a perso
    - **Fixed in `d911c54e`:** a list archived elsewhere keeps its prompt, as on iOS.
 9. **Dragging a row doesn't scroll a long aisle.** iOS's `List` `.onMove` does (ViewsListDetailView.swift:785). On Android a row moves only as far as the screen shows, and a long move takes several drags.
    - **Where:** STATUS M7d "Later".
-   - **Open:** bigger than half a day. STATUS task **M12r**.
+   - **Fixed in M12r (iteration 119):** `ReorderColumn` scrolls the list while the dragged row is within 48 dp of its top or bottom edge, faster nearer it (1,200 dp a second at the edge). The row stays under the finger and stops at its aisle's first and last rows, and the scrolling stops there too. An edge the row is picked up near waits until the row has left it. TalkBack's Move Up and Move Down are unchanged. Tests: two Compose drags on a 30-item aisle in a short window (down to the last place, and up to the first), the drop's order through `ListDetailViewModel.reorder`, and `ReorderTest`.
 10. **Native's system tab bar stays on a list.** iOS hides it there (ViewsListDetailView.swift:395).
     - **Where:** STATUS M7d "Later".
     - **Open:** STATUS task **M12s**. The fix is small, but it reverses M5e's tested rule that the bar is on every screen. Four navigation tests and the `:app` screenshots of a Native list change with it, so it's written up for a loop iteration rather than done here.
@@ -308,8 +308,8 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Autocomplete, You usually buy…, From receipts: (:2150-2172) | `AddPanel.kt:139-148` | ✅ |  |
 | Paste detection, off while dictating (:2246-2250, :2360-2388) | `ListDetailViewModel.typed` | ✅ |  |
 | Mic: start, stop, permission, error haptic, transcript (:2311-2351) | `ListDetailScreen.kt:475-518` | ✅ | M12l: Android's recogniser stops on a pause |
-| Reorder within an aisle (:785-787, :1556-1560) | `Reorder.kt`, `ListDetailItems.kt:549` | ✅ |  |
-| Dragging scrolls a long aisle (List's `.onMove`, :785) | `Reorder.kt` has no edge scrolling | **GAP** | G9: STATUS M7d "Later"; big. **Open: STATUS task M12r** |
+| Reorder within an aisle (:785-787, :1556-1560) | `Reorder.kt`, `ListDetailItems.kt:561` | ✅ |  |
+| Dragging scrolls a long aisle (List's `.onMove`, :785) | `Reorder.kt:145-199`, `ListDetailItems.kt:214-217` | ✅ | G9: fixed in M12r |
 
 **ViewsComponentsItemRow.swift**
 
