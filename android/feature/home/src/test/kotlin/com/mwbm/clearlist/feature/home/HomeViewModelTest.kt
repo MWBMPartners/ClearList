@@ -19,8 +19,10 @@ import com.mwbm.clearlist.core.database.ClearlistDatabase
 import com.mwbm.clearlist.core.database.RoomAisleMemoryStore
 import com.mwbm.clearlist.core.database.RoomHomeCardsStore
 import com.mwbm.clearlist.core.database.RoomListStore
+import com.mwbm.clearlist.core.database.RoomPurchaseHistoryStore
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
+import com.mwbm.clearlist.core.database.RoomUserCustomItemStore
 import com.mwbm.clearlist.core.database.entity.HouseholdMemberEntity
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.featureslogic.CustomEmojiMapping
@@ -29,6 +31,7 @@ import com.mwbm.clearlist.core.featureslogic.EmojiMemory
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
 import com.mwbm.clearlist.core.featureslogic.OpenListRequest
 import com.mwbm.clearlist.core.featureslogic.OpenTotals
+import com.mwbm.clearlist.core.featureslogic.PurchaseRecord
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
@@ -169,6 +172,8 @@ class HomeViewModelTest {
                 RoomAisleMemoryStore(db),
                 clock,
                 TravelDetectionService(calendar, RoomHomeCardsStore(db), clock::instant) { ZoneOffset.UTC },
+                RoomPurchaseHistoryStore(db),
+                RoomUserCustomItemStore(db),
             )
         runCurrent()
         return Home(vm, store, repository, db)
@@ -649,6 +654,39 @@ class HomeViewModelTest {
                     ?.name,
             )
             assertFalse(home.vm.quickAdd("   ", party))
+        }
+
+    @Test
+    fun `Compact's quick add takes the usual amount and learns the item for Your Items, as the add bar does`() =
+        runTest {
+            // iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`, ViewsListDetailView.swift:1278-1292.
+            val name = "Granny's chutney"
+            val home =
+                home { db ->
+                    insertList(groceries)
+                    insertList(party)
+                    val purchases = RoomPurchaseHistoryStore(db)
+                    // Three check-offs of 2 kg on a list: enough for the usual amount.
+                    repeat(3) { day ->
+                        val boughtAt = t0.minusSeconds(86_400L * (day + 1))
+                        purchases.save(PurchaseRecord.create(name, 2.0, "kg", boughtAt, listName = "Groceries"))
+                    }
+                }
+            assertTrue(home.vm.quickAdd(name, groceries))
+            runCurrent()
+            val added = home.store.items(groceries.key).single()
+            assertEquals(2.0, added.quantity, 0.0)
+            assertEquals("kg", added.unit)
+            // Learnt for the list's type, as the add bar learns it.
+            assertEquals(listOf(name), RoomUserCustomItemStore(home.db).forListType(groceries.listType).map { it.name })
+
+            // With Smart Quantity Suggestions off, one each.
+            settings.set(AppSetting.SMART_SUGGESTIONS, false)
+            assertTrue(home.vm.quickAdd(name, party))
+            runCurrent()
+            val plain = home.store.items(party.key).single()
+            assertEquals(1.0, plain.quantity, 0.0)
+            assertEquals("each", plain.unit)
         }
 
     // The archive (iOS ArchivedListsView, fed by Home's archive query and deleter)

@@ -11,9 +11,11 @@ import com.mwbm.clearlist.core.data.ListDeleter
 import com.mwbm.clearlist.core.data.ListDeleterFactory
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
+import com.mwbm.clearlist.core.data.PurchaseHistoryStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.data.TravelDetectionService
+import com.mwbm.clearlist.core.data.UserCustomItemStore
 import com.mwbm.clearlist.core.featureslogic.ArchiveContent
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.EmojiMemory
@@ -138,6 +140,10 @@ public class HomeViewModel
         private val aisleMemory: AisleMemoryStore,
         private val clock: Clock,
         private val travel: TravelDetectionService,
+        /** Compact's quick add takes the usual amount from these (iOS `defaultAmount`). */
+        private val purchases: PurchaseHistoryStore,
+        /** And learns the typed name for "Your Items" (iOS `UserCustomItem.learn`). */
+        private val customItems: UserCustomItemStore,
     ) : ViewModel() {
         private val scope: String = auth.account.value.lease.scope
         private val myUserId: String? = auth.currentUserId
@@ -407,9 +413,10 @@ public class HomeViewModel
         }
 
         /**
-         * Adds [name] to [list] as the add bar does (iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`):
-         * trimmed, the person's own emoji for it and the catalog's aisle, placed last. False when nothing was added
-         * (a blank name, a view-only or gone list), so the field keeps its text.
+         * Adds [name] to [list] as the add bar does (iOS `ListDetailView.addItem(named:to:smartSuggestions:in:)`,
+         * ViewsListDetailView.swift:1278-1292): trimmed, the person's own emoji for it and the catalog's aisle, the
+         * usual amount from purchase history with Smart Quantity Suggestions on, placed last, and learnt for "Your
+         * Items". False when nothing was added (a blank name, a view-only or gone list), so the field keeps its text.
          */
         public suspend fun quickAdd(
             name: String,
@@ -418,12 +425,15 @@ public class HomeViewModel
             if (name.isBlank() || list.isSharedViewer) return false
             val remembered = rememberedEmoji.remembered()
             val smart = settings[AppSetting.SMART_SUGGESTIONS]
+            val history = purchases.records(name)
+            val now = clock.instant()
             val added =
-                repository.addItems(list) { current, items ->
-                    // Purchase history isn't recorded on Android yet (M7d records what is ticked off, M7e reads it here).
-                    listOfNotNull(ListAdd.newItem(name, current, items, remembered, emptyList(), smart, now = clock.instant()))
-                }
-            return added.isNotEmpty()
+                repository
+                    .addItems(list) { current, items ->
+                        listOfNotNull(ListAdd.newItem(name, current, items, remembered, history, smart, now = now))
+                    }.firstOrNull() ?: return false
+            customItems.learn(added.name, added.emoji, added.category, list.listType, now)
+            return true
         }
 
         private suspend fun clearOpenRequest() {
