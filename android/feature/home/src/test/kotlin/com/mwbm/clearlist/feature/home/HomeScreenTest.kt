@@ -4,10 +4,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -361,6 +363,27 @@ class HomeScreenTest {
         assertTrue(compose.onAllNodes(hasText("to get across", substring = true)).fetchSemanticsNodes().isEmpty())
         row("Example").performClick()
         assertEquals("open:Example", asked.last())
+    }
+
+    @Test
+    fun `while something typed is edited, the search field's clear button empties it`() {
+        // UIKit's search field draws its clear button while editing (iOS `.searchable`, ViewsHomeView.swift:236).
+        show()
+        assertTrue(compose.onAllNodesWithTag(SEARCH_CLEAR_TAG).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag(SEARCH_TAG).performTextInput("in")
+        state = HomeSamples.state(query = "in")
+        compose.waitForIdle()
+        compose
+            .onNodeWithTag(SEARCH_CLEAR_TAG)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Clear text")))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .performClick()
+        assertEquals(listOf("search:in", "search:"), asked)
+
+        // The keyboard's Search key ends the editing: the text stays, the clear button goes.
+        compose.onNodeWithTag(SEARCH_TAG).performImeAction()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithTag(SEARCH_CLEAR_TAG).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

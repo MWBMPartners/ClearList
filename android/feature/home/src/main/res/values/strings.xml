@@ -8,6 +8,8 @@
     <!-- Ledger's toolbar title and Tint's header (ViewsHomeView.swift:291, :732), and the search field's prompt (:236). -->
     <string name="app_brand" translatable="false">Clearlist</string>
     <string name="home_search_prompt">Search lists and items</string>
+    <!-- Android only: the search field's clear button, which iOS's searchable draws itself (UIKit's words). -->
+    <string name="home_search_clear">Clear text</string>
 
     <!-- The toolbar (ViewsHomeView.swift:280, :308, :333). -->
     <string name="home_archived_lists">Archived lists (%1$d)</string>

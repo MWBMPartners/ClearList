@@ -511,6 +511,7 @@ class StringResourcesTest {
                 "reorder_up" to "TalkBack's actions for moving a row (VoiceOver drags with its own gestures)",
                 "reorder_down" to "TalkBack's actions for moving a row (VoiceOver drags with its own gestures)",
                 "currency_clear" to "The search field's clear button, which iOS's searchable draws itself",
+                "home_search_clear" to "Home's search field's clear button, which iOS's searchable draws itself",
                 "settings_clear_key" to "The field's clear button, which iOS's text field draws itself",
                 "currency_no_results" to "iOS's ContentUnavailableView.search, the system's own words",
                 "currency_no_results_hint" to "iOS's ContentUnavailableView.search, the system's own words",

@@ -34,11 +34,14 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -82,6 +86,9 @@ public const val NEW_LIST_TAG: String = "new-list"
 
 /** The search field's tag (iOS `.searchable` has no identifier; tests find the field by it). */
 internal const val SEARCH_TAG: String = "home-search"
+
+/** The search field's clear button's tag (UIKit's has no identifier either). */
+internal const val SEARCH_CLEAR_TAG: String = "home-search-clear"
 
 /**
  * An SF Symbol set at [pointSize] beside text (SwiftUI `Image(systemName:).font(.app(size:))`): Material Symbols fill
@@ -263,7 +270,8 @@ internal fun NativeLargeTitle() {
 
 /**
  * The search field (`.searchable(prompt: "Search lists and items")`): iOS 26's capsule, the canvas a shade darker
- * (lighter in dark mode), a magnifying glass, the prompt in the secondary text colour.
+ * (lighter in dark mode), a magnifying glass, the prompt in the secondary text colour; while editing something typed,
+ * the system field's clear button, and the keyboard's Search key ends the editing, as UIKit's search field does.
  */
 @Composable
 internal fun HomeSearchField(
@@ -271,6 +279,8 @@ internal fun HomeSearchField(
     onSearch: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusManager = LocalFocusManager.current
+    var editing by remember { mutableStateOf(false) }
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val fill =
@@ -290,12 +300,13 @@ internal fun HomeSearchField(
         textStyle = textStyle,
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         modifier =
             modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .height(SEARCH_HEIGHT)
+                .onFocusChanged { editing = it.isFocused }
                 .testTag(SEARCH_TAG),
         decorationBox = { field ->
             Row(
@@ -314,6 +325,16 @@ internal fun HomeSearchField(
                         )
                     }
                     field()
+                }
+                // UIKit's search field shows it while editing (`clearButtonMode` `.whileEditing`).
+                if (editing && query.isNotEmpty()) {
+                    Symbol(
+                        "xmark.circle.fill",
+                        17f,
+                        colors.textSecondary,
+                        Modifier.clickable(role = Role.Button) { onSearch("") }.testTag(SEARCH_CLEAR_TAG),
+                        contentDescription = stringResource(R.string.home_search_clear),
+                    )
                 }
             }
         },
