@@ -1,10 +1,13 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -54,6 +57,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
 
@@ -91,7 +95,10 @@ class ListDetailScreenTest {
             },
             setFilter = { calls += "filter $it" },
             assign = { id, person -> calls += "assign ${name(id)} ${person?.name}" },
-            assignToSomeoneElse = { id, person -> calls += "someone else ${name(id)} $person" },
+            assignToSomeoneElse = { id, person ->
+                calls += "someone else ${name(id)} $person"
+                true
+            },
             clearAssignments = { calls += "clear assignments" },
         )
 
@@ -107,11 +114,17 @@ class ListDetailScreenTest {
     ) {
         state = initial
         compose.setContent {
+            view = LocalView.current
             ClearlistTheme(style = style, darkMode = false) {
                 CompositionLocalProvider(LocalNow provides { Gallery.NOW }) { ListDetailScreen(state, actions) }
             }
         }
     }
+
+    private var view: View? = null
+
+    /** What the screen's view last played (Robolectric records it). */
+    private fun lastHaptic(): Int = shadowOf(checkNotNull(view)).lastHapticFeedbackPerformed()
 
     private fun row(text: String) = compose.onNodeWithText(text)
 
@@ -620,10 +633,13 @@ class ListDetailScreenTest {
         compose.onNodeWithText("Someone Else").assertIsDisplayed()
         compose.onNodeWithText("For someone without Clearlist, like a child. Everyone on the list sees the name.").assertIsDisplayed()
         compose.onNode(hasSetTextAction() and !hasTestTag("add-item")).performTextInput("Kim")
+        assertTrue(lastHaptic() != HapticFeedbackConstants.CLOCK_TICK)
         dialogButton("Add").performClick()
 
         assertEquals(listOf("someone else Order the cake Kim"), calls)
         assertTrue(compose.onAllNodesWithText("Someone Else").fetchSemanticsNodes().isEmpty())
+        // Given out with the light haptic, as the menu's own choices are (iOS `assign`, ViewsListDetailView.swift:1466-1470).
+        assertEquals(HapticFeedbackConstants.CLOCK_TICK, lastHaptic())
     }
 
     @Test

@@ -130,8 +130,8 @@ public class ListDetailActions(
     public val setFilter: (PersonFilter) -> Unit = {},
     /** Gives an item to someone, or to nobody with null (the row's person button, its menu). */
     public val assign: (itemId: UUID, person: AssignablePerson?) -> Unit = { _, _ -> },
-    /** "Add" in the Someone Else alert: the named person (added to the household if new) gets the item. */
-    public val assignToSomeoneElse: (itemId: UUID, name: String) -> Unit = { _, _ -> },
+    /** "Add" in the Someone Else alert: the named person (added to the household if new) gets the item; false if nobody did. */
+    public val assignToSomeoneElse: (itemId: UUID, name: String) -> Boolean = { _, _ -> false },
     /** "Clear" in "Clear Who's Getting What?". */
     public val clearAssignments: () -> Unit = {},
     /** "Share Out N Items": each item the plan names goes to its person. */
@@ -385,10 +385,12 @@ public fun ListDetailScreen(
     shoppingListId?.let(UUID::fromString)?.let { shoppingId ->
         key(shoppingId) { shopping(shoppingId, currentFilter) { shoppingListId = null } }
     }
-    if (scanningBarcode) barcodeScanner(viewModel::addScanned) { scanningBarcode = false }
+    val haptics = rememberClearlistHaptics()
+    // The product found is added as a typed item is, with the success haptic (iOS `addItem`, ViewsListDetailView.swift:
+    // 540-542, :1343-1346).
+    if (scanningBarcode) barcodeScanner({ if (viewModel.addScanned(it)) haptics(ClearlistHaptic.SUCCESS) }) { scanningBarcode = false }
     val list = state.content?.list
     if (scanningText && list != null) {
-        val haptics = rememberClearlistHaptics()
         textScanner(
             listAccent(list),
             { names ->
@@ -679,7 +681,11 @@ internal fun ListDetailScreen(
         )
     }
     someoneElseFor?.let { itemId ->
-        SomeoneElseAlert(onAdd = { name -> actions.assignToSomeoneElse(itemId, name) }, onDismiss = { someoneElseFor = null })
+        // Giving it out plays the light haptic, as the person button's own choices do (iOS `assign`, :1466-1470).
+        SomeoneElseAlert(
+            onAdd = { name -> if (actions.assignToSomeoneElse(itemId, name)) haptics(ClearlistHaptic.LIGHT) },
+            onDismiss = { someoneElseFor = null },
+        )
     }
     if (askingMic) MicAccessAlert(onDismiss = { askingMic = false })
     if (askingClearAssignments) {

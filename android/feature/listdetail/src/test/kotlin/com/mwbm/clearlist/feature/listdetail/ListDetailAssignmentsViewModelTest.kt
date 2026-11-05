@@ -131,7 +131,7 @@ class ListDetailAssignmentsViewModelTest : ViewModelTestBase() {
         runTest {
             val screen = openShared()
 
-            screen.vm.assignToSomeoneElse(milk.id, "  Kim ")
+            assertTrue(screen.vm.assignToSomeoneElse(milk.id, "  Kim "))
             runCurrent()
             val kim =
                 screen.store
@@ -145,8 +145,9 @@ class ListDetailAssignmentsViewModelTest : ViewModelTestBase() {
             assertNull(screen.stored(milk).assignedToUserId)
             assertEquals(Logged(ActivityAction.ASSIGNED, "Milk", "Kim"), backend.activity.last())
 
-            screen.vm.assignToSomeoneElse(bread.id, "GRANDMA")
-            screen.vm.assignToSomeoneElse(bread.id, "   ")
+            assertTrue(screen.vm.assignToSomeoneElse(bread.id, "GRANDMA"))
+            // Nobody for a blank name, so the screen plays no haptic.
+            assertFalse(screen.vm.assignToSomeoneElse(bread.id, "   "))
             runCurrent()
             assertEquals(
                 listOf("Grandma", "Kim"),

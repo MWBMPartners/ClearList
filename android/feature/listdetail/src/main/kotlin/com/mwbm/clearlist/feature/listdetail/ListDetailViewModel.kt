@@ -853,18 +853,19 @@ public class ListDetailViewModel
         /**
          * "Add" in the Someone Else alert (iOS `ListAssignments.addPerson`): the person of that name (ignoring case) if
          * the list has one, else a new household member in the first colour nobody has; then the item is theirs.
-         * Nothing for a blank name.
+         * Nothing for a blank name or a view-only copy: false, so the screen plays no haptic.
          */
         public fun assignToSomeoneElse(
             itemId: UUID,
             name: String,
-        ) {
-            val content = writableContent() ?: return
-            val added = ListAssignments.addPerson(name, content.people) ?: return
+        ): Boolean {
+            val content = writableContent() ?: return false
+            val added = ListAssignments.addPerson(name, content.people) ?: return false
             viewModelScope.launch {
                 added.newMember?.let { store.saveHouseholdMember(it.copy(createdAt = clock.instant())) }
                 repository.assign(content.list, itemId, added.person)
             }
+            return true
         }
 
         /** "Clear" in "Clear Who's Getting What?": every item goes back to nobody; the items stay. Not on a template. */

@@ -5,6 +5,9 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -138,6 +141,22 @@ class BarcodeFlowTest {
         assertEquals(listOf("/api/v2/product/5000112548167.json"), lookups)
         waitFor { compose.onAllNodesWithText("Point at a product barcode").fetchSemanticsNodes().isEmpty() }
         waitFor { compose.onAllNodesWithText("Lurpak Slightly Salted Butter").fetchSemanticsNodes().isNotEmpty() }
+        // Added as a typed item is, with the success haptic (iOS `addItem`, ViewsListDetailView.swift:1343-1346).
+        waitFor { lastHaptic() == HapticFeedbackConstants.CONFIRM }
+    }
+
+    /** The haptic the list screen's Compose view last played (Robolectric records it). */
+    private fun lastHaptic(): Int {
+        fun composeView(view: View): View? {
+            if (view.javaClass.simpleName == "AndroidComposeView") return view
+            val group = view as? ViewGroup ?: return null
+            return (0 until group.childCount).firstNotNullOfOrNull { composeView(group.getChildAt(it)) }
+        }
+        var played = -1
+        scenario!!.onActivity { activity ->
+            played = shadowOf(checkNotNull(composeView(activity.window.decorView))).lastHapticFeedbackPerformed()
+        }
+        return played
     }
 
     @Test
