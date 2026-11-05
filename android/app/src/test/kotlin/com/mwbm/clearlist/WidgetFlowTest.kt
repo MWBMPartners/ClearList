@@ -29,6 +29,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.Configuration
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkQuery
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.WidgetLists
@@ -50,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,7 +66,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /**
@@ -102,15 +107,35 @@ class WidgetFlowTest {
     @Before
     fun setUp() {
         hilt.inject()
-        // Glance runs a widget's session as work: on a thread of its own, as on a phone.
+        // Glance runs a widget's session as work, on the main thread (its `SessionWorker` brings its own dispatcher),
+        // so WorkManager's executor is never used here: a synchronous one, with no thread to outlive the test.
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
-            Configuration.Builder().setExecutor(Executors.newSingleThreadExecutor()).build(),
+            Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
         runBlocking {
             store.insertList(groceries, listOf(milk, bread))
             store.insertList(party)
         }
+    }
+
+    /**
+     * Ends the widget sessions this test started. Glance keeps a session's work running for up to 45 seconds after
+     * it starts, and the next test makes a WorkManager of its own, so nothing would ever stop the old one's session.
+     */
+    @After
+    fun tearDown() {
+        val work = WorkManager.getInstance(context)
+        work.cancelAllWork().result.get(10, TimeUnit.SECONDS)
+        // A cancelled session finishes on the main thread.
+        shadowOf(Looper.getMainLooper()).idle()
+        val left =
+            work
+                .getWorkInfos(WorkQuery.fromStates(WorkInfo.State.entries))
+                .get(10, TimeUnit.SECONDS)
+                .filterNot { it.state.isFinished }
+        assertEquals("work left running", emptyList<WorkInfo>(), left)
+        WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
     private fun waitFor(

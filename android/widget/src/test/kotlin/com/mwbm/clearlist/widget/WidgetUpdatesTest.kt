@@ -16,6 +16,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,6 +42,13 @@ class WidgetUpdatesTest {
     @Before
     fun setUp() {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, Configuration.Builder().setExecutor(SynchronousExecutor()).build())
+    }
+
+    /** Nothing planned here runs on into the next test, whose WorkManager is a new one. */
+    @After
+    fun tearDown() {
+        work.cancelAllWork().result.get(10, TimeUnit.SECONDS)
+        WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
     private val work get() = WorkManager.getInstance(context)

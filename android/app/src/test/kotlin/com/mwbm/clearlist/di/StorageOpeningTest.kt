@@ -31,6 +31,8 @@ class StorageOpeningTest {
     fun tearDown() {
         scope.cancel()
         storage.shutdownNow()
+        // No storage thread outlives the test (a read left waiting at the barrier is interrupted).
+        assertTrue("storage threads still running", storage.awaitTermination(10, TimeUnit.SECONDS))
     }
 
     @Test
