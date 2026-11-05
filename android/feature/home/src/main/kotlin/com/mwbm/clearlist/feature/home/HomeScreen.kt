@@ -246,6 +246,12 @@ internal fun HomeScreen(
     val appeared = remember { mutableStateMapOf<UUID, Boolean>() }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     val content = state.content
+    // A prompt for a list sync has since deleted goes, as Save, Archive or Start would have nothing to act on (iOS
+    // `dropUnavailableListReferences`, ViewsHomeView.swift:1301-1315).
+    val prompted = dialog?.list
+    if (prompted != null && state.loaded && !state.stillHas(prompted)) {
+        LaunchedEffect(prompted) { dialog = null }
+    }
     val requests =
         remember(state.content) {
             object : HomeRequests {
@@ -369,6 +375,12 @@ internal fun HomeScreen(
         state.deleteError?.let { message -> CouldntDeleteDialog(message, actions.onDismissDeleteError) }
     }
 }
+
+/**
+ * Whether [list] is still this account's on the device: a list or template Home shows, or an archived one (iOS
+ * `ListViewSafety.isAvailable`, which a list archived elsewhere still passes).
+ */
+private fun HomeState.stillHas(list: ClearList): Boolean = list.key in content.stats || archive.entry(list.key) != null
 
 /** Receipt detected, Buy Again, the trip suggestion and up to two completion nudges, each sliding in from the top. */
 @Composable

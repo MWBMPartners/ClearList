@@ -19,6 +19,7 @@ import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -236,6 +237,33 @@ class HomeScreenTest {
         compose.onNodeWithText("Save").performClick()
         compose.waitForIdle()
         assertEquals(listOf("rename:Groceries:Weekly shop"), asked)
+    }
+
+    @Test
+    fun `a prompt for a list sync has deleted goes, and one for a list still here stays`() {
+        // iOS `dropUnavailableListReferences` (ViewsHomeView.swift:1301-1315).
+        val lists = seed
+        val withoutGroceries = lists.copy(lists = lists.lists.filter { it.name != "Groceries" })
+        show()
+        row("Groceries").performTouchInput { longClick() }
+        compose.onNodeWithText("Rename").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rename List").assertIsDisplayed()
+        state = HomeSamples.state(seed = withoutGroceries)
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("Rename List").fetchSemanticsNodes().isEmpty())
+
+        row("Example").performTouchInput { longClick() }
+        compose.onNodeWithText("Rename").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(RENAME_FIELD_TAG).assertTextEquals("Example")
+        // Another list going leaves it up.
+        state = HomeSamples.state(seed = withoutGroceries.copy(lists = withoutGroceries.lists.filter { it.name == "Example" }))
+        compose.waitForIdle()
+        compose.onNodeWithText("Rename List").assertIsDisplayed()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("rename:Example:Example"), asked)
     }
 
     @Test
