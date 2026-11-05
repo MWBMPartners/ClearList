@@ -211,7 +211,14 @@ internal fun ListTypePicker(
                         Box(Modifier.width(PICKER_ICON_WIDTH), contentAlignment = Alignment.Center) {
                             Symbol(listTypeSymbol(selection), 17f, colors.text)
                         }
-                        BasicText(chosen, style = body(colors.accent), maxLines = 1)
+                        // A menu picker's value ends in "…" when it can't fit, as iOS's does.
+                        BasicText(
+                            chosen,
+                            Modifier.weight(1f, fill = false),
+                            style = body(colors.accent),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Spacer(Modifier.width(4.dp))
                         Symbol("chevron.up.chevron.down", 13f, colors.accent)
                     }

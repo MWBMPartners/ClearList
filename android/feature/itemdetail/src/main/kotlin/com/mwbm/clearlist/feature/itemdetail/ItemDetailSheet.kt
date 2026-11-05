@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -101,6 +102,7 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
+import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
@@ -506,9 +508,7 @@ private fun DetailsSection(
                 enabled = !readOnly,
             ) { actions.setCategory(categories[it]) }
             Divider()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RowLabel(stringResource(R.string.item_estimated_price))
-                Spacer(Modifier.weight(1f))
+            LabelValueRow(Modifier.fillMaxWidth(), label = { RowLabel(stringResource(R.string.item_estimated_price)) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText(CurrencyFormat.symbol(currencyCode, locale), style = systemText(labels.secondary))
                     PriceField(item.estimatedPrice, readOnly, locale, actions.setPriceText)
@@ -541,9 +541,7 @@ private fun AssigneeRow(
         haptics(ClearlistHaptic.LIGHT)
         onAssign(person)
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RowLabel(stringResource(R.string.item_whos_getting_it))
-        Spacer(Modifier.weight(1f))
+    LabelValueRow(Modifier.fillMaxWidth(), label = { RowLabel(stringResource(R.string.item_whos_getting_it)) }) {
         Box {
             Row(
                 Modifier
@@ -607,7 +605,7 @@ private fun DueRow(
 ) {
     val due = item.dueDate
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
+        LabelValueRow(
             Modifier
                 .fillMaxWidth()
                 .testTag(ITEM_DUE_TOGGLE_TAG)
@@ -619,12 +617,8 @@ private fun DueRow(
                     indication = null,
                     onValueChange = actions.setDue,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RowLabel(stringResource(R.string.item_due))
-            Spacer(Modifier.weight(1f))
-            IosSwitch(due != null, tint = accent)
-        }
+            label = { RowLabel(stringResource(R.string.item_due)) },
+        ) { IosSwitch(due != null, tint = accent) }
         if (due != null) DueByRow(due, accent, readOnly, locale, actions)
     }
 }
@@ -641,9 +635,7 @@ private fun DueByRow(
     val zone = LocalItemDetailZone.current
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     var picking by remember { mutableStateOf<DuePart?>(null) }
-    Row(Modifier.fillMaxWidth().height(DUE_BY_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-        RowLabel(stringResource(R.string.item_due_by))
-        Spacer(Modifier.width(8.dp).weight(1f))
+    LabelValueRow(Modifier.fillMaxWidth(), lineHeight = DUE_BY_HEIGHT, label = { RowLabel(stringResource(R.string.item_due_by)) }) {
         Row(horizontalArrangement = Arrangement.spacedBy(DUE_PILL_GAP), verticalAlignment = Alignment.CenterVertically) {
             DuePill(ItemDetail.dueDateText(due, zone, locale), enabled = !readOnly) { picking = DuePart.DATE }
             DuePill(ItemDetail.dueTimeText(due, zone, locale, use24Hour), enabled = !readOnly) { picking = DuePart.TIME }
@@ -764,31 +756,31 @@ private fun QuantityRow(
 ) {
     val labels = systemLabels()
     val canDecrease = ItemDetail.canDecrease(item.quantity)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RowLabel(stringResource(R.string.item_quantity))
-        Spacer(Modifier.weight(1f))
-        StepperButton(
-            "minus.circle.fill",
-            stringResource(R.string.item_decrease_quantity),
-            if (canDecrease) accent else ClearlistTheme.tokens.system.gray4,
-            enabled = canDecrease && !readOnly,
-            onClick = actions.decreaseQuantity,
-        )
-        BasicText(
-            QuantityFormat.number(item.quantity, locale),
-            Modifier.widthIn(min = 44.dp),
-            style =
-                appText(20f, labels.primary, FontWeight.Bold, FontDesign.ROUNDED)
-                    .copy(fontFeatureSettings = AppFont.TABULAR_DIGITS, textAlign = TextAlign.Center),
-            maxLines = 1,
-        )
-        StepperButton(
-            "plus.circle.fill",
-            stringResource(R.string.item_increase_quantity),
-            accent,
-            enabled = !readOnly,
-            onClick = actions.increaseQuantity,
-        )
+    LabelValueRow(Modifier.fillMaxWidth(), label = { RowLabel(stringResource(R.string.item_quantity)) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepperButton(
+                "minus.circle.fill",
+                stringResource(R.string.item_decrease_quantity),
+                if (canDecrease) accent else ClearlistTheme.tokens.system.gray4,
+                enabled = canDecrease && !readOnly,
+                onClick = actions.decreaseQuantity,
+            )
+            BasicText(
+                QuantityFormat.number(item.quantity, locale),
+                Modifier.widthIn(min = 44.dp),
+                style =
+                    appText(20f, labels.primary, FontWeight.Bold, FontDesign.ROUNDED)
+                        .copy(fontFeatureSettings = AppFont.TABULAR_DIGITS, textAlign = TextAlign.Center),
+                maxLines = 1,
+            )
+            StepperButton(
+                "plus.circle.fill",
+                stringResource(R.string.item_increase_quantity),
+                accent,
+                enabled = !readOnly,
+                onClick = actions.increaseQuantity,
+            )
+        }
     }
 }
 
@@ -824,14 +816,12 @@ private fun PickerRow(
     val labels = systemLabels()
     val tokens = ClearlistTheme.tokens
     var open by remember { mutableStateOf(false) }
-    Row(
+    LabelValueRow(
         Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
+        label = { RowLabel(label) },
     ) {
-        RowLabel(label)
-        Spacer(Modifier.weight(1f))
         Box {
             Row(
                 Modifier
@@ -890,6 +880,11 @@ private fun PriceField(
 ) {
     val labels = systemLabels()
     var text by rememberSaveable { mutableStateOf(ItemDetail.priceText(price, locale)) }
+    val style = systemText(labels.primary).copy(textAlign = TextAlign.End)
+    // iOS's 70 points fit "0.00" at its fixed size; Android's text grows with the font size, and "0.00" split across
+    // two lines at the largest (M14a device check), so the field grows as its text does.
+    val density = LocalDensity.current
+    val grows = with(density) { style.fontSize.toPx() / (style.fontSize.value * density.density) }.coerceAtLeast(1f)
     BasicTextField(
         text,
         { new ->
@@ -898,9 +893,9 @@ private fun PriceField(
                 onChange(new)
             }
         },
-        Modifier.width(70.dp),
+        Modifier.width(PRICE_FIELD_WIDTH * grows),
         enabled = !readOnly,
-        textStyle = systemText(labels.primary).copy(textAlign = TextAlign.End),
+        textStyle = style,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         cursorBrush = SolidColor(ClearlistTheme.colors.accent),
@@ -911,6 +906,7 @@ private fun PriceField(
                         stringResource(R.string.item_price_placeholder),
                         style = systemText(ClearlistTheme.tokens.system.placeholder).copy(textAlign = TextAlign.End),
                         modifier = Modifier.fillMaxWidth(),
+                        maxLines = 1,
                     )
                 }
                 field()
@@ -958,9 +954,7 @@ private fun StatRow(
     value: String,
 ) {
     val labels = systemLabels()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, style = appText(14f, labels.secondary))
-        Spacer(Modifier.width(8.dp).weight(1f))
+    LabelValueRow(Modifier.fillMaxWidth(), label = { BasicText(label, style = appText(14f, labels.secondary)) }) {
         BasicText(value, style = appText(14f, labels.primary, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1040,9 +1034,11 @@ private fun InfoRow(
     value: String,
 ) {
     val labels = systemLabels()
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        BasicText(label, style = appText(13f, labels.tertiary))
-        Spacer(Modifier.width(8.dp).weight(1f))
+    LabelValueRow(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+        },
+        label = { BasicText(label, style = appText(13f, labels.tertiary)) },
+    ) {
         BasicText(value, style = appText(13f, labels.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -1178,6 +1174,9 @@ private val DETENTS = listOf(SheetDetent.Medium, SheetDetent.Large)
 
 /** An iOS 26 menu picker's label: about 29 tall, so its row stands taller than its text (item-*.png). */
 private val PICKER_MIN_HEIGHT = 29.dp
+
+/** iOS's price field, `.frame(width: 70)` (ViewsItemDetailSheet.swift:478), at font scale 1.0. */
+private val PRICE_FIELD_WIDTH = 70.dp
 
 /** iOS 26's bar at the medium detent: content 66 below the sheet's top, the title and Done 37 down (item-*.png). */
 private val ITEM_BAR_HEIGHT = 66.dp
