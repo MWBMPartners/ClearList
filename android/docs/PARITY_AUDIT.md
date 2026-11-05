@@ -89,7 +89,7 @@ Most user impact first: a missing everyday entry point, then wrong words a perso
     - Someone Else's Add gave the item away without the light haptic every other way of giving it plays (`assign`, :1466-1470).
     - **Fixed in `665124cc`.**
 13. **The watch's empty Home has no "Clearlist" title.** iOS's `.navigationTitle` covers the empty state too (WatchHomeView.swift:23).
-    - **Open, look only:** STATUS task **M13f**.
+    - **Fixed in M13f (iteration 118):** `WatchEmptyHome` draws the `ListHeader` with "Clearlist" where Home's list puts it, and the empty state centred under it. Large text on a small watch scrolls rather than being cut off. Tests: `WatchScreensTest`'s title over the empty state, and its large-text scroll; `home-empty-round` and `home-empty-square` re-recorded.
 
 **Also found, not a parity gap (Android only, security):** `MainActivity` is exported, so any installed app (not just a web page, which `CATEGORY_BROWSABLE` already stops) can send `clearlist://shortcut/<Intent>` and run the write intents (Add Items, Create List, Check Off), limited only by the AI & Automation switches. iOS's App Intents can't be run by URL, though iOS's `clearlist://addItems` link has the same exposure on both apps. Worth an owner decision before App Actions ship (M13c). Options: an activity alias for the shortcuts that only the launcher and Assistant can reach, or a per-install token in the dynamic shortcuts.
 
@@ -707,8 +707,8 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
-| Home: Clearlist, the grocery list featured, Other Lists, "{n} remaining" (WatchHomeView.swift:23-62, :81-102) | `WatchHomeScreen.kt:46-97` | ✅ | M13d |
-| Empty Home: the title "Clearlist" over the icon and "Open Clearlist on your iPhone to sync" (:23-76) | `WatchHomeScreen.kt:47-49`, `:101-119`: no title | **GAP** | G13: look only; "your phone" is deliberate (M13d). **Open: STATUS task M13f** |
+| Home: Clearlist, the grocery list featured, Other Lists, "{n} remaining" (WatchHomeView.swift:23-62, :81-102) | `WatchHomeScreen.kt:44-82` | ✅ | M13d |
+| Empty Home: the title "Clearlist" over the icon and "Open Clearlist on your iPhone to sync" (:23-76) | `WatchHomeScreen.kt:49-52`, `:84-115`, `:136-157` | ✅ | G13: fixed in M13f. "your phone" is deliberate (M13d) |
 | A row opens its list; Couldn't Sync Changes (:24-55) | `WatchApp.kt:46`, `:62-86` | ✅ |  |
 | List: c of t, To Get, Done (n), toggles, List not found (WatchListDetailView.swift:20-97) | `WatchListDetailScreen.kt:59-127` | ✅ |  |
 | All Done! (WatchCompletionView.swift) | `WatchCompletionView.kt:28-53` | ✅ |  |

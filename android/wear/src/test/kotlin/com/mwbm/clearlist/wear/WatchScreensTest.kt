@@ -12,7 +12,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.wear.WatchItemSnapshot
 import com.mwbm.clearlist.core.wear.WatchListSnapshot
@@ -79,6 +81,29 @@ class WatchScreensTest {
         show(WatchState())
         compose.onNodeWithText("Open Clearlist on\nyour phone to sync").assertExists()
         compose.onNodeWithText("Other Lists").assertDoesNotExist()
+    }
+
+    /** iOS's `.navigationTitle("Clearlist")` covers the empty state too (WatchHomeView.swift:23, :66-76). */
+    @Test
+    fun `with no lists, Home keeps its Clearlist title above what it asks`() {
+        show(WatchState())
+        compose.onNode(hasText("Clearlist") and isHeading()).assertExists()
+        assertTrue(top("Clearlist") < top("Open Clearlist on\nyour phone to sync"))
+    }
+
+    /** The title takes room: with large text on a small square watch, what Home asks scrolls into view rather than being cut off. */
+    @Test
+    @Config(qualifiers = "w180dp-h180dp-notround-watch-xhdpi", fontScale = 1.5f)
+    fun `with no lists and large text on a small watch, what Home asks scrolls into view`() {
+        show(WatchState())
+        val asks = compose.onNodeWithText("Open Clearlist on\nyour phone to sync").performScrollTo()
+        compose.waitForIdle()
+        val screen =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .size.height
+        assertTrue(asks.fetchSemanticsNode().boundsInRoot.bottom <= screen)
     }
 
     @Test

@@ -1,18 +1,23 @@
 package com.mwbm.clearlist.wear.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -34,20 +39,20 @@ import com.mwbm.clearlist.wear.R
 /**
  * The watch's first screen (iOS `WatchHomeView`): "Clearlist", the grocery list featured first, then "Other Lists";
  * each row the list's emoji, its name and how many items are still to get. With no lists, the phone's "Open Clearlist
- * on your phone to sync".
+ * on your phone to sync" under the same title.
  */
 @Composable
 fun WatchHomeScreen(
     state: WatchState,
     onOpenList: (String) -> Unit,
 ) {
+    if (state.lists.isEmpty()) {
+        WatchEmptyHome()
+        return
+    }
     val scroll = rememberTransformingLazyColumnState()
     val spec = rememberTransformationSpec()
     ScreenScaffold(scrollState = scroll) { padding ->
-        if (state.lists.isEmpty()) {
-            WatchEmptyState(Modifier.fillMaxSize().padding(padding))
-            return@ScreenScaffold
-        }
         val grocery = state.groceryList
         val others = state.lists.filter { it.id != grocery?.id }
         TransformingLazyColumn(state = scroll, contentPadding = padding, modifier = Modifier.fillMaxSize()) {
@@ -71,6 +76,39 @@ fun WatchHomeScreen(
                     item(key = list.id) {
                         WatchListRow(list, Modifier.transformedHeight(this, spec), SurfaceTransformation(spec)) { onOpenList(list.id) }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Home with no lists. iOS's `.navigationTitle("Clearlist")` covers the empty state too (WatchHomeView.swift:23, :66-76):
+ * the title where Home's list puts it, and the empty state centred in the height left. Text too large for the screen
+ * scrolls rather than being cut off.
+ */
+@Composable
+private fun WatchEmptyHome() {
+    val scroll = rememberScrollState()
+    ScreenScaffold(scrollState = scroll) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val screen = constraints.maxHeight
+            Layout(
+                content = {
+                    ListHeader(Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.watch_title), style = MaterialTheme.typography.titleLarge)
+                    }
+                    WatchEmptyState(Modifier.fillMaxWidth())
+                },
+                modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(padding),
+            ) { measurables, constraints ->
+                val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+                val (title, empty) = measurables.map { it.measure(loose) }
+                val inside = screen - padding.calculateTopPadding().roundToPx() - padding.calculateBottomPadding().roundToPx()
+                val height = maxOf(inside, title.height + empty.height)
+                layout(constraints.maxWidth, height) {
+                    title.placeRelative(0, 0)
+                    empty.placeRelative(0, title.height + (height - title.height - empty.height) / 2)
                 }
             }
         }
