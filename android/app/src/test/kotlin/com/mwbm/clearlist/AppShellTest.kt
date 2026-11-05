@@ -41,6 +41,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.AppStartup
+import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.dao.ListItemDao
 import com.mwbm.clearlist.core.database.dao.PurchaseHistoryDao
@@ -51,6 +52,9 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.wear.WatchInboxError
+import com.mwbm.clearlist.core.wear.WatchMessage
+import com.mwbm.clearlist.core.wear.WatchToggle
 import com.mwbm.clearlist.shell.NEW_LIST_TAG
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -68,6 +72,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -106,6 +112,8 @@ class AppShellTest {
     @Inject lateinit var startup: AppStartup
 
     @Inject lateinit var auth: AuthClient
+
+    @Inject lateinit var watch: WatchCompanion
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var scenario: ActivityScenario<MainActivity>? = null
@@ -563,6 +571,22 @@ class AppShellTest {
         // Same screen, other bar: Soft's New list is the round plus.
         compose.onNodeWithTag(NEW_LIST_TAG).assertIsDisplayed()
         tab("Lists").assertIsSelected()
+    }
+
+    @Test
+    fun `a watch's tick the phone refuses says so on the phone too, until OK`() {
+        // iOS posts `appGroupQueueFailure` for every refusal and ContentView shows it (ContentView.swift:180-182, :206-212).
+        localOnly()
+        launch()
+        waitFor { homeLists().isNotEmpty() }
+        // A tick for an account this phone doesn't use.
+        val toggle = WatchToggle(UUID.randomUUID().toString(), UUID.randomUUID().toString(), true, Instant.now(), "watch-a", 1)
+        runBlocking { watch.receive("watch-node", WatchMessage.Toggle(toggle, "someone-else", UUID.randomUUID())) }
+        waitFor { compose.onAllNodesWithText("Couldn't Save Changes").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(WatchInboxError.ACCOUNT_CHANGED.message).assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        waitFor { compose.onAllNodesWithText("Couldn't Save Changes").fetchSemanticsNodes().isEmpty() }
+        assertNull(watch.refusal.value)
     }
 
     private fun canvas(

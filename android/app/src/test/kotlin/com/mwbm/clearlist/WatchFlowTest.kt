@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -173,6 +174,10 @@ class WatchFlowTest {
             receipts().single(),
         )
         assertFalse(milk().isChecked)
+        // The phone says so too, until seen (iOS's "Couldn't Save Changes", ContentView.swift:180-182, :206-212).
+        assertEquals(WatchInboxError.ACCOUNT_CHANGED.message, companion.refusal.value)
+        companion.refusalSeen()
+        assertNull(companion.refusal.value)
         // Not the phone's path: nothing.
         deliver(tick(true, 2), path = "/somewhere-else")
         assertEquals(1, receipts().size)

@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
 import com.mwbm.clearlist.core.data.SignInFlow
+import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
@@ -87,6 +88,7 @@ class ShellViewModel
         private val shortcuts: ShortcutRunner,
         /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
         val joinNamePrompter: DisplayNamePrompter,
+        private val watch: WatchCompanion,
     ) : ViewModel() {
         val theme: StateFlow<ThemeChoice> =
             combine(settings.flow(AppSetting.APP_STYLE), settings.flow(AppSetting.COLOR_SCHEME)) { style, scheme ->
@@ -111,6 +113,11 @@ class ShellViewModel
 
         /** Export Analytics Data's JSON, for the share sheet. */
         val shortcutExport: StateFlow<String?> get() = shortcuts.export
+
+        /** Why the phone refused a watch's tick: "Couldn't Save Changes" (ContentView.swift:180-182, :206-212). */
+        val watchRefusal: StateFlow<String?> get() = watch.refusal
+
+        fun watchRefusalSeen() = watch.refusalSeen()
 
         /**
          * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): the browser's sign-in callback

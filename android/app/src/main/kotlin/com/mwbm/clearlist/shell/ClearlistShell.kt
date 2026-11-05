@@ -100,6 +100,7 @@ fun ClearlistAppShell(
                     val openListId by viewModel.openListId.collectAsStateWithLifecycle()
                     val notice by viewModel.joinNotice.collectAsStateWithLifecycle()
                     val recipeNotice by viewModel.recipeNotice.collectAsStateWithLifecycle()
+                    val watchRefusal by viewModel.watchRefusal.collectAsStateWithLifecycle()
                     // The New List sheet while it shows: a new presentation each time it opens (iOS
                     // `showNewListSheet`), kept across Activity recreation. Home shows its own Archive sheet.
                     var newListPresentation by rememberSaveable { mutableStateOf<String?>(null) }
@@ -265,6 +266,7 @@ fun ClearlistAppShell(
                     export?.let { showing -> key(showing) { ExportSheet(onDismiss = { export = null }) } }
                     notice?.let { JoinNoticeDialog(it, onDismiss = viewModel::dismissJoinNotice) }
                     recipeNotice?.let { RecipeNoticeDialog(it, onDismiss = viewModel::dismissRecipeNotice) }
+                    watchRefusal?.let { WatchRefusalDialog(it, onDismiss = viewModel::watchRefusalSeen) }
                     ShortcutReplies(viewModel)
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }
@@ -482,6 +484,20 @@ fun RecipeNoticeDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.recipe_import_failed_title)) },
         text = { Text(notice.message) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
+/** "Couldn't Save Changes" with why the phone refused a watch's tick, and OK (ContentView.swift:206-212). */
+@Composable
+fun WatchRefusalDialog(
+    message: String,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.watch_refused_title)) },
+        text = { Text(message) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
     )
 }

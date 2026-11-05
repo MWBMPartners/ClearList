@@ -17,6 +17,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -123,6 +125,20 @@ public class WatchCompanion(
 
     private val latest = MutableStateFlow<ScopedWidgetData?>(null)
 
+    private val refused = MutableStateFlow<String?>(null)
+
+    /**
+     * Why the phone last refused a watch's tick, which the phone shows too ("Couldn't Save Changes": iOS posts
+     * `appGroupQueueFailure` for every refusal, ServicesWatchConnectivityService.swift:150-155, and ContentView shows
+     * it, ContentView.swift:180-182, :206-212); null once seen ([refusalSeen]).
+     */
+    public val refusal: StateFlow<String?> = refused.asStateFlow()
+
+    /** The phone's alert for [refusal] was dismissed. */
+    public fun refusalSeen() {
+        refused.value = null
+    }
+
     /** Follows the lists from now on, sending each change (iOS republishes as the App Group's snapshot changes). */
     @OptIn(FlowPreview::class)
     public fun follow(
@@ -157,27 +173,28 @@ public class WatchCompanion(
         }
     }
 
-    /** iOS `receiveToggle`: the answer the watch gets. */
+    /** iOS `receiveToggle`: the answer the watch gets; a refusal is the phone's to show too ([refusal]). */
     internal suspend fun receiveToggle(message: WatchMessage.Toggle): WatchMessage.Receipt =
-        receiving.withLock {
-            val scope = message.accountScope
-            val id = message.operationId
-            if (scope != accountScope()) {
-                return@withLock WatchMessage.Receipt(false, id, scope, WatchInboxError.ACCOUNT_CHANGED.message)
-            }
-            // Taken already: acknowledged again, since the watch keeps a tick until it hears back.
-            if (log.contains(scope, id)) return@withLock WatchMessage.Receipt(true, id, scope)
-            try {
-                applier.apply(message.toggle.request(), scope)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Not taken: the watch keeps it and shows why, and sends it again.
-                return@withLock WatchMessage.Receipt(false, id, scope, e.message ?: WatchInboxError.UNAVAILABLE.message)
-            }
-            log.record(scope, id)
-            WatchMessage.Receipt(true, id, scope)
-        }
+        receiving
+            .withLock {
+                val scope = message.accountScope
+                val id = message.operationId
+                if (scope != accountScope()) {
+                    return@withLock WatchMessage.Receipt(false, id, scope, WatchInboxError.ACCOUNT_CHANGED.message)
+                }
+                // Taken already: acknowledged again, since the watch keeps a tick until it hears back.
+                if (log.contains(scope, id)) return@withLock WatchMessage.Receipt(true, id, scope)
+                try {
+                    applier.apply(message.toggle.request(), scope)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Not taken: the watch keeps it and shows why, and sends it again.
+                    return@withLock WatchMessage.Receipt(false, id, scope, e.message ?: WatchInboxError.UNAVAILABLE.message)
+                }
+                log.record(scope, id)
+                WatchMessage.Receipt(true, id, scope)
+            }.also { receipt -> if (!receipt.accepted) refused.value = receipt.message }
 
     /**
      * Sends the watch [current] when it changed (or [force], when the watch asks), as the largest snapshot that fits

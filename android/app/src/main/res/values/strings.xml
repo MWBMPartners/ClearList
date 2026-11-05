@@ -12,6 +12,8 @@
     <string name="join_sign_in_message">Sign in to join this shared list — open Settings → Account to sign in, and you\'ll join automatically.</string>
     <string name="ok">OK</string>
     <string name="recipe_import_failed_title">Couldn\'t Import Recipe</string>
+    <!-- A watch's tick the phone refused, with its reason (ContentView.swift:206-212). -->
+    <string name="watch_refused_title">Couldn\'t Save Changes</string>
     <!--
         The launcher's shortcuts (M13c): iOS's App Shortcuts' shortTitle (AppIntentsShortcutsProvider.swift) as the short
         label and the intent's title (static let title) as the long one. Start Shopping is static (xml/shortcuts.xml);
