@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.wear.WatchItemSnapshot
@@ -26,6 +27,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+
+/** What the watch's empty Home asks (iOS WatchHomeView.swift:71, "your iPhone" there). */
+private const val ASKS = "Open Clearlist on\nyour phone to sync"
 
 /**
  * The watch's screens (iOS `WatchHomeView`, `WatchListDetailView`, `WatchCompletionView`), in iOS's words, on a screen
@@ -62,6 +66,19 @@ class WatchScreensTest {
             .fetchSemanticsNode()
             .boundsInRoot.top
 
+    /** Where [text] ends, cut off or not (`boundsInRoot` stops at the screen's edge). */
+    private fun bottom(text: String) =
+        compose
+            .onNodeWithText(text)
+            .fetchSemanticsNode()
+            .let { it.positionInRoot.y + it.size.height }
+
+    private fun screenHeight() =
+        compose
+            .onRoot()
+            .fetchSemanticsNode()
+            .size.height
+
     @Test
     fun `Home features the grocery list, then Other Lists, each with what's still to get`() {
         show(WatchGallery.state())
@@ -96,14 +113,24 @@ class WatchScreensTest {
     @Config(qualifiers = "w180dp-h180dp-notround-watch-xhdpi", fontScale = 1.5f)
     fun `with no lists and large text on a small watch, what Home asks scrolls into view`() {
         show(WatchState())
-        val asks = compose.onNodeWithText("Open Clearlist on\nyour phone to sync").performScrollTo()
+        compose.onNodeWithText(ASKS).performScrollTo()
         compose.waitForIdle()
-        val screen =
-            compose
-                .onRoot()
-                .fetchSemanticsNode()
-                .size.height
-        assertTrue(asks.fetchSemanticsNode().boundsInRoot.bottom <= screen)
+        assertTrue(bottom(ASKS) <= screenHeight())
+    }
+
+    /**
+     * The crown scrolls the screen as a finger does (Wear's rotary input; a plain `verticalScroll` takes only touch). Text
+     * past Wear's own largest size (1.24 on Wear OS 7) is what makes Home too tall here, as a smaller watch would.
+     */
+    @Test
+    @Config(qualifiers = "w180dp-h180dp-notround-watch-xhdpi", fontScale = 2.5f)
+    fun `with no lists and text too large for a small watch, the crown scrolls what Home asks into view`() {
+        show(WatchState())
+        val screen = screenHeight()
+        assertTrue("cut off before the crown turns", bottom(ASKS) > screen)
+        compose.onRoot().performRotaryScrollInput { rotateToScrollVertically(screen.toFloat()) }
+        compose.waitForIdle()
+        assertTrue(bottom(ASKS) <= screen)
     }
 
     @Test

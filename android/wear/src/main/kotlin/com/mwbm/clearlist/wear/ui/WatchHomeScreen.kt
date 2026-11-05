@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -22,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
+import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
+import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
@@ -85,11 +90,13 @@ fun WatchHomeScreen(
 /**
  * Home with no lists. iOS's `.navigationTitle("Clearlist")` covers the empty state too (WatchHomeView.swift:23, :66-76):
  * the title where Home's list puts it, and the empty state centred in the height left. Text too large for the screen
- * scrolls rather than being cut off.
+ * scrolls rather than being cut off, by touch or the crown (as Home's list does, which takes the crown while it's the
+ * screen showing).
  */
 @Composable
 private fun WatchEmptyHome() {
     val scroll = rememberScrollState()
+    val crown = remember { FocusRequester() }
     ScreenScaffold(scrollState = scroll) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screen = constraints.maxHeight
@@ -100,7 +107,13 @@ private fun WatchEmptyHome() {
                     }
                     WatchEmptyState(Modifier.fillMaxWidth())
                 },
-                modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .requestFocusOnHierarchyActive()
+                        .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), crown)
+                        .verticalScroll(scroll)
+                        .padding(padding),
             ) { measurables, constraints ->
                 val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
                 val (title, empty) = measurables.map { it.measure(loose) }
