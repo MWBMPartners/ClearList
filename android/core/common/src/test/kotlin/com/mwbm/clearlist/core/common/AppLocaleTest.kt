@@ -67,6 +67,12 @@ class AppLocaleTest {
         assertEquals("1.234,5", NumberFormat.getInstance(germany).format(1234.5))
         val euros = CurrencyFormat.asCurrency(1234.5, "EUR", germany)
         assertTrue(euros.contains("1.234,50") && euros.contains("€"), euros)
+        // ART's money symbols for en-DE keep English's "." (it wrote £57.82 on the emulator set to German): amounts
+        // take the region's separators, as its numbers and typed amounts do and as iOS writes 57,82 £.
+        val pounds = CurrencyFormat.asCurrency(57.82, "GBP", germany)
+        assertTrue(pounds.contains("57,82") && pounds.contains("£"), pounds)
+        val refund = CurrencyFormat.asCurrency(-1234.5, "GBP", germany)
+        assertTrue(refund.contains("1.234,50") && refund.contains("-") && refund.contains("£"), refund)
         val egypt = AppLocale.resolve(listOf(Locale.forLanguageTag("ar-EG")))
         assertEquals("1,234.5", NumberFormat.getInstance(egypt).format(1234.5))
         assertEquals("Oct", DateTimeFormatter.ofPattern("MMM", egypt).format(day))
