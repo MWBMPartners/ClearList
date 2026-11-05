@@ -46,7 +46,7 @@ Each entry names the Android STATUS task (`android/STATUS.md`) that has the deta
 | 2.8 | `clearlist://addItems` matches list ids only in iOS's upper-case spelling (ContentView.swift:737). | Matches ids in any case. | UUIDs are case-insensitive; the backend writes them lower-case. | parity audit |
 | 2.9 | The Receipts tab's camera button has no accessibility label (ViewsReceiptsHistoryView.swift:82-84). | Reads "Scan Receipt". | VoiceOver users hear an unnamed button. | parity audit |
 | 2.10 | A checkbox tap plays two haptics (ViewsComponentsItemRow.swift:259 and ViewsListDetailView.swift:1391). | Plays one. | A double buzz feels like an error. | parity audit |
-| 2.11 | The Watch's empty state is a plain `VStack` under the large title (WatchHomeView.swift:66-76), so at the largest watch text sizes its words may be cut off (not checked on a watch). | The empty Home scrolls when large text needs more room. | Large-text watch users can read the whole message. | M13f |
+| 2.11 | The Watch's empty state is a plain `VStack` under the large title (WatchHomeView.swift:66-76), so at the largest watch text sizes its words may be cut off (not checked on a watch). | The empty Home scrolls, by touch and by the crown, when large text needs more room. | Large-text watch users can read the whole message. | M13f, iteration 122 |
 
 ## 3. Both apps: decide once, change both
 
