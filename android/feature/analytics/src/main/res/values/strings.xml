@@ -58,7 +58,7 @@
     <!-- Categories and stores (ViewsAnalyticsView.swift:1176-1273). -->
     <string name="categories_title">Spending by Category</string>
     <string name="no_data_for_period">No data for this period</string>
-    <string name="stores_title">Store Comparison</string>
+    <string name="analytics_stores_title">Store Comparison</string>
     <plurals name="stores_visits">
         <item quantity="one">%1$d visit</item>
         <item quantity="other">%1$d visits</item>
@@ -122,7 +122,7 @@
     <string name="points_over_time">Points Over Time</string>
 
     <!-- Household (ViewsAnalyticsView.swift:969, :977, :1030, :1032). -->
-    <string name="household_title">Household Spending</string>
+    <string name="analytics_household_title">Household Spending</string>
     <string name="household_empty">Assign household members to receipts to see breakdown</string>
     <plurals name="household_trips">
         <item quantity="one">%1$d trip</item>

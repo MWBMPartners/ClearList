@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- iOS ShareView.swift: the item import form (ShareView.swift:105-180). -->
-    <string name="share_title">Add to Clearlist</string>
+    <string name="share_target_title">Add to Clearlist</string>
     <string name="share_cancel">Cancel</string>
     <string name="share_add">Add</string>
     <string name="share_add_to">Add to</string>
@@ -36,7 +36,7 @@
     <string name="share_switch_to_items">Switch to Item Import</string>
     <string name="share_create_packing_list">Create Packing List</string>
     <!-- iOS ShareView.swift's alert (ShareView.swift:55, :56), with iOS AppGroupInboxError.accountChanged (UtilitiesAppGroup.swift:349). -->
-    <string name="share_error_title">Couldn’t Save Changes</string>
+    <string name="share_target_error_title">Couldn’t Save Changes</string>
     <string name="share_ok">OK</string>
     <string name="share_account_changed">Your Clearlist account changed. Reopen this action and try again.</string>
     <!--

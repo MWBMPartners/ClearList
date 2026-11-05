@@ -126,6 +126,22 @@ class StringResourcesTest {
         assertEquals(problems.joinToString("\n"), 0, problems.size)
     }
 
+    /**
+     * The phone app merges every module's resources into one table, one value per name, so two modules giving a name
+     * different words show one module's words on the other's screen (the share target read "Share List" for "Add to
+     * Clearlist", Analytics' Store Comparison "Store Locations"). The Wear OS app ships as an APK of its own.
+     */
+    @Test
+    fun `no two modules give one name different words`() {
+        val problems =
+            resources
+                .filter { it.module != "wear" }
+                .groupBy { it.kind to it.name }
+                .filterValues { same -> same.map { it.values }.distinct().size > 1 }
+                .map { (key, same) -> "${key.second}: " + same.joinToString(" / ") { "${it.module} ${it.values.first().quoted()}" } }
+        assertEquals(problems.joinToString("\n"), 0, problems.size)
+    }
+
     @Test
     fun `the Android-only strings are all the app's`() {
         val names = resources.map { it.name }.toSet()

@@ -163,7 +163,7 @@ internal fun ShareSheet(
         }
     }
     LaunchedEffect(state.finished) { if (state.finished) close() }
-    val title = stringResource(if (form.isTravelBooking) R.string.share_travel_title else R.string.share_title)
+    val title = stringResource(if (form.isTravelBooking) R.string.share_travel_title else R.string.share_target_title)
     LocalSheetWindow.current.Show(sheet, onClose, false, ShareColors.sheet()) {
         val inPlace = LocalSheetsInPlace.current
         // Clear of the navigation bar, and of the keyboard while it shows.
@@ -206,7 +206,7 @@ internal fun ShareSheet(
     if (state.error != null) {
         AlertDialog(
             onDismissRequest = actions.dismissError,
-            title = { Text(stringResource(R.string.share_error_title)) },
+            title = { Text(stringResource(R.string.share_target_error_title)) },
             text = { Text(stringResource(R.string.share_account_changed)) },
             confirmButton = { TextButton(actions.dismissError) { Text(stringResource(R.string.share_ok)) } },
         )

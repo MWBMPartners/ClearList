@@ -151,10 +151,13 @@ class AnalyticsTabTest {
         // The section chips can be there a frame before Overview's cards: wait for them, under a loaded parallel run too.
         waitFor { runCatching { compose.onNodeWithText("This Month").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("This Month").assertIsDisplayed()
-        // Every section opens (iOS taps through them all first).
+        // Every section opens (iOS taps through them all first). Stores and Household carry their own titles in the app
+        // (ViewsAnalyticsView.swift:1230, :969), not Settings' "Store Locations" and "Household".
+        val titles = mapOf("stores" to "Store Comparison", "household" to "Household Spending")
         for (section in listOf("spending", "categories", "stores", "items", "nutrition", "loyaltyPoints", "household", "overview")) {
             compose.onNodeWithTag("analytics-section-$section").performScrollTo().performClick()
             compose.waitForIdle()
+            titles[section]?.let { title -> waitFor { compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isNotEmpty() } }
         }
 
         compose.onNodeWithContentDescription("Receipts").performClick()

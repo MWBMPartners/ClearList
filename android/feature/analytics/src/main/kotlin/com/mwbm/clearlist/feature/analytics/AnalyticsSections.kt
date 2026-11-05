@@ -398,7 +398,7 @@ internal fun StoresSection(
 ) {
     val money = money(state.currencyCode)
     val colors = ClearlistTheme.colors
-    val title = stringResource(R.string.stores_title)
+    val title = stringResource(R.string.analytics_stores_title)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PeriodPicker(state.period, actions.onSelectPeriod)
         if (data != null) {
@@ -1050,7 +1050,7 @@ internal fun HouseholdSection(
 ) {
     val money = money(state.currencyCode)
     val colors = ClearlistTheme.colors
-    val title = stringResource(R.string.household_title)
+    val title = stringResource(R.string.analytics_household_title)
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PeriodPicker(state.period, actions.onSelectPeriod)
         if (data != null) {
