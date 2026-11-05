@@ -388,7 +388,7 @@ public fun ClearlistSheetLayout(
                     val placeable = measurable.measure(Constraints.fixed(width.coerceAtLeast(0), height.coerceAtLeast(0)))
                     // Raised by [lift] (a keyboard under a sheet that can't grow), never above the status bar.
                     val shown = if (lift > 0f) maxOf(top - lift, topInset) else top
-                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(insetPx, shown.roundToInt()) }
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(insetPx, shown.roundToInt()) }
                 }.clip(shape)
                 .background(containerColor, shape)
                 .draggable(

@@ -139,9 +139,9 @@ internal fun SheetBar(
         val text = measurables[1].measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * inset).coerceAtLeast(0)))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val middle = centre.roundToPx()
-            start.place(0, middle - start.height / 2)
-            end.place(constraints.maxWidth - end.width, middle - end.height / 2)
-            text.place((constraints.maxWidth - text.width) / 2, middle - text.height / 2)
+            start.placeRelative(0, middle - start.height / 2)
+            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
+            text.placeRelative((constraints.maxWidth - text.width) / 2, middle - text.height / 2)
         }
     }
 }

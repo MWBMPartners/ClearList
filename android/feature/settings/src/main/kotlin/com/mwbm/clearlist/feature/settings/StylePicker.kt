@@ -174,7 +174,7 @@ private fun SwatchStack(content: @Composable () -> Unit) {
             var y = ((height - fixed) / 2).coerceAtMost(0)
             placeables.forEachIndexed { index, placeable ->
                 if (index == placeables.lastIndex) y += spacer + gap
-                placeable.place(0, y)
+                placeable.placeRelative(0, y)
                 y += placeable.height + gap
             }
         }

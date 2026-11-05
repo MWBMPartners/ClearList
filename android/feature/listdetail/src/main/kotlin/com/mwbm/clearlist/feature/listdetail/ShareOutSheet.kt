@@ -208,7 +208,7 @@ private fun AdaptiveGrid(content: @Composable () -> Unit) {
         layout(width, height) {
             var y = 0
             rows.forEachIndexed { index, row ->
-                row.forEachIndexed { column, placeable -> placeable.place(column * (cell + gap), y) }
+                row.forEachIndexed { column, placeable -> placeable.placeRelative(column * (cell + gap), y) }
                 y += heights[index] + gap
             }
         }
@@ -350,8 +350,8 @@ private fun <T> SegmentedControl(
             measurables[0].measure(Constraints.fixed((segment - 2 * inset).coerceAtLeast(0), (height - 2 * inset).coerceAtLeast(0)))
         val row = measurables[1].measure(Constraints.fixed(width, height))
         layout(width, height) {
-            thumbPlaceable.place(index * segment + inset, inset)
-            row.place(0, 0)
+            thumbPlaceable.placeRelative(index * segment + inset, inset)
+            row.placeRelative(0, 0)
         }
     }
 }

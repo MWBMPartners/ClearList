@@ -59,7 +59,7 @@ public fun AiHintBanner(
                     // 44 tall to touch, 20 in the row, as iOS's negative padding lays it out.
                     val placeable = measurable.measure(constraints)
                     val overhang = OVERHANG.roundToPx()
-                    layout(placeable.width, placeable.height - 2 * overhang) { placeable.place(0, -overhang) }
+                    layout(placeable.width, placeable.height - 2 * overhang) { placeable.placeRelative(0, -overhang) }
                 }.size(44.dp)
                 .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onDismiss)
                 .semantics { contentDescription = label },

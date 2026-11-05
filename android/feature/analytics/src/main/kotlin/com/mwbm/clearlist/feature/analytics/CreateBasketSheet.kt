@@ -395,7 +395,7 @@ private fun RemoveButton(
     ) { measurables, constraints ->
         val target = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
         val glyph = (REMOVE_GLYPH.toPx()).toInt()
-        layout(glyph, glyph) { target.place((glyph - target.width) / 2, (glyph - target.height) / 2) }
+        layout(glyph, glyph) { target.placeRelative((glyph - target.width) / 2, (glyph - target.height) / 2) }
     }
 }
 
