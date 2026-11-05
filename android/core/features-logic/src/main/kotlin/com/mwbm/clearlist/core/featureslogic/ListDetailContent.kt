@@ -125,6 +125,13 @@ public data class ListDetailContent(
     /** More ▸ "Set Budget" / "Edit Budget", and tapping the budget banner. */
     val offersBudget: Boolean get() = !isReadOnly
 
+    /**
+     * More ▸ "Scan Receipt": on a grocery list this user can change (ViewsListDetailView.swift:984-996), whose items the
+     * receipt then checks off (iOS `ReceiptScannerView(targetList:)`, :544-546). A grocery template offers it too, as
+     * iOS checks only the list's type there.
+     */
+    val offersScanReceipt: Boolean get() = !isReadOnly && list.listType == ListType.GROCERY
+
     /** Ticking, swipe actions and adding. */
     val canEditItems: Boolean get() = !isReadOnly
 

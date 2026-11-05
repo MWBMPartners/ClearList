@@ -16,6 +16,8 @@
     <string name="menu_reorder">Reorder Items</string>
     <string name="menu_set_budget">Set Budget</string>
     <string name="menu_edit_budget">Edit Budget</string>
+    <!-- More's Scan Receipt on a grocery list (ViewsListDetailView.swift:994). -->
+    <string name="menu_scan_receipt">Scan Receipt</string>
     <!-- The More menu's templates (ViewsListDetailView.swift:1038-1050) and the toast a copy shows (:1048). -->
     <string name="menu_start_from_template">Start List from Template</string>
     <string name="menu_save_as_template">Save Copy as Template</string>

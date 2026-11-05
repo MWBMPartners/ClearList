@@ -195,6 +195,15 @@ class ListDetailContentTest {
     }
 
     @Test
+    fun `Scan Receipt is offered on grocery lists the user can change, a grocery template too, as iOS has it`() {
+        assertTrue(ListDetailContent.of(groceries, emptyList()).offersScanReceipt)
+        assertTrue(ListDetailContent.of(groceries.copy(isTemplate = true), emptyList()).offersScanReceipt)
+        assertFalse(ListDetailContent.of(groceries.copy(listType = ListType.TODO), emptyList()).offersScanReceipt)
+        assertFalse(ListDetailContent.of(viewer, emptyList()).offersScanReceipt)
+        assertTrue(ListDetailContent.of(viewer.copy(shareRole = ShareRole.EDITOR), emptyList()).offersScanReceipt)
+    }
+
+    @Test
     fun `a template shows its banner, keeps its ticked items and records no purchases`() {
         val template = groceries.copy(isTemplate = true)
         val content = ListDetailContent.of(template, listOf(item(1, "Milk", checkedMinutes = 1)))

@@ -95,6 +95,7 @@ import com.mwbm.clearlist.feature.barcode.BarcodeScanner
 import com.mwbm.clearlist.feature.itemdetail.ItemDetailSheet
 import com.mwbm.clearlist.feature.itemdetail.itemDetailViewModel
 import com.mwbm.clearlist.feature.receipts.OcrScanSheet
+import com.mwbm.clearlist.feature.receipts.ReceiptScanner
 import com.mwbm.clearlist.feature.sharing.ActivityFeedSheet
 import com.mwbm.clearlist.feature.sharing.ShareListSheet
 import com.mwbm.clearlist.feature.sharing.shareListViewModel
@@ -177,6 +178,8 @@ public class ListDetailActions(
     public val setAlertsMuted: ((Boolean) -> Unit)? = null,
     /** More ▸ "Import Recipe" (not on a view-only copy): the Import Recipe sheet. */
     public val onImportRecipe: (() -> Unit)? = null,
+    /** More ▸ "Scan Receipt" (a grocery list, not a view-only copy): the receipt scanner, checking off on this list. */
+    public val onScanReceipt: (() -> Unit)? = null,
     /** Icon & Colour's kinds (not on a view-only copy): the list's icon, its type kept. With [setListColour], More offers the sheet. */
     public val setListKind: ((ListKind) -> Unit)? = null,
     /** Icon & Colour's colours: the list's accent. */
@@ -210,7 +213,9 @@ public class ListDetailActions(
  * `showCombineSheet`), and the add bar's barcode button the scanner ([barcodeScanner], iOS `showBarcodeScanner`), whose
  * product is added with its aisle. The add bar's camera opens Scan List ([textScanner], iOS `showScanSheet`), whose
  * chosen lines are added as Bulk Add's are, with the success haptic (iOS `processBulkAdd`). More ▸ Import Recipe opens
- * [recipeImport] (iOS `showRecipeImport`).
+ * [recipeImport] (iOS `showRecipeImport`), and on a grocery list More ▸ Scan Receipt the receipt scanner for this list
+ * ([receiptScanner], iOS `showReceiptScanner` with `ReceiptScannerView(targetList: list)`), whose review checks off
+ * this list's items.
  */
 @Composable
 public fun ListDetailScreen(
@@ -242,6 +247,9 @@ public fun ListDetailScreen(
         onDismiss: () -> Unit,
     ) -> Unit = { accent, onAdd, onDismiss ->
         OcrScanSheet(accent, onAdd, onDismiss)
+    },
+    receiptScanner: @Composable (listId: UUID, onDismiss: () -> Unit) -> Unit = { listId, onDismiss ->
+        ReceiptScanner(onDismiss, targetListId = listId)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -280,6 +288,8 @@ public fun ListDetailScreen(
     var scanningText by rememberSaveable { mutableStateOf(false) }
     // More ▸ Import Recipe (iOS `showRecipeImport`), for the list as it was when opened.
     var importingRecipeFor by rememberSaveable { mutableStateOf<String?>(null) }
+    // More ▸ Scan Receipt (iOS `showReceiptScanner`), for the list as it was when opened.
+    var scanningReceiptFor by rememberSaveable { mutableStateOf<String?>(null) }
     val currentListId by rememberUpdatedState(state.content?.list?.id)
     val currentFilter by rememberUpdatedState(state.content?.filter ?: PersonFilter.Everyone)
     val actions =
@@ -330,6 +340,7 @@ public fun ListDetailScreen(
                 onScanBarcode = { scanningBarcode = true },
                 onScanText = { scanningText = true },
                 onImportRecipe = { currentListId?.let { importingRecipeFor = it.toString() } },
+                onScanReceipt = { currentListId?.let { scanningReceiptFor = it.toString() } },
                 setListKind = viewModel::setKind,
                 setListColour = viewModel::setColour,
                 dismissAiHint = viewModel::dismissAiHint,
@@ -338,7 +349,13 @@ public fun ListDetailScreen(
     // What this screen puts over the list itself (iOS `isPresentingSomething`'s detail item, share sheet, activity feed,
     // shopping and the scanners), where a shake does nothing.
     val presentingOver =
-        detailItemId != null || sharingListId != null || showingActivity || shoppingListId != null || scanningBarcode || scanningText
+        detailItemId != null ||
+            sharingListId != null ||
+            showingActivity ||
+            shoppingListId != null ||
+            scanningBarcode ||
+            scanningText ||
+            scanningReceiptFor != null
     ListDetailScreen(
         state,
         actions,
@@ -378,6 +395,9 @@ public fun ListDetailScreen(
     }
     importingRecipeFor?.let(UUID::fromString)?.let { recipeListId ->
         key(recipeListId) { recipeImport(recipeListId) { importingRecipeFor = null } }
+    }
+    scanningReceiptFor?.let(UUID::fromString)?.let { receiptListId ->
+        key(receiptListId) { receiptScanner(receiptListId) { scanningReceiptFor = null } }
     }
 }
 
@@ -840,12 +860,12 @@ private fun TopBar(
 }
 
 /**
- * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067), with the entries whose features exist: Clear Collected,
- * Sort By and Reorder Items, Icon & Colour, Import Recipe and Set or Edit Budget (not on a view-only copy), Add Event Details or Event
- * Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns (once two
- * people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a template)
- * or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or Unmute
- * Alerts; Schedule & Reminders (with ✓ once set) before the event. Scan Receipt comes with its milestone.
+ * More (iOS `moreMenu`, ViewsListDetailView.swift:955-1067): Clear Collected, Sort By and Reorder Items, Icon & Colour,
+ * Import Recipe, Scan Receipt (a grocery list) and Set or Edit Budget (not on a view-only copy), Add Event Details or
+ * Event Details (not on a template or a view-only copy), Share Out Items… (off with nothing left to get), Take Turns
+ * (once two people have items) and Clear Who's Getting What (once anything is someone's), Start List from Template (a
+ * template) or Save Copy as Template, and on a shared list (a viewer's and a revoked copy's too) Activity and Mute or
+ * Unmute Alerts; Schedule & Reminders (with ✓ once set) before the event.
  */
 @Composable
 private fun MoreMenu(
@@ -896,8 +916,7 @@ private fun MoreMenu(
                         },
                     )
                 }
-                // Icon & Colour, Import Recipe and the budget, one section, not on a view-only copy (Scan Receipt comes
-                // with M11).
+                // Icon & Colour, Import Recipe, Scan Receipt and the budget, one section, not on a view-only copy.
                 val lookStart = size
                 if (!content.isReadOnly) {
                     if (actions.setListKind != null && actions.setListColour != null) {
@@ -915,6 +934,16 @@ private fun MoreMenu(
                             MenuEntry(
                                 stringResource(R.string.menu_import_recipe),
                                 "fork.knife",
+                                divided = size == lookStart,
+                                onClick = open,
+                            ),
+                        )
+                    }
+                    actions.onScanReceipt?.takeIf { content.offersScanReceipt }?.let { open ->
+                        add(
+                            MenuEntry(
+                                stringResource(R.string.menu_scan_receipt),
+                                "doc.text.viewfinder",
                                 divided = size == lookStart,
                                 onClick = open,
                             ),

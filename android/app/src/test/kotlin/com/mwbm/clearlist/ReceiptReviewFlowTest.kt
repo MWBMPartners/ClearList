@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -182,6 +183,45 @@ class ReceiptReviewFlowTest {
         assertEquals(setOf("MILK", "BREAD"), saved.items.map { it.name }.toSet())
         assertEquals(setOf("milk", "bread"), saved.items.map { it.normalizedName }.toSet())
         assertTrue(saved.items.single { it.name == "BREAD" }.needsReview)
+    }
+
+    @Test
+    fun `a receipt scanned from a grocery list's More checks off that list, not the permanent one`() {
+        // iOS ViewsListDetailView.swift:992-996, :544-546: `ReceiptScannerView(targetList: list)`.
+        val now = Instant.now()
+        val weekly =
+            ClearList(name = "Weekly Shop", listType = ListType.GROCERY, emoji = "🛒", isPermanent = true, createdAt = Instant.EPOCH)
+        val party = ClearList(name = "Party", listType = ListType.GROCERY, emoji = "🎉", createdAt = now, updatedAt = now)
+        runBlocking {
+            lists.upsert(weekly.toEntity())
+            lists.upsert(party.toEntity())
+            val bread = ListItem(name = "Bread", category = AisleCategory.BAKERY, sortOrder = 0, createdAt = now)
+            val milk = ListItem(name = "Milk", category = AisleCategory.DAIRY, sortOrder = 0, createdAt = now)
+            items.upsertAll(listOf(bread.toEntity(weekly.id, "")))
+            items.upsertAll(listOf(milk.toEntity(party.id, "")))
+        }
+        scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${party.id}"))) }
+        waitFor { compose.onAllNodesWithTag("add-item").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNode(hasText("Scan Receipt") and hasAnyAncestor(isPopup())).performClick()
+        waitFor { shows("Add Receipt") }
+        compose.onNodeWithText("Upload Screenshot or Photo").performClick()
+        compose.waitForIdle()
+        scenario!!.onActivity { activity ->
+            val shadow = shadowOf(activity)
+            val picker = checkNotNull(shadow.nextStartedActivityForResult) { "the photo picker didn't open" }
+            shadow.receiveResult(picker.intent, Activity.RESULT_OK, Intent().setData(Uri.parse("content://media/picker/0/receipt.jpg")))
+        }
+        waitFor { shows("Review Receipt") }
+        inSheet("Save Receipt").performClick()
+        waitFor { shows("Check off grocery items?") }
+        compose.onNodeWithText("Found 1 matching items in Party.").assertExists()
+        compose.onNodeWithText("Check Off 1 Items").performClick()
+        waitFor { !shows("Review Receipt") }
+        waitFor { runBlocking { items.items("", party.id) }.single().isChecked }
+        // The permanent list, which a scan with no list of its own checks off, keeps its bread.
+        assertTrue(runBlocking { items.items("", weekly.id) }.single().let { !it.isChecked })
+        assertEquals(1, runBlocking { receipts.newestReceipts(5) }.size)
     }
 
     @Test

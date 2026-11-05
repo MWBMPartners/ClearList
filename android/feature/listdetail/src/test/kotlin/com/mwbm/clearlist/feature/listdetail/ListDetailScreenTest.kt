@@ -47,6 +47,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.ListMember
 import com.mwbm.clearlist.core.featureslogic.PersonFilter
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.ShareRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -726,5 +727,42 @@ class ListDetailScreenTest {
         compose.onNodeWithTag("people-filter").assertIsDisplayed()
         compose.onNodeWithContentDescription("More options").performClick()
         noMenuEntry("Clear Who's Getting What")
+    }
+
+    // More ▸ Scan Receipt (found by the parity audit, iteration 116)
+
+    @Test
+    fun `More offers Scan Receipt on a grocery list after Import Recipe, not on another kind of list or a view-only copy`() {
+        var scans = 0
+        val menuActions = ListDetailActions(onImportRecipe = {}, onScanReceipt = { scans++ })
+        var screen by mutableStateOf(Gallery.state(Gallery.groceries, Gallery.groceryItems))
+        compose.setContent {
+            ClearlistTheme(style = ClearlistStyle.NATIVE, darkMode = false) {
+                CompositionLocalProvider(LocalNow provides { Gallery.NOW }) { ListDetailScreen(screen, menuActions) }
+            }
+        }
+        compose.onNodeWithContentDescription("More options").performClick()
+        // iOS's order: Import Recipe, Scan Receipt, then the budget (ViewsListDetailView.swift:989-1002).
+        val entries =
+            compose
+                .onAllNodes(hasAnyAncestor(isPopup()) and (hasText("Import Recipe") or hasText("Scan Receipt") or hasText("Set Budget")))
+                .fetchSemanticsNodes()
+                .map { it.config[SemanticsProperties.Text].first().text }
+        assertEquals(listOf("Import Recipe", "Scan Receipt", "Set Budget"), entries)
+        menuEntry("Scan Receipt").performClick()
+        assertEquals(1, scans)
+
+        // A to-do list has none; nor has a view-only copy (the menu stays open as the list changes under it).
+        screen = Gallery.state(Gallery.loml, Gallery.lomlItems)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("More options").performClick()
+        menuEntry("Import Recipe").assertExists()
+        noMenuEntry("Scan Receipt")
+        screen = Gallery.state(Gallery.viewerCopy.copy(listType = ListType.GROCERY), Gallery.sharedLomlItems)
+        compose.waitForIdle()
+        menuEntry("Sort By").assertExists()
+        noMenuEntry("Import Recipe")
+        noMenuEntry("Scan Receipt")
+        assertEquals(1, scans)
     }
 }
