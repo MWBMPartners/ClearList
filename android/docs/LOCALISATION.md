@@ -79,10 +79,18 @@ Dates, numbers and money follow the app's locale (§1) wherever iOS follows `Loc
 | The schedule's weekday initials | fixed English array (ViewsListScheduleSheet.swift:17) | `schedule_weekdays` |
 | Typed amounts | `Locale.current.decimalSeparator` (ViewsItemDetailSheet.swift:176) | the app's locale's |
 
-`AppLocaleTest` pins what the app's locale formats, on the JDK and on ART: "30 Oct 2026" and "1.234,5" for a German phone, "1,234.5" and "Oct" for an Arabic one, "£1,234.50" in Britain.
+`AppLocaleTest` pins what the app's locale formats, on the JDK and on ART: "30 Oct 2026" and "1.234,5" for a German phone, its amounts in "1.234,50" with the currency's symbol, "1,234.5" and "Oct" for an Arabic one, "£1,234.50" in Britain.
 
-## 6. Checked only on Robolectric
+**Amounts take the locale's own separators.** On ART, English with a European region keeps English's "." in its money symbols while its numbers use the region's (en-DE: `DecimalFormatSymbols` decimal ",", monetary decimal "."), so `NumberFormat.getCurrencyInstance` wrote "£57.82" on the emulator set to German, beside quantities in "2,5 kg" and a price field that reads "2,50"; the JDK and Apple write "57,82 £". `CurrencyFormat.string` now writes the amount with the locale's number format, between the currency format's prefix and suffix for its sign: "£57,82" on ART, "57,82 £" on the JDK. Where the symbol goes still follows each platform's data, which differ: for en-DE ART puts it first, the JDK and Apple last; for en-FR ART and Apple write "£57,82" alike. Dates differ the same way: Apple writes en_DE's medium date "30. Oct 2026" and en_EG's "30 Oct 2026", Android "30 Oct 2026" and "Oct 30, 2026" (checked with macOS 26's Foundation, which has iOS 26's data).
 
-- The app's locale on a real phone set to German, French, Arabic and an Android 14 regional preference; a configuration change (changing the language with the app open).
-- The pseudo-locales on a device (Developer options), and TalkBack reading ar-XB.
-- `:compat:device` (`connectedDebugAndroidTest`) for `AppLocaleTest`.
+## 6. On a device (iteration 115)
+
+Checked on the API 37 emulator, the debug-signed release build, with `adb shell cmd locale set-device-locale`:
+
+- **German** (`de-DE`): English throughout, Home's Buy Again "From Tesco · 27 Oct 2026", Item Details' "Created 9 May 2026 at 0:59", Analytics' "£57,82" (after the fix in §5; "£57.82" before).
+- **French** (`fr-FR`), changed **while the app was open** on Item Details: the Activity came back with the sheet still open, English, "27 Oct 2026", amounts "£57,82" (as Apple's en_FR writes them).
+- **Arabic** (`ar-EG`): left to right, English and Latin digits, while the system's status bar mirrored; "Oct 27, 2026", "£57.82".
+- **The pseudo-locales** on the debug build, set the same way (Developer options aren't needed for the shell's command): en-XA accented and bracketed, list names as typed; ar-XB mirrored, each word reversed, the chevrons and back arrow pointing the other way, the words §2's JVM modules build left as written (aisles, chips, a list's "items 4"), as `RightToLeftScreensTest`'s images show. TalkBack read ar-XB's words.
+- **`:compat:device`** ran `AppLocaleTest` on ART: its pinned "1.234,50" for German euros failed ("€1,234.50"), the finding above; with the fix all 1343 JVM-module tests pass on ART.
+
+Not checked on a device: an Android 14 regional preference (`-u-fw-mon`), which the shell can't set with `set-device-locale`.
