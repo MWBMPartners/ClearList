@@ -28,4 +28,11 @@ export const supportEmail = "feedback@clearlist.app";
  * wants it to match the developer name on the Play listing, and Apple the
  * seller on the App Store: change it here if the account names differ.
  */
-export const developerName = "MWBM Partners";
+export const developerName = "MWBM Partners Ltd";
+
+/**
+ * The app's name as the React pages show it, and as it is listed on Google Play
+ * and the App Store. The standalone pages (`public/*.html`) and `index.html`'s
+ * title and meta tags spell it out too: change those with it.
+ */
+export const appName = "ClearList";

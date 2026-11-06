@@ -7,9 +7,13 @@ import get from "../../public/open-app.html?raw";
 import apache from "../../public/.htaccess?raw";
 import redirects from "../../public/_redirects?raw";
 import sitemap from "../../public/sitemap.xml?raw";
+import indexHtml from "../../index.html?raw";
 import appSource from "../App.tsx?raw";
+import legalSource from "../pages/Legal.tsx?raw";
+import landingSource from "../pages/Landing.tsx?raw";
+import { Landing } from "../pages/Landing";
 import { DeleteAccountPage, PrivacyPage, SupportPage } from "../pages/Legal";
-import { developerName, supportEmail } from "./config";
+import { appName, developerName, supportEmail } from "./config";
 
 function render(page: ComponentType) {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(page)));
@@ -33,8 +37,9 @@ describe("account deletion page", () => {
     expect(sitemap).toContain("<loc>https://clearl1st.mwbm.io/delete-account</loc>");
   });
   it("names the app and the developer, as Google Play asks", () => {
-    expect(words).toContain("ClearList");
-    expect(developerName.trim()).not.toBe("");
+    expect(appName).toBe("ClearList");
+    expect(developerName).toBe("MWBM Partners Ltd");
+    expect(words).toContain(`Delete your ${appName} account`);
     expect(words).toContain(`by ${developerName}`);
     expect(words).toContain("Google Play");
     expect(words).toContain("App Store");
@@ -90,6 +95,31 @@ describe("privacy policy", () => {
     expect(html).toContain('href="/delete-account"');
     expect(words).not.toMatch(/AI agent/i);
     expect(words).not.toContain("In the iPhone app");
+  });
+  it("describes Find Receipts in Photos as iPhone only, and Android's photo picker", () => {
+    expect(words).toContain("Find Receipts in Photos (iPhone only;");
+    expect(words).toContain("The Android app doesn't have this feature and never reads your photo library.");
+    expect(words).toContain("On Android, ClearList uses the system photo picker and asks for no photo permission.");
+    expect(words).toContain("When you use a scanner, ML Kit sends Google");
+  });
+  it("takes the app's name from one place", () => {
+    expect(legalSource).not.toContain("ClearList");
+    expect(landingSource).not.toContain("ClearList");
+  });
+});
+
+describe("landing page and meta tags", () => {
+  const words = text(renderToStaticMarkup(createElement(Landing)));
+  it("names Android as well as iPhone, with no Play link until the listing is live", () => {
+    expect(words).toContain("For iPhone and Android.");
+    expect(words).not.toContain("Made for iPhone");
+    expect(words).toContain("Release link coming soon");
+    expect(renderToStaticMarkup(createElement(Landing))).not.toContain("play.google.com");
+    for (const tag of indexHtml.match(/<meta[^>]+content="[^"]*"/g)!.filter(tag => /description/.test(tag))) {
+      expect(tag).toContain("iPhone and Android");
+    }
+    expect(get).toContain("together in ClearList for iPhone and Android.");
+    expect(get).toContain('id="install-android" hidden');
   });
 });
 

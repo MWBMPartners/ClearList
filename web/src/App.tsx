@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useLegacySession } from "./auth";
+import { appName } from "./lib/config";
 import { Landing } from "./pages/Landing";
 import { DeleteAccountPage, PrivacyPage, SupportPage } from "./pages/Legal";
 
@@ -9,7 +10,7 @@ export function App() {
   const [error, setError] = useState("");
   return <div className="wrap">
     <header className="top">
-      <Link className="brand" to="/"><span className="mark" aria-hidden="true">✓</span>ClearList</Link>
+      <Link className="brand" to="/"><span className="mark" aria-hidden="true">✓</span>{appName}</Link>
       <nav className="nav" aria-label="Main navigation"><Link to="/support">Support</Link>
         {session.signedIn && <button className="btn secondary" type="button" onClick={() => {
           void session.signOut().catch(() => setError("Could not sign out. Please try again."));
