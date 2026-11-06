@@ -181,7 +181,7 @@ struct ListDetailView: View {
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
 
     /// The list's colour as this style draws it (Ledger: its ink).
-    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
+    private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
 
     // MARK: Derived data
 
@@ -525,10 +525,7 @@ struct ListDetailView: View {
                  : "They're removed from this list. Items still to get stay put.")
         }
         .sheet(isPresented: $showActivityFeed) {
-            ActivityFeedSheet(
-                entries: syncEngine.activityByList[list.id] ?? [],
-                accentColor: accentColor
-            )
+            ActivityFeedSheet(entries: syncEngine.activityByList[list.id] ?? [])
         }
         .onChange(of: addBarHasText) {
             // The frequently-bought-together strip gives way once the user types.
@@ -836,7 +833,6 @@ struct ListDetailView: View {
         } label: {
             ItemRow(
                 item: item,
-                accentColor: accentColor,
                 isShared: list.isSharedRemotely,
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
@@ -1438,7 +1434,6 @@ struct ListDetailView: View {
     @discardableResult
     private func addItem(
         name: String,
-        emoji: String? = nil,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         learnsCustomItem: Bool = false
@@ -1467,7 +1462,7 @@ struct ListDetailView: View {
     }
 
     /// Chips and the "More" sheet bump an item already on the list instead of duplicating it.
-    private func addOrIncrement(name: String, emoji: String, category: AisleCategory) {
+    private func addOrIncrement(name: String, category: AisleCategory) {
         guard !isReadOnlyShare else { return }
         guard let existing = Self.incrementTarget(named: name, in: list, context: modelContext) else {
             insertItem(name: name, category: category)
@@ -1480,7 +1475,7 @@ struct ListDetailView: View {
 
     /// Adds items from the SuggestionBank "More" sheet.
     private func quickAddFromBank(_ bankItem: SuggestionBankItem) {
-        addOrIncrement(name: bankItem.name, emoji: bankItem.emoji, category: bankItem.category)
+        addOrIncrement(name: bankItem.name, category: bankItem.category)
     }
 
     // MARK: Toggle Check (with purchase recording)
@@ -1699,7 +1694,7 @@ struct ListDetailView: View {
         // Ignore a repeat tap while the chip is still flashing/retiring (0.75s),
         // so a double-tap can't add the item twice or race two retire timers.
         guard !isReadOnlyShare, !tappedChips.contains(chip.id) else { return }
-        addOrIncrement(name: chip.name, emoji: chip.emoji, category: chip.category)
+        addOrIncrement(name: chip.name, category: chip.category)
 
         withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) {
             _ = tappedChips.insert(chip.id)
@@ -2144,7 +2139,8 @@ private struct PeopleFilterBar: View {
     let active: PersonFilter
 
     var body: some View {
-        let withItems = people.filter { person in items.contains { $0.assigneeKey == person.id } }
+        let byKey = ListAssignments.progressByKey(items)
+        let withItems = people.filter { byKey[$0.id] != nil }
         let open = items.filter { !$0.isChecked }
         let upForGrabs = open.filter { $0.assigneeKey == nil }.count
         let leader = isChores ? ListAssignments.leader(among: withItems, in: items) : nil
@@ -2152,7 +2148,7 @@ private struct PeopleFilterBar: View {
             HStack(spacing: 8) {
                 chip(.everyone, label: "Everyone", detail: "\(open.count)") { Image(systemName: "person.3.fill") }
                 ForEach(withItems) { person in
-                    let progress = ListAssignments.progress(of: person.id, in: items)
+                    let progress = byKey[person.id] ?? (0, 0)
                     let label = person.id == leader?.id ? "👑 \(person.displayName)" : person.displayName
                     chip(.person(person.id), label: label,
                          detail: isChores ? "⭐️\(progress.done)/\(progress.total)" : "\(progress.done)/\(progress.total)") {
@@ -2517,7 +2513,7 @@ private struct AddItemBar: View {
                 if text.isEmpty || liveEmoji.isEmpty {
                     Image(systemName: "plus")
                         .font(.app(size: 17, weight: .semibold))
-                        .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listColors(colorHex).base)
+                        .foregroundStyle(theme.style == .ledger ? theme.textSecondary : theme.listBaseColor(colorHex))
                 } else {
                     Text(liveEmoji).font(.app(size: 20))
                 }
@@ -2586,7 +2582,7 @@ private struct AddItemBar: View {
     @ViewBuilder
     private func micButton(_ theme: Theme) -> some View {
         let filled = theme.style == .tint || theme.style == .soft || theme.style == .compact
-        let fill: Color = isRecording ? .red : theme.style == .tint ? theme.listColors(colorHex).base : theme.accentFill
+        let fill: Color = isRecording ? .red : theme.style == .tint ? theme.listBaseColor(colorHex) : theme.accentFill
         let glyph: Color = isRecording ? .white : theme.style == .tint ? ListColors.onTile(style: .tint, hex: colorHex) : theme.onAccentFill
         Button(action: onMicTap) {
             Image(systemName: isRecording ? "mic.fill" : "mic")

@@ -39,7 +39,6 @@ struct ReceiptReviewView: View {
 
     // UI state
     @State private var editingItemID: UUID?
-    @State private var showSaveAlert = false
     @State private var showGroceryCheckOff = false
     @State private var isSaving = false
     @State private var matchedGroceryCount = 0

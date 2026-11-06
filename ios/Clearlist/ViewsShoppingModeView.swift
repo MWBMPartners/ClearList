@@ -139,7 +139,7 @@ struct ShoppingModeView: View {
     @State private var saveStoreName = ""
 
     /// The list's colour as this style draws it (Ledger: its ink).
-    private var accentColor: Color { Theme.current.listColors(list.accentColorHex).base }
+    private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
 
     // ── "I'm at the shop" ─────────────────────────────────────────────
     @State private var toldEveryone = false

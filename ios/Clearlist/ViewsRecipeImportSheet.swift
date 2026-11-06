@@ -30,7 +30,7 @@ struct RecipeImportSheet: View {
     }
 
     private var accentColor: Color {
-        Theme.current.listColors(list.accentColorHex).base
+        Theme.current.listBaseColor(list.accentColorHex)
     }
 
     var body: some View {

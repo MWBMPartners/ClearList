@@ -321,7 +321,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showBuyAgain) {
             if let groceryList = firstGroceryList {
-                BuyAgainSheet(targetList: groceryList, accentColor: Theme.current.listColors(groceryList.accentColorHex).base)
+                BuyAgainSheet(targetList: groceryList, accentColor: Theme.current.listBaseColor(groceryList.accentColorHex))
             }
         }
         .sheet(isPresented: $showArchive) {
@@ -573,7 +573,7 @@ struct HomeView: View {
                     .foregroundStyle(Theme.current.onListColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Theme.current.listColors(list.accentColorHex).base, in: Capsule())
+                    .background(Theme.current.listBaseColor(list.accentColorHex), in: Capsule())
             }
             .buttonStyle(.plain)
 

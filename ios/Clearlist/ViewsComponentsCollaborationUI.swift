@@ -49,7 +49,6 @@ struct ActivityEntry: Identifiable {
 
 struct ActivityFeedSheet: View {
     let entries: [ActivityEntry]
-    let accentColor: Color
 
     @Environment(\.dismiss) private var dismiss
 

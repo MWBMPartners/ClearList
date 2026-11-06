@@ -217,25 +217,19 @@ extension ClearList {
                                  matchingPolicy: .nextTime)
     }
 
-    /// Next reminder instant strictly after `date`.
-    /// A recurring list repeats the reminder at the chosen time each cycle;
-    /// a non-recurring list uses the one-time `reminderDate`.
-    func nextReminderDate(after date: Date, calendar: Calendar = .current) -> Date? {
-        guard reminderEnabled else { return nil }
-        if isRecurring {
-            var c = DateComponents()
-            c.hour = reminderHour
-            c.minute = reminderMinute
-            switch recurrence {
-            case .weekly:  c.weekday = reminderWeekday ?? recurrenceWeekday ?? 1
-            case .monthly: c.day = recurrenceDay ?? 1
-            case .daily, .off: break
-            }
-            return calendar.nextDate(after: date, matching: c, matchingPolicy: .nextTime)
+    /// When a recurring list's reminder repeats each cycle, or nil when the
+    /// list isn't recurring (its reminder is then the one-time `reminderDate`).
+    var reminderComponents: DateComponents? {
+        guard isRecurring else { return nil }
+        var c = DateComponents()
+        c.hour = reminderHour
+        c.minute = reminderMinute
+        switch recurrence {
+        case .weekly:  c.weekday = reminderWeekday ?? recurrenceWeekday ?? 1
+        case .monthly: c.day = recurrenceDay ?? 1
+        case .daily, .off: break
         }
-        // One-time reminder.
-        if let fixed = reminderDate, fixed > date { return fixed }
-        return nil
+        return c
     }
 
     /// Resets the list for a new cycle: un-ticks every item (keeping them) and

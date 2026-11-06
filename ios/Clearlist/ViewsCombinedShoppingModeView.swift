@@ -27,18 +27,15 @@ struct CombinedShoppingModeView: View {
     @State private var tripFinished     = false
     @State private var learnedLayout: LearnedStoreLayout?
 
-    private var accentColor: Color { Theme.current.listColors(session.accentColorHex).base }
+    private var accentColor: Color { Theme.current.listBaseColor(session.accentColorHex) }
 
     // MARK: Derived data
 
     /// Sections follow the primary (first) list's store route, like solo mode.
-    private var uncheckedSections: [(category: AisleCategory, items: [CombinedItem])] {
-        sections(recentlyChecked: justCheckedIDs)
-    }
-
-    private func sections(recentlyChecked: Set<String>) -> [(category: AisleCategory, items: [CombinedItem])] {
+    /// Takes the merged items so a render merges them once (`session.allItems` merges on every read).
+    private func sections(_ items: [CombinedItem], recentlyChecked: Set<String>) -> [(category: AisleCategory, items: [CombinedItem])] {
         ShoppingItemOrdering.sections(
-            session.allItems,
+            items,
             recentlyChecked: recentlyChecked,
             preferred: ShoppingItemOrdering.preferredOrder(
                 storeLayout: session.sourceLists.first?.storeLayout,
@@ -49,10 +46,6 @@ struct CombinedShoppingModeView: View {
 
     private var clearsCollected: Bool {
         session.sourceLists.contains { $0.isPermanent && $0.checkedCount > 0 }
-    }
-
-    private var checkedItems: [CombinedItem] {
-        session.allItems.filter(\.isChecked)
     }
 
     // MARK: Body
@@ -72,13 +65,14 @@ struct CombinedShoppingModeView: View {
     }
 
     private var shoppingContent: some View {
-        ZStack {
+        let items = session.allItems
+        return ZStack {
             ShoppingModeScaffold(
                 title: "\(session.displayEmoji) \(session.displayName)",
                 accentColor: accentColor,
-                sections: uncheckedSections,
-                collected: checkedItems,
-                totalCount: session.totalCount,
+                sections: sections(items, recentlyChecked: justCheckedIDs),
+                collected: items.filter(\.isChecked),
+                totalCount: items.count,
                 flashingIDs: justCheckedIDs,
                 subtitleFont: .app(.caption),
                 canEdit: \.canEdit,
@@ -246,11 +240,12 @@ struct CombinedShoppingModeView: View {
     /// (Re)starts the combined Live Activity and seeds it with the current aisle.
     private func startLiveActivity() {
         guard !session.sourceLists.isEmpty else { return }
+        let items = session.allItems
         ShoppingActivityService.shared.startCombined(
             name:           session.displayName,
             emoji:          session.displayEmoji,
-            totalItems:     session.totalCount,
-            checkedCount:   session.checkedCount,
+            totalItems:     items.count,
+            checkedCount:   items.filter(\.isChecked).count,
             accentColorHex: session.accentColorHex
         )
         activityEnded = false
@@ -260,7 +255,8 @@ struct CombinedShoppingModeView: View {
     /// Like solo mode, the island moves on as soon as an aisle's last row is ticked.
     private func updateLiveActivity() {
         guard !activityEnded else { return }
-        ShoppingLiveActivity.update(items: session.allItems, currentSection: sections(recentlyChecked: []).first)
+        let items = session.allItems
+        ShoppingLiveActivity.update(items: items, currentSection: sections(items, recentlyChecked: []).first)
     }
 }
 

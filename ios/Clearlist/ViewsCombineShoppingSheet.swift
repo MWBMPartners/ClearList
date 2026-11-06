@@ -183,7 +183,7 @@ struct CombineShoppingSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
                     .font(.app(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.current.listColors(list.accentColorHex).base)
+                    .foregroundStyle(Theme.current.listBaseColor(list.accentColorHex))
                     .frame(width: 36, height: 36)
                     .background(Theme.current.listColors(list.accentColorHex).wash,
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -203,7 +203,7 @@ struct CombineShoppingSheet: View {
                     .font(.app(size: 22))
                     .foregroundStyle(
                         selectedIDs.contains(list.id)
-                            ? Theme.current.listColors(list.accentColorHex).base
+                            ? Theme.current.listBaseColor(list.accentColorHex)
                             : Color.systemGray3
                     )
             }

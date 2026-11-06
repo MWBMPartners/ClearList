@@ -202,7 +202,7 @@ enum ListAssignments {
 
     /// Done/total per assignee key in a single pass, so `leader`/`finished` don't
     /// re-scan all items once per person (these run in chores-list view bodies).
-    private static func progressByKey(_ items: [ListItem]) -> [String: (done: Int, total: Int)] {
+    static func progressByKey(_ items: [ListItem]) -> [String: (done: Int, total: Int)] {
         var byKey: [String: (done: Int, total: Int)] = [:]
         for item in items {
             guard let key = item.assigneeKey else { continue }

@@ -7,26 +7,6 @@
 
 import SwiftUI
 
-// MARK: - Progress Ring
-
-struct ProgressRing: View {
-    let progress: Double   // 0.0 … 1.0
-    let color: Color
-    var lineWidth: CGFloat = 3.5
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(color.opacity(0.18), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: max(0, min(1, progress)))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.35), value: progress)
-        }
-    }
-}
-
 // MARK: - Home List Row
 
 /// One list on the Lists screen, drawn the current style's way: Native a

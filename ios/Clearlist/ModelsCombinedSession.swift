@@ -38,10 +38,6 @@ final class CombinedShoppingSession: Identifiable {
 
     var totalCount: Int { allItems.count }
     var checkedCount: Int { allItems.filter(\.isChecked).count }
-    var progress: Double {
-        guard totalCount > 0 else { return 0 }
-        return Double(checkedCount) / Double(totalCount)
-    }
     var isComplete: Bool { checkedCount == totalCount }
 
     /// Combined display name for the session.

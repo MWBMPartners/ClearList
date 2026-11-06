@@ -27,10 +27,15 @@ final class ShoppingPathRecord {
         recordedAt: Date = .now
     ) {
         self.id = UUID()
-        self.storeName = storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.storeName = ShoppingPathRecord.storeKey(storeName)
         self.categorySequence = categorySequence
         self.recordedAt = recordedAt
         self.itemCount = itemCount
+    }
+
+    /// How aisle memory keys a store: lowercased and trimmed.
+    static func storeKey(_ storeName: String) -> String {
+        storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -55,7 +60,7 @@ final class LearnedStoreLayout {
         lastUpdatedAt: Date = .now
     ) {
         self.id = UUID()
-        self.storeName = storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.storeName = ShoppingPathRecord.storeKey(storeName)
         self.learnedOrder = learnedOrder
         self.confidence = confidence
         self.tripCount = tripCount

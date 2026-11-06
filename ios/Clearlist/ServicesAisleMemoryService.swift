@@ -29,7 +29,7 @@ struct AisleMemoryService {
         itemCount: Int,
         in context: ModelContext
     ) {
-        let normalized = storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = ShoppingPathRecord.storeKey(storeName)
         guard !normalized.isEmpty, categorySequence.count >= 2 else { return }
 
         // Deduplicate consecutive same-category entries
@@ -52,11 +52,8 @@ struct AisleMemoryService {
         // sync via CloudKit) unbounded over months of trips.
         pruneOldRecords(storeName: normalized, keeping: 20, in: context)
 
-        // Rebuild layout if we have enough trips
-        let count = tripCount(for: normalized, in: context)
-        if count >= minimumTripsRequired {
-            rebuildLayout(storeName: normalized, in: context)
-        }
+        // Rebuilds only once there are enough trips.
+        rebuildLayout(storeName: normalized, in: context)
     }
 
     /// Deletes all but the `keeping` most recent path records for a store.
@@ -72,20 +69,11 @@ struct AisleMemoryService {
         for record in records.dropFirst(keeping) { context.delete(record) }
     }
 
-    // MARK: - Trip Count
-
-    private static func tripCount(for storeName: String, in context: ModelContext) -> Int {
-        let descriptor = FetchDescriptor<ShoppingPathRecord>(
-            predicate: #Predicate<ShoppingPathRecord> { $0.storeName == storeName }
-        )
-        return (try? context.fetchCount(descriptor)) ?? 0
-    }
-
     // MARK: - Rebuild Learned Layout
 
     /// Rebuilds the learned layout for a store using pairwise majority voting.
     static func rebuildLayout(storeName: String, in context: ModelContext) {
-        let normalized = storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = ShoppingPathRecord.storeKey(storeName)
 
         var descriptor = FetchDescriptor<ShoppingPathRecord>(
             predicate: #Predicate<ShoppingPathRecord> { $0.storeName == normalized },
@@ -218,7 +206,7 @@ struct AisleMemoryService {
 
     /// Returns the learned layout for a store, if one exists.
     static func learnedLayout(for storeName: String, in context: ModelContext) -> LearnedStoreLayout? {
-        let normalized = storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = ShoppingPathRecord.storeKey(storeName)
         let descriptor = FetchDescriptor<LearnedStoreLayout>(
             predicate: #Predicate<LearnedStoreLayout> { $0.storeName == normalized }
         )
@@ -229,7 +217,7 @@ struct AisleMemoryService {
 
     /// Deletes the learned layout and all path records for a store.
     static func deleteLayout(storeName: String, in context: ModelContext) {
-        let normalized = storeName.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalized = ShoppingPathRecord.storeKey(storeName)
 
         let layoutDescriptor = FetchDescriptor<LearnedStoreLayout>(
             predicate: #Predicate<LearnedStoreLayout> { $0.storeName == normalized }
