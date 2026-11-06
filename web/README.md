@@ -1,7 +1,10 @@
 # ClearList public website
 
-This site provides the public landing page, `/get`, `/join?token=…`, privacy and
-support pages. Invitations open `clearlist://joinList?token=…` in the native app;
+This site provides the public landing page, `/get`, `/join?token=…`, privacy,
+support and account deletion (`/delete-account`) pages. `/privacy` and
+`/delete-account` are the URLs entered in Google Play's Data safety form
+(`android/docs/PLAY_CONSOLE_ANSWERS.md`); the developer name they show is
+`developerName` in `src/lib/config.ts`. Invitations open `clearlist://joinList?token=…` in the native app;
 the website never redeems them or exposes private list contents. Browser
 registration and editing are withdrawn pending verification of their complete
 account lifecycle. Existing browser sessions retain sign-out and account-support
@@ -46,7 +49,9 @@ the links) and those links open this website, which hands off to the app.
 Vite emits `release-config.js` for the standalone HTML pages from the same
 validated build setting. Apache and Netlify/Cloudflare-style route files map
 `/join` to `invite.html` and `/get` to `open-app.html`; `vite dev` and `vite
-preview` rewrite the same paths, so the React app has no route for either. AASA remains a real JSON
+preview` rewrite the same paths, so the React app has no route for either.
+They also name `/privacy`, `/support` and `/delete-account` (with or without a
+trailing slash) as the app's `index.html` before the catch-all. AASA remains a real JSON
 file in `public/.well-known`; it binds the app team/bundle ID and `/join` paths.
 The obsolete PHP router is removed.
 

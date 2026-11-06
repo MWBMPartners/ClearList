@@ -1,5 +1,6 @@
 # Dreamhost / Apache. /join and /get are rewritten to real files so Apache
-# does not add a trailing slash. Other paths fall through to the app.
+# does not add a trailing slash. /privacy, /support and /delete-account are
+# the app's pages; other paths fall through to the app too.
 
 
 DirectoryIndex index.html
@@ -11,6 +12,9 @@ DirectorySlash Off
   # Keep the invite query string. Internal rewrite, no extra redirect.
   RewriteRule ^join/?$ invite.html [L,QSA]
   RewriteRule ^get/?$ open-app.html [L,QSA]
+  # The app's own pages, named so they keep working whatever else is added
+  # here. Play's Data safety form links /privacy and /delete-account.
+  RewriteRule ^(privacy|support|delete-account)/?$ index.html [L]
 
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d

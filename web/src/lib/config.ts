@@ -22,3 +22,10 @@ export const sessionStorageKey = `sb-${new URL(supabaseUrl).hostname.split(".")[
 export const appStoreUrl = releaseURL(import.meta.env.VITE_RELEASE_URL);
 
 export const supportEmail = "feedback@clearlist.app";
+
+/**
+ * The developer named on the privacy and account-deletion pages. Google Play
+ * wants it to match the developer name on the Play listing, and Apple the
+ * seller on the App Store: change it here if the account names differ.
+ */
+export const developerName = "MWBM Partners";

@@ -139,3 +139,9 @@ footer.site a { color: var(--muted); }
 .btn { min-height: 48px; border-radius: 14px; }
 .phone { padding: 28px; transform: rotate(2deg); }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+/* Privacy, support and account deletion. */
+.legal { line-height: 1.55; }
+.legal h2 { font-size: 21px; letter-spacing: -0.01em; margin: 28px 0 8px; }
+.legal ul, .legal ol { padding-left: 22px; margin: 8px 0 14px; }
+.legal li { margin: 6px 0; }
