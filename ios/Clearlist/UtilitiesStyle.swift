@@ -41,6 +41,13 @@ enum AppStyle: String, CaseIterable, Identifiable {
         case .compact: return "Dense, more on screen"
         }
     }
+
+    /// The alternate app icon set in Assets.xcassets that goes with this style
+    /// (nil: the primary `AppIcon`, Native's). Listed in the app target's
+    /// ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES.
+    var alternateIconName: String? {
+        self == .native ? nil : "AppIcon-\(displayName)"
+    }
 }
 
 /// The chosen style, saved on this device. `-ClearlistStyle <name>` on launch
@@ -55,7 +62,21 @@ final class StyleStore {
             guard style != oldValue else { return }
             UserDefaults.standard.set(style.rawValue, forKey: Self.defaultsKey)
             Theme.applyChrome()
+            Self.applyAppIcon(for: style)
         }
+    }
+
+    /// Switches the home-screen icon to the style's. iOS confirms the change
+    /// to the user itself; a failure just leaves the old icon.
+    private static func applyAppIcon(for style: AppStyle) {
+        #if canImport(UIKit) && !os(watchOS)
+        Task { @MainActor in
+            let app = UIApplication.shared
+            guard app.supportsAlternateIcons,
+                  app.alternateIconName != style.alternateIconName else { return }
+            try? await app.setAlternateIconName(style.alternateIconName)
+        }
+        #endif
     }
 
     private init() {
