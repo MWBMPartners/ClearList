@@ -62,8 +62,15 @@ final class StyleStore {
             guard style != oldValue else { return }
             UserDefaults.standard.set(style.rawValue, forKey: Self.defaultsKey)
             Theme.applyChrome()
-            Self.applyAppIcon(for: style)
         }
+    }
+
+    /// The user's pick in Settings: the style, and the home-screen icon that
+    /// goes with it. Only a choice switches the icon (not tests or launch
+    /// arguments): the system call can stall a test host's main thread.
+    func choose(_ newStyle: AppStyle) {
+        style = newStyle
+        Self.applyAppIcon(for: newStyle)
     }
 
     /// Switches the home-screen icon to the style's. iOS confirms the change

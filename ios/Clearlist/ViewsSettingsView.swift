@@ -380,7 +380,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Style")
                 StylePicker(selection: Binding(get: { StyleStore.shared.style },
-                                               set: { StyleStore.shared.style = $0 }))
+                                               set: { StyleStore.shared.choose($0) }))
                 Text(StyleStore.shared.style.summary)
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
