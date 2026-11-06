@@ -151,8 +151,8 @@ private fun CostOverTimeCard(
             }
             val zone = remember { ZoneId.systemDefault() }
             val points =
-                figures.points.map {
-                    ChartPoint(chartDay(it.date), it.cost, dates.medium(it.date), money.of(it.cost))
+                remember(figures.points, money, dates) {
+                    figures.points.map { ChartPoint(chartDay(it.date), it.cost, dates.medium(it.date), money.of(it.cost)) }
                 }
             val marks =
                 remember(figures.points, zone) {

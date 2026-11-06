@@ -20,9 +20,10 @@ import kotlinx.coroutines.tasks.await
 class DataLayerWatchLink(
     context: Context,
 ) : WatchLink {
-    private val capabilities = Wearable.getCapabilityClient(context)
-    private val data = Wearable.getDataClient(context)
-    private val messages = Wearable.getMessageClient(context)
+    // Made at first use, not while the application starts (the link is made for the watch companion in onCreate).
+    private val capabilities by lazy { Wearable.getCapabilityClient(context) }
+    private val data by lazy { Wearable.getDataClient(context) }
+    private val messages by lazy { Wearable.getMessageClient(context) }
 
     override suspend fun canReachWatchApp(): Boolean =
         guarded(false) {

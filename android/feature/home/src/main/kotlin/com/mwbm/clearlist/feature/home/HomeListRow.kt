@@ -41,6 +41,7 @@ import com.mwbm.clearlist.core.featureslogic.RelativeAge
 import com.mwbm.clearlist.core.model.ClearList
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /**
@@ -356,12 +357,14 @@ internal fun relativeText(
     locale: Locale,
 ): String {
     val formatter =
-        RelativeDateTimeFormatter.getInstance(
-            ULocale.forLocale(locale),
-            null,
-            RelativeDateTimeFormatter.Style.SHORT,
-            DisplayContext.CAPITALIZATION_NONE,
-        )
+        relativeFormatters.getOrPut(locale) {
+            RelativeDateTimeFormatter.getInstance(
+                ULocale.forLocale(locale),
+                null,
+                RelativeDateTimeFormatter.Style.SHORT,
+                DisplayContext.CAPITALIZATION_NONE,
+            )
+        }
     val unit =
         when (age.unit) {
             RelativeAge.Field.YEAR -> RelativeDateTimeFormatter.RelativeUnit.YEARS
@@ -375,6 +378,12 @@ internal fun relativeText(
     val direction = if (age.isPast) RelativeDateTimeFormatter.Direction.LAST else RelativeDateTimeFormatter.Direction.NEXT
     return formatter.format(abs(age.amount).toDouble(), direction, unit)
 }
+
+/**
+ * [relativeText]'s formatters, one per locale, made once rather than for every row drawn. ICU's formatter is immutable
+ * and safe to share between threads (it guards its own number format and break iterator).
+ */
+private val relativeFormatters = ConcurrentHashMap<Locale, RelativeDateTimeFormatter>()
 
 /**
  * What SwiftUI's `Spacer(minLength: 8)` adds after a row's name, beyond the stack's [spacing] the Row already puts

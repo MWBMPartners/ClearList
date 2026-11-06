@@ -290,7 +290,10 @@ internal fun SpendingSection(
                         Line(stringResource(R.string.spending_empty), appText(14f, ClearlistTheme.colors.textSecondary))
                     }
                 else -> {
-                    val marks = points.map { ChartPoint(chartDay(it.date), it.amount, dates.monthDay(it.date), money.of(it.amount)) }
+                    val marks =
+                        remember(points, money, dates) {
+                            points.map { ChartPoint(chartDay(it.date), it.amount, dates.monthDay(it.date), money.of(it.amount)) }
+                        }
                     SpendingChart(marks, money, dates, chartDescription(title, marks))
                 }
             }
@@ -626,7 +629,11 @@ private fun ItemStatsView(
         if (lookup.priceHistory.size >= 2) {
             val title = stringResource(R.string.price_history)
             Line(title, appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold), Modifier.padding(top = 4.dp))
-            val marks = lookup.priceHistory.map { ChartPoint(chartDay(it.first), it.second, dates.monthDay(it.first), money.of(it.second)) }
+            val history = lookup.priceHistory
+            val marks =
+                remember(history, money, dates) {
+                    history.map { ChartPoint(chartDay(it.first), it.second, dates.monthDay(it.first), money.of(it.second)) }
+                }
             PriceHistoryChart(marks, money, chartDescription(title, marks))
         }
     }
@@ -927,11 +934,13 @@ private fun TrendCard(
         if (points.size < 2) {
             CardMessage(stringResource(R.string.nutrition_trend_empty), 20.dp)
         } else {
-            val letters = listOf("E", "D", "C", "B", "A")
             val marks =
-                points.map {
-                    val grade = letters[(Math.round(it.averageScore).toInt() - 1).coerceIn(0, 4)]
-                    ChartPoint(chartDay(it.date), it.averageScore, dates.monthDay(it.date), grade)
+                remember(points, dates) {
+                    val letters = listOf("E", "D", "C", "B", "A")
+                    points.map {
+                        val grade = letters[(Math.round(it.averageScore).toInt() - 1).coerceIn(0, 4)]
+                        ChartPoint(chartDay(it.date), it.averageScore, dates.monthDay(it.date), grade)
+                    }
                 }
             NutriScoreTrendChart(marks, chartDescription(title, marks))
         }
@@ -1016,13 +1025,15 @@ internal fun LoyaltySection(
                 CardTitle(title)
                 IntervalPicker(state.interval, actions.onSelectInterval)
                 val marks =
-                    points.map {
-                        ChartPoint(
-                            chartDay(it.date),
-                            it.amount,
-                            dates.monthDay(it.date),
-                            AnalyticsText.fixed(it.amount, 0),
-                        )
+                    remember(points, dates) {
+                        points.map {
+                            ChartPoint(
+                                chartDay(it.date),
+                                it.amount,
+                                dates.monthDay(it.date),
+                                AnalyticsText.fixed(it.amount, 0),
+                            )
+                        }
                     }
                 BarChart(
                     "points",

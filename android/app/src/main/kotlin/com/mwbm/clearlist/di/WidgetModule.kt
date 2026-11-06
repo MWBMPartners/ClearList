@@ -13,7 +13,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.plus
 import java.time.Clock
 import javax.inject.Singleton
 
@@ -22,6 +25,11 @@ import javax.inject.Singleton
  * screens write (iOS writes them to its App Group for the widget extension), and the follower that redraws placed
  * widgets as they change. A row's tick goes through the shopping notification's [com.mwbm.clearlist.core.data.CompanionToggles]
  * ([ShoppingModule]).
+ *
+ * One reading of the lists is shared by all that follow them (the widget's redraws and the watch from launch, Glance's
+ * sessions, Select List, the intents), for the process's life ([ApplicationScope]) but off the main thread: each write
+ * is read from Room and made into snapshots once, not once per follower, and a reader that blocks the main thread for
+ * the lists (a test's) can't wait on itself.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -33,7 +41,9 @@ object WidgetModule {
         emoji: RememberedEmoji,
         settings: AppSettings,
         auth: AuthClient,
-    ): WidgetLists = WidgetLists(store, emoji, settings, auth.account.map { it.lease.scope })
+        @ApplicationScope scope: CoroutineScope,
+        @IoDispatcher io: CoroutineDispatcher,
+    ): WidgetLists = WidgetLists(store, emoji, settings, auth.account.map { it.lease.scope }, sharing = scope + io)
 
     @Provides
     @Singleton

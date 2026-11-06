@@ -41,24 +41,27 @@ public data class StartShoppingState(
     /** The lists ticked (iOS `selectedIDs`): the current list always, and any chosen under Combine With. */
     val selectedIds: Set<UUID> = emptySet(),
 ) {
+    // Worked out once for each state (the sheet reads them on every redraw), from the values above, which a state never
+    // changes.
+
     /** "Start Shopping (3 items)": what's still to get on the list. */
-    val uncheckedCount: Int get() = items.count { !it.isChecked }
+    val uncheckedCount: Int = items.count { !it.isChecked }
 
     /** The solo button works for a list this user can edit with something to get (iOS `.disabled(…)`). */
-    val canStartSolo: Boolean get() = list != null && !list.isSharedViewer && uncheckedCount > 0
+    val canStartSolo: Boolean = list != null && !list.isSharedViewer && uncheckedCount > 0
 
     /** The lists a shop would take, the current one first (iOS `selectedLists`). */
-    val selectedLists: List<ShoppingChoice>
-        get() = CombineShopping.selected(list?.let { ShoppingChoice(it, uncheckedCount) }, combinable, selectedIds)
+    val selectedLists: List<ShoppingChoice> =
+        CombineShopping.selected(list?.let { ShoppingChoice(it, uncheckedCount) }, combinable, selectedIds)
 
     /** Two or more lists chosen: the Summary, Start Combined, and "Just {name}" for the solo start. */
-    val isCombining: Boolean get() = selectedLists.size > 1
+    val isCombining: Boolean = selectedLists.size > 1
 
     /** "Total items" and "Start Combined (n items)": what's still to get across the chosen lists (iOS `totalUnchecked`). */
-    val totalUnchecked: Int get() = selectedLists.sumOf { it.uncheckedCount }
+    val totalUnchecked: Int = selectedLists.sumOf { it.uncheckedCount }
 
     /** Start Combined works with something to get (iOS `.disabled(totalUnchecked == 0)`). */
-    val canStartCombined: Boolean get() = isCombining && totalUnchecked > 0
+    val canStartCombined: Boolean = isCombining && totalUnchecked > 0
 
     public companion object {
         public val LOADING: StartShoppingState = StartShoppingState(loaded = false, list = null, items = emptyList(), isGone = false)
