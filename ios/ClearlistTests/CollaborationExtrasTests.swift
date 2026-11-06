@@ -101,12 +101,30 @@ private let gb = Locale(identifier: "en_GB")
 
     @Test func eventCountdownAndRepliesReadSimply() {
         let now = utc("2026-10-20T12:00:00Z")
-        #expect(EventText.countdown(to: utc("2026-10-20T19:00:00Z"), now: now, calendar: gmt) == "Today")
-        #expect(EventText.countdown(to: utc("2026-10-20T09:00:00Z"), now: now, calendar: gmt) == "Started")
-        #expect(EventText.countdown(to: utc("2026-10-21T19:00:00Z"), now: now, calendar: gmt) == "Tomorrow")
-        #expect(EventText.countdown(to: utc("2026-10-26T19:00:00Z"), now: now, calendar: gmt) == "In 6 days")
-        #expect(EventText.countdown(to: utc("2026-12-01T19:00:00Z"), now: now, calendar: gmt) == nil)
-        #expect(EventText.countdown(to: utc("2026-10-19T19:00:00Z"), now: now, calendar: gmt) == nil)
+        #expect(EventText.liveCountdown(to: utc("2026-10-20T19:00:05Z"), now: now) == "07:00:05")
+        #expect(EventText.liveCountdown(to: utc("2026-10-23T14:30:59Z"), now: now) == "3d 2h 30m")
+        #expect(EventText.liveCountdown(to: utc("2026-10-21T12:05:00Z"), now: now) == "1d 0h 05m")
+        #expect(EventText.liveCountdown(to: now, now: now) == nil)
+        #expect(EventText.liveCountdown(to: utc("2026-10-20T09:00:00Z"), now: now) == nil)
+        #expect(EventText.liveCountdown(to: utc("2026-10-20T19:00:05Z"), now: now, showsSeconds: false) == "7h 00m")
+        // Minute ticks on the boundaries until the final day, then seconds, then the
+        // event and the end of its celebration.
+        let event = utc("2026-10-22T12:00:02Z")
+        let schedule = Array(CountdownSchedule(date: event).entries(from: utc("2026-10-21T11:58:30Z"), mode: .normal))
+        #expect(schedule.prefix(4) == [utc("2026-10-21T11:58:30Z"), utc("2026-10-21T11:59:02Z"),
+                                       utc("2026-10-21T12:00:02Z"), utc("2026-10-21T12:00:03Z")])
+        #expect(schedule.suffix(2) == [event, utc("2026-10-22T13:00:02Z")])
+        #expect(schedule.count == 3 + 86_400 + 1)
+        // Low-frequency updates (always-on) tick each minute right to the end.
+        let quiet = Array(CountdownSchedule(date: event).entries(from: utc("2026-10-22T11:58:30Z"), mode: .lowFrequency))
+        #expect(quiet == [utc("2026-10-22T11:58:30Z"), utc("2026-10-22T11:59:02Z"), event, utc("2026-10-22T13:00:02Z")])
+        // Started inside the celebration: one update now, one when it ends.
+        let late = Array(CountdownSchedule(date: event).entries(from: utc("2026-10-22T12:30:00Z"), mode: .normal))
+        #expect(late == [utc("2026-10-22T12:30:00Z"), utc("2026-10-22T13:00:02Z")])
+        #expect(EventPhase(date: event, now: utc("2026-10-22T12:00:01Z")) == .upcoming)
+        #expect(EventPhase(date: event, now: event) == .celebrating)
+        #expect(EventPhase(date: event, now: utc("2026-10-22T13:00:01Z")) == .celebrating)
+        #expect(EventPhase(date: event, now: utc("2026-10-22T13:00:02Z")) == .over)
         #expect(EventText.when(utc("2026-10-25T19:00:00Z"), locale: gb, timeZone: .gmt).contains("25 Oct"))
         #expect(RSVPStatus.summary([:]) == nil)
         #expect(RSVPStatus.summary(["a": "going", "b": "going", "c": "maybe", "d": "not_going"]) == "2 going · 1 maybe")

@@ -91,7 +91,9 @@ struct MediumWidgetView: View {
 
     var body: some View {
         if let s = entry.snapshot {
-            let unchecked = s.items.filter { !$0.isChecked }.prefix(4)
+            let event = liveEvent(s, at: entry.date)
+            // The countdown row takes one item row's place.
+            let unchecked = s.items.filter { !$0.isChecked }.prefix(event == nil ? 4 : 3)
             VStack(alignment: .leading, spacing: 0) {
 
                 // ── Header ──────────────────────────────────────────────
@@ -106,6 +108,11 @@ struct MediumWidgetView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.bottom, 6)
+
+                if let event {
+                    WidgetEventCountdown(eventDate: event, now: entry.date, color: accent(s))
+                        .padding(.bottom, 5)
+                }
 
                 Divider().padding(.bottom, 5)
 
@@ -150,7 +157,8 @@ struct LargeWidgetView: View {
 
     var body: some View {
         if let s = entry.snapshot {
-            let unchecked = s.items.filter { !$0.isChecked }.prefix(8)
+            let event = liveEvent(s, at: entry.date)
+            let unchecked = s.items.filter { !$0.isChecked }.prefix(event == nil ? 8 : 7)
             VStack(alignment: .leading, spacing: 0) {
 
                 // ── Header ──────────────────────────────────────────────
@@ -165,6 +173,11 @@ struct LargeWidgetView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.bottom, 8)
+
+                if let event {
+                    WidgetEventCountdown(eventDate: event, now: entry.date, color: accent(s))
+                        .padding(.bottom, 6)
+                }
 
                 Divider().padding(.bottom, 6)
 
@@ -217,6 +230,36 @@ struct LargeWidgetView: View {
     }
 }
 
+// MARK: - Event Countdown
+
+/// The list's event: "2 days, 14 hours" far out, a ticking timer in its final
+/// day, then "It's time!". The provider adds timeline entries at each change.
+private struct WidgetEventCountdown: View {
+    let eventDate: Date
+    let now: Date
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if EventPhase(date: eventDate, now: now) == .upcoming {
+                Image(systemName: "timer")
+                if eventDate.timeIntervalSince(now) <= 86_400 {
+                    Text(timerInterval: now...eventDate, countsDown: true)
+                        .monospacedDigit()
+                } else {
+                    Text(eventDate, style: .relative)
+                }
+            } else {
+                Image(systemName: "party.popper.fill")
+                Text("It's time!")
+            }
+        }
+        .font(.system(size: 12, weight: .semibold, design: .rounded))
+        .foregroundStyle(color)
+        .lineLimit(1)
+    }
+}
+
 // MARK: - Empty State
 
 private struct WidgetEmptyStateView: View {
@@ -238,6 +281,11 @@ private struct WidgetEmptyStateView: View {
 /// Deep link URL for tapping the widget — opens the specific list in the app.
 private func listURL(_ s: WidgetListSnapshot) -> URL {
     URL(string: "clearlist://list?id=\(s.id)") ?? URL(string: "clearlist://")!
+}
+
+/// The list's event date while its countdown still shows (until the celebration ends).
+private func liveEvent(_ s: WidgetListSnapshot, at now: Date) -> Date? {
+    s.eventDate.flatMap { EventPhase(date: $0, now: now) == .over ? nil : $0 }
 }
 
 /// Accent color from the list's hex string.

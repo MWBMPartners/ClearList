@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv, type Connect } from "vite";
 import react from "@vitejs/plugin-react";
-import { releaseURL } from "./public/release.mjs";
+import { androidReleaseURL, assetLinks, releaseURL } from "./public/release.mjs";
 
 // Production serves these as static pages ahead of the app (public/_redirects,
 // public/.htaccess), keeping the query string. Dev and preview do the same, so
@@ -19,11 +19,17 @@ const serveStaticPages: Connect.NextHandleFunction = (req, _res, next) => {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ""); // prefix "": every process.env key, overriding .env
   const url = releaseURL(env.VITE_RELEASE_URL, env.REQUIRE_RELEASE_URL === "1");
-  const source = `window.CLEARLIST_CONFIG=Object.freeze(${JSON.stringify({ releaseURL: url })});`;
+  const android = androidReleaseURL(env.VITE_ANDROID_RELEASE_URL);
+  const source = `window.CLEARLIST_CONFIG=Object.freeze(${JSON.stringify({ releaseURL: url, androidReleaseURL: android })});`;
+  // Only with real signing fingerprints: a wrong file would make Android refuse the links.
+  const links = assetLinks(env.ANDROID_CERT_SHA256);
   return {
   plugins: [react(), {
     name: "clearlist-release-config",
-    generateBundle() { this.emitFile({ type: "asset", fileName: "release-config.js", source }); },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "release-config.js", source });
+      if (links) this.emitFile({ type: "asset", fileName: ".well-known/assetlinks.json", source: JSON.stringify(links, null, 2) });
+    },
     configureServer(server) {
       server.middlewares.use(serveStaticPages);
       server.middlewares.use("/release-config.js", (_req, res) => {

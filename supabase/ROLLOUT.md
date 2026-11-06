@@ -112,6 +112,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261017120000_list_item_assignees
 #   20261018120000_shared_list_push
 #   20261019120000_collaboration_extras
+#   20261027120000_android_push_devices
 #   20261106120000_indexed_push_audience_and_scan_window
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
@@ -409,6 +410,49 @@ minute. Members choose in Settings → Shared List Alerts.
    Apple's push service only speaks HTTP/2; Supabase's Edge runtime fetch
    does, but confirm the first real send in the function logs (`APNs 200` is
    silent, failures log their status).
+
+## Android (`android/`)
+
+The Android app (`android/` in this repository, package `com.mwbm.clearlist`)
+uses this same project: same tables, RLS, RPCs, realtime channels and Edge
+functions. `android/docs/API_CONTRACT.md` lists what it calls.
+Server-side changes for it:
+
+1. **Push.** `20261027120000` (step A) adds `clearlist_push_devices.platform`
+   (`apns` | `fcm`). Android registers with
+   `clearlist_register_push_device(p_token, 'production', 'fcm')`; FCM tokens are
+   stored exactly as issued (they are case-sensitive). The iPhone app's
+   two-argument call is unchanged. In the Firebase console create the project
+   for `com.mwbm.clearlist`, then **Project settings → Service accounts →
+   Generate new private key** and set its `project_id`, `client_email` and
+   `private_key` as `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`
+   (protected env file, as for APNs), then redeploy `list-notify`. Without them
+   Android devices are skipped and iPhones still get their alerts. The app
+   creates the notification channel `shared_lists`.
+2. **Google sign-in.** Google Cloud console: an OAuth **Web** client (its ID
+   and secret go in Supabase **Authentication → Providers → Google**) and an
+   **Android** client for `com.mwbm.clearlist` with the release and upload
+   signing SHA-1s. In the Google provider, put the Web client ID first in
+   **Client IDs** and leave **Skip nonce check** off: the app passes
+   SHA-256(nonce) to Credential Manager and the raw nonce to
+   `signInWithIdToken(provider: google)`.
+3. **Apple sign-in on Android** (same account as on iPhone). Apple Developer:
+   a **Services ID** (e.g. `com.mwbm.Clearlist.signin`) **grouped with the
+   primary App ID `com.mwbm.Clearlist`** so Apple gives the same user ID on
+   both; return URL `https://awflqeelefizohkgcopn.supabase.co/auth/v1/callback`.
+   Add the Services ID to the Supabase Apple provider's client IDs (after the
+   bundle ID). Android signs in through Supabase's Apple OAuth (browser) and
+   comes back to `clearlist://auth/callback` (already allowed).
+4. **Account deletion.** Set `GOOGLE_CLIENT_IDS` (the Web client ID; comma-
+   separate several) and `APPLE_SERVICES_ID` in the delete-account secrets and
+   redeploy it. Google-only accounts then delete with a fresh Google identity
+   token; Apple accounts on Android with a Services ID authorization, revoked
+   as that client (see `functions/delete-account/README.md`).
+5. **Website.** Build with `ANDROID_CERT_SHA256` (Play Console → **Setup → App
+   signing**: the app-signing and upload certificates' SHA-256, comma-
+   separated) so `/.well-known/assetlinks.json` lets Android open `/join` and
+   `/get` links, and `VITE_ANDROID_RELEASE_URL` (the Play listing) once it is
+   live. See `web/README.md`.
 
 ## Collaboration extras
 

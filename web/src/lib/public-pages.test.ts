@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createServer, preview } from "vite";
-import { releaseURL, invitationLink } from "../../public/release.mjs";
+import { androidReleaseURL, assetLinks, releaseURL, invitationLink } from "../../public/release.mjs";
 import { renderPublicPage } from "../../public/site.mjs";
 import invite from "../../public/invite.html?raw";
 import get from "../../public/open-app.html?raw";
@@ -12,8 +12,8 @@ import { sessionStorageKey } from "./config";
 
 function page(kind: string) {
   const elements = new Map<string, { hidden: boolean; textContent: string; attributes: Record<string, string>; setAttribute: (k: string, v: string) => void }>();
-  for (const id of ["open-app", "install-app", "release-unavailable", "title", "description"]) {
-    elements.set(id, { hidden: id === "install-app", textContent: "", attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } });
+  for (const id of ["open-app", "install-app", "install-android", "release-unavailable", "title", "description"]) {
+    elements.set(id, { hidden: id.startsWith("install-"), textContent: "", attributes: {}, setAttribute(k, v) { this.attributes[k] = v; } });
   }
   return { body: { dataset: { page: kind } }, getElementById: (id: string) => elements.get(id)! };
 }
@@ -24,6 +24,21 @@ describe("release configuration", () => {
     expect(releaseURL(undefined)).toBeNull();
     expect(() => releaseURL(undefined, true)).toThrow("required");
     for (const url of ["https://apps.apple.com/app/clearlist/id000000000", "javascript:alert(1)", "https://apps.apple.com.evil.test/app/id123", "https://evil.test", "https://testflight.apple.com/join/Ab123456?next=https://evil.test", "http://apps.apple.com/app/id123", "https://user@apps.apple.com/app/id123", "https://apps.apple.com:444/app/id123", "not a url"]) expect(() => releaseURL(url)).toThrow();
+  });
+  it("permits only ClearList's own Google Play listing", () => {
+    const play = "https://play.google.com/store/apps/details?id=com.mwbm.clearlist";
+    expect(androidReleaseURL(play)).toBe(play);
+    expect(androidReleaseURL(undefined)).toBeNull();
+    for (const url of ["https://play.google.com/store/apps/details?id=com.evil.app", `${play}&referrer=https://evil.test`,
+      "https://play.google.com.evil.test/store/apps/details?id=com.mwbm.clearlist", "http://play.google.com/store/apps/details?id=com.mwbm.clearlist",
+      "https://play.google.com/store/apps/dev?id=com.mwbm.clearlist", `${play}#x`, "not a url"]) expect(() => androidReleaseURL(url)).toThrow();
+  });
+  it("builds Android App Links only from real SHA-256 signing fingerprints", () => {
+    const fingerprint = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join(":");
+    expect(assetLinks(undefined)).toBeNull();
+    expect(assetLinks(` ${fingerprint} , `)).toEqual([{ relation: ["delegate_permission/common.handle_all_urls"],
+      target: { namespace: "android_app", package_name: "com.mwbm.clearlist", sha256_cert_fingerprints: [fingerprint.toUpperCase()] } }]);
+    for (const bad of ["AA:BB", fingerprint.replace(/:/g, ""), `${fingerprint}:00`, "<script>"]) expect(() => assetLinks(bad)).toThrow();
   });
   it("has an honest unavailable state on the real static pages", () => {
     for (const html of [invite, get]) {
@@ -63,6 +78,20 @@ describe("actual public-page controller", () => {
     expect(document.getElementById("install-app").hidden).toBe(true);
     renderPublicPage(document, { href: "https://clearl1st.mwbm.io/get" }, { releaseURL: "https://apps.apple.com/app/id123456789" });
     expect(document.getElementById("install-app").attributes.href).toBe("https://apps.apple.com/app/id123456789");
+    expect(document.getElementById("release-unavailable").hidden).toBe(true);
+    expect(document.getElementById("install-android").hidden).toBe(true);
+  });
+  it("offers Google Play alone when only the Android release is configured, and ignores a forged one", () => {
+    const forged = page("get");
+    renderPublicPage(forged, { href: "https://clearl1st.mwbm.io/get" }, { androidReleaseURL: "https://evil.test" });
+    expect(forged.getElementById("install-android").hidden).toBe(true);
+    expect(forged.getElementById("release-unavailable").hidden).toBe(false);
+    const document = page("invite");
+    const play = "https://play.google.com/store/apps/details?id=com.mwbm.clearlist";
+    renderPublicPage(document, { href: "https://clearl1st.mwbm.io/join?token=abc123" }, { androidReleaseURL: play });
+    expect(document.getElementById("install-android").attributes.href).toBe(play);
+    expect(document.getElementById("install-android").hidden).toBe(false);
+    expect(document.getElementById("install-app").hidden).toBe(true);
     expect(document.getElementById("release-unavailable").hidden).toBe(true);
   });
   it("withdraws browser sign-in and auto redemption but leaves legacy account support", () => {

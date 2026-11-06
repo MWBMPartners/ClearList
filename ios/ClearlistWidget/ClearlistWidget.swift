@@ -27,9 +27,22 @@ struct ClearlistProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: SelectListIntent, in context: Context) async -> Timeline<ClearlistEntry> {
-        let entry    = ClearlistEntry(date: .now, snapshot: resolveList(for: configuration))
-        let nextDate = Calendar.current.date(byAdding: .minute, value: 15, to: .now) ?? .now
-        return Timeline(entries: [entry], policy: .after(nextDate))
+        let now      = Date.now
+        let snapshot = resolveList(for: configuration)
+        let nextDate = Calendar.current.date(byAdding: .minute, value: 15, to: now) ?? now
+        let entries  = ([now] + Self.eventBoundaries(snapshot?.eventDate, after: now))
+            .map { ClearlistEntry(date: $0, snapshot: snapshot) }
+        return Timeline(entries: entries, policy: .after(nextDate))
+    }
+
+    /// When the event countdown changes shape: into its final day (a ticking
+    /// timer), at the event ("It's time!") and when the celebration ends. All of
+    /// them, not just those before `nextDate`, as the system may reload late.
+    static func eventBoundaries(_ eventDate: Date?, after now: Date) -> [Date] {
+        guard let eventDate else { return [] }
+        return [eventDate.addingTimeInterval(-86_400), eventDate,
+                eventDate.addingTimeInterval(EventPhase.celebrationWindow)]
+            .filter { $0 > now }
     }
 
     /// The configured list; if none is set, or it was deleted or archived, the primary list.

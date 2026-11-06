@@ -111,6 +111,23 @@ nonisolated struct TravelImportItem: Codable {
     var rawText: String
 }
 
+// MARK: - Event Phase
+
+/// Where a list's event stands: still ahead, just reached (the hour after, while
+/// the countdown reads "It's time!"), or over. Shared by the app's countdown pill
+/// and the widget so both start and stop celebrating together.
+enum EventPhase: Equatable {
+    case upcoming, celebrating, over
+
+    static let celebrationWindow: TimeInterval = 3_600
+
+    init(date: Date, now: Date = .now) {
+        if now < date { self = .upcoming }
+        else if now < date.addingTimeInterval(Self.celebrationWindow) { self = .celebrating }
+        else { self = .over }
+    }
+}
+
 // MARK: - Widget Snapshot Types
 
 /// Full list snapshot written by the main app and read by the widget extension.
@@ -122,6 +139,8 @@ struct WidgetListSnapshot: Codable, Equatable {
     let isPinned:       Bool
     var budget:         Double? = nil
     var estimatedSpend: Double? = nil
+    /// The list's event (the flight out, the party); the widget counts down to it.
+    var eventDate:      Date? = nil
     var items:          [WidgetItemSnapshot]   // var — optimistic companion check-offs
     var accountScope: String? = nil
     var isReadOnly: Bool? = nil
@@ -173,6 +192,7 @@ struct WidgetListSnapshot: Codable, Equatable {
         try container.encode(isPinned, forKey: .isPinned)
         try container.encodeIfPresent(budget.flatMap { $0.isFinite ? $0 : nil }, forKey: .budget)
         try container.encodeIfPresent(estimatedSpend.flatMap { $0.isFinite ? $0 : nil }, forKey: .estimatedSpend)
+        try container.encodeIfPresent(eventDate, forKey: .eventDate)
         try container.encode(items, forKey: .items)
         try container.encodeIfPresent(accountScope, forKey: .accountScope)
         try container.encodeIfPresent(isReadOnly, forKey: .isReadOnly)

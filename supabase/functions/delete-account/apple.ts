@@ -1,87 +1,46 @@
-import { encoder, signES256 } from "../_shared/jwt.ts";
+import { signES256 } from "../_shared/jwt.ts";
+import { type Claims, DeletionError, decode, decoder, PROVIDER_TIMEOUT_MS as APPLE_TIMEOUT_MS, sha256, verifyIdToken } from "./oidc.ts";
 
-export class DeletionError extends Error {
-  status: number;
-  retryWithFreshAppleAuthorization: boolean;
-  constructor(status: number, message: string, fresh = false) { super(message); this.status = status; this.retryWithFreshAppleAuthorization = fresh; }
+export { DeletionError, sha256 };
+
+/** `clientID` is the iPhone app's bundle ID; `servicesID`, when set, the Apple
+ *  Services ID that Android (and the web) sign in with. Either may be proven. */
+export interface AppleConfig { clientID: string; servicesID?: string; teamID: string; keyID: string; privateKey: string; clientSecret?: string }
+
+const APPLE = { provider: "Apple", keysURL: "https://appleid.apple.com/auth/keys", issuers: ["https://appleid.apple.com"] };
+
+/** The Apple clients whose identity tokens prove this account. */
+export function appleAudiences(config: AppleConfig): string[] {
+  return [config.clientID, config.servicesID ?? ""].filter(Boolean);
 }
 
-export interface AppleConfig { clientID: string; teamID: string; keyID: string; privateKey: string; clientSecret?: string }
-type Claims = { sub: string; nonce?: string; iss: string; aud: string; exp: number; iat: number };
-type AppleKey = JsonWebKey & { kid?: string };
-const decoder = new TextDecoder();
-// Three sequential Apple calls at most (keys are cached), keeping the worst
-// case far below the app's 60 s deletion request timeout.
-const APPLE_TIMEOUT_MS = 8_000;
-
-function decode(value: string): Uint8Array<ArrayBuffer> {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new DeletionError(401, "Invalid Apple identity token", true);
-  return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=")), c => c.charCodeAt(0));
-}
-export async function sha256(value: string): Promise<string> {
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))), b => b.toString(16).padStart(2, "0")).join("");
+export function verifyAppleToken(token: string, clientIDs: string | string[], nonce: string | null, fetcher = fetch): Promise<Claims> {
+  return verifyIdToken(token, APPLE, typeof clientIDs === "string" ? [clientIDs] : clientIDs, nonce, fetcher);
 }
 
-// Apple's signing keys, memoized per isolate and per transport (tests inject
-// their own fetcher). Honors Cache-Control max-age (default 1 h, cap 1 day);
-// an unknown kid triggers at most one refetch a minute for key rotation.
-const appleKeyCache = new WeakMap<typeof fetch, { keys: AppleKey[]; fetchedAt: number; expiresAt: number }>();
-async function appleKeys(kid: string, fetcher: typeof fetch): Promise<AppleKey[]> {
-  const now = Date.now();
-  const cached = appleKeyCache.get(fetcher);
-  if (cached && now < cached.expiresAt && (cached.keys.some(key => key.kid === kid) || now - cached.fetchedAt < 60_000)) return cached.keys;
-  const response = await fetcher("https://appleid.apple.com/auth/keys", { signal: AbortSignal.timeout(APPLE_TIMEOUT_MS) });
-  if (!response.ok) throw new DeletionError(502, "Apple verification is unavailable. Please try again.");
-  const keys = (await response.json()).keys;
-  if (!Array.isArray(keys)) throw new Error();
-  const maxAge = /(?:^|,)\s*max-age=(\d+)/i.exec(response.headers.get("cache-control") ?? "")?.[1];
-  appleKeyCache.set(fetcher, { keys, fetchedAt: now, expiresAt: now + Math.min(maxAge === undefined ? 3_600 : Number(maxAge), 86_400) * 1000 });
-  return keys;
-}
-
-export async function verifyAppleToken(token: string, clientID: string, nonce: string | null, fetcher = fetch): Promise<Claims> {
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3 || token.length > 16_384) throw new Error();
-    const header = JSON.parse(decoder.decode(decode(parts[0])));
-    const claims = JSON.parse(decoder.decode(decode(parts[1])));
-    if (header.alg !== "RS256" || typeof header.kid !== "string") throw new Error();
-    const jwk = (await appleKeys(header.kid, fetcher)).find(key => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");
-    if (!jwk) throw new Error();
-    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    if (!await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, decode(parts[2]), encoder.encode(`${parts[0]}.${parts[1]}`))) throw new Error();
-    const now = Math.floor(Date.now() / 1000);
-    if (claims.iss !== "https://appleid.apple.com" || claims.aud !== clientID || typeof claims.sub !== "string" || !claims.sub ||
-      !Number.isSafeInteger(claims.exp) || claims.exp <= now || !Number.isSafeInteger(claims.iat) || claims.iat > now + 60 || claims.iat < now - 600) throw new Error();
-    if (nonce !== null && claims.nonce !== await sha256(nonce)) throw new Error();
-    return claims;
-  } catch (error) {
-    if (error instanceof DeletionError) throw error;
-    throw new DeletionError(401, "Apple verification expired or failed. Please authorize again.", true);
-  }
-}
-
-async function clientSecret(config: AppleConfig): Promise<string> {
+async function clientSecret(config: AppleConfig, clientID: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   if (!config.privateKey && config.clientSecret) {
     // Trusted server configuration only. Apple verifies its signature during
     // exchange; reject wrong-client/expired secrets before consuming the code.
     const claims = JSON.parse(decoder.decode(decode(config.clientSecret.split(".")[1])));
-    if (claims.sub !== config.clientID || claims.aud !== "https://appleid.apple.com" || !Number.isSafeInteger(claims.exp) || claims.exp <= now + 60) throw new Error();
+    if (claims.sub !== clientID || claims.aud !== "https://appleid.apple.com" || !Number.isSafeInteger(claims.exp) || claims.exp <= now + 60) throw new Error();
     return config.clientSecret;
   }
   return await signES256({ alg: "ES256", kid: config.keyID },
-    { iss: config.teamID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: config.clientID }, config.privateKey);
+    { iss: config.teamID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: clientID }, config.privateKey);
 }
 
 /** Apple grants remain in memory only. A consumed code requires fresh reauth
- * if the process dies before successful revocation is durably recorded. */
-export async function revokeAppleGrant(code: string, subject: string, config: AppleConfig, fetcher = fetch): Promise<void> {
+ * if the process dies before successful revocation is durably recorded.
+ * `clientID` is the Apple client the code was issued to (the proof's audience). */
+export async function revokeAppleGrant(code: string, subject: string, config: AppleConfig, fetcher = fetch,
+  clientID = config.clientID): Promise<void> {
   let secret: string;
-  try { secret = await clientSecret(config); }
+  try { secret = await clientSecret(config, clientID); }
   catch { throw new DeletionError(500, "Account deletion is not configured. Please contact support.", true); }
   try {
-    const common = { client_id: config.clientID, client_secret: secret };
+    const common = { client_id: clientID, client_secret: secret };
     const exchange = await fetcher("https://appleid.apple.com/auth/token", {
       method: "POST", signal: AbortSignal.timeout(APPLE_TIMEOUT_MS),
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -90,7 +49,7 @@ export async function revokeAppleGrant(code: string, subject: string, config: Ap
     if (!exchange.ok) throw new DeletionError(502, "Apple authorization could not be completed. Please authorize again.", true);
     const grant = await exchange.json();
     if (typeof grant.id_token !== "string" || typeof grant.refresh_token !== "string" || !grant.refresh_token) throw new Error();
-    const claims = await verifyAppleToken(grant.id_token, config.clientID, null, fetcher);
+    const claims = await verifyAppleToken(grant.id_token, clientID, null, fetcher);
     if (claims.sub !== subject) throw new DeletionError(409, "Use the Apple account linked to this ClearList account.", true);
     const revoke = await fetcher("https://appleid.apple.com/auth/revoke", {
       method: "POST", signal: AbortSignal.timeout(APPLE_TIMEOUT_MS),

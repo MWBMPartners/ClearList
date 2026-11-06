@@ -2,7 +2,7 @@
 
 > Source of truth: the iOS app in `ios/Clearlist/*.swift`, the live schema snapshot `supabase/bootstrap/public-schema.sql` (exported 2026-09-26; see `supabase/bootstrap/provenance.json`), plus every later file in `supabase/migrations/`, where the latest definition wins. Edge functions are in `supabase/functions/*`.
 > Citations look like `File.swift:line`. All Swift files are in `ios/Clearlist/`.
-> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Two files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them) and `20261027120000_android_push_devices` (needed for Android FCM push). Check that the latter has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
+> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Three files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them), `20261027120000_android_push_devices` (needed for Android FCM push) and `20261106120000_indexed_push_audience_and_scan_window` (query plans only; no request or reply changes). Check that the latter has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
 
 ---
 

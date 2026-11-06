@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { alice, bob, carol, id, list, pending, sharedList, token } from "./scan-fixture.mjs";
+import { alice, bob, carol, fcmToken, id, list, pending, sharedList, token } from "./scan-fixture.mjs";
 import { createNotifyHandler, itemPhrase, message, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
 import { resetProviderToken } from "../functions/list-notify/apns.ts";
-import { pkcs8FromPem } from "../functions/_shared/jwt.ts";
+import { resetFcmAccessToken } from "../functions/list-notify/fcm.ts";
+import { pemBytes } from "../functions/_shared/jwt.ts";
 
 // Shared-list push (20261018120000) against the recovered live schema and
 // every pending migration, then the real list-notify handler with a stubbed
@@ -38,7 +39,7 @@ test("devices and preferences belong to the caller; clients can't reach batches"
 
     const may = async (role, fn) => (await f.db.query("SELECT has_function_privilege($1, $2, 'EXECUTE') AS ok", [role, fn])).rows[0].ok;
     for (const [fn, allowed] of [
-      ["public.clearlist_register_push_device(text,text)", ["authenticated"]],
+      ["public.clearlist_register_push_device(text,text,text)", ["authenticated"]],
       ["public.clearlist_unregister_push_device(text)", ["authenticated"]],
       ["public.clearlist_notification_prefs()", ["authenticated"]],
       ["public.clearlist_set_notification_prefs(boolean,boolean)", ["authenticated"]],
@@ -183,6 +184,38 @@ test("only active owners and editors can send; bad requests are refused", async 
   } finally { await f.db.close(); }
 });
 
+test("Android devices: FCM tokens are kept exactly as issued and reach batches with their platform", async () => {
+  const f = await sharedList();
+  const count = async platform => (await f.db.query("SELECT count(*)::int AS n FROM clearlist_push_devices WHERE platform=$1", [platform])).rows[0].n;
+  try {
+    await f.register(alice, fcmToken("a"), "production", "fcm");
+    await f.register(carol, token("c").toUpperCase(), "production", "apns");
+    assert.deepEqual((await f.db.query("SELECT token, platform FROM clearlist_push_devices ORDER BY platform")).rows,
+      [{ token: token("c"), platform: "apns" }, { token: fcmToken("a"), platform: "fcm" }]);
+    for (const [t, platform] of [[fcmToken("b"), "apns"], ["tooShort", "fcm"], ["has spaces ".repeat(5), "fcm"],
+                                 [token("b"), "webpush"], [token("b"), null]]) {
+      await assert.rejects(f.register(bob, t, "production", platform), /Invalid push device/, `${platform} ${t}`);
+    }
+
+    await f.tick(bob, id(21));
+    const sent = await f.prepare(bob, "collected");
+    assert.deepEqual(sent.batches[0].devices.sort((x, y) => x.platform.localeCompare(y.platform)), [
+      { token: token("c"), environment: "production", platform: "apns" },
+      { token: fcmToken("a"), environment: "production", platform: "fcm" }]);
+
+    // Sign-out matches an FCM token exactly; an APNs one in any case.
+    await f.as(alice, "SELECT clearlist_unregister_push_device($1)", [fcmToken("a").toLowerCase()]);
+    assert.equal(await count("fcm"), 1);
+    await f.as(alice, "SELECT clearlist_unregister_push_device($1)", [fcmToken("a")]);
+    assert.equal(await count("fcm"), 0);
+    await f.as(carol, "SELECT clearlist_unregister_push_device($1)", [token("c").toUpperCase()]);
+    assert.equal(await count("apns"), 0);
+    await f.register(alice, fcmToken("a"), "production", "fcm");
+    await f.call("clearlist_forget_push_devices", { p_tokens: [fcmToken("a")] });
+    assert.equal(await count("fcm"), 0);
+  } finally { await f.db.close(); }
+});
+
 // ── list-notify handler: actual code, stubbed store and APNs ────────────────
 
 test("wording: names, counts and the finished list", () => {
@@ -219,8 +252,10 @@ function harness(config, result) {
     async forget(tokens) { h.forgotten.push(...tokens); },
   };
   h.handler = createNotifyHandler(store, config, async (url, init) => {
-    h.pushes.push({ url, init, body: JSON.parse(init.body) });
-    return h.apns(url);
+    // JSON pushes, or Google's form-encoded token exchange.
+    const body = init.body.startsWith("{") ? JSON.parse(init.body) : init.body;
+    h.pushes.push({ url, init, body });
+    return h.apns(url, body);
   });
   h.post = (body, auth = "Bearer bob-session") => h.handler(new Request("https://example.test/list-notify", {
     method: "POST", headers: auth ? { Authorization: auth } : {}, body: JSON.stringify(body),
@@ -231,13 +266,14 @@ function harness(config, result) {
 test("list-notify: refuses before any batch, then sends one alert per device and forgets dead tokens", async () => {
   resetProviderToken();
   const key = await testKey();
-  assert.equal(pkcs8FromPem(key.pem).length > 100, true);
+  assert.equal(pemBytes(key.pem).length > 100, true);
   const config = { teamID: "TEAM123456", keyID: "KEY1234567", privateKey: key.pem, bundleID: "com.mwbm.Clearlist" };
   const send = { status: "send", actor: "Bob", list: { name: "Party", emoji: "🎉", type: "grocery" }, batches: [
     { count: 2, names: ["Cake", "Crisps"], all_done: false, devices: [
-      { token: token("a"), environment: "production" }, { token: token("c"), environment: "sandbox" }] },
+      { token: token("a"), environment: "production", platform: "apns" },
+      { token: token("c"), environment: "sandbox", platform: "apns" }] },
   ] };
-  const h = harness(config, send);
+  const h = harness({ apns: config, fcm: null }, send);
   assert.equal((await h.handler(new Request("https://example.test", { method: "OPTIONS" }))).status, 204);
   assert.equal((await h.handler(new Request("https://example.test", { method: "GET" }))).status, 405);
   assert.equal((await h.post({ listId: list, kind: "collected" }, null)).status, 401);
@@ -246,7 +282,7 @@ test("list-notify: refuses before any batch, then sends one alert per device and
                      { listId: list, kind: "given" }, { listId: list, kind: "noted" }, { listId: list, kind: "given", itemIds: ["x"] }]) {
     assert.equal((await h.post(bad)).status, 400, JSON.stringify(bad));
   }
-  const unconfigured = harness(null, send);
+  const unconfigured = harness({ apns: null, fcm: null }, send);
   const refused = await unconfigured.post({ listId: list, kind: "collected" });
   assert.equal(refused.status, 503);
   assert.equal((await refused.json()).code, "push_unconfigured");
@@ -299,11 +335,90 @@ test("list-notify store adapter reads the SQL result and rejects malformed ones"
     const store = supabaseNotifyStore(f.client);
     const sent = await store.prepare(list, bob, "collected", []);
     assert.equal(sent.status, "send");
-    assert.deepEqual(sent.batches[0].devices, [{ token: token("a"), environment: "production" }]);
+    assert.deepEqual(sent.batches[0].devices, [{ token: token("a"), environment: "production", platform: "apns" }]);
     await store.forget([token("a")]);
     assert.equal((await f.db.query("SELECT count(*)::int AS n FROM clearlist_push_devices")).rows[0].n, 0);
     const broken = supabaseNotifyStore({ getUser: async () => ({ data: { user: null }, error: null }),
       rpc: async () => ({ data: { status: "send" }, error: null }) });
     await assert.rejects(broken.prepare(list, bob, "collected", []), /Invalid notification batch/);
   } finally { await f.db.close(); }
+});
+
+async function rsaKey() {
+  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+  // As in a service-account JSON: real line breaks and a trailing one.
+  return { publicKey: pair.publicKey, pem: `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n` };
+}
+
+test("list-notify: Android devices go through FCM with a service-account token; iPhones still through APNs", async () => {
+  resetProviderToken();
+  resetFcmAccessToken();
+  const tokenURL = "https://oauth2.googleapis.com/token";
+  const decode = part => JSON.parse(Buffer.from(part, "base64url").toString());
+  const rsa = await rsaKey();
+  const apns = { teamID: "TEAM123456", keyID: "KEY1234567", privateKey: (await testKey()).pem, bundleID: "com.mwbm.Clearlist" };
+  const fcm = { projectID: "clearlist-test", clientEmail: "push@clearlist-test.iam.gserviceaccount.com", privateKey: rsa.pem };
+  const send = { status: "send", actor: "Bob", list: { name: "Party", emoji: "🎉", type: "grocery" }, batches: [
+    { count: 1, names: ["Cake"], all_done: false, devices: [
+      { token: token("a"), environment: "production", platform: "apns" },
+      { token: fcmToken("c"), environment: "production", platform: "fcm" },
+      { token: fcmToken("d"), environment: "production", platform: "fcm" }] },
+  ] };
+  const google = (url, body) => url === tokenURL ? Response.json({ access_token: "ya29.test", expires_in: 3600 })
+    : body?.message?.token === fcmToken("d")
+      ? Response.json({ error: { code: 404, status: "NOT_FOUND", details: [
+          { "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: "UNREGISTERED" }] } }, { status: 404 })
+      : new Response(null, { status: 200 });
+  const h = harness({ apns, fcm }, send);
+  h.apns = google;
+
+  const ok = await h.post({ listId: list, kind: "collected" });
+  assert.deepEqual(await ok.json(), { sent: 2 });
+  assert.deepEqual(h.forgotten, [fcmToken("d")]);   // uninstalled; the iPhone and the other Android stay
+  assert.ok(h.pushes.some(p => p.url === `https://api.push.apple.com/3/device/${token("a")}`));
+
+  // A genuine RS256 service-account assertion, exchanged for an access token.
+  const exchange = h.pushes.filter(p => p.url === tokenURL);
+  assert.equal(exchange.length, 1);
+  const form = new URLSearchParams(exchange[0].body);
+  assert.equal(form.get("grant_type"), "urn:ietf:params:oauth:grant-type:jwt-bearer");
+  const [header, claims, signature] = form.get("assertion").split(".");
+  assert.deepEqual(decode(header), { alg: "RS256", typ: "JWT" });
+  const c = decode(claims);
+  assert.deepEqual([c.iss, c.scope, c.aud, c.exp - c.iat],
+    [fcm.clientEmail, "https://www.googleapis.com/auth/firebase.messaging", tokenURL, 3600]);
+  assert.ok(await crypto.subtle.verify("RSASSA-PKCS1-v1_5", rsa.publicKey, Buffer.from(signature, "base64url"),
+    new TextEncoder().encode(`${header}.${claims}`)));
+
+  const android = h.pushes.find(p => p.body?.message?.token === fcmToken("c"));
+  assert.equal(android.url, "https://fcm.googleapis.com/v1/projects/clearlist-test/messages:send");
+  assert.equal(android.init.headers.authorization, "Bearer ya29.test");
+  assert.deepEqual(android.body.message, {
+    token: fcmToken("c"),
+    notification: { title: "🎉 Party", body: "Bob collected Cake" },
+    data: { listID: list },
+    android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: "shared_lists", sound: "default" } },
+  });
+
+  // The access token is reused.
+  h.pushes.length = 0;
+  await h.post({ listId: list, kind: "collected" });
+  assert.equal(h.pushes.filter(p => p.url === tokenURL).length, 0);
+
+  // Google unreachable: Android alerts fail this round, the iPhone still gets its alert, nothing is forgotten.
+  resetFcmAccessToken();
+  h.forgotten.length = 0;
+  h.apns = url => url === tokenURL ? new Response("{}", { status: 500 }) : new Response(null, { status: 200 });
+  assert.deepEqual(await (await h.post({ listId: list, kind: "collected" })).json(), { sent: 1 });
+  assert.deepEqual(h.forgotten, []);
+
+  // Only FCM configured: iPhones are skipped, not forgotten.
+  resetFcmAccessToken();
+  const androidOnly = harness({ apns: null, fcm }, send);
+  androidOnly.apns = google;
+  assert.deepEqual(await (await androidOnly.post({ listId: list, kind: "collected" })).json(), { sent: 1 });
+  assert.equal(androidOnly.pushes.some(p => p.url.includes("push.apple.com")), false);
+  assert.deepEqual(androidOnly.forgotten, [fcmToken("d")]);
 });

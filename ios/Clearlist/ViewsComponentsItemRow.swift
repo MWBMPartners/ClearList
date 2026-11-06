@@ -309,7 +309,8 @@ struct CheckboxButton: View {
 
 // MARK: - Confetti View
 
-private struct ConfettiView: View {
+/// A one-shot burst of dots in `color`; insert it to fire, remove it after.
+struct ConfettiView: View {
     let color: Color
     @State private var progress: CGFloat = 0
 

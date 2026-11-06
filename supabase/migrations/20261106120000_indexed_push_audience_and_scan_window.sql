@@ -14,7 +14,7 @@
 -- now starts at the earlier of the two, a range on
 -- idx_clearlist_api_usage_user_called, so both counts are unchanged.
 --
--- Needs 20261016120000_receipt_scan_allowance and 20261018120000_shared_list_push.
+-- Needs 20261016120000_receipt_scan_allowance and 20261027120000_android_push_devices.
 -- Non-destructive: two function bodies. CREATE OR REPLACE keeps each one's
 -- owner and grants; SECURITY DEFINER, search_path and the grants are as before.
 
@@ -45,7 +45,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
 $$;
 REVOKE ALL ON FUNCTION public.clearlist_scan_usage(uuid) FROM PUBLIC, anon, authenticated, service_role;
 
--- As in 20261018120000, with the "collected" / "shopping" audience as one IN.
+-- As in 20261027120000 (each batch device's platform), with the "collected" /
+-- "shopping" audience as one IN.
 CREATE OR REPLACE FUNCTION public.clearlist_prepare_list_notification(p_list uuid, p_actor uuid, p_kind text,
   p_items uuid[] DEFAULT '{}')
 RETURNS json
@@ -84,7 +85,7 @@ BEGIN
         AND li.last_modified_by = p_actor
         AND li.updated_at > COALESCE(v_last, now() - interval '12 hours')
     ), audience AS (
-      SELECT d.token, d.environment FROM public.clearlist_push_devices d
+      SELECT d.token, d.environment, d.platform FROM public.clearlist_push_devices d
       WHERE d.user_id <> p_actor
         AND d.user_id IN (SELECT v_list.user_id UNION ALL SELECT s.user_id FROM public.list_shares s WHERE s.list_id = p_list)
         AND NOT EXISTS (SELECT 1 FROM public.list_shares s WHERE s.list_id = p_list AND s.user_id = d.user_id AND s.alerts_muted)
@@ -97,7 +98,8 @@ BEGIN
       'note', NULL,
       'all_done', p_kind = 'collected' AND NOT EXISTS (SELECT 1 FROM public.list_items li
                               WHERE li.list_id = p_list AND li.deleted_at IS NULL AND NOT li.is_checked),
-      'devices', COALESCE((SELECT json_agg(json_build_object('token', a.token, 'environment', a.environment)) FROM audience a), '[]'::json)))
+      'devices', COALESCE((SELECT json_agg(json_build_object('token', a.token, 'environment', a.environment, 'platform', a.platform))
+                           FROM audience a), '[]'::json)))
     END INTO v_batches FROM ticked t;
   ELSE
     WITH theirs AS (
@@ -113,7 +115,7 @@ BEGIN
     SELECT json_agg(json_build_object(
       'count', pp.n, 'names', pp.names, 'all_done', false,
       'note', CASE WHEN p_kind = 'noted' THEN pp.note END,
-      'devices', COALESCE((SELECT json_agg(json_build_object('token', d.token, 'environment', d.environment))
+      'devices', COALESCE((SELECT json_agg(json_build_object('token', d.token, 'environment', d.environment, 'platform', d.platform))
                            FROM public.clearlist_push_devices d WHERE d.user_id = pp.assignee_id), '[]'::json)))
     INTO v_batches FROM per_person pp
     WHERE public.clearlist_user_active(pp.assignee_id)

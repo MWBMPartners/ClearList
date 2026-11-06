@@ -1,7 +1,14 @@
-import { DeletionError, revokeAppleGrant, sha256, verifyAppleToken, type AppleConfig } from "./apple.ts";
+import { appleAudiences, DeletionError, revokeAppleGrant, sha256, verifyAppleToken, type AppleConfig } from "./apple.ts";
+import { verifyGoogleToken } from "./google.ts";
 import { json, postHandler, readJson } from "../_shared/http.ts";
 
 type DeletionUser = { id: string; identities?: { provider: string; identity_data?: { sub?: string } }[] };
+
+/** Apple's settings, plus the Google client IDs Android signs in with (empty:
+ *  Google-only accounts can't be deleted here yet). */
+export interface DeletionConfig extends AppleConfig {
+  googleClientIDs?: string[];
+}
 
 // Structural dependency boundary keeps the production handler testable without
 // importing remote SDKs. The entry point supplies the real Supabase client.
@@ -45,6 +52,8 @@ export function supabaseDeletionStore(client: DeletionClient): DeletionStore {
       return (data as { user_id: string | null; phase: string }[])[0] ?? null;
     },
     async remember(proof, userID) {
+      // "apple_revoked" predates Google proofs: it means the proof is verified (and
+      // any Apple grant revoked) and cleanup is pending, for every provider.
       const { error } = await client.from("clearlist_account_deletions").upsert({ request_hash: proof, user_id: userID, phase: "apple_revoked" }, { onConflict: "request_hash", ignoreDuplicates: true });
       if (error) throw error;
     },
@@ -101,21 +110,32 @@ export function supabaseDeletionStore(client: DeletionClient): DeletionStore {
   };
 }
 
-interface Proof { authorizationCode: string; identityToken: string; nonce: string }
+/** Apple (the iPhone app's request; no `provider`): a fresh authorization code
+ *  to revoke and its identity token. Google (Android): `provider: "google"`, a
+ *  fresh identity token. `authorizationCode` is "" for Google. */
+interface Proof { provider: "apple" | "google"; authorizationCode: string; identityToken: string; nonce: string }
+const reauthorize = (provider: string) => provider === "google"
+  ? "Sign in with Google again to delete your account." : "Authorize with Apple again to delete your account.";
 async function body(req: Request): Promise<Proof> {
+  let provider = "apple";
   try {
     const value = await readJson(req, 32_768) as Record<string, string> | null;
     if (!value || Array.isArray(value) || typeof value !== "object") throw new Error();
-    for (const name of ["authorizationCode", "identityToken", "nonce"]) {
+    if (value.provider === "google") provider = "google";
+    else if (value.provider !== undefined && value.provider !== "apple") throw new Error();
+    for (const name of provider === "google" ? ["identityToken", "nonce"] : ["authorizationCode", "identityToken", "nonce"]) {
       if (typeof value[name] !== "string" || !value[name] || value[name].length > 16_384) throw new Error();
     }
     if (value.nonce.length < 16 || value.nonce.length > 256) throw new Error();
-    return { authorizationCode: value.authorizationCode, identityToken: value.identityToken, nonce: value.nonce };
-  } catch { throw new DeletionError(409, "Authorize with Apple again to delete your account.", true); }
+    return { provider: provider as Proof["provider"], authorizationCode: provider === "google" ? "" : value.authorizationCode,
+             identityToken: value.identityToken, nonce: value.nonce };
+  } catch { throw new DeletionError(409, reauthorize(provider), true); }
 }
 
-export function createDeletionHandler(store: DeletionStore, config: AppleConfig, fetcher = fetch) {
-  const configured = !!config.clientID && (!!config.clientSecret || (!!config.teamID && !!config.keyID && !!config.privateKey));
+export function createDeletionHandler(store: DeletionStore, config: DeletionConfig, fetcher = fetch) {
+  // Read once: the configuration can't change while the function runs.
+  const appleConfigured = !!config.clientID && (!!config.clientSecret || (!!config.teamID && !!config.keyID && !!config.privateKey));
+  const googleConfigured = !!config.googleClientIDs?.length;
   return postHandler(async req => {
     const jwt = req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1];
     if (!jwt || jwt.length > 16_384) return json({ error: "Sign in to delete your account." }, 401);
@@ -123,7 +143,10 @@ export function createDeletionHandler(store: DeletionStore, config: AppleConfig,
       const proof = await body(req);
       // The digest binds retries to every original credential. No user ID is
       // accepted from the caller; the first request is authorized with getUser.
-      const digest = await sha256(JSON.stringify([jwt, proof.authorizationCode, proof.identityToken, proof.nonce]));
+      // Apple's tuple is unchanged so iPhone retries from before Google existed still match.
+      const digest = await sha256(JSON.stringify(proof.provider === "google"
+        ? [jwt, "google", proof.identityToken, proof.nonce]
+        : [jwt, proof.authorizationCode, proof.identityToken, proof.nonce]));
       const existing = await store.find(digest);
       if (existing && (existing.phase === "complete" || existing.user_id === null)) {
         return json({ deleted: true }, 200);
@@ -134,14 +157,23 @@ export function createDeletionHandler(store: DeletionStore, config: AppleConfig,
       } else {
         const user = await store.user(jwt);
         if (!user) return json({ error: "Sign in to delete your account.", retryWithFreshAppleAuthorization: true }, 401);
-        if (!configured) throw new DeletionError(500, "Account deletion is not configured. Please contact support.", true);
-        const identity = await verifyAppleToken(proof.identityToken, config.clientID, proof.nonce, fetcher);
-        if (!user.identities?.some(item => item.provider === "apple" && item.identity_data?.sub === identity.sub)) {
-          throw new DeletionError(409, "Use the Apple account linked to this ClearList account.", true);
+        if (proof.provider === "google") {
+          if (!googleConfigured) throw new DeletionError(500, "Account deletion is not configured. Please contact support.", true);
+          const identity = await verifyGoogleToken(proof.identityToken, config.googleClientIDs!, proof.nonce, fetcher);
+          if (!user.identities?.some(item => item.provider === "google" && item.identity_data?.sub === identity.sub)) {
+            throw new DeletionError(409, "Use the Google account linked to this ClearList account.", true);
+          }
+        } else {
+          if (!appleConfigured) throw new DeletionError(500, "Account deletion is not configured. Please contact support.", true);
+          const identity = await verifyAppleToken(proof.identityToken, appleAudiences(config), proof.nonce, fetcher);
+          if (!user.identities?.some(item => item.provider === "apple" && item.identity_data?.sub === identity.sub)) {
+            throw new DeletionError(409, "Use the Apple account linked to this ClearList account.", true);
+          }
+          // Revoked with the Apple client the proof came from: the iPhone app or Android's Services ID.
+          await revokeAppleGrant(proof.authorizationCode, identity.sub, config, fetcher, identity.aud);
         }
-        await revokeAppleGrant(proof.authorizationCode, identity.sub, config, fetcher);
-        // Store only after revocation succeeds. Failed revocation removes no
-        // local/app/cloud data and requires a fresh Apple code on retry.
+        // Store only after the proof (and any Apple revocation) succeeds. A
+        // failure removes no local/app/cloud data and needs fresh proof on retry.
         await store.remember(digest, user.id);
         userID = user.id;
       }

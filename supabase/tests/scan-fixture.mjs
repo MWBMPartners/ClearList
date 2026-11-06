@@ -59,6 +59,8 @@ export function nextMonthUTC(now = new Date()) {
 
 export const carol = id(4), list = id(10);
 export const token = c => c.repeat(64);
+/** An FCM registration token: mixed case, ":" "-" "_", as Firebase issues them. */
+export const fcmToken = c => `${c}Xy9_-:APA91b${c.repeat(140)}`;
 
 /** Alice owns a shared list; Bob edits; Carol views; Pending is mid-deletion. */
 export async function sharedList() {
@@ -77,7 +79,10 @@ export async function sharedList() {
     await f.asUser(uid);
     try { return (await f.db.query(sql, params)).rows; } finally { await f.admin(); }
   };
-  const register = (uid, t, env = "production") => as(uid, "SELECT clearlist_register_push_device($1,$2)", [t, env]);
+  // As the iPhone app calls it (two arguments), or with a platform as Android does.
+  const register = (uid, t, env = "production", platform) => platform === undefined
+    ? as(uid, "SELECT clearlist_register_push_device($1,$2)", [t, env])
+    : as(uid, "SELECT clearlist_register_push_device($1,$2,$3)", [t, env, platform]);
   const tick = (uid, ...ids) => as(uid, "UPDATE list_items SET is_checked=true WHERE id = ANY($1)", [ids]);
   const prepare = (actor, kind, items = []) =>
     f.call("clearlist_prepare_list_notification", { p_list: list, p_actor: actor, p_kind: kind, p_items: items });
