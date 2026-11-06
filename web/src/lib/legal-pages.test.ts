@@ -13,7 +13,7 @@ import legalSource from "../pages/Legal.tsx?raw";
 import landingSource from "../pages/Landing.tsx?raw";
 import { Landing } from "../pages/Landing";
 import { DeleteAccountPage, PrivacyPage, SupportPage } from "../pages/Legal";
-import { appName, developerName, supportEmail } from "./config";
+import { appName, appStoreUrl, developerName, supportEmail } from "./config";
 
 function render(page: ComponentType) {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(page)));
@@ -113,7 +113,13 @@ describe("landing page and meta tags", () => {
   it("names Android as well as iPhone, with no Play link until the listing is live", () => {
     expect(words).toContain("For iPhone and Android.");
     expect(words).not.toContain("Made for iPhone");
-    expect(words).toContain("Release link coming soon");
+    // The iPhone button follows the build's VITE_RELEASE_URL: set for a live deploy, unset locally.
+    if (appStoreUrl) {
+      expect(words).toContain(`Get ${appName} for iPhone`);
+      expect(words).not.toContain("Release link coming soon");
+    } else {
+      expect(words).toContain("Release link coming soon");
+    }
     expect(renderToStaticMarkup(createElement(Landing))).not.toContain("play.google.com");
     for (const tag of indexHtml.match(/<meta[^>]+content="[^"]*"/g)!.filter(tag => /description/.test(tag))) {
       expect(tag).toContain("iPhone and Android");
