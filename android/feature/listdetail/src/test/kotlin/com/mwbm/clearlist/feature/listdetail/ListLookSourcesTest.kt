@@ -51,7 +51,7 @@ class ListLookSourcesTest {
             listOf("look_title", sheet, ".navigationTitle(\"Icon & Colour\")", "Icon & Colour"),
             listOf("look_icon", sheet, "sectionLabel(\"Icon\")", "Icon"),
             listOf("look_colour", sheet, "sectionLabel(\"Colour\")", "Colour"),
-            listOf("list_done", sheet, "Button(\"Done\") { dismiss() }", "Done"),
+            listOf("list_done", sheet, "BarButton(\"Done\", systemImage: \"checkmark\") { dismiss() }", "Done"),
         )
 
     @Test
@@ -68,7 +68,7 @@ class ListLookSourcesTest {
         assertTrue("/// An existing list's icon and colour (its type stays as it is)." in source)
         assertTrue("list.emoji = kind.emoji" in source && "list.accentColorHex = hex" in source)
         assertTrue("list.listType =" !in source.substringAfter("struct ListLookSheet"))
-        val menu = swift(screen).substringAfter("private var moreMenu: some View {")
+        val menu = swift(screen).substringAfter("private func moreMenu(@ViewBuilder label: () -> some View) -> some View {")
         assertTrue(menu.indexOf("if !isReadOnlyShare {") < menu.indexOf("showLookSheet = true"))
     }
 }

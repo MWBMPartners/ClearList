@@ -45,7 +45,7 @@ class RecipeSourcesTest {
         listOf(
             listOf("menu_import_recipe", screen, "Label(\"Import Recipe\", systemImage: \"fork.knife\")", "Import Recipe"),
             listOf("recipe_title", sheet, ".navigationTitle(\"Import Recipe\")", "Import Recipe"),
-            listOf("cancel", sheet, "Button(\"Cancel\") { dismiss() }", "Cancel"),
+            listOf("cancel", sheet, "BarButton(\"Cancel\", systemImage: \"xmark\") { dismiss() }", "Cancel"),
             listOf(
                 "recipe_prompt",
                 sheet,

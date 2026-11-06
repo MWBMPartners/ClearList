@@ -65,7 +65,7 @@ class ShoppingSourcesTest {
     private val table =
         listOf(
             listOf("start_shopping_title", sheet, ".navigationTitle(\"Start Shopping\")", "Start Shopping"),
-            listOf("start_shopping_cancel", sheet, "Button(\"Cancel\") { dismiss() }", "Cancel"),
+            listOf("start_shopping_cancel", sheet, "BarButton(\"Cancel\", systemImage: \"xmark\") { dismiss() }", "Cancel"),
             listOf("start_shopping_current_list", sheet, "Text(\"Current List\")", "Current List"),
             listOf("start_shopping_selected", sheet, "? \"Selected\" : \"Not selected\"", "Selected"),
             listOf("start_shopping_not_selected", sheet, "? \"Selected\" : \"Not selected\"", "Not selected"),
@@ -175,6 +175,16 @@ class ShoppingSourcesTest {
             mapOf("one" to "Start Combined (%1\$d item)", "other" to "Start Combined (%1\$d items)"),
             plurals["start_shopping_combined"],
         )
+    }
+
+    /**
+     * Start Shopping's Cancel is iOS's `BarButton` (the Duo commits): across the top it is the word alone, as Android's
+     * is; only a bar standing down the side (the iPhone Duo's outer display, which Android has no twin of) adds its icon.
+     */
+    @Test
+    fun `iOS's bar button is the word across the top, as Android draws Cancel`() {
+        val bars = swift("ViewsComponentsVerticalBars.swift").substringAfter("struct BarButton: View {")
+        assertTrue(bars.contains("if verticalBarEdge == nil {\n            Button(title, action: action)\n        } else {"))
     }
 
     @Test
