@@ -21,13 +21,17 @@ export function deploymentPlan(env, directory) {
   if (!/^\/?[A-Za-z0-9_.][A-Za-z0-9_./-]*$/.test(rawRemote) || rawRemote.split("/").some(part => part === "." || part === "..") || (absolute && (["/", "/home", "/var", "/srv", "/usr", "/etc", "/opt", "/tmp", "/www"].includes(remote.replace(/\/$/, "")) || remote.split("/").filter(Boolean).length < 2))) throw new Error("An explicit SFTP docroot is required: an absolute path, or a folder inside the SFTP home.");
   if (!env.SFTP_KNOWN_HOSTS?.trim()) throw new Error("SFTP_KNOWN_HOSTS must contain independently verified host keys.");
   if (!env.SFTP_KEY?.trim() && !env.SFTP_PASSWORD) throw new Error("An SFTP key or password is required.");
+  if (/["\r\n]/.test(env.SFTP_PASSWORD ?? "")) throw new Error("The SFTP password can't contain quotes or line breaks.");
   const key = env.SFTP_KEY?.trim() ? ` -o IdentitiesOnly=yes -i ${directory}/deploy_key` : "";
-  const commands = [
+  // The login is the open -u "user,password" line the September deploys used, so lftp reads the
+  // password exactly as it did then. It reaches lftp on standard input, never in its arguments or a file.
+  const script = [
     "set cmd:fail-exit yes", "set net:timeout 20", "set net:max-retries 3", "set sftp:auto-confirm no",
     `set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${directory}/known_hosts${key} -p ${port}"`,
+    key ? `open -u "${user}" -p ${port} sftp://${host}` : `open -u "${user},${env.SFTP_PASSWORD}" -p ${port} sftp://${host}`,
     `mirror --reverse --delete --no-empty-dirs --exclude \\.DS_Store$ --exclude Thumbs\\.db$ web/dist/ ${remote.replace(/\/$/, "")}/`, "bye",
-  ].join("; ");
-  return { hostKeyName: port === "22" ? host : `[${host}]:${port}`, args: ["--norc", ...(key ? [] : ["--env-password"]), "--user", user, "-p", port, "-e", commands, `sftp://${host}`] };
+  ].join("\n") + "\n";
+  return { hostKeyName: port === "22" ? host : `[${host}]:${port}`, args: ["--norc"], script };
 }
 
 export function deploy(env = process.env) {
@@ -38,7 +42,7 @@ export function deploy(env = process.env) {
     if (env.SFTP_KEY?.trim()) writeFileSync(join(directory, "deploy_key"), env.SFTP_KEY + "\n", { mode: 0o600 });
     const check = spawnSync("ssh-keygen", ["-F", plan.hostKeyName, "-f", join(directory, "known_hosts")], { stdio: "ignore" });
     if (check.status !== 0) throw new Error("No pinned host key matches the configured SFTP endpoint.");
-    const result = spawnSync("lftp", plan.args, { stdio: "inherit", env: { ...env, LFTP_PASSWORD: env.SFTP_PASSWORD ?? "" } });
+    const result = spawnSync("lftp", plan.args, { input: plan.script, stdio: ["pipe", "inherit", "inherit"], env });
     if (result.status !== 0) throw new Error("SFTP upload failed.");
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }

@@ -156,9 +156,10 @@ describe("deployment configuration", () => {
     const { deploymentPlan } = await import("../../scripts/deploy.mjs");
     const base = { SFTP_HOST: "example.test", SFTP_USER: "website", SFTP_PASSWORD: "sensitive-test-value", SFTP_KNOWN_HOSTS: "verified-host-line", REMOTE_PATH: "/home/site/public", DEPLOY_CHANNEL: "dev" };
     const plan = deploymentPlan(base, "/tmp/test-deploy");
-    expect(plan.args.join(" ")).toContain("StrictHostKeyChecking=yes");
-    expect(plan.args).toContain("--env-password");
-    expect(plan.args.join(" ")).not.toContain(base.SFTP_PASSWORD);
+    expect(plan.script).toContain("StrictHostKeyChecking=yes");
+    expect(plan.script).toContain(`open -u "website,${base.SFTP_PASSWORD}" -p 22 sftp://example.test\n`);
+    expect(plan.args).toEqual(["--norc"]);
+    for (const password of ['a"b', "a\nb", "a\rb"]) expect(() => deploymentPlan({ ...base, SFTP_PASSWORD: password }, "/tmp/test")).toThrow("quotes or line breaks");
     expect(() => deploymentPlan({ ...base, SFTP_KNOWN_HOSTS: "" }, "/tmp/test")).toThrow("verified host");
     expect(() => deploymentPlan({ ...base, DEPLOY_CHANNEL: "live" }, "/tmp/test")).toThrow("required");
     for (const remote of ["/", "/././", "//./.", "/home/.", "/home/../", "/home/site/.", "/home/site; bye", "/home/site\ninjected"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
@@ -166,7 +167,7 @@ describe("deployment configuration", () => {
   it("accepts a docroot folder inside the SFTP home, but never the home itself or a way out of it", async () => {
     const { deploymentPlan } = await import("../../scripts/deploy.mjs");
     const base = { SFTP_HOST: "example.test", SFTP_USER: "website", SFTP_PASSWORD: "sensitive-test-value", SFTP_KNOWN_HOSTS: "verified-host-line", DEPLOY_CHANNEL: "dev" };
-    const mirrorTarget = (remote: string) => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test").args.join(" ").match(/web\/dist\/ (\S+);/)?.[1];
+    const mirrorTarget = (remote: string) => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test").script.match(/web\/dist\/ (\S+)\n/)?.[1];
     expect(mirrorTarget("/home/site/public")).toBe("/home/site/public/");
     for (const remote of ["clearl1st.mwbm.io", "clearl1st.mwbm.io/", "~/clearl1st.mwbm.io", " clearl1st.mwbm.io\n"]) expect(mirrorTarget(remote)).toBe("clearl1st.mwbm.io/");
     expect(mirrorTarget("sites/clearl1st.mwbm.io")).toBe("sites/clearl1st.mwbm.io/");
