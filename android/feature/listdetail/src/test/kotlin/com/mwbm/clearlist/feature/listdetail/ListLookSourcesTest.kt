@@ -68,7 +68,10 @@ class ListLookSourcesTest {
         assertTrue("/// An existing list's icon and colour (its type stays as it is)." in source)
         assertTrue("list.emoji = kind.emoji" in source && "list.accentColorHex = hex" in source)
         assertTrue("list.listType =" !in source.substringAfter("struct ListLookSheet"))
-        val menu = swift(screen).substringAfter("private func moreMenu(@ViewBuilder label: () -> some View) -> some View {")
+        val menu =
+            swift(screen).substringAfter(
+                "private func moreMenu(people: [AssignablePerson], @ViewBuilder label: () -> some View) -> some View {",
+            )
         assertTrue(menu.indexOf("if !isReadOnlyShare {") < menu.indexOf("showLookSheet = true"))
     }
 }
