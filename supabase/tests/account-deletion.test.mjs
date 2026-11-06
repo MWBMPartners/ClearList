@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDeletionHandler } from "../functions/delete-account/handler.ts";
-import { sha256, verifyAppleToken } from "../functions/delete-account/apple.ts";
+import { createDeletionHandler, supabaseDeletionStore } from "../functions/delete-account/handler.ts";
+import { DeletionError, sha256, verifyAppleToken } from "../functions/delete-account/apple.ts";
 
 const rsa = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
 const jwk = { ...await crypto.subtle.exportKey("jwk", rsa.publicKey), kid: "test-key", alg: "RS256" };
@@ -155,4 +155,144 @@ test("Apple signing keys are memoized per isolate and honor Cache-Control max-ag
   }
   const failing = async () => new Response(null, { status: 503 });
   await assert.rejects(verifyAppleToken(valid, config.clientID, nonce, failing), error => error.status === 502);
+});
+
+// ── The Supabase store adapter, against a supabase-js stand-in ──────────────
+
+/** Records every call as [name, ...args] and answers from [replies]: a { data, error } value, or a function of the call's arguments. */
+function fakeClient(replies = {}) {
+  const calls = [];
+  const reply = async (name, ...args) => {
+    calls.push([name, ...args]);
+    const answer = replies[name];
+    return typeof answer === "function" ? answer(...args) : answer ?? { data: null, error: null };
+  };
+  const client = {
+    rpc: (fn, args) => reply(fn, args),
+    from: table => ({
+      upsert: (row, options) => reply(`upsert ${table}`, row, options),
+      update: row => ({ eq: (column, value) => reply(`update ${table}`, row, column, value) }),
+    }),
+    auth: {
+      getUser: jwt => reply("getUser", jwt),
+      admin: { signOut: (jwt, scope) => reply("signOut", jwt, scope), deleteUser: (id, soft) => reply("deleteUser", id, soft) },
+    },
+    storage: { from: bucket => ({ remove: names => reply(`remove ${bucket}`, names) }) },
+  };
+  return { client, calls, names: () => calls.map(call => call[0]) };
+}
+const failure = status => ({ data: null, error: Object.assign(new Error("client failure"), { status }) });
+const user = { id: "00000000-0000-4000-8000-000000000001", identities: [{ provider: "apple", identity_data: { sub: "apple-subject" } }] };
+
+test("delete-account store: the ledger calls, and their errors propagate", async () => {
+  const ok = fakeClient({ clearlist_find_deletion_request: { data: [{ user_id: user.id, phase: "apple_revoked" }], error: null } });
+  const store = supabaseDeletionStore(ok.client);
+  assert.deepEqual(await store.find("proof"), { user_id: user.id, phase: "apple_revoked" });
+  await store.remember("proof", user.id);
+  await store.finish("proof");
+  await store.handOverSharedItems(user.id);
+  assert.deepEqual(ok.calls, [
+    ["clearlist_find_deletion_request", { p_hash: "proof" }],
+    ["upsert clearlist_account_deletions", { request_hash: "proof", user_id: user.id, phase: "apple_revoked" }, { onConflict: "request_hash", ignoreDuplicates: true }],
+    ["update clearlist_account_deletions", { phase: "complete", user_id: null }, "request_hash", "proof"],
+    ["clearlist_handover_shared_items", { p_user: user.id }],
+  ]);
+  assert.equal(await supabaseDeletionStore(fakeClient({ clearlist_find_deletion_request: { data: [], error: null } }).client).find("proof"), null);
+
+  const broken = failure(500);
+  const failing = supabaseDeletionStore(fakeClient({
+    clearlist_find_deletion_request: broken, "upsert clearlist_account_deletions": broken,
+    "update clearlist_account_deletions": broken, clearlist_handover_shared_items: broken,
+  }).client);
+  for (const call of [() => failing.find("proof"), () => failing.remember("proof", user.id), () => failing.finish("proof"), () => failing.handOverSharedItems(user.id)]) {
+    await assert.rejects(call(), error => error === broken.error);
+  }
+});
+
+test("delete-account store: which Auth statuses are tolerated by user, signOut and deleteUser", async () => {
+  assert.deepEqual(await supabaseDeletionStore(fakeClient({ getUser: { data: { user }, error: null } }).client).user("jwt"), user);
+  // A refused session is "not signed in"; anything else is an outage.
+  for (const status of [401, 403, 404]) {
+    assert.equal(await supabaseDeletionStore(fakeClient({ getUser: { ...failure(status), data: { user: null } } }).client).user("jwt"), null, String(status));
+  }
+  for (const status of [400, 500, undefined]) {
+    await assert.rejects(supabaseDeletionStore(fakeClient({ getUser: failure(status) }).client).user("jwt"), /client failure/, String(status));
+  }
+
+  // An expired or already-revoked session still gets the service-side revocation.
+  for (const status of [null, 401, 404]) {
+    const fake = fakeClient({ signOut: status ? failure(status) : { data: null, error: null } });
+    await supabaseDeletionStore(fake.client).signOut("jwt", user.id);
+    assert.deepEqual(fake.calls, [["signOut", "jwt", "global"], ["clearlist_revoke_deletion_sessions", { p_user: user.id }]], String(status));
+  }
+  for (const status of [403, 500]) {
+    const fake = fakeClient({ signOut: failure(status) });
+    await assert.rejects(supabaseDeletionStore(fake.client).signOut("jwt", user.id), /client failure/);
+    assert.deepEqual(fake.names(), ["signOut"]);
+  }
+  const revokeFails = failure(500);
+  await assert.rejects(supabaseDeletionStore(fakeClient({ clearlist_revoke_deletion_sessions: revokeFails }).client).signOut("jwt", user.id),
+    error => error === revokeFails.error);
+
+  // A user Auth already deleted is done; a 401 here is not.
+  for (const status of [null, 404]) {
+    const fake = fakeClient({ deleteUser: status ? failure(status) : { data: { user: null }, error: null } });
+    await supabaseDeletionStore(fake.client).deleteUser(user.id);
+    assert.deepEqual(fake.calls, [["deleteUser", user.id, false]]);
+  }
+  for (const status of [401, 500]) {
+    await assert.rejects(supabaseDeletionStore(fakeClient({ deleteUser: failure(status) }).client).deleteUser(user.id), /client failure/, String(status));
+  }
+});
+
+test("delete-account store: storage goes in batches per bucket, any failure throws, and 20 full batches answer 502", async () => {
+  const batches = [
+    [{ bucket_id: "receipts", name: "a.jpg" }, { bucket_id: "avatars", name: "me.jpg" }, { bucket_id: "receipts", name: "b.jpg" }],
+    [{ bucket_id: "receipts", name: "c.jpg" }],
+    [],
+  ];
+  const fake = fakeClient({ clearlist_deletion_storage: () => ({ data: batches.shift(), error: null }) });
+  await supabaseDeletionStore(fake.client).removeStorage(user.id);
+  assert.deepEqual(fake.calls, [
+    ["clearlist_deletion_storage", { p_user: user.id }],
+    ["remove receipts", ["a.jpg", "b.jpg"]], ["remove avatars", ["me.jpg"]],
+    ["clearlist_deletion_storage", { p_user: user.id }],
+    ["remove receipts", ["c.jpg"]],
+    ["clearlist_deletion_storage", { p_user: user.id }],
+  ]);
+
+  // One bucket failing fails the batch, and no further batch is read.
+  const removeFails = failure(500);
+  const partial = fakeClient({
+    clearlist_deletion_storage: { data: [{ bucket_id: "receipts", name: "a.jpg" }, { bucket_id: "avatars", name: "me.jpg" }], error: null },
+    "remove avatars": removeFails,
+  });
+  await assert.rejects(supabaseDeletionStore(partial.client).removeStorage(user.id), error => error === removeFails.error);
+  assert.equal(partial.names().filter(name => name === "clearlist_deletion_storage").length, 1);
+  const listFails = failure(500);
+  await assert.rejects(supabaseDeletionStore(fakeClient({ clearlist_deletion_storage: listFails }).client).removeStorage(user.id),
+    error => error === listFails.error);
+
+  // Storage that never empties stops after 20 batches with the retryable 502.
+  const endless = fakeClient({ clearlist_deletion_storage: { data: [{ bucket_id: "receipts", name: "a.jpg" }], error: null } });
+  await assert.rejects(supabaseDeletionStore(endless.client).removeStorage(user.id), error =>
+    error instanceof DeletionError && error.status === 502 && !error.retryWithFreshAppleAuthorization
+    && error.message === "Your photos are still being removed. Please try again to finish deletion.");
+  assert.equal(endless.names().filter(name => name === "clearlist_deletion_storage").length, 20);
+  assert.equal(endless.names().filter(name => name === "remove receipts").length, 20);
+
+  // The handler answers that 502 as is, and deletes nothing.
+  const retry = fakeClient({
+    clearlist_find_deletion_request: { data: [{ user_id: user.id, phase: "apple_revoked" }], error: null },
+    clearlist_deletion_storage: { data: [{ bucket_id: "receipts", name: "a.jpg" }], error: null },
+  });
+  const handler = createDeletionHandler(supabaseDeletionStore(retry.client), config, () => assert.fail("no Apple call on a resumed deletion"));
+  const response = await handler(new Request("https://example.test/delete-account", {
+    method: "POST", headers: { Authorization: "Bearer original-session" },
+    body: JSON.stringify({ authorizationCode: "fresh-code", identityToken: "identity", nonce }),
+  }));
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: "Your photos are still being removed. Please try again to finish deletion.", retryWithFreshAppleAuthorization: false });
+  assert.equal(retry.names().includes("deleteUser"), false);
+  assert.equal(retry.names().includes("clearlist_handover_shared_items"), false);
 });
