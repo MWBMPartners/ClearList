@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { alice, bob, carol, id, list, pending, sharedList, token } from "./scan-fixture.mjs";
 import { createNotifyHandler, itemPhrase, message, supabaseNotifyStore } from "../functions/list-notify/handler.ts";
-import { pemBytes, resetProviderToken } from "../functions/list-notify/apns.ts";
+import { resetProviderToken } from "../functions/list-notify/apns.ts";
+import { pkcs8FromPem } from "../functions/_shared/jwt.ts";
 
 // Shared-list push (20261018120000) against the recovered live schema and
 // every pending migration, then the real list-notify handler with a stubbed
@@ -215,7 +216,7 @@ function harness(config, result) {
 test("list-notify: refuses before any batch, then sends one alert per device and forgets dead tokens", async () => {
   resetProviderToken();
   const key = await testKey();
-  assert.equal(pemBytes(key.pem).length > 100, true);
+  assert.equal(pkcs8FromPem(key.pem).length > 100, true);
   const config = { teamID: "TEAM123456", keyID: "KEY1234567", privateKey: key.pem, bundleID: "com.mwbm.Clearlist" };
   const send = { status: "send", actor: "Bob", list: { name: "Party", emoji: "🎉", type: "grocery" }, batches: [
     { count: 2, names: ["Cake", "Crisps"], all_done: false, devices: [

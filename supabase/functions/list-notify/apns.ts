@@ -1,5 +1,7 @@
 /** Apple Push Notification service: token-based auth (ES256) and alert sends. */
 
+import { signES256 } from "../_shared/jwt.ts";
+
 export interface ApnsConfig {
   teamID: string;
   keyID: string;
@@ -26,20 +28,6 @@ export const APNS_HOSTS: Record<ApnsEnvironment, string> = {
   sandbox: "https://api.sandbox.push.apple.com",
 };
 
-const encoder = new TextEncoder();
-
-function base64url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** PKCS#8 bytes of a .p8 key. */
-export function pemBytes(pem: string): Uint8Array<ArrayBuffer> {
-  const body = pem.replace(/\\n/g, "\n").replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "").replace(/\s+/g, "");
-  return Uint8Array.from(atob(body), c => c.charCodeAt(0));
-}
-
 let cached: { key: string; issuedAt: number; jwt: string } | null = null;
 
 /** The provider token, reused for 50 minutes: Apple accepts one for an hour
@@ -47,14 +35,7 @@ let cached: { key: string; issuedAt: number; jwt: string } | null = null;
 export async function providerToken(config: ApnsConfig, now = Math.floor(Date.now() / 1000)): Promise<string> {
   const key = `${config.teamID}:${config.keyID}`;
   if (cached && cached.key === key && now - cached.issuedAt < 50 * 60) return cached.jwt;
-  const header = base64url(encoder.encode(JSON.stringify({ alg: "ES256", kid: config.keyID })));
-  const claims = base64url(encoder.encode(JSON.stringify({ iss: config.teamID, iat: now })));
-  const signingKey = await crypto.subtle.importKey(
-    "pkcs8", pemBytes(config.privateKey), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  // WebCrypto signs ECDSA as raw r||s, the encoding JWS ES256 uses.
-  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signingKey,
-    encoder.encode(`${header}.${claims}`));
-  const jwt = `${header}.${claims}.${base64url(new Uint8Array(signature))}`;
+  const jwt = await signES256({ alg: "ES256", kid: config.keyID }, { iss: config.teamID, iat: now }, config.privateKey);
   cached = { key, issuedAt: now, jwt };
   return jwt;
 }

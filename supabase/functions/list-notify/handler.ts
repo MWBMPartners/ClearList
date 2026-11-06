@@ -1,4 +1,5 @@
-import { json, preflight } from "../_shared/http.ts";
+import { error, json, postHandler } from "../_shared/http.ts";
+import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { isDeadToken, providerToken, sendPush, type ApnsConfig, type ApnsEnvironment, type Device } from "./apns.ts";
 
 export type Kind = "collected" | "given" | "shopping" | "noted";
@@ -27,11 +28,6 @@ export interface NotifyStore {
   user(jwt: string): Promise<{ id: string } | null>;
   prepare(listID: string, actorID: string, kind: Kind, itemIDs: string[]): Promise<Prepared>;
   forget(tokens: string[]): Promise<void>;
-}
-
-export interface ServiceClient {
-  getUser(jwt: string): Promise<{ data: { user: { id: string } | null }; error: unknown }>;
-  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,10 +68,7 @@ function prepared(value: unknown): Prepared {
 
 export function supabaseNotifyStore(client: ServiceClient): NotifyStore {
   return {
-    async user(jwt) {
-      const { data, error } = await client.getUser(jwt);
-      return error || !data?.user ? null : { id: data.user.id };
-    },
+    user: jwt => jwtUser(client, jwt),
     async prepare(listID, actorID, kind, itemIDs) {
       const { data, error } = await client.rpc("clearlist_prepare_list_notification",
         { p_list: listID, p_actor: actorID, p_kind: kind, p_items: itemIDs });
@@ -130,44 +123,35 @@ function readBody(raw: unknown): { listID: string; kind: Kind; itemIDs: string[]
 
 /** POST { listId, kind: "collected" | "shopping" | "given" | "noted", itemIds? } as the acting member. */
 export function createNotifyHandler(store: NotifyStore, config: ApnsConfig | null, fetcher: typeof fetch = fetch) {
-  return async (req: Request): Promise<Response> => {
-    if (req.method === "OPTIONS") return preflight();
-    if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  return postHandler(async req => {
+    const user = await authenticate(req, jwt => store.user(jwt));
+    if (user instanceof Response) return user;
+    // Unconfigured: refuse before recording a batch nobody would receive.
+    if (!config) return json({ error: "Push notifications aren't set up yet", code: "push_unconfigured" }, 503);
+
+    const body = readBody(await req.json().catch(() => null));
+    if (!body) return error(400, "Invalid notification request");
+
+    let batch: Prepared;
     try {
-      const auth = req.headers.get("Authorization");
-      if (!auth?.startsWith("Bearer ")) return json({ error: "Missing or malformed Authorization header" }, 401);
-      const user = await store.user(auth.slice(7));
-      if (!user) return json({ error: "Invalid or expired JWT" }, 401);
-      // Unconfigured: refuse before recording a batch nobody would receive.
-      if (!config) return json({ error: "Push notifications aren't set up yet", code: "push_unconfigured" }, 503);
-
-      const body = readBody(await req.json().catch(() => null));
-      if (!body) return json({ error: "Invalid notification request" }, 400);
-
-      let batch: Prepared;
-      try {
-        batch = await store.prepare(body.listID, user.id, body.kind, body.itemIDs);
-      } catch {
-        console.error("Notification batch failed");
-        return json({ error: "Could not prepare notifications" }, 500);
-      }
-      if (batch.status === "forbidden") return json({ error: "Not a member who can edit this list" }, 403);
-      if (batch.status === "wait") return json({ error: "Too soon", retryAfter: batch.retry_after }, 429);
-      if (batch.status === "nothing") return json({ sent: 0 });
-
-      const jwt = await providerToken(config);
-      const results = await Promise.all(batch.batches.flatMap(b => {
-        const { title, body: text } = message(body.kind, batch, b);
-        const payload = { aps: { alert: { title, body: text }, sound: "default", "thread-id": body.listID }, listID: body.listID };
-        return b.devices.map(device => sendPush(fetcher, config, jwt, device, payload));
-      }));
-      const dead = results.filter(isDeadToken).map(r => r.token);
-      if (dead.length) await store.forget(dead).catch(() => console.error("Could not forget push devices"));
-      for (const r of results) if (r.status !== 200 && !isDeadToken(r)) console.error(`APNs ${r.status} ${r.reason ?? ""}`);
-      return json({ sent: results.filter(r => r.status === 200).length });
-    } catch (err) {
-      console.error("Unhandled error:", err instanceof Error ? err.name : "unknown");
-      return json({ error: "Internal server error" }, 500);
+      batch = await store.prepare(body.listID, user.id, body.kind, body.itemIDs);
+    } catch {
+      console.error("Notification batch failed");
+      return error(500, "Could not prepare notifications");
     }
-  };
+    if (batch.status === "forbidden") return error(403, "Not a member who can edit this list");
+    if (batch.status === "wait") return json({ error: "Too soon", retryAfter: batch.retry_after }, 429);
+    if (batch.status === "nothing") return json({ sent: 0 });
+
+    const jwt = await providerToken(config);
+    const results = await Promise.all(batch.batches.flatMap(b => {
+      const { title, body: text } = message(body.kind, batch, b);
+      const payload = { aps: { alert: { title, body: text }, sound: "default", "thread-id": body.listID }, listID: body.listID };
+      return b.devices.map(device => sendPush(fetcher, config, jwt, device, payload));
+    }));
+    const dead = results.filter(isDeadToken).map(r => r.token);
+    if (dead.length) await store.forget(dead).catch(() => console.error("Could not forget push devices"));
+    for (const r of results) if (r.status !== 200 && !isDeadToken(r)) console.error(`APNs ${r.status} ${r.reason ?? ""}`);
+    return json({ sent: results.filter(r => r.status === 200).length });
+  });
 }

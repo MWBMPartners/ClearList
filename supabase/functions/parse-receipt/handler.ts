@@ -1,6 +1,7 @@
 import { readRequestBody, parseReceiptJson, RequestValidationError, type ParsedReceipt, type RequestBody } from "./validation.ts";
 import { ANTHROPIC_URL, MODEL, readReply, receiptRequest, type ProviderReply } from "./anthropic.ts";
-import { json, preflight } from "../_shared/http.ts";
+import { error as jsonError, json, postHandler } from "../_shared/http.ts";
+import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 
 /** clearlist_reserve_receipt_scan result (see 20261016120000_receipt_scan_allowance). */
 export interface ScanQuota {
@@ -32,11 +33,6 @@ export interface ReceiptStore {
   finish(reservationID: string, userID: string, outcome: ScanOutcome): Promise<void>;
 }
 
-export interface ServiceClient {
-  getUser(jwt: string): Promise<{ data: { user: { id: string } | null }; error: unknown }>;
-  rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
-}
-
 const int = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 function quota(value: unknown): ScanQuota {
@@ -63,10 +59,7 @@ function quota(value: unknown): ScanQuota {
 
 export function supabaseReceiptStore(client: ServiceClient): ReceiptStore {
   return {
-    async user(jwt) {
-      const { data, error } = await client.getUser(jwt);
-      return error || !data?.user ? null : { id: data.user.id };
-    },
+    user: jwt => jwtUser(client, jwt),
     async reserve(userID) {
       const { data, error } = await client.rpc("clearlist_reserve_receipt_scan", { p_user: userID });
       if (error) throw new Error("Scan reservation failed");
@@ -84,10 +77,6 @@ export function supabaseReceiptStore(client: ServiceClient): ReceiptStore {
 }
 
 const UNEXPECTED_FORMAT = "Receipt parsing returned an unexpected format. Please try a clearer photo.";
-
-function jsonError(status: number, message: string): Response {
-  return json({ error: message }, status);
-}
 
 /** No paid call happens: why, in the contract's shape. */
 function denied(q: ScanQuota): Response {
@@ -107,47 +96,35 @@ function denied(q: ScanQuota): Response {
 export interface ReceiptConfig { anthropicKey: string }
 
 export function createReceiptHandler(store: ReceiptStore, config: ReceiptConfig, fetcher: typeof fetch = fetch) {
-  return async (req: Request): Promise<Response> => {
-    if (req.method === "OPTIONS") return preflight();
-    if (req.method !== "POST") return jsonError(405, "Method not allowed");
+  return postHandler(async req => {
+    // ── 1. Authenticate ──────────────────────────────────────────────────
+    const user = await authenticate(req, jwt => store.user(jwt));
+    if (user instanceof Response) return user;
 
+    // ── 2. Validate the request before reserving anything ────────────────
+    let body: RequestBody;
     try {
-      // ── 1. Authenticate ────────────────────────────────────────────────
-      const authHeader = req.headers.get("Authorization");
-      if (!authHeader?.startsWith("Bearer ")) {
-        return jsonError(401, "Missing or malformed Authorization header");
-      }
-      const user = await store.user(authHeader.slice(7));
-      if (!user) return jsonError(401, "Invalid or expired JWT");
-
-      // ── 2. Validate the request before reserving anything ──────────────
-      let body: RequestBody;
-      try {
-        body = await readRequestBody(req);
-      } catch (error) {
-        if (error instanceof RequestValidationError) return jsonError(error.status, error.message);
-        return jsonError(400, "Could not read receipt request");
-      }
-      if (!config.anthropicKey) {
-        return jsonError(500, "ANTHROPIC_API_KEY is not configured on the server");
-      }
-
-      // ── 3. Reserve one of the month's scans (atomic) ───────────────────
-      let q: ScanQuota;
-      try {
-        q = await store.reserve(user.id);
-      } catch {
-        console.error("Scan reservation failed");
-        return jsonError(500, "Could not check rate limit");
-      }
-      if (!q.allowed) return denied(q);
-
-      return await scan(store, user.id, q, body, config.anthropicKey, fetcher);
-    } catch (err) {
-      console.error("Unhandled error:", err instanceof Error ? err.name : "unknown");
-      return jsonError(500, "Internal server error");
+      body = await readRequestBody(req);
+    } catch (error) {
+      if (error instanceof RequestValidationError) return jsonError(error.status, error.message);
+      return jsonError(400, "Could not read receipt request");
     }
-  };
+    if (!config.anthropicKey) {
+      return jsonError(500, "ANTHROPIC_API_KEY is not configured on the server");
+    }
+
+    // ── 3. Reserve one of the month's scans (atomic) ─────────────────────
+    let q: ScanQuota;
+    try {
+      q = await store.reserve(user.id);
+    } catch {
+      console.error("Scan reservation failed");
+      return jsonError(500, "Could not check rate limit");
+    }
+    if (!q.allowed) return denied(q);
+
+    return await scan(store, user.id, q, body, config.anthropicKey, fetcher);
+  });
 }
 
 /** Calls Claude for a reserved scan. Every path out records the outcome, and

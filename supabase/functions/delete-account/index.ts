@@ -1,10 +1,6 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
+import { serviceClient as client } from "../_shared/supabase.ts";
 import { createDeletionHandler, type DeletionStore } from "./handler.ts";
 import { DeletionError } from "./apple.ts";
-
-const client = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 
 const store: DeletionStore = {
   async find(proof) {
@@ -46,7 +42,10 @@ const store: DeletionStore = {
       const objects = data as { bucket_id: string; name: string }[];
       if (!objects.length) return;
       const groups = new Map<string, string[]>();
-      for (const object of objects) groups.set(object.bucket_id, [...(groups.get(object.bucket_id) ?? []), object.name]);
+      for (const object of objects) {
+        const names = groups.get(object.bucket_id);
+        if (names) names.push(object.name); else groups.set(object.bucket_id, [object.name]);
+      }
       for (const [bucket, names] of groups) {
         const { error: storageError } = await client.storage.from(bucket).remove(names);
         if (storageError) throw storageError;

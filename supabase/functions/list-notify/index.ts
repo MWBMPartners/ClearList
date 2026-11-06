@@ -27,17 +27,11 @@
  * APNS_BUNDLE_ID (com.mwbm.Clearlist).
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
+import { serviceAdapter } from "../_shared/supabase.ts";
 import { createNotifyHandler, supabaseNotifyStore } from "./handler.ts";
 
 const env = (name: string) => Deno.env.get(name) ?? "";
-const client = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 const config = { teamID: env("APNS_TEAM_ID"), keyID: env("APNS_KEY_ID"), privateKey: env("APNS_PRIVATE_KEY"),
                  bundleID: env("APNS_BUNDLE_ID") };
 
-Deno.serve(createNotifyHandler(supabaseNotifyStore({
-  getUser: jwt => client.auth.getUser(jwt),
-  rpc: (fn, args) => client.rpc(fn, args),
-}), Object.values(config).every(Boolean) ? config : null));
+Deno.serve(createNotifyHandler(supabaseNotifyStore(serviceAdapter), Object.values(config).every(Boolean) ? config : null));
