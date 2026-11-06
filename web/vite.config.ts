@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { releaseURL } from "./public/release.mjs";
 
 export default defineConfig(({ mode }) => {
-  const env = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
+  const env = loadEnv(mode, process.cwd(), ""); // prefix "": every process.env key, overriding .env
   const url = releaseURL(env.VITE_RELEASE_URL, env.REQUIRE_RELEASE_URL === "1");
   const source = `window.CLEARLIST_CONFIG=Object.freeze(${JSON.stringify({ releaseURL: url })});`;
   return {
