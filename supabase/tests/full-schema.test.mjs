@@ -1,55 +1,20 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
-import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { DROP_UNUSED_SCHEMA, droppedFunctions, droppedTables, droppedViews, keptTables } from "./dropped-schema.mjs";
+import { baseDb, id, patch, pendingPatches as patches } from "./schema-fixture.mjs";
 
-const snapshot = await readFile(new URL("../bootstrap/public-schema.sql", import.meta.url), "utf8");
-// Pending patches = every migration absent from the recovered live history,
-// in version order (the same selection bootstrap.py applies).
-const applied = new Set(JSON.parse(await readFile(new URL("../bootstrap/migration-history.json", import.meta.url), "utf8")).map(row => row.version));
-const patches = await Promise.all((await readdir(new URL("../migrations/", import.meta.url))).filter(name => name.endsWith(".sql") && !applied.has(name.split("_")[0])).sort()
-  .map(async name => ({ version: name.split("_")[0], sql: await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8") })));
-const patch = version => patches.find(p => p.version === version).sql;
-const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const owner = id(1), editor = id(2), viewer = id(3), stranger = id(4), list = id(10), item = id(20);
 
+/** Owner, editor and viewer share one list with one item; the stranger has nothing. */
 async function fixture({ skip = [] } = {}) {
-  const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });
-  // Platform auth/storage stand-ins only. All public application DDL, policies,
-  // grants, views, triggers and functions below are the unmodified live dump.
-  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-    CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA extensions;
-    CREATE EXTENSION pgcrypto WITH SCHEMA extensions; CREATE EXTENSION pg_trgm WITH SCHEMA extensions;
-    GRANT USAGE ON SCHEMA extensions TO anon, authenticated, service_role;
-    CREATE TABLE auth.users(id uuid PRIMARY KEY, email text);
-    CREATE TABLE auth.sessions(id uuid PRIMARY KEY, user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE);
-    CREATE TABLE auth.refresh_tokens(id int PRIMARY KEY, session_id uuid REFERENCES auth.sessions(id) ON DELETE CASCADE);
-    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $$;
-    GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
-    CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, owner uuid, owner_id text);
-    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
-    GRANT SELECT ON storage.objects TO authenticated;
-    CREATE POLICY "test storage own" ON storage.objects FOR SELECT TO authenticated USING(owner_id = auth.uid()::text);
-  `);
-  await db.exec(snapshot);
-  await db.exec("SET search_path = public, extensions; SET row_security = on;");
-  for (const { version, sql } of patches) if (!skip.includes(version)) await db.exec(sql);
-  await db.exec(`INSERT INTO auth.users(id,email) VALUES ('${owner}','owner@example.test'),('${editor}','editor@example.test'),('${viewer}','viewer@example.test'),('${stranger}','stranger@example.test');
+  const f = await baseDb({ skip });
+  await f.db.exec(`INSERT INTO auth.users(id,email) VALUES ('${owner}','owner@example.test'),('${editor}','editor@example.test'),('${viewer}','viewer@example.test'),('${stranger}','stranger@example.test');
     INSERT INTO clearlist_profiles(id,display_name,email) SELECT id,'Test person',email FROM auth.users;
     INSERT INTO grocery_lists(id,user_id,name) VALUES ('${list}','${owner}','Private groceries');
     INSERT INTO list_shares(list_id,user_id,role) VALUES ('${list}','${owner}','owner'),('${list}','${editor}','editor'),('${list}','${viewer}','viewer');
     INSERT INTO list_items(id,list_id,user_id,name) VALUES ('${item}','${list}','${owner}','Milk');`);
-  const asUser = async (uid, role = "authenticated") => {
-    await db.exec("RESET ROLE");
-    await db.query("SELECT set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', $2, false)", [uid ?? "", role]);
-    await db.exec(`SET ROLE ${role}`);
-  };
-  const admin = async () => { await db.exec("RESET ROLE"); await db.exec("SELECT set_config('request.jwt.claim.sub', '', false)"); };
-  return { db, asUser, admin };
+  return f;
 }
 
 test("authoritative schema: owner/editor/viewer/revoked/stranger and profile privacy boundaries", async () => {
@@ -214,8 +179,7 @@ test("rollout order: step A lists every pending non-destructive patch in version
   // so they must not touch anything it removes.
   const rollout = await readFile(new URL("../ROLLOUT.md", import.meta.url), "utf8");
   const listed = heading => [...rollout.slice(rollout.indexOf(heading)).split("\n### ")[0].matchAll(/^#   (\d{14}_\w+)$/gm)].map(m => m[1]);
-  const names = (await readdir(new URL("../migrations/", import.meta.url))).filter(n => n.endsWith(".sql") && !applied.has(n.split("_")[0]))
-    .sort().map(n => n.replace(/\.sql$/, ""));
+  const names = patches.map(p => p.name);
   assert.deepEqual(listed("### Step A"), names.filter(n => !n.startsWith(DROP_UNUSED_SCHEMA)));
   assert.deepEqual(listed("### Step B"), names.filter(n => n.startsWith(DROP_UNUSED_SCHEMA)));
   const removed = [...droppedTables, ...droppedViews, ...droppedFunctions.map(f => f.replace("()", ""))];

@@ -1,0 +1,55 @@
+// The recovered live schema plus the pending migrations in an embedded
+// PGlite, as every SQL test builds it. Not a test file itself.
+import { readdir, readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+
+const snapshot = await readFile(new URL("../bootstrap/public-schema.sql", import.meta.url), "utf8");
+// Pending patches = every migration absent from the recovered live history,
+// in version order (the same selection bootstrap.py applies).
+const applied = new Set(JSON.parse(await readFile(new URL("../bootstrap/migration-history.json", import.meta.url), "utf8")).map(row => row.version));
+export const pendingPatches = await Promise.all((await readdir(new URL("../migrations/", import.meta.url)))
+  .filter(name => name.endsWith(".sql") && !applied.has(name.split("_")[0])).sort()
+  .map(async name => ({ name: name.replace(/\.sql$/, ""), version: name.split("_")[0], sql: await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8") })));
+export const patch = version => pendingPatches.find(p => p.version === version).sql;
+
+export const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+/** A fresh database: platform stand-ins, the snapshot, then every pending patch not in [skip]. */
+export async function baseDb({ skip = [] } = {}) {
+  const db = new PGlite({ extensions: { pgcrypto, pg_trgm } });
+  // Platform auth/storage stand-ins only. All public application DDL, policies,
+  // grants, views, triggers and functions below are the unmodified live dump.
+  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+    CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA extensions;
+    CREATE EXTENSION pgcrypto WITH SCHEMA extensions; CREATE EXTENSION pg_trgm WITH SCHEMA extensions;
+    GRANT USAGE ON SCHEMA extensions TO anon, authenticated, service_role;
+    CREATE TABLE auth.users(id uuid PRIMARY KEY, email text);
+    CREATE TABLE auth.sessions(id uuid PRIMARY KEY, user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE);
+    CREATE TABLE auth.refresh_tokens(id int PRIMARY KEY, session_id uuid REFERENCES auth.sessions(id) ON DELETE CASCADE);
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role', true), '') $$;
+    GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+    CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL, name text NOT NULL, owner uuid, owner_id text);
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT ON storage.objects TO authenticated;
+    CREATE POLICY "test storage own" ON storage.objects FOR SELECT TO authenticated USING(owner_id = auth.uid()::text);
+  `);
+  await db.exec(snapshot);
+  await db.exec("SET search_path = public, extensions; SET row_security = on;");
+  for (const { version, sql } of pendingPatches) if (!skip.includes(version)) await db.exec(sql);
+
+  /** Acts as [uid] (null: no user) in [role], as PostgREST sets a request's JWT claims. */
+  const asUser = async (uid, role = "authenticated") => {
+    await db.exec("RESET ROLE");
+    await db.query("SELECT set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', $2, false)", [uid ?? "", role]);
+    await db.exec(`SET ROLE ${role}`);
+  };
+  /** Back to the superuser, with no JWT claims. */
+  const admin = async () => {
+    await db.exec("RESET ROLE");
+    await db.exec("SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false)");
+  };
+  return { db, asUser, admin };
+}
