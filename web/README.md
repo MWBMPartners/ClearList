@@ -37,7 +37,8 @@ REQUIRE_RELEASE_URL=1 VITE_RELEASE_URL="$ACTUAL_CLEARLIST_RELEASE_URL" npm run b
 
 Vite emits `release-config.js` for the standalone HTML pages from the same
 validated build setting. Apache and Netlify/Cloudflare-style route files map
-`/join` to `invite.html` and `/get` to `open-app.html`. AASA remains a real JSON
+`/join` to `invite.html` and `/get` to `open-app.html`; `vite dev` and `vite
+preview` rewrite the same paths, so the React app has no route for either. AASA remains a real JSON
 file in `public/.well-known`; it binds the app team/bundle ID and `/join` paths.
 The obsolete PHP router is removed.
 
