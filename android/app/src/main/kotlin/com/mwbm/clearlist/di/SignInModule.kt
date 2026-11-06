@@ -5,8 +5,6 @@ import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.network.AuthClient
-import com.mwbm.clearlist.core.network.PkceVerifierStore
-import com.mwbm.clearlist.core.network.SupabaseConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,21 +21,19 @@ object SignInModule {
     fun signInFlow(
         auth: AuthClient,
         providers: SignInProviders,
-        config: SupabaseConfig,
-        verifiers: PkceVerifierStore,
         settings: AppSettings,
         @ApplicationScope scope: CoroutineScope,
-    ): SignInFlow = SignInFlow(auth, providers, config, verifiers, settings, scope)
+    ): SignInFlow = SignInFlow(auth, providers, settings, scope)
 }
 
 /**
- * The providers this build signs in with (owner decision D4), from the build's configuration (app/build.gradle.kts):
- * empty unless the Google client ID and Apple Services ID are supplied. Its own module, so a test can configure them.
+ * The provider this build signs in with (owner decision D4; Google only on Android), from the build's configuration
+ * (app/build.gradle.kts): empty unless the Google web client ID is supplied. Its own module, so a test can configure it.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object SignInProvidersModule {
     @Provides
     @Singleton
-    fun signInProviders(): SignInProviders = SignInProviders(BuildConfig.GOOGLE_WEB_CLIENT_ID, BuildConfig.APPLE_SERVICES_ID)
+    fun signInProviders(): SignInProviders = SignInProviders(BuildConfig.GOOGLE_WEB_CLIENT_ID)
 }

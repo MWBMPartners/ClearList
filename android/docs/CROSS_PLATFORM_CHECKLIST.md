@@ -9,15 +9,19 @@ first time both apps meet on the real backend, so record what you see, not what 
 
 ## Before you start
 
-- **D4 in place** (STATUS.md, M8b): the Google web and Android OAuth clients, and the Apple Services ID, set up on
-  Supabase's providers. The Android build needs them at build time:
+- **D4 in place** (STATUS.md, M8b): the Google web and Android OAuth clients set up on Supabase's Google provider.
+  Android signs in with Google only (owner decision 2026-11-06: no Sign in with Apple on Android). The Android build
+  needs the web client ID at build time:
   ```sh
   cd android
-  ./gradlew :app:installDebug -Pclearlist.googleWebClientId=<web client id> -Pclearlist.appleServicesId=<services id>
+  ./gradlew :app:installDebug -Pclearlist.googleWebClientId=<web client id>
   ```
-  (or the same two keys in the git-ignored `local.properties`). Google sign-in on a debug build needs the Android
-  OAuth client to list the **debug** key's SHA-1 (`./gradlew :app:signingReport`); on the emulator it also needs a
-  Google account on the AVD (Settings → Passwords & accounts). Sign in with Apple works on the emulator without one.
+  (or the same key in the git-ignored `local.properties`). Google sign-in on a debug build needs the Android OAuth
+  client to list the **debug** key's SHA-1 (`./gradlew :app:signingReport`); on the emulator it also needs a Google
+  account on the AVD (Settings → Passwords & accounts).
+- **Accounts across platforms:** account I on the iPhone may sign in with Apple; account A on Android is a Google
+  account. Sharing between them goes through invites as below, never through signing in to the same account. Check
+  once that Android's sign-in screen offers only Sign in with Google and Continue without signing in.
 - **Two test accounts**, one per phone, never personal ones: account **I** on the iPhone, account **A** on Android.
   Both apps talk to the project in `SupabaseConfig.PRODUCTION` / iOS `SupabaseManager.Config.supabaseURL`
   (`awflqeelefizohkgcopn`); a separate staging project would need both builds pointed at it. Give each account a
@@ -309,14 +313,13 @@ join it on Android and add Eggs.
 3. Leave Settings and come back (or force-stop and reopen the app): **Resume Account Deletion** ▸ **Retry Account
    Deletion**, online.
 4. On the iPhone, open Cross 16 and Cross 16b.
-5. Optional, an account that signs in with Apple on Android: Settings ▸ Delete Account ▸ Delete Account.
 
 **Expect:** step 1 shows "Deletion could not be completed. Your personal device data is preserved. Supabase error 409:
 Use the Google account linked to this ClearList account." and Continue with Google again. Step 2 shows a network error,
 Sign Out turns off and Resume Account Deletion appears; nothing shared syncs meanwhile. Step 3 signs Android out: the
 gate or signed-out Settings, "Keep me" still there, the shared copies gone. Step 4: the iPhone loses Cross 16, which
-G owned (record what it shows); Cross 16b stays, Eggs kept and now its owner's. Step 5 explains Android can't confirm
-an Apple ID yet and opens the website's support page, sending nothing.
+G owned (record what it shows); Cross 16b stays, Eggs kept and now its owner's. (No Apple step: Android accounts sign
+in with Google only.)
 **Look:** `auth.users` has no G; `clearlist_account_deletions` has one `complete` row with no user; G's
 `grocery_lists`, `list_shares` and `clearlist_push_devices` rows are gone; Cross 16b's Eggs row has the owner's
 `user_id`; the Edge Function logs show two requests (step 2's never left the phone; step 3 sent the proof it stored).

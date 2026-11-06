@@ -42,7 +42,7 @@ licensee {
 /**
  * A sign-in setting (owner decision D4), quoted for BuildConfig: the Gradle property [name] (`-P`, or
  * ~/.gradle/gradle.properties), else the same key in the git-ignored local.properties, else empty. Never committed;
- * empty, the sign-in buttons show and say the provider isn't set up.
+ * empty, the sign-in button shows and says Google sign-in isn't set up.
  */
 fun signInSetting(name: String): String {
     val local = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
@@ -90,10 +90,9 @@ android {
         versionCode = 1
         versionName = "1.0"
         // D4: the Google web OAuth client ID Credential Manager asks for an ID token for (its Android client, this
-        // package and signing certificate's SHA-1, must exist in the same Google Cloud project), and the Apple Services
-        // ID Supabase's Apple provider signs in with on the web.
+        // package and signing certificate's SHA-1, must exist in the same Google Cloud project). Google is Android's
+        // only sign-in (owner decision, 2026-11-06: no Sign in with Apple on Android).
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", signInSetting("clearlist.googleWebClientId"))
-        buildConfigField("String", "APPLE_SERVICES_ID", signInSetting("clearlist.appleServicesId"))
         // D3: a google-services.json was supplied, so Firebase is configured and FCM can hand over a token.
         buildConfigField("boolean", "PUSH_CONFIGURED", pushConfigured.toString())
     }

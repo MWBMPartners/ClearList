@@ -258,7 +258,7 @@ class PersonalBackupGraphTest {
 
         // Signing in adopts nothing (Back Up Unassigned Personal Lists does, below): only a list made now is this account's.
         supabase.signInAs = ACCOUNT_A
-        onMain { auth.get().signInWithPkce("code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-id-token", "nonce") }
         launch()
         val after = onMain { repository.get().createList(ClearList(name = "Barbecue")) }
         assertEquals(ACCOUNT_A, after.backupAccountScope)
@@ -279,7 +279,7 @@ class PersonalBackupGraphTest {
         val aLedger = ledger(ACCOUNT_A)!!
 
         supabase.signInAs = ACCOUNT_B
-        onMain { auth.get().signInWithPkce("code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-id-token", "nonce") }
         launch()
         waitFor { ledger(ACCOUNT_B) != null }
         assertEquals(listOf(listOf("A's list"), listOf("B's list")), sentLists().map { it.second.names() })
@@ -294,7 +294,7 @@ class PersonalBackupGraphTest {
         launch()
         foreground()
         supabase.signInAs = ACCOUNT_A
-        onMain { auth.get().signInWithPkce("code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-id-token", "nonce") }
         launch()
         onMain { repository.get().rename(mine, "A's list, renamed") }
         foreground()
@@ -316,7 +316,7 @@ class PersonalBackupGraphTest {
         waitFor { supabase.listsAnswered.get() }
         supabase.holdLists = null
         supabase.signInAs = ACCOUNT_A
-        onMain { auth.get().signInWithPkce("code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-id-token", "nonce") }
         launch()
         waitFor { sentItems().isNotEmpty() && ledger(ACCOUNT_A) != null }
         assertEquals(2, sentLists().size)
@@ -335,7 +335,7 @@ class PersonalBackupGraphTest {
         val before = onMain { repository.get().createList(ClearList(name = "Picnic")) }
         personal("Someone else's", ACCOUNT_B)
         supabase.signInAs = ACCOUNT_A
-        onMain { auth.get().signInWithPkce("code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-id-token", "nonce") }
         launch()
         foreground()
         assertTrue(sentLists().isEmpty())
@@ -356,7 +356,7 @@ class PersonalBackupGraphTest {
         waitFor { ledger(ACCOUNT_A) != null }
 
         supabase.deletion = 503
-        onMain { runCatching { auth.get().deleteAccount(IdTokenProvider.GOOGLE, "google-id-token", "nonce") } }
+        onMain { runCatching { auth.get().deleteAccount("google-id-token", "nonce") } }
         assertTrue(auth.get().hasPendingAccountDeletion)
         onMain { repository.get().rename(mine, "Changed meanwhile") }
         foreground()
@@ -374,7 +374,7 @@ class PersonalBackupGraphTest {
         // The personal list stays on this device, still A's, so no other account backs it up.
         assertEquals("Changed meanwhile", onMain { stored.get().list(mine.id, ClearList.GUEST_SCOPE) }!!.name)
         supabase.signInAs = ACCOUNT_B
-        onMain { auth.get().signInWithPkce("code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-id-token", "nonce") }
         launch()
         val bList = onMain { repository.get().createList(ClearList(name = "B's list")) }
         foreground()

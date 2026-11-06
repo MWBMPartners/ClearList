@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -55,10 +54,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.data.SignInState
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
@@ -78,14 +73,14 @@ import java.util.UUID
 /** What the sign-in content's buttons do. [continueWithoutSigningIn] is the app gate's only: the sheet has Cancel. */
 public class SignInActions(
     public val signInWithGoogle: () -> Unit = {},
-    public val signInWithApple: () -> Unit = {},
     public val continueWithoutSigningIn: (() -> Unit)? = null,
 )
 
 /**
  * The screen the app opens on when nobody is signed in and local-only use wasn't chosen (iOS `AuthView(isAppGate:
- * true)`, ViewsAuthView.swift:91-170): the app mark, the feature rows, Sign in with Google and Sign in with Apple, and
- * "Continue without signing in". A sign-in that succeeds changes the account, and the app shell then shows the tabs.
+ * true)`, ViewsAuthView.swift:91-170): the app mark, the feature rows, Sign in with Google in iOS's Sign in with Apple's
+ * place (Android signs in with Google only), and "Continue without signing in". A sign-in that succeeds changes the
+ * account, and the app shell then shows the tabs.
  */
 @Composable
 public fun SignInScreen(
@@ -158,10 +153,7 @@ public fun SignInSheet(
     }
 }
 
-/**
- * The buttons wired to [viewModel]: Google asks Credential Manager, Apple opens Supabase's page in a Custom Tab, and
- * coming back to the app without the browser's callback ends that attempt quietly (iOS ignores a cancelled sign-in).
- */
+/** The buttons wired to [viewModel]: Google asks Credential Manager. */
 @Composable
 internal fun rememberSignInActions(
     viewModel: SignInViewModel,
@@ -171,20 +163,11 @@ internal fun rememberSignInActions(
     val context = LocalContext.current
     val launchers = LocalSignInLaunchers.current
     val scope = rememberCoroutineScope()
-    val darkMode by rememberUpdatedState(ClearlistTheme.tokens.darkMode)
-    // The Activity's resumes, not a sheet dialog's (whose lifecycle doesn't follow the browser covering the app).
-    val owner = (context.activity() as? LifecycleOwner) ?: LocalLifecycleOwner.current
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME, owner) { viewModel.resumed() }
     return remember(viewModel, returnToListId, continueWithoutSigningIn, launchers, context) {
         SignInActions(
             signInWithGoogle = {
                 viewModel.beginGoogle(returnToListId)?.let { request ->
                     scope.launch { viewModel.finishGoogle(launchers.google(context, request)) }
-                }
-            },
-            signInWithApple = {
-                viewModel.beginApple(returnToListId)?.let { page ->
-                    if (!launchers.browser(context, page, darkMode)) viewModel.browserUnavailable()
                 }
             },
             continueWithoutSigningIn = continueWithoutSigningIn,
@@ -277,7 +260,7 @@ private fun FeatureRow(
 }
 
 /**
- * Sign in with Google and Sign in with Apple (52 tall, corners 12), or "Signing in…" while the provider's answer is
+ * Sign in with Google (52 tall, corners 12, as iOS's Sign in with Apple), or "Signing in…" while Google's answer is
  * exchanged; the error in red; on the gate, "Continue without signing in" (44 at least). 12 apart.
  */
 @Composable
@@ -291,7 +274,6 @@ private fun Buttons(
             SigningIn()
         } else {
             GoogleProviderButton(stringResource(R.string.auth_sign_in_with_google), actions.signInWithGoogle)
-            AppleButton(actions.signInWithApple)
         }
         state.errorMessage?.let { message ->
             BasicText(
@@ -367,28 +349,6 @@ public fun GoogleProviderButton(
             painterResource(if (dark) R.drawable.ic_google_g_dark else R.drawable.ic_google_g_light),
             contentDescription = null,
             modifier = Modifier.size(GOOGLE_LOGO),
-        )
-    }
-}
-
-/** Sign in with Apple's button as iOS draws it on the gate: black in light mode, white in dark, with Apple's logo. */
-@Composable
-private fun AppleButton(onClick: () -> Unit) {
-    val dark = ClearlistTheme.tokens.darkMode
-    val fill = if (dark) Color.White else Color.Black
-    val ink = if (dark) Color.Black else Color.White
-    ProviderButton(
-        label = stringResource(R.string.auth_sign_in_with_apple),
-        onClick = onClick,
-        modifier = Modifier.background(fill, RoundedCornerShape(BUTTON_RADIUS)),
-        textColor = ink,
-        logoGap = APPLE_LOGO_GAP,
-    ) {
-        Image(
-            painterResource(R.drawable.ic_apple_logo),
-            contentDescription = null,
-            modifier = Modifier.height(APPLE_LOGO_HEIGHT).width(APPLE_LOGO_HEIGHT * APPLE_LOGO_ASPECT),
-            colorFilter = ColorFilter.tint(ink),
         )
     }
 }
@@ -473,18 +433,13 @@ private val BUTTON_RADIUS: Dp = 12.dp
 private val CANCEL_HEIGHT: Dp = 44.dp
 
 /**
- * Measured on iOS's gate (docs/ios-reference/components/signin-*): Apple's logo 14 tall and 8 from its label, whose
- * capitals are 14 tall (a 19.5 pt label). Google's "G" takes half the button's height less a little, and 12 to its
- * label, as Google's guidelines space it.
+ * The label as iOS's Sign in with Apple's on its gate (docs/ios-reference/components/signin-*: capitals 14 tall, a
+ * 19.5 pt label). Google's "G" takes half the button's height less a little, and 12 to its label, as Google's
+ * guidelines space it.
  */
 private val LABEL_SIZE = 19.5.sp
-private val APPLE_LOGO_HEIGHT: Dp = 14.dp
-private val APPLE_LOGO_GAP: Dp = 8.dp
 private val GOOGLE_LOGO: Dp = 22.dp
 private val GOOGLE_LOGO_GAP: Dp = 12.dp
-
-/** The glyph's width over its height (ic_apple_logo: 15 × 19). */
-private const val APPLE_LOGO_ASPECT = 15f / 19f
 
 /** Google's sign-in button colours (its 2024 branding guidelines' light and dark themes). */
 private val GOOGLE_LIGHT_RIM = Color(0xFF747775)

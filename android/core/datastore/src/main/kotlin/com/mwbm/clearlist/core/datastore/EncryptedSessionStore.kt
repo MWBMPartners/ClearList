@@ -3,7 +3,6 @@ package com.mwbm.clearlist.core.datastore
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.InviteTokenStore
 import com.mwbm.clearlist.core.network.PersistedAuthState
-import com.mwbm.clearlist.core.network.PkceVerifierStore
 import com.mwbm.clearlist.core.network.SessionStore
 import java.io.IOException
 
@@ -69,19 +68,4 @@ public class EncryptedInviteTokenStore(
             // Likewise: the stale token stays until the next removal.
         }
     }
-}
-
-/**
- * The PKCE verifier of a browser sign-in under way (Sign in with Apple on Android), encrypted like the session it
- * becomes, so a sign-in survives Android stopping the app while the browser is open. [save] throws `IOException`
- * when it can't be stored; the sign-in flow then keeps it in memory only.
- */
-public class EncryptedPkceVerifierStore(
-    private val secrets: EncryptedSecretStore,
-) : PkceVerifierStore {
-    override fun save(verifier: String?) {
-        secrets.set(PkceVerifierStore.KEY, verifier)
-    }
-
-    override fun load(): String? = secrets.get(PkceVerifierStore.KEY)
 }

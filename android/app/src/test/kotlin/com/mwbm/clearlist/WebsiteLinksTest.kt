@@ -1,6 +1,5 @@
 package com.mwbm.clearlist
 
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
 import com.mwbm.clearlist.core.network.ShareLinks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +33,6 @@ class WebsiteLinksTest {
             mapOf(
                 "About ▸ Get ClearList and Share ClearList" to ShareLinks.APP,
                 "About ▸ Privacy Policy" to ShareLinks.PRIVACY,
-                "Delete Account ▸ Open Support Page" to AppleAccountDeletion.SUPPORT_URL,
                 "an invite" to ShareLinks.listInvite("0123456789abcdef"),
             )
         for ((where, link) in links) {

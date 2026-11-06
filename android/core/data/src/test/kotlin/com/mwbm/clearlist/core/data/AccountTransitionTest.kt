@@ -176,7 +176,7 @@ class AccountTransitionTest {
             backend.offline = true
             engine.configure()
             runCurrent()
-            auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+            auth.deleteAccount("google-token", "raw-nonce-0123456789")
             runCurrent()
             assertNull(store.lists[listA.id])
             assertNotNull(store.lists[listB.id])
@@ -194,7 +194,7 @@ class AccountTransitionTest {
             backend.calls.clear()
             engine.pushItem(milk.copy(quantity = 5.0), listA)
             assertFailsWith<com.mwbm.clearlist.core.network.SupabaseError.Http> {
-                auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+                auth.deleteAccount("google-token", "raw-nonce-0123456789")
             }
             runCurrent()
             assertTrue(backend.requests().isEmpty(), backend.requests().toString())

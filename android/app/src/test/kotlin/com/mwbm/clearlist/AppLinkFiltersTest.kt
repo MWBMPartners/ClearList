@@ -40,7 +40,6 @@ class AppLinkFiltersTest {
             "https://clearl1st.mwbm.io/get",
             "clearlist://joinList?token=abc123",
             "clearlist://list?id=0C3D5E2A-6F1B-4C11-9A7E-2B4D6F8A0C1E",
-            "clearlist://auth/callback?code=x",
         )) {
             assertTrue(link, opens(link))
         }

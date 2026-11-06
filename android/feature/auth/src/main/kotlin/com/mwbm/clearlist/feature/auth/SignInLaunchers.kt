@@ -1,13 +1,10 @@
 package com.mwbm.clearlist.feature.auth
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.core.net.toUri
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -23,8 +20,8 @@ import com.mwbm.clearlist.core.data.SignInFlow
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * What the sign-in screen asks the platform for: Google's ID token from Credential Manager, and a browser for Supabase's
- * Sign in with Apple page. Tests provide their own through [LocalSignInLaunchers].
+ * What the sign-in screen asks the platform for: Google's ID token from Credential Manager (Android signs in with
+ * Google only). Tests provide their own through [LocalSignInLaunchers].
  */
 public interface SignInLaunchers {
     /** Sign in with Google's sheet from [context]'s Activity, for [request]. */
@@ -32,21 +29,14 @@ public interface SignInLaunchers {
         context: Context,
         request: GoogleRequest,
     ): GoogleCredentialResult
-
-    /** Opens [url] in a Custom Tab over [context]'s Activity, coloured for [darkMode]; false when no browser can. */
-    public fun browser(
-        context: Context,
-        url: String,
-        darkMode: Boolean,
-    ): Boolean
 }
 
 /** The launchers the sign-in screen uses: the platform's, unless a test provides others. */
 public val LocalSignInLaunchers: ProvidableCompositionLocal<SignInLaunchers> = staticCompositionLocalOf { PlatformSignInLaunchers }
 
 /**
- * Credential Manager with Google's "Sign in with Google" option (the button flow, which can also add an account), and
- * AndroidX Browser's Custom Tabs, both from the Activity so their screens stack in the app's task.
+ * Credential Manager with Google's "Sign in with Google" option (the button flow, which can also add an account), from
+ * the Activity so its screens stack in the app's task.
  */
 public object PlatformSignInLaunchers : SignInLaunchers {
     override suspend fun google(
@@ -74,26 +64,6 @@ public object PlatformSignInLaunchers : SignInLaunchers {
             GoogleCredentialResult.Failed(SignInFlow.GOOGLE_INCOMPLETE)
         } catch (e: GetCredentialException) {
             GoogleCredentialResult.Failed(e.errorMessage?.toString()?.takeIf { it.isNotBlank() } ?: SignInFlow.GOOGLE_INCOMPLETE)
-        }
-    }
-
-    override fun browser(
-        context: Context,
-        url: String,
-        darkMode: Boolean,
-    ): Boolean {
-        val activity = context.activity() ?: return false
-        val tab =
-            CustomTabsIntent
-                .Builder()
-                .setShowTitle(true)
-                .setColorScheme(if (darkMode) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
-                .build()
-        return try {
-            tab.launchUrl(activity, url.toUri())
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
         }
     }
 }

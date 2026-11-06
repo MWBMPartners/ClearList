@@ -22,10 +22,13 @@ import com.mwbm.clearlist.MainActivity
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
+import com.mwbm.clearlist.core.data.GoogleCredentialResult
+import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
+import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseSession
@@ -88,7 +91,7 @@ class InviteGraphTest {
 
     @BindValue
     @JvmField
-    val providers: SignInProviders = SignInProviders("1234-web.apps.googleusercontent.com", "com.mwbm.clearlist.web")
+    val providers: SignInProviders = SignInProviders("1234-web.apps.googleusercontent.com")
 
     /** The graph's server, offline until [transport] scripts it. */
     @Inject lateinit var testServer: TestServer
@@ -99,6 +102,8 @@ class InviteGraphTest {
     @Inject lateinit var auth: Provider<AuthClient>
 
     @Inject lateinit var prompters: Provider<DisplayNamePrompter>
+
+    @Inject lateinit var signIn: Provider<SignInFlow>
 
     @Inject lateinit var settings: AppSettings
 
@@ -151,15 +156,18 @@ class InviteGraphTest {
             .isNotEmpty()
 
     @Test
-    fun `an invite opened on the sign-in screen is joined once Sign in with Apple completes, and its list opens`() {
+    fun `an invite opened on the sign-in screen is joined once Sign in with Google completes, and its list opens`() {
         launch("https://clearl1st.mwbm.io/join?token=abc123")
         waitFor { settings[AppSetting.PENDING_INVITE_TOKEN] == "abc123" }
         assertFalse("kept quietly", shows("Couldn't Join List"))
         assertTrue(accepts().isEmpty())
 
-        compose.onNode(hasText("Sign in with Apple") and hasClickAction()).performScrollTo().performClick()
-        compose.waitForIdle()
-        scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://auth/callback?code=the-code"))) }
+        compose.onNode(hasText("Sign in with Google") and hasClickAction()).performScrollTo().assertExists()
+        // What the gate's button does once Credential Manager answers (its sheet is the platform's).
+        scenario!!.onActivity {
+            signIn.get().beginGoogle()
+            signIn.get().finishGoogle(GoogleCredentialResult.Credential("google-jwt", null, null))
+        }
         waitFor { auth.get().isAuthenticated }
 
         // The tabs' start-up pipeline redeems it once, for the new account, and Home opens the list.
@@ -188,7 +196,7 @@ class InviteGraphTest {
 
         // Signing in (Settings ▸ Account or Share List's Sign In; here the exchange itself) rebuilds the tabs for the
         // account, whose start-up finds the invite. The profile has no name, so the prompt comes first.
-        onMain { auth.get().signInWithPkce("the-code", "verifier") }
+        onMain { auth.get().signInWithIdToken(IdTokenProvider.GOOGLE, "google-jwt", "nonce") }
         waitFor { tabsShown() }
         val prompter = prompters.get()
         waitFor { prompter.prompt.value != null }

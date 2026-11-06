@@ -174,7 +174,7 @@ class DisplayNamePrompterTest {
                 }
             val auth = AuthClient(SupabaseConfig("https://example.invalid", "anon"), transport, InMemorySessionStore(), backgroundScope)
             val long = "Bartholomew Montgomery-Fitzwilliam Featherstonehaugh-Cholmondeley"
-            auth.signInWithIdToken(IdTokenProvider.APPLE, "id-token", "nonce", long)
+            auth.signInWithIdToken(IdTokenProvider.GOOGLE, "id-token", "nonce", long)
             val app = harness(auth = auth)
             app.prompter.request {}
             runCurrent()

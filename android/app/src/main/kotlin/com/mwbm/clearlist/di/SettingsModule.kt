@@ -5,7 +5,6 @@ import com.mwbm.clearlist.core.data.AiDataExport
 import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AnalyticsStore
 import com.mwbm.clearlist.core.data.AppSettings
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.NutritionRepository
 import com.mwbm.clearlist.core.data.PushRegistration
@@ -44,24 +43,17 @@ object SettingsModule {
     ): SettingsAccount = SettingsAccount(auth, engine, alerts, scope)
 
     /**
-     * Account ▸ Delete Account (M12e): Google accounts confirm with a fresh Credential Manager ID token; requests run on
-     * the main-thread [ApplicationScope] the auth client is confined to, so they finish if the sheet closes.
+     * Account ▸ Delete Account (M12e): accounts (Google's, the only sign-in on Android) confirm with a fresh Credential
+     * Manager ID token; requests run on the main-thread [ApplicationScope] the auth client is confined to, so they
+     * finish if the sheet closes.
      */
     @Provides
     @Singleton
     fun accountDeletion(
         auth: AuthClient,
         providers: SignInProviders,
-        apple: AppleAccountDeletion,
         @ApplicationScope scope: CoroutineScope,
-    ): AccountDeletion = AccountDeletion(auth, providers, apple, scope)
-
-    /**
-     * How an Apple account is deleted from Android: the owner/backend decision in STATUS M12e. Until it's made, the
-     * sheet's stopgap (iOS's words, Android can't confirm an Apple ID yet, the support page).
-     */
-    @Provides
-    fun appleAccountDeletion(): AppleAccountDeletion = AppleAccountDeletion.NotYet()
+    ): AccountDeletion = AccountDeletion(auth, providers, scope)
 
     /**
      * Account ▸ Back Up Unassigned Personal Lists (M12f): the lists made signed out become the account's, then the

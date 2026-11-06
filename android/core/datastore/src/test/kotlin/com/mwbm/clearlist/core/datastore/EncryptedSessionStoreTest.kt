@@ -74,11 +74,10 @@ class EncryptedSessionStoreTest {
     @Test
     fun `the session and a pending deletion proof are one record`() =
         runTest {
-            val attempt = AccountDeletionAttempt("user-a", "access", "", "id-token", "nonce", IdTokenProvider.GOOGLE)
+            val attempt = AccountDeletionAttempt("user-a", "access", "id-token", "nonce")
             EncryptedSessionStore(open()).saveState(PersistedAuthState(session, attempt))
             val loaded = EncryptedSessionStore(relaunch()).loadState()
             assertEquals(PersistedAuthState(session, attempt), loaded)
-            assertEquals(IdTokenProvider.GOOGLE, loaded.deletionAttempt?.provider)
         }
 
     @Test
@@ -142,21 +141,6 @@ class EncryptedSessionStoreTest {
             relaunched.save("   ")
             assertNull(relaunched.apiKey)
             assertNull(EncryptedAnthropicKeyStore(relaunch()).apiKey)
-        }
-
-    @Test
-    fun `a browser sign-in's PKCE verifier is sealed, survives a relaunch, and goes once used`() =
-        runTest {
-            val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-            val verifiers = EncryptedPkceVerifierStore(open())
-            assertNull(verifiers.load())
-            verifiers.save(verifier)
-            // Android stops the app while the browser is open; the callback starts it again.
-            val relaunched = EncryptedPkceVerifierStore(relaunch())
-            assertEquals(verifier, relaunched.load())
-            assertFalse(verifier in File(folder.root, EncryptedSecretStore.FILE_NAME).readBytes().decodeToString())
-            relaunched.save(null)
-            assertNull(EncryptedPkceVerifierStore(relaunch()).load())
         }
 
     @Test

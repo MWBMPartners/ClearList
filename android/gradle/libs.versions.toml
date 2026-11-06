@@ -50,11 +50,9 @@ androidx-exifinterface = "1.4.2"
 # at next.1), Compose Multiplatform's Android artifacts at Compose 1.12, as PLAN §2.2 chose for Swift Charts' marks.
 vico = "3.3.1"
 # Sign-in (M8b), pinned 2026-10-28, latest stable in the Maven metadata: Credential Manager with its Play services
-# provider (1.6.0) and Google's ID token library (1.2.1) for Sign in with Google, and AndroidX Browser (1.10.0) for the
-# Custom Tab that Sign in with Apple's web flow opens in.
+# provider (1.6.0) and Google's ID token library (1.2.1) for Sign in with Google, Android's only sign-in.
 credentials = "1.6.0"
 googleid = "1.2.1"
-androidx-browser = "1.10.0"
 # Receipt scanner (M11b), pinned 2026-10-29, latest stable in the Maven metadata: CameraX 1.6.2 (2026-08-26; 1.7.0 is
 # only at rc01) for the camera and its Compose viewfinder, as PLAN §2.2 chose; ML Kit Text Recognition v2 with the Latin
 # model bundled (16.0.1, 2024-08-07), on the device as iOS's Vision is.
@@ -162,7 +160,6 @@ vico-compose = { module = "com.patrykandpatrick.vico:compose", version.ref = "vi
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
-androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

@@ -620,7 +620,7 @@ class SettingsViewModelTest {
     @Test
     fun `while a deletion is pending Sign Out is off, and asking anyway says why`() =
         runTest {
-            val screen = screen(signedIn = true, deletion = AccountDeletionAttempt(user.lowercase(), "jwt", "code", "id-token", "nonce"))
+            val screen = screen(signedIn = true, deletion = AccountDeletionAttempt(user.lowercase(), "jwt", "id-token", "nonce"))
             assertTrue(screen.account.signOutBlocked)
             screen.vm.signOut()
             eventually { screen.account.error != null }

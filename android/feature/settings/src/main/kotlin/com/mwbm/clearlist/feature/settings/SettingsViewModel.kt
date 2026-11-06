@@ -102,8 +102,6 @@ public data class AccountRows(
      * Deletion shows with its note, until it's retried.
      */
     val deletionPending: Boolean = false,
-    /** The account confirms its deletion with Google, else Apple: "Delete your Clearlist account permanently?" says which. */
-    val confirmsWithGoogle: Boolean = false,
 ) {
     /** Sign Out is off while a deletion is pending (:321). */
     val signOutBlocked: Boolean get() = deletionPending
@@ -265,7 +263,6 @@ public class SettingsViewModel
                                 it.account.copy(
                                     isSignedIn = signedIn,
                                     savedName = account.savedDisplayName,
-                                    confirmsWithGoogle = account.confirmsDeletionWithGoogle,
                                 ),
                         )
                     }

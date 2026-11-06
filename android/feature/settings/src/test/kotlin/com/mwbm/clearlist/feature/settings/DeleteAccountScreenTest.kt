@@ -21,8 +21,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
-import com.mwbm.clearlist.core.data.DeletionMethod
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +34,8 @@ import org.robolectric.annotation.GraphicsMode
  * Account ▸ Delete Account as a tap and TalkBack meet it (iOS ViewsSettingsView.swift:171-176, :319-328 and
  * `DeleteAccountView`): the row (`delete-account`) asking first, in words naming the provider; Resume Account Deletion
  * while one is pending; and the sheet's states: Continue with Google (`confirm-account-deletion-google`), the request
- * under way with Cancel off, Retry and its note, the error, the Apple stopgap's support page, and closing once deleted.
+ * under way with Cancel off, Retry and its note, the error, and closing once deleted. Android accounts sign in with
+ * Google only, so nothing names Apple.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,17 +50,13 @@ class DeleteAccountScreenTest {
         DeleteAccountActions(
             continueWithGoogle = { calls += "google" },
             retry = { calls += "retry" },
-            openSupport = { calls += "support $it" },
         )
 
-    private fun settings(
-        pending: Boolean = false,
-        google: Boolean = true,
-    ) {
+    private fun settings(pending: Boolean = false) {
         val state = SettingsSamples.account(ClearlistStyle.NATIVE, dark = false, pending = pending)
         compose.showSettings(ClearlistStyle.NATIVE, dark = false) {
             SettingsFrame(
-                state.copy(account = state.account.copy(confirmsWithGoogle = google)),
+                state,
                 subpages = SettingsSubpages(deleteAccount = { onDismiss -> DeleteAccountSheet(sheet, actions, onDismiss) }),
             )
         }
@@ -101,13 +96,6 @@ class DeleteAccountScreenTest {
     }
 
     @Test
-    fun `an Apple account's question names Apple`() {
-        settings(google = false)
-        compose.onNodeWithTag(DELETE_ACCOUNT_TAG).performScrollTo().performClick()
-        compose.onNodeWithText("You will confirm with Apple before deletion.", substring = true).assertIsDisplayed()
-    }
-
-    @Test
     fun `a pending deletion turns Sign Out off and Resume Account Deletion opens the sheet`() {
         settings(pending = true)
         compose.onNodeWithText("Sign Out").performScrollTo().assertIsNotEnabled()
@@ -129,7 +117,7 @@ class DeleteAccountScreenTest {
 
     @Test
     fun `a Google account continues with Google`() {
-        showSheet(DeleteAccountState(method = DeletionMethod.Google))
+        showSheet(DeleteAccountState())
         compose.onNode(hasText("Delete Account") and isHeading()).assertIsDisplayed()
         compose.onNode(hasText("Confirm your Google Account") and isHeading()).assertIsDisplayed()
         compose
@@ -169,20 +157,6 @@ class DeleteAccountScreenTest {
         assertEquals(listOf("retry"), calls)
         button("Cancel").assertIsEnabled().performClick()
         compose.waitUntil(3_000) { "closed" in calls }
-    }
-
-    @Test
-    fun `an Apple account can't be deleted here yet and is sent to the support page`() {
-        showSheet(DeleteAccountState(method = DeletionMethod.Apple(AppleAccountDeletion.NotYet())))
-        compose.onNode(hasText("Confirm your Apple ID") and isHeading()).assertIsDisplayed()
-        compose
-            .onNodeWithText(
-                "Clearlist for Android can't confirm an Apple ID yet, so this account can't be deleted here. Delete it in Clearlist " +
-                    "on an iPhone, or ask us to delete it through the support page.",
-            ).assertIsDisplayed()
-        assertEquals(0, compose.onAllNodesWithText("Continue with Google").fetchSemanticsNodes().size)
-        button("Open Support Page").performClick()
-        assertEquals(listOf("support https://clearl1st.mwbm.io/support"), calls)
     }
 
     @Test

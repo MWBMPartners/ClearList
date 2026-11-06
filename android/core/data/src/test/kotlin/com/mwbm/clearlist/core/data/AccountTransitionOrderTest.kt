@@ -8,7 +8,6 @@ import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.InMemoryInviteTokenStore
-import com.mwbm.clearlist.core.network.InMemoryPkceVerifierStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseRest
@@ -134,24 +133,16 @@ class AccountTransitionOrderTest {
         }
 
     @Test
-    fun `signing in with Apple in the browser, from guest, configures the engine for the new account`() =
+    fun `signing in with Google through the sign-in flow, from guest, configures the engine for the new account`() =
         runTest {
             seed()
             val auth = app(session = null)
             engine.configure()
             settle()
             val main = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-            val flow =
-                SignInFlow(
-                    auth,
-                    SignInProviders("web-client", "services-id"),
-                    CONFIG,
-                    InMemoryPkceVerifierStore(),
-                    InMemoryAppSettings(),
-                    main,
-                )
-            flow.beginApple()
-            assertTrue(flow.handleCallback("clearlist://auth/callback?code=the-code"))
+            val flow = SignInFlow(auth, SignInProviders("web-client"), InMemoryAppSettings(), main)
+            assertNotNull(flow.beginGoogle())
+            flow.finishGoogle(GoogleCredentialResult.Credential("google-jwt", null, null))
             settle()
             assertEquals("user-b", auth.accountScope)
             assertEquals(auth.accountLease, engine.configuredAccount)
@@ -247,7 +238,7 @@ class AccountTransitionOrderTest {
             settle()
             project.sent.clear()
 
-            auth.deleteAccount(IdTokenProvider.APPLE, "apple-token", "raw-nonce-0123456789", "code")
+            auth.deleteAccount("google-token", "raw-nonce-0123456789")
             settle()
             assertEquals("guest", auth.accountScope)
             assertEquals(auth.accountLease, engine.configuredAccount)
@@ -365,7 +356,7 @@ internal class ScriptedProject : HttpTransport {
         sent += Sent(request.method, (rest ?: url.encodedPath) + query, request.header("Authorization")?.removePrefix("Bearer "), body)
         delay(1)
         return when {
-            url.encodedPath == "/auth/v1/token" && url.queryParameter("grant_type") in setOf("id_token", "pkce") ->
+            url.encodedPath == "/auth/v1/token" && url.queryParameter("grant_type") == "id_token" ->
                 HttpResponse(200, """{"access_token":"b","refresh_token":"rb","expires_in":3600,"user":{"id":"USER-B"}}""")
             url.encodedPath == "/auth/v1/token" ->
                 if (refreshRefused) HttpResponse(400, """{"error":"invalid_grant"}""") else HttpResponse(503, "")

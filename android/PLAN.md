@@ -92,7 +92,7 @@ Pin exact versions in `gradle/libs.versions.toml` at bootstrap. Use the latest s
 | Network | **Own thin client on Ktor (OkHttp engine) + kotlinx.serialization**, not supabase-kt | API_CONTRACT needs exact Prefer headers, keyset paging, raw timestamp strings and explicit nulls. iOS also hand-rolls this. A thin client is fully testable with MockWebServer. |
 | Realtime | Own Phoenix v1 client on OkHttp WebSocket | Same reason; must reproduce join_ref handling, heartbeat and backoff exactly (SYNC_SPEC §2.7) |
 | Background | WorkManager (sync flush, periodic refresh, receipt scan, widget refresh); AlarmManager for exact reminders | |
-| Auth | Credential Manager + Google ID (`signInWithIdToken` Google); Apple via Supabase OAuth in Custom Tabs (PKCE) returning to `clearlist://auth/callback` | Apple has no Android SDK; the Services ID keeps the same Apple user ID as iOS |
+| Auth | Credential Manager + Google ID (`signInWithIdToken` Google), the only sign-in on Android | Owner decision 2026-11-06: no Sign in with Apple on Android (§6.3) |
 | Push | Firebase Cloud Messaging | Backend `list-notify` already sends FCM (ClearList PR #3) |
 | Camera/ML | CameraX, ML Kit Text Recognition v2, ML Kit Barcode Scanning | On-device, like Vision |
 | Speech | `SpeechRecognizer` (on-device where available) | Like SFSpeechRecognizer |
@@ -148,14 +148,13 @@ Full detail is in API_CONTRACT.md. The key points are:
   - Open `data.listID` when tapped.
   - Report through `list-notify` with the iOS batching rules: collected after 90 s or 5 s, given/noted after 20 s, shopping immediately.
 - **Invites:** `https://clearl1st.mwbm.io/join?token=` (App Links) and `clearlist://joinList?token=`. Accept with `accept_invite`.
-- **Account deletion:** `delete-account` with `{"provider":"google", identityToken, nonce}`, or the Apple Services-ID proof.
+- **Account deletion:** `delete-account` with `{"provider":"google", identityToken, nonce}` (Android accounts are Google accounts).
 
 **Backend prerequisites** (already merged or pending in ClearList PR #3, applied per `supabase/ROLLOUT.md` → Android):
 - migration `20261027120000_android_push_devices`;
 - FCM secrets;
 - the Google provider;
-- the Apple Services ID;
-- `GOOGLE_CLIENT_IDS` and `APPLE_SERVICES_ID`;
+- `GOOGLE_CLIENT_IDS`;
 - `assetlinks.json` (needs the Play signing SHA-256).
 
 ---
@@ -174,7 +173,7 @@ Each milestone ends with: all tests green, the app runnable, STATUS.md updated, 
 | **M5** | Android shell + DB | Room entities/DAOs for every model (inventory §4); DataStore settings; Hilt; single Activity; two-tab NavHost; style-aware tab bar; deep links; start-up pipeline (seed Groceries, archive ended trips…) | Robolectric DB tests; app launches to empty Home in all 5 styles |
 | **M6** | Design system | Theme tokens for 5 styles × light/dark, fonts, components (ListMarker, ItemRow, Checkbox + confetti, chips, section titles, swipe rows, undo bar, toasts, sheets with detents, countdown pill) | Roborazzi screenshots for each component in every style |
 | **M7** | Lists & items (personal) | Home (all 5 header/row variants, search, cards, templates, swipe/long-press, undo), New List sheet, List detail (sections, sort, reorder, collected, budget banner, add panel, chips, autocomplete, bulk add, paste detection), Item detail, Emoji picker, Archive, Templates | UI tests per inventory §2.2–2.7, 2.14; screenshot parity set |
-| **M8** | Sign-in & sharing | Google + Apple sign-in, profile/display name prompt, SharedListSyncEngine (Room ⇄ sync core ⇄ network), share/join/leave/stop/delete flows, roles, revocation, members + presence, activity feed, invites (App Links), personal backup | **Cross-platform checklist §8.3 items 1–10 pass** against staging |
+| **M8** | Sign-in & sharing | Google sign-in (no Apple on Android, owner decision 2026-11-06), profile/display name prompt, SharedListSyncEngine (Room ⇄ sync core ⇄ network), share/join/leave/stop/delete flows, roles, revocation, members + presence, activity feed, invites (App Links), personal backup | **Cross-platform checklist §8.3 items 1–10 pass** against staging |
 | **M9** | Collaboration extras | Assignees, people filter, Share Out, Take Turns, stars on chores, notes alerts, due dates and reminders, events + countdown + RSVPs, mute, FCM push + prefs | Checklist §8.3 items 11–16 |
 | **M10** | Shopping | Solo and combined shopping mode, swipe-to-confirm, aisle routing + route learning, basket total, summary/finish, permanent-list trips, keep-screen-on, "Tell everyone", shopping presence, ongoing/Live Update notification | Inventory §2.8–2.9; screenshots |
 | **M11** | Receipts & analytics | Receipt scanner (camera/library/PDF), parse-receipt + scan allowance + own-key fallback + ML Kit OCR parser, review/verify, history/detail, Buy Again, FBT, quantity suggestions, nutrition (Open Food Facts + cache), barcode scan, 8 analytics sections, basket tracker, CSV/text export, find-receipts-in-photos | Parser tests ported; analytics maths unit-tested |
@@ -215,7 +214,7 @@ Status: ⬜ not started · 🟨 in progress · ✅ done · ❌ no Android equiva
 
 | iOS | Android | Note |
 |---|---|---|
-| Sign in with Apple (native) | Google (Credential Manager) + Apple via Custom Tabs | Same Supabase accounts; Apple Services ID grouped with the iOS App ID |
+| Sign in with Apple (native) | Sign in with Google (Credential Manager) only | Owner decision 2026-11-06. Same Supabase backend; an account that signs in only with Apple (made on an iPhone) can't sign in on Android, and nothing on Android offers Apple. Lists shared between an iPhone Apple account and an Android Google account work through the normal sharing flow |
 | iCloud (CloudKit) personal sync | Room + Supabase backup (V1) | §2.3, §10. Settings ▸ Data's iCloud Sync row (the iCloud account, or a store opened in memory) has nothing in its place: Room never falls back to memory, and Account's footer says personal data stays on the device |
 | APNs | FCM | Backend ready |
 | Siri / App Intents spoken replies | App shortcuts + App Actions; the reply shown in an alert (a toast for Start Shopping, which opens the list), not spoken | Best effort; Assistant → Gemini transition; App Actions need Google's review in the Play Console (M13c) |
@@ -285,7 +284,7 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 13. Notes, due dates, event date/place and RSVPs sync both ways; the countdown matches.
 14. Mute a list on Android: no pushes from it.
 15. Presence: "X is shopping now" shows on the other device.
-16. Account deletion on Android (Google and Apple accounts): data removed, shared items handed over.
+16. Account deletion on Android (a Google account): data removed, shared items handed over.
 
 ---
 
@@ -293,7 +292,7 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 - Google Play developer account (organisation account recommended: it avoids the 12-tester/14-day closed-test rule for new personal accounts; check current policy).
 - App signing via Play App Signing. Send the SHA-256 fingerprints to the website build (`ANDROID_CERT_SHA256`) and the SHA-1s to the Google OAuth Android client.
 - Data safety form, privacy policy URL (the website's `/privacy`), in-app and web account deletion. **The answers are in [docs/PLAY_DATA_SAFETY.md](docs/PLAY_DATA_SAFETY.md)** (M14d): each data type with the code that sends it, every manifest permission with its reason (`PlayDataSafetyTest` fails on a new one), the deletion paths, the privacy policy's gaps for Android, and the Play declarations (background location, photos) as owner steps. Settings ▸ About ▸ Privacy Policy links `/privacy` in the app, as Play's User Data policy asks (Android only: iOS has no such row yet).
-  - **Web deletion path (owner step, found in M12e):** Play's account-deletion policy wants a web page, entered in the Play Console's Data safety section, where someone can ask for their account and data to be deleted without the app. The website doesn't have one for Android yet: `/support` and `/privacy` (`web/src/pages/Legal.tsx`) send people to "Settings → Delete account in the iPhone app", or to email only for older email accounts. It needs a page (or `/support` reworded) that names ClearList for Android, says how to delete in the app (Settings ▸ Delete Account) and how to ask by email for any account (from the address linked to it), what is deleted and what is kept (personal lists stay on the device; a non-identifying deletion receipt is kept), and how long it takes. Android's Delete Account sheet links `/support` for accounts that sign in with Apple until the Apple decision (STATUS M12e) is made.
+  - **Web deletion path (owner step, found in M12e):** Play's account-deletion policy wants a web page, entered in the Play Console's Data safety section, where someone can ask for their account and data to be deleted without the app. The website doesn't have one for Android yet: `/support` and `/privacy` (`web/src/pages/Legal.tsx`) send people to "Settings → Delete account in the iPhone app", or to email only for older email accounts. It needs a page (or `/support` reworded) that names ClearList for Android, says how to delete in the app (Settings ▸ Delete Account) and how to ask by email for any account (from the address linked to it), what is deleted and what is kept (personal lists stay on the device; a non-identifying deletion receipt is kept), and how long it takes. (Android accounts sign in with Google only, so the in-app sheet always confirms with Google; no Apple path is needed.)
 - Target the latest API level Play requires; foreground-service and background-location declarations only if used (geofencing needs background location, which needs a justification).
 - `POST_NOTIFICATIONS` runtime prompt; exact alarms only if justified (reminders), otherwise inexact.
 
@@ -306,7 +305,7 @@ When Android needs a backend change, add the PGlite / handler tests in `supabase
 | D1 | Network access for the build environment: allow `dl.google.com` (Android SDK) | JVM-only progress; Android modules marked unverified |
 | D2 | CI minutes: run GitHub Actions on PRs, or manual dispatch only (as in ClearList) | Manual dispatch + PR label trigger |
 | D3 | Firebase project + `google-services.json`; FCM secrets on Supabase | Push disabled in builds |
-| D4 | Google OAuth clients (Web + Android) and Apple Services ID | Sign-in screens built; real sign-in blocked |
+| D4 | Google OAuth clients (Web + Android). No Apple Services ID: Android signs in with Google only (owner decision 2026-11-06) | Sign-in screens built; real sign-in blocked |
 | D5 | Personal lists: device-only + backup (V1), or cross-device sync (V2, needs iOS work) | V1 |
 | D6 | Fonts licence for Android redistribution | Fall back to closest open-licence font |
 | D7 | Play Console account type (organisation vs personal) | — |

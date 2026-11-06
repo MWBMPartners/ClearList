@@ -12,7 +12,7 @@ import javax.inject.Inject
 
 /**
  * The sign-in screen's and sheet's state and actions (iOS `AuthView`), over the app's [SignInFlow], which outlives
- * them so a sign-in finishes even if the screen goes (the browser's callback can arrive in a new process).
+ * them so a sign-in finishes even if the screen goes.
  */
 @HiltViewModel
 public class SignInViewModel
@@ -25,13 +25,6 @@ public class SignInViewModel
         public fun beginGoogle(returnToListId: UUID?): GoogleRequest? = flow.beginGoogle(returnToListId)
 
         public fun finishGoogle(result: GoogleCredentialResult): Unit = flow.finishGoogle(result)
-
-        public fun beginApple(returnToListId: UUID?): String? = flow.beginApple(returnToListId)
-
-        public fun browserUnavailable(): Unit = flow.browserUnavailable()
-
-        /** The screen is in front again: back from the browser without signing in, if it was there. */
-        public fun resumed(): Unit = flow.browserClosed()
 
         /** An error belongs to the screen that showed it (iOS keeps it in the view's state). */
         override fun onCleared() {

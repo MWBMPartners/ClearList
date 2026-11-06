@@ -105,7 +105,7 @@ class SettingsAccountTest {
     fun `a deletion still pending keeps the account signed in and says why`() =
         runTest {
             val scope = user.lowercase()
-            val app = harness(deletion = AccountDeletionAttempt(scope, "jwt", "code", "id-token", "nonce"))
+            val app = harness(deletion = AccountDeletionAttempt(scope, "jwt", "id-token", "nonce"))
             assertTrue(app.account.hasPendingAccountDeletion)
 
             val outcome = app.account.signOut()

@@ -12,7 +12,6 @@ import com.mwbm.clearlist.core.data.RecipeLinkImports
 import com.mwbm.clearlist.core.data.RecipeLinkNotice
 import com.mwbm.clearlist.core.data.ShortcutReply
 import com.mwbm.clearlist.core.data.ShortcutRunner
-import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.data.WatchCompanion
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.model.AppColorScheme
@@ -84,7 +83,6 @@ class ShellViewModel
         private val invites: InviteRedemption,
         private val recipeLinks: RecipeLinkImports,
         private val session: AppSession,
-        private val signIn: SignInFlow,
         private val shortcuts: ShortcutRunner,
         /** "What should others call you?" before a join, when the profile has no name (ContentView.swift:77). */
         val joinNamePrompter: DisplayNamePrompter,
@@ -120,15 +118,13 @@ class ShellViewModel
         fun watchRefusalSeen() = watch.refusalSeen()
 
         /**
-         * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`): the browser's sign-in callback
-         * goes to the sign-in under way, whatever is showing; others are routed by what is showing. [fromBrowser]: a
-         * web page opened it, so it may not run a shortcut.
+         * A link the app was opened with (iOS `onOpenURL` / `onContinueUserActivity`), routed by what is showing.
+         * [fromBrowser]: a web page opened it, so it may not run a shortcut.
          */
         fun openLink(
             link: String,
             fromBrowser: Boolean = false,
         ) {
-            if (signIn.handleCallback(link)) return
             val onSignIn = gate.value == Gate.SignIn
             saving { if (onSignIn) router.openOnSignIn(link) else router.open(link, fromBrowser) }
         }

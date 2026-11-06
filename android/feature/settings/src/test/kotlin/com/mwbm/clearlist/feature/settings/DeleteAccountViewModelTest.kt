@@ -6,8 +6,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AccountDeletion
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
-import com.mwbm.clearlist.core.data.DeletionMethod
 import com.mwbm.clearlist.core.data.GoogleCredentialResult
 import com.mwbm.clearlist.core.data.GoogleRequest
 import com.mwbm.clearlist.core.data.SignInFlow
@@ -16,7 +14,6 @@ import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.Nonce
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -82,7 +79,6 @@ class DeleteAccountViewModelTest {
             AccountDeletion(
                 auth,
                 SignInProviders(googleWebClientId = WEB_CLIENT),
-                AppleAccountDeletion.NotYet(),
                 backgroundScope,
             ) { RAW_NONCE }
         val factory = viewModelFactory { initializer { DeleteAccountViewModel(deletion) } }
@@ -100,7 +96,6 @@ class DeleteAccountViewModelTest {
     fun `a Google account's sheet asks Google for a token carrying a fresh nonce, then deletes and closes`() =
         runTest {
             val sheet = sheet()
-            assertEquals(DeletionMethod.Google, sheet.state.value.method)
             assertFalse(sheet.state.value.pending)
             val request = sheet.beginGoogle()!!
             assertEquals(GoogleRequest(WEB_CLIENT, Nonce.sha256(RAW_NONCE)), request.request)
@@ -194,7 +189,7 @@ class DeleteAccountViewModelTest {
     fun `opened after a relaunch with a deletion pending, it retries the stored request`() =
         runTest {
             val stored =
-                AccountDeletionAttempt("user-a", "old-bearer", "", "old-token", "raw-nonce-stored-0123456789", IdTokenProvider.GOOGLE)
+                AccountDeletionAttempt("user-a", "old-bearer", "old-token", "raw-nonce-stored-0123456789")
             val sheet = sheet(proof = stored)
             assertTrue(sheet.state.value.pending)
             reply(200, """{"deleted":true}""")
@@ -202,13 +197,6 @@ class DeleteAccountViewModelTest {
             runCurrent()
             assertEquals("Bearer old-bearer", requests.single().header("Authorization"))
             assertTrue(sheet.state.value.finished)
-        }
-
-    @Test
-    fun `an Apple account gets the stopgap`() =
-        runTest {
-            val sheet = sheet(token = APPLE_TOKEN)
-            assertEquals(DeletionMethod.Apple(AppleAccountDeletion.NotYet()), sheet.state.value.method)
         }
 
     @Test
@@ -229,11 +217,8 @@ class DeleteAccountViewModelTest {
         const val WEB_CLIENT = "1234-web.apps.googleusercontent.com"
         const val RAW_NONCE = "raw-nonce-0123456789abcdef"
 
-        /** Access tokens whose `app_metadata` names Google, or Apple (header and signature are placeholders). */
+        /** An access token whose `app_metadata` names Google (header and signature are placeholders). */
         const val GOOGLE_TOKEN =
             "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJnb29nbGUiLCJwcm92aWRlcnMiOlsiZ29vZ2xlIl19fQ.sig"
-        const val APPLE_TOKEN =
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4IiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYXBwbGUiLCJwcm92aWRlcnMiOlsiYXBwbGUiXX0s" +
-                "InJvbGUiOiJhdXRoZW50aWNhdGVkIn0.sig"
     }
 }

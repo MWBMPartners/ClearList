@@ -227,5 +227,5 @@ internal val sfSymbolDrawables: Map<String, Int> =
 /** SF Symbols the iOS app uses that this design system deliberately doesn't draw, and why. */
 internal val sfSymbolsNotDrawn: Map<String, String> =
     mapOf(
-        "apple.logo" to "Sign in with Apple uses Apple's own button artwork (M8)",
+        "apple.logo" to "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
     )

@@ -19,12 +19,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
-    // Sign in with Google through Credential Manager, and the Custom Tab Sign in with Apple's web flow opens in.
+    // Sign in with Google through Credential Manager (Android's only sign-in).
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
-    implementation(libs.androidx.browser)
-    implementation(libs.androidx.core.ktx)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

@@ -2,8 +2,6 @@ package com.mwbm.clearlist.feature.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
-import com.mwbm.clearlist.core.data.DeletionMethod
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.captureScreen
@@ -19,9 +17,9 @@ import org.robolectric.annotation.GraphicsMode
  * ios_gallery_account.patch, tools/capture_ios_components.sh): the signed-in account section (settings-account) and with
  * a deletion pending (settings-account-pending), "Delete your Clearlist account permanently?" (settings-delete-confirm),
  * and the Delete Account sheet as it opens (settings-delete), sending (settings-delete-deleting), pending
- * (settings-delete-pending) and after a failed retry (settings-delete-error). iOS's account is an Apple one; Android's
- * samples are a Google account, so the sheet's words and button are Google's, and settings-delete-apple is the Apple
- * stopgap in Continue with Apple's place. Also M12f's "Back up unassigned personal lists?" (settings-backup). Written to
+ * (settings-delete-pending) and after a failed retry (settings-delete-error). iOS's account is an Apple one; Android
+ * signs in with Google only, so the sheet's words and button are Google's. Also M12f's "Back up unassigned personal
+ * lists?" (settings-backup). Written to
  * src/test/screenshots/settings/; `check` compares them pixel for pixel.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -51,7 +49,6 @@ class DeleteAccountScreenshotTest(
     private fun sheet(state: DeleteAccountState) =
         capture(
             when {
-                state.method != DeletionMethod.Google -> "settings-delete-apple"
                 state.errorMessage != null -> "settings-delete-error"
                 state.isDeleting -> "settings-delete-deleting"
                 state.pending -> "settings-delete-pending"
@@ -96,9 +93,6 @@ class DeleteAccountScreenshotTest(
 
     @Test
     fun error() = sheet(DeleteAccountState(pending = true, errorMessage = RETRY_ERROR))
-
-    @Test
-    fun apple() = sheet(DeleteAccountState(method = DeletionMethod.Apple(AppleAccountDeletion.NotYet())))
 
     companion object {
         /** tools/ios_gallery_account.patch's `settings-delete-error`. */

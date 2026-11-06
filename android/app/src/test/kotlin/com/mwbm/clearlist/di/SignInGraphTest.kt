@@ -10,18 +10,17 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.MainActivity
+import com.mwbm.clearlist.core.data.GoogleCredentialResult
+import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.data.SignInProviders
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.Pkce
-import com.mwbm.clearlist.core.network.PkceVerifierStore
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -31,7 +30,7 @@ import okhttp3.Request
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -45,10 +44,10 @@ import javax.inject.Inject
 import kotlin.time.Duration
 
 /**
- * Signing in from the gate on the app's own Hilt graph, with this build's providers configured (D4) and only the server
- * scripted: Sign in with Apple opens Supabase's page in a Custom Tab, the browser's callback arrives as a link the
- * Activity receives, and the code is exchanged with the page's verifier, after which the app shows the tabs for the
- * new account (M8a's transition configures the engine for it).
+ * Signing in from the gate on the app's own Hilt graph, with this build's Google client configured (D4) and only the
+ * server scripted: the gate offers Google only (no Sign in with Apple on Android), Google's ID token is exchanged
+ * through the app's sign-in flow (Credential Manager's sheet is the platform's, so the test hands the flow its
+ * answer), after which the app shows the tabs for the new account (M8a's transition configures the engine for it).
  */
 @HiltAndroidTest
 @UninstallModules(SignInProvidersModule::class)
@@ -75,14 +74,14 @@ class SignInGraphTest {
 
     @BindValue
     @JvmField
-    val providers: SignInProviders = SignInProviders("1234-web.apps.googleusercontent.com", "com.mwbm.clearlist.web")
+    val providers: SignInProviders = SignInProviders("1234-web.apps.googleusercontent.com")
 
     /** The graph's server, offline until [transport] scripts it. */
     @Inject lateinit var testServer: TestServer
 
     @Inject lateinit var auth: AuthClient
 
-    @Inject lateinit var verifiers: PkceVerifierStore
+    @Inject lateinit var signIn: SignInFlow
 
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -101,29 +100,22 @@ class SignInGraphTest {
     private fun button(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
     @Test
-    fun `Sign in with Apple opens Supabase's page, and its callback signs in and opens the tabs for the account`() {
+    fun `the gate offers Google only, and Google's token signs in and opens the tabs for the account`() {
         scenario = ActivityScenario.launch(Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java))
         compose.waitForIdle()
         // Below the fold on Robolectric's small screen.
-        button("Sign in with Apple").performScrollTo().performClick()
-        compose.waitForIdle()
+        button("Sign in with Google").performScrollTo().assertExists()
+        button("Continue without signing in").performScrollTo().assertExists()
+        assertEquals(0, compose.onAllNodes(hasText("Sign in with Apple")).fetchSemanticsNodes().size)
 
-        // A Custom Tab (a VIEW intent with the Custom Tabs session extra) for Supabase's page, bound to the kept verifier.
-        lateinit var opened: Intent
-        scenario!!.onActivity { opened = shadowOf(it).nextStartedActivity }
-        assertEquals(Intent.ACTION_VIEW, opened.action)
-        assertTrue(opened.hasExtra("android.support.customtabs.extra.SESSION"))
-        val verifier = verifiers.load()!!
-        val page = opened.dataString!!
-        assertTrue(page, page.startsWith("https://awflqeelefizohkgcopn.supabase.co/auth/v1/authorize?provider=apple"))
-        assertTrue(page, "code_challenge=${Pkce.challenge(verifier)}" in page)
-
-        // The browser returns to the app with the code.
-        scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://auth/callback?code=the-code"))) }
+        // What the gate's button does once Credential Manager answers.
+        scenario!!.onActivity {
+            assertNotNull(signIn.beginGoogle())
+            signIn.finishGoogle(GoogleCredentialResult.Credential("google-jwt", "Sam", "Jones"))
+        }
         waitFor { auth.isAuthenticated }
-        val exchange = project.sent.first { it.first == "POST /auth/v1/token?grant_type=pkce" }
-        assertEquals("""{"auth_code":"the-code","code_verifier":"$verifier"}""", exchange.second)
-        assertNull(verifiers.load())
+        val exchange = project.sent.first { it.first == "POST /auth/v1/token?grant_type=id_token" }
+        assertTrue(exchange.second, "\"provider\":\"google\"" in exchange.second && "\"id_token\":\"google-jwt\"" in exchange.second)
         assertEquals("9f1c6a3e-0000-4000-8000-00000000000b", auth.accountScope)
         waitFor {
             compose
@@ -132,11 +124,11 @@ class SignInGraphTest {
                 ).fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        assertEquals(0, compose.onAllNodes(hasText("Sign in with Apple")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Sign in with Google")).fetchSemanticsNodes().size)
     }
 
     @Test
-    fun `a callback link with no sign-in under way is ignored, and isn't taken for another link`() {
+    fun `the old browser sign-in's callback link signs nobody in and sends nothing`() {
         scenario = ActivityScenario.launch(Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java))
         compose.waitForIdle()
         scenario!!.onActivity { it.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://auth/callback?code=forged"))) }
@@ -144,10 +136,10 @@ class SignInGraphTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(auth.isAuthenticated)
         assertEquals(emptyList<Pair<String, String>>(), project.sent.toList())
-        button("Sign in with Apple").assertExists()
+        button("Sign in with Google").assertExists()
     }
 
-    /** Supabase: a session for the code, success for whatever the new account's start-up asks. */
+    /** Supabase: a session for the token, success for whatever the new account's start-up asks. */
     class Project : HttpTransport {
         val sent = CopyOnWriteArrayList<Pair<String, String>>()
 

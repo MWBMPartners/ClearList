@@ -102,7 +102,7 @@ internal object SettingsSamples {
         pending: Boolean = false,
     ): SettingsState =
         opened(style, dark).copy(
-            account = AccountRows(isSignedIn = true, nameDraft = "Xavier", deletionPending = pending, confirmsWithGoogle = true),
+            account = AccountRows(isSignedIn = true, nameDraft = "Xavier", deletionPending = pending),
             alerts = AlertRows(isShown = false),
         )
 

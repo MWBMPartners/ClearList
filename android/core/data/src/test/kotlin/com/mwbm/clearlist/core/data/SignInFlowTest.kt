@@ -3,11 +3,8 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemoryPkceVerifierStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.Nonce
-import com.mwbm.clearlist.core.network.Pkce
-import com.mwbm.clearlist.core.network.PkceVerifierStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,8 +18,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Request
 import okio.Buffer
-import java.net.URI
-import java.net.URLDecoder
 import java.net.UnknownHostException
 import java.util.UUID
 import kotlin.test.Test
@@ -35,8 +30,8 @@ import kotlin.time.Duration
 
 /**
  * The sign-in screen's flow (iOS `AuthView`) over the real [AuthClient] and a scripted Supabase: Google's ID token with
- * its nonce, Apple's browser sign-in with PKCE and its callback, cancellation, errors in iOS's wording, and the
- * providers this build has (owner decision D4).
+ * its nonce (Android's only sign-in), cancellation, errors in iOS's wording, and the provider this build has (owner
+ * decision D4).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SignInFlowTest {
@@ -61,16 +56,14 @@ class SignInFlowTest {
 
     private val project = Project()
     private val settings = InMemoryAppSettings()
-    private val providers =
-        SignInProviders(googleWebClientId = "1234-web.apps.googleusercontent.com", appleServicesId = "com.mwbm.clearlist.web")
+    private val providers = SignInProviders(googleWebClientId = "1234-web.apps.googleusercontent.com")
 
     private fun TestScope.flow(
-        verifiers: PkceVerifierStore = InMemoryPkceVerifierStore(),
         providers: SignInProviders = this@SignInFlowTest.providers,
         auth: AuthClient = auth(),
     ): SignInFlow {
         val main = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-        return SignInFlow(auth, providers, CONFIG, verifiers, settings, main, makeNonce = { "raw-nonce" })
+        return SignInFlow(auth, providers, settings, main, makeNonce = { "raw-nonce" })
     }
 
     private fun TestScope.auth(): AuthClient {
@@ -144,146 +137,12 @@ class SignInFlowTest {
         }
 
     @Test
-    fun `without the build's Google client or Services ID the buttons say so and nothing is asked`() =
+    fun `without the build's Google client the button says so and nothing is asked`() =
         runTest {
             val flow = flow(providers = SignInProviders())
             assertNull(flow.beginGoogle())
             assertEquals("Sign in with Google isn't set up in this build of Clearlist.", flow.state.value.errorMessage)
-            assertNull(flow.beginApple())
-            assertEquals("Sign in with Apple isn't set up in this build of Clearlist.", flow.state.value.errorMessage)
-            assertFalse(flow.state.value.isInBrowser)
             assertEquals(emptyList(), project.sent)
-            // Only the missing one is refused.
-            val googleOnly = flow(providers = SignInProviders(googleWebClientId = "id"))
-            assertNotNull(googleOnly.beginGoogle())
-            assertNull(googleOnly.beginApple())
-        }
-
-    @Test
-    fun `Apple opens Supabase's page with the S256 challenge of a verifier kept for the callback`() =
-        runTest {
-            val verifiers = InMemoryPkceVerifierStore()
-            val flow = flow(verifiers)
-            val page = URI(assertNotNull(flow.beginApple()))
-            val verifier = assertNotNull(verifiers.load())
-            assertTrue(Pkce.isVerifier(verifier))
-            assertEquals("https://example.invalid/auth/v1/authorize", "${page.scheme}://${page.host}${page.path}")
-            val query = page.rawQuery.split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-            assertEquals(
-                mapOf(
-                    "provider" to "apple",
-                    "redirect_to" to "clearlist://auth/callback",
-                    "code_challenge" to Pkce.challenge(verifier),
-                    "code_challenge_method" to "s256",
-                ),
-                query,
-            )
-            assertEquals(SignInState(isInBrowser = true), flow.state.value)
-            // Each attempt has its own verifier.
-            flow.beginApple()
-            assertTrue(verifier != verifiers.load())
-        }
-
-    @Test
-    fun `the callback's code is exchanged once, with that attempt's verifier`() =
-        runTest {
-            val verifiers = InMemoryPkceVerifierStore()
-            val auth = auth()
-            val flow = flow(verifiers, auth = auth)
-            flow.beginApple()
-            val verifier = verifiers.load()
-
-            assertTrue(flow.handleCallback("clearlist://auth/callback?code=the-code"))
-            assertEquals(SignInState(isSigningIn = true), flow.state.value)
-            assertNull(verifiers.load())
-            settle()
-            assertTrue(auth.isAuthenticated)
-            assertEquals(SignInState(), flow.state.value)
-            assertEquals("POST /auth/v1/token?grant_type=pkce", project.exchanges().single().first)
-            assertEquals(Json.parseToJsonElement("""{"auth_code":"the-code","code_verifier":"$verifier"}"""), body(0))
-
-            // Sent again (or by another app), it's not exchanged again.
-            assertTrue(flow.handleCallback("clearlist://auth/callback?code=the-code"))
-            settle()
-            assertEquals(1, project.exchanges().size)
-        }
-
-    @Test
-    fun `a callback while no sign-in is under way changes nothing, and other links aren't callbacks`() =
-        runTest {
-            val flow = flow()
-            assertTrue(flow.handleCallback("clearlist://auth/callback?code=forged"))
-            assertTrue(flow.handleCallback("clearlist://auth/callback?error=server_error&error_description=Nope"))
-            settle()
-            assertEquals(SignInState(), flow.state.value)
-            assertEquals(emptyList(), project.sent)
-            assertFalse(flow.handleCallback("clearlist://list?id=${UUID.randomUUID()}"))
-            assertFalse(flow.handleCallback("clearlist://joinList?token=abc"))
-        }
-
-    @Test
-    fun `a browser sign-in survives the app being stopped while the browser is open`() =
-        runTest {
-            val verifiers = InMemoryPkceVerifierStore()
-            flow(verifiers).beginApple()
-            val verifier = verifiers.load()
-            // A new process: a new flow over the same stored verifier.
-            val auth = auth()
-            val restarted = flow(verifiers, auth = auth)
-            assertTrue(restarted.handleCallback("clearlist://auth/callback?code=the-code"))
-            settle()
-            assertTrue(auth.isAuthenticated)
-            assertEquals(verifier, body(0)["code_verifier"]?.toString()?.trim('"'))
-        }
-
-    @Test
-    fun `an error callback shows Supabase's words, a refusal says nothing, and a callback without either is iOS's incomplete`() =
-        runTest {
-            val flow = flow()
-            flow.beginApple()
-            flow.handleCallback("clearlist://auth/callback?error=server_error&error_description=Unable+to+exchange+external+code")
-            assertEquals(SignInState(errorMessage = "Unable to exchange external code"), flow.state.value)
-            flow.beginApple()
-            flow.handleCallback("clearlist://auth/callback?error=invalid_request")
-            assertEquals(SignInFlow.APPLE_INCOMPLETE, flow.state.value.errorMessage)
-            flow.beginApple()
-            flow.handleCallback("clearlist://auth/callback#error=access_denied&error_description=User+cancelled")
-            assertEquals(SignInState(), flow.state.value)
-            flow.beginApple()
-            flow.handleCallback("clearlist://auth/callback")
-            assertEquals("Apple sign-in returned incomplete credentials.", flow.state.value.errorMessage)
-            assertEquals(emptyList(), project.sent)
-        }
-
-    @Test
-    fun `leaving the browser without signing in says nothing and forgets the verifier`() =
-        runTest {
-            val verifiers = InMemoryPkceVerifierStore()
-            val flow = flow(verifiers)
-            flow.beginApple()
-            flow.browserClosed()
-            assertEquals(SignInState(), flow.state.value)
-            assertNull(verifiers.load())
-            // Its code, should it still arrive, isn't exchanged.
-            flow.handleCallback("clearlist://auth/callback?code=late")
-            settle()
-            assertEquals(emptyList(), project.sent)
-            // Returning to the app with nothing in the browser does nothing either.
-            flow.beginGoogle()
-            flow.finishGoogle(GoogleCredentialResult.NoAccount)
-            flow.browserClosed()
-            assertEquals(SignInFlow.NO_GOOGLE_ACCOUNT, flow.state.value.errorMessage)
-        }
-
-    @Test
-    fun `no browser to open the page in says so`() =
-        runTest {
-            val verifiers = InMemoryPkceVerifierStore()
-            val flow = flow(verifiers)
-            flow.beginApple()
-            flow.browserUnavailable()
-            assertEquals("Couldn't open the sign-in page. Install or turn on a web browser, then try again.", flow.state.value.errorMessage)
-            assertNull(verifiers.load())
         }
 
     @Test
@@ -298,8 +157,8 @@ class SignInFlowTest {
             assertEquals(SignInState(errorMessage = "Supabase error 400: Bad ID token"), flow.state.value)
 
             project.replies += { throw UnknownHostException("Unable to resolve host") }
-            flow.beginApple()
-            flow.handleCallback("clearlist://auth/callback?code=c")
+            flow.beginGoogle()
+            flow.finishGoogle(GoogleCredentialResult.Credential("google-jwt", null, null))
             settle()
             assertEquals(SignInState(errorMessage = "The Internet connection appears to be offline."), flow.state.value)
             assertFalse(auth.isAuthenticated)
@@ -309,11 +168,10 @@ class SignInFlowTest {
     fun `nothing starts while an exchange is under way`() =
         runTest {
             val flow = flow()
-            flow.beginApple()
-            flow.handleCallback("clearlist://auth/callback?code=c")
+            flow.beginGoogle()
+            flow.finishGoogle(GoogleCredentialResult.Credential("google-jwt", null, null))
             assertTrue(flow.state.value.isSigningIn)
             assertNull(flow.beginGoogle())
-            assertNull(flow.beginApple())
             settle()
             assertEquals(1, project.exchanges().size)
         }
@@ -323,8 +181,8 @@ class SignInFlowTest {
         runTest {
             val list = UUID.randomUUID()
             val flow = flow()
-            flow.beginApple(returnToListId = list)
-            flow.handleCallback("clearlist://auth/callback?code=c")
+            flow.beginGoogle(returnToListId = list)
+            flow.finishGoogle(GoogleCredentialResult.Credential("jwt", null, null))
             assertEquals("", settings[AppSetting.OPEN_LIST_ID])
             settle()
             assertEquals(list.toString(), settings[AppSetting.OPEN_LIST_ID])

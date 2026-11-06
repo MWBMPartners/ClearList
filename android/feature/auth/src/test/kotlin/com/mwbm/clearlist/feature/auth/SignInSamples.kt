@@ -20,7 +20,6 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.InMemoryPkceVerifierStore
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -31,13 +30,11 @@ import okhttp3.Request
 import okio.Buffer
 import kotlin.time.Duration
 
-/** Credential Manager and the browser as a test scripts them, recording what they were asked. */
+/** Credential Manager as a test scripts it, recording what it was asked. */
 internal class FakeLaunchers(
     var googleResult: GoogleCredentialResult = GoogleCredentialResult.Cancelled,
-    var browserOpens: Boolean = true,
 ) : SignInLaunchers {
     val googleRequests = mutableListOf<GoogleRequest>()
-    val pages = mutableListOf<Pair<String, Boolean>>()
 
     override suspend fun google(
         context: Context,
@@ -45,15 +42,6 @@ internal class FakeLaunchers(
     ): GoogleCredentialResult {
         googleRequests += request
         return googleResult
-    }
-
-    override fun browser(
-        context: Context,
-        url: String,
-        darkMode: Boolean,
-    ): Boolean {
-        pages += url to darkMode
-        return browserOpens
     }
 }
 
@@ -83,15 +71,14 @@ internal class SignInHarness(
 ) {
     val project = ImmediateProject()
     val settings = InMemoryAppSettings()
-    val verifiers = InMemoryPkceVerifierStore()
     private val main = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     val auth = AuthClient(CONFIG, project, InMemorySessionStore(), main)
-    val flow = SignInFlow(auth, providers, CONFIG, verifiers, settings, main, makeNonce = { "raw-nonce" })
+    val flow = SignInFlow(auth, providers, settings, main, makeNonce = { "raw-nonce" })
     val viewModel = SignInViewModel(flow)
 
     companion object {
         val CONFIG = SupabaseConfig("https://example.invalid", "anon")
-        val CONFIGURED = SignInProviders("1234-web.apps.googleusercontent.com", "com.mwbm.clearlist.web")
+        val CONFIGURED = SignInProviders("1234-web.apps.googleusercontent.com")
     }
 }
 

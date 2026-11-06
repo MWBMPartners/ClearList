@@ -19,7 +19,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.GoogleCredentialResult
@@ -31,7 +30,6 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetsInPlace
 import com.mwbm.clearlist.core.network.Nonce
-import com.mwbm.clearlist.core.network.Pkce
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,9 +41,9 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 /**
- * The sign-in screen and sheet (iOS `AuthView`) with Credential Manager and the browser scripted, over the app's real
- * sign-in flow and auth client: iOS's words, what each button asks for, cancelling, errors, the browser's callback, and
- * how TalkBack reads it.
+ * The sign-in screen and sheet (iOS `AuthView`) with Credential Manager scripted, over the app's real sign-in flow and
+ * auth client: iOS's words, Google as the only provider, what its button asks for, cancelling, errors, and how
+ * TalkBack reads it.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = IPHONE_QUALIFIERS)
@@ -83,16 +81,17 @@ class SignInScreenTest {
             "Spending analytics and price tracking",
             "Share lists with household members",
             "Sign in with Google",
-            "Sign in with Apple",
         ).forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        // Android signs in with Google only: no Sign in with Apple.
+        compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         button("Continue without signing in").assertIsDisplayed().performClick()
         assertEquals(1, continued)
     }
 
     @Test
-    fun `each provider is one button TalkBack reads by its label, and the logos and mark aren't read`() {
+    fun `Google's is one button TalkBack reads by its label, and its logo and the mark aren't read`() {
         showGate()
-        for (label in listOf("Sign in with Google", "Sign in with Apple", "Continue without signing in")) {
+        for (label in listOf("Sign in with Google", "Continue without signing in")) {
             button(label).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         }
         // No image on the screen has a description: the app mark and the providers' logos are decorative.
@@ -136,67 +135,12 @@ class SignInScreenTest {
     }
 
     @Test
-    fun `Sign in with Apple opens Supabase's page in the browser, in the screen's colours`() {
-        val harness = showGate(dark = true)
-        button("Sign in with Apple").performClick()
-        val (page, dark) = launchers.pages.single()
-        val verifier = harness.verifiers.load()!!
-        assertTrue(
-            page,
-            page.startsWith("https://example.invalid/auth/v1/authorize?provider=apple&redirect_to=clearlist%3A%2F%2Fauth%2Fcallback"),
-        )
-        assertTrue(page, "code_challenge=${Pkce.challenge(verifier)}&code_challenge_method=s256" in page)
-        assertTrue(dark)
-        assertTrue(harness.flow.state.value.isInBrowser)
-    }
-
-    @Test
-    fun `coming back from the browser without signing in ends the attempt quietly`() {
-        val harness = showGate()
-        button("Sign in with Apple").performClick()
-        assertTrue(harness.flow.state.value.isInBrowser)
-        // The Custom Tab covers the app, then is closed.
-        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
-        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        compose.waitForIdle()
-        assertEquals(SignInState(), harness.flow.state.value)
-        assertNull(harness.verifiers.load())
-        button("Sign in with Apple").assertIsDisplayed()
-    }
-
-    @Test
-    fun `the browser's callback signs in with the page's verifier`() {
-        val harness = showGate()
-        button("Sign in with Apple").performClick()
-        val verifier = harness.verifiers.load()!!
-        compose.runOnUiThread { assertTrue(harness.flow.handleCallback("clearlist://auth/callback?code=the-code")) }
-        compose.waitForIdle()
-        assertTrue(harness.auth.isAuthenticated)
-        val exchange = harness.project.sent.first { it.first.startsWith("POST /auth/v1/token") }
-        assertEquals("POST /auth/v1/token?grant_type=pkce", exchange.first)
-        assertTrue(exchange.second, "\"code_verifier\":\"$verifier\"" in exchange.second)
-    }
-
-    @Test
-    fun `no browser to open the page says so`() {
-        launchers.browserOpens = false
-        showGate()
-        button("Sign in with Apple").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Couldn't open the sign-in page. Install or turn on a web browser, then try again.").assertIsDisplayed()
-    }
-
-    @Test
-    fun `without this build's Google client or Services ID, each button says it isn't set up and opens nothing`() {
+    fun `without this build's Google client, the button says it isn't set up and opens nothing`() {
         showGate(SignInHarness(SignInProviders()))
         button("Sign in with Google").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Sign in with Google isn't set up in this build of Clearlist.").assertIsDisplayed()
-        button("Sign in with Apple").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Sign in with Apple isn't set up in this build of Clearlist.").assertIsDisplayed()
         assertEquals(emptyList<Any>(), launchers.googleRequests)
-        assertEquals(emptyList<Any>(), launchers.pages)
     }
 
     @Test
@@ -210,12 +154,11 @@ class SignInScreenTest {
         }
         compose.onNodeWithText("Signing in…").assertIsDisplayed()
         compose.onNodeWithText("Sign in with Google").assertDoesNotExist()
-        compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         state = SignInState(errorMessage = "Supabase error 400: Bad ID token")
         compose.waitForIdle()
         compose.onNodeWithText("Supabase error 400: Bad ID token").assertIsDisplayed()
         compose.onNodeWithText("Signing in…").assertDoesNotExist()
-        compose.onNodeWithText("Sign in with Apple").assertIsDisplayed()
+        compose.onNodeWithText("Sign in with Google").assertIsDisplayed()
     }
 
     @Test
@@ -232,7 +175,8 @@ class SignInScreenTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithText("Continue without signing in").assertDoesNotExist()
-        compose.onNodeWithText("Sign in with Apple").assertIsDisplayed()
+        compose.onNodeWithText("Sign in with Google").assertIsDisplayed()
+        compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         state = SignInState(isSigningIn = true)
         compose.waitForIdle()
         button("Cancel").assertIsNotEnabled()
@@ -259,8 +203,8 @@ class SignInScreenTest {
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
-        button("Sign in with Apple").performClick()
-        compose.runOnUiThread { harness.flow.handleCallback("clearlist://auth/callback?code=c") }
+        launchers.googleResult = GoogleCredentialResult.Credential("google-jwt", null, null)
+        button("Sign in with Google").performClick()
         compose.waitForIdle()
         assertTrue(harness.auth.isAuthenticated)
         assertEquals(list.toString(), harness.settings[AppSetting.OPEN_LIST_ID])

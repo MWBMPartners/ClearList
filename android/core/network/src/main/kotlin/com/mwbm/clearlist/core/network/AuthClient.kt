@@ -33,15 +33,14 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** The OIDC providers Supabase exchanges tokens for. Android signs in with Google, or with Apple through its Services ID. */
-@Serializable
+/**
+ * The OIDC providers Supabase exchanges tokens for. Android signs in with Google only (owner decision, 2026-11-06):
+ * there is no Sign in with Apple on Android, so an account that signs in only with Apple (made on an iPhone) can't
+ * sign in here. Lists it shares still reach Android members through the usual sharing.
+ */
 public enum class IdTokenProvider(
     public val raw: String,
 ) {
-    @SerialName("apple")
-    APPLE("apple"),
-
-    @SerialName("google")
     GOOGLE("google"),
 }
 
@@ -134,7 +133,7 @@ public class AuthClient(
     private val accountState = MutableStateFlow(AccountState(gate.lease, session != null))
     private val pendingDeletionState = MutableStateFlow(pendingDeletion?.scope == gate.lease.scope)
 
-    /** The name the identity provider shared at this sign-in (Apple: first authorisation only); the name prompt offers it. */
+    /** The name the identity provider shared at this sign-in; the name prompt offers it. */
     public var providedName: String? = null
         private set
 
@@ -150,12 +149,6 @@ public class AuthClient(
      * refused one discarded, the deletion confirmed, another account's stray proof becoming this account's.
      */
     public val pendingAccountDeletion: StateFlow<Boolean> get() = pendingDeletionState.asStateFlow()
-
-    /**
-     * The identity providers the signed-in account is linked to, read from its access token ([AccessTokenClaims]):
-     * Delete Account asks the one Android can confirm. Empty when signed out or unreadable.
-     */
-    public val accountProviders: Set<String> get() = session?.accessToken?.let(AccessTokenClaims::providers).orEmpty()
 
     /** A stored session counts as signed in even after the access token lapses; requests refresh on demand. */
     public val isAuthenticated: Boolean get() = session != null
@@ -177,9 +170,9 @@ public class AuthClient(
     public val sessionRefreshed: SharedFlow<SupabaseSession> get() = refreshes.asSharedFlow()
 
     /**
-     * Exchanges a provider's ID token for a session, then fills in the profile (API_CONTRACT §1.1, §1.3). Apple shares
-     * the person's name only at their first authorisation, which becomes the profile's name as on iOS; Google shares it
-     * at every sign-in, so it only fills a profile that has no name yet (§1.7), never replacing one chosen since.
+     * Exchanges a provider's ID token for a session, then fills in the profile (API_CONTRACT §1.1, §1.3). Google shares
+     * the person's name at every sign-in, so it only fills a profile that has no name yet (§1.7), never replacing one
+     * chosen since.
      */
     public suspend fun signInWithIdToken(
         provider: IdTokenProvider,
@@ -193,41 +186,14 @@ public class AuthClient(
                 put("id_token", idToken)
                 put("nonce", rawNonce)
             }
-        return signIn("id_token", body, providedName, onlyIfNameless = provider == IdTokenProvider.GOOGLE)
-    }
-
-    /**
-     * Exchanges the code a browser sign-in returned ([SupabaseOAuth]) and the PKCE verifier it was started with for a
-     * session (Supabase `grant_type=pkce`, API_CONTRACT §1.7), then fills in the profile. The name is the one the
-     * provider shared, which Supabase keeps in the user's metadata and returns at every sign-in, so it only fills a
-     * profile that has none.
-     */
-    public suspend fun signInWithPkce(
-        authCode: String,
-        codeVerifier: String,
-    ): SupabaseSession {
-        val body =
-            buildJsonObject {
-                put("auth_code", authCode)
-                put("code_verifier", codeVerifier)
-            }
-        return signIn("pkce", body, providedName = null, onlyIfNameless = true)
-    }
-
-    private suspend fun signIn(
-        grantType: String,
-        body: JsonObject,
-        providedName: String?,
-        onlyIfNameless: Boolean,
-    ): SupabaseSession {
         val lease = gate.lease
-        val reply = authRequest(grantType, body)
+        val reply = authRequest("id_token", body)
         gate.validate(lease)
         persist(reply.session)
-        // Supabase's stored provider name only ever fills a nameless profile: iOS saves Apple's only when Apple shares it.
-        val name = (providedName ?: reply.metadataName?.takeIf { onlyIfNameless })?.trim()?.takeIf { it.isNotEmpty() }
+        // The name Google shares, or the one Supabase keeps in the user's metadata, only ever fills a nameless profile.
+        val name = (providedName ?: reply.metadataName)?.trim()?.takeIf { it.isNotEmpty() }
         this.providedName = name
-        upsertProfile(reply.session.userId, name, reply.email, onlyIfNameless)
+        upsertProfile(reply.session.userId, name, reply.email)
         return reply.session
     }
 
@@ -287,16 +253,14 @@ public class AuthClient(
     }
 
     /**
-     * Deletes the account with a fresh proof from its provider (Apple: the
-     * single-use [authorizationCode] and identity token; Google: the ID
-     * token). The proof and current bearer are stored before the first send,
-     * so [retryAccountDeletion] can resend them after a failure or a restart.
+     * Deletes the account with a fresh proof from Google: its ID token
+     * carrying [nonce]'s SHA-256. The proof and current bearer are stored
+     * before the first send, so [retryAccountDeletion] can resend them after
+     * a failure or a restart.
      */
     public suspend fun deleteAccount(
-        provider: IdTokenProvider,
         identityToken: String,
         nonce: String,
-        authorizationCode: String = "",
     ): Unit =
         deletionFlight.run {
             if (hasPendingAccountDeletion) {
@@ -305,7 +269,7 @@ public class AuthClient(
             val lease = gate.lease
             val token = validToken()
             gate.validate(lease)
-            storeDeletionAttempt(AccountDeletionAttempt(lease.scope, token, authorizationCode, identityToken, nonce, provider))
+            storeDeletionAttempt(AccountDeletionAttempt(lease.scope, token, identityToken, nonce))
             sendPendingAccountDeletion()
         }
 
@@ -439,21 +403,18 @@ public class AuthClient(
     }
 
     /**
-     * Adds the provider's name and email to the profile row the server's trigger created (API_CONTRACT §1.3). With
-     * [onlyIfNameless] the name goes in a second write that changes only a profile without one (§1.7). Failures are
-     * ignored.
+     * Adds the provider's email to the profile row the server's trigger created (API_CONTRACT §1.3), and its name in a
+     * second write that changes only a profile without one (§1.7). Failures are ignored.
      */
     private suspend fun upsertProfile(
         userId: String,
         displayName: String?,
         email: String?,
-        onlyIfNameless: Boolean,
     ) {
         val name = displayName?.takeIf { it.isNotEmpty() }?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) }
         val body =
             buildJsonObject {
                 put("id", userId)
-                if (name != null && !onlyIfNameless) put("display_name", name)
                 if (!email.isNullOrEmpty()) put("email", email)
             }
         try {
@@ -472,7 +433,7 @@ public class AuthClient(
             gate.send(request)
             // The id is the server's own, a UUID; anything else isn't put in a URL.
             val id = Ids.parse(userId)?.let(Ids::wire)
-            if (name != null && onlyIfNameless && id != null) {
+            if (name != null && id != null) {
                 gate.validate(lease)
                 val fill =
                     SupabaseRequests.rest(
@@ -555,6 +516,7 @@ public class AuthClient(
     @Serializable
     private data class DeletionFailure(
         val error: String,
+        /** The server's name for "this proof was refused, ask for a fresh one", whatever the provider (API_CONTRACT §3.11). */
         val retryWithFreshAppleAuthorization: Boolean? = null,
     )
 

@@ -152,7 +152,7 @@ class SettingsFlowTest {
         compose.onNodeWithText("Sign in to use AI receipt scanning, cloud backup, and shared lists.").assertExists()
         compose.onNodeWithText("Sign In").performClick()
         waitFor { shows("Sign in with Google") }
-        compose.onNodeWithText("Sign in with Apple").assertExists()
+        compose.onNodeWithText("Sign in with Apple").assertDoesNotExist()
         compose.onNodeWithText("Cancel").performClick()
         waitFor { !shows("Sign in with Google") }
         compose.onNodeWithText("Sign In").performScrollTo()

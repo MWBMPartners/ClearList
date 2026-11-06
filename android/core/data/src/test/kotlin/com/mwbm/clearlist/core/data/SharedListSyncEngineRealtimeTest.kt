@@ -381,7 +381,7 @@ class SharedListSyncEngineRealtimeTest {
     fun `a relaunch with a deletion pending opens no channel and sends nothing`() =
         runTest {
             store.put(list, milk)
-            val proof = AccountDeletionAttempt("user-a", "jwt-1", "", "google-token", "raw-nonce-0123456789", IdTokenProvider.GOOGLE)
+            val proof = AccountDeletionAttempt("user-a", "jwt-1", "google-token", "raw-nonce-0123456789")
             val session = SupabaseSession("jwt-1", "r1", 4_102_444_800, "USER-A")
             val sent = mutableListOf<String>()
             val transport =
@@ -425,7 +425,7 @@ class SharedListSyncEngineRealtimeTest {
             engine = started(auth)
             joined(engine)
             replies += HttpResponse(502, """{"error":"Try again.","retryWithFreshAppleAuthorization":false}""")
-            runCatching { auth.deleteAccount(IdTokenProvider.GOOGLE, "google-token", "raw-nonce-0123456789") }
+            runCatching { auth.deleteAccount("google-token", "raw-nonce-0123456789") }
             assertTrue(socket.closed)
             backend.calls.clear()
             engine.subscribe(list)

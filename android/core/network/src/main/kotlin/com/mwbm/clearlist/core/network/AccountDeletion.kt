@@ -10,34 +10,32 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The fresh proof of identity a deletion is sent with (iOS
- * `AccountDeletionAttempt`, extended for Android's Google accounts). It is
- * stored with the session before the first send, and every retry resends it
- * unchanged, with the same bearer, even after the server has revoked that
- * session (API_CONTRACT §3.11).
+ * `AccountDeletionAttempt`, with Google's ID token for Apple's code and
+ * token: Android accounts sign in with Google only). It is stored with the
+ * session before the first send, and every retry resends it unchanged, with
+ * the same bearer, even after the server has revoked that session
+ * (API_CONTRACT §3.11).
  */
 @Serializable
 public data class AccountDeletionAttempt(
     val scope: String,
     val bearer: String,
-    /** Apple's single-use code; empty for Google. */
-    val authorizationCode: String,
+    /** Google's ID token. */
     val identityToken: String,
     /** The raw nonce whose SHA-256 the identity token carries. */
     val nonce: String,
-    val provider: IdTokenProvider = IdTokenProvider.APPLE,
 ) {
     public companion object {
         public val TIMEOUT: Duration = 60.seconds
     }
 
-    /** The `delete-account` request: Apple's body exactly as the iPhone sends it, or Google's with `provider`. Keys sorted. */
+    /** The `delete-account` request: Google's body, with `provider`. Keys sorted. */
     public fun request(config: SupabaseConfig): Request {
         val body =
             buildJsonObject {
-                if (provider == IdTokenProvider.APPLE) put("authorizationCode", authorizationCode)
                 put("identityToken", identityToken)
                 put("nonce", nonce)
-                if (provider == IdTokenProvider.GOOGLE) put("provider", provider.raw)
+                put("provider", IdTokenProvider.GOOGLE.raw)
             }
         return SupabaseRequests
             .function(config, "delete-account", bearer, body)
@@ -46,7 +44,7 @@ public data class AccountDeletionAttempt(
             .build()
     }
 
-    override fun toString(): String = "AccountDeletionAttempt(scope=$scope, provider=$provider)"
+    override fun toString(): String = "AccountDeletionAttempt(scope=$scope)"
 }
 
 /**

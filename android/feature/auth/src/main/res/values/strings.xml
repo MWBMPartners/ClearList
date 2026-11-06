@@ -15,9 +15,8 @@
     <string name="auth_continue_without_signing_in">Continue without signing in</string>
     <string name="auth_cancel">Cancel</string>
     <!--
-        Android only: its two providers' buttons, in the words Google's and Apple's guidelines give them (iOS draws
-        Apple's own SignInWithAppleButton).
+        Android only: its one provider's button, in the words Google's guidelines give it (iOS draws Apple's own
+        SignInWithAppleButton; Android signs in with Google only).
     -->
     <string name="auth_sign_in_with_google">Sign in with Google</string>
-    <string name="auth_sign_in_with_apple">Sign in with Apple</string>
 </resources>

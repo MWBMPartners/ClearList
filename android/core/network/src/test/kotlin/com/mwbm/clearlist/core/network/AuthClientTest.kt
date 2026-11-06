@@ -239,7 +239,7 @@ class AuthClientTest {
             val transitions = RecordingTransitions()
             val client = client(transport, expiresIn = 3600, transitions = transitions)
             val oldLease = client.accountLease
-            client.signInWithIdToken(IdTokenProvider.APPLE, "id-token", "nonce", "  Sam  ")
+            client.signInWithIdToken(IdTokenProvider.GOOGLE, "id-token", "nonce", "  Sam  ")
             assertEquals("user-b", client.accountScope)
             assertEquals(listOf("prepare", "commit:user-b"), transitions.events)
             assertEquals("Sam", client.providedName)

@@ -476,10 +476,7 @@ internal fun SettingsSheet(
         AlertDialog(
             onDismissRequest = { confirmingDelete = false },
             title = { Text(stringResource(R.string.settings_delete_title)) },
-            text = {
-                val google = state.account.confirmsWithGoogle
-                Text(stringResource(if (google) R.string.settings_delete_message_google else R.string.settings_delete_message_apple))
-            },
+            text = { Text(stringResource(R.string.settings_delete_message_google)) },
             confirmButton = {
                 TextButton({
                     confirmingDelete = false

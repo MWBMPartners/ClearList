@@ -202,7 +202,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
-| Sign in with Apple, native (:128-142) | Google and Apple in a Custom Tab (`SignInScreen.kt:293-294`, `SignInLaunchers.kt`) | ❌ | PLAN §6.3, M8b |
+| Sign in with Apple, native (:128-142) | Sign in with Google only (`SignInScreen.kt` `Buttons`, `SignInLaunchers.kt`) | ❌ | PLAN §6.3: no Sign in with Apple on Android (owner decision 2026-11-06), M8b |
 | Signing in…, the error (:124-150) | `SignInScreen.kt:290-302` | ✅ |  |
 | Continue without signing in (:152-164) | `SignInScreen.kt:303-319` → `ShellViewModel.continueWithoutSigningIn` | ✅ |  |
 | The sheet's Cancel, off while signing in (:80-85) | `SignInScreen.kt:431-463`; opened from Settings and Share List | ✅ |  |
@@ -664,7 +664,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | iOS (file:line) | Android (file:line, how it's reached) | Status | Note |
 |---|---|---|---|
 | Cancel off while deleting; Deleting account…; Retry and its note; errors; closes when deleted (:22-71) | `DeleteAccountSheet.kt:217-314` | ✅ | M12e |
-| Sign in with Apple to confirm (:43-57, :74-103) | Continue with Google; Apple accounts get the support page (`DeleteAccountSheet.kt:281-295`) | ❌ | M12e owner decision (release blocker, M14d) |
+| Sign in with Apple to confirm (:43-57, :74-103) | Continue with Google (`DeleteAccountSheet.kt` `DeleteAccountContent`) | ❌ | Android accounts are Google accounts (owner decision 2026-11-06, PLAN §6.3), M12e |
 
 ### G. Widget, Live Activity, share target, Watch, App Intents, notifications
 

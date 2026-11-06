@@ -4,8 +4,6 @@ import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mwbm.clearlist.core.data.AccountDeletion
 import com.mwbm.clearlist.core.data.AppStartup
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
-import com.mwbm.clearlist.core.data.DeletionMethod
 import com.mwbm.clearlist.core.data.DeletionOutcome
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.SharedListStore
@@ -17,7 +15,6 @@ import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.PersistedAuthState
 import com.mwbm.clearlist.core.network.SessionStore
 import com.mwbm.clearlist.core.network.SupabaseConfig
@@ -52,8 +49,8 @@ import kotlin.time.Duration
  * sending anything or joining a channel for the account (iOS `launch`/`openChannel` guards); Settings ▸ Resume Account
  * Deletion's Retry, through the graph's [AccountDeletion], resends exactly the stored request and, once confirmed,
  * signs out and removes the account's shared copy, keeping its personal list. (The sheet's buttons are tested in place:
- * Robolectric never settles Settings' signed-in name field in a dialog window, SettingsFlowTest.) The graph binds the
- * Apple stopgap (AppleAccountDeletion.NotYet) for accounts that sign in with Apple.
+ * Robolectric never settles Settings' signed-in name field in a dialog window, SettingsFlowTest.) Android accounts
+ * sign in with Google only, so the proof is Google's.
  */
 @HiltAndroidTest
 @Config(application = HiltTestApplication::class)
@@ -153,7 +150,6 @@ class AccountDeletionGraphTest {
         assertEquals(emptyList<String>(), sockets.opened.toList())
 
         val sheet = deletion.get()
-        assertEquals(DeletionMethod.Google, sheet.method)
         assertTrue(sheet.pending.value)
         confirm = true
         assertEquals(DeletionOutcome.Deleted, onMain { sheet.retry(sheet.lease).await() })
@@ -171,31 +167,13 @@ class AccountDeletionGraphTest {
         assertNotNull(onMain { stored.get().list(personal.id, ClearList.GUEST_SCOPE) })
     }
 
-    @Test
-    fun `an account that signs in with Apple gets the stopgap the graph binds`() {
-        sessions.saveState(PersistedAuthState(SupabaseSession(APPLE_TOKEN, "refresh", 4_102_444_800, ACCOUNT.uppercase())))
-        assertEquals(DeletionMethod.Apple(AppleAccountDeletion.NotYet("https://clearl1st.mwbm.io/support")), deletion.get().method)
-        assertFalse(deletion.get().pending.value)
-    }
-
     private companion object {
         const val ACCOUNT = "9f1c6a3e-0000-4000-8000-00000000000a"
 
-        /** Access tokens whose `app_metadata` names Google, or Apple (header and signature are placeholders). */
+        /** An access token whose `app_metadata` names Google (header and signature are placeholders). */
         const val GOOGLE_TOKEN =
             "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJnb29nbGUiLCJwcm92aWRlcnMiOlsiZ29vZ2xlIl19fQ.sig"
-        const val APPLE_TOKEN =
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4IiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYXBwbGUiLCJwcm92aWRlcnMiOlsiYXBwbGUiXX0s" +
-                "InJvbGUiOiJhdXRoZW50aWNhdGVkIn0.sig"
 
-        val PROOF =
-            AccountDeletionAttempt(
-                ACCOUNT,
-                "stored-bearer",
-                "",
-                "stored-google-token",
-                "raw-nonce-stored-0123456789",
-                IdTokenProvider.GOOGLE,
-            )
+        val PROOF = AccountDeletionAttempt(ACCOUNT, "stored-bearer", "stored-google-token", "raw-nonce-stored-0123456789")
     }
 }

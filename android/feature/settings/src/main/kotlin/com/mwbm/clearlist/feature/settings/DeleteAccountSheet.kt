@@ -1,8 +1,5 @@
 package com.mwbm.clearlist.feature.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,13 +37,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mwbm.clearlist.core.data.AccountDeletion
-import com.mwbm.clearlist.core.data.AppleAccountDeletion
-import com.mwbm.clearlist.core.data.DeletionMethod
 import com.mwbm.clearlist.core.data.DeletionOutcome
 import com.mwbm.clearlist.core.data.GoogleCredentialResult
 import com.mwbm.clearlist.core.data.GoogleDeletionRequest
@@ -74,12 +68,12 @@ import javax.inject.Inject
 public const val CONFIRM_DELETION_GOOGLE_TAG: String = "confirm-account-deletion-google"
 
 /**
- * What Delete Account shows (iOS `DeleteAccountView`'s state, ViewsDeleteAccountView.swift:7-10): how this account
- * confirms, whether a deletion is pending, a request under way, the last error, and whether it has gone.
+ * What Delete Account shows (iOS `DeleteAccountView`'s state, ViewsDeleteAccountView.swift:7-10): whether a deletion
+ * is pending, a request under way, the last error, and whether it has gone. The account confirms with Google, as
+ * Android accounts sign in with Google only.
  */
 @Immutable
 public data class DeleteAccountState(
-    val method: DeletionMethod = DeletionMethod.Google,
     /** A deletion the server hasn't confirmed: Retry Account Deletion in the button's place. */
     val pending: Boolean = false,
     /** "Deleting account…" in the button's place; Cancel and swiping down are off (iOS `interactiveDismissDisabled`). */
@@ -94,8 +88,6 @@ public data class DeleteAccountState(
 public class DeleteAccountActions(
     public val continueWithGoogle: () -> Unit = {},
     public val retry: () -> Unit = {},
-    /** The stopgap's support page (AppleAccountDeletion.NotYet). */
-    public val openSupport: (String) -> Unit = {},
 )
 
 /**
@@ -110,7 +102,7 @@ public class DeleteAccountViewModel
         private val deletion: AccountDeletion,
     ) : ViewModel() {
         private val lease = deletion.lease
-        private val mutableState = MutableStateFlow(DeleteAccountState(method = deletion.method, pending = deletion.pending.value))
+        private val mutableState = MutableStateFlow(DeleteAccountState(pending = deletion.pending.value))
         public val state: StateFlow<DeleteAccountState> = mutableState.asStateFlow()
 
         init {
@@ -176,7 +168,7 @@ public class DeleteAccountViewModel
         }
     }
 
-/** Delete Account over Settings, on its own view model; Google's sheet from [LocalSignInLaunchers], the browser for support. */
+/** Delete Account over Settings, on its own view model; Google's sheet from [LocalSignInLaunchers]. */
 @Composable
 internal fun DeleteAccountRoute(onDismiss: () -> Unit) {
     val viewModel = pageViewModel<DeleteAccountViewModel>()
@@ -194,7 +186,6 @@ internal fun DeleteAccountRoute(onDismiss: () -> Unit) {
                     }
                 },
                 retry = viewModel::retry,
-                openSupport = context::openLink,
             )
         }
     DeleteAccountSheet(state, actions, onDismiss)
@@ -203,9 +194,9 @@ internal fun DeleteAccountRoute(onDismiss: () -> Unit) {
 /**
  * Delete Account (iOS `DeleteAccountView`, ViewsDeleteAccountView.swift), a large sheet over Settings: Cancel (off while
  * deleting), "Delete Account" as a large title, then, centred in what's left (scrolling when it's taller), the red
- * `person.crop.circle.badge.minus`, how the account confirms, what deletion removes, and then "Deleting account…" while
- * a request is under way, Retry Account Deletion and its note while one is pending, or the way to confirm: Continue
- * with Google, or for an Apple account the stopgap's note and support page (AppleAccountDeletion). Errors in red below.
+ * `person.crop.circle.badge.minus`, how the account confirms (with Google for iOS's Apple ID), what deletion removes,
+ * and then "Deleting account…" while a request is under way, Retry Account Deletion and its note while one is pending,
+ * or Continue with Google. Errors in red below.
  * Not dismissible while deleting. Closes itself once the account has been deleted.
  */
 @Composable
@@ -259,17 +250,13 @@ private fun DeleteAccountContent(
     actions: DeleteAccountActions,
 ) {
     val tokens = ClearlistTheme.tokens
-    val google = state.method == DeletionMethod.Google
     Symbol("person.crop.circle.badge.minus", 48f, tokens.system.red)
     BasicText(
-        stringResource(if (google) R.string.delete_account_heading_google else R.string.delete_account_heading_apple),
+        stringResource(R.string.delete_account_heading_google),
         Modifier.semantics { heading() },
         style = textStyle(AppTextStyle.TITLE2, tokens.colors.text, FontWeight.Bold).copy(textAlign = TextAlign.Center),
     )
-    BasicText(
-        stringResource(if (google) R.string.delete_account_body_google else R.string.delete_account_body_apple),
-        style = centred(AppTextStyle.BODY),
-    )
+    BasicText(stringResource(R.string.delete_account_body_google), style = centred(AppTextStyle.BODY))
     when {
         state.isDeleting -> Deleting()
         state.pending -> {
@@ -277,23 +264,12 @@ private fun DeleteAccountContent(
             BasicText(stringResource(R.string.delete_account_retry_note), style = centred(AppTextStyle.CALLOUT))
         }
         else ->
-            when (val method = state.method) {
-                DeletionMethod.Google ->
-                    GoogleProviderButton(
-                        stringResource(R.string.delete_account_continue_google),
-                        actions.continueWithGoogle,
-                        Modifier.tagged(CONFIRM_DELETION_GOOGLE_TAG),
-                        height = PROVIDER_BUTTON_HEIGHT,
-                    )
-                is DeletionMethod.Apple ->
-                    when (val how = method.how) {
-                        // The owner/backend decision (AppleAccountDeletion): until then, why not, and where to ask.
-                        is AppleAccountDeletion.NotYet -> {
-                            BasicText(stringResource(R.string.delete_account_apple_unavailable), style = centred(AppTextStyle.CALLOUT))
-                            ProminentButton(stringResource(R.string.delete_account_support)) { actions.openSupport(how.supportUrl) }
-                        }
-                    }
-            }
+            GoogleProviderButton(
+                stringResource(R.string.delete_account_continue_google),
+                actions.continueWithGoogle,
+                Modifier.tagged(CONFIRM_DELETION_GOOGLE_TAG),
+                height = PROVIDER_BUTTON_HEIGHT,
+            )
     }
     state.errorMessage?.let { message ->
         BasicText(message, style = textStyle(AppTextStyle.CALLOUT, tokens.system.red).copy(textAlign = TextAlign.Center))
@@ -353,15 +329,6 @@ private const val MIN_LABEL_CONTRAST = 1.5f
 /** Secondary text centred, as the sheet's `.multilineTextAlignment(.center)` sets it. */
 @Composable
 private fun centred(style: AppTextStyle) = textStyle(style, secondaryText()).copy(textAlign = TextAlign.Center)
-
-/** Opens [url] in another app, or nothing without one. */
-internal fun Context.openLink(url: String) {
-    try {
-        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-    } catch (_: ActivityNotFoundException) {
-        // As iOS's `Link` when nothing can open it.
-    }
-}
 
 /** iOS's Continue button is 50 tall (ViewsDeleteAccountView.swift:55). */
 private val PROVIDER_BUTTON_HEIGHT = 50.dp

@@ -4,7 +4,6 @@ import com.mwbm.clearlist.core.network.AccountDeletionAttempt
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
-import com.mwbm.clearlist.core.network.IdTokenProvider
 import com.mwbm.clearlist.core.network.InMemorySessionStore
 import com.mwbm.clearlist.core.network.NetworkErrorText
 import com.mwbm.clearlist.core.network.Nonce
@@ -30,7 +29,7 @@ import kotlin.time.Duration
 
 /**
  * Delete Account's flow (iOS `DeleteAccountView`, ViewsDeleteAccountView.swift) over the real auth client, against a
- * scripted `delete-account`: the proof each account gives, Google's fresh nonce, iOS's words for each failure, the
+ * scripted `delete-account`: Google's fresh nonce, iOS's words for each failure, the
  * retry, and the account the sheet opened for.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -67,20 +66,10 @@ class DeleteAccountFlowTest {
     ): Pair<AuthClient, AccountDeletion> {
         val store = InMemorySessionStore(SupabaseSession(token, "refresh", 4_102_444_800, "USER-A"), deletion)
         val auth = AuthClient(config, server, store, backgroundScope)
-        return auth to AccountDeletion(auth, providers, AppleAccountDeletion.NotYet(), backgroundScope) { nonces.removeFirst() }
+        return auth to AccountDeletion(auth, providers, backgroundScope) { nonces.removeFirst() }
     }
 
     private suspend fun AccountDeletion.askGoogle(): GoogleDeletionRequest = assertIs<GoogleDeletionStart.Ask>(googleRequest(lease)).request
-
-    @Test
-    fun `a Google account confirms with Google, an Apple one with the stopgap`() =
-        runTest {
-            assertEquals(DeletionMethod.Google, flow().second.method)
-            assertEquals(DeletionMethod.Apple(AppleAccountDeletion.NotYet()), flow(token = APPLE_TOKEN).second.method)
-            // Linked to both: Google, which Android can confirm.
-            assertEquals(DeletionMethod.Google, flow(token = BOTH_TOKEN).second.method)
-            assertEquals("https://clearl1st.mwbm.io/support", AppleAccountDeletion.NotYet().supportUrl)
-        }
 
     @Test
     fun `Continue with Google asks for a fresh nonce's SHA-256 for the web client each time`() =
@@ -168,15 +157,7 @@ class DeleteAccountFlowTest {
     @Test
     fun `Retry Account Deletion resends the stored request, in the server's words when it fails`() =
         runTest {
-            val stored =
-                AccountDeletionAttempt(
-                    "user-a",
-                    "old-bearer",
-                    "",
-                    "old-google-token",
-                    "raw-nonce-stored-0123456789",
-                    IdTokenProvider.GOOGLE,
-                )
+            val stored = AccountDeletionAttempt("user-a", "old-bearer", "old-google-token", "raw-nonce-stored-0123456789")
             val (auth, deletion) = flow(deletion = stored)
             assertTrue(deletion.pending.value)
             server.reply(500, """{"error":"Account deletion could not finish. Keep this screen open and try again."}""")
@@ -245,13 +226,8 @@ class DeleteAccountFlowTest {
     private companion object {
         const val WEB_CLIENT = "1234-web.apps.googleusercontent.com"
 
-        /** Access tokens whose `app_metadata` names Google, Apple, and both (header and signature are placeholders). */
+        /** An access token whose `app_metadata` names Google (header and signature are placeholders). */
         const val GOOGLE_TOKEN =
             "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJnb29nbGUiLCJwcm92aWRlcnMiOlsiZ29vZ2xlIl19fQ.sig"
-        const val APPLE_TOKEN =
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4IiwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYXBwbGUiLCJwcm92aWRlcnMiOlsiYXBwbGUiXX0s" +
-                "InJvbGUiOiJhdXRoZW50aWNhdGVkIn0.sig"
-        const val BOTH_TOKEN =
-            "eyJhbGciOiJIUzI1NiJ9.eyJhcHBfbWV0YWRhdGEiOnsicHJvdmlkZXIiOiJhcHBsZSIsInByb3ZpZGVycyI6WyJhcHBsZSIsImdvb2dsZSJdfX0.sig"
     }
 }
