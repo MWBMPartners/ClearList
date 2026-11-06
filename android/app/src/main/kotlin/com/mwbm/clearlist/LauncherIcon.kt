@@ -3,35 +3,37 @@ package com.mwbm.clearlist
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 
 /**
  * The launcher icon that goes with the chosen style (iOS alternate app icons, `StyleStore.applyAppIcon`). The manifest
- * has one launcher alias per style with Native's enabled; this enables the one for [styleRaw] and disables the rest.
- * Called when the app leaves the screen, since some launchers close the app when its icon changes.
+ * has one launcher alias per style (`.launcher.Native`, `.launcher.Ledger`, …) with Native's enabled; this enables the
+ * one for [style] and disables the rest. Called when the app leaves the screen, since some launchers close the app when
+ * its icon changes.
  */
 object LauncherIcon {
-    private val STYLES = listOf("native", "ledger", "tint", "soft", "compact")
+    /** The style last applied in this process: nothing else changes the aliases, so a repeat is a no-op. */
+    private var applied: ClearlistStyle? = null
 
     fun apply(
         context: Context,
-        styleRaw: String,
+        style: ClearlistStyle,
     ) {
-        val chosen = if (styleRaw in STYLES) styleRaw else "native"
+        if (style == applied) return
         val packages = context.packageManager
 
-        fun alias(style: String) = ComponentName(context.packageName, "$BASE.launcher.${style.replaceFirstChar(Char::uppercase)}")
-
         fun set(
-            style: String,
+            of: ClearlistStyle,
             state: Int,
         ) {
-            val name = alias(style)
-            if (packages.getComponentEnabledSetting(name) != state) packages.setComponentEnabledSetting(name, state, PackageManager.DONT_KILL_APP)
+            val alias = ComponentName(context.packageName, "${context.packageName}.launcher.${of.raw.replaceFirstChar(Char::uppercase)}")
+            if (packages.getComponentEnabledSetting(alias) != state) {
+                packages.setComponentEnabledSetting(alias, state, PackageManager.DONT_KILL_APP)
+            }
         }
         // The new icon first, so the app is never without a launcher entry.
-        set(chosen, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-        STYLES.filter { it != chosen }.forEach { set(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+        set(style, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+        ClearlistStyle.entries.filter { it != style }.forEach { set(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+        applied = style
     }
-
-    private const val BASE = "com.mwbm.clearlist"
 }

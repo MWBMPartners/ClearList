@@ -33,9 +33,6 @@ public interface AisleMemoryDao {
     @Query("SELECT * FROM learned_store_layouts WHERE storeName = :storeName ORDER BY lastUpdatedAt DESC LIMIT 1")
     public suspend fun layout(storeName: String): LearnedStoreLayoutEntity?
 
-    @Query("SELECT * FROM learned_store_layouts WHERE storeName = :storeName ORDER BY lastUpdatedAt DESC LIMIT 1")
-    public fun observeLayout(storeName: String): Flow<LearnedStoreLayoutEntity?>
-
     /** Every learned route, most recently updated first (iOS Settings). */
     @Query("SELECT * FROM learned_store_layouts ORDER BY lastUpdatedAt DESC")
     public fun observeLayouts(): Flow<List<LearnedStoreLayoutEntity>>

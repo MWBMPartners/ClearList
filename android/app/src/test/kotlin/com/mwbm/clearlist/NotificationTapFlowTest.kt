@@ -25,7 +25,7 @@ import com.mwbm.clearlist.core.featureslogic.StoreArrivalNotification
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.platform.ClearlistNotifications
-import com.mwbm.clearlist.shell.NEW_LIST_TAG
+import com.mwbm.clearlist.feature.home.NEW_LIST_TAG
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication

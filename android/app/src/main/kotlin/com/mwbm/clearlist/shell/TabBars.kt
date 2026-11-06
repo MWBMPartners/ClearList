@@ -6,16 +6,11 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
-
-/** iOS's New list button identifier (ViewsComponentsStyleKit.swift:177; inventory §6). */
-const val NEW_LIST_TAG = "new-list"
 
 /**
  * Native's tab bar: the system one, which iOS shows on every screen of both tabs (ContentView.swift:58-73). A
@@ -36,7 +31,11 @@ fun SystemTabBar(
                 selected = isSelected,
                 onClick = { if (isSelected) onReselect(tab) else onSelect(tab) },
                 icon = {
-                    SymbolIcon(tab.systemSymbol, contentDescription = null, tint = if (isSelected) colors.accent else colors.textSecondary)
+                    SymbolIcon(
+                        tab.styleTab.systemSymbol,
+                        contentDescription = null,
+                        tint = if (isSelected) colors.accent else colors.textSecondary,
+                    )
                 },
                 label = { Text(stringResource(tab.title), style = AppFont.app(10f, FontWeight.Medium)) },
                 colors =

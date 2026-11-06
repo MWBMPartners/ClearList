@@ -88,10 +88,6 @@ public interface ClearListDao {
     @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isArchived = 1 ORDER BY updatedAt DESC")
     public fun observeArchivedLists(scope: String): Flow<List<ClearListEntity>>
 
-    /** Permanent lists, oldest first (iOS `ReceiptReviewView`'s and shopping's permanent-list queries). */
-    @Query("SELECT * FROM lists WHERE $VISIBLE_TO_SCOPE AND isPermanent = 1 ORDER BY createdAt")
-    public fun observePermanentLists(scope: String): Flow<List<ClearListEntity>>
-
     /** [scope]'s shared copies; none for a guest. */
     @Query("SELECT * FROM lists WHERE isSharedRemotely = 1 AND accountScope = :scope AND :scope != 'guest'")
     public suspend fun sharedLists(scope: String): List<ClearListEntity>

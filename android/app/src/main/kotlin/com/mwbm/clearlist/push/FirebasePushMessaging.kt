@@ -4,8 +4,8 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.mwbm.clearlist.core.data.PushMessaging
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 
 /**
  * FCM, in a build given a `google-services.json` (D3): Firebase starts itself from the settings the Google services
@@ -26,15 +26,17 @@ class FirebasePushMessaging(
     @Suppress("DEPRECATION")
     override suspend fun token(): String? {
         if (!isAvailable) return null
-        return suspendCancellableCoroutine { continuation ->
-            try {
-                FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                    // Offline, no Play services, or a project Firebase refuses: no token this time.
-                    continuation.resume(if (task.isSuccessful) task.result?.takeIf { it.isNotEmpty() } else null)
-                }
-            } catch (_: IllegalStateException) {
-                continuation.resume(null)
-            }
+        return try {
+            FirebaseMessaging
+                .getInstance()
+                .token
+                .await()
+                ?.takeIf { it.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Offline, no Play services, or a project Firebase refuses: no token this time.
+            null
         }
     }
 }

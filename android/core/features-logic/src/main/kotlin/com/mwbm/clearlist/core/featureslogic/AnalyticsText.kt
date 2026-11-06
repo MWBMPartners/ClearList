@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.catalog.graphemePrefix
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.text.BreakIterator
 import java.text.Normalizer
 import java.text.NumberFormat
 import java.util.Locale
@@ -55,16 +55,7 @@ public object AnalyticsText {
     public fun prefix(
         text: String,
         count: Int,
-    ): String {
-        val clusters = BreakIterator.getCharacterInstance().apply { setText(text) }
-        var end = clusters.first()
-        repeat(count) {
-            val next = clusters.next()
-            if (next == BreakIterator.DONE) return text
-            end = next
-        }
-        return text.substring(0, end)
-    }
+    ): String = text.graphemePrefix(count)
 
     /**
      * Foundation's `String.capitalized` (CFStringCapitalize), as the product rows show names: a cased letter is

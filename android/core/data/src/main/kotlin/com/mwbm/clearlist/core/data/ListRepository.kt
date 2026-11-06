@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.common.Ids
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
 import com.mwbm.clearlist.core.featureslogic.CompanionToggle
 import com.mwbm.clearlist.core.featureslogic.ListAdd
@@ -113,7 +114,7 @@ public class ListRepository(
         list: ClearList,
         name: String,
     ): ClearList? {
-        val trimmed = name.trim { it == '\t' || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() }
+        val trimmed = SwiftText.trimmedOfSpaces(name)
         if (trimmed.isEmpty()) return null
         return editList(list) { it.copy(name = trimmed) }
     }

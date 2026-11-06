@@ -38,8 +38,11 @@ class RestoredInstall(
     /** The DataStore directory, cleared of anything a restore shouldn't have brought. */
     val dataStoreDirectory: File,
 ) {
+    /** This install already wrote its marker (every launch after its first). */
+    private val marked = marker.exists()
+
     /** True when this launch found data this install didn't write. */
-    val wasRestored: Boolean = !marker.exists() && (databaseFile.exists() || dataStoreDirectory.list().orEmpty().isNotEmpty())
+    val wasRestored: Boolean = !marked && (databaseFile.exists() || dataStoreDirectory.list().orEmpty().isNotEmpty())
 
     init {
         if (wasRestored) {
@@ -48,7 +51,7 @@ class RestoredInstall(
                 .orEmpty()
                 .filter { it.name != DataStoreFiles.BACKED_UP_SETTINGS }
                 .forEach { it.deleteRecursively() }
-        } else {
+        } else if (!marked) {
             markThisDevice()
         }
     }

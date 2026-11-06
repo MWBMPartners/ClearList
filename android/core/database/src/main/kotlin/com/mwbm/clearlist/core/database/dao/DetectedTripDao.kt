@@ -27,9 +27,6 @@ public interface DetectedTripDao {
     @Query("SELECT * FROM detected_trips WHERE calendarEventID = :calendarEventID")
     public suspend fun forCalendarEvent(calendarEventID: String): List<DetectedTripEntity>
 
-    @Query("DELETE FROM detected_trips WHERE id = :id")
-    public suspend fun delete(id: UUID): Int
-
     /** The trip card's ✕ (iOS `trip.isDismissed = true`). */
     @Query("UPDATE detected_trips SET isDismissed = 1 WHERE id = :id")
     public suspend fun dismiss(id: UUID): Int

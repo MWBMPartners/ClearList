@@ -198,7 +198,7 @@ private fun SoftRow(
         if (summary.total > 0) {
             StyleProgressBar(
                 summary.progress.toFloat(),
-                tokens.listColors(summary.list.accentColorHex).base,
+                tokens.listBaseColor(summary.list.accentColorHex),
                 Modifier.padding(start = 20.dp),
             )
         }

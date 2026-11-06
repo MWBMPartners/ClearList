@@ -4,11 +4,12 @@ import com.mwbm.clearlist.core.catalog.ItemCatalog
 import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.graphemeCount
+import com.mwbm.clearlist.core.catalog.graphemePrefix
 import com.mwbm.clearlist.core.common.QuantityFormat
+import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ItemUnit
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
-import java.text.BreakIterator
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -50,11 +51,7 @@ public object AddPanel {
     public const val BOUGHT_TOGETHER_LOOKBACK_DAYS: Long = 365
 
     /** Swift's `trimmingCharacters(in: .whitespaces)`: spaces and tabs, but not line breaks. */
-    public fun trimmedWhitespace(text: String): String =
-        text.trim {
-            it == '\t' ||
-                Character.getType(it) == Character.SPACE_SEPARATOR.toInt()
-        }
+    public fun trimmedWhitespace(text: String): String = SwiftText.trimmedOfSpaces(text)
 
     /** The lowercased names on a list, which no chip repeats. */
     public fun namesOnList(items: List<ListItem>): Set<String> = items.mapTo(HashSet()) { it.name.lowercase() }
@@ -204,9 +201,7 @@ public object AddPanel {
 
     /** A Bulk Add row as the sheet prints it: the first letter capitalised (it adds the name as pasted). */
     public fun bulkDisplayName(name: String): String {
-        if (name.isEmpty()) return name
-        val clusters = BreakIterator.getCharacterInstance().apply { setText(name) }
-        val end = clusters.following(0)
-        return name.substring(0, end).uppercase() + name.substring(end)
+        val first = name.graphemePrefix(1)
+        return first.uppercase() + name.substring(first.length)
     }
 }

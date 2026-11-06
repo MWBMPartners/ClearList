@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -190,9 +191,12 @@ internal class Money(
 @ReadOnlyComposable
 internal fun currentLocale(): Locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
 
+/** Remembered, so the charts' `remember(money)` keys hold across recompositions. */
 @Composable
-@ReadOnlyComposable
-internal fun money(code: String): Money = Money(code, currentLocale())
+internal fun money(code: String): Money {
+    val locale = currentLocale()
+    return remember(code, locale) { Money(code, locale) }
+}
 
 /**
  * Dates as iOS writes them, in the device's zone: Apple's `.abbreviated` and `.long` date styles are the locale's
@@ -204,19 +208,13 @@ internal class AnalyticsDates(
     private val locale: Locale,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    fun medium(at: Instant): String =
-        DateTimeFormatter
-            .ofLocalizedDate(FormatStyle.MEDIUM)
-            .withLocale(locale)
-            .withZone(zone)
-            .format(at)
+    // Immutable and thread-safe, so built once.
+    private val mediumDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withZone(zone)
+    private val longDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).withZone(zone)
 
-    fun long(at: Instant): String =
-        DateTimeFormatter
-            .ofLocalizedDate(FormatStyle.LONG)
-            .withLocale(locale)
-            .withZone(zone)
-            .format(at)
+    fun medium(at: Instant): String = mediumDate.format(at)
+
+    fun long(at: Instant): String = longDate.format(at)
 
     /** `.dateTime.month(.abbreviated).day()`. */
     fun monthDay(at: Instant): String = skeleton("MMMd", at)
@@ -241,9 +239,13 @@ internal class AnalyticsDates(
     }
 }
 
+/** Remembered per locale and zone (the zone is read each time, so a change of zone still shows). */
 @Composable
-@ReadOnlyComposable
-internal fun analyticsDates(): AnalyticsDates = AnalyticsDates(currentLocale())
+internal fun analyticsDates(): AnalyticsDates {
+    val locale = currentLocale()
+    val zone = ZoneId.systemDefault()
+    return remember(locale, zone) { AnalyticsDates(locale, zone) }
+}
 
 /** The section picker's titles (iOS `AnalyticsSection.label`). */
 @Composable

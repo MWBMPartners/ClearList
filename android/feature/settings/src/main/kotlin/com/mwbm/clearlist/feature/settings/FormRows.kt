@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -32,8 +31,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -47,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
@@ -57,36 +55,7 @@ import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 // share sheet's lists (`:feature:sharing` GroupedList.kt), measured against docs/ios-reference/settings/settings-*.
 
 /** A row's place in its section's card (iOS `RowPosition`): which corners it rounds, and whether a separator follows. */
-internal enum class RowPosition {
-    ONLY,
-    FIRST,
-    MIDDLE,
-    LAST,
-    ;
-
-    fun shape(radius: Dp): Shape =
-        when (this) {
-            ONLY -> RoundedCornerShape(radius)
-            FIRST -> RoundedCornerShape(topStart = radius, topEnd = radius)
-            MIDDLE -> RectangleShape
-            LAST -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
-        }
-
-    val hasRowBelow: Boolean get() = this == FIRST || this == MIDDLE
-
-    companion object {
-        fun of(
-            index: Int,
-            count: Int,
-        ): RowPosition =
-            when {
-                count <= 1 -> ONLY
-                index == 0 -> FIRST
-                index == count - 1 -> LAST
-                else -> MIDDLE
-            }
-    }
-}
+internal typealias RowPosition = FormRowPosition
 
 /** One section of the form: its header (with an icon, as iOS's `Label` headers), its rows, and its footer. */
 @Immutable

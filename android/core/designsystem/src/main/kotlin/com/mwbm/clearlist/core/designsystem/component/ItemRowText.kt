@@ -1,9 +1,9 @@
 package com.mwbm.clearlist.core.designsystem.component
 
+import com.mwbm.clearlist.core.catalog.graphemePrefix
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
-import java.text.BreakIterator
 import java.time.Duration
 import java.time.Instant
 
@@ -103,15 +103,10 @@ public object ItemRowText {
         val who =
             addedBy
                 ?.trim()
-                ?.let(::firstGrapheme)
+                ?.takeIf { it.isNotEmpty() }
+                ?.graphemePrefix(1)
                 ?.let { "$it · " }
                 .orEmpty()
         return who + shortAge(createdAt, now)
-    }
-
-    private fun firstGrapheme(text: String): String? {
-        if (text.isEmpty()) return null
-        val boundaries = BreakIterator.getCharacterInstance().apply { setText(text) }
-        return text.substring(0, boundaries.next())
     }
 }

@@ -360,9 +360,7 @@ fun MainShell(
                     }
                 }
                 composable<ListRoute> { entry ->
-                    // Closes only while it's the screen on top, so a list that goes as Back is pressed isn't popped twice.
-                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
-                    listScreen(entry.toRoute<ListRoute>().listId) { close() }
+                    listScreen(entry.toRoute<ListRoute>().listId, navController.closer(entry))
                 }
             }
             navigation<AnalyticsTab>(startDestination = AnalyticsRoute) {
@@ -375,22 +373,22 @@ fun MainShell(
                     }
                 }
                 composable<ReceiptsRoute> { entry ->
-                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
-                    receiptsScreen({ id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } }) { close() }
+                    receiptsScreen(
+                        { id -> navController.navigate(ReceiptRoute(id.toString())) { launchSingleTop = true } },
+                        navController.closer(entry),
+                    )
                 }
                 composable<ReceiptRoute> { entry ->
-                    // Closes only while it's the screen on top: a receipt deleted as Back is pressed isn't popped twice.
-                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
-                    receiptScreen(entry.toRoute<ReceiptRoute>().receiptId) { close() }
+                    receiptScreen(entry.toRoute<ReceiptRoute>().receiptId, navController.closer(entry))
                 }
                 composable<BasketTrackerRoute> { entry ->
-                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
-                    basketTrackerScreen({ id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } }) { close() }
+                    basketTrackerScreen(
+                        { id -> navController.navigate(BasketRoute(id.toString())) { launchSingleTop = true } },
+                        navController.closer(entry),
+                    )
                 }
                 composable<BasketRoute> { entry ->
-                    // Closes only while it's the screen on top: a basket deleted as Back is pressed isn't popped twice.
-                    val close = { if (navController.currentBackStackEntry == entry) navController.popBackStack() }
-                    basketScreen(entry.toRoute<BasketRoute>().basketId) { close() }
+                    basketScreen(entry.toRoute<BasketRoute>().basketId, navController.closer(entry))
                 }
             }
         }
@@ -444,47 +442,47 @@ private fun ShortcutReplies(viewModel: ShellViewModel) {
     }
 }
 
+/**
+ * Pops [entry] only while it's the screen on top, so a screen that goes as Back is pressed (a list, receipt or basket
+ * deleted, say) isn't popped twice.
+ */
+private fun NavHostController.closer(entry: NavBackStackEntry): () -> Unit = { if (currentBackStackEntry == entry) popBackStack() }
+
+/** A title, a message and OK: the alerts the shell shows. */
+@Composable
+private fun OkAlert(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
 /** A shortcut's reply: the intent's title, iOS's words, and OK. */
 @Composable
 fun ShortcutReplyDialog(
     reply: ShortcutReply,
     onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(reply.title) },
-        text = { Text(reply.message) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
-}
+) = OkAlert(reply.title, reply.message, onDismiss)
 
 /** "Couldn't Import Recipe" with its reason and OK (ContentView.swift:198-205, :784, :814). */
 @Composable
 fun RecipeNoticeDialog(
     notice: RecipeLinkNotice,
     onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.recipe_import_failed_title)) },
-        text = { Text(notice.message) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
-}
+) = OkAlert(stringResource(R.string.recipe_import_failed_title), notice.message, onDismiss)
 
 /** "Couldn't Save Changes" with why the phone refused a watch's tick, and OK (ContentView.swift:206-212). */
 @Composable
 fun WatchRefusalDialog(
     message: String,
     onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.watch_refused_title)) },
-        text = { Text(message) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
-}
+) = OkAlert(stringResource(R.string.watch_refused_title), message, onDismiss)
 
 /** "Couldn't Join List" with its reason and OK (ContentView.swift:198-205). */
 @Composable
@@ -497,10 +495,5 @@ fun JoinNoticeDialog(
             JoinNotice.SignInToJoin -> stringResource(R.string.join_sign_in_message)
             is JoinNotice.Failed -> notice.message
         }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.join_failed_title)) },
-        text = { Text(message) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-    )
+    OkAlert(stringResource(R.string.join_failed_title), message, onDismiss)
 }

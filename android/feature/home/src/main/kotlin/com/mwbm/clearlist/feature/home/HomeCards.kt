@@ -197,7 +197,7 @@ internal fun CompletionNudgeCard(
                 stringResource(R.string.home_archive),
                 Modifier
                     .clip(StyleMetrics.Capsule)
-                    .background(tokens.listColors(list.accentColorHex).base, StyleMetrics.Capsule)
+                    .background(tokens.listBaseColor(list.accentColorHex), StyleMetrics.Capsule)
                     .clickable(role = Role.Button, onClick = onArchive)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 style = appText(12f, tokens.onListColor, FontWeight.SemiBold),

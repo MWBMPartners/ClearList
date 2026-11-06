@@ -21,7 +21,4 @@ public interface UserCustomItemDao {
     /** The same, read once (the chip pool, and learning a typed item). */
     @Query("SELECT * FROM user_custom_items WHERE listTypeRaw = :listTypeRaw ORDER BY useCount DESC")
     public suspend fun forListType(listTypeRaw: String): List<UserCustomItemEntity>
-
-    @Query("DELETE FROM user_custom_items WHERE id = :id")
-    public suspend fun delete(id: String): Int
 }

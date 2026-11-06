@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.SwiftText
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
@@ -64,7 +65,7 @@ public sealed interface DeepLink {
                     val items = params["items"]?.takeIf { it.isNotEmpty() } ?: return null
                     AddItems(
                         listId = listId,
-                        items = items.split(',').map(::trimSpacesAndTabs).filter { it.isNotEmpty() },
+                        items = items.split(',').map(SwiftText::trimmedOfSpaces).filter { it.isNotEmpty() },
                         recipe = params["recipe"]?.takeIf { it.isNotEmpty() },
                     )
                 }
@@ -103,9 +104,5 @@ public sealed interface DeepLink {
             } catch (_: IllegalArgumentException) {
                 null
             }
-
-        /** Swift `trimmingCharacters(in: .whitespaces)`: spaces (Unicode Zs) and tabs, not line breaks. */
-        private fun trimSpacesAndTabs(text: String): String =
-            text.trim { it == '\t' || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() }
     }
 }

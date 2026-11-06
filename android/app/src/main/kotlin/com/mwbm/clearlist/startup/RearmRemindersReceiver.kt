@@ -8,7 +8,6 @@ import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -32,14 +31,9 @@ class RearmRemindersReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         if (intent.action !in ACTIONS) return
-        val pending = goAsync()
-        scope.launch {
-            try {
-                reminders.refresh()
-                listReminders.refresh()
-            } finally {
-                pending.finish()
-            }
+        finishAsync(scope) {
+            reminders.refresh()
+            listReminders.refresh()
         }
     }
 

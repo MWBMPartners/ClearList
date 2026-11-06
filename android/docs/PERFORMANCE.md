@@ -114,7 +114,7 @@ On the emulator, then, the app's own start-up is about a tenth of the launch. A 
 
 **What remains on the main thread.**
 - Waiting for the stores at the first injection, which in practice is waiting for the secrets' Keystore decryption whenever there is a session or a key: 157 ms on the loaded emulator. A phone does it in its TEE, so measure there. Taking it off means `AuthClient` not reading the session as it's made: the account state read asynchronously, with the gate or Home shown once it's known (a splash held by `setKeepOnScreenCondition`). iOS reads the Keychain synchronously at launch, so this would go further than iOS; decide after measuring on a phone (**owner decision** if it's large).
-- `RestoredInstall`'s marker check (a few `File.exists` and one `createNewFile`), which must come before any store opens.
+- `RestoredInstall`'s marker check (a few `File.exists`, and one `createNewFile` on the first launch only), which must come before any store opens.
 - Creating the notification channels (7.5 ms in the trace; Android needs them before the first notification).
 
 **To trace on the emulator:** `adb shell am start -W -S com.mwbm.clearlist/.MainActivity` (TotalTime) on a release build, or `adb shell atrace --async_start -b 65536 -a com.mwbm.clearlist am wm gfx view dalvik res aidl binder_driver sched`, a cold start, then `atrace --async_stop` with the same arguments into a file (Perfetto's UI opens it, or Android Studio's System Trace); `StartupBenchmarks` writes a Perfetto trace for every iteration beside its results.

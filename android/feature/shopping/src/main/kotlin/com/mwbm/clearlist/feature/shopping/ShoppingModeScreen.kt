@@ -242,7 +242,7 @@ internal fun SaveStorePrompt(
 
 /** The list's colour as this style draws it (iOS `accentColor`: `listColors(hex).base`; Ledger's is its ink). */
 @Composable
-internal fun listAccent(list: ClearList): Color = ClearlistTheme.tokens.listColors(list.accentColorHex).base
+internal fun listAccent(list: ClearList): Color = ClearlistTheme.tokens.listBaseColor(list.accentColorHex)
 
 @Composable
 private fun ShoppingModeScaffold(

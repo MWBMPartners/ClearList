@@ -15,9 +15,6 @@ import java.time.temporal.ChronoUnit
  * as stored, which the screen writes back (the repository marks it updated, as iOS's `apply` does).
  */
 public object ListScheduleForm {
-    /** "On"'s days, Sunday first, as iOS's `weekdaySymbols` (Sunday = 1). */
-    public val weekdaySymbols: List<String> = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-
     /** "Day of month": 1 to 28, so every month has it. */
     public val daysOfMonth: IntRange = 1..28
 

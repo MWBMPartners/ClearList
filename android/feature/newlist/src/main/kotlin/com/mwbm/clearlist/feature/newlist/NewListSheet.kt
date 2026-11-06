@@ -209,7 +209,7 @@ internal fun NewListContent(
         } else {
             Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
         }
-    val tint = ClearlistTheme.tokens.listColors(state.form.colorHex).base
+    val tint = ClearlistTheme.tokens.listBaseColor(state.form.colorHex)
     Column(Modifier.fillMaxSize().then(insets).semantics { paneTitle = title }) {
         NavigationBar(title, actions.onCancel)
         Column(
@@ -315,7 +315,7 @@ private fun TemplateSection(
             for (template in state.templates) {
                 val selected = state.chosenTemplate?.list?.key == template.list.key
                 val fill by animateColorAsState(
-                    if (selected) tokens.listColors(template.list.accentColorHex).base else tokens.colors.field,
+                    if (selected) tokens.listBaseColor(template.list.accentColorHex) else tokens.colors.field,
                     tween(150, easing = ClearlistEasing.EaseInOut),
                     label = "template chip",
                 )

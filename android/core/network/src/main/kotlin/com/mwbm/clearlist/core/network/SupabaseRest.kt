@@ -379,11 +379,13 @@ public class SupabaseRest(
         public const val MINIMAL: String = "return=minimal"
         private const val INVITE_LIFETIME_SECONDS = 7L * 24 * 3600
         private val random = SecureRandom()
+        private val NON_FINITE = setOf("NaN", "Infinity", "-Infinity")
 
         /** 128 bits from the CSPRNG as 32 lowercase hex characters, so the server never uses its own default. */
         internal fun newInviteToken(): String = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
 
-        private fun <T> decode(
+        /** [body] decoded, or [SupabaseError.DecodingFailed] (also SupabaseRpc's). */
+        internal fun <T> decode(
             body: String,
             decoder: DeserializationStrategy<T>,
         ): T =
@@ -408,7 +410,7 @@ public class SupabaseRest(
                 is JsonArray -> element.forEach(::requireFinite)
                 JsonNull -> Unit
                 is JsonPrimitive ->
-                    if (!element.isString && element.content in setOf("NaN", "Infinity", "-Infinity")) throw SupabaseError.EncodingFailed()
+                    if (!element.isString && element.content in NON_FINITE) throw SupabaseError.EncodingFailed()
             }
         }
     }

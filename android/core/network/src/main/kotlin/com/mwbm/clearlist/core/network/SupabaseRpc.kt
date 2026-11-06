@@ -8,7 +8,6 @@ import com.mwbm.clearlist.core.sync.ListAlertPrefs
 import com.mwbm.clearlist.core.sync.ListAlertsHost
 import com.mwbm.clearlist.core.sync.NotifyReply
 import com.mwbm.clearlist.core.sync.SyncJson
-import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -19,7 +18,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,7 +50,7 @@ public class SupabaseRpc(
 
     /** Joins a list. The server checks the token hash, expiry, revocation and use limit, then adds the membership. */
     public suspend fun acceptInvite(token: String): AcceptInviteResult =
-        decode(rpc("accept_invite", buildJsonObject { put("p_token", token) }), AcceptInviteResult.serializer())
+        SupabaseRest.decode(rpc("accept_invite", buildJsonObject { put("p_token", token) }), AcceptInviteResult.serializer())
 
     // Push and alerts
 
@@ -78,10 +76,10 @@ public class SupabaseRpc(
     }
 
     public suspend fun fetchListAlertPrefs(): ListAlertPrefs =
-        decode(rpc("clearlist_notification_prefs", JsonObject(emptyMap())), ListAlertPrefs.serializer())
+        SupabaseRest.decode(rpc("clearlist_notification_prefs", JsonObject(emptyMap())), ListAlertPrefs.serializer())
 
     public suspend fun setListAlertPrefs(prefs: ListAlertPrefs): ListAlertPrefs =
-        decode(
+        SupabaseRest.decode(
             rpc(
                 "clearlist_set_notification_prefs",
                 buildJsonObject {
@@ -167,14 +165,14 @@ public class SupabaseRpc(
     public suspend fun fetchRecipe(shareCode: String): SharedRecipe {
         val code = PagedPull.queryValue(shareCode) ?: throw SupabaseError.InvalidUrl()
         val reply = recipeGet("/rest/v1/recipes?share_code=eq.$code&select=*", "Recipe fetch failed")
-        return decode(reply, ListSerializer(SharedRecipe.serializer())).firstOrNull()
+        return SupabaseRest.decode(reply, ListSerializer(SharedRecipe.serializer())).firstOrNull()
             ?: throw SupabaseError.Http(404, "Recipe not found (code: $shareCode)")
     }
 
     public suspend fun fetchIngredients(recipeId: String): List<SharedRecipeIngredient> {
         val id = PagedPull.queryValue(recipeId) ?: throw SupabaseError.InvalidUrl()
         val reply = recipeGet("/rest/v1/recipe_ingredients?recipe_id=eq.$id&order=sort_order.asc&select=*", "Ingredients fetch failed")
-        return decode(reply, ListSerializer(SharedRecipeIngredient.serializer()))
+        return SupabaseRest.decode(reply, ListSerializer(SharedRecipeIngredient.serializer()))
     }
 
     /**
@@ -231,7 +229,7 @@ public class SupabaseRpc(
                 } catch (e: IllegalArgumentException) {
                     throw SupabaseError.DecodingFailed(e.message ?: "parse-receipt")
                 } ?: throw SupabaseError.DecodingFailed("parse-receipt returned no object")
-            val receipt = decode(json["receipt"]?.toString() ?: "null", SupabaseReceipt.serializer())
+            val receipt = SupabaseRest.decode(json["receipt"]?.toString() ?: "null", SupabaseReceipt.serializer())
             return ReceiptResponse(receipt, ScanBalance.from(json))
         }
 
@@ -239,18 +237,6 @@ public class SupabaseRpc(
             body: String,
             fallback: String,
         ): String = SupabaseError.messageIn(body) ?: fallback
-
-        private fun <T> decode(
-            body: String,
-            decoder: DeserializationStrategy<T>,
-        ): T =
-            try {
-                SyncJson.decodeFromString(decoder, body)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IllegalArgumentException) {
-                throw SupabaseError.DecodingFailed(e.message ?: "unexpected response")
-            }
     }
 }
 

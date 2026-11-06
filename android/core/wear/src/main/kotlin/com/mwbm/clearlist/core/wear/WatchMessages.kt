@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.wear
 
+import com.mwbm.clearlist.core.common.Ids
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -197,7 +198,7 @@ public sealed interface WatchMessage {
         public fun uuidString(id: UUID): String = id.toString().uppercase(Locale.ROOT)
 
         /** Foundation's `UUID(uuidString:)`: any case, the 8-4-4-4-12 form only. */
-        public fun parseUuid(text: String): UUID? = if (UUID_FORM.matches(text)) runCatching { UUID.fromString(text) }.getOrNull() else null
+        public fun parseUuid(text: String): UUID? = Ids.parse(text)
 
         /** `timeIntervalSince1970`. */
         public fun seconds(instant: Instant): Double = instant.epochSecond + instant.nano / 1e9
@@ -210,7 +211,5 @@ public sealed interface WatchMessage {
                 .getOrNull()
                 ?.takeIf { whole > Long.MIN_VALUE && whole < Long.MAX_VALUE }
         }
-
-        private val UUID_FORM = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
     }
 }

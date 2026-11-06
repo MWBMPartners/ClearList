@@ -78,6 +78,7 @@ import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.formCardColor
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
@@ -393,7 +394,7 @@ private fun SignInPrompt(
     val colors = tokens.colors
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        Symbol("person.2.circle", 56f, tokens.listColors(accentHex).base)
+        Symbol("person.2.circle", 56f, tokens.listBaseColor(accentHex))
         Spacer(Modifier.height(18.dp))
         BasicText(
             stringResource(R.string.share_sign_in_title),
@@ -633,7 +634,7 @@ private fun InviteRowView(
                 )
         }
     val label = stringResource(R.string.share_invite_link_label, kind)
-    val accent = state.list?.let { tokens.listColors(it.accentColorHex).base } ?: colors.accent
+    val accent = state.list?.let { tokens.listBaseColor(it.accentColorHex) } ?: colors.accent
     var menuOpen by remember { mutableStateOf(false) }
     val revoke = SwipeAction(stringResource(R.string.share_revoke), "xmark.circle", tokens.system.red) { actions.revoke(row.invite) }
     val shape = position.shape(CARD_RADIUS)
@@ -648,7 +649,7 @@ private fun InviteRowView(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(cardColor())
+                    .background(formCardColor())
                     .separator(position, CARD_PADDING + INVITE_TEXT_OFFSET)
                     .padding(start = CARD_PADDING, end = 8.dp, top = ROW_PADDING, bottom = ROW_PADDING),
                 verticalAlignment = Alignment.CenterVertically,

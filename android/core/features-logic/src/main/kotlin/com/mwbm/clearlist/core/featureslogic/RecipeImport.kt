@@ -33,9 +33,6 @@ public data class ParsedRecipe(
  * network code.
  */
 public object RecipeImport {
-    /** Largest page buffered or parsed. */
-    public const val MAX_RESPONSE_BYTES: Int = 5 * 1024 * 1024
-
     public const val NOT_VALID_URL: String = "The URL is not valid."
     public const val NO_RECIPE_FOUND: String = "No recipe data found on this page."
     public const val PARSING_FAILED: String = "Could not parse the recipe data."

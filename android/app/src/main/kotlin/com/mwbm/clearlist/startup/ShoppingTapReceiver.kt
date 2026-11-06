@@ -8,7 +8,6 @@ import com.mwbm.clearlist.core.platform.ShoppingTap
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -29,13 +28,8 @@ class ShoppingTapReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         val tap = ShoppingTap.from(intent) ?: return
-        val pending = goAsync()
-        scope.launch {
-            try {
-                toggles.toggle(tap.listId, tap.itemId, targetChecked = !tap.isChecked, accountScope = tap.accountScope)
-            } finally {
-                pending.finish()
-            }
+        finishAsync(scope) {
+            toggles.toggle(tap.listId, tap.itemId, targetChecked = !tap.isChecked, accountScope = tap.accountScope)
         }
     }
 }

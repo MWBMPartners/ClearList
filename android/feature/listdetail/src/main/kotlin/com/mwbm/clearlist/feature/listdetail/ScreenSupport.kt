@@ -89,7 +89,7 @@ internal fun rowsBackground(list: ClearList): Color {
 /** The list's colour as this style draws it (iOS `accentColor`: `listColors(hex).base`; Ledger's is its ink). */
 @Composable
 @ReadOnlyComposable
-internal fun listAccent(list: ClearList): Color = ClearlistTheme.tokens.listColors(list.accentColorHex).base
+internal fun listAccent(list: ClearList): Color = ClearlistTheme.tokens.listBaseColor(list.accentColorHex)
 
 /** The time rows measure ages and due dates against ("Added 5 min. ago", "Overdue"); fixed in screenshots. */
 internal val LocalNow: ProvidableCompositionLocal<() -> Instant> = staticCompositionLocalOf { Instant::now }

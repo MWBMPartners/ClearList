@@ -6,6 +6,7 @@ import com.mwbm.clearlist.core.data.ListRows
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.RememberedEmoji
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.ListItemEntity
 import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.database.entity.storageScope
 import com.mwbm.clearlist.core.database.entity.toDomain
@@ -47,32 +48,30 @@ public class RoomListStore(
     override fun archivedLists(scope: String): Flow<List<ClearList>> =
         listDao.observeArchivedLists(scope).map { rows -> rows.map { it.toDomain() } }
 
+    /** The list a stored item is on, as the domain keys it (no scope for a personal list). */
+    private val ListItemEntity.listKey: ListKey get() = ListKey(listId, accountScope.takeUnless { it == PERSONAL_SCOPE })
+
     override fun visibleItems(scope: String): Flow<Map<ListKey, List<ListItem>>> =
         itemDao.observeVisibleItems(scope).map { rows ->
-            rows.groupBy({ ListKey(it.listId, it.accountScope.takeUnless { scope -> scope == PERSONAL_SCOPE }) }, { it.toDomain() })
+            rows.groupBy({ it.listKey }, { it.toDomain() })
         }
 
     override fun dueItems(scope: String): Flow<List<Pair<ListItem, ClearList>>> =
         combine(listDao.observeHomeLists(scope), itemDao.observeOpenDueItems(scope)) { lists, rows ->
             val byKey = lists.associate { row -> row.toDomain().let { it.key to it } }
             rows.mapNotNull { row ->
-                val list = byKey[ListKey(row.listId, row.accountScope.takeUnless { it == PERSONAL_SCOPE })] ?: return@mapNotNull null
+                val list = byKey[row.listKey] ?: return@mapNotNull null
                 row.toDomain() to list
             }
         }
 
     override fun scheduledLists(scope: String): Flow<List<Pair<ClearList, List<ListItem>>>> =
-        combine(listDao.observeScheduledLists(scope), itemDao.observeVisibleItems(scope)) { lists, rows ->
-            val items =
-                rows.groupBy({
-                    ListKey(
-                        it.listId,
-                        it.accountScope.takeUnless { stored ->
-                            stored == PERSONAL_SCOPE
-                        },
-                    )
-                }, { it.toDomain() })
-            lists.map { row -> row.toDomain().let { list -> list to items[list.key].orEmpty() } }
+        combine(listDao.observeScheduledLists(scope), itemDao.observeVisibleItems(scope)) { rows, itemRows ->
+            val lists = rows.map { it.toDomain() }
+            // Only the scheduled lists' items are converted (this re-runs on every list or item write).
+            val keys = lists.mapTo(HashSet()) { it.key }
+            val items = itemRows.filter { it.listKey in keys }.groupBy({ it.listKey }, { it.toDomain() })
+            lists.map { list -> list to items[list.key].orEmpty() }
         }
 
     override fun householdMeName(): Flow<String?> = householdDao.observeCurrentUsers().map { it.firstOrNull()?.name }

@@ -152,14 +152,17 @@ internal fun CombinedShoppingMode(
             canEdit = item.canEdit,
         )
     }
+    // Remembered: the summary's spring recomposes this every frame, and the rows don't change with it.
+    val sections = remember(content, remembered) { content.sections.map { section -> section.category to section.items.map(row) } }
+    val collected = remember(content, remembered) { content.collected.map(row) }
     // The material blurs the shop under the summary (Android 12 and later; earlier ones draw only its wash).
     val blur by animateDpAsState(if (state.showsSummary) MATERIAL_BLUR else 0.dp, ClearlistMotion.iosSpring(0.4, 0.75), label = "material")
     Box(Modifier.fillMaxSize()) {
         ShoppingScaffold(
             title = "${content.displayEmoji} $name",
-            accent = ClearlistTheme.tokens.listColors(content.accentColorHex).base,
-            sections = content.sections.map { section -> section.category to section.items.map(row) },
-            collected = content.collected.map(row),
+            accent = ClearlistTheme.tokens.listBaseColor(content.accentColorHex),
+            sections = sections,
+            collected = collected,
             checkedCount = content.checkedCount,
             totalCount = content.totalCount,
             progress = content.progress,

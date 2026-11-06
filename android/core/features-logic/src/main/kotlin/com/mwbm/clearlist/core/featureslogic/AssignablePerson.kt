@@ -1,8 +1,8 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.catalog.graphemePrefix
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.model.ListItem
-import java.text.BreakIterator
 
 /** Someone an item can be given to (iOS `AssignablePerson`, `ServicesListAssignments.swift`). */
 public data class AssignablePerson(
@@ -21,8 +21,7 @@ public data class AssignablePerson(
     val initial: String get() {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return "?"
-        val clusters = BreakIterator.getCharacterInstance().apply { setText(trimmed) }
-        return trimmed.substring(0, clusters.next()).uppercase()
+        return trimmed.graphemePrefix(1).uppercase()
     }
 
     public companion object {

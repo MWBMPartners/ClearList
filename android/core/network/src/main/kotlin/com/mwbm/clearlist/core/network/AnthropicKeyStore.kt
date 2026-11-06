@@ -1,5 +1,7 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.common.SwiftText
+
 /**
  * The person's own Anthropic API key, used for receipt scans once the free
  * ones run out (iOS `ClaudeReceiptService.apiKey`, Keychain account
@@ -20,8 +22,7 @@ public interface AnthropicKeyStore {
         public const val ACCOUNT: String = "anthropicAPIKey"
 
         /** The key to store for [entered], or null to remove it. Swift `.whitespaces`: tab and the space separators. */
-        public fun trimmed(entered: String): String? =
-            entered.trim { it == '\t' || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() }.ifEmpty { null }
+        public fun trimmed(entered: String): String? = SwiftText.trimmedOfSpaces(entered).ifEmpty { null }
     }
 }
 

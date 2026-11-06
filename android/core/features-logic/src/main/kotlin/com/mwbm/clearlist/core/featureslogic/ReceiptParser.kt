@@ -102,6 +102,10 @@ public object ReceiptParser {
 
     private val months = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
 
+    /** [writtenDate]'s two forms, compiled once (it runs for every OCR line). */
+    private val dayFirstDate = icu("""\b(\d{1,2})(?:st|nd|rd|th)?\s+($months)\w*\.?,?\s+(\d{4})\b""", ignoreCase = true)
+    private val monthFirstDate = icu("""\b($months)\w*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", ignoreCase = true)
+
     private fun formatter(pattern: String): DateTimeFormatter =
         DateTimeFormatter.ofPattern(pattern, Locale.UK).withResolverStyle(ResolverStyle.STRICT)
 
@@ -149,13 +153,11 @@ public object ReceiptParser {
      * `NSDataDetector` for written dates; these are the forms receipts print.
      */
     private fun writtenDate(line: String): LocalDate? {
-        val dayFirst = icu("""\b(\d{1,2})(?:st|nd|rd|th)?\s+($months)\w*\.?,?\s+(\d{4})\b""", ignoreCase = true)
-        val monthFirst = icu("""\b($months)\w*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", ignoreCase = true)
-        dayFirst.find(line)?.let { match ->
+        dayFirstDate.find(line)?.let { match ->
             val (day, month, year) = match.destructured
             date(year, month, day)?.let { return it }
         }
-        monthFirst.find(line)?.let { match ->
+        monthFirstDate.find(line)?.let { match ->
             val (month, day, year) = match.destructured
             date(year, month, day)?.let { return it }
         }

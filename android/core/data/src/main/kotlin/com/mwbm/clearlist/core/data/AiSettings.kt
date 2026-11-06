@@ -28,11 +28,7 @@ public class AiSettings(
             )
 
         public val MASTER_KEY: String = MASTER.key
-        public val ADDING_ITEMS_KEY: String = AppSetting.AI_ADDING_ITEMS.key
         public val READING_LISTS_KEY: String = AppSetting.AI_READING_LISTS.key
-        public val READING_SPENDING_KEY: String = AppSetting.AI_READING_SPENDING.key
-        public val CREATING_LISTS_KEY: String = AppSetting.AI_CREATING_LISTS.key
-        public val CHECKING_OFF_KEY: String = AppSetting.AI_CHECKING_OFF.key
 
         public val PERMISSION_KEYS: List<String> = PERMISSIONS.map { it.key }
     }

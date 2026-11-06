@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 
@@ -231,36 +231,7 @@ internal fun SectionGap(first: Boolean) {
 }
 
 /** A row's place in its section's card: which corners it rounds, and whether a separator follows. */
-internal enum class RowPosition {
-    ONLY,
-    FIRST,
-    MIDDLE,
-    LAST,
-    ;
-
-    fun shape(): Shape =
-        when (this) {
-            ONLY -> RoundedCornerShape(CARD_RADIUS)
-            FIRST -> RoundedCornerShape(topStart = CARD_RADIUS, topEnd = CARD_RADIUS)
-            MIDDLE -> RectangleShape
-            LAST -> RoundedCornerShape(bottomStart = CARD_RADIUS, bottomEnd = CARD_RADIUS)
-        }
-
-    val hasRowBelow: Boolean get() = this == FIRST || this == MIDDLE
-
-    companion object {
-        fun of(
-            index: Int,
-            count: Int,
-        ): RowPosition =
-            when {
-                count <= 1 -> ONLY
-                index == 0 -> FIRST
-                index == count - 1 -> LAST
-                else -> MIDDLE
-            }
-    }
-}
+internal typealias RowPosition = FormRowPosition
 
 /** A row on a section's card: at least 52 tall, its content 16 in, a point's separator below unless it's the last. */
 @Composable
@@ -269,7 +240,7 @@ internal fun FormRow(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val shape = position.shape()
+    val shape = position.shape(CARD_RADIUS)
     val separator = ShareColors.separator()
     Row(
         Modifier

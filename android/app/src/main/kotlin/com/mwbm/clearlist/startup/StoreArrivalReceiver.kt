@@ -8,7 +8,6 @@ import com.mwbm.clearlist.core.platform.GmsGeofencing
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -39,14 +38,7 @@ class StoreArrivalReceiver : BroadcastReceiver() {
                         null -> return
                     }
             }
-        val pending = goAsync()
-        scope.launch {
-            try {
-                work()
-            } finally {
-                pending.finish()
-            }
-        }
+        finishAsync(scope, work)
     }
 
     companion object {

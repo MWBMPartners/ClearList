@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -37,8 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -52,7 +49,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ListIcon
@@ -60,6 +56,7 @@ import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
 import com.mwbm.clearlist.core.designsystem.component.ItemRowText
 import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
@@ -81,38 +78,7 @@ import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.sync.ItemAttribution
 
 /** A row's place in its section, for Soft's cards (iOS `RowPosition`). */
-internal enum class RowPosition {
-    ONLY,
-    FIRST,
-    MIDDLE,
-    LAST,
-    ;
-
-    /** Soft's card piece: rounded where the section's card has its corners. */
-    fun shape(radius: Dp): Shape =
-        when (this) {
-            ONLY -> RoundedCornerShape(radius)
-            FIRST -> RoundedCornerShape(topStart = radius, topEnd = radius)
-            MIDDLE -> RectangleShape
-            LAST -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
-        }
-
-    /** Rows with another below them in the section draw a separator. */
-    val hasRowBelow: Boolean get() = this == FIRST || this == MIDDLE
-
-    companion object {
-        fun of(
-            index: Int,
-            count: Int,
-        ): RowPosition =
-            when {
-                count <= 1 -> ONLY
-                index == 0 -> FIRST
-                index == count - 1 -> LAST
-                else -> MIDDLE
-            }
-    }
-}
+internal typealias RowPosition = FormRowPosition
 
 /** One row of the item list, in order (iOS's plain `List` rows: titles are rows, not sticky headers). */
 @Immutable
@@ -460,14 +426,21 @@ internal fun ItemRowFor(
     val zone = LocalZone.current()
     val use24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val due = item.dueDate
-    val relative =
-        DateUtils
-            .getRelativeTimeSpanString(
-                item.createdAt.toEpochMilli(),
-                now.toEpochMilli(),
-                DateUtils.MINUTE_IN_MILLIS,
-                DateUtils.FORMAT_ABBREV_RELATIVE,
-            ).toString()
+    // "Added 5 min ago" shows only on a shared list (ItemSecondLine), so only a shared list's rows format it.
+    val addedText =
+        if (list.isSharedRemotely) {
+            val relative =
+                DateUtils
+                    .getRelativeTimeSpanString(
+                        item.createdAt.toEpochMilli(),
+                        now.toEpochMilli(),
+                        DateUtils.MINUTE_IN_MILLIS,
+                        DateUtils.FORMAT_ABBREV_RELATIVE,
+                    ).toString()
+            ItemAttribution.addedText(relative, item.addedBy, isShared = true)
+        } else {
+            null
+        }
     ItemRow(
         name = item.name,
         isChecked = item.isChecked,
@@ -487,7 +460,7 @@ internal fun ItemRowFor(
                 recipeSource = item.recipeSource,
                 checkedBy = item.checkedBy,
                 isShared = list.isSharedRemotely,
-                addedText = ItemAttribution.addedText(relative, item.addedBy, list.isSharedRemotely),
+                addedText = addedText,
             ),
         compactMeta = ItemRowText.compactMeta(list.isSharedRemotely, item.isChecked, item.addedBy, item.createdAt, now),
         isMine = assignee?.isMe == true,

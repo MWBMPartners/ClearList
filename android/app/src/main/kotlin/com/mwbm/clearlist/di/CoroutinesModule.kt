@@ -32,10 +32,6 @@ annotation class IoDispatcher
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
-annotation class DefaultDispatcher
-
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
 annotation class MainDispatcher
 
 @Module
@@ -44,10 +40,6 @@ object CoroutinesModule {
     @Provides
     @IoDispatcher
     fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO
-
-    @Provides
-    @DefaultDispatcher
-    fun defaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
 
     @Provides
     @MainDispatcher

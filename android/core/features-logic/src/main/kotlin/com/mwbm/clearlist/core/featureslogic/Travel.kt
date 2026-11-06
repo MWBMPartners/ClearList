@@ -168,6 +168,9 @@ public object TravelParsing {
             "round trip",
         )
 
+    /** Every airline, hotel and travel word, normalised once ([isTravelText] runs per calendar event). */
+    private val travelWords: List<String> = (airlineKeywords + hotelKeywords + travelKeywords).map { normalizedWords(it) }
+
     /** Airport codes and their cities; codes also mark text as travel. */
     private val airportCodeToCity =
         mapOf(
@@ -253,12 +256,16 @@ public object TravelParsing {
     /** Calendar detection: any travel word, airline, hotel or airport code. [text] keeps its case for the code check. */
     public fun isTravelText(text: String): Boolean {
         val words = normalizedWords(text)
-        return (airlineKeywords + hotelKeywords + travelKeywords).any { containsPhrase(it, words) } || airportCities(text).isNotEmpty()
+        return travelWords.any { it in words } || airportCities(text).isNotEmpty()
     }
 
     /** Phrases naming where a trip goes; [destination] reads the place after them. */
     public val tripPhrases: List<String> =
         listOf("trip to ", "travel to ", "traveling to ", "travelling to ", "flying to ", "flight to ", "headed to ")
+
+    /** [tripPhrases] as case-insensitive patterns, compiled once (they're immutable and thread-safe). */
+    private val tripPhrasePatterns: List<Pattern> =
+        tripPhrases.map { Pattern.compile(Pattern.quote(it), Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE) }
 
     /** Travel words common in everyday shared text: they only back up another sign. */
     private val ambiguousKeywords = setOf("check-in", "check-out", "southwest", "headed to ")
@@ -290,13 +297,10 @@ public object TravelParsing {
      */
     public fun destination(text: String): String? {
         val matches =
-            tripPhrases
-                .mapNotNull { phrase ->
-                    Pattern
-                        .compile(
-                            Pattern.quote(phrase),
-                            Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE,
-                        ).matcher(text)
+            tripPhrasePatterns
+                .mapNotNull { pattern ->
+                    pattern
+                        .matcher(text)
                         .takeIf { it.find() }
                         ?.let {
                             it.start() to

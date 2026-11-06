@@ -158,7 +158,7 @@ internal fun BuyAgainSheet(
     val tokens = ClearlistTheme.tokens
     val accent =
         state.target?.accentColorHex?.let { hex ->
-            if (state.accentAsStored) Rgb.fromHex(hex).toColor() else tokens.listColors(hex).base
+            if (state.accentAsStored) Rgb.fromHex(hex).toColor() else tokens.listBaseColor(hex)
         }
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = true, containerColor = glassColor(sheet)) {
         val form = state.form

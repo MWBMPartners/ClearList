@@ -239,7 +239,7 @@ private fun ArchivedRow(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val list = entry.list
-    val accent = tokens.listColors(list.accentColorHex).base
+    val accent = tokens.listBaseColor(list.accentColorHex)
     val total = entry.stats.totalCount
     val restoreLabel = stringResource(R.string.archive_restore)
     SwipeActionsRow(
@@ -351,7 +351,7 @@ private fun ArchivedListContent(
     val tokens = ClearlistTheme.tokens
     val colors = tokens.colors
     val list = entry.list
-    val accent = tokens.listColors(list.accentColorHex).base
+    val accent = tokens.listBaseColor(list.accentColorHex)
     val locale = currentLocale()
     val density = LocalDensity.current
     // Loaded once, as the iOS view's `.task` does: the learned route for the list's store and the person's emoji.
@@ -361,7 +361,7 @@ private fun ArchivedListContent(
         learned = actions.learnedLayout(list)
         remembered = actions.rememberedEmoji()
     }
-    val sections = ArchivedListDetail.sections(entry.stats.items, learned)
+    val sections = remember(entry.stats.items, learned) { ArchivedListDetail.sections(entry.stats.items, learned) }
     Column(Modifier.fillMaxSize().semantics { paneTitle = list.name }) {
         SheetBar {
             GlassCircle(stringResource(R.string.archive_back), onBack, Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {

@@ -9,7 +9,6 @@ import com.mwbm.clearlist.core.platform.ClearlistNotifications
 import com.mwbm.clearlist.di.ApplicationScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -31,13 +30,6 @@ class ListReminderReceiver : BroadcastReceiver() {
     ) {
         val (id, notice) = AlarmManagerDueReminderAlarms.notice(intent) ?: return
         ClearlistNotifications.postReminder(context, id, notice)
-        val pending = goAsync()
-        scope.launch {
-            try {
-                reminders.refresh()
-            } finally {
-                pending.finish()
-            }
-        }
+        finishAsync(scope) { reminders.refresh() }
     }
 }

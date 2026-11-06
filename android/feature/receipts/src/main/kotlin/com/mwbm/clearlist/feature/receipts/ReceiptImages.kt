@@ -99,31 +99,6 @@ internal object ReceiptBitmaps {
         return upright(decoded, orientation)
     }
 
-    /**
-     * A picked image decoded upright, sampled down only while its longest side stays at least [side] (the detector
-     * then fits it into [side] × [side], as iOS asks Photos for its 1200-point image); null when it can't be read.
-     */
-    fun decodeAtLeast(
-        resolver: ContentResolver,
-        uri: Uri,
-        side: Int,
-    ): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        (resolver.openInputStream(uri) ?: return null).use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
-        val decoded =
-            resolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: return null
-        val orientation =
-            resolver.openInputStream(uri)?.use {
-                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            } ?: ExifInterface.ORIENTATION_NORMAL
-        return upright(decoded, orientation)
-    }
-
     /** [bitmap] turned as its EXIF [orientation] says. */
     fun upright(
         bitmap: Bitmap,

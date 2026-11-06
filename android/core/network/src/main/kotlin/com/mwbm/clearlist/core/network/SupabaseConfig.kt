@@ -5,7 +5,6 @@ public data class SupabaseConfig(
     val url: String,
     val anonKey: String,
 ) {
-    val restUrl: String get() = "$url/rest/v1"
     val authUrl: String get() = "$url/auth/v1"
     val functionsUrl: String get() = "$url/functions/v1"
 

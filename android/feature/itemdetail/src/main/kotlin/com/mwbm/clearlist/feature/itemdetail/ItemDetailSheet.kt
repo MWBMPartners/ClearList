@@ -227,7 +227,7 @@ internal fun ItemDetailSheet(
     var confirmingDelete by rememberSaveable { mutableStateOf(initialDeleteConfirm) }
     val list = state.list
     val item = state.item
-    val accent = list?.let { ClearlistTheme.tokens.listColors(it.accentColorHex).base } ?: ClearlistTheme.colors.accent
+    val accent = list?.let { ClearlistTheme.tokens.listBaseColor(it.accentColorHex) } ?: ClearlistTheme.colors.accent
     val background by animateColorAsState(sheetColor(sheet.currentDetent, ClearlistTheme.tokens.darkMode), label = "sheet")
 
     LocalSheetWindow.current.Show(sheet, finish, showsGrabber = true, containerColor = background) {

@@ -2,7 +2,6 @@ package com.mwbm.clearlist.wear
 
 import android.content.Context
 import android.net.Uri
-import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
@@ -89,8 +88,6 @@ class DataLayerWatchPhone(
             action()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: ApiException) {
-            fallback
         } catch (_: Exception) {
             fallback
         }

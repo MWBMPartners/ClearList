@@ -21,8 +21,6 @@ import com.mwbm.clearlist.core.database.RoomNutritionCacheStore
 import com.mwbm.clearlist.core.database.RoomRecentReceipts
 import com.mwbm.clearlist.core.database.RoomRememberedEmoji
 import com.mwbm.clearlist.core.database.RoomSharedListStore
-import com.mwbm.clearlist.core.database.dao.AisleMemoryDao
-import com.mwbm.clearlist.core.database.dao.AppliedInboxOperationDao
 import com.mwbm.clearlist.core.database.dao.ClearListDao
 import com.mwbm.clearlist.core.database.dao.CustomEmojiMappingDao
 import com.mwbm.clearlist.core.database.dao.DetectedTripDao
@@ -32,10 +30,6 @@ import com.mwbm.clearlist.core.database.dao.LoyaltyCardDao
 import com.mwbm.clearlist.core.database.dao.NutritionCacheDao
 import com.mwbm.clearlist.core.database.dao.PurchaseHistoryDao
 import com.mwbm.clearlist.core.database.dao.ReceiptDao
-import com.mwbm.clearlist.core.database.dao.RecipeDao
-import com.mwbm.clearlist.core.database.dao.StoreLocationDao
-import com.mwbm.clearlist.core.database.dao.TrackedBasketDao
-import com.mwbm.clearlist.core.database.dao.UserCustomItemDao
 import com.mwbm.clearlist.core.datastore.DataStoreAppSettings
 import com.mwbm.clearlist.core.datastore.DataStorePreferenceStore
 import com.mwbm.clearlist.core.datastore.EncryptedAnthropicKeyStore
@@ -82,8 +76,6 @@ object DatabaseModule {
 
     @Provides fun listItemDao(db: ClearlistDatabase): ListItemDao = db.listItemDao()
 
-    @Provides fun recipeDao(db: ClearlistDatabase): RecipeDao = db.recipeDao()
-
     @Provides fun purchaseHistoryDao(db: ClearlistDatabase): PurchaseHistoryDao = db.purchaseHistoryDao()
 
     @Provides fun receiptDao(db: ClearlistDatabase): ReceiptDao = db.receiptDao()
@@ -92,21 +84,11 @@ object DatabaseModule {
 
     @Provides fun householdMemberDao(db: ClearlistDatabase): HouseholdMemberDao = db.householdMemberDao()
 
-    @Provides fun trackedBasketDao(db: ClearlistDatabase): TrackedBasketDao = db.trackedBasketDao()
-
-    @Provides fun userCustomItemDao(db: ClearlistDatabase): UserCustomItemDao = db.userCustomItemDao()
-
     @Provides fun detectedTripDao(db: ClearlistDatabase): DetectedTripDao = db.detectedTripDao()
 
     @Provides fun nutritionCacheDao(db: ClearlistDatabase): NutritionCacheDao = db.nutritionCacheDao()
 
-    @Provides fun aisleMemoryDao(db: ClearlistDatabase): AisleMemoryDao = db.aisleMemoryDao()
-
     @Provides fun customEmojiMappingDao(db: ClearlistDatabase): CustomEmojiMappingDao = db.customEmojiMappingDao()
-
-    @Provides fun storeLocationDao(db: ClearlistDatabase): StoreLocationDao = db.storeLocationDao()
-
-    @Provides fun appliedInboxOperationDao(db: ClearlistDatabase): AppliedInboxOperationDao = db.appliedInboxOperationDao()
 
     @Provides
     @Singleton

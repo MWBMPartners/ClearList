@@ -8,7 +8,6 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.mwbm.clearlist.R
 import kotlinx.serialization.Serializable
-import kotlin.reflect.KClass
 
 // Type-safe routes. Each tab is a nested graph with its own back stack (iOS gives each tab its own NavigationStack).
 
@@ -54,26 +53,19 @@ data class BasketRoute(
     val basketId: String,
 )
 
-/** The two tabs (ContentView.swift:60-73), with iOS's titles and icons: the system tab bar's, and the style bar's. */
+/** The two tabs (ContentView.swift:60-73), with iOS's titles. Their icons are the design system's (`styleTab`). */
 enum class ShellTab(
     val graph: Any,
+    /** The tab's first screen. */
     private val root: Any,
-    private val graphClass: KClass<*>,
     @param:StringRes val title: Int,
-    /** The system tab bar's icon (ContentView.swift:62, :71). */
-    val systemSymbol: String,
-    /** The style tab bar's icon (ViewsComponentsStyleKit.swift:20). */
-    val styleSymbol: String,
 ) {
-    LISTS(ListsTab, HomeRoute, ListsTab::class, R.string.tab_lists, "list.bullet", "list.bullet"),
-    ANALYTICS(AnalyticsTab, AnalyticsRoute, AnalyticsTab::class, R.string.tab_analytics, "chart.bar.fill", "chart.bar"),
+    LISTS(ListsTab, HomeRoute, R.string.tab_lists),
+    ANALYTICS(AnalyticsTab, AnalyticsRoute, R.string.tab_analytics),
     ;
 
     /** Whether [destination] is on this tab. */
-    fun contains(destination: NavDestination?): Boolean = destination?.hierarchy?.any { it.hasRoute(graphClass) } == true
-
-    /** Whether [destination] is this tab's first screen, where the style tab bar shows. */
-    fun isRoot(destination: NavDestination?): Boolean = destination?.hasRoute(root::class) == true
+    fun contains(destination: NavDestination?): Boolean = destination?.hierarchy?.any { it.hasRoute(graph::class) } == true
 
     companion object {
         /** The tab [destination] is on; Lists before anything is shown. */

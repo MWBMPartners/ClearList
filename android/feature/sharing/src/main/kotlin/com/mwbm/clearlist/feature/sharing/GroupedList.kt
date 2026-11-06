@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -17,47 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.formCardColor
 
 /** A row's place in its section's card (iOS `RowPosition`): which corners it rounds, and whether a separator follows. */
-internal enum class RowPosition {
-    ONLY,
-    FIRST,
-    MIDDLE,
-    LAST,
-    ;
-
-    fun shape(radius: Dp): Shape =
-        when (this) {
-            ONLY -> RoundedCornerShape(radius)
-            FIRST -> RoundedCornerShape(topStart = radius, topEnd = radius)
-            MIDDLE -> RectangleShape
-            LAST -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
-        }
-
-    val hasRowBelow: Boolean get() = this == FIRST || this == MIDDLE
-
-    companion object {
-        fun of(
-            index: Int,
-            count: Int,
-        ): RowPosition =
-            when {
-                count <= 1 -> ONLY
-                index == 0 -> FIRST
-                index == count - 1 -> LAST
-                else -> MIDDLE
-            }
-    }
-}
+internal typealias RowPosition = FormRowPosition
 
 /**
  * A section of an inset-grouped list (iOS 26 `List` with `styledList` and `styledRow`): the header, then its rows on
@@ -128,7 +96,7 @@ internal fun GroupedRow(
             .fillMaxWidth()
             .padding(horizontal = CARD_INSET)
             .clip(shape)
-            .background(cardColor(), shape)
+            .background(formCardColor(), shape)
             .then(modifier)
             .separator(position, separatorStart)
             .heightIn(min = 52.dp)
@@ -136,13 +104,6 @@ internal fun GroupedRow(
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
-}
-
-/** The card's fill: the style's surface, Tint's field grey (its canvas is white). */
-@Composable
-internal fun cardColor(): Color {
-    val tokens = ClearlistTheme.tokens
-    return if (tokens.style == ClearlistStyle.TINT) tokens.colors.field else tokens.colors.surface
 }
 
 /** The hairline under a row with another below it. */

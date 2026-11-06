@@ -55,7 +55,7 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.wear.WatchInboxError
 import com.mwbm.clearlist.core.wear.WatchMessage
 import com.mwbm.clearlist.core.wear.WatchToggle
-import com.mwbm.clearlist.shell.NEW_LIST_TAG
+import com.mwbm.clearlist.feature.home.NEW_LIST_TAG
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication

@@ -77,7 +77,7 @@ internal fun settingsSections(
         appearanceSection(state, actions, onCurrency),
         shoppingSection(state, actions),
         routesSection(state.data, onResetRoute),
-        featuresSection(state, actions, onLoyaltyCards, onHousehold, onStoreLocations),
+        featuresSection(onLoyaltyCards, onHousehold, onStoreLocations),
         receiptAiSection(state, actions),
         aiSection(state, actions, onAiShortcuts),
         travelSection(state, actions, calendarAccess),
@@ -346,8 +346,6 @@ private fun shoppingSection(
 
 @Composable
 private fun featuresSection(
-    state: SettingsState,
-    actions: SettingsActions,
     onLoyaltyCards: () -> Unit,
     onHousehold: () -> Unit,
     onStoreLocations: () -> Unit,

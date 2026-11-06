@@ -25,8 +25,13 @@ SCALE = 0.57  # artwork share of the layer: its farthest ink (the tick's tip) th
 FEATHER = 0.04  # edge fade, as a share of the artwork
 
 
+def tile_colour(art):
+    """The artwork's flat tile colour, from its top rows."""
+    return tuple(int(v) for v in np.median(np.asarray(art)[:8].reshape(-1, 3), axis=0))
+
+
 def layers(art, px, scale):
-    bg = tuple(int(v) for v in np.median(np.asarray(art)[:8].reshape(-1, 3), axis=0))
+    """The artwork scaled to [scale] of a [px] square layer, edge faded out, as RGBA on transparent."""
     side = round(px * scale)
     small = art.resize((side, side), Image.LANCZOS)
     arr = np.asarray(small).astype(float)
@@ -37,16 +42,16 @@ def layers(art, px, scale):
     o = (px - side) // 2
     out[o:o + side, o:o + side, :3] = arr
     out[o:o + side, o:o + side, 3] = alpha * 255
-    return bg, out
+    return out
 
 
 def write_style(art, res, suffix, densities=DENSITIES):
     """One style's three layers and adaptive-icon XMLs into [res]; [suffix] is "" (the main icon) or "_ledger"."""
-    bg, _ = layers(art, 108, SCALE)
+    bg = tile_colour(art)
     hexbg = "#FF%02X%02X%02X" % bg
     for name, d in densities.items():
         px = round(108 * d)
-        _, fg = layers(art, px, SCALE)
+        fg = layers(art, px, SCALE)
         Image.fromarray(fg.astype("uint8"), "RGBA").save(
             res / f"mipmap-{name}/ic_launcher{suffix}_foreground.webp", quality=95, method=6)
     (res / f"drawable/ic_launcher{suffix}_background.xml").write_text(
@@ -57,7 +62,7 @@ def write_style(art, res, suffix, densities=DENSITIES):
         '    android:viewportHeight="108">\n'
         f'    <path android:fillColor="{hexbg}" android:pathData="M0,0h108v108h-108z" />\n</vector>\n')
     # Monochrome: ink = distance from the tile colour past the image noise, boosted so the pale bars survive theming.
-    _, big = layers(art, 432, SCALE)
+    big = layers(art, 432, SCALE)
     dist = np.abs(big[..., :3] - np.array(bg)).max(axis=2)
     a = np.clip((dist - 14) * 6, 0, 255) * (big[..., 3] / 255)
     mono = np.zeros((432, 432, 4), dtype="uint8")
@@ -72,8 +77,8 @@ def write_style(art, res, suffix, densities=DENSITIES):
         f'    <foreground android:drawable="@mipmap/ic_launcher{suffix}_foreground" />\n'
         f'    <monochrome android:drawable="@drawable/ic_launcher{suffix}_monochrome" />\n'
         "</adaptive-icon>\n")
-    for f in (f"ic_launcher{suffix}.xml", f"ic_launcher{suffix}_round.xml"):
-        (res / "mipmap-anydpi" / f).write_text(xml)
+    # The manifests' roundIcon names this same adaptive icon: the launcher masks it to its shape either way.
+    (res / "mipmap-anydpi" / f"ic_launcher{suffix}.xml").write_text(xml)
     return hexbg
 
 
@@ -81,8 +86,10 @@ def main():
     ios = SRC.parent.parent
     # Native is the main icon (and Wear's); each other style is a launcher alias the app switches to (LauncherIcon).
     for style in STYLES:
-        path = Path(sys.argv[1]) if len(sys.argv) > 1 and style == "native" else (
-            SRC if style == "native" else ios / f"AppIcon-{style.capitalize()}.appiconset/AppIcon-Light.png")
+        if style == "native":
+            path = Path(sys.argv[1]) if len(sys.argv) > 1 else SRC
+        else:
+            path = ios / f"AppIcon-{style.capitalize()}.appiconset/AppIcon-Light.png"
         art = Image.open(path).convert("RGB")
         suffix = "" if style == "native" else f"_{style}"
         print(style, write_style(art, ROOT / "app/src/main/res", suffix))
