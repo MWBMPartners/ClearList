@@ -49,6 +49,8 @@ import com.mwbm.clearlist.core.data.SignInFlow
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -222,7 +224,16 @@ internal fun DeleteAccountSheet(
         Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
             SheetBar(
                 "",
-                leading = { SheetButton(stringResource(R.string.settings_cancel), enabled = !state.isDeleting, onClick = close) },
+                BAR_HEIGHT,
+                BAR_CENTRE,
+                leading = {
+                    SheetButton(
+                        stringResource(R.string.settings_cancel),
+                        sheetButtonText(),
+                        enabled = !state.isDeleting,
+                        onClick = close,
+                    )
+                },
             )
             BasicText(
                 title,

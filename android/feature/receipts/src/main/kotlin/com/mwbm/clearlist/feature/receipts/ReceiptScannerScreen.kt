@@ -66,6 +66,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -230,7 +232,21 @@ internal fun ReceiptScannerSheet(
         val inPlace = LocalSheetsInPlace.current
         Column(Modifier.fillMaxSize()) {
             if (!reviewing) {
-                SheetBar(stringResource(R.string.scanner_title), leading = { SheetButton(stringResource(R.string.scanner_cancel), close) })
+                SheetBar(
+                    stringResource(R.string.scanner_title),
+                    SHEET_BAR_HEIGHT,
+                    SHEET_BAR_CENTRE,
+                    sheetBarTitle(),
+                    centredOnly = true,
+                    leading = {
+                        SheetButton(
+                            stringResource(R.string.scanner_cancel),
+                            sheetButtonText(),
+                            glassDarkFill = SystemGlass,
+                            onClick = close,
+                        )
+                    },
+                )
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.phase) {

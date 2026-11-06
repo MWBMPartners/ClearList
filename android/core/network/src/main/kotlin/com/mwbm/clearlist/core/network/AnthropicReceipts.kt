@@ -176,7 +176,7 @@ public class AnthropicReceiptClient(
          */
         public fun replyText(body: String): String {
             val envelope = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
-            val stopReason = (envelope?.get("stop_reason") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val stopReason = envelope?.string("stop_reason")
             val content = envelope?.get("content") as? JsonArray
             if (stopReason != "end_turn" || content == null) throw ClaudeReceiptError.ResponseParsingFailed()
             val text =

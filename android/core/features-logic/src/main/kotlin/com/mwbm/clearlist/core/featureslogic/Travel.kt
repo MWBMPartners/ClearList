@@ -42,7 +42,16 @@ public object TravelParsing {
             ?.first
 
     /** Runs of letters and digits, each user-perceived character judged by its first code point (Swift `Character.isLetter`/`isNumber`). */
-    private fun wordRuns(text: String): List<String> {
+    private fun wordRuns(text: String): List<String> = runs(text, ::isLetterOrNumber)
+
+    /**
+     * The runs of user-perceived characters in [text] whose first code point is [kept], in order; any other character
+     * ends a run.
+     */
+    private inline fun runs(
+        text: String,
+        kept: (codePoint: Int) -> Boolean,
+    ): List<String> {
         val runs = mutableListOf<String>()
         val run = StringBuilder()
         val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
@@ -50,7 +59,7 @@ public object TravelParsing {
         var end = characters.next()
         while (end != BreakIterator.DONE) {
             val character = text.substring(start, end)
-            if (isLetterOrNumber(character.codePointAt(0))) {
+            if (kept(character.codePointAt(0))) {
                 run.append(character)
             } else if (run.isNotEmpty()) {
                 runs += run.toString()
@@ -230,26 +239,8 @@ public object TravelParsing {
     /** Airport codes in [text], in order. Only capitals count, so "man" or "sin" in prose don't trigger a trip. */
     private fun airportCodes(text: String): List<String> = letterRuns(text).filter { it in airportCodeToCity }
 
-    private fun letterRuns(text: String): List<String> {
-        val runs = mutableListOf<String>()
-        val run = StringBuilder()
-        val characters = BreakIterator.getCharacterInstance().apply { setText(text) }
-        var start = characters.first()
-        var end = characters.next()
-        while (end != BreakIterator.DONE) {
-            val character = text.substring(start, end)
-            if (Character.isLetter(character.codePointAt(0))) {
-                run.append(character)
-            } else if (run.isNotEmpty()) {
-                runs += run.toString()
-                run.clear()
-            }
-            start = end
-            end = characters.next()
-        }
-        if (run.isNotEmpty()) runs += run.toString()
-        return runs
-    }
+    /** Runs of letters, each user-perceived character judged by its first code point (Swift `Character.isLetter`). */
+    private fun letterRuns(text: String): List<String> = runs(text) { Character.isLetter(it) }
 
     private fun airportCities(text: String): List<String> = airportCodes(text).mapNotNull(airportCodeToCity::get)
 

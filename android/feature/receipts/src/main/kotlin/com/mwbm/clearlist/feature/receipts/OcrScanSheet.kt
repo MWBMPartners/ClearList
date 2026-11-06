@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +74,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.tactile
@@ -225,9 +226,28 @@ internal fun OcrScanSheet(
             // between them and the card, with "N items found" where iOS has it.
             SheetBar(
                 stringResource(R.string.ocr_title),
-                height = if (previewing) PREVIEW_BAR_HEIGHT else 66.dp,
-                leading = { SheetButton(stringResource(R.string.ocr_cancel), close) },
-                trailing = { if (previewing) SheetButton(stringResource(R.string.ocr_rescan), actions.pickAgain) },
+                height = if (previewing) PREVIEW_BAR_HEIGHT else SHEET_BAR_HEIGHT,
+                centre = SHEET_BAR_CENTRE,
+                titleStyle = sheetBarTitle(),
+                centredOnly = true,
+                leading = {
+                    SheetButton(
+                        stringResource(R.string.ocr_cancel),
+                        sheetButtonText(),
+                        glassDarkFill = SystemGlass,
+                        onClick = close,
+                    )
+                },
+                trailing = {
+                    if (previewing) {
+                        SheetButton(
+                            stringResource(R.string.ocr_rescan),
+                            sheetButtonText(),
+                            glassDarkFill = SystemGlass,
+                            onClick = actions.pickAgain,
+                        )
+                    }
+                },
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.phase) {
@@ -479,12 +499,8 @@ private const val MIN_LABEL_CONTRAST = 1.5f
 /** SwiftUI's `Divider`: a hairline in UIKit's separator colour. */
 @Composable
 private fun Hairline() {
-    Box(Modifier.fillMaxWidth().height(Dp.Hairline).background(separatorColor()))
+    Box(Modifier.fillMaxWidth().height(Dp.Hairline).background(systemSeparator()))
 }
-
-@Composable
-@ReadOnlyComposable
-private fun separatorColor(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99545458) else Color(0x4A3C3C43)
 
 /** A row's place in its card: which corners it rounds, and whether a hairline follows. */
 private enum class RowPlace {

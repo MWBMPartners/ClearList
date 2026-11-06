@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.share
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,12 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -49,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
 import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -127,85 +122,6 @@ internal fun Symbol(
 ) {
     val drawable = ClearlistIcons.forSymbol(name) ?: return
     Image(painterResource(drawable), null, modifier.size((points * 1.25f).dp), colorFilter = ColorFilter.tint(tint))
-}
-
-/** iOS 26's toolbar glass as a flat surface: a soft shadow on light screens, a faint rim on dark ones. */
-@Composable
-internal fun Modifier.glass(shape: Shape): Modifier {
-    val tokens = ClearlistTheme.tokens
-    return if (tokens.darkMode) {
-        background(Color(0xFF2C2C2E), shape).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
-    } else {
-        shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .background(Color.White, shape)
-    }
-}
-
-/**
- * The sheet's bar (iOS's inline navigation title with its toolbar): Cancel and the confirming button on glass, the
- * title centred between them when it fits there, else from the leading edge, cut short as UIKit's is.
- */
-@Composable
-internal fun SheetBar(
-    title: String,
-    leading: @Composable () -> Unit,
-    trailing: @Composable () -> Unit,
-) {
-    Layout(
-        content = {
-            Box { leading() }
-            BasicText(
-                title,
-                Modifier.semantics { heading() },
-                style = systemText(17f, ShareColors.label(), FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box { trailing() }
-        },
-        modifier = Modifier.fillMaxWidth().height(SHEET_BAR_HEIGHT).padding(horizontal = 16.dp),
-    ) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val start = measurables[0].measure(loose)
-        val end = measurables[2].measure(loose)
-        val gap = 8.dp.roundToPx()
-        val leadingEdge = if (start.width > 0) start.width + gap else 0
-        val trailingEdge = constraints.maxWidth - if (end.width > 0) end.width + gap else 0
-        val text = measurables[1].measure(loose.copy(maxWidth = (trailingEdge - leadingEdge).coerceAtLeast(0)))
-        val margin = maxOf(leadingEdge, constraints.maxWidth - trailingEdge)
-        val centred = (constraints.maxWidth - text.width) / 2
-        val x = if (text.width <= constraints.maxWidth - 2 * margin) centred else leadingEdge
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            val middle = BAR_CENTRE.roundToPx()
-            start.placeRelative(0, middle - start.height / 2)
-            text.placeRelative(x, middle - text.height / 2)
-            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
-        }
-    }
-}
-
-/**
- * A bar's text button on iOS 26's glass capsule, 44 tall. Off, it does nothing and TalkBack says so, but it's drawn as
- * it is on: iOS 26 draws a sheet's disabled confirmation button undimmed (sharetarget-nolists' Add).
- */
-@Composable
-internal fun SheetButton(
-    text: String,
-    modifier: Modifier = Modifier,
-    weight: FontWeight = FontWeight.Normal,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val shape = StyleMetrics.Capsule
-    Box(
-        modifier
-            .height(44.dp)
-            .glass(shape)
-            .clip(shape)
-            .clickable(enabled = enabled, interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp),
-        contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = systemText(17f, ShareColors.label(), weight), maxLines = 1) }
 }
 
 /** A section's header (iOS 26's sentence-case Form headers), the first closer to the bar. */
@@ -349,9 +265,15 @@ private val ROW_VERTICAL_PADDING = 14.5.dp
 private val ROW_MIN_HEIGHT = 52.dp
 private val SEPARATOR = 1.dp
 
-/** iOS 26's bar: the content 66 below the sheet's top, the title and buttons 37 down (sharetarget-*, as settings-*). */
-private val SHEET_BAR_HEIGHT = 66.dp
-private val BAR_CENTRE = 37.dp
+/**
+ * iOS 26's bar ([com.mwbm.clearlist.core.designsystem.component.SheetBar]): the content 66 below the sheet's top, the
+ * title and buttons 37 down (sharetarget-*, as settings-*), Cancel and the confirming button on glass.
+ */
+internal val SHEET_BAR_HEIGHT = 66.dp
+internal val BAR_CENTRE = 37.dp
+
+/** Under the bar's buttons in dark mode: UIKit's #2C2C2E (the extension has no style of its own). */
+internal val SystemGlass = Color(0xFF2C2C2E)
 
 /** A first section without a header: its card 106 below the sheet's top (sharetarget-nolists, sharetarget-travel). */
 private val FIRST_SECTION_TOP = 40.dp

@@ -37,6 +37,21 @@ public object DataStoreFiles {
     public const val BACKED_UP_SETTINGS: String = DataStoreAppSettings.FILE_NAME + SUFFIX
 
     public fun directory(context: Context): File = File(context.applicationContext.filesDir, DIRECTORY)
+
+    /**
+     * The Preferences DataStore over [name]'s file in [directory], doing its disk work on [scope]. A damaged file starts
+     * empty rather than failing every launch (a damaged queue starts empty on iOS too).
+     */
+    internal fun preferences(
+        directory: File,
+        name: String,
+        scope: CoroutineScope,
+    ): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = scope,
+            produceFile = { File(directory, name + SUFFIX) },
+        )
 }
 
 /**
@@ -130,12 +145,7 @@ public class DataStoreAppSettings private constructor(
             directory.mkdirs()
 
             suspend fun file(name: String): SettingsFile {
-                val dataStore =
-                    PreferenceDataStoreFactory.create(
-                        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-                        scope = scope,
-                        produceFile = { File(directory, name + DataStoreFiles.SUFFIX) },
-                    )
+                val dataStore = DataStoreFiles.preferences(directory, name, scope)
                 return SettingsFile(dataStore, dataStore.data.first())
             }
             // Both at once (M14c): the start-up waits for the slower read, not for one after the other.

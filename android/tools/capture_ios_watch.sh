@@ -54,11 +54,6 @@ for screen in "${screens[@]}"; do
   sleep "${CLEARLIST_IOS_SETTLE:-6}"
   xcrun simctl io "$udid" screenshot "$work/$screen.png" > /dev/null 2>&1
   # 256 colours: small enough to keep in git.
-  python3 - "$work/$screen.png" "$out/$screen.png" <<'PY'
-import sys
-from PIL import Image
-image = Image.open(sys.argv[1]).convert("RGB")
-image.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(sys.argv[2], optimize=True)
-PY
+  python3 "$android/tools/shrink_screenshot.py" --keep-size "$work/$screen.png" "$out/$screen.png"
   echo "$screen.png"
 done

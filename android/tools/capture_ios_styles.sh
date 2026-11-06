@@ -34,13 +34,7 @@ for style in native ledger tint soft compact; do
     sleep 6
     xcrun simctl io "$udid" screenshot "$work/$style-$mode.png" > /dev/null 2>&1
     # 1000 px tall, 256 colours: small enough to keep in git.
-    python3 - "$work/$style-$mode.png" "$out/lists-$style-$mode.png" <<'PY'
-import sys
-from PIL import Image
-image = Image.open(sys.argv[1]).convert("RGB")
-image.thumbnail((1000, 1000))
-image.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(sys.argv[2], optimize=True)
-PY
+    python3 "$android/tools/shrink_screenshot.py" "$work/$style-$mode.png" "$out/lists-$style-$mode.png"
     echo "lists-$style-$mode.png"
   done
 done

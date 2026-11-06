@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -43,7 +42,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,7 +53,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
@@ -64,7 +61,10 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
@@ -126,8 +126,8 @@ internal fun QuickAddMoreSheet(
     val shown = remember(sections, search) { AddPanel.filteredSections(sections, search) }
     LargeSheet(onDismiss) { close ->
         Column(Modifier.fillMaxSize()) {
-            SheetBar(stringResource(R.string.more_title, listType.displayName), trailing = {
-                SheetButton(stringResource(R.string.list_done), accent, FontWeight.SemiBold, onClick = close)
+            SheetBar(stringResource(R.string.more_title, listType.displayName), SHEET_BAR_HEIGHT, trailing = {
+                SheetButton(stringResource(R.string.list_done), appText(17f, accent, FontWeight.SemiBold), onClick = close)
             })
             LazyColumn(Modifier.weight(1f).testTag(MORE_LIST_TAG), contentPadding = PaddingValues(bottom = 96.dp)) {
                 shown.forEachIndexed { index, section ->
@@ -206,9 +206,15 @@ internal fun BulkAddSheet(
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 stringResource(R.string.bulk_title),
-                leading = { SheetButton(stringResource(R.string.cancel), colors.accent, FontWeight.Normal, onClick = close) },
+                SHEET_BAR_HEIGHT,
+                leading = { SheetButton(stringResource(R.string.cancel), appText(17f, colors.accent, FontWeight.Normal), onClick = close) },
                 trailing = {
-                    SheetButton(stringResource(R.string.bulk_add, count), colors.accent, FontWeight.SemiBold, enabled = count > 0) {
+                    SheetButton(
+                        stringResource(R.string.bulk_add, count),
+                        // Greyed while nothing is chosen.
+                        appText(17f, if (count > 0) colors.accent else colors.textTertiary, FontWeight.SemiBold),
+                        enabled = count > 0,
+                    ) {
                         onAdd(names.filterIndexed { index, _ -> selected[index] })
                         close()
                     }
@@ -330,78 +336,6 @@ private fun GroupedRow(
 }
 
 /**
- * A sheet's navigation bar (iOS 26 inline title in a sheet's `NavigationStack`): glass buttons 16 in, the title
- * centred between them, or from the leading edge when it's too long to centre. It's [height] tall, its title and
- * buttons centred [centre] below its top (its middle by default); a Form sheet's is 66 with them 37 down, as Settings
- * measured it.
- */
-@Composable
-internal fun SheetBar(
-    title: String,
-    leading: (@Composable () -> Unit)? = null,
-    height: Dp = SHEET_BAR_HEIGHT,
-    centre: Dp? = null,
-    trailing: @Composable () -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    Layout(
-        content = {
-            Box { leading?.invoke() }
-            BasicText(
-                title,
-                Modifier.semantics { heading() },
-                style = appText(17f, colors.text, FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box { trailing() }
-        },
-        modifier = Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp),
-    ) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val start = measurables[0].measure(loose)
-        val end = measurables[2].measure(loose)
-        val gap = 8.dp.roundToPx()
-        val leadingEdge = if (start.width > 0) start.width + gap else 0
-        val trailingEdge = constraints.maxWidth - if (end.width > 0) end.width + gap else 0
-        val text = measurables[1].measure(loose.copy(maxWidth = (trailingEdge - leadingEdge).coerceAtLeast(0)))
-        // Centred only when it fits between equal margins on both sides, as UIKit's inline title does; "All
-        // Grocery / Shopping Items" beside Done starts at the leading edge (docs/ios-reference/components/more-*).
-        val margin = maxOf(leadingEdge, constraints.maxWidth - trailingEdge)
-        val centred = (constraints.maxWidth - text.width) / 2
-        val x = if (text.width <= constraints.maxWidth - 2 * margin) centred else leadingEdge
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            val middle = centre?.roundToPx() ?: (constraints.maxHeight / 2)
-            start.placeRelative(0, middle - start.height / 2)
-            text.placeRelative(x, middle - text.height / 2)
-            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
-        }
-    }
-}
-
-/** A sheet bar's text button on iOS 26's glass capsule, 44 tall. */
-@Composable
-internal fun SheetButton(
-    text: String,
-    color: Color,
-    weight: FontWeight,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val colors = ClearlistTheme.colors
-    val shape = StyleMetrics.Capsule
-    Box(
-        Modifier
-            .height(44.dp)
-            .glass(shape)
-            .clip(shape)
-            .clickable(enabled = enabled, interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp),
-        contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = appText(17f, if (enabled) color else colors.textTertiary, weight), maxLines = 1) }
-}
-
-/**
  * iOS 26's search field at the foot of a sheet (`.searchable`): a glass capsule 28 in from the sides over a fade of
  * the list behind it, with the magnifying glass and "Search items…".
  */
@@ -457,7 +391,8 @@ private fun SearchField(
 internal const val MORE_LIST_TAG: String = "quick-add-more"
 internal const val SEARCH_TAG: String = "quick-add-search"
 
-private val SHEET_BAR_HEIGHT = 76.dp
+/** The list screen's large sheets' bar: 76 tall, its title and buttons in its middle. */
+internal val SHEET_BAR_HEIGHT = 76.dp
 private val GROUPED_CARD_INSET = 16.dp
 private val GROUPED_TEXT_INSET = 32.dp
 private val GROUPED_RADIUS = 26.dp

@@ -35,6 +35,8 @@ import com.mwbm.clearlist.core.designsystem.ListColors
 import com.mwbm.clearlist.core.designsystem.component.ListColourSwatches
 import com.mwbm.clearlist.core.designsystem.component.ListKindPicker
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.model.ClearList
@@ -70,7 +72,7 @@ internal fun ListLookSheet(
     LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = true, containerColor = lookSheetBackground()) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
             SheetBar(title, height = FORM_BAR_HEIGHT, centre = FORM_BAR_CENTRE, trailing = {
-                SheetButton(stringResource(R.string.list_done), tokens.colors.text, FontWeight.SemiBold, onClick = close)
+                SheetButton(stringResource(R.string.list_done), appText(17f, tokens.colors.text, FontWeight.SemiBold), onClick = close)
             })
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),

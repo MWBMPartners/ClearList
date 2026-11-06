@@ -58,8 +58,10 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 
 /** The Currency picker's search field, for tests (iOS gives it none). */
@@ -98,7 +100,14 @@ internal fun CurrencyPicker(
     BackHandler(enabled = active) { cancel() }
     Box(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         Column(Modifier.fillMaxSize()) {
-            if (!active) SheetBar(title, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
+            if (!active) {
+                SheetBar(
+                    title,
+                    BAR_HEIGHT,
+                    BAR_CENTRE,
+                    leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) },
+                )
+            }
             LazyColumn(
                 Modifier.weight(1f),
                 state = listState,

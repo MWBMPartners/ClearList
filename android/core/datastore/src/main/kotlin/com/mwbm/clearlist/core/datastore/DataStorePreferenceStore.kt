@@ -2,10 +2,7 @@ package com.mwbm.clearlist.core.datastore
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mwbm.clearlist.core.sync.PreferenceStore
@@ -129,13 +126,7 @@ public class DataStorePreferenceStore private constructor(
         }
     }
 
-    private fun dataStore(name: String): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create(
-            // A damaged file starts empty rather than failing every launch (a damaged queue starts empty on iOS too).
-            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-            scope = scope,
-            produceFile = { File(directory, name + SUFFIX) },
-        )
+    private fun dataStore(name: String): DataStore<Preferences> = DataStoreFiles.preferences(directory, name, scope)
 
     public companion object {
         /** Keys kept per account: each prefix is followed by the scope and a dot (iOS `clearlist.coopQueue.<scope>.…`). */
@@ -144,7 +135,6 @@ public class DataStorePreferenceStore private constructor(
         /** The file of keys that aren't kept per account. */
         public const val DEVICE_FILE: String = "clearlist"
         private const val SCOPE_FILE_PREFIX = "clearlist.scope."
-        private const val SUFFIX = ".preferences_pb"
 
         /** The account scope a key belongs to, or null for a device-wide key. */
         public fun scopeOf(key: String): String? {
@@ -181,13 +171,13 @@ public class DataStorePreferenceStore private constructor(
                 directory
                     .listFiles()
                     .orEmpty()
-                    .filter { it.isFile && it.name.endsWith(SUFFIX) }
-                    .map { it.name.removeSuffix(SUFFIX) }
+                    .filter { it.isFile && it.name.endsWith(DataStoreFiles.SUFFIX) }
+                    .map { it.name.removeSuffix(DataStoreFiles.SUFFIX) }
                     .filter { it == DEVICE_FILE || scopeOfFile(it) != null }
             // Every file at once (M14c): the start-up waits for the slowest read, not for each in turn.
             coroutineScope {
                 for (name in (names + DEVICE_FILE).distinct()) {
-                    val file = File(directory, name + SUFFIX)
+                    val file = File(directory, name + DataStoreFiles.SUFFIX)
                     // Emptied by its account's deletion: nothing of the account is left behind, not even its id.
                     if (name != DEVICE_FILE && file.length() == 0L) {
                         file.delete()

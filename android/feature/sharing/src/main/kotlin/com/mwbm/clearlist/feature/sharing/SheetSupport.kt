@@ -1,122 +1,17 @@
 package com.mwbm.clearlist.feature.sharing
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
-
-/**
- * A sheet's navigation bar (iOS 26 inline title in a sheet's `NavigationStack`), as the other sheets draw it
- * (`:feature:itemdetail` SheetSupport.kt): glass buttons 16 in, the title centred between them, or from the leading
- * edge when it's too long to centre. It's [height] tall, its title and buttons centred [centre] below its top.
- */
-@Composable
-internal fun SheetBar(
-    title: String,
-    height: Dp,
-    centre: Dp,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    val colors = ClearlistTheme.colors
-    Layout(
-        content = {
-            Box { leading?.invoke() }
-            BasicText(
-                title,
-                Modifier.semantics { heading() },
-                style = appText(17f, colors.text, FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box { trailing?.invoke() }
-        },
-        modifier = Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp),
-    ) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val start = measurables[0].measure(loose)
-        val end = measurables[2].measure(loose)
-        val gap = 8.dp.roundToPx()
-        val leadingEdge = if (start.width > 0) start.width + gap else 0
-        val trailingEdge = constraints.maxWidth - if (end.width > 0) end.width + gap else 0
-        val text = measurables[1].measure(loose.copy(maxWidth = (trailingEdge - leadingEdge).coerceAtLeast(0)))
-        val margin = maxOf(leadingEdge, constraints.maxWidth - trailingEdge)
-        val centred = (constraints.maxWidth - text.width) / 2
-        val x = if (text.width <= constraints.maxWidth - 2 * margin) centred else leadingEdge
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            val middle = centre.roundToPx()
-            start.placeRelative(0, middle - start.height / 2)
-            text.placeRelative(x, middle - text.height / 2)
-            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
-        }
-    }
-}
-
-/**
- * A sheet bar's text button on iOS 26's glass capsule, 44 tall. iOS 26 draws a disabled one as it draws an enabled
- * one (name-*.png: Save with the field empty), so [enabled] changes only what it does and what TalkBack says.
- */
-@Composable
-internal fun SheetButton(
-    text: String,
-    color: Color,
-    weight: FontWeight,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val shape = StyleMetrics.Capsule
-    Box(
-        modifier
-            .height(44.dp)
-            .glass(shape)
-            .clip(shape)
-            .clickable(enabled = enabled, interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp),
-        contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = appText(17f, color, weight), maxLines = 1) }
-}
-
-/** iOS 26's toolbar glass as a flat surface: a soft shadow on light screens, a faint rim on dark ones. */
-@Composable
-internal fun Modifier.glass(shape: Shape): Modifier {
-    val tokens = ClearlistTheme.tokens
-    return if (tokens.darkMode) {
-        background(tokens.colors.field, shape).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
-    } else {
-        shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .background(Color.White, shape)
-    }
-}
 
 /**
  * An SF Symbol at [pointSize] in [tint] (SwiftUI `Image(systemName:).font(.app(size:))`): Material glyphs fill about

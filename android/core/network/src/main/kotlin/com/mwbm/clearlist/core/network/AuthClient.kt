@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.common.Ids
 import com.mwbm.clearlist.core.common.ServerBounds
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -23,7 +24,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Request
@@ -123,7 +123,7 @@ public class AuthClient(
     public var pendingDeletion: AccountDeletionAttempt? = loaded.deletionAttempt
         private set
     private val deletionFlight = AccountDeletionFlight()
-    private val gate = AccountRequestGate(session?.scope ?: GUEST_SCOPE, transport)
+    private val gate = AccountRequestGate(session?.scope ?: ClearList.GUEST_SCOPE, transport)
 
     /** Refreshes outlive the caller that started them: a rotated token must be saved even if that caller is cancelled. */
     private val background = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
@@ -202,7 +202,7 @@ public class AuthClient(
         if (hasPendingAccountDeletion) throw SupabaseError.AccountLifecycle(TRANSITION_BLOCKED)
         transitions.prepare()
         saveAuthState(PersistedAuthState.SIGNED_OUT)
-        commitTransition(GUEST_SCOPE)
+        commitTransition(ClearList.GUEST_SCOPE)
         session = null
         publishAccount()
         transitions.completed()
@@ -309,7 +309,7 @@ public class AuthClient(
             persistSignedOutState = { saveAuthState(PersistedAuthState.SIGNED_OUT) },
             commit = {
                 pendingDeletion = null
-                commitTransition(GUEST_SCOPE)
+                commitTransition(ClearList.GUEST_SCOPE)
                 session = null
                 publishAccount()
                 transitions.completed()
@@ -396,9 +396,7 @@ public class AuthClient(
         val expiresAt = clock().plusSeconds(auth.expiresIn).epochSecond
         val metadata = auth.user.metadata
         val name =
-            listOf("full_name", "name").firstNotNullOfOrNull { key ->
-                (metadata?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
-            }
+            listOf("full_name", "name").firstNotNullOfOrNull { key -> metadata?.string(key) }
         return AuthReply(SupabaseSession(auth.accessToken, auth.refreshToken, expiresAt, auth.user.id), auth.user.email, name)
     }
 
@@ -533,7 +531,6 @@ public class AuthClient(
     )
 
     public companion object {
-        public const val GUEST_SCOPE: String = "guest"
         private const val REFRESH_MARGIN_SECONDS = 60L
         private const val PROACTIVE_LEAD_SECONDS = 120L
         private const val TRANSITION_BLOCKED =

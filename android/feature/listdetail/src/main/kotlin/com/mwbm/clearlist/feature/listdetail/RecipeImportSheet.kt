@@ -58,6 +58,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -135,7 +137,14 @@ internal fun RecipeImportSheet(
         Column(Modifier.fillMaxSize().then(insets).semantics { paneTitle = title }) {
             SheetBar(
                 title,
-                leading = { SheetButton(stringResource(R.string.cancel), primaryLabel(), FontWeight.Normal, onClick = close) },
+                SHEET_BAR_HEIGHT,
+                leading = {
+                    SheetButton(
+                        stringResource(R.string.cancel),
+                        appText(17f, primaryLabel(), FontWeight.Normal),
+                        onClick = close,
+                    )
+                },
                 trailing = {},
             )
             val recipe = state.form.recipe

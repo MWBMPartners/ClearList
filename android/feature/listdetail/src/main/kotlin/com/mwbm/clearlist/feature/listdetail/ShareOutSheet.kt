@@ -60,6 +60,8 @@ import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.AssignablePerson
@@ -109,7 +111,8 @@ internal fun ShareOutSheet(
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 stringResource(R.string.share_out_title),
-                leading = { SheetButton(stringResource(R.string.cancel), colors.text, FontWeight.Normal, onClick = close) },
+                SHEET_BAR_HEIGHT,
+                leading = { SheetButton(stringResource(R.string.cancel), appText(17f, colors.text, FontWeight.Normal), onClick = close) },
                 trailing = {},
             )
             Box(Modifier.weight(1f)) {

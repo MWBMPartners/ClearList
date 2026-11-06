@@ -63,6 +63,7 @@ import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.PromptTextField
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
@@ -230,6 +231,8 @@ internal fun StoreLocationsPage(
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
         SheetBar(
             title,
+            BAR_HEIGHT,
+            BAR_CENTRE,
             leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) },
             trailing = { SheetIconButton("plus", stringResource(R.string.stores_add)) { if (actions.add()) adding = true } },
         )

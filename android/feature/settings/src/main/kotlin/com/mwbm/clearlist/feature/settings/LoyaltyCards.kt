@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.featureslogic.LoyaltyCardForm
@@ -99,6 +100,8 @@ internal fun LoyaltyCardsPage(
     ) {
         SheetBar(
             title,
+            BAR_HEIGHT,
+            BAR_CENTRE,
             leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) },
             trailing = { SheetIconButton("plus", stringResource(R.string.loyalty_add_card)) { adding = true } },
         )

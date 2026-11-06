@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -155,7 +156,7 @@ class AuthClientTest {
             assertEquals(400, error.status)
             assertEquals("invalid_grant", error.serverMessage)
             assertFalse(client.isAuthenticated)
-            assertEquals(AuthClient.GUEST_SCOPE, client.accountScope)
+            assertEquals(ClearList.GUEST_SCOPE, client.accountScope)
             assertEquals(null, store.load())
             assertEquals(listOf("prepare", "commit:guest"), transitions.events)
         }
@@ -294,7 +295,7 @@ class AuthClientTest {
             client.signOut()
             runCurrent()
             assertEquals(AccountState(client.accountLease, false), seen.last())
-            assertEquals(AuthClient.GUEST_SCOPE, seen.last().lease.scope)
+            assertEquals(ClearList.GUEST_SCOPE, seen.last().lease.scope)
             assertEquals(3, seen.size)
             // Each change is a new generation, even back to an account seen before.
             assertEquals(3, seen.map { it.lease.generation }.toSet().size)

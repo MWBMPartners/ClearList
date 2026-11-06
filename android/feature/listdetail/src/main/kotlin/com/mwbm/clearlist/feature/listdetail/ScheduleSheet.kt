@@ -42,6 +42,8 @@ import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
@@ -92,7 +94,7 @@ internal fun ScheduleSheet(
     LocalSheetWindow.current.Show(sheet, { dismiss() }, showsGrabber = false, containerColor = colors.canvas) {
         Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
             SheetBar(title, height = FORM_BAR_HEIGHT, centre = FORM_BAR_CENTRE, trailing = {
-                SheetButton(stringResource(R.string.list_done), colors.text, FontWeight.SemiBold, onClick = close)
+                SheetButton(stringResource(R.string.list_done), appText(17f, colors.text, FontWeight.SemiBold), onClick = close)
             })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 FormSections(

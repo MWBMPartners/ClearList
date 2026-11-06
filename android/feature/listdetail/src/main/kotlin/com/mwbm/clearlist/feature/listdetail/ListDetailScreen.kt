@@ -2,7 +2,6 @@ package com.mwbm.clearlist.feature.listdetail
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -42,11 +41,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -73,6 +70,7 @@ import com.mwbm.clearlist.core.designsystem.ListDetailBackground
 import com.mwbm.clearlist.core.designsystem.ListDetailMetrics
 import com.mwbm.clearlist.core.designsystem.component.AiHintBanner
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.glass
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.AmountDefault
@@ -824,30 +822,7 @@ private fun TopBar(
                 val share = actions.onShare?.takeIf { !content.list.isTemplate }
                 val shareLabel = stringResource(if (content.list.isSharedRemotely) R.string.list_manage_share else R.string.list_share)
                 val shareSymbol = if (content.list.isSharedRemotely) "person.2" else "square.and.arrow.up"
-                if (style == ClearlistStyle.NATIVE) {
-                    // iOS 26 groups Native's toolbar buttons on one glass capsule; 4 apart, each has 48 dp to touch
-                    // (Compose reaches 2 dp past a 44 dp button, docs/ACCESSIBILITY.md).
-                    Row(Modifier.glass(RoundedCornerShape(50)), horizontalArrangement = Arrangement.spacedBy(TOOLBAR_GAP)) {
-                        share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, onClick = it) }
-                        MoreMenu(
-                            content,
-                            tint,
-                            currencyCode,
-                            alertsMuted,
-                            actions,
-                            onSetBudget,
-                            onClearCollected,
-                            onClearAssignments,
-                            onShareOut,
-                            onOpenEvent,
-                            onOpenSchedule,
-                            onOpenLook,
-                            initialMenuOpen,
-                            initialSortMenuOpen,
-                        )
-                    }
-                } else {
-                    share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, circled = style == ClearlistStyle.SOFT, onClick = it) }
+                val more: @Composable () -> Unit = {
                     MoreMenu(
                         content,
                         tint,
@@ -864,6 +839,17 @@ private fun TopBar(
                         initialMenuOpen,
                         initialSortMenuOpen,
                     )
+                }
+                if (style == ClearlistStyle.NATIVE) {
+                    // iOS 26 groups Native's toolbar buttons on one glass capsule; 4 apart, each has 48 dp to touch
+                    // (Compose reaches 2 dp past a 44 dp button, docs/ACCESSIBILITY.md).
+                    Row(Modifier.glass(RoundedCornerShape(50)), horizontalArrangement = Arrangement.spacedBy(TOOLBAR_GAP)) {
+                        share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, onClick = it) }
+                        more()
+                    }
+                } else {
+                    share?.let { ToolbarIcon(shareSymbol, shareLabel, tint, circled = style == ClearlistStyle.SOFT, onClick = it) }
+                    more()
                 }
             }
         }
@@ -1102,18 +1088,6 @@ private fun GlassButton(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { content() }
-}
-
-/** iOS 26's toolbar glass as a flat surface: a soft shadow on light screens, a faint rim on dark ones. */
-@Composable
-internal fun Modifier.glass(shape: Shape): Modifier {
-    val tokens = ClearlistTheme.tokens
-    return if (tokens.darkMode) {
-        background(tokens.colors.field, shape).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
-    } else {
-        shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .background(Color.White, shape)
-    }
 }
 
 /**

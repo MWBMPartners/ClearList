@@ -34,6 +34,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
@@ -144,7 +145,7 @@ internal fun CreditsPage(
         { position -> ActionRow(position, bundled.title, { onOpen(bundled) }, chevron = true) }
     }
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        SheetBar(title, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
+        SheetBar(title, BAR_HEIGHT, BAR_CENTRE, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(PAGE_TOP))
             FormSections(
@@ -198,7 +199,7 @@ internal fun LibrariesPage(
 ) {
     val title = stringResource(R.string.credits_libraries)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        SheetBar(title, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
+        SheetBar(title, BAR_HEIGHT, BAR_CENTRE, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
         LazyColumn(
             Modifier.weight(1f),
             state = listState,
@@ -261,7 +262,7 @@ internal fun LicensePage(
     }
     val colors = ClearlistTheme.colors
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        SheetBar(title, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
+        SheetBar(title, BAR_HEIGHT, BAR_CENTRE, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(PAGE_TOP))
             val sections = mutableListOf<FormSection>()

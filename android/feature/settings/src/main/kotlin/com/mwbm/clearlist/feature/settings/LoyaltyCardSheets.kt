@@ -50,6 +50,8 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
@@ -100,9 +102,15 @@ internal fun AddLoyaltyCardSheet(
         Column(Modifier.fillMaxSize().imePadding().semantics { paneTitle = title }) {
             SheetBar(
                 title,
-                leading = { SheetButton(stringResource(R.string.settings_cancel), onClick = close) },
+                BAR_HEIGHT,
+                BAR_CENTRE,
+                leading = { SheetButton(stringResource(R.string.settings_cancel), sheetButtonText(), onClick = close) },
                 trailing = {
-                    SheetButton(stringResource(R.string.settings_save), enabled = form.canSave) { if (onSave(form)) close() }
+                    SheetButton(
+                        stringResource(R.string.settings_save),
+                        sheetButtonText(),
+                        enabled = form.canSave,
+                    ) { if (onSave(form)) close() }
                 },
             )
             Column(Modifier.weight(1f).verticalScroll(scroll)) {
@@ -289,8 +297,10 @@ internal fun LoyaltyCardDetailSheet(
         Column(Modifier.fillMaxSize()) {
             SheetBar(
                 "",
+                BAR_HEIGHT,
+                BAR_CENTRE,
                 trailing = {
-                    SheetButton(stringResource(R.string.settings_done)) {
+                    SheetButton(stringResource(R.string.settings_done), sheetButtonText()) {
                         scope.launch {
                             sheetState.hide()
                             dismissed()

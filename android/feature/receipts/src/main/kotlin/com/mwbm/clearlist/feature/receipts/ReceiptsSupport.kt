@@ -1,36 +1,22 @@
 package com.mwbm.clearlist.feature.receipts
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -38,7 +24,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -99,83 +84,43 @@ internal object SystemLabel {
     fun tertiary(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x4CEBEBF5) else Color(0x4C3C3C43)
 }
 
+/** UIKit's `separator` colour, which SwiftUI's `Divider` draws whatever the style. */
+@Composable
+@ReadOnlyComposable
+internal fun systemSeparator(): Color = if (ClearlistTheme.tokens.darkMode) Color(0x99545458) else Color(0x4A3C3C43)
+
+/** SwiftUI's `Divider()`: UIKit's separator, a hairline. */
+@Composable
+internal fun Divider(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height((1f / 3f).dp).background(systemSeparator()))
+}
+
 /** An iOS 26 sheet at its large detent with no background of its own: opaque white, or #1C1C1E in dark mode. */
 @Composable
 @ReadOnlyComposable
 internal fun sheetBackground(): Color = if (ClearlistTheme.tokens.darkMode) Color(0xFF1C1C1E) else Color.White
 
 /**
- * A sheet's navigation bar (iOS 26 inline title in a sheet's `NavigationStack`), as the other sheets draw it: glass
- * buttons 16 in, the title centred between them. It's [height] tall, its title and buttons centred [centre] below its
- * top. An empty [title] draws none (iOS hides it while reviewing).
+ * The scanner's sheet bars ([com.mwbm.clearlist.core.designsystem.component.SheetBar], `centredOnly`: the title stays
+ * centred between its buttons): 66 tall, the title and buttons 37 below the top, in UIKit's label colour. An empty
+ * title draws none (iOS hides it while reviewing).
  */
-@Composable
-internal fun SheetBar(
-    title: String,
-    height: Dp = 66.dp,
-    centre: Dp = 37.dp,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    Layout(
-        content = {
-            Box { leading?.invoke() }
-            BasicText(
-                title,
-                Modifier.semantics { heading() },
-                style = appText(17f, SystemLabel.primary(), FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box { trailing?.invoke() }
-        },
-        modifier = Modifier.fillMaxWidth().height(height).padding(horizontal = 16.dp),
-    ) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val start = measurables[0].measure(loose)
-        val end = measurables[2].measure(loose)
-        val gap = 8.dp.roundToPx()
-        val inset = maxOf(if (start.width > 0) start.width + gap else 0, if (end.width > 0) end.width + gap else 0)
-        val text = measurables[1].measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * inset).coerceAtLeast(0)))
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            val middle = centre.roundToPx()
-            start.placeRelative(0, middle - start.height / 2)
-            end.placeRelative(constraints.maxWidth - end.width, middle - end.height / 2)
-            text.placeRelative((constraints.maxWidth - text.width) / 2, middle - text.height / 2)
-        }
-    }
-}
+internal val SHEET_BAR_HEIGHT = 66.dp
+internal val SHEET_BAR_CENTRE = 37.dp
 
-/** A sheet bar's text button on iOS 26's glass capsule, 44 tall; greyed and off unless [enabled]. */
-@Composable
-internal fun SheetButton(
-    text: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    val shape = StyleMetrics.Capsule
-    Box(
-        Modifier
-            .height(44.dp)
-            .glass(shape)
-            .clip(shape)
-            .clickable(enabled = enabled, interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
-            .padding(horizontal = 15.dp),
-        contentAlignment = Alignment.Center,
-    ) { BasicText(text, style = appText(17f, if (enabled) SystemLabel.primary() else SystemLabel.tertiary()), maxLines = 1) }
-}
+/** Under a bar's buttons in dark mode, whatever the style: UIKit's #2C2C2E. */
+internal val SystemGlass = Color(0xFF2C2C2E)
 
-/** iOS 26's toolbar glass as a flat surface: a soft shadow on light screens, a faint rim on dark ones. */
+/** A sheet bar's title: the bar's 17-point semibold in UIKit's label colour. */
 @Composable
-internal fun Modifier.glass(shape: Shape): Modifier {
-    val tokens = ClearlistTheme.tokens
-    return if (tokens.darkMode) {
-        background(Color(0xFF2C2C2E), shape).border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
-    } else {
-        shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
-            .background(Color.White, shape)
-    }
-}
+@ReadOnlyComposable
+internal fun sheetBarTitle(): TextStyle = appText(17f, SystemLabel.primary(), FontWeight.SemiBold)
+
+/** A sheet bar's text button's label: UIKit's label colour, greyed (`.tertiary`) when it's off. */
+@Composable
+@ReadOnlyComposable
+internal fun sheetButtonText(enabled: Boolean = true): TextStyle =
+    appText(17f, if (enabled) SystemLabel.primary() else SystemLabel.tertiary())
 
 /**
  * A screen over everything, the sheet included (iOS presents the camera picker over the scanner): a full-screen dialog

@@ -149,21 +149,20 @@ fun ClearlistAppShell(
                             )
                         },
                         list = { route, onBack ->
-                            // Home opens lists by their UUID; a route naming anything else closes at once.
-                            when (val listId = Ids.parse(route)) {
-                                null -> LaunchedEffect(route) { onBack() }
-                                else ->
-                                    ListDetailScreen(
-                                        hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
-                                        onBack = onBack,
-                                        onStartFromTemplate = { templateStartId = listId.toString() },
-                                        // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
-                                        callerPresenting = templateStartId == listId.toString(),
-                                    )
+                            // Home opens lists by their UUID.
+                            RouteId(route, onBack) { listId ->
+                                ListDetailScreen(
+                                    hiltViewModel<ListDetailViewModel, ListDetailViewModel.Factory> { it.create(listId) },
+                                    onBack = onBack,
+                                    onStartFromTemplate = { templateStartId = listId.toString() },
+                                    // Its prompt is over the template, where a shake does nothing (iOS `templateStart`).
+                                    callerPresenting = templateStartId == listId.toString(),
+                                )
                             }
                         },
                         listsTab = { homeEntry, openList ->
-                            ListsTabEffects(hiltViewModel(homeEntry)) { id ->
+                            val home = hiltViewModel<HomeViewModel>(homeEntry)
+                            ListsTabEffects(home) { id ->
                                 closeSheets()
                                 openList(id)
                             }
@@ -171,7 +170,7 @@ fun ClearlistAppShell(
                             // (iOS sets `openListID`, ViewsListDetailView.swift:421).
                             templateStartId?.let(Ids::parse)?.let { templateId ->
                                 StartFromTemplatePrompt(
-                                    hiltViewModel<HomeViewModel>(homeEntry),
+                                    home,
                                     templateId,
                                     onStarted = { openList(it.id) },
                                     onDismiss = { templateStartId = null },
@@ -205,14 +204,12 @@ fun ClearlistAppShell(
                             BasketTrackerScreen(hiltViewModel<BasketTrackerViewModel>(), onBack = onBack, onOpenBasket = openBasket)
                         },
                         basket = { route, onBack ->
-                            // Baskets open by their UUID; a route naming anything else closes at once.
-                            when (val basketId = Ids.parse(route)) {
-                                null -> LaunchedEffect(route) { onBack() }
-                                else ->
-                                    BasketDetailScreen(
-                                        hiltViewModel<BasketDetailViewModel, BasketDetailViewModel.Factory> { it.create(basketId) },
-                                        onBack = onBack,
-                                    )
+                            // Baskets open by their UUID.
+                            RouteId(route, onBack) { basketId ->
+                                BasketDetailScreen(
+                                    hiltViewModel<BasketDetailViewModel, BasketDetailViewModel.Factory> { it.create(basketId) },
+                                    onBack = onBack,
+                                )
                             }
                         },
                         receipts = { openReceipt, onBack ->
@@ -224,15 +221,13 @@ fun ClearlistAppShell(
                             )
                         },
                         receipt = { route, onBack ->
-                            // Receipts open by their UUID; a route naming anything else closes at once.
-                            when (val receiptId = Ids.parse(route)) {
-                                null -> LaunchedEffect(route) { onBack() }
-                                else ->
-                                    ReceiptDetailScreen(
-                                        hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> { it.create(receiptId) },
-                                        onBack = onBack,
-                                        onBuyAgain = { buyAgain = BuyAgainRequest.FromReceipt(it.id) },
-                                    )
+                            // Receipts open by their UUID.
+                            RouteId(route, onBack) { receiptId ->
+                                ReceiptDetailScreen(
+                                    hiltViewModel<ReceiptDetailViewModel, ReceiptDetailViewModel.Factory> { it.create(receiptId) },
+                                    onBack = onBack,
+                                    onBuyAgain = { buyAgain = BuyAgainRequest.FromReceipt(it.id) },
+                                )
                             }
                         },
                     )
@@ -252,6 +247,19 @@ fun ClearlistAppShell(
                     DisplayNamePromptHost(viewModel.joinNamePrompter)
                 }
         }
+    }
+}
+
+/** The screen for the UUID [route] names; a route naming anything else closes at once ([onBack]). */
+@Composable
+private fun RouteId(
+    route: String,
+    onBack: () -> Unit,
+    content: @Composable (UUID) -> Unit,
+) {
+    when (val id = Ids.parse(route)) {
+        null -> LaunchedEffect(route) { onBack() }
+        else -> content(id)
     }
 }
 

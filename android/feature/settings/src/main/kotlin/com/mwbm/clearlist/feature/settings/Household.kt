@@ -63,6 +63,8 @@ import com.mwbm.clearlist.core.designsystem.component.FormMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -128,6 +130,8 @@ internal fun HouseholdPage(
     ) {
         SheetBar(
             title,
+            BAR_HEIGHT,
+            BAR_CENTRE,
             leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) },
             trailing = { SheetIconButton("plus", stringResource(R.string.household_add_member)) { adding = true } },
         )
@@ -290,8 +294,16 @@ internal fun AddHouseholdMemberSheet(
         Column(Modifier.fillMaxSize().imePadding().semantics { paneTitle = title }) {
             SheetBar(
                 title,
-                leading = { SheetButton(stringResource(R.string.settings_cancel), onClick = close) },
-                trailing = { SheetButton(stringResource(R.string.household_add), enabled = form.canAdd) { if (onAdd(form)) close() } },
+                BAR_HEIGHT,
+                BAR_CENTRE,
+                leading = { SheetButton(stringResource(R.string.settings_cancel), sheetButtonText(), onClick = close) },
+                trailing = {
+                    SheetButton(
+                        stringResource(R.string.household_add),
+                        sheetButtonText(),
+                        enabled = form.canAdd,
+                    ) { if (onAdd(form)) close() }
+                },
             )
             Column(Modifier.weight(1f).verticalScroll(scroll)) {
                 FormSections(

@@ -39,6 +39,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.emoji2.emojipicker.EmojiPickerView
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -76,7 +78,13 @@ internal fun EmojiPickerSheet(
                 stringResource(R.string.emoji_title),
                 EMOJI_BAR_HEIGHT,
                 EMOJI_BAR_CENTRE,
-                leading = { SheetButton(stringResource(R.string.item_cancel), labels.primary, FontWeight.Normal, onClick = close) },
+                leading = {
+                    SheetButton(
+                        stringResource(R.string.item_cancel),
+                        appText(17f, labels.primary, FontWeight.Normal),
+                        onClick = close,
+                    )
+                },
             )
             Column(
                 Modifier.fillMaxWidth().padding(top = 12.dp),

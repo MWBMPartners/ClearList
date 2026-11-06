@@ -35,6 +35,8 @@ import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.featureslogic.RelativeAge
@@ -92,7 +94,7 @@ internal fun ActivityFeedSheet(
                 FEED_BAR_HEIGHT,
                 FEED_BAR_CENTRE,
                 trailing = {
-                    SheetButton(stringResource(R.string.share_done), colors.text, FontWeight.Normal) {
+                    SheetButton(stringResource(R.string.share_done), appText(17f, colors.text, FontWeight.Normal)) {
                         scope.launch {
                             sheet.hide()
                             finish()

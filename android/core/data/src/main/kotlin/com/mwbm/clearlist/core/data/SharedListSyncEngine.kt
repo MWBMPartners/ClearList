@@ -164,7 +164,7 @@ public class SharedListSyncEngine(
         val listID: String,
     )
 
-    private val accountScope: String get() = configuredLease?.scope ?: GUEST_SCOPE
+    private val accountScope: String get() = configuredLease?.scope ?: ClearList.GUEST_SCOPE
     private val pullCursor: SharedPullCursor get() = SharedPullCursor(prefs, accountScope)
     private val myUserId: String? get() = auth.currentUserId?.lowercase()
 
@@ -236,7 +236,7 @@ public class SharedListSyncEngine(
      * for it. Only for the account the engine is configured for.
      */
     public suspend fun removeDeletedAccountData(scope: String) {
-        if (scope != accountScope || scope == GUEST_SCOPE) throw CancellationException("Not the configured account")
+        if (scope != accountScope || scope == ClearList.GUEST_SCOPE) throw CancellationException("Not the configured account")
         for (list in store.sharedLists(scope)) {
             if (list.sharedAccountScope == scope) {
                 forgetList(list.id)
@@ -1637,7 +1637,6 @@ public class SharedListSyncEngine(
     internal val metadataJournal: ListMetadataJournal get() = listMetadataJournal
 
     public companion object {
-        public const val GUEST_SCOPE: String = "guest"
         internal const val QUEUE_PREFIX: String = "clearlist.coopQueue"
         public val PUSH_DEBOUNCE: Duration = 400.milliseconds
         public val PULSE: Duration = 3.seconds

@@ -72,6 +72,8 @@ import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -166,7 +168,12 @@ internal fun BuyAgainSheet(
             SheetBar(
                 stringResource(R.string.buy_again_title),
                 height = if (sheet.currentDetent == SheetDetent.Large) LARGE_BAR_HEIGHT else MEDIUM_BAR_HEIGHT,
-                leading = { SheetButton(stringResource(R.string.buy_again_cancel), close) },
+                centre = SHEET_BAR_CENTRE,
+                titleStyle = sheetBarTitle(),
+                centredOnly = true,
+                leading = {
+                    SheetButton(stringResource(R.string.buy_again_cancel), sheetButtonText(), glassDarkFill = SystemGlass, onClick = close)
+                },
             )
             when {
                 form.hasNoReceipts -> {
@@ -337,19 +344,12 @@ private fun Lines(
                     Symbol(if (ticked) "checkmark.circle.fill" else "circle", 22f, if (ticked) accent else gray4)
                 }
             }
-            if (index < available.lastIndex) Separator(Modifier.padding(start = 64.dp))
+            if (index < available.lastIndex) Divider(Modifier.padding(start = 64.dp))
         }
     }
 }
 
 private val TICK_SPRING = ClearlistMotion.iosSpring<Float>(0.25, 0.7)
-
-/** SwiftUI's `Divider()`: UIKit's separator, a hairline. */
-@Composable
-private fun Separator(modifier: Modifier = Modifier) {
-    val color = if (ClearlistTheme.tokens.darkMode) Color(0x99545458) else Color(0x4A3C3C43)
-    Box(modifier.fillMaxWidth().height((1f / 3f).dp).background(color))
-}
 
 /**
  * The foot (iOS `addButton`) on the style's surface: "N items added" in the accent once added, sliding up and fading
@@ -434,7 +434,16 @@ private fun NoListSheet(onDismiss: () -> Unit) {
     val close = rememberClose(sheet, onDismiss)
     LocalSheetWindow.current.Show(sheet, onDismiss, showsGrabber = false, containerColor = glassColor(sheet)) {
         Column(Modifier.fillMaxSize()) {
-            SheetBar("", trailing = { SheetButton(stringResource(R.string.buy_again_done), close) })
+            SheetBar(
+                "",
+                SHEET_BAR_HEIGHT,
+                SHEET_BAR_CENTRE,
+                sheetBarTitle(),
+                centredOnly = true,
+                trailing = {
+                    SheetButton(stringResource(R.string.buy_again_done), sheetButtonText(), glassDarkFill = SystemGlass, onClick = close)
+                },
+            )
             // `ContentUnavailableView` sits a little above the middle (buyagain-nolist-*.png).
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 13.dp),

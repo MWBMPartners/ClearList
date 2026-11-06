@@ -53,6 +53,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormMetrics
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
@@ -115,7 +116,7 @@ internal fun AiShortcutsPage(
     // iOS's plain list: Native keeps the system's background, the other styles their canvas (`styledList`).
     val background = if (ClearlistTheme.style == ClearlistStyle.NATIVE) systemSheetBackground() else ClearlistTheme.colors.canvas
     Column(Modifier.fillMaxSize().background(background).semantics { paneTitle = title }) {
-        SheetBar(title, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
+        SheetBar(title, BAR_HEIGHT, BAR_CENTRE, leading = { SheetBackButton(stringResource(R.string.currency_back), onBack) })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             itemsIndexed(ShortcutConcept.ALL) { index, concept ->
                 Separator()

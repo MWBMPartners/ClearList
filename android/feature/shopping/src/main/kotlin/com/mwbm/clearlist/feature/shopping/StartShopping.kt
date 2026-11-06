@@ -62,6 +62,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.AccentButton
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
@@ -256,7 +258,10 @@ internal fun StartShoppingSheet(
                 BAR_HEIGHT,
                 BAR_CENTRE,
                 leading = {
-                    SheetButton(stringResource(R.string.start_shopping_cancel), colors.text, FontWeight.Normal) { close(SheetExit.Dismiss) }
+                    SheetButton(
+                        stringResource(R.string.start_shopping_cancel),
+                        appText(17f, colors.text, FontWeight.Normal),
+                    ) { close(SheetExit.Dismiss) }
                 },
             )
             val list = state.list

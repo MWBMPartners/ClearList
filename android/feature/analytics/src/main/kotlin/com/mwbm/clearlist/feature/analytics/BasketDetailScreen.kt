@@ -216,12 +216,6 @@ private fun ItemsCard(
     }
 }
 
-/** SwiftUI's `Divider()`: a hairline in the separator colour. */
-@Composable
-private fun Divider() {
-    Box(Modifier.fillMaxWidth().height(0.5.dp).background(ClearlistTheme.colors.separator))
-}
-
 /**
  * Highlights (`highlightsCard`, :523-567): "📈 Biggest increase:" with the product and its rise in red, "📉 Best
  * saving:" with the product and its fall in green, each only when there's one.

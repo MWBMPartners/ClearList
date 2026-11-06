@@ -80,6 +80,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.type.AppFont
@@ -204,7 +206,18 @@ internal fun ReceiptReviewScreen(
         SheetBar(
             stringResource(R.string.review_title),
             height = REVIEW_BAR_HEIGHT,
-            leading = { SheetButton(stringResource(R.string.scanner_cancel), actions.cancel, enabled = !state.isSaving) },
+            centre = SHEET_BAR_CENTRE,
+            titleStyle = sheetBarTitle(),
+            centredOnly = true,
+            leading = {
+                SheetButton(
+                    stringResource(R.string.scanner_cancel),
+                    sheetButtonText(enabled = !state.isSaving),
+                    enabled = !state.isSaving,
+                    glassDarkFill = SystemGlass,
+                    onClick = actions.cancel,
+                )
+            },
         )
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             state.aiFallbackMessage?.let { message ->
@@ -942,13 +955,6 @@ private fun Modifier.roundedBorder(): Modifier {
         .background(if (dark) Color.Black else Color.White, shape)
         .border(0.5.dp, if (dark) Color(0xFF2C2C2E) else Color(0xFFCCCCCE), shape)
         .padding(horizontal = 7.dp, vertical = 7.dp)
-}
-
-/** SwiftUI's `Divider()`: UIKit's separator, a hairline. */
-@Composable
-private fun Divider(modifier: Modifier = Modifier) {
-    val color = if (ClearlistTheme.tokens.darkMode) Color(0x99545458) else Color(0x4A3C3C43)
-    Box(modifier.fillMaxWidth().height((1f / 3f).dp).background(color))
 }
 
 /** Text iOS sets without a font of its own (the date picker's, a picker's choice): the system body, 17. */

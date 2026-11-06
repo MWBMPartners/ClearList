@@ -105,6 +105,8 @@ import com.mwbm.clearlist.core.designsystem.component.IosSwitch
 import com.mwbm.clearlist.core.designsystem.component.LabelValueRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -236,7 +238,7 @@ internal fun ItemDetailSheet(
                 stringResource(R.string.item_title),
                 ITEM_BAR_HEIGHT,
                 ITEM_BAR_CENTRE,
-                trailing = { SheetButton(stringResource(R.string.item_done), accent, FontWeight.SemiBold, onClick = close) },
+                trailing = { SheetButton(stringResource(R.string.item_done), appText(17f, accent, FontWeight.SemiBold), onClick = close) },
             )
             if (list != null && item != null) {
                 ItemDetailContent(

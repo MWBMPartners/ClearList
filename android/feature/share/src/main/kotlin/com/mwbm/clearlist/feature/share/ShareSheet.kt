@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.featureslogic.ShareForm
@@ -174,24 +176,41 @@ internal fun ShareSheet(
                 Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             }
         Column(Modifier.fillMaxSize().then(insets).semantics { paneTitle = title }) {
+            // The title centred between the buttons when it fits there, else from the leading edge, cut short as
+            // UIKit's is; Cancel and the confirming button on glass, drawn as they are on when they're off (iOS 26
+            // draws a sheet's disabled confirmation button undimmed, sharetarget-nolists' Add).
+            val bold = systemText(17f, ShareColors.label(), FontWeight.SemiBold)
             SheetBar(
                 title,
-                leading = { SheetButton(stringResource(R.string.share_cancel), Modifier.testTag(SHARE_CANCEL_TAG), onClick = close) },
+                SHEET_BAR_HEIGHT,
+                BAR_CENTRE,
+                bold,
+                leading = {
+                    SheetButton(
+                        stringResource(R.string.share_cancel),
+                        systemText(17f, ShareColors.label()),
+                        Modifier.testTag(SHARE_CANCEL_TAG),
+                        glassDarkFill = SystemGlass,
+                        onClick = close,
+                    )
+                },
                 trailing = {
                     if (form.isTravelBooking) {
                         SheetButton(
                             stringResource(R.string.share_create_packing_list),
+                            bold,
                             Modifier.testTag(SHARE_CREATE_TAG),
-                            FontWeight.SemiBold,
                             enabled = form.canCreatePackingList,
+                            glassDarkFill = SystemGlass,
                             onClick = actions.createPackingList,
                         )
                     } else {
                         SheetButton(
                             stringResource(R.string.share_add),
+                            bold,
                             Modifier.testTag(SHARE_ADD_TAG),
-                            FontWeight.SemiBold,
                             enabled = form.canAdd,
+                            glassDarkFill = SystemGlass,
                             onClick = actions.add,
                         )
                     }

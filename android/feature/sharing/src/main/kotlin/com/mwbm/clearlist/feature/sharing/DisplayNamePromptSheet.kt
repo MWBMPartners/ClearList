@@ -42,6 +42,8 @@ import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.data.DisplayNamePrompter
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
@@ -101,8 +103,7 @@ internal fun DisplayNamePromptSheet(
                 leading = {
                     SheetButton(
                         stringResource(R.string.name_prompt_cancel),
-                        colors.text,
-                        FontWeight.Normal,
+                        appText(17f, colors.text, FontWeight.Normal),
                         enabled = !prompt.isSaving,
                         onClick = close,
                     )
@@ -115,8 +116,7 @@ internal fun DisplayNamePromptSheet(
                     } else {
                         SheetButton(
                             stringResource(R.string.name_prompt_save),
-                            colors.text,
-                            FontWeight.SemiBold,
+                            appText(17f, colors.text, FontWeight.SemiBold),
                             enabled = name.isNotBlank(),
                             onClick = save,
                         )

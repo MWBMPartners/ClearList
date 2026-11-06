@@ -60,6 +60,8 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.SheetBar
+import com.mwbm.clearlist.core.designsystem.component.SheetButton
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
@@ -570,7 +572,9 @@ private fun SettingsContent(
 ) {
     val title = stringResource(R.string.settings_title)
     Column(Modifier.fillMaxSize().semantics { paneTitle = title }) {
-        SheetBar(title, trailing = { SheetButton(stringResource(R.string.settings_done), onClick = onDone) })
+        SheetBar(title, BAR_HEIGHT, BAR_CENTRE, trailing = {
+            SheetButton(stringResource(R.string.settings_done), sheetButtonText(), onClick = onDone)
+        })
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             FormSections(
                 settingsSections(

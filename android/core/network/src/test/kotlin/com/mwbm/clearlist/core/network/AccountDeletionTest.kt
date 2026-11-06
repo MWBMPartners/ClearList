@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.core.network
 
+import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -214,7 +215,7 @@ class AccountDeletionTest {
             assertEquals(PersistedAuthState.SIGNED_OUT, store.loadState())
             assertFalse(client.isAuthenticated)
             assertNull(client.pendingDeletion)
-            assertEquals(AuthClient.GUEST_SCOPE, client.accountScope)
+            assertEquals(ClearList.GUEST_SCOPE, client.accountScope)
         }
 
     @Test

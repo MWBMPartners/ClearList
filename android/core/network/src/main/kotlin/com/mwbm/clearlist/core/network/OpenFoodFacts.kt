@@ -129,8 +129,6 @@ public object OpenFoodFacts {
         )
     }
 
-    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
-
     /** A number, or a string holding one as Swift's `Double(String)` reads it; finite and in 0…[limit], else null. */
     private fun JsonObject.lenientDouble(
         key: String,
