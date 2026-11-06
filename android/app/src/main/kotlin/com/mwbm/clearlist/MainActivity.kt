@@ -76,6 +76,12 @@ class MainActivity : ComponentActivity() {
      * A link while the app runs. Public so tests can deliver one as the system does. The launch intent is kept
      * (no `setIntent`): links are handled as they arrive, never again after the Activity is recreated.
      */
+    override fun onStop() {
+        super.onStop()
+        // The launcher icon follows the style, changed once the app is off screen (LauncherIcon).
+        LauncherIcon.apply(this, shell.theme.value.style.raw)
+    }
+
     public override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         applyLaunchArguments(intent)
