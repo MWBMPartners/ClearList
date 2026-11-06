@@ -48,7 +48,7 @@ final class WideLayoutUITests: XCTestCase {
         XCTAssertTrue(addItem.waitForExistence(timeout: 5), "and it is still the open list")
         capture("Pro Max portrait: still in the list", app: app)
 
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.backToLists()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { row.isHittable })
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -81,13 +81,20 @@ final class WideLayoutUITests: XCTestCase {
         capture("iPad: list open beside Lists", app: app)
 
         // Choosing another list replaces it, and the mark moves.
+        // Lists made by other tests can push the gallery's older list below the
+        // foot of a short Lists column (the Duo open), so scroll to it.
         let other = app.buttons["list-\(StyleGalleryNames.loved)"]
+        scrollLists(in: app, until: other, towards: .down)
         other.tap()
-        XCTAssertTrue(waitUntil { other.isSelected && !row.isSelected }, "Opening another list moves the mark")
+        XCTAssertTrue(waitUntil { other.isSelected }, "Opening another list marks it")
+        scrollLists(in: app, until: row, towards: .up)
+        XCTAssertFalse(row.isSelected, "and unmarks the one before")
         XCTAssertTrue(addItem.waitForExistence(timeout: 5))
 
         // Searching Lists leaves the open list where it is.
+        // Scrolled, Lists tucks its search field away; pulling down shows it.
         let search = app.searchFields.firstMatch
+        for _ in 0..<3 where !search.waitForExistence(timeout: 1) { listsColumn(in: app).swipeDown() }
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Groc")
@@ -106,6 +113,33 @@ final class WideLayoutUITests: XCTestCase {
                                "-ClearlistGallery", "home", "-ClearlistStyle", "native"]
         app.launch()
         return app
+    }
+
+    private enum Direction { case up, down }
+
+    /// Swipes the Lists column until `row` can be tapped.
+    @MainActor
+    private func scrollLists(in app: XCUIApplication, until row: XCUIElement, towards direction: Direction,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<15 where !(row.exists && row.isHittable) {
+            if direction == .down { listsColumn(in: app).swipeUp() } else { listsColumn(in: app).swipeDown() }
+        }
+        XCTAssertTrue(row.exists && row.isHittable, "\(row) is on Lists", file: file, line: line)
+        // Let the swipe come to rest: a tap while Lists still glides only stops it.
+        var last = row.frame
+        for _ in 0..<20 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            guard row.exists else { break }
+            if row.frame == last { break }
+            last = row.frame
+        }
+    }
+
+    /// The Lists column's scrolling list: the one holding list rows (the
+    /// open list beside it holds items).
+    @MainActor
+    private func listsColumn(in app: XCUIApplication) -> XCUIElement {
+        app.collectionViews.containing(NSPredicate(format: "identifier BEGINSWITH %@", "list-")).firstMatch
     }
 
     @MainActor
