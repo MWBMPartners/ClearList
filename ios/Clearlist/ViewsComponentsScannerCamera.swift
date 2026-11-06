@@ -489,13 +489,15 @@ struct ScannerCaptureControls: View {
             .padding(.horizontal, 24)
 
             VStack(spacing: 12) {
-                button(isCapturing ? "Taking Photo…" : captureTitle, systemImage: "camera.fill", isPrimary: true,
-                       action: onCapture)
+                ImageSourceButton(isCapturing ? "Taking Photo…" : captureTitle, systemImage: "camera.fill",
+                                  accentColor: accentColor, isPrimary: true, action: onCapture)
                     .disabled(!camera.canCapture || isCapturing)
                     .accessibilityIdentifier("scanner-take-photo")
-                button(libraryTitle, systemImage: "photo.on.rectangle.angled", action: onLibrary)
+                ImageSourceButton(libraryTitle, systemImage: "photo.on.rectangle.angled", accentColor: accentColor,
+                                  action: onLibrary)
                 if let onFiles {
-                    button("Import from Files", systemImage: "folder.fill", action: onFiles)
+                    ImageSourceButton("Import from Files", systemImage: "folder.fill", accentColor: accentColor,
+                                      action: onFiles)
                 }
             }
             .padding(.horizontal, 32)
@@ -508,20 +510,6 @@ struct ScannerCaptureControls: View {
             Spacer(minLength: 0)
         }
         .readableWidth(520)
-    }
-
-    private func button(_ title: String, systemImage: String, isPrimary: Bool = false,
-                        action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.app(size: 16, weight: .semibold))
-                .foregroundStyle(isPrimary ? Theme.current.onListColor : Color.primary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(isPrimary ? accentColor : Theme.current.field,
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
 }
 #endif

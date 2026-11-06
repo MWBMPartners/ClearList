@@ -319,24 +319,7 @@ struct AnalyticsView: View {
 
     private var periodPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(TimePeriod.allCases) { period in
-                    Button {
-                        withAnimation { selectedPeriod = period }
-                    } label: {
-                        Text(period.label)
-                            .font(.app(size: 13, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(
-                                selectedPeriod == period ? accentColor.opacity(0.15) : Color.clear,
-                                in: Capsule()
-                            )
-                            .foregroundStyle(selectedPeriod == period ? accentColor : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            PillPicker(selection: $selectedPeriod, options: TimePeriod.allCases, label: \.label, accent: accentColor)
         }
     }
 
@@ -344,27 +327,8 @@ struct AnalyticsView: View {
 
     /// Bucket size shared by the spending, Nutri-Score and points charts.
     private var intervalPicker: some View {
-        HStack(spacing: 6) {
-            ForEach(TimeInterval_.allCases) { interval in
-                Button {
-                    withAnimation { selectedInterval = interval }
-                } label: {
-                    Text(interval.label)
-                        .font(.app(size: 12, weight: .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            selectedInterval == interval
-                                ? accentColor.opacity(0.15) : Color.clear,
-                            in: Capsule()
-                        )
-                        .foregroundStyle(
-                            selectedInterval == interval ? accentColor : .secondary
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        PillPicker(selection: $selectedInterval, options: TimeInterval_.allCases, label: \.label,
+                   accent: accentColor, isSmall: true)
     }
 
     // MARK: - Overview Section
@@ -1802,6 +1766,37 @@ private struct AdaptiveCardGrid<Content: View>: View {
             }
         } else {
             VStack(spacing: spacing) { content }
+        }
+    }
+}
+
+// MARK: - Pill Picker
+
+/// A row of capsule buttons choosing one option, the chosen one tinted with
+/// `accent`: the period and interval pickers here and in the basket tracker.
+struct PillPicker<Option: Identifiable & Equatable>: View {
+    @Binding var selection: Option
+    let options: [Option]
+    let label: (Option) -> String
+    let accent: Color
+    /// A size down (the interval picker under a chart's title).
+    var isSmall = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options) { option in
+                Button {
+                    withAnimation { selection = option }
+                } label: {
+                    Text(label(option))
+                        .font(.app(size: isSmall ? 12 : 13, weight: isSmall ? .medium : .semibold))
+                        .padding(.horizontal, isSmall ? 10 : 12)
+                        .padding(.vertical, isSmall ? 5 : 6)
+                        .background(selection == option ? accent.opacity(0.15) : Color.clear, in: Capsule())
+                        .foregroundStyle(selection == option ? accent : .secondary)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }
