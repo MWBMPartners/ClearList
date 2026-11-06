@@ -148,9 +148,6 @@ extension Sequence where Element == Double {
 }
 
 extension Double {
-    /// Rounded to the nearest minor unit (penny/cent).
-    var roundedToCents: Double { (self * 100).rounded() / 100 }
-
     /// Localised currency string with the currency's usual decimals, e.g. "£1.50", "¥150".
     var asCurrency: String {
         let code = CurrencyFormat.currencyCode

@@ -642,12 +642,6 @@ struct AnalyticsService {
 
     // MARK: Price Alert
 
-    /// Returns the median unit price for an item from the last 6 months of receipt history.
-    /// Needs ≥ 2 data points to be reliable; returns nil otherwise.
-    static func recentMedianPrice(for normalizedName: String, in context: ModelContext) -> Double? {
-        recentMedianPrices(for: [normalizedName], in: context)[normalizedName]
-    }
-
     /// 6-month median unit price of each name with ≥ 2 data points, from one receipt fetch.
     static func recentMedianPrices(for names: Set<String>, in context: ModelContext, now: Date = .now) -> [String: Double] {
         guard !names.isEmpty else { return [:] }

@@ -50,29 +50,6 @@ struct PurchaseHistoryService {
         }
     }
 
-    // MARK: Unit Memory (1+ purchases)
-
-    /// Returns the most frequently used unit for an item after just 1 purchase.
-    /// Returns nil if no records exist or the most-frequent unit is "each" (the default).
-    static func suggestedUnit(for name: String, in context: ModelContext) -> String? {
-        guard let records = fetchHistory(for: name, in: context), !records.isEmpty else { return nil }
-
-        guard let best = dominantUnitRecords(in: records) else { return nil }
-
-        // Don't bother suggesting "each" — it's the default anyway
-        guard best.unit != "each" else { return nil }
-        return best.unit
-    }
-
-    // MARK: Quantity Suggestion (3+ purchases)
-
-    /// Returns the average quantity for an item once it has 3+ purchase records.
-    /// Returns nil if fewer than 3 records or the average rounds to 1.
-    static func suggestedQuantity(for name: String, in context: ModelContext) -> (quantity: Double, unit: String)? {
-        guard let records = fetchHistory(for: name, in: context), records.count >= 3 else { return nil }
-        return deriveQuantitySuggestion(from: records)
-    }
-
     // MARK: Combined (for QuantitySuggestionBar UI)
 
     /// Returns both quantity and unit defaults for an item, merging the two thresholds.
@@ -107,19 +84,6 @@ struct PurchaseHistoryService {
             predicate: #Predicate<PurchaseHistory> { $0.itemName == normalized && $0.listName != nil }
         )
         return try? context.fetch(descriptor)
-    }
-
-    /// Derives quantity + unit from pre-fetched records (avoids re-fetching).
-    private static func deriveQuantitySuggestion(from records: [PurchaseHistory]) -> (quantity: Double, unit: String)? {
-        guard let dominant = dominantUnitRecords(in: records), dominant.records.count >= 3,
-              let avg = averageQuantity(dominant.records) else { return nil }
-        let rounded = (avg * 2).rounded() / 2
-        let resolvedQty = max(rounded, 0.5)
-
-        let bestUnit = dominant.unit
-
-        guard !(resolvedQty == 1 && bestUnit == "each") else { return nil }
-        return (resolvedQty, bestUnit)
     }
 
     /// Largest quantity a suggestion uses; beyond it a record is a typo or corrupt.
