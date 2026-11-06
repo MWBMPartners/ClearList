@@ -138,12 +138,32 @@ public object ClearlistNotifications {
         context: Context,
         id: String,
         notice: ListNotifications.Notice,
+    ): Unit = postListNotice(context, DUE_ITEMS, id, DUE_NOTIFICATION, notice)
+
+    /**
+     * Posts a list's reset or completion reminder [notice] ("🧳 Packing" / "Your list has reset — …"), named [id] (iOS's
+     * request identifier, `clearlist.reset.…` or `clearlist.reminder.…`), on Reminders, opening the list when tapped;
+     * nothing when the app may not post.
+     */
+    public fun postReminder(
+        context: Context,
+        id: String,
+        notice: ListNotifications.Notice,
+    ): Unit = postListNotice(context, REMINDERS, id, LIST_REMINDER_NOTIFICATION, notice)
+
+    /** A list's [notice] on [channel], as [tag] with [notificationId], opening the list when tapped. */
+    private fun postListNotice(
+        context: Context,
+        channel: String,
+        tag: String,
+        notificationId: Int,
+        notice: ListNotifications.Notice,
     ) {
         createChannels(context)
         if (!canPost(context)) return
         val notification =
             NotificationCompat
-                .Builder(context, DUE_ITEMS)
+                .Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_clearlist)
                 .setContentTitle(notice.title)
                 .setContentText(notice.body)
@@ -156,39 +176,7 @@ public object ClearlistNotifications {
                 .setContentIntent(openList(context, notice.listId))
                 .build()
         try {
-            NotificationManagerCompat.from(context).notify(id, DUE_NOTIFICATION, notification)
-        } catch (_: SecurityException) {
-            // The permission went between the check and the post.
-        }
-    }
-
-    /**
-     * Posts a list's reset or completion reminder [notice] ("🧳 Packing" / "Your list has reset — …"), named [id] (iOS's
-     * request identifier, `clearlist.reset.…` or `clearlist.reminder.…`), on Reminders, opening the list when tapped;
-     * nothing when the app may not post.
-     */
-    public fun postReminder(
-        context: Context,
-        id: String,
-        notice: ListNotifications.Notice,
-    ) {
-        createChannels(context)
-        if (!canPost(context)) return
-        val notification =
-            NotificationCompat
-                .Builder(context, REMINDERS)
-                .setSmallIcon(R.drawable.ic_stat_clearlist)
-                .setContentTitle(notice.title)
-                .setContentText(notice.body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setAutoCancel(true)
-                .setContentIntent(openList(context, notice.listId))
-                .build()
-        try {
-            NotificationManagerCompat.from(context).notify(id, LIST_REMINDER_NOTIFICATION, notification)
+            NotificationManagerCompat.from(context).notify(tag, notificationId, notification)
         } catch (_: SecurityException) {
             // The permission went between the check and the post.
         }
@@ -265,16 +253,12 @@ public object ClearlistNotifications {
     ): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse("clearlist://list?id=${listId.toString().uppercase()}"))
             .setPackage(context.packageName)
-            .apply {
-                context.packageManager
-                    .getLaunchIntentForPackage(context.packageName)
-                    ?.component
-                    ?.let(::setComponent)
-            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .apply { AppEntry.launchIntent(context)?.component?.let(::setComponent) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     /** The app as its launcher icon opens it, for a notice about no list in particular (and the shopping notification). */
     internal fun openApp(context: Context): PendingIntent? =
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+        AppEntry.launchIntent(context)?.let {
             PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 

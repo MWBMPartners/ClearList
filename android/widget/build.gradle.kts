@@ -16,6 +16,8 @@ dependencies {
     implementation(project(":core:features-logic"))
     // The SF Symbols' drawables, and the Select List screen's look (Native, as iOS's system configuration screen).
     implementation(project(":core:designsystem"))
+    // AppEntry: the app's Activity, not the launcher alias the style picks.
+    implementation(project(":core:platform"))
     // Jetpack Glance (PLAN §2.2): the widget's views, its receiver and actions.
     implementation(libs.androidx.glance.appwidget)
     // Each widget's chosen list is kept in Glance's Preferences state (the app's DataStore version, not Glance's older one).

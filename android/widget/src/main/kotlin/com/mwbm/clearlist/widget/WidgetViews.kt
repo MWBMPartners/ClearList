@@ -55,6 +55,7 @@ import com.mwbm.clearlist.core.designsystem.icon.ClearlistIcons
 import com.mwbm.clearlist.core.featureslogic.WidgetContent
 import com.mwbm.clearlist.core.featureslogic.WidgetCountdown
 import com.mwbm.clearlist.core.featureslogic.WidgetRow
+import com.mwbm.clearlist.core.platform.AppEntry
 import com.mwbm.clearlist.widget.WidgetColors.faded
 import java.time.Duration
 import java.time.Instant
@@ -489,7 +490,7 @@ internal fun timerViews(
 @Composable
 internal fun EmptyWidget() {
     val context = LocalContext.current
-    val open = actionStartActivity(context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
+    val open = actionStartActivity(AppEntry.launchIntent(context) ?: Intent())
     Column(
         modifier = GlanceModifier.fillMaxSize().clickable(open),
         horizontalAlignment = Alignment.CenterHorizontally,
