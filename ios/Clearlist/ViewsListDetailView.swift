@@ -274,15 +274,20 @@ struct ListDetailView: View {
     }
 
     private var detailContent: some View {
-        collaborationModifiers(detailScreen)
+        // Everyone the items can go to, worked out once per render for the chores
+        // cheer, the filter bar, the rows and the Take Turns menu.
+        let people = self.people
+        let finishedChores = list.listType == .todo
+            ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []
+        return collaborationModifiers(detailScreen(people: people), finishedChores: finishedChores)
     }
 
     /// Who's getting what, events and chores (split out of `detailScreen` to
     /// keep each modifier chain small enough to type-check).
-    private func collaborationModifiers(_ content: some View) -> some View {
+    private func collaborationModifiers(_ content: some View, finishedChores: Set<String>) -> some View {
         content
         // A chores list cheers whoever just finished all their jobs.
-        .onChange(of: list.listType == .todo ? ListAssignments.finished(people, in: ListViewSafety.uniqueByID(list.items)) : []) { old, new in
+        .onChange(of: finishedChores) { old, new in
             guard let person = people.first(where: { new.subtracting(old).contains($0.id) }) else { return }
             showTemplateToast(person.isMe ? "🌟 You finished all your jobs!" : "🌟 \(person.name) finished every job!")
         }
@@ -349,7 +354,7 @@ struct ListDetailView: View {
         }
     }
 
-    private var detailScreen: some View {
+    private func detailScreen(people: [AssignablePerson]) -> some View {
         let theme = Theme.current
         return VStack(spacing: 0) {
             ListDetailHeader(list: list, participants: shareParticipants) { showShareListSheet = true }
@@ -389,7 +394,7 @@ struct ListDetailView: View {
                 if list.items.isEmpty {
                     emptyState
                 } else {
-                    listContent
+                    listContent(people: people)
                 }
             }
             .modifier(TintSheet(isOn: theme.style == .tint))
@@ -404,10 +409,10 @@ struct ListDetailView: View {
         // Native's system tab bar be (the other styles draw theirs in Lists).
         .toolbar(isBesideLists && theme.usesSystemTabBar ? .automatic : .hidden, for: .tabBar)
         #endif
-        .toolbar { toolbarContent }
+        .toolbar { toolbarContent(people: people) }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         // Outside the add bar, so the rail runs the full height of the list.
-        .styleRail(tabs: railTabs) { railButtons(theme) }
+        .styleRail(tabs: railTabs) { railButtons(theme, people: people) }
         .alert("Set Budget", isPresented: $showBudgetEdit) {
             TextField("Budget (e.g. 80.00)", text: $budgetEditText)
                 #if canImport(UIKit)
@@ -739,7 +744,7 @@ struct ListDetailView: View {
         }
     }
 
-    private var listContent: some View {
+    private func listContent(people: [AssignablePerson]) -> some View {
         let roster = AssignmentRoster(people: people, canEdit: !isReadOnlyShare && !list.isTemplate,
                                       isShared: list.isSharedRemotely)
         return ScrollViewReader { reader in
@@ -906,7 +911,7 @@ struct ListDetailView: View {
     // MARK: Toolbar
 
     @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
+    private func toolbarContent(people: [AssignablePerson]) -> some ToolbarContent {
         let theme = Theme.current
         #if canImport(UIKit)
         // The header shows the title, except in Compact, whose bar carries it.
@@ -921,17 +926,17 @@ struct ListDetailView: View {
         }
         if theme.style == .native {
             if #available(iOS 27.0, *) {
-                nativeBarItems
+                nativeBarItems(people: people)
             } else {
-                ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
+                ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme, people: people) }
             }
         } else if barPlacement == .bottom {
             // Down the side (iPhone Duo) they stand in the style's rail instead.
-            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme) }
+            ToolbarItem(placement: .topBarTrailing) { toolbarButtons(theme, people: people) }
                 .sharedBackgroundVisibility(.hidden)
         }
         #else
-        ToolbarItem(placement: .automatic) { toolbarButtons(theme) }
+        ToolbarItem(placement: .automatic) { toolbarButtons(theme, people: people) }
         #endif
     }
 
@@ -947,7 +952,7 @@ struct ListDetailView: View {
     /// or run them across the top; More stays when space runs short.
     @available(iOS 27.0, *)
     @ToolbarContentBuilder
-    private var nativeBarItems: some ToolbarContent {
+    private func nativeBarItems(people: [AssignablePerson]) -> some ToolbarContent {
         let accent = Theme.current.accent
         if editMode == .active {
             ToolbarItem(placement: .confirmationAction) {
@@ -968,7 +973,7 @@ struct ListDetailView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                moreMenu { Label("More", systemImage: "ellipsis") }
+                moreMenu(people: people) { Label("More", systemImage: "ellipsis") }
                     .foregroundStyle(accent)
             }
             .visibilityPriority(.high)
@@ -979,7 +984,7 @@ struct ListDetailView: View {
     /// The custom styles' header buttons in their rail, top to bottom in the
     /// navigation bar's order, in the style's ink.
     @ViewBuilder
-    private func railButtons(_ theme: Theme) -> some View {
+    private func railButtons(_ theme: Theme, people: [AssignablePerson]) -> some View {
         Group {
             if editMode == .active {
                 Button("Done") {
@@ -993,7 +998,7 @@ struct ListDetailView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
                 }
-                moreMenu { railIcon(moreIcon(theme)) }
+                moreMenu(people: people) { railIcon(moreIcon(theme)) }
                     .buttonStyle(.plain)
             }
         }
@@ -1028,7 +1033,7 @@ struct ListDetailView: View {
 
     /// Share (or manage sharing) and More, in the style's ink: one item in the
     /// navigation bar (iOS 26, and the custom styles while it runs across the top).
-    private func toolbarButtons(_ theme: Theme) -> some View {
+    private func toolbarButtons(_ theme: Theme, people: [AssignablePerson]) -> some View {
         HStack(spacing: theme.style == .soft ? 8 : 4) {
             if editMode == .active {
                 Button("Done") {
@@ -1045,13 +1050,13 @@ struct ListDetailView: View {
                     .accessibilityLabel(list.isSharedRemotely ? "Manage shared list" : "Share list")
                 }
 
-                moreMenu { moreIcon(theme) }
+                moreMenu(people: people) { moreIcon(theme) }
             }
         }
         .foregroundStyle(toolbarTint(theme))
     }
 
-    private func moreMenu(@ViewBuilder label: () -> some View) -> some View {
+    private func moreMenu(people: [AssignablePerson], @ViewBuilder label: () -> some View) -> some View {
         Menu {
             if !list.collectedItems.isEmpty && !isReadOnlyShare && !list.isTemplate {
                 Button(role: .destructive) {
