@@ -412,6 +412,11 @@ class StringResourcesTest {
                 "filter_chip_stars" to "replacingOccurrences(of: \"⭐️\", with: \"stars \")",
                 "share_redirected" to
                     "from Siri or the Share sheet went to \\(fallback.name): the list \\(redirectedCount == 1 ? \"it was\" : \"they were\") sent to was deleted, archived or is read-only.\"",
+                // The scanners' camera notice, finished with the barcode scanner's purpose (ViewsComponentsScannerCamera.swift:40-42,
+                // ViewsBarcodeScannerSheet.swift:78; BarcodeScannerTest reads each in full).
+                "barcode_denied_message" to "\"Allow camera access in Settings to \\(purpose).\"",
+                "barcode_restricted_message" to "\"Camera access is restricted on this device, so you can’t \\(purpose) here.\"",
+                "barcode_unavailable_message" to "\"This device has no camera to \\(purpose).\"",
             )
 
         /** The brand, alone in a string, isn't translated; iOS writes it both ways. */

@@ -27,8 +27,8 @@
     <string name="camera_use_photo">Use Photo</string>
     <!--
         Android asks for the camera with the system prompt; once it is refused, the camera screen explains with iOS's
-        title for a refused camera (ViewsBarcodeScannerSheet.swift:126, :190) and iOS's camera usage description
-        (Info.plist:24, NSCameraUsageDescription).
+        title for a refused camera and its Open Settings (the scanners' camera notice, ViewsComponentsScannerCamera.swift:40,
+        :393) and iOS's camera usage description (Info.plist:24, NSCameraUsageDescription).
     -->
     <string name="camera_access_needed">Camera Access Needed</string>
     <string name="camera_usage">Clearlist uses the camera to scan barcodes, receipts, handwritten lists and recipes.</string>

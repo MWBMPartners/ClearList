@@ -291,8 +291,9 @@ private fun ScannerOverlay() {
 }
 
 /**
- * Without the camera (iOS `cameraUnavailableView`, a `ContentUnavailableView`): the barcode glyph, what's wrong and, when
- * it was refused, Open Settings.
+ * Without the camera (iOS `ScannerCameraArea`'s notice, ViewsComponentsScannerCamera.swift:389-414): the camera glyph
+ * (34, white at 80%), what's wrong (headline, white) and why (subheadline, white at 70%), 8 apart in 24 of padding,
+ * and, 14 below, when it was refused, Open Settings with its gear.
  */
 @Composable
 private fun CameraUnavailable(
@@ -306,33 +307,43 @@ private fun CameraUnavailable(
             CameraAccess.RESTRICTED -> R.string.barcode_restricted_title to R.string.barcode_restricted_message
             else -> R.string.barcode_unavailable_title to R.string.barcode_unavailable_message
         }
-    // The style's dark colours (iOS's app-wide `.foregroundStyle` and `.tint`, the scanner being dark).
+    // The style's dark colours (iOS's app-wide `.tint`, the scanner being dark).
     val colors = ClearlistColors.of(ClearlistTheme.tokens.style, darkMode = true)
     Column(
-        modifier.padding(horizontal = 64.dp),
+        modifier.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Symbol("barcode.viewfinder", 48f, colors.textSecondary)
-        BasicText(
-            stringResource(title),
-            Modifier.padding(top = 10.dp).semantics { heading() },
-            style = text(22f, FontWeight.Bold, colors.text).copy(textAlign = TextAlign.Center),
-        )
-        BasicText(
-            stringResource(message),
-            Modifier.padding(top = 6.dp),
-            style = text(15f, FontWeight.Normal, colors.text).copy(textAlign = TextAlign.Center),
-        )
+        Column(
+            // One element for TalkBack, as iOS combines the notice (the glyph is decorative).
+            Modifier.semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Symbol("camera.viewfinder", 34f, Color.White.copy(alpha = 0.8f))
+            BasicText(
+                stringResource(title),
+                Modifier.semantics { heading() },
+                style = text(17f, FontWeight.SemiBold).copy(textAlign = TextAlign.Center),
+            )
+            BasicText(
+                stringResource(message),
+                style = text(15f, FontWeight.Normal, Color.White.copy(alpha = 0.7f)).copy(textAlign = TextAlign.Center),
+            )
+        }
         if (access == CameraAccess.DENIED) {
-            // `.borderedProminent` in the app's tint, the style's accent, its label in the colour that reads on it.
-            val tint = colors.accent
-            Box(
+            // `.borderedProminent` in the app's tint, the style's accent, its label and gear in the colour that reads on it.
+            Row(
                 Modifier
-                    .padding(top = 18.dp)
-                    .background(tint, CircleShape)
+                    .background(colors.accent, CircleShape)
                     .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onOpenSettings)
-                    .padding(horizontal = 13.dp, vertical = 4.dp),
-            ) { BasicText(stringResource(R.string.barcode_open_settings), style = text(17f, FontWeight.Normal, colors.onAccentFill)) }
+                    .padding(horizontal = 13.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Symbol("gear", 15f, colors.onAccentFill)
+                BasicText(stringResource(R.string.barcode_open_settings), style = text(17f, FontWeight.Normal, colors.onAccentFill))
+            }
         }
     }
 }

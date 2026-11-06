@@ -135,7 +135,7 @@ class BarcodeScannerTest {
     fun `without a camera, or with it turned off, it says so`() {
         show(FakeCamera(CameraAccess.UNAVAILABLE))
         compose.onNodeWithText("No Camera Available").assertIsDisplayed()
-        compose.onNodeWithText("This device has no camera for scanning barcodes.").assertIsDisplayed()
+        compose.onNodeWithText("This device has no camera to scan product barcodes.").assertIsDisplayed()
         assertFalse(compose.onAllNodesWithTextCount("Open Settings") > 0)
     }
 
@@ -161,7 +161,7 @@ class BarcodeScannerTest {
             }
         }
         compose.onNodeWithText("Camera Restricted").assertIsDisplayed()
-        compose.onNodeWithText("Camera access is restricted on this device, so barcodes can’t be scanned.").assertIsDisplayed()
+        compose.onNodeWithText("Camera access is restricted on this device, so you can’t scan product barcodes here.").assertIsDisplayed()
     }
 
     @Test
