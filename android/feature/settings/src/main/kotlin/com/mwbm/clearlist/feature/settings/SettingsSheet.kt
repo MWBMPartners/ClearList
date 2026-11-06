@@ -59,6 +59,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic

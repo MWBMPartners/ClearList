@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.formBody
 
 /**
  * SwiftUI's `TextField(prompt, text:)` in a Form row: the style's body text, and [prompt] in the placeholder grey until
@@ -34,7 +35,7 @@ internal fun FormTextField(
     textAlign: TextAlign = TextAlign.Start,
 ) {
     val tokens = ClearlistTheme.tokens
-    val style = body(tokens.colors.text).copy(textAlign = textAlign)
+    val style = formBody(tokens.colors.text).copy(textAlign = textAlign)
     Box(modifier, contentAlignment = if (textAlign == TextAlign.End) Alignment.CenterEnd else Alignment.CenterStart) {
         if (value.isEmpty()) BasicText(prompt, Modifier.fillMaxWidth(), style = style.copy(color = tokens.system.placeholder), maxLines = 1)
         BasicTextField(

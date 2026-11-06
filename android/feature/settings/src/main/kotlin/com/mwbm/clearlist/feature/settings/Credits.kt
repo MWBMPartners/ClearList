@@ -31,6 +31,12 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormSections
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.OpenSourceNotices
 import kotlinx.coroutines.Dispatchers
@@ -132,7 +138,7 @@ internal fun CreditsPage(
     val title = stringResource(R.string.credits_title)
     val text = ClearlistTheme.colors.text
     val line: (Int) -> @Composable (RowPosition) -> Unit = { id ->
-        { position -> FormRow(position) { BasicText(stringResource(id), style = body(text)) } }
+        { position -> FormRow(position) { BasicText(stringResource(id), style = formBody(text)) } }
     }
     val licence: (CreditsLicense.Bundled) -> @Composable (RowPosition) -> Unit = { bundled ->
         { position -> ActionRow(position, bundled.title, { onOpen(bundled) }, chevron = true) }
@@ -161,7 +167,7 @@ internal fun CreditsPage(
                             line(R.string.credits_dm_sans),
                             line(R.string.credits_manrope),
                             { position ->
-                                FormRow(position) { BasicText(stringResource(R.string.credits_ofl), style = body(secondaryText())) }
+                                FormRow(position) { BasicText(stringResource(R.string.credits_ofl), style = formBody(formSecondaryText())) }
                             },
                         ),
                     ),
@@ -213,13 +219,13 @@ internal fun LibrariesPage(
                     vertical = LIBRARY_ROW_PADDING,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BasicText(library.title, style = body(ClearlistTheme.colors.text))
+                        BasicText(library.title, style = formBody(ClearlistTheme.colors.text))
                         BasicText(
                             stringResource(R.string.credits_library_caption, library.version, library.licenseNames),
-                            style = textStyle(AppTextStyle.CAPTION, secondaryText()),
+                            style = textStyle(AppTextStyle.CAPTION, formSecondaryText()),
                         )
                     }
-                    Symbol("chevron.right", 17f, tertiaryLabel())
+                    Symbol("chevron.right", 17f, formTertiaryLabel())
                 }
             }
         }
@@ -264,8 +270,8 @@ internal fun LicensePage(
                 rows += { position ->
                     FormRow(position, Modifier.semantics(mergeDescendants = true) {}) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            BasicText(library.coordinates, style = body(colors.text))
-                            BasicText(library.version, style = textStyle(AppTextStyle.CAPTION, secondaryText()))
+                            BasicText(library.coordinates, style = formBody(colors.text))
+                            BasicText(library.version, style = textStyle(AppTextStyle.CAPTION, formSecondaryText()))
                         }
                     }
                 }
@@ -275,11 +281,11 @@ internal fun LicensePage(
                         if (url != null) {
                             // Its terms' address, opened in the browser: Material's open-in-new glyph, not a push's chevron.
                             FormRow(position, Modifier.clickable(role = Role.Button) { onOpenLink(url) }) {
-                                BasicText(declared.name, Modifier.weight(1f), style = body(colors.text))
-                                Symbol("arrow.up.right.square", 17f, tertiaryLabel())
+                                BasicText(declared.name, Modifier.weight(1f), style = formBody(colors.text))
+                                Symbol("arrow.up.right.square", 17f, formTertiaryLabel())
                             }
                         } else {
-                            FormRow(position) { BasicText(declared.name, style = body(colors.text)) }
+                            FormRow(position) { BasicText(declared.name, style = formBody(colors.text)) }
                         }
                     }
                 }

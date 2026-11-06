@@ -33,6 +33,13 @@ import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormToggleRow
+import com.mwbm.clearlist.core.designsystem.component.FormValueRow
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
@@ -95,7 +102,7 @@ private fun switchRow(
     symbol: String? = null,
 ): @Composable (RowPosition) -> Unit =
     { position ->
-        ToggleRow(position, title(), state.isOn(setting), { actions.setSwitch(setting, it) }, symbol = symbol)
+        FormToggleRow(position, title(), state.isOn(setting), { actions.setSwitch(setting, it) }, symbol = symbol)
     }
 
 // Account (:262-347)
@@ -122,7 +129,7 @@ private fun accountSection(
             listOf(
                 { position ->
                     FormRow(position) {
-                        BasicText(stringResource(R.string.settings_sign_in_prompt), style = appText(14f, secondaryText()))
+                        BasicText(stringResource(R.string.settings_sign_in_prompt), style = appText(14f, formSecondaryText()))
                     }
                 },
                 { position ->
@@ -139,8 +146,12 @@ private fun accountSection(
     }
     val signedIn: @Composable (RowPosition) -> Unit = { position ->
         val tokens = ClearlistTheme.tokens
-        FormRow(position, Modifier.semantics(mergeDescendants = true) {}, separatorStart = CARD_PADDING + LABEL_ICON_WIDTH) {
-            Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+        FormRow(
+            position,
+            Modifier.semantics(mergeDescendants = true) {},
+            separatorStart = FormMetrics.CardPadding + FormMetrics.LabelIconWidth,
+        ) {
+            Box(Modifier.width(FormMetrics.LabelIconWidth), contentAlignment = Alignment.CenterStart) {
                 Symbol("person.crop.circle.badge.checkmark", 15f, tokens.colors.text)
             }
             BasicText(stringResource(R.string.settings_signed_in), Modifier.weight(1f), style = appText(15f, tokens.colors.text))
@@ -174,7 +185,7 @@ private fun accountSection(
                 FormRow(position, vertical = 12.dp) {
                     BasicText(
                         stringResource(R.string.settings_resume_deletion_note),
-                        style = textStyle(AppTextStyle.CALLOUT, secondaryText()),
+                        style = textStyle(AppTextStyle.CALLOUT, formSecondaryText()),
                     )
                 }
             }
@@ -206,12 +217,12 @@ private fun DisplayNameRow(
     val placeholder = stringResource(R.string.settings_display_name)
     FormRow(position) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (rows.nameDraft.isEmpty()) BasicText(placeholder, style = body(tokens.system.placeholder))
+            if (rows.nameDraft.isEmpty()) BasicText(placeholder, style = formBody(tokens.system.placeholder))
             BasicTextField(
                 rows.nameDraft,
                 actions.editName,
                 Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
-                textStyle = body(colors.text),
+                textStyle = formBody(colors.text),
                 singleLine = true,
                 cursorBrush = SolidColor(colors.accent),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
@@ -220,7 +231,7 @@ private fun DisplayNameRow(
         }
         Spacer(Modifier.width(10.dp))
         when {
-            rows.isSavingName -> CircularProgressIndicator(Modifier.size(20.dp), color = secondaryText(), strokeWidth = 2.dp)
+            rows.isSavingName -> CircularProgressIndicator(Modifier.size(20.dp), color = formSecondaryText(), strokeWidth = 2.dp)
             rows.nameSaved ->
                 Symbol("checkmark.circle.fill", 17f, tokens.system.green, contentDescription = stringResource(R.string.settings_name_saved))
             else ->
@@ -228,7 +239,7 @@ private fun DisplayNameRow(
                     stringResource(R.string.settings_save),
                     Modifier.clickable(enabled = rows.canSaveName, role = Role.Button, onClick = actions.saveName),
                     // In the style's text colour, as `styledRow` draws every button (settings-account-*'s Save).
-                    style = appText(14f, if (rows.canSaveName) colors.text else secondaryText(), FontWeight.SemiBold),
+                    style = appText(14f, if (rows.canSaveName) colors.text else formSecondaryText(), FontWeight.SemiBold),
                 )
         }
     }
@@ -268,10 +279,10 @@ private fun alertsSection(
                 { position: RowPosition -> ActionRow(position, title, actions.turnOnNotifications, symbol = "bell.slash") }
             },
             { position: RowPosition ->
-                ToggleRow(position, given, rows.prefs.itemsGiven, actions.setItemsGiven, enabled = rows.loaded)
+                FormToggleRow(position, given, rows.prefs.itemsGiven, actions.setItemsGiven, enabled = rows.loaded)
             },
             { position: RowPosition ->
-                ToggleRow(position, collected, rows.prefs.itemsCollected, actions.setItemsCollected, enabled = rows.loaded)
+                FormToggleRow(position, collected, rows.prefs.itemsCollected, actions.setItemsCollected, enabled = rows.loaded)
             },
             failure?.let { message ->
                 { position: RowPosition ->
@@ -301,10 +312,10 @@ private fun appearanceSection(
                 val colors = ClearlistTheme.colors
                 FormRow(position, vertical = STYLE_ROW_PADDING) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                        BasicText(stringResource(R.string.settings_style), style = body(colors.text))
+                        BasicText(stringResource(R.string.settings_style), style = formBody(colors.text))
                         StylePicker(state.style, actions.setStyle)
                         val design = ClearlistStyle.fromRaw(state.style.raw)
-                        BasicText(stringResource(design.summary), style = footnote(secondaryText()))
+                        BasicText(stringResource(design.summary), style = footnote(formSecondaryText()))
                     }
                 }
             },
@@ -467,7 +478,7 @@ private fun aboutSection(
     FormSection(
         stringResource(R.string.settings_about),
         listOf(
-            { position -> ValueRow(position, stringResource(R.string.settings_version), version) },
+            { position -> FormValueRow(position, stringResource(R.string.settings_version), version) },
             { position ->
                 ActionRow(position, stringResource(R.string.settings_share_app), actions.shareApp, symbol = "square.and.arrow.up")
             },

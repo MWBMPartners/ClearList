@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.ListType
@@ -171,7 +174,11 @@ private fun AccentSwatch(
     ) {
         when {
             isSelected -> Symbol("checkmark", 14f, if (auto) colors.text else Color.White)
-            auto -> BasicText(stringResource(R.string.settings_accent_auto_mark), style = appText(12f, secondaryText(), FontWeight.Bold))
+            auto ->
+                BasicText(
+                    stringResource(R.string.settings_accent_auto_mark),
+                    style = appText(12f, formSecondaryText(), FontWeight.Bold),
+                )
         }
     }
 }
@@ -206,7 +213,7 @@ internal fun ListTypePicker(
         ) {
             Layout(
                 content = {
-                    BasicText(title, style = body(colors.text))
+                    BasicText(title, style = formBody(colors.text))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(PICKER_ICON_WIDTH), contentAlignment = Alignment.Center) {
                             Symbol(listTypeSymbol(selection), 17f, colors.text)
@@ -215,7 +222,7 @@ internal fun ListTypePicker(
                         BasicText(
                             chosen,
                             Modifier.weight(1f, fill = false),
-                            style = body(colors.accent),
+                            style = formBody(colors.accent),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

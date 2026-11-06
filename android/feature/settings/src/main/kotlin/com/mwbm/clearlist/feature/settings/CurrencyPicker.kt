@@ -56,7 +56,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.featureslogic.CurrencyCatalog
 
 /** The Currency picker's search field, for tests (iOS gives it none). */
@@ -114,7 +117,7 @@ internal fun CurrencyPicker(
                         BasicText(
                             stringResource(R.string.currency_footer),
                             Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 12.dp),
-                            style = body(colors.text),
+                            style = formBody(colors.text),
                         )
                     }
                     item(key = "all") {
@@ -124,7 +127,7 @@ internal fun CurrencyPicker(
                                 .fillMaxWidth()
                                 .padding(start = 32.dp, end = 32.dp, top = 16.5.dp, bottom = 9.dp)
                                 .semantics { heading() },
-                            style = body(colors.text),
+                            style = formBody(colors.text),
                         )
                     }
                     itemsIndexed(catalog.others, key = { _, entry -> "other-${entry.code}" }) { index, entry ->
@@ -159,9 +162,9 @@ private fun CurrencyRow(
                 role = Role.Button
             },
     ) {
-        BasicText(entry.name, Modifier.weight(1f), style = body(colors.text))
+        BasicText(entry.name, Modifier.weight(1f), style = formBody(colors.text))
         Spacer(Modifier.width(8.dp))
-        BasicText(entry.code, style = body(secondaryText()), maxLines = 1)
+        BasicText(entry.code, style = formBody(formSecondaryText()), maxLines = 1)
         Spacer(Modifier.width(8.dp))
         Box(Modifier.alpha(if (isSelected) 1f else 0f)) { Symbol("checkmark", 17f, tokens.brand) }
     }
@@ -204,7 +207,7 @@ private fun BoxScope.SearchField(
             Symbol("magnifyingglass", 17f, colors.text)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val placeholder = stringResource(R.string.currency_search)
-                if (query.isEmpty()) BasicText(placeholder, style = body(colors.textSecondary))
+                if (query.isEmpty()) BasicText(placeholder, style = formBody(colors.textSecondary))
                 BasicTextField(
                     query,
                     onQueryChange,
@@ -213,7 +216,7 @@ private fun BoxScope.SearchField(
                         .tagged(CURRENCY_SEARCH_TAG)
                         .onFocusChanged { onFocusChange(it.isFocused) }
                         .semantics { contentDescription = placeholder },
-                    textStyle = body(colors.text),
+                    textStyle = formBody(colors.text),
                     singleLine = true,
                     cursorBrush = SolidColor(colors.accent),
                     keyboardOptions =
@@ -257,7 +260,7 @@ private fun NoResults(
 ) {
     val colors = ClearlistTheme.colors
     Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Symbol("magnifyingglass", 44f, secondaryText())
+        Symbol("magnifyingglass", 44f, formSecondaryText())
         Spacer(Modifier.height(12.dp))
         BasicText(
             stringResource(R.string.currency_no_results, query.trim()),
@@ -266,7 +269,7 @@ private fun NoResults(
         Spacer(Modifier.height(6.dp))
         BasicText(
             stringResource(R.string.currency_no_results_hint),
-            style = appText(15f, secondaryText()).copy(textAlign = TextAlign.Center),
+            style = appText(15f, formSecondaryText()).copy(textAlign = TextAlign.Center),
         )
     }
 }

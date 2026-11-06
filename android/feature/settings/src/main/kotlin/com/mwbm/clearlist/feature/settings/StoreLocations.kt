@@ -55,11 +55,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.FormMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.Prompt
 import com.mwbm.clearlist.core.designsystem.component.PromptButton
 import com.mwbm.clearlist.core.designsystem.component.PromptMessage
 import com.mwbm.clearlist.core.designsystem.component.PromptTextField
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
+import com.mwbm.clearlist.core.designsystem.component.formTertiaryLabel
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.LocationPermissions
 import com.mwbm.clearlist.core.featureslogic.LocationProblem
@@ -347,12 +354,12 @@ private fun bannerSection(
             FormRow(position, vertical = BANNER_ROW_PADDING) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.width(FormMetrics.LabelIconWidth), contentAlignment = Alignment.CenterStart) {
                             Symbol(if (required) "location.slash" else "bell.slash", 15f, colors.text)
                         }
                         BasicText(title, style = textStyle(AppTextStyle.SUBHEADLINE, colors.text).copy(fontWeight = FontWeight.Medium))
                     }
-                    BasicText(message, style = textStyle(AppTextStyle.CAPTION, secondaryText()))
+                    BasicText(message, style = textStyle(AppTextStyle.CAPTION, formSecondaryText()))
                     // iOS 26 draws a plain Button in a List row in the label colour (stores-required-*).
                     BasicText(
                         button,
@@ -390,11 +397,11 @@ private fun EmptyStores(position: RowPosition) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Symbol("mappin.circle", 36f, secondaryText())
-            BasicText(stringResource(R.string.stores_empty_title), style = textStyle(AppTextStyle.SUBHEADLINE, secondaryText()))
+            Symbol("mappin.circle", 36f, formSecondaryText())
+            BasicText(stringResource(R.string.stores_empty_title), style = textStyle(AppTextStyle.SUBHEADLINE, formSecondaryText()))
             BasicText(
                 stringResource(R.string.stores_empty_message),
-                style = textStyle(AppTextStyle.CAPTION, tertiaryLabel()).copy(textAlign = TextAlign.Center),
+                style = textStyle(AppTextStyle.CAPTION, formTertiaryLabel()).copy(textAlign = TextAlign.Center),
             )
         }
     }
@@ -437,7 +444,10 @@ private fun StoreRow(
                 )
                 store.lastVisitedAt?.let { visited ->
                     Spacer(Modifier.width(8.dp))
-                    BasicText(StoreLocations.visitText(visited, state.now, zone), style = textStyle(AppTextStyle.CAPTION, tertiaryLabel()))
+                    BasicText(
+                        StoreLocations.visitText(visited, state.now, zone),
+                        style = textStyle(AppTextStyle.CAPTION, formTertiaryLabel()),
+                    )
                 }
             }
             LinkedListPicker(row) { actions.link(store.id, it) }
@@ -473,7 +483,7 @@ private fun LinkedListPicker(
         ) {
             BasicText(title, Modifier.weight(1f), style = textStyle(AppTextStyle.CAPTION, colors.text))
             // iOS 26's menu picker draws its choice in the body font whatever the label's (stores-*).
-            BasicText(chosen, style = body(colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(chosen, style = formBody(colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(4.dp))
             Symbol("chevron.up.chevron.down", 13f, colors.accent)
         }

@@ -47,7 +47,12 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.BarLayout
@@ -218,7 +223,7 @@ private fun RateRow(
     onChange: (String) -> Unit,
 ) {
     FormRow(position) {
-        BasicText(label, Modifier.weight(1f), style = body(secondaryText()))
+        BasicText(label, Modifier.weight(1f), style = formBody(formSecondaryText()))
         FormTextField(
             text,
             onChange,

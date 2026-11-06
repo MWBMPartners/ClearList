@@ -50,8 +50,8 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 
 // iOS 26's inset-grouped Form (`styledList` and `styledRow`, UtilitiesStyle.swift:492-517) as M12a measured it for
-// Settings (`:feature:settings` FormRows.kt, the same drawing, against docs/ios-reference/settings/settings-*), for the
-// other Form sheets: the Event sheet first (docs/ios-reference/components/event-*).
+// Settings (against docs/ios-reference/settings/settings-*; `:feature:settings` FormRows.kt adds Settings' own rows),
+// for the other Form sheets too: the Event sheet first (docs/ios-reference/components/event-*).
 
 /** A row's place in its section's card (iOS `FormRowPosition`): which corners it rounds, and whether a separator follows. */
 public enum class FormRowPosition {
@@ -421,11 +421,17 @@ public object FormMetrics {
     /** A row's content inset inside the card. */
     public val CardPadding: Dp = CARD_PADDING
 
+    /** The card's corner radius, which a section's first and last rows round. */
+    public val CardRadius: Dp = CARD_RADIUS
+
     /** A `Label`'s icon column in a row. */
     public val LabelIconWidth: Dp = LABEL_ICON_WIDTH
 
     /** A row's padding above and below its text. */
     public val RowVerticalPadding: Dp = ROW_VERTICAL_PADDING
+
+    /** The least a row is tall. */
+    public val RowMinHeight: Dp = ROW_MIN_HEIGHT
 }
 
 /** The card's inset from the sheet's sides. */

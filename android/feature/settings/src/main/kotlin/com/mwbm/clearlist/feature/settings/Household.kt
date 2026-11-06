@@ -59,6 +59,10 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
+import com.mwbm.clearlist.core.designsystem.component.FormMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.FormSections
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
@@ -402,7 +406,7 @@ private val ROW_SPACING = 14.dp
 private val MEMBER_ROW_PADDING = 19.dp
 
 /** A row's separator starts under its first text, the avatar's emoji: 6 in from the 44 circle (household-soft-light). */
-private val SEPARATOR_START = CARD_PADDING + 6.dp
+private val SEPARATOR_START = FormMetrics.CardPadding + 6.dp
 private const val GRID_COLUMNS = 5
 private val GRID_COLUMN_SPACING = 8.dp
 private val GRID_ROW_PADDING = 14.dp

@@ -36,6 +36,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.network.ScanBalance
 import com.mwbm.clearlist.core.network.ScanBalanceText
@@ -85,13 +90,13 @@ private fun ScansRow(
 ) {
     val text = ClearlistTheme.colors.text
     FormRow(position, Modifier.testTag(RECEIPT_SCANS_TAG).semantics(mergeDescendants = true) {}, vertical = SCANS_ROW_PADDING) {
-        Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) { Symbol("sparkles", 20f, text) }
+        Box(Modifier.width(FormMetrics.LabelIconWidth), contentAlignment = Alignment.CenterStart) { Symbol("sparkles", 20f, text) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            BasicText(stringResource(R.string.settings_ai_scans), style = body(text))
-            BasicText(ScanBalanceText.summary(balance), style = body(text))
+            BasicText(stringResource(R.string.settings_ai_scans), style = formBody(text))
+            BasicText(ScanBalanceText.summary(balance), style = formBody(text))
         }
         Spacer(Modifier.width(8.dp))
-        BasicText(ScanBalanceText.resets(balance, locale = locale), style = body(text), maxLines = 1)
+        BasicText(ScanBalanceText.resets(balance, locale = locale), style = formBody(text), maxLines = 1)
     }
 }
 
@@ -197,7 +202,7 @@ private fun KeyField(
                     .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = actions.clearKey)
                     .semantics { contentDescription = clear },
                 contentAlignment = Alignment.Center,
-            ) { Symbol("xmark.circle.fill", 17f, secondaryText()) }
+            ) { Symbol("xmark.circle.fill", 17f, formSecondaryText()) }
         }
     }
 }

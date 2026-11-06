@@ -52,6 +52,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormMetrics
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 
@@ -159,7 +161,7 @@ private fun ConceptCard(
             Spacer(Modifier.width(8.dp))
             BasicText(stringResource(concept.name), style = appText(17f, colors.text, FontWeight.SemiBold))
         }
-        BasicText(stringResource(concept.description), style = textStyle(AppTextStyle.SUBHEADLINE, secondaryText()))
+        BasicText(stringResource(concept.description), style = textStyle(AppTextStyle.SUBHEADLINE, formSecondaryText()))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             concept.tags.forEach { tag ->
                 BasicText(
@@ -197,7 +199,7 @@ private fun ConceptCard(
                     Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BasicText(
                             stringResource(R.string.ai_shortcuts_step_number, index + 1),
-                            style = appText(13f, secondaryText(), FontWeight.SemiBold, FontDesign.ROUNDED),
+                            style = appText(13f, formSecondaryText(), FontWeight.SemiBold, FontDesign.ROUNDED),
                         )
                         BasicText(stringResource(step), style = appText(13f, colors.text))
                     }
@@ -213,7 +215,7 @@ private fun ConceptCard(
             Modifier.heightIn(min = 22.dp).clickable(role = Role.Button, onClick = onAction),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(LABEL_ICON_WIDTH), contentAlignment = Alignment.CenterStart) { Symbol(symbol, 14f, colors.text) }
+            Box(Modifier.width(FormMetrics.LabelIconWidth), contentAlignment = Alignment.CenterStart) { Symbol(symbol, 14f, colors.text) }
             BasicText(stringResource(label), style = appText(14f, colors.text, FontWeight.Medium))
         }
     }

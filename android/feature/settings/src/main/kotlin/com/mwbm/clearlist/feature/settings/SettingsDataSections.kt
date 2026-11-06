@@ -20,7 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
+import com.mwbm.clearlist.core.designsystem.component.FormRow
+import com.mwbm.clearlist.core.designsystem.component.FormSection
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
+import com.mwbm.clearlist.core.designsystem.component.formBody
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.designsystem.type.FontDesign
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
@@ -47,12 +51,12 @@ internal fun routesSection(
             listOf { position ->
                 FormRow(position, Modifier.semantics(mergeDescendants = true) {}, vertical = EMPTY_ROW_PADDING) {
                     Box(Modifier.width(EMPTY_ICON_WIDTH), contentAlignment = Alignment.CenterStart) {
-                        Symbol("mappin.and.ellipse", 17f, secondaryText())
+                        Symbol("mappin.and.ellipse", 17f, formSecondaryText())
                     }
                     BasicText(
                         stringResource(R.string.settings_routes_empty),
                         Modifier.weight(1f),
-                        style = textStyle(AppTextStyle.SUBHEADLINE, secondaryText()),
+                        style = textStyle(AppTextStyle.SUBHEADLINE, formSecondaryText()),
                     )
                 }
             }
@@ -69,7 +73,7 @@ internal fun routesSection(
                             BasicText(route.title, style = appText(15f, ClearlistTheme.colors.text, FontWeight.Medium))
                             BasicText(
                                 pluralStringResource(R.plurals.settings_routes_trips, route.tripCount, route.tripCount),
-                                style = textStyle(AppTextStyle.CAPTION, secondaryText()),
+                                style = textStyle(AppTextStyle.CAPTION, formSecondaryText()),
                             )
                         }
                         Spacer(Modifier.width(8.dp))
@@ -117,7 +121,7 @@ internal fun dataSection(
     actions: SettingsActions,
     onClearHistory: () -> Unit,
 ): FormSection {
-    val value = appText(13f, secondaryText())
+    val value = appText(13f, formSecondaryText())
     val history =
         when {
             rows.historyCount > 0 -> stringResource(R.string.settings_history_records, rows.historyCount)
@@ -134,7 +138,7 @@ internal fun dataSection(
                     stringResource(R.string.settings_clear_history),
                     onClearHistory,
                     enabled = rows.canClearHistory,
-                    titleStyle = body(ClearlistTheme.tokens.system.red),
+                    titleStyle = formBody(ClearlistTheme.tokens.system.red),
                     value = history,
                     valueStyle = value,
                 )

@@ -50,6 +50,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
+import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.network.SupabaseError
@@ -281,7 +282,7 @@ private fun DeleteAccountContent(
 private fun Deleting() {
     val colors = ClearlistTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularProgressIndicator(Modifier.size(20.dp), color = secondaryText(), strokeWidth = 2.dp)
+        CircularProgressIndicator(Modifier.size(20.dp), color = formSecondaryText(), strokeWidth = 2.dp)
         BasicText(
             stringResource(R.string.delete_account_deleting),
             style = textStyle(AppTextStyle.BODY, colors.text).copy(textAlign = TextAlign.Center),
@@ -328,7 +329,7 @@ private const val MIN_LABEL_CONTRAST = 1.5f
 
 /** Secondary text centred, as the sheet's `.multilineTextAlignment(.center)` sets it. */
 @Composable
-private fun centred(style: AppTextStyle) = textStyle(style, secondaryText()).copy(textAlign = TextAlign.Center)
+private fun centred(style: AppTextStyle) = textStyle(style, formSecondaryText()).copy(textAlign = TextAlign.Center)
 
 /** iOS's Continue button is 50 tall (ViewsDeleteAccountView.swift:55). */
 private val PROVIDER_BUTTON_HEIGHT = 50.dp
