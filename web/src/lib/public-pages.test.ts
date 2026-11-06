@@ -163,6 +163,15 @@ describe("deployment configuration", () => {
     expect(() => deploymentPlan({ ...base, DEPLOY_CHANNEL: "live" }, "/tmp/test")).toThrow("required");
     for (const remote of ["/", "/././", "//./.", "/home/.", "/home/../", "/home/site/.", "/home/site; bye", "/home/site\ninjected"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
   });
+  it("accepts a docroot folder inside the SFTP home, but never the home itself or a way out of it", async () => {
+    const { deploymentPlan } = await import("../../scripts/deploy.mjs");
+    const base = { SFTP_HOST: "example.test", SFTP_USER: "website", SFTP_PASSWORD: "sensitive-test-value", SFTP_KNOWN_HOSTS: "verified-host-line", DEPLOY_CHANNEL: "dev" };
+    const mirrorTarget = (remote: string) => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test").args.join(" ").match(/web\/dist\/ (\S+);/)?.[1];
+    expect(mirrorTarget("/home/site/public")).toBe("/home/site/public/");
+    for (const remote of ["clearl1st.mwbm.io", "clearl1st.mwbm.io/", "~/clearl1st.mwbm.io", " clearl1st.mwbm.io\n"]) expect(mirrorTarget(remote)).toBe("clearl1st.mwbm.io/");
+    expect(mirrorTarget("sites/clearl1st.mwbm.io")).toBe("sites/clearl1st.mwbm.io/");
+    for (const remote of ["", " ", ".", "./", "~", "~/", "..", "~/..", "site/..", "site/../..", "-rf", "~user/site", "site; bye", "site\ninjected", "site dir"]) expect(() => deploymentPlan({ ...base, REMOTE_PATH: remote }, "/tmp/test")).toThrow();
+  });
 });
 
 const slashed = ["/join", "/join/", "/get", "/get/"];

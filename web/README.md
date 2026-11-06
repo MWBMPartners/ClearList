@@ -71,8 +71,9 @@ modes use `StrictHostKeyChecking=yes`. Temporary keys are removed in a finally
 block, and passwords only reach lftp through its documented `LFTP_PASSWORD`
 environment variable, never command arguments or generated script files.
 
-`SFTP_LIVE_PATH`, `SFTP_BETA_PATH`, `SFTP_DEV_PATH` must be explicit absolute
-website docroots. Upload uses mirror/delete inside that selected docroot, so
+`SFTP_LIVE_PATH`, `SFTP_BETA_PATH`, `SFTP_DEV_PATH` must be explicit website
+docroots: an absolute path, or a folder inside the SFTP login's home (such as
+`clearl1st.mwbm.io`), never the home itself. Upload uses mirror/delete inside that selected docroot, so
 verify it before running. No website deployment was performed by this review.
 
 Tests exercise the real static-page controller, malicious tokens, release URL
