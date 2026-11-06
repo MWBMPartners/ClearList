@@ -7,16 +7,36 @@
 ```
 
 The iOS request sends SHA-256(raw nonce) to Apple. Do not exchange the returned
-single-use code before calling this function. A successful response is
+single-use code before calling this function.
+
+Android sends the same Apple body when the account signs in with Apple there
+(the code and token come from the Apple Services ID, and are exchanged and
+revoked as that client), or, for a Google account:
+
+```json
+{"provider":"google","identityToken":"fresh Google ID token","nonce":"raw nonce used by the app"}
+```
+
+The Google token is requested through Credential Manager for the Web client
+ID with SHA-256(raw nonce) as its nonce. It is verified against Google's keys
+(`https://www.googleapis.com/oauth2/v3/certs`), issuer `accounts.google.com`,
+an audience in `GOOGLE_CLIENT_IDS`, the same freshness and nonce rules, and a
+subject matching the account's Supabase Google identity. Google has no grant
+for this server to revoke, so no provider call follows. Its retry digest binds
+`[bearer, "google", token, nonce]`; Apple's is unchanged. The ledger phase
+`apple_revoked` predates Google and means "proof verified, cleanup pending" for
+both. The `retryWithFreshAppleAuthorization` flag means "authorize again with
+your provider". A successful response is
 `200 {"deleted":true}`. Errors contain only a user-safe `error` string:
 401 invalid/expired identity; 409 wrong Apple account/request; 502 provider or
 storage retry; 500 configuration or incomplete cleanup. This endpoint is for
-accounts linked to Sign in with Apple; a separate reauthentication method is
-needed before exposing account creation with other providers.
+accounts linked to Sign in with Apple or (Android) Google.
 
 Required deployment secrets (server only): `APPLE_CLIENT_ID` (native bundle
 identifier accepted by the Apple provider), `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
-`APPLE_PRIVATE_KEY` (PKCS#8 `.p8` contents). Supabase supplies `SUPABASE_URL` and
+`APPLE_PRIVATE_KEY` (PKCS#8 `.p8` contents). For Android: `APPLE_SERVICES_ID`
+(the Services ID grouped with that App ID; optional) and `GOOGLE_CLIENT_IDS`
+(comma-separated OAuth client IDs; empty refuses Google proofs with 500). Supabase supplies `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY`. Never put these Apple credentials in the app.
 
 The handler verifies Apple's signature against the fixed Apple JWKS endpoint

@@ -376,6 +376,7 @@ struct ContentView: View {
                 // Finite values only: one NaN would fail the whole JSON payload.
                 budget:         ServerBounds.amount(list.budget),
                 estimatedSpend: ServerBounds.amount(list.estimatedTotal),
+                eventDate:      list.eventDate,
                 items:          list.orderedItems.map { item in
                     WidgetItemSnapshot(
                         id:        item.id.uuidString,

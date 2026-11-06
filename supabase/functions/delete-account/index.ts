@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.117.2";
 import { createDeletionHandler, type DeletionStore } from "./handler.ts";
-import { DeletionError } from "./apple.ts";
+import { DeletionError } from "./oidc.ts";
 
 const client = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -13,6 +13,8 @@ const store: DeletionStore = {
     return data[0] ?? null;
   },
   async remember(proof, userID) {
+    // "apple_revoked" predates Google proofs: it means the proof is verified (and
+    // any Apple grant revoked) and cleanup is pending, for every provider.
     const { error } = await client.from("clearlist_account_deletions").upsert({ request_hash: proof, user_id: userID, phase: "apple_revoked" }, { onConflict: "request_hash", ignoreDuplicates: true });
     if (error) throw error;
   },
@@ -66,6 +68,8 @@ const store: DeletionStore = {
 
 Deno.serve(createDeletionHandler(store, {
   clientID: Deno.env.get("APPLE_CLIENT_ID") ?? "",
+  servicesID: Deno.env.get("APPLE_SERVICES_ID") ?? "",
+  googleClientIDs: (Deno.env.get("GOOGLE_CLIENT_IDS") ?? "").split(",").map(id => id.trim()).filter(Boolean),
   teamID: Deno.env.get("APPLE_TEAM_ID") ?? "",
   keyID: Deno.env.get("APPLE_KEY_ID") ?? "",
   privateKey: Deno.env.get("APPLE_PRIVATE_KEY") ?? "",

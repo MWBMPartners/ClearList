@@ -71,9 +71,14 @@ import Testing
         var snapshot = list("a", items: [item("1", checked: true, quantity: 2.5)])
         snapshot.budget = 40
         snapshot.estimatedSpend = 10
+        snapshot.eventDate = Date(timeIntervalSinceReferenceDate: 815_000_000)
         let decoded = try JSONDecoder().decode(WidgetListSnapshot.self, from: try JSONEncoder().encode(snapshot))
         #expect(decoded == snapshot)
         #expect(decoded.budgetUsageRatio == 0.25)
+        // Snapshots written before the event date existed still decode.
+        snapshot.eventDate = nil
+        let older = try JSONDecoder().decode(WidgetListSnapshot.self, from: try JSONEncoder().encode(snapshot))
+        #expect(older.eventDate == nil)
     }
 
     @Test func spokenNumbersNeverTrap() {
