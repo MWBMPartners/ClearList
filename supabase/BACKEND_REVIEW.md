@@ -270,3 +270,19 @@ everyone on a personal list), and "shopping now" rides the existing realtime
 presence, so neither needs server work. Splitting costs was built and then
 removed at the owner's request before it shipped. Tests:
 `collab-extras.test.mjs`.
+
+## 6 November: two query plans (local only, not deployed)
+
+`20261106120000_indexed_push_audience_and_scan_window` changes how two
+functions find their rows, not what they return. The "collected" /
+"shopping" audience in `clearlist_prepare_list_notification` was
+`owner OR IN (members)`, which walked every registered device; one `IN` over
+the owner and the members is one `clearlist_push_devices_user` lookup each.
+`clearlist_scan_usage` read the account's whole scan history; it now reads
+from the earlier of the UTC month start and 24 hours ago, the only rows either
+count can include, as a range on `idx_clearlist_api_usage_user_called`.
+Signatures, `SECURITY DEFINER`, `search_path` and grants are as before.
+Checked with EXPLAIN on a seeded PGlite (5,000 devices; 20,000 scans for one
+account): the audience becomes per-member index lookups, and the usage read
+drops from the whole history to this month's rows. `list-notify.test.mjs` and
+`scan-allowance.test.mjs` run against it unchanged.
