@@ -13,7 +13,8 @@ its filled disc (`disc:`).
 SYMBOLS lists every SF Symbol named in ios/Clearlist, ios/ClearlistWidget and ios/ClearlistShare: each string
 literal in those sources that AppKit resolves as an SF Symbol (words that only happen to be symbol names, such as
 list-kind keywords, left out), plus the currency `.fill` names ViewsListDetailView.swift:606 builds. The Watch app
-is left for Wear OS. `apple.logo` is not drawn: Sign in with Apple uses Apple's own button artwork (M8).
+is left for Wear OS. NOT_DRAWN lists the symbols left out on purpose, each with why: `apple.logo` (Sign in with Apple
+is iPhone-only), and those only the iPhone Duo's half-folded layouts and vertical bars draw, which Android doesn't have.
 
 Writes res/drawable/ic_sym_*.xml and SfSymbolDrawables.kt. Deletes drawables it no longer writes.
 """
@@ -95,6 +96,8 @@ SYMBOLS = {
     "camera": "photo_camera",
     "camera.fill": "photo_camera:fill",
     "camera.macro": "local_florist",
+    # The scanners' camera notice (ViewsComponentsScannerCamera.swift:391): Material's camera, without SF's brackets.
+    "camera.viewfinder": "photo_camera",
     "car": "directions_car",
     "carrot": "nutrition",
     "cart": "shopping_cart",
@@ -154,6 +157,8 @@ SYMBOLS = {
     "fork.knife": "restaurant",
     "fork.knife.circle": "ring:restaurant",
     "gamecontroller": "sports_esports",
+    # The camera notice's Open Settings (ViewsComponentsScannerCamera.swift:393).
+    "gear": "settings",
     "gift": "redeem",
     "globe.europe.africa": "globe_uk",
     "graduationcap": "school",
@@ -272,7 +277,13 @@ SYMBOLS = {
 
 # Drawn by something other than this design system, with the reason (kept in the Kotlin table too).
 NOT_DRAWN = {
-    "apple.logo": "Sign in with Apple uses Apple's own button artwork (M8)",
+    "apple.logo": "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
+    # The iPhone Duo's half-folded layouts and the outer display's vertical bars (FoldArrangement, BarButton), which
+    # Android doesn't have.
+    "arrow.counterclockwise": "Rescan's icon, which iOS shows only down a vertical bar (BarButton); Android's is the word",
+    "arrow.triangle.2.circlepath.camera": "'Turn the Camera Around', shown only half-folded with no camera facing away",
+    "location.fill": "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
+    "photo": "The half-folded scanners' photo area before a photo shows (ViewsComponentsScannerCamera.swift:439)",
 }
 
 # How large a glyph sits inside a ring or disc, as a share of the icon (Material's circled icons use about this).

@@ -49,6 +49,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "camera" to R.drawable.ic_sym_photo_camera,
         "camera.fill" to R.drawable.ic_sym_photo_camera_fill,
         "camera.macro" to R.drawable.ic_sym_local_florist,
+        "camera.viewfinder" to R.drawable.ic_sym_photo_camera,
         "car" to R.drawable.ic_sym_directions_car,
         "carrot" to R.drawable.ic_sym_nutrition,
         "cart" to R.drawable.ic_sym_shopping_cart,
@@ -108,6 +109,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "fork.knife" to R.drawable.ic_sym_restaurant,
         "fork.knife.circle" to R.drawable.ic_sym_restaurant_ring,
         "gamecontroller" to R.drawable.ic_sym_sports_esports,
+        "gear" to R.drawable.ic_sym_settings,
         "gift" to R.drawable.ic_sym_redeem,
         "globe.europe.africa" to R.drawable.ic_sym_globe_uk,
         "graduationcap" to R.drawable.ic_sym_school,
@@ -228,4 +230,8 @@ internal val sfSymbolDrawables: Map<String, Int> =
 internal val sfSymbolsNotDrawn: Map<String, String> =
     mapOf(
         "apple.logo" to "Sign in with Apple, its only use on iOS, is iPhone-only: Android signs in with Google only (2026-11-06)",
+        "arrow.counterclockwise" to "Rescan's icon, which iOS shows only down a vertical bar (BarButton); Android's is the word",
+        "arrow.triangle.2.circlepath.camera" to "'Turn the Camera Around', shown only half-folded with no camera facing away",
+        "location.fill" to "The half-folded Shopping Mode's focus panel (ViewsShoppingModeView.swift:626)",
+        "photo" to "The half-folded scanners' photo area before a photo shows (ViewsComponentsScannerCamera.swift:439)",
     )
