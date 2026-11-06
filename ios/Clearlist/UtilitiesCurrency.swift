@@ -65,8 +65,8 @@ enum CurrencyFormat {
     /// Symbols and minor-unit digits already looked up: building a NumberFormatter per
     /// render is costly, and the answers only change with the code (or the locale).
     /// Locked, because the widget and intents call this off the main actor.
-    private static let symbols = CurrencyLookupCache<String>()
-    private static let digits = CurrencyLookupCache<Int>()
+    private static let symbols = LookupCache<String>()
+    private static let digits = LookupCache<Int>()
 
     static func symbol(for code: String, locale: Locale) -> String {
         symbols.value(for: "\(code)|\(locale.identifier)") {
@@ -111,7 +111,7 @@ enum CurrencyFormat {
 }
 
 /// A small lookup cache safe to use from any thread.
-nonisolated final class CurrencyLookupCache<Value: Sendable>: @unchecked Sendable {
+nonisolated final class LookupCache<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: Value] = [:]
 
@@ -125,7 +125,7 @@ nonisolated final class CurrencyLookupCache<Value: Sendable>: @unchecked Sendabl
         lock.unlock()
         let computed = compute()
         lock.lock()
-        // Locales and codes are few, but never let a long session grow it unbounded.
+        // Keys (locales, codes, list colours) are few, but never let a long session grow it unbounded.
         if values.count > 256 { values.removeAll() }
         values[key] = computed
         lock.unlock()

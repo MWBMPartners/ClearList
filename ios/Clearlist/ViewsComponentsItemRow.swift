@@ -31,8 +31,6 @@ struct ItemRow<AssignControl: View>: View {
 
     var body: some View {
         let theme = Theme.current
-        // Only the base shade is used in this row; build just that (not the full
-        // 5-colour palette) since this renders per item on every list render.
         let base = theme.listBaseColor(item.list?.accentColorHex ?? "#8E8E93")
         let compact = theme.style == .compact
         let quantityText = item.quantityText

@@ -256,7 +256,7 @@ struct ListLookSheet: View {
                         Spacer()
                         Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
                             .font(.app(size: 34, weight: .semibold))
-                            .foregroundStyle(ListColors.onTile(style: .native, hex: list.accentColorHex))
+                            .foregroundStyle(.white)
                             .frame(width: 76, height: 76)
                             .background(colors.tile, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                             .accessibilityHidden(true)

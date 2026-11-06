@@ -2583,7 +2583,7 @@ private struct AddItemBar: View {
     private func micButton(_ theme: Theme) -> some View {
         let filled = theme.style == .tint || theme.style == .soft || theme.style == .compact
         let fill: Color = isRecording ? .red : theme.style == .tint ? theme.listBaseColor(colorHex) : theme.accentFill
-        let glyph: Color = isRecording ? .white : theme.style == .tint ? ListColors.onTile(style: .tint, hex: colorHex) : theme.onAccentFill
+        let glyph: Color = isRecording ? .white : theme.style == .tint ? theme.listColors(colorHex).onTile : theme.onAccentFill
         Button(action: onMicTap) {
             Image(systemName: isRecording ? "mic.fill" : "mic")
                 .font(.app(size: 17, weight: filled ? .semibold : .regular))

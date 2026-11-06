@@ -248,10 +248,9 @@ struct Theme {
         ListColors(hex: hex, style: style)
     }
 
-    /// Just the list's base colour, without building the full palette — for
-    /// per-row views (ItemRow) that only need the checkbox/bar shade.
+    /// Just the list's base colour (checkboxes, dots, bars, accents).
     func listBaseColor(_ hex: String) -> Color {
-        ListColors.baseColor(RGB(hex: hex), style: style)
+        listColors(hex).base
     }
 }
 
@@ -267,10 +266,22 @@ struct ListColors {
     let ink: Color
     /// A list title set in its colour (Native).
     let title: Color
+    /// What goes on `tile`: white, or the tile's darkest shade in Tint's dark mode.
+    let onTile: Color
+
+    /// Palettes already built, by style and hex. Rows, markers and tiles ask for
+    /// one on every render, and each shade is a hex round trip into a dynamic
+    /// light/dark colour that never changes for the same inputs.
+    private static let palettes = LookupCache<ListColors>()
 
     init(hex: String, style: AppStyle) {
+        self = Self.palettes.value(for: "\(style.rawValue)|\(hex)") { ListColors(building: hex, style: style) }
+    }
+
+    private init(building hex: String, style: AppStyle) {
         let rgb = RGB(hex: hex)
         base = Self.baseColor(rgb, style: style)
+        onTile = style == .tint ? Color(light: "#FFFFFF", dark: rgb.mixed(with: .black, 0.85).hex) : .white
         switch style {
         case .native:
             tile  = Color(light: rgb.mixed(with: .black, 0.22).hex, dark: rgb.mixed(with: .black, 0.18).hex)
@@ -302,9 +313,8 @@ struct ListColors {
         }
     }
 
-    /// The base shade alone (checkboxes/dots/bars). Shared with `Theme.listBaseColor`
-    /// so a per-row view can get just this without building the whole palette.
-    static func baseColor(_ rgb: RGB, style: AppStyle) -> Color {
+    /// The base shade (checkboxes/dots/bars).
+    private static func baseColor(_ rgb: RGB, style: AppStyle) -> Color {
         switch style {
         case .native:  return Color(light: rgb.mixed(with: .black, 0.22).hex, dark: rgb.mixed(with: .white, 0.15).hex)
         case .ledger:  return Theme.ledger.accent
@@ -312,11 +322,6 @@ struct ListColors {
         case .soft:    return Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.3).hex)
         case .compact: return Color(light: rgb.mixed(with: .black, 0.2).hex, dark: rgb.mixed(with: .white, 0.2).hex)
         }
-    }
-
-    /// What goes on `tile`: white, or the tile's darkest shade in Tint's dark mode.
-    static func onTile(style: AppStyle, hex: String) -> Color {
-        style == .tint ? Color(light: "#FFFFFF", dark: RGB(hex: hex).mixed(with: .black, 0.85).hex) : .white
     }
 }
 

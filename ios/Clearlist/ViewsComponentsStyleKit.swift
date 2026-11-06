@@ -296,7 +296,7 @@ struct ListMarker: View {
         case .native, .tint:
             Image(systemName: ListIcon.symbol(for: list.emoji, type: list.listType))
                 .font(.app(size: size * 0.5, weight: .semibold))
-                .foregroundStyle(ListColors.onTile(style: theme.style, hex: list.accentColorHex))
+                .foregroundStyle(colors.onTile)
                 .frame(width: size, height: size)
                 .background(colors.tile, in: RoundedRectangle(cornerRadius: size * (theme.style == .tint ? 0.3 : 0.27),
                                                                style: .continuous))

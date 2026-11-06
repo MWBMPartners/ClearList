@@ -274,7 +274,7 @@ private func lines(_ texts: [String]) -> [(text: String, confidence: Float)] {
     }
 
     @Test func lookupCacheIsSafeUnderConcurrentUse() {
-        let cache = CurrencyLookupCache<Int>()
+        let cache = LookupCache<Int>()
         let computed = OneShotFlag()
         DispatchQueue.concurrentPerform(iterations: 2_000) { index in
             let key = "k\(index % 7)"
