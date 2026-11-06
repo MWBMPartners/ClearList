@@ -23,7 +23,7 @@ export function deploymentPlan(env, directory) {
   if (!env.SFTP_KEY?.trim() && !env.SFTP_PASSWORD) throw new Error("An SFTP key or password is required.");
   const key = env.SFTP_KEY?.trim() ? ` -o IdentitiesOnly=yes -i ${directory}/deploy_key` : "";
   const commands = [
-    "set cmd:fail-exit yes", "set net:timeout 20", "set net:max-retries 3", "set sftp:auto-confirm no",
+    "debug 5", "set cmd:fail-exit yes", "set net:timeout 20", "set net:max-retries 1", "set sftp:auto-confirm no",
     `set sftp:connect-program "ssh -a -x -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${directory}/known_hosts${key} -p ${port}"`,
     `mirror --reverse --delete --no-empty-dirs --exclude \\.DS_Store$ --exclude Thumbs\\.db$ web/dist/ ${remote.replace(/\/$/, "")}/`, "bye",
   ].join("; ");
