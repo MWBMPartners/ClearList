@@ -102,8 +102,6 @@
 
     <!-- Features (ViewsSettingsView.swift:540-571). -->
     <string name="settings_features">Features</string>
-    <string name="settings_find_receipts">Find Receipts in Photos</string>
-    <string name="settings_find_receipts_caption">Optional. Checks recent photos on this device for receipts. Photos are uploaded for AI parsing only when you choose to scan one.</string>
 
     <!-- Receipt AI (ViewsSettingsView.swift:573-660). -->
     <string name="settings_receipt_ai">Receipt AI</string>

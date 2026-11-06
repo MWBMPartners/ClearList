@@ -73,6 +73,12 @@ class IosSettingsSourcesTest {
             "clearlist.groceryListID" to "App Group inbox",
             "clearlist.createListQueue" to "App Group inbox",
             "clearlist.aiExport" to "App Group inbox",
+            // ServicesReceiptPhotoDetector.swift:41-43; ViewsSettingsView.swift:34: Find Receipts in Photos is iPhone-only
+            // (owner decision 2026-11-06, PLAN §6.3).
+            "clearlist.autoDetectReceipts" to "Find Receipts in Photos, iPhone-only",
+            "clearlist.dismissedReceiptPhotos" to "Find Receipts in Photos, iPhone-only",
+            "clearlist.lastReceiptDetectionDate" to "Find Receipts in Photos, iPhone-only",
+            "clearlist.receiptDismissalCount" to "Find Receipts in Photos, iPhone-only",
             // Notification names (NotificationCenter), not stored values.
             "clearlist.appGroupQueueFailure" to "notification name",
             "clearlist.deviceDidShake" to "notification name",
@@ -106,6 +112,8 @@ class IosSettingsSourcesTest {
         // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree.
         assertEquals(22, declarations.map { it.second }.toSet().size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
+            // A screen Android doesn't have (iOS-only, with its reason above).
+            if (key in iosOnly) continue
             val setting = AppSetting.forKey(key) ?: fail("$where isn't a setting")
             assertEquals(literal, setting.encode(setting.default), where)
         }
@@ -130,11 +138,6 @@ class IosSettingsSourcesTest {
         assertTrue(AiSettings.PERMISSIONS.all { it.default })
         swift("ViewsNewListSheet.swift", "forKey: \"clearlist.defaultListType\") ?? \"grocery\") ?? .grocery")
         swift("ViewsNewListSheet.swift", "forKey: \"clearlist.defaultAccentHex\") ?? \"\"")
-        swift("ServicesReceiptPhotoDetector.swift", "UserDefaults.standard.bool(forKey: \"clearlist.autoDetectReceipts\")")
-        assertEquals(false, AppSetting.AUTO_DETECT_RECEIPTS.default)
-        swift("ServicesReceiptPhotoDetector.swift", "stringArray(forKey: Self.dismissedPhotosKey) ?? []")
-        swift("ServicesReceiptPhotoDetector.swift", "object(forKey: Self.lastDetectionDateKey) as? Date")
-        swift("ServicesReceiptPhotoDetector.swift", "integer(forKey: Self.consecutiveDismissalsKey)")
         swift("ServicesLocationService.swift", "UserDefaults.standard.bool(forKey: Self.requestedAlwaysKey)")
         swift("ViewsComponentsAIHintBanner.swift", "AppStorage(wrappedValue: false, dismissKey, store: AIHintBanner.aiSuite)")
         swift("ModelsList.swift", "static let notSeeded = \"none\"")

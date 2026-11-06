@@ -40,8 +40,6 @@ class AppSettingsTest {
             // ViewsSettingsView.swift:26-27
             "clearlist.shakeEnabled" to Row(true, StoredValue.Bool::class),
             "clearlist.keepScreenOn" to Row(true, StoredValue.Bool::class),
-            // ViewsSettingsView.swift:34
-            "clearlist.autoDetectReceipts" to Row(false, StoredValue.Bool::class),
             // UtilitiesAISettings.swift:20-25, :36, :53; ViewsSettingsView.swift:64-80
             "clearlist.ai.enabled" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.addingItems" to Row(true, StoredValue.Bool::class),
@@ -72,10 +70,6 @@ class AppSettingsTest {
             // ViewsComponentsAIHintBanner.swift:22, with the keys from ViewsListDetailView.swift:353 and ViewsAnalyticsView.swift:65
             "clearlist.ai.hint.listdetail.dismissed" to Row(false, StoredValue.Bool::class),
             "clearlist.ai.hint.analytics.dismissed" to Row(false, StoredValue.Bool::class),
-            // ServicesReceiptPhotoDetector.swift:41-43, :61-62, :231
-            "clearlist.dismissedReceiptPhotos" to Row(emptyList<String>(), StoredValue.Text::class, backedUp = false),
-            "clearlist.lastReceiptDetectionDate" to Row(null, StoredValue.Text::class, backedUp = false),
-            "clearlist.receiptDismissalCount" to Row(0, StoredValue.Whole::class, backedUp = false),
             // ServicesLocationService.swift:29, :76
             "clearlist.location.requestedAlways" to Row(false, StoredValue.Bool::class, backedUp = false),
         )
@@ -177,33 +171,10 @@ class AppSettingsTest {
         assertEquals("#80FF9500", AppSetting.DEFAULT_ACCENT_HEX.reading("#80FF9500"))
         assertEquals("", AppSetting.DEFAULT_ACCENT_HEX.reading("#GG9500"))
         assertEquals("", AppSetting.DEFAULT_ACCENT_HEX.reading("#FF95"))
-        // Numbers that aren't finite, lists and dates that don't parse.
+        // Numbers that aren't finite.
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.NaN))
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.POSITIVE_INFINITY))
-        assertEquals(emptyList<String>(), AppSetting.DISMISSED_RECEIPT_PHOTOS.reading("not json"))
-        assertEquals(emptyList<String>(), AppSetting.DISMISSED_RECEIPT_PHOTOS.reading("""{"a":1}"""))
-        assertEquals(emptyList<String>(), AppSetting.DISMISSED_RECEIPT_PHOTOS.reading("[1,2]"))
-        assertEquals(listOf("x", "y"), AppSetting.DISMISSED_RECEIPT_PHOTOS.reading("""["x","y"]"""))
-        assertNull(AppSetting.LAST_RECEIPT_DETECTION_DATE.reading("yesterday"))
-        assertNull(AppSetting.LAST_RECEIPT_DETECTION_DATE.reading(""))
     }
-
-    @Test
-    fun `lists keep their order and dates their nanoseconds`() =
-        runTest {
-            val settings = InMemoryAppSettings()
-            // Oldest first: pruning drops from the front (ServicesReceiptPhotoDetector.swift:236-243).
-            val photos = (1..300).map { "photo-$it" }.reversed()
-            settings.set(AppSetting.DISMISSED_RECEIPT_PHOTOS, photos)
-            assertEquals(photos, settings[AppSetting.DISMISSED_RECEIPT_PHOTOS])
-            val stamp = Instant.parse("2026-10-28T09:15:30.123456789Z")
-            settings.set(AppSetting.LAST_RECEIPT_DETECTION_DATE, stamp)
-            assertEquals(stamp, settings[AppSetting.LAST_RECEIPT_DETECTION_DATE])
-            // Clearing the date removes it, as iOS `removeObject` would.
-            settings.set(AppSetting.LAST_RECEIPT_DETECTION_DATE, null)
-            assertNull(AppSetting.LAST_RECEIPT_DETECTION_DATE.encode(null))
-            assertNull(settings[AppSetting.LAST_RECEIPT_DETECTION_DATE])
-        }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
@@ -229,9 +200,6 @@ class AppSettingsTest {
             setOf(
                 "clearlist.pendingInviteToken",
                 "clearlist.openListID",
-                "clearlist.dismissedReceiptPhotos",
-                "clearlist.lastReceiptDetectionDate",
-                "clearlist.receiptDismissalCount",
                 "clearlist.location.requestedAlways",
             ),
             AppSetting.ALL

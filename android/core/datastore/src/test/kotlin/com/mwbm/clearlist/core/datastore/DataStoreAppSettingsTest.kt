@@ -36,7 +36,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
-import java.time.Instant
 
 @RunWith(AndroidJUnit4::class)
 class DataStoreAppSettingsTest {
@@ -91,8 +90,6 @@ class DataStoreAppSettingsTest {
             is AppStyle -> AppStyle.LEDGER
             is AppColorScheme -> AppColorScheme.LIGHT
             is ListType -> ListType.TODO
-            is List<*> -> listOf("1", "🧾 receipt")
-            null -> Instant.parse("2026-10-28T12:00:00.000000001Z")
             else -> if (setting == AppSetting.CURRENCY_CODE) "USD" else "#34C759"
         } as T
 
@@ -154,8 +151,6 @@ class DataStoreAppSettingsTest {
             assertEquals(1_761_652_800.5, stored["clearlist.shakeLastTrigger"])
             assertEquals("ledger", stored["clearlist.appStyle"])
             assertEquals("todo", stored["clearlist.defaultListType"])
-            assertEquals("""["1","🧾 receipt"]""", stored["clearlist.dismissedReceiptPhotos"])
-            assertEquals("2026-10-28T12:00:00.000000001Z", stored["clearlist.lastReceiptDetectionDate"])
         }
 
     @Test
@@ -172,10 +167,6 @@ class DataStoreAppSettingsTest {
                 it[stringPreferencesKey("clearlist.ai.enabled")] = "true"
                 it[stringSetPreferencesKey("clearlist.defaultAccentHex")] = setOf("#FF9500")
             }
-            raw(DataStoreAppSettings.DEVICE_FILE_NAME) {
-                it[stringPreferencesKey("clearlist.dismissedReceiptPhotos")] = "[not json"
-                it[stringPreferencesKey("clearlist.lastReceiptDetectionDate")] = "yesterday"
-            }
             val settings = open()
             assertEquals(true, settings[AppSetting.SHAKE_ENABLED])
             assertEquals(AppStyle.NATIVE, settings[AppSetting.APP_STYLE])
@@ -184,8 +175,6 @@ class DataStoreAppSettingsTest {
             assertEquals("GBP", settings[AppSetting.CURRENCY_CODE])
             assertEquals(0, settings[AppSetting.TIP_SHOWN_COUNT])
             assertEquals("", settings[AppSetting.DEFAULT_ACCENT_HEX])
-            assertEquals(emptyList<String>(), settings[AppSetting.DISMISSED_RECEIPT_PHOTOS])
-            assertEquals(null, settings[AppSetting.LAST_RECEIPT_DETECTION_DATE])
             // The master switch can't be read, so AI stays off, but the readable switch still counts once it's on.
             val ai = AiSettings(settings)
             assertFalse(ai.isEnabled)
@@ -268,14 +257,15 @@ class DataStoreAppSettingsTest {
                         async {
                             settings.set(AppSetting.TIP_SHOWN_COUNT, n)
                             settings.set(AppSetting.SHAKE_LAST_TRIGGER, n.toDouble())
-                            settings.set(AppSetting.RECEIPT_DISMISSAL_COUNT, n)
+                            // A device-only setting, in the other file.
+                            settings.set(AppSetting.OPEN_LIST_ID, n.toString())
                         }
                     }.awaitAll()
             }
-            val reads = listOf(settings[AppSetting.TIP_SHOWN_COUNT], settings[AppSetting.RECEIPT_DISMISSAL_COUNT])
+            val reads = listOf(settings[AppSetting.TIP_SHOWN_COUNT].toString(), settings[AppSetting.OPEN_LIST_ID])
             val again = relaunch()
             // Whichever write was last in each file is what's in memory and on disk.
-            assertEquals(reads, listOf(again[AppSetting.TIP_SHOWN_COUNT], again[AppSetting.RECEIPT_DISMISSAL_COUNT]))
+            assertEquals(reads, listOf(again[AppSetting.TIP_SHOWN_COUNT].toString(), again[AppSetting.OPEN_LIST_ID]))
             assertTrue(again[AppSetting.SHAKE_LAST_TRIGGER] in 1.0..40.0)
         }
 

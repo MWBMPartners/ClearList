@@ -11,7 +11,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -20,7 +19,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -205,12 +203,8 @@ class SettingsSheetTest {
             row.performClick()
             assertEquals("${setting.key} false", calls.last())
         }
-        // iOS's identifier, off by default.
-        val photos = compose.onNodeWithTag(AUTO_DETECT_RECEIPTS_TAG).performScrollTo()
-        photos.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
-        photos.assertIsOff()
-        photos.performClick()
-        assertEquals("clearlist.autoDetectReceipts true", calls.last())
+        // iOS's Find Receipts in Photos is iPhone-only (owner decision): Android has no such row.
+        compose.onNodeWithText("Find Receipts in Photos").assertDoesNotExist()
     }
 
     @Test

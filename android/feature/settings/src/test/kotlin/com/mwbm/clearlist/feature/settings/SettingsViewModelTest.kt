@@ -319,7 +319,6 @@ class SettingsViewModelTest {
                 mapOf(
                     AppSetting.SHAKE_ENABLED to true,
                     AppSetting.KEEP_SCREEN_ON to true,
-                    AppSetting.AUTO_DETECT_RECEIPTS to false,
                     AppSetting.AI_ENABLED to false,
                     AppSetting.AI_ADDING_ITEMS to true,
                     AppSetting.AI_READING_LISTS to true,
@@ -366,7 +365,6 @@ class SettingsViewModelTest {
                     "clearlist.defaultListType" to "todo",
                     "clearlist.shakeEnabled" to false,
                     "clearlist.keepScreenOn" to false,
-                    "clearlist.autoDetectReceipts" to true,
                     "clearlist.ai.enabled" to true,
                     "clearlist.ai.addingItems" to false,
                     "clearlist.ai.readingLists" to false,

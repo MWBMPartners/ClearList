@@ -67,4 +67,17 @@ class PlayDataSafetyTest {
     fun `the answers name the privacy policy the app links to`() {
         assertTrue(ShareLinks.PRIVACY in section("1."))
     }
+
+    /** Find Receipts in Photos is iPhone-only (owner decision, §8.2): photos come through the photo picker, which needs none. */
+    @Test
+    fun `the app asks for no photo-library permission`() {
+        val photoLibrary =
+            setOf(
+                "android.permission.READ_MEDIA_IMAGES",
+                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+                "android.permission.READ_MEDIA_VIDEO",
+                "android.permission.READ_EXTERNAL_STORAGE",
+            )
+        assertEquals(emptySet<String>(), requested intersect photoLibrary)
+    }
 }

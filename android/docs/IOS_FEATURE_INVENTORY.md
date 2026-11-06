@@ -897,7 +897,7 @@ Format: **Feature** — description. → *Android*.
 - AI path: Supabase Edge Function `parse-receipt` (signed-in; 4 free scans per UTC month; HTTP 402 `scan_limit`) or direct Anthropic Messages API with user key from Keychain (model `claude-sonnet-5-5`, structured JSON prompt with storeName, date YYYY-MM-DD, paymentMethod, subtotal, tax, total, items[name, normalizedName, quantity, unitPrice, totalPrice, confidence]); personal key also used after 402/429/5xx. OCR fallback: Vision text recognition + regex parser. Review/edit/verify, price deltas, mismatch fix, loyalty/household attribution, save, nutrition fetch, auto check-off of matching list items. Image upload ≤2000 px / ≤4 MB JPEG.
 - Receipt history, detail, delete, share as text, Buy Again, monthly card.
 - **Find receipts in Photos** (opt-in): scans last 7 days (≤20 photos) once per day (weekly after 5 consecutive dismissals), classifies via OCR heuristics, Home banner.
-- → ML Kit Text Recognition v2 (on-device) for OCR and classification; `MediaStore` query with `READ_MEDIA_IMAGES` (Android 14 partial access `READ_MEDIA_VISUAL_USER_SELECTED`), or limit to Photo Picker if Play policy pushes back; `ACTION_OPEN_DOCUMENT` for files; `PdfRenderer` for PDFs; API key in Android Keystore-backed encrypted storage (e.g. Tink + DataStore).
+- → ML Kit Text Recognition v2 (on-device) for OCR. Find Receipts in Photos is iPhone-only (owner decision 2026-11-06, PLAN §6.3): Android has no library scan and no `READ_MEDIA_IMAGES`, only the Photo Picker; `ACTION_OPEN_DOCUMENT` for files; `PdfRenderer` for PDFs; API key in Android Keystore-backed encrypted storage (e.g. Tink + DataStore).
 
 ### 5.8 Barcode
 - EAN-13/UPC-A, EAN-8, UPC-E, Code 128 via camera → Open Food Facts product lookup → add item with aisle. → (M11e) ML Kit Barcode Scanning with CameraX `ImageAnalysis` under iOS's own overlay (`:feature:barcode`); ML Kit reads a UPC-A as 12 digits, which is looked up with a leading 0, the EAN-13 AVFoundation reads (`ScannedCodes`). CameraX's embedded viewfinder: its SurfaceView one shows nothing in a dialog window.
@@ -1066,7 +1066,7 @@ In-app foreground presentation: banner + list + sound. → Notification channels
 |---|---|
 | Calendar (full access) — trip detection | `READ_CALENDAR` |
 | Camera — barcodes, receipts, lists | `CAMERA` (or Code Scanner without) |
-| Photo library — screenshots, receipt detection | Photo Picker (no permission) / `READ_MEDIA_IMAGES` for auto-scan |
+| Photo library — screenshots, receipt detection | Photo Picker (no permission); no auto-scan (Find Receipts in Photos is iPhone-only, PLAN §6.3) |
 | Microphone + Speech | `RECORD_AUDIO` |
 | Location when-in-use + always | `ACCESS_FINE_LOCATION` + `ACCESS_BACKGROUND_LOCATION` |
 | Notifications (+ remote) | `POST_NOTIFICATIONS`, FCM |

@@ -9,12 +9,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
-import java.time.Instant
-import java.time.format.DateTimeParseException
 
 /**
  * The app's settings and remembered choices (iOS `@AppStorage` / `UserDefaults`
@@ -118,9 +112,6 @@ public class AppSetting<T> private constructor(
         /** Shopping ▸ Keep Screen On, while shopping (ViewsSettingsView.swift:27, ViewsShoppingModeView.swift:101). */
         public val KEEP_SCREEN_ON: AppSetting<Boolean> = bool("clearlist.keepScreenOn", true)
 
-        /** Features ▸ Find Receipts in Photos (ViewsSettingsView.swift:34; ServicesReceiptPhotoDetector.swift:50 reads unset as off). */
-        public val AUTO_DETECT_RECEIPTS: AppSetting<Boolean> = bool("clearlist.autoDetectReceipts", false)
-
         /** AI & Automation master switch: off until turned on (UtilitiesAISettings.swift:20, :36; ViewsSettingsView.swift:64-65). */
         public val AI_ENABLED: AppSetting<Boolean> = bool("clearlist.ai.enabled", false)
 
@@ -187,18 +178,6 @@ public class AppSetting<T> private constructor(
         /** Analytics' AI tip was closed (ViewsAnalyticsView.swift:65, ViewsComponentsAIHintBanner.swift:22). */
         public val AI_HINT_ANALYTICS_DISMISSED: AppSetting<Boolean> = bool("clearlist.ai.hint.analytics.dismissed", false)
 
-        /**
-         * Photos already offered or turned down as receipts, oldest first, at most 300 (ServicesReceiptPhotoDetector.swift:41,
-         * :226-244). Photo-library ids belong to this device's library, so they stay on it.
-         */
-        public val DISMISSED_RECEIPT_PHOTOS: AppSetting<List<String>> = stringList("clearlist.dismissedReceiptPhotos", backedUp = false)
-
-        /** When a receipt was last found in the photo library (ServicesReceiptPhotoDetector.swift:42, :62, :130). This device only. */
-        public val LAST_RECEIPT_DETECTION_DATE: AppSetting<Instant?> = instant("clearlist.lastReceiptDetectionDate", backedUp = false)
-
-        /** Receipt photos turned down in a row; 5 or more slows checking to weekly (ServicesReceiptPhotoDetector.swift:43, :61). This device only. */
-        public val RECEIPT_DISMISSAL_COUNT: AppSetting<Int> = whole("clearlist.receiptDismissalCount", 0, backedUp = false)
-
         /** Background location was asked for, so a refusal shows "Arrival Alerts Off" (ServicesLocationService.swift:29, :49, :76). This device only. */
         public val LOCATION_REQUESTED_ALWAYS: AppSetting<Boolean> = bool("clearlist.location.requestedAlways", false, backedUp = false)
 
@@ -211,7 +190,6 @@ public class AppSetting<T> private constructor(
                 CURRENCY_CODE,
                 SHAKE_ENABLED,
                 KEEP_SCREEN_ON,
-                AUTO_DETECT_RECEIPTS,
                 AI_ENABLED,
                 AI_ADDING_ITEMS,
                 AI_READING_LISTS,
@@ -231,9 +209,6 @@ public class AppSetting<T> private constructor(
                 SHAKE_DISMISS_NO_ADD,
                 AI_HINT_LIST_DETAIL_DISMISSED,
                 AI_HINT_ANALYTICS_DISMISSED,
-                DISMISSED_RECEIPT_PHOTOS,
-                LAST_RECEIPT_DETECTION_DATE,
-                RECEIPT_DISMISSAL_COUNT,
                 LOCATION_REQUESTED_ALWAYS,
             )
 
@@ -242,7 +217,6 @@ public class AppSetting<T> private constructor(
         public fun forKey(key: String): AppSetting<*>? = byKey[key]
 
         private val CURRENCY_CODE_SHAPE = Regex("[A-Z]{3}")
-        private val stringListSerializer = ListSerializer(String.serializer())
 
         /** Whether iOS `Color(hex:)` reads [text] as a colour: 3, 6 or 8 hex digits once anything but letters and digits is dropped. */
         internal fun isColorHex(text: String): Boolean {
@@ -280,48 +254,6 @@ public class AppSetting<T> private constructor(
             fromRaw: (String) -> E?,
             raw: (E) -> String,
         ) = AppSetting(key, default, true, { (it as? String)?.let(fromRaw) }, { StoredValue.Text(raw(it)) })
-
-        /** A string array (iOS `stringArray(forKey:)`), kept as JSON text; unreadable text is an empty list. */
-        private fun stringList(
-            key: String,
-            backedUp: Boolean,
-        ) = AppSetting(
-            key,
-            emptyList(),
-            backedUp,
-            read = { stored ->
-                (stored as? String)?.let {
-                    try {
-                        Json.decodeFromString(stringListSerializer, it)
-                    } catch (_: SerializationException) {
-                        null
-                    } catch (_: IllegalArgumentException) {
-                        null
-                    }
-                }
-            },
-            write = { StoredValue.Text(Json.encodeToString(stringListSerializer, it)) },
-        )
-
-        /** A date (iOS `Date`), kept as ISO-8601 text, exact to the nanosecond; null when unset. */
-        private fun instant(
-            key: String,
-            backedUp: Boolean,
-        ) = AppSetting<Instant?>(
-            key,
-            null,
-            backedUp,
-            read = { stored ->
-                (stored as? String)?.let {
-                    try {
-                        Instant.parse(it)
-                    } catch (_: DateTimeParseException) {
-                        null
-                    }
-                }
-            },
-            write = { it?.let { date -> StoredValue.Text(date.toString()) } },
-        )
     }
 }
 

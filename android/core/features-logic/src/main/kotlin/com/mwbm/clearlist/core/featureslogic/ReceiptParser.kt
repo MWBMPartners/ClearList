@@ -445,27 +445,3 @@ public object AiReceipt {
         return if (value % 1.0 == 0.0 && value >= Long.MIN_VALUE && value < Long.MAX_VALUE) value.toLong() else null
     }
 }
-
-/** Whether OCR text from a photo looks like a receipt (iOS `ReceiptPhotoDetector.looksLikeReceipt`). */
-public object ReceiptPhotoDetector {
-    private val keywords = listOf("total", "subtotal", "vat", "tax", "change", "cash", "card", "receipt", "items", "qty", "price")
-
-    /** At least three receipt words and a currency marker for the app's currency (pounds always count). */
-    public fun looksLikeReceipt(
-        lines: List<String>,
-        currencyMarkers: Set<String>,
-    ): Boolean {
-        val joined = lines.joinToString(" ").lowercase()
-        val hasCurrency = currencyMarkers.any { it.isNotEmpty() && it in joined }
-        return keywords.count { it in joined } >= 3 && hasCurrency
-    }
-
-    /** "£" and "gbp" always; the currency's code and symbol, and a symbol's bare sign ("US$" → "$"). */
-    public fun currencyMarkers(
-        code: String,
-        symbol: String,
-    ): Set<String> {
-        val bareSign = symbol.filter { !it.isLetter() && !it.isWhitespace() }
-        return setOf("£", "gbp", code.lowercase(), symbol.lowercase(), bareSign).filter { it.isNotEmpty() }.toSet()
-    }
-}

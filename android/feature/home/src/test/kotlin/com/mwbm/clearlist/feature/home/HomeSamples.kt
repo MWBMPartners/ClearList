@@ -127,7 +127,6 @@ internal fun HomeFrame(
     iPhoneSafeArea: Boolean = true,
     archiveShown: Boolean = false,
     onArchiveClosed: () -> Unit = {},
-    detectedReceipt: com.mwbm.clearlist.core.featureslogic.LibraryPhoto? = null,
 ) {
     val canvas = ClearlistTheme.colors.canvas
     Column(Modifier.fillMaxSize().background(canvas)) {
@@ -149,7 +148,6 @@ internal fun HomeFrame(
             Modifier.weight(1f),
             archiveShown = archiveShown,
             onArchiveClosed = onArchiveClosed,
-            detectedReceipt = detectedReceipt,
         )
         if (ClearlistTheme.metrics.usesSystemTabBar) StyleTabBar(ClearlistTab.LISTS, onSelect = {})
         if (iPhoneSafeArea) Spacer(Modifier.height(34.dp))

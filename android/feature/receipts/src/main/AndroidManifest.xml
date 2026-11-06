@@ -5,16 +5,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!--
-        Find Receipts in Photos (iOS NSPhotoLibraryUsageDescription): it reads the newest photos itself, so it needs
-        the media permission; Android 14's "Select photos" stands for iOS's limited library. Asked for when the setting
-        first runs, never at launch. Before Android 13, storage.
+        No photo-library permission: a receipt or a list is picked one photo at a time with the system photo picker,
+        which needs none. iOS's Find Receipts in Photos, which reads the library itself, is iPhone-only (owner decision
+        2026-11-06, PLAN §6.3).
     -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-
     <!--
         Not required: without a camera the scanner offers the photo library and Files only, as iOS does. (CAMERA
         alone would make Play require a back camera with autofocus.)

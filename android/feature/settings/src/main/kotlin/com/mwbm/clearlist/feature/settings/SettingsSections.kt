@@ -39,9 +39,6 @@ import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.network.ShareLinks
 import com.mwbm.clearlist.core.platform.NotificationAccess
 
-/** "Find Receipts in Photos" (iOS `auto-detect-receipts`, inventory §6). */
-public const val AUTO_DETECT_RECEIPTS_TAG: String = "auto-detect-receipts"
-
 /** Account ▸ Delete Account (iOS `delete-account`, inventory §6). */
 public const val DELETE_ACCOUNT_TAG: String = "delete-account"
 
@@ -365,27 +362,8 @@ private fun featuresSection(
                 ActionRow(position, stringResource(R.string.household_title), onHousehold, symbol = "person.2.fill", chevron = true)
             },
             { position ->
-                // The last link before Find Receipts, whose text starts at the card's padding: so does its separator.
-                ActionRow(
-                    position,
-                    stringResource(R.string.stores_title),
-                    onStoreLocations,
-                    symbol = "mappin.circle.fill",
-                    chevron = true,
-                    separatorStart = CARD_PADDING,
-                )
-            },
-            { position ->
-                ToggleRow(
-                    position,
-                    stringResource(R.string.settings_find_receipts),
-                    state.isOn(AppSetting.AUTO_DETECT_RECEIPTS),
-                    { actions.setSwitch(AppSetting.AUTO_DETECT_RECEIPTS, it) },
-                    Modifier.tagged(AUTO_DETECT_RECEIPTS_TAG),
-                    symbol = "photo.on.rectangle.angled",
-                    caption = stringResource(R.string.settings_find_receipts_caption),
-                    iconAbove = true,
-                )
+                // iOS's Find Receipts in Photos follows; it is iPhone-only by owner decision (PLAN §6.3).
+                ActionRow(position, stringResource(R.string.stores_title), onStoreLocations, symbol = "mappin.circle.fill", chevron = true)
             },
         ),
     )

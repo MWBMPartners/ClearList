@@ -32,14 +32,14 @@ Each row is one presentation or entry point; closely related ones share a row.
 
 | Area | ✅ | ❌ | GAP |
 |---|---:|---:|---:|
-| A. Home, New List, Archive, sign-in, the shell and app-wide links | 71 | 7 | 4 |
+| A. Home, New List, Archive, sign-in, the shell and app-wide links | 70 | 8 | 4 |
 | B. The list screen | 60 | 0 | 6 |
 | C. The sheets a list opens | 42 | 2 | 0 |
 | D. Shopping and sharing | 33 | 1 | 0 |
 | E. Analytics and receipts | 36 | 1 | 2 |
-| F. Settings | 27 | 5 | 0 |
+| F. Settings | 26 | 6 | 0 |
 | G. Widget, Live Activity, share target, Watch, App Intents, notifications | 31 | 8 | 4 |
-| **Total** | **300** | **24** | **16** |
+| **Total** | **298** | **26** | **16** |
 
 The 16 GAP rows are 13 gaps: Analytics' two titles share one cause, the share target's title and alert another, and the two missing haptics are one gap. Ten are fixed here, each with a test that fails on the old code. Three are STATUS tasks.
 
@@ -122,7 +122,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Search, "Search lists and items" (:236) | `HomeChrome.kt:269-321` → `HomeViewModel.search` | **GAP** | G5: no clear button; the keyboard's Search key does nothing. **Fixed in `7437f16e`** |
 | No results (:785-799) | `HomeChrome.kt:399`, `HomeScreen.kt:308` | ✅ |  |
 | Empty state, Create a list (:176, :1607-1657) | `HomeChrome.kt:354-395`, `HomeScreen.kt:307` | ✅ |  |
-| Receipt-detected card: Scan, ✕ (:153-156, :631-680, :266-274) | `ReceiptDetected.kt:174-196` → shell `:152-155` → `ReceiptScanner(initialPhoto)` | ✅ | M11h |
+| Receipt-detected card: Scan, ✕ (:153-156, :631-680, :266-274) | None | ❌ | Find Receipts in Photos is iPhone-only by owner decision (2026-11-06; PLAN §6.3, PLAY_DATA_SAFETY §8.2); M11h removed |
 | Buy Again card: open, ✕ (:159-163, :515-556; sheet :228-232) | `HomeCards.kt:88-115` → shell `:157-160` → `BuyAgainSheet` | ✅ |  |
 | Trip card: Create Packing List (success haptic, opens it), ✕ (:165-168, :560-626) | `HomeCards.kt:122-164`, `HomeScreen.kt:393-406` | ✅ | M12j |
 | Calendar scan as Home shows (:257-264) | `HomeScreen.kt:114` → `HomeViewModel.scanCalendar` | ✅ | M12j |
@@ -617,7 +617,7 @@ iOS references are to `ios/Clearlist/` unless another folder is named; a bare `:
 | Shake to Suggest, Keep Screen On (:452-461) | `SettingsSections.kt:335-346` | ✅ |  |
 | Learned routes and swipe Reset → Reset Learned Route? (:465-536) | `SettingsDataSections.kt:39-106`, `SettingsSheet.kt:508-522` | ✅ | M12b |
 | Loyalty Cards, Household, Store Locations (:542-558) | `SettingsSections.kt:361-377` | ✅ |  |
-| Find Receipts in Photos (:560-569) | `SettingsSections.kt:378-389` | ✅ | M11h |
+| Find Receipts in Photos (:560-569) | None | ❌ | iPhone-only by owner decision (2026-11-06; PLAN §6.3), with `READ_MEDIA_IMAGES`; M11h removed |
 | Receipt AI: scans, key, Active, clear, Save Key / Saved ✓ (:577-660) | `ReceiptAiSection.kt:68-203` | ✅ | M12c |
 | AI & Automation, its five switches and AI Shortcuts Pack (:664-692) | `SettingsSections.kt:396-429` | ✅ | Assistant wording (M12a, M12o) |
 | Calendar Scanning (asks for the calendar), Scan Calendar Now → Calendar Scan Complete (:699-732) | `SettingsSections.kt:442-458`, `SettingsSheet.kt:283-289`, `:523-531` | ✅ | M12j |

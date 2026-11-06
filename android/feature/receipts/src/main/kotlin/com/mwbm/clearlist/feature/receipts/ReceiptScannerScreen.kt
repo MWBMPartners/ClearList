@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.feature.receipts
 
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -103,15 +102,14 @@ public fun interface ReceiptReview {
  * The receipt scanner (iOS `ReceiptScannerView` in a sheet): for a scan started from a list, [targetListId] names it
  * (check-off ticks that list's items). Its view models, the review's too, live as long as this showing does. A receipt
  * read goes to [review], where it's saved; with none the scanner closes there, and nothing is saved. [onDismiss] runs
- * once it has slid away. Given an [initialPhoto] (Home's receipt-detected card, iOS `initialImage`), it reads that at
- * once.
+ * once it has slid away. (iOS's `initialImage`, from Home's receipt-detected card, has no Android twin: Find Receipts in
+ * Photos is iPhone-only.)
  */
 @Composable
 public fun ReceiptScanner(
     onDismiss: () -> Unit,
     targetListId: UUID? = null,
     review: ReceiptReview? = ReviewReceipt,
-    initialPhoto: Uri? = null,
 ) {
     val showing = rememberSaveable { UUID.randomUUID().toString() }
     val parent = checkNotNull(LocalViewModelStoreOwner.current) { "The receipt scanner needs a ViewModelStoreOwner" }
@@ -124,34 +122,22 @@ public fun ReceiptScanner(
     DisposableEffect(stores, showing) { onDispose { if (activity?.isChangingConfigurations != true) stores.clear(showing) } }
     // The review's view model is made in the same showing.
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        ReceiptScannerSheet(viewModel, targetListId, review, initialPhoto = initialPhoto) {
+        ReceiptScannerSheet(viewModel, targetListId, review) {
             stores.clear(showing)
             onDismiss()
         }
     }
 }
 
-/**
- * The scanner's sheet on its view model: the sources, the camera and its permission, the photo picker and Files. An
- * [initialPhoto] is read as the sheet opens, once (iOS `.onAppear { if let initialImage, phase == .pickSource }`).
- */
+/** The scanner's sheet on its view model: the sources, the camera and its permission, the photo picker and Files. */
 @Composable
 public fun ReceiptScannerSheet(
     viewModel: ReceiptScannerViewModel,
     targetListId: UUID?,
     review: ReceiptReview?,
-    initialPhoto: Uri? = null,
     onDismiss: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // Read once, not again after "Try Another Photo" or a rotation.
-    var readInitial by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(initialPhoto) {
-        if (initialPhoto != null && !readInitial && state.phase == ScanPhase.PICK_SOURCE) {
-            readInitial = true
-            viewModel.process(initialPhoto)
-        }
-    }
     val activity = LocalActivity.current
     DisposableEffect(viewModel) {
         viewModel.shown()

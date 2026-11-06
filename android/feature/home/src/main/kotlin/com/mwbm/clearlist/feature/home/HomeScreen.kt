@@ -34,7 +34,6 @@ import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.DetectedTrip
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
-import com.mwbm.clearlist.core.featureslogic.LibraryPhoto
 import com.mwbm.clearlist.core.featureslogic.Receipt
 import com.mwbm.clearlist.core.model.ClearList
 import kotlinx.coroutines.launch
@@ -60,9 +59,6 @@ internal data class HomeActions(
     val onDismissDeleteError: () -> Unit = {},
     val onBuyAgain: (Receipt) -> Unit = {},
     val onDismissBuyAgain: (Receipt) -> Unit = {},
-    /** The receipt-detected card's Scan and ✕ (M11h). */
-    val onScanDetectedReceipt: () -> Unit = {},
-    val onDismissDetectedReceipt: () -> Unit = {},
     val onDismissNudge: (ClearList) -> Unit = {},
     val onDismissTrip: (DetectedTrip) -> Unit = {},
     val onCreatePackingList: suspend (DetectedTrip) -> ClearList? = { null },
@@ -86,9 +82,8 @@ internal data class HomeActions(
  * the lists, the lists and templates themselves with every row action, the dialogs those actions open, the Undo bar
  * after a delete, the Archive sheet, and at the foot Native's New List button or the style's tab bar ([tabBar], told
  * whether there are lists: New list shows only then). [onOpenList] opens a list (also one just started from a
- * template); [onShowSettings] opens Settings and [onBuyAgain] Buy Again for a receipt (M11). With [receiptDetected],
- * Find Receipts in Photos looks as Home shows and offers a receipt it finds; its Scan hands the photo to
- * [onScanDetectedReceipt] (the scanner, M11h).
+ * template); [onShowSettings] opens Settings and [onBuyAgain] Buy Again for a receipt (M11). (iOS's receipt-detected
+ * card, Find Receipts in Photos, is iPhone-only by owner decision: PLAN §6.3.)
  */
 @Composable
 public fun HomeScreen(
@@ -99,23 +94,14 @@ public fun HomeScreen(
     modifier: Modifier = Modifier,
     onShowSettings: () -> Unit = {},
     onBuyAgain: (Receipt) -> Unit = {},
-    receiptDetected: ReceiptDetectedViewModel? = null,
-    onScanDetectedReceipt: (LibraryPhoto) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val detectedReceipt =
-        receiptDetected?.let { detector ->
-            ReceiptDetectionEffects(detector)
-            detector.state
-                .collectAsStateWithLifecycle()
-                .value.photo
-        }
     // iOS's calendar scan each time Home shows (a list opened over it and closed again included).
     LaunchedEffect(viewModel) { viewModel.scanCalendar() }
     // iOS `showArchive`; kept across Activity recreation.
     var archiveShown by rememberSaveable { mutableStateOf(false) }
     val actions =
-        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain, receiptDetected, onScanDetectedReceipt) {
+        remember(viewModel, onOpenList, onNewList, onShowSettings, onBuyAgain) {
             HomeActions(
                 onSearch = viewModel::search,
                 onOpenList = onOpenList,
@@ -132,8 +118,6 @@ public fun HomeScreen(
                 onDismissDeleteError = viewModel::dismissDeleteError,
                 onBuyAgain = onBuyAgain,
                 onDismissBuyAgain = viewModel::dismissBuyAgain,
-                onScanDetectedReceipt = { receiptDetected?.scan()?.let(onScanDetectedReceipt) },
-                onDismissDetectedReceipt = { receiptDetected?.dismiss() },
                 onDismissNudge = viewModel::dismissNudge,
                 onDismissTrip = viewModel::dismissTrip,
                 onCreatePackingList = viewModel::createPackingList,
@@ -155,7 +139,6 @@ public fun HomeScreen(
         modifier,
         archiveShown = archiveShown,
         onArchiveClosed = { archiveShown = false },
-        detectedReceipt = detectedReceipt,
     )
 }
 
@@ -226,8 +209,7 @@ private sealed interface HomeDialog {
 
 /**
  * Home for [state]; [archiveShown] shows the Archive sheet over it ([onArchiveClosed] once it has gone), which then
- * holds the Undo bar (iOS `listDeletionUndo(deleter, frontmost: !showArchive)`). [detectedReceipt] is the photo Find
- * Receipts in Photos offers, if any.
+ * holds the Undo bar (iOS `listDeletionUndo(deleter, frontmost: !showArchive)`).
  */
 @Composable
 internal fun HomeScreen(
@@ -237,7 +219,6 @@ internal fun HomeScreen(
     modifier: Modifier = Modifier,
     archiveShown: Boolean = false,
     onArchiveClosed: () -> Unit = {},
-    detectedReceipt: LibraryPhoto? = null,
 ) {
     val tokens = ClearlistTheme.tokens
     val style = tokens.style
@@ -301,7 +282,6 @@ internal fun HomeScreen(
                     HomeSearchField(state.query, actions.onSearch)
                     TopCards(
                         state,
-                        detectedReceipt,
                         rowActions,
                         requests,
                         onOpened = actions.onOpenList,
@@ -382,11 +362,13 @@ internal fun HomeScreen(
  */
 private fun HomeState.stillHas(list: ClearList): Boolean = list.key in content.stats || archive.entry(list.key) != null
 
-/** Receipt detected, Buy Again, the trip suggestion and up to two completion nudges, each sliding in from the top. */
+/**
+ * Buy Again, the trip suggestion and up to two completion nudges, each sliding in from the top (iOS's receipt-detected
+ * card above them is iPhone-only).
+ */
 @Composable
 private fun TopCards(
     state: HomeState,
-    detectedReceipt: LibraryPhoto?,
     actions: HomeActions,
     requests: HomeRequests,
     onOpened: (ClearList) -> Unit,
@@ -394,9 +376,6 @@ private fun TopCards(
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
     val cards = state.cards
-    TopCard(detectedReceipt != null) {
-        detectedReceipt?.let { ReceiptDetectedCard(it, actions.onScanDetectedReceipt, actions.onDismissDetectedReceipt) }
-    }
     TopCard(cards.buyAgain != null) {
         cards.buyAgain?.let { receipt ->
             BuyAgainCard(receipt, onOpen = { actions.onBuyAgain(receipt) }, onDismiss = { actions.onDismissBuyAgain(receipt) })

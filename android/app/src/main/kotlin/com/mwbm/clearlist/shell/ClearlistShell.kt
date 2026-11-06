@@ -2,7 +2,6 @@ package com.mwbm.clearlist.shell
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -64,7 +63,6 @@ import com.mwbm.clearlist.feature.analytics.ReceiptsViewModel
 import com.mwbm.clearlist.feature.auth.SignInScreen
 import com.mwbm.clearlist.feature.home.HomeScreen
 import com.mwbm.clearlist.feature.home.HomeViewModel
-import com.mwbm.clearlist.feature.home.ReceiptDetectedViewModel
 import com.mwbm.clearlist.feature.home.StartFromTemplatePrompt
 import com.mwbm.clearlist.feature.listdetail.ListDetailScreen
 import com.mwbm.clearlist.feature.listdetail.ListDetailViewModel
@@ -113,12 +111,7 @@ fun ClearlistAppShell(
                     // The receipt scanner while it shows (iOS `showReceiptScanner` on Analytics and Receipts): a new
                     // showing each time it opens.
                     var receiptScan by rememberSaveable { mutableStateOf<String?>(null) }
-                    // The photo Home's receipt-detected card found, which that showing reads at once (iOS `initialImage`).
-                    var receiptScanPhoto by rememberSaveable { mutableStateOf<String?>(null) }
-                    val onScanReceipt = {
-                        receiptScanPhoto = null
-                        receiptScan = UUID.randomUUID().toString()
-                    }
+                    val onScanReceipt = { receiptScan = UUID.randomUUID().toString() }
                     // Buy Again while it shows (iOS `showBuyAgain` on Home and on a receipt's screen), over whichever tab
                     // opened it.
                     var buyAgain by rememberSaveable(stateSaver = BuyAgainRequest.Saver) { mutableStateOf<BuyAgainRequest?>(null) }
@@ -133,7 +126,6 @@ fun ClearlistAppShell(
                         newListPresentation = null
                         templateStartId = null
                         receiptScan = null
-                        receiptScanPhoto = null
                         buyAgain = null
                         export = null
                     }
@@ -149,12 +141,6 @@ fun ClearlistAppShell(
                                 onNewList = onNewList,
                                 tabBar = tabBar,
                                 onShowSettings = { settingsShown = true },
-                                // Find Receipts in Photos (M11h): its card's Scan reads the photo in the scanner.
-                                receiptDetected = hiltViewModel<ReceiptDetectedViewModel>(),
-                                onScanDetectedReceipt = { photo ->
-                                    receiptScanPhoto = photo.uri
-                                    receiptScan = UUID.randomUUID().toString()
-                                },
                                 // Into the list Home offers it for (iOS `firstGroceryList`, less any list waiting out a delete).
                                 onBuyAgain = {
                                     home.state.value.content.primaryWritableList
@@ -254,13 +240,7 @@ fun ClearlistAppShell(
                     // where it's saved (M11c).
                     receiptScan?.let { showing ->
                         key(showing) {
-                            ReceiptScanner(
-                                onDismiss = {
-                                    receiptScan = null
-                                    receiptScanPhoto = null
-                                },
-                                initialPhoto = receiptScanPhoto?.let(Uri::parse),
-                            )
+                            ReceiptScanner(onDismiss = { receiptScan = null })
                         }
                     }
                     buyAgain?.let { request -> key(request) { BuyAgainSheet(request, onDismiss = { buyAgain = null }) } }
