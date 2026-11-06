@@ -68,9 +68,8 @@ Connection secrets: `SFTP_HOST`, `SFTP_USER`, `SFTP_KEY` or `SFTP_PASSWORD`, opt
 keys**. Obtain fingerprints from the hosting control panel or another trusted
 channel; do not blindly trust a first network connection. Both key and password
 modes use `StrictHostKeyChecking=yes`. Temporary keys are removed in a finally
-block, and passwords only reach lftp on standard input, in the same
-`open -u "user,password"` line the first deploys used, never command arguments
-or generated script files. A password with a quote or line break is refused.
+block, and passwords only reach lftp through its documented `LFTP_PASSWORD`
+environment variable, never command arguments or generated script files.
 
 `SFTP_LIVE_PATH`, `SFTP_BETA_PATH`, `SFTP_DEV_PATH` must be explicit website
 docroots: an absolute path, or a folder inside the SFTP login's home (such as
