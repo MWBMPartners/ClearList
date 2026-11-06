@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The sign-in screen and sheet (ViewsAuthView.swift:107-160). -->
-    <string name="auth_title" translatable="false">Clearlist</string>
+    <!-- The sign-in screen and sheet (ViewsAuthView.swift:107-160). The title is the app's name (:core:designsystem app_name). -->
     <string name="auth_subtitle">Your smart shopping companion</string>
     <!-- %1$d: the free AI scans a month (ScanBalance.defaultPerMonth, 4; iOS has the plural form only, ViewsAuthView.swift:82-156). -->
     <plurals name="auth_feature_receipts">

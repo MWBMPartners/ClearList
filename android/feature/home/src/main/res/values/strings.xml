@@ -5,8 +5,10 @@
         ("2 yours", "13 open", "All 4 items checked off") stay single strings, as on iOS.
     -->
     <string name="home_title">Lists</string>
-    <!-- Ledger's toolbar title and Tint's header (ViewsHomeView.swift:291, :732), and the search field's prompt (:236). -->
-    <string name="app_brand" translatable="false">Clearlist</string>
+    <!--
+        The search field's prompt (ViewsHomeView.swift:236). Ledger's toolbar title and Tint's header (:291, :732) are the
+        app's name (:core:designsystem app_name).
+    -->
     <string name="home_search_prompt">Search lists and items</string>
     <!-- Android only: the search field's clear button, which iOS's searchable draws itself (UIKit's words). -->
     <string name="home_search_clear">Clear text</string>

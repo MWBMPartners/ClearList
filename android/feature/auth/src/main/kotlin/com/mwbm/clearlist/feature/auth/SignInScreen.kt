@@ -185,7 +185,7 @@ internal fun SignInContent(
     actions: SignInActions,
     modifier: Modifier = Modifier,
 ) {
-    val title = stringResource(R.string.auth_title)
+    val title = stringResource(com.mwbm.clearlist.core.designsystem.R.string.app_name)
     BoxWithConstraints(modifier.fillMaxSize().semantics { paneTitle = title }) {
         val viewport = maxHeight
         Box(

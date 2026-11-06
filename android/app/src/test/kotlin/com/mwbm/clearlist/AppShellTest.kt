@@ -159,7 +159,7 @@ class AppShellTest {
     @Test
     fun `signed out, the app opens on the sign-in screen, and continuing without signing in opens the tabs`() {
         launch()
-        compose.onNodeWithText("Clearlist").assertIsDisplayed()
+        compose.onNodeWithText("ClearList").assertIsDisplayed()
         compose.onNodeWithText("Your smart shopping companion").assertIsDisplayed()
         // The start-up pipeline waits for the tabs, as iOS's waits for ContentView.
         assertTrue(homeLists().isEmpty())

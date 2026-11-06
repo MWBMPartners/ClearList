@@ -42,7 +42,6 @@ class WidgetSourcesTest {
         val views = swift("ClearlistWidget/ClearlistWidgetViews.swift")
         val intent = swift("ClearlistWidget/SelectListIntent.swift")
         mapOf(
-            "widget_name" to widget,
             "widget_description" to widget,
             "widget_select_list" to intent,
             "widget_select_list_description" to intent,

@@ -63,7 +63,7 @@ fun WatchHomeScreen(
         TransformingLazyColumn(state = scroll, contentPadding = padding, modifier = Modifier.fillMaxSize()) {
             item {
                 ListHeader(Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
-                    Text(stringResource(R.string.watch_title), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                 }
             }
             grocery?.let { list ->
@@ -103,7 +103,7 @@ private fun WatchEmptyHome() {
             Layout(
                 content = {
                     ListHeader(Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.watch_title), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                     }
                     WatchEmptyState(Modifier.fillMaxWidth())
                 },

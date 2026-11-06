@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.tactile
@@ -189,7 +190,8 @@ internal fun HomeTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         tokens.metrics.home.toolbarTitle?.let { title ->
-            val text = stringResource(if (style == ClearlistStyle.LEDGER) R.string.app_brand else R.string.home_title)
+            // Ledger's title is the app's name, set once in the design system.
+            val text = stringResource(if (style == ClearlistStyle.LEDGER) DesignR.string.app_name else R.string.home_title)
             BasicText(
                 text,
                 Modifier.semantics { heading() },

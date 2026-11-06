@@ -87,7 +87,7 @@ class AppLanguagesTest {
         val configuration = compose.activity.resources.configuration
         assertEquals(Locale.forLanguageTag("en-DE"), configuration.locales[0])
         assertEquals(Locale.forLanguageTag("en-DE"), Locale.getDefault())
-        compose.onNodeWithText("Clearlist").assertIsDisplayed()
+        compose.onNodeWithText("ClearList").assertIsDisplayed()
     }
 
     @Test

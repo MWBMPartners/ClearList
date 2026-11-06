@@ -9,7 +9,7 @@
         <receiver
             android:name=".ClearlistWidgetReceiver"
             android:exported="true"
-            android:label="@string/widget_name">
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

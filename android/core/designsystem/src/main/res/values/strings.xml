@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!--
+        The app's name, set here once for the phone app (owner decision 2026-11-06: "ClearList", which may change; iOS
+        writes "Clearlist"): the launcher label, the sign-in screen's title, Ledger's and Tint's Home title and the
+        widget's name all read it. The Wear OS app, an APK of its own, has its own copy (wear/…/strings.xml).
+    -->
+    <string name="app_name" translatable="false">ClearList</string>
     <!-- The five styles' names and summaries (iOS AppStyle, UtilitiesStyle.swift:25-43). -->
     <string name="style_native">Native</string>
     <string name="style_native_summary">Familiar iOS lists</string>

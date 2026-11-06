@@ -450,6 +450,7 @@ class StringResourcesTest {
                 "review_price_down" to "TalkBack's words for a symbol iOS shows unlabelled",
                 "review_needs_review" to "TalkBack's words for a symbol iOS shows unlabelled",
                 "credits_library_caption" to "Android's open-source notices in Credits (M12d)",
+                "app_name" to "The app's name, ClearList (owner decision 2026-11-06); iOS's product name is Clearlist",
                 "channel_reminders" to "Android notification channel (M13e): iOS has no per-kind notification settings",
                 "channel_shared_lists" to "Android notification channel (M13e)",
                 "channel_shopping" to "Android notification channel (M13e): iOS's Live Activity has none",

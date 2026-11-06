@@ -73,7 +73,7 @@ class SignInScreenTest {
     fun `the gate reads as iOS's AuthView, and Continue without signing in goes on without an account`() {
         var continued = 0
         showGate(onContinue = { continued++ })
-        compose.onNodeWithText("Clearlist").assertIsDisplayed().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        compose.onNodeWithText("ClearList").assertIsDisplayed().assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
         listOf(
             "Your smart shopping companion",
             "AI receipt scanning — 4 free scans a month",

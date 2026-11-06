@@ -82,7 +82,7 @@ class WatchScreensTest {
     @Test
     fun `Home features the grocery list, then Other Lists, each with what's still to get`() {
         show(WatchGallery.state())
-        compose.onNode(hasText("Clearlist") and isHeading()).assertExists()
+        compose.onNode(hasText("ClearList") and isHeading()).assertExists()
         compose.onNodeWithText("3 remaining").assertExists()
         compose.onNode(hasText("Other Lists") and isHeading()).assertExists()
         compose.onNodeWithText("8 remaining").assertExists()
@@ -104,8 +104,8 @@ class WatchScreensTest {
     @Test
     fun `with no lists, Home keeps its Clearlist title above what it asks`() {
         show(WatchState())
-        compose.onNode(hasText("Clearlist") and isHeading()).assertExists()
-        assertTrue(top("Clearlist") < top("Open Clearlist on\nyour phone to sync"))
+        compose.onNode(hasText("ClearList") and isHeading()).assertExists()
+        assertTrue(top("ClearList") < top("Open Clearlist on\nyour phone to sync"))
     }
 
     /** The title takes room: with large text on a small square watch, what Home asks scrolls into view rather than being cut off. */

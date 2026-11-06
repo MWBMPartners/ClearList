@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- iOS's product name (Clearlist.xcodeproj: target Clearlist), as its sign-in screen writes it (ViewsAuthView.swift:106). -->
-    <string name="app_name" translatable="false">Clearlist</string>
-
+    <!-- The app's name (the launcher label) is :core:designsystem's app_name, the one place it is set. -->
     <!-- The tabs (ContentView.swift:62, :71; ViewsComponentsStyleKit.swift:20). -->
     <string name="tab_lists">Lists</string>
     <string name="tab_analytics">Analytics</string>

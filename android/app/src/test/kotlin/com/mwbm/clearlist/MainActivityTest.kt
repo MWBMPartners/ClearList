@@ -18,7 +18,7 @@ class MainActivityTest {
 
     @Test
     fun `launches and shows the app name`() {
-        compose.onNodeWithText("Clearlist").assertIsDisplayed()
+        compose.onNodeWithText("ClearList").assertIsDisplayed()
     }
 
     @Suppress("DEPRECATION") // SOFT_INPUT_ADJUST_RESIZE: still what stops the pan in an edge-to-edge window.

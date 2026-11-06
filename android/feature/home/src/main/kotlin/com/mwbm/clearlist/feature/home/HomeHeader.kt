@@ -129,7 +129,7 @@ internal fun HomeHeader(
         ClearlistStyle.TINT ->
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 BasicText(
-                    stringResource(R.string.app_brand),
+                    stringResource(com.mwbm.clearlist.core.designsystem.R.string.app_name),
                     Modifier.semantics { heading() },
                     style = appText(30f, colors.text, FontWeight.Bold).copy(letterSpacing = (-0.6).sp),
                 )

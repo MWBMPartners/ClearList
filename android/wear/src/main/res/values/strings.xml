@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- iOS's Watch app, verbatim: WatchHomeView.swift, WatchListDetailView.swift, WatchCompletionView.swift. -->
-    <!-- The product name, as iOS's watch home titles itself (WatchHomeView.swift:23). -->
-    <string name="app_name" translatable="false">Clearlist</string>
-    <!-- WatchHomeView.swift:23 -->
-    <string name="watch_title" translatable="false">Clearlist</string>
+    <!--
+        The app's name (owner decision 2026-11-06: "ClearList"; iOS's watch home titles itself "Clearlist",
+        WatchHomeView.swift:23): the launcher label, the watch home's title and the Tile's. The Wear OS app is an APK of
+        its own, so it keeps this copy of the phone app's (:core:designsystem app_name).
+    -->
+    <string name="app_name" translatable="false">ClearList</string>
     <!-- WatchHomeView.swift:53 -->
     <string name="watch_other_lists">Other Lists</string>
     <!-- WatchHomeView.swift:97: iOS says "\(n) remaining" for every count. -->
