@@ -396,4 +396,12 @@
     <string name="stores_problem_no_fix">Couldn\'t find your current location. Check your signal and try again.</string>
     <string name="stores_open_settings">Open Settings</string>
     <string name="stores_ok">OK</string>
+    <!--
+        Android only: Google Play's prominent disclosure for background location (owner decision 2026-11-06, STATUS
+        M12i), shown before every "Allow all the time" request. iOS asks for Always with no screen of its own.
+    -->
+    <string name="stores_background_title">Location in the Background</string>
+    <string name="stores_background_message">ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a store you saved and remind you of its list.</string>
+    <string name="stores_background_continue">Continue</string>
+    <string name="stores_background_not_now">Not Now</string>
 </resources>

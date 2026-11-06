@@ -64,6 +64,14 @@ class StoreLocationsScreenTest {
             },
             link = { store, list -> calls += "link:${store.toString().takeLast(2)}:${list?.toString()?.takeLast(2)}" },
             delete = { calls += "delete:${it.toString().takeLast(2)}" },
+            continueBackgroundLocation = {
+                calls += "continue"
+                state = state.copy(backgroundDisclosure = false)
+            },
+            declineBackgroundLocation = {
+                calls += "not now"
+                state = state.copy(backgroundDisclosure = false)
+            },
         )
 
     private fun show(
@@ -250,5 +258,29 @@ class StoreLocationsScreenTest {
         compose.onNodeWithText("OK").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Location Unavailable").assertDoesNotExist()
+    }
+
+    @Test
+    fun `before Android's background request, the disclosure says what location is used for, with Continue and Not Now`() {
+        show(StoreLocationsSamples.state(LocationAccess.WHEN_IN_USE).copy(backgroundDisclosure = true))
+        compose.onNodeWithText("Location in the Background").assertExists()
+        compose
+            .onNodeWithText(
+                "ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a " +
+                    "store you saved and remind you of its list.",
+            ).assertExists()
+        compose.onNode(hasText("Not Now") and hasClickAction()).assert(isButton())
+        compose.onNode(hasText("Continue") and hasClickAction()).assert(isButton()).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("continue"), calls)
+        compose.onNodeWithText("Location in the Background").assertDoesNotExist()
+
+        // Not Now asks nothing.
+        state = state.copy(backgroundDisclosure = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("Not Now").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("continue", "not now"), calls)
+        compose.onNodeWithText("Location in the Background").assertDoesNotExist()
     }
 }

@@ -51,6 +51,11 @@ public data class StoreLocationsState(
     val problem: LocationProblem? = null,
     /** A prompt the page should show now ([StoreLocationsViewModel.askShown] once it has). */
     val ask: LocationAsk? = null,
+    /**
+     * Android only: the background-location disclosure Google Play asks for, up just before Android's "Allow all the
+     * time" request, which shows only once it is continued ([StoreLocationsViewModel.backgroundDisclosureContinued]).
+     */
+    val backgroundDisclosure: Boolean = false,
     /** When the rows' visits are measured from: when the stores were read or the page came back. */
     val now: Instant = Instant.EPOCH,
 )
@@ -187,6 +192,32 @@ public class StoreLocationsViewModel
             prompt.asking()
         }
 
+        /**
+         * The page is about to ask Android for background location ("Allow all the time", Android 10+): the disclosure
+         * goes up first, every time (Google Play's prominent disclosure, STATUS M12i). Android is asked only once the
+         * person continues.
+         */
+        public fun discloseBackgroundLocation() {
+            mutableState.update { it.copy(backgroundDisclosure = true) }
+        }
+
+        /**
+         * The disclosure's Continue: Android's background request shows now. Only from here is it marked as asked
+         * (iOS offers the Always prompt once; after that only Settings can grant it).
+         */
+        public fun backgroundDisclosureContinued() {
+            mutableState.update { it.copy(backgroundDisclosure = false) }
+            launchKept { settings.set(AppSetting.LOCATION_REQUESTED_ALWAYS, true) }
+        }
+
+        /**
+         * The disclosure's Not Now (or Back): Android isn't asked, and it isn't counted as asked, so Turn On Arrival
+         * Alerts shows the disclosure, then Android's request, again.
+         */
+        public fun backgroundDisclosureDeclined() {
+            mutableState.update { it.copy(backgroundDisclosure = false) }
+        }
+
         /** "Location Unavailable" closed (Open Settings or OK). */
         public fun problemDismissed() {
             mutableState.update { it.copy(problem = null) }
@@ -206,8 +237,8 @@ public class StoreLocationsViewModel
         }
 
         private fun askAlways(notifications: Boolean) {
-            // iOS offers the Always prompt once; after that only Settings can grant it.
-            launchKept { settings.set(AppSetting.LOCATION_REQUESTED_ALWAYS, true) }
+            // Marked as asked once the disclosure before it is continued (backgroundDisclosureContinued); below
+            // Android 10, where foreground access is enough, there is nothing more to ask.
             mutableState.update { it.copy(ask = LocationAsk(LocationRequest.ASK_ALWAYS, notifications)) }
         }
 

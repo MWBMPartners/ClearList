@@ -172,8 +172,15 @@ class StoreLocationsViewModelTest {
             vm.promptAnswered(LocationAccess.WHEN_IN_USE)
             runCurrent()
             assertEquals(LocationAsk(LocationRequest.ASK_ALWAYS, notifications = false), vm.state.value.ask)
-            assertTrue(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
             vm.askShown()
+            // Android only: the disclosure goes up before Android's request, which counts as asked once continued.
+            vm.discloseBackgroundLocation()
+            assertTrue(vm.state.value.backgroundDisclosure)
+            assertFalse(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
+            vm.backgroundDisclosureContinued()
+            runCurrent()
+            assertFalse(vm.state.value.backgroundDisclosure)
+            assertTrue(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
 
             // Allowed all the time: the geofences are set.
             stores.add(StoreLocation(name = "Tesco Extra", latitude = 51.5, longitude = -0.12))
@@ -192,6 +199,9 @@ class StoreLocationsViewModelTest {
             runCurrent()
             assertEquals(LocationAsk(LocationRequest.ASK_ALWAYS, notifications = true), vm.state.value.ask)
             vm.askShown()
+            vm.discloseBackgroundLocation()
+            vm.backgroundDisclosureContinued()
+            runCurrent()
             vm.promptAnswered(LocationAccess.WHEN_IN_USE)
 
             vm.enableArrivalAlerts()
@@ -199,6 +209,30 @@ class StoreLocationsViewModelTest {
             assertEquals(LocationProblem.NEEDS_ALWAYS, vm.state.value.problem)
             vm.problemDismissed()
             assertNull(vm.state.value.problem)
+        }
+
+    @Test
+    fun `the background disclosure comes before every request, and Not Now asks nothing and leaves it to ask again`() =
+        runTest(scheduler) {
+            val vm = page()
+            vm.read(LocationAccess.WHEN_IN_USE)
+            assertFalse(vm.state.value.backgroundDisclosure)
+            vm.enableArrivalAlerts()
+            vm.askShown()
+            vm.discloseBackgroundLocation()
+            assertTrue(vm.state.value.backgroundDisclosure)
+            vm.backgroundDisclosureDeclined()
+            runCurrent()
+            assertFalse(vm.state.value.backgroundDisclosure)
+            // Android was never asked: not counted as asked, so Turn On Arrival Alerts asks again (disclosure first).
+            assertFalse(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
+            vm.read(LocationAccess.WHEN_IN_USE)
+            vm.enableArrivalAlerts()
+            assertNull(vm.state.value.problem)
+            assertEquals(LocationAsk(LocationRequest.ASK_ALWAYS, notifications = true), vm.state.value.ask)
+            vm.askShown()
+            vm.discloseBackgroundLocation()
+            assertTrue(vm.state.value.backgroundDisclosure)
         }
 
     @Test

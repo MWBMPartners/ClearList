@@ -91,6 +91,10 @@ internal class StoreLocationsActions(
     val dismissProblem: () -> Unit = {},
     val link: (storeId: UUID, listId: UUID?) -> Unit = { _, _ -> },
     val delete: (UUID) -> Unit = {},
+    /** The background-location disclosure's Continue: Android's "Allow all the time" request follows. */
+    val continueBackgroundLocation: () -> Unit = {},
+    /** The disclosure's Not Now (or Back): nothing is asked. */
+    val declineBackgroundLocation: () -> Unit = {},
 )
 
 /**
@@ -98,7 +102,8 @@ internal class StoreLocationsActions(
  * Location access is read from Android as the page shows and comes back (from Android's settings, say) and after each
  * prompt; the prompts the view model asks for are shown here: notifications first when arrival alerts are being turned
  * on (iOS asks for both), then foreground location, or background location ("Allow all the time", Android 10+, which
- * Android 11+ shows as the app's location page in its settings).
+ * Android 11+ shows as the app's location page in its settings). Every background request waits behind the app's own
+ * disclosure of what it is for (Google Play's prominent disclosure; Android only), and goes only once it is continued.
  */
 @Composable
 internal fun StoreLocationsRoute(onBack: () -> Unit) {
@@ -129,8 +134,9 @@ internal fun StoreLocationsRoute(onBack: () -> Unit) {
             }
             LocationRequest.ASK_ALWAYS ->
                 if (AndroidLocationAccess.hasBackgroundPermission) {
+                    // The disclosure first; its Continue asks Android (continueBackgroundLocation below).
                     prompting[0] = true
-                    askBackground.launch(AndroidLocationAccess.BACKGROUND_PERMISSION)
+                    viewModel.discloseBackgroundLocation()
                 } else {
                     answered()
                 }
@@ -179,6 +185,16 @@ internal fun StoreLocationsRoute(onBack: () -> Unit) {
                 dismissProblem = viewModel::problemDismissed,
                 link = viewModel::link,
                 delete = viewModel::delete,
+                continueBackgroundLocation = {
+                    viewModel.backgroundDisclosureContinued()
+                    prompting[0] = true
+                    askBackground.launch(AndroidLocationAccess.BACKGROUND_PERMISSION)
+                },
+                declineBackgroundLocation = {
+                    viewModel.backgroundDisclosureDeclined()
+                    prompting[0] = false
+                    viewModel.accessChanged(read())
+                },
             )
         }
     StoreLocationsPage(state, actions, onBack)
@@ -237,6 +253,25 @@ internal fun StoreLocationsPage(
         )
     }
     state.problem?.let { LocationProblemPrompt(it, actions) }
+    if (state.backgroundDisclosure) BackgroundLocationDisclosure(actions)
+}
+
+/**
+ * Android only: what the app does with location in the background, in the app and before Android's "Allow all the
+ * time" request, as Google Play's prominent-disclosure rules want (the data, that it's used while the app is closed,
+ * and for which feature), with Continue to go on to Android's request and Not Now to ask nothing. Back or a tap outside
+ * is Not Now: only Continue counts as consent.
+ */
+@Composable
+internal fun BackgroundLocationDisclosure(actions: StoreLocationsActions) {
+    Prompt(
+        stringResource(R.string.stores_background_title),
+        onDismiss = actions.declineBackgroundLocation,
+        buttons = {
+            PromptButton(stringResource(R.string.stores_background_not_now), actions.declineBackgroundLocation)
+            PromptButton(stringResource(R.string.stores_background_continue), actions.continueBackgroundLocation)
+        },
+    ) { PromptMessage(stringResource(R.string.stores_background_message)) }
 }
 
 /** iOS's "Add Store" alert (:138-148): why, the "Store name" field, Use Current Location and Cancel. */

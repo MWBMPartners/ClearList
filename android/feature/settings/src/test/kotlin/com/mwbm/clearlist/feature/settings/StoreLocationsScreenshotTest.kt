@@ -78,6 +78,16 @@ class StoreLocationsScreenshotTest(
             }
         }
 
+    /** Android only (no iOS reference): the background-location disclosure over the page, as Turn On Arrival Alerts raises it. */
+    @Test
+    fun backgroundDisclosure() =
+        capture("stores-background") {
+            Box {
+                page(StoreLocationsSamples.state(LocationAccess.WHEN_IN_USE))
+                WithPrompts(CenteredPrompts) { BackgroundLocationDisclosure(StoreLocationsActions()) }
+            }
+        }
+
     companion object {
         private val LONDON: ZoneId = ZoneId.of("Europe/London")
 

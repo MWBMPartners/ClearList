@@ -42,6 +42,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -179,6 +180,13 @@ class StoreLocationsFlowTest {
         return asked
     }
 
+    /** The permissions Android was last asked for. */
+    private fun lastAsked(): List<String> {
+        var asked = emptyList<String>()
+        scenario!!.onActivity { asked = shadowOf(it).lastRequestedPermission?.requestedPermissions?.toList().orEmpty() }
+        return asked
+    }
+
     private fun openStoreLocations() {
         launch()
         compose.onNodeWithContentDescription("Settings").performClick()
@@ -200,10 +208,16 @@ class StoreLocationsFlowTest {
         provider.access = LocationAccess.WHEN_IN_USE
         answer(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         waitFor { shows("Arrival Alerts Off") }
+        // Android only: the disclosure before Android's background request, which waits for Continue.
+        waitFor { shows(BACKGROUND_DISCLOSURE) }
+        assertEquals(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), lastAsked())
+        assertFalse(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
+        compose.onNode(hasText("Continue") and hasClickAction()).performClick()
         waitFor { settings[AppSetting.LOCATION_REQUESTED_ALWAYS] }
         provider.access = LocationAccess.ALWAYS
         answer(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         waitFor { !shows("Arrival Alerts Off") && geofencing.monitored == listOf(tesco) }
+        assertFalse(shows(BACKGROUND_DISCLOSURE))
 
         // Linked List ▸ Groceries.
         compose.onNode(hasContentDescription("Linked List")).performClick()
@@ -218,6 +232,40 @@ class StoreLocationsFlowTest {
         compose.runOnIdle { delete.action() }
         waitFor { runBlocking { stores.all() }.isEmpty() && shows("No saved stores") }
         waitFor { geofencing.monitored.isEmpty() }
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `Not Now on the background disclosure asks Android nothing, and Turn On Arrival Alerts discloses again`() {
+        provider.access = LocationAccess.WHEN_IN_USE
+        shadowOf(context).grantPermissions(
+            Manifest.permission.POST_NOTIFICATIONS,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+        openStoreLocations()
+        waitFor { shows("Arrival Alerts Off") }
+
+        compose.onNodeWithText("Turn On Arrival Alerts").performClick()
+        waitFor { shows(BACKGROUND_DISCLOSURE) }
+        assertFalse(asked())
+        compose.onNode(hasText("Not Now") and hasClickAction()).performClick()
+        waitFor { !shows(BACKGROUND_DISCLOSURE) }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("Android wasn't asked", asked())
+        assertFalse(settings[AppSetting.LOCATION_REQUESTED_ALWAYS])
+        assertTrue(shows("Arrival Alerts Off"))
+
+        // Each time the app would ask, the disclosure comes first; Continue asks Android.
+        compose.onNodeWithText("Turn On Arrival Alerts").performClick()
+        waitFor { shows(BACKGROUND_DISCLOSURE) }
+        assertFalse(asked())
+        compose.onNode(hasText("Continue") and hasClickAction()).performClick()
+        waitFor { asked() }
+        assertEquals(listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), lastAsked())
+        provider.access = LocationAccess.ALWAYS
+        answer(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        waitFor { !shows("Arrival Alerts Off") }
     }
 
     @Test
@@ -254,5 +302,12 @@ class StoreLocationsFlowTest {
         val opens = shadowOf(corner.contentIntent).savedIntent
         assertEquals(Intent.ACTION_MAIN, opens.action)
         assertEquals("com.mwbm.clearlist.MainActivity", opens.component?.className)
+    }
+
+    private companion object {
+        /** The disclosure Android shows before its background-location request (Google Play's prominent disclosure). */
+        const val BACKGROUND_DISCLOSURE =
+            "ClearList uses your location in the background, even when the app is closed, to notice when you arrive at a " +
+                "store you saved and remind you of its list."
     }
 }
