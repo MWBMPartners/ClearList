@@ -1376,36 +1376,32 @@ struct ListDetailView: View {
     @discardableResult
     static func addItem(named rawName: String, to list: ClearList, smartSuggestions: Bool,
                         in context: ModelContext) -> ListItem? {
-        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
-        let (emoji, category) = CustomEmojiService.listItemStyle(name, in: context)
-        let amount = defaultAmount(for: name, smartSuggestions: smartSuggestions, in: context)
-        let item = ListItem(name: name, emoji: emoji, quantity: amount.quantity, unit: amount.unit,
-                            category: category, sortOrder: list.nextSortOrder)
-        context.insert(item)
-        list.items.append(item)
-        list.markAsUpdated()
-        SharedListSyncEngine.shared.itemAdded(item, in: list)
-        UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: context)
-        return item
+        guard !list.isSharedViewer, ListViewSafety.isAvailable(list, in: context) else { return nil }
+        return insertItem(named: rawName, into: list, smartSuggestions: smartSuggestions,
+                          learnsCustomItem: true, in: context)
     }
 
-    /// The one way this screen inserts an item, shared by every add path. Its
-    /// emoji is only the user's own remembered choice for the name; quantity
-    /// defaults come from purchase history unless given (and unless Smart Quantity
-    /// Suggestions is off). Only typed adds pass `learnsCustomItem`, so scans and
-    /// dictation don't fill "Your Items".
+    /// Builds a new item and adds it to `list`, for every add path in and out of
+    /// this screen. Its emoji is only the user's own remembered choice for the
+    /// name; quantity defaults come from purchase history unless given (and unless
+    /// Smart Quantity Suggestions is off). `assignee` gets it before it's inserted;
+    /// `animation` animates the append. Nil when the name is blank.
     @discardableResult
-    private func insertItem(
-        name rawName: String,
+    static func insertItem(
+        named rawName: String,
+        into list: ClearList,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
-        learnsCustomItem: Bool = false
+        assignee: AssignablePerson? = nil,
+        smartSuggestions: Bool,
+        learnsCustomItem: Bool,
+        animation: Animation? = nil,
+        in context: ModelContext
     ) -> ListItem? {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !isReadOnlyShare else { return nil }
-        let (emoji, category) = CustomEmojiService.listItemStyle(name, category: category, in: modelContext)
-        let amount = quantity ?? Self.defaultAmount(for: name, smartSuggestions: smartSuggestions, in: modelContext)
+        guard !name.isEmpty else { return nil }
+        let (emoji, category) = CustomEmojiService.listItemStyle(name, category: category, in: context)
+        let amount = quantity ?? defaultAmount(for: name, smartSuggestions: smartSuggestions, in: context)
         let item = ListItem(
             name: name,
             emoji: emoji,
@@ -1414,18 +1410,41 @@ struct ListDetailView: View {
             category: category,
             sortOrder: list.nextSortOrder
         )
-        // Added while looking at one person's items: it's theirs too.
-        if case .person(let key) = activeFilter { item.assign(to: people.first { $0.id == key }) }
-        modelContext.insert(item)
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.7)) {
+        if let assignee { item.assign(to: assignee) }
+        context.insert(item)
+        if let animation {
+            withAnimation(animation) { list.items.append(item) }
+        } else {
             list.items.append(item)
         }
         list.markAsUpdated()
-        syncEngine.itemAdded(item, in: list)
-        lastAddedID = item.id
+        SharedListSyncEngine.shared.itemAdded(item, in: list)
         if learnsCustomItem {
-            UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: modelContext)
+            UserCustomItem.learn(name: name, emoji: emoji, category: category, listType: list.listType, in: context)
         }
+        return item
+    }
+
+    /// The one way this screen inserts an item, shared by every add path. Only
+    /// typed adds pass `learnsCustomItem`, so scans and dictation don't fill
+    /// "Your Items".
+    @discardableResult
+    private func insertItem(
+        name rawName: String,
+        category: AisleCategory? = nil,
+        quantity: (quantity: Double, unit: String)? = nil,
+        learnsCustomItem: Bool = false
+    ) -> ListItem? {
+        guard !isReadOnlyShare else { return nil }
+        // Added while looking at one person's items: it's theirs too.
+        var assignee: AssignablePerson?
+        if case .person(let key) = activeFilter { assignee = people.first { $0.id == key } }
+        guard let item = Self.insertItem(
+            named: rawName, into: list, category: category, quantity: quantity, assignee: assignee,
+            smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
+            animation: .spring(response: 0.38, dampingFraction: 0.7), in: modelContext
+        ) else { return nil }
+        lastAddedID = item.id
         return item
     }
 
