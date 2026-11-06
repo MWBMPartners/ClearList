@@ -183,7 +183,10 @@ class StoreLocationsFlowTest {
     /** The permissions Android was last asked for. */
     private fun lastAsked(): List<String> {
         var asked = emptyList<String>()
-        scenario!!.onActivity { asked = shadowOf(it).lastRequestedPermission?.requestedPermissions?.toList().orEmpty() }
+        scenario!!.onActivity { activity ->
+            val request = shadowOf(activity).lastRequestedPermission
+            asked = request?.requestedPermissions?.toList().orEmpty()
+        }
         return asked
     }
 

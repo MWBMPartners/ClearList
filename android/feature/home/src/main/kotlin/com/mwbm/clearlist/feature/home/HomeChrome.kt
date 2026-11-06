@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
-import com.mwbm.clearlist.core.designsystem.R as DesignR
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.StyleIconButton
 import com.mwbm.clearlist.core.designsystem.component.tactile
@@ -76,6 +75,7 @@ import com.mwbm.clearlist.core.designsystem.icon.SymbolIcon
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistEasing
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 // The parts of the Lists screen around its lists: the toolbar, the search field, Native's large title and New List
 // button, the empty state and "No results" (ViewsHomeView.swift:278-384, 783-799, 1605-1657).

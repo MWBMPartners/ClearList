@@ -90,7 +90,8 @@ class AuthRequestShapeTest {
             // The name, cut to the server's bound, fills a nameless profile.
             val fill = server.takeRequest()
             assertEquals("PATCH", fill.method)
-            assertEquals(200, fill.json()["display_name"]!!.jsonPrimitive.content.length)
+            val filled = fill.json()["display_name"]!!.jsonPrimitive.content
+            assertEquals(200, filled.length)
 
             assertEquals("9f1c6a3e-0000-4000-8000-000000000001", session.scope)
             assertEquals(1_800_003_600, store.load()?.expiresAtEpochSecond)
