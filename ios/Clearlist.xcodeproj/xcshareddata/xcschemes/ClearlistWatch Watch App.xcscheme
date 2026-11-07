@@ -84,7 +84,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8734136E2F51E477004CCE74"
             BuildableName = "ClearlistWatch Watch App.app"
-            BlueprintName = "ClearlistWatch Watch App"
             ReferencedContainer = "container:Clearlist.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -101,7 +100,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "8734136E2F51E477004CCE74"
             BuildableName = "ClearlistWatch Watch App.app"
-            BlueprintName = "ClearlistWatch Watch App"
             ReferencedContainer = "container:Clearlist.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
