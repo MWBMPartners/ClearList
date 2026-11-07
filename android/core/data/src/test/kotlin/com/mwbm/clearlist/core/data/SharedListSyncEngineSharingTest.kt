@@ -20,12 +20,14 @@ import com.mwbm.clearlist.core.network.SupabaseError
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
 import com.mwbm.clearlist.core.sync.RemoteList
+import com.mwbm.clearlist.core.sync.SyncedItemFields
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.UUID
 import kotlin.test.Test
@@ -96,6 +98,10 @@ class SharedListSyncEngineSharingTest {
             assertEquals(JsonPrimitive(true), listRow["is_pinned"])
             assertEquals(personal.id to "Sam", backend.owners.single())
             assertEquals(listOf("Sam", "Grandma"), backend.upserted.map { (it["added_by"] as JsonPrimitive).content })
+            // The rows are still the owner's alone, so every optional column goes, null when unset (`SoleWriterRowsTest`).
+            assertEquals(JsonNull, listRow["event_at"])
+            assertEquals(JsonNull, listRow["event_place"])
+            for (column in SyncedItemFields.OPTIONAL_COLUMNS) assertTrue(backend.upserted.all { it[column] == JsonNull }, column)
             val shared = store.lists.getValue(personal.id)
             assertTrue(shared.isSharedRemotely)
             assertEquals(ShareRole.OWNER, shared.shareRole)

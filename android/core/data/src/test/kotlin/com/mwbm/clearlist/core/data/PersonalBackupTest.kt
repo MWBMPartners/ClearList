@@ -179,16 +179,16 @@ class PersonalBackupTest {
                 estimatedPrice = 2.675,
                 createdAt = at,
             )
-        assertEquals("B9UiFcA9Y9ppT/RGf0QwvTekt4bF4/9wYoOLWDKh/wY=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+        assertEquals("5KitaZBbMn9iDZ6oAlvdfd+R7pP9n9Is5XU/Ms2iNw0=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
     }
 
     /**
-     * iOS `CrossOutSyncTests.bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (CrossOutTests.swift:329-331), the backup's
-     * part: a personal list's snapshot groups crossed-out rows on their own, unsigned, and an item never crossed out
-     * keeps the row (and so the fingerprint) it had before cross-outs.
+     * iOS `CrossOutSyncTests.bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (CrossOutTests.swift:395-401), the backup's
+     * part: a personal list's rows are the owner's alone, so every row sends every optional column (null when unset) and
+     * the snapshot is one column group; a cross-out is unsigned, and a restore sends the nulls (`SoleWriterRowsTest`).
      */
     @Test
-    fun `a personal backup's crossed-out rows go in their own column group`() {
+    fun `a personal backup's rows send every optional column in one column group`() {
         val at = Instant.parse("2026-11-07T09:00:00Z")
         val list = ClearList(name = "Party")
         val items =
@@ -200,13 +200,16 @@ class PersonalBackupTest {
                 ListItem(name = "Candles").withCrossedOut(true, null, at),
             )
         val snapshot = PersonalBackup.Snapshot.of(list, items, "user-1")
-        assertEquals(3, SupabaseRows.columnGroups(snapshot.items).size)
-        val crossed = snapshot.items.filter { "crossed_out_at" in it }
+        val groups = SupabaseRows.columnGroups(snapshot.items)
+        assertEquals(1, groups.size)
+        assertEquals(5, groups.single().size)
+        val crossed = snapshot.items.filter { it["crossed_out_at"] is JsonPrimitive && it["crossed_out_at"] != JsonNull }
         assertEquals(2, crossed.size)
         assertTrue(crossed.all { it["crossed_out_at"] == JsonPrimitive("2026-11-07T09:00:00Z") && it["crossed_out_by"] == JsonNull })
+        assertEquals(3, snapshot.items.count { it["crossed_out_at"] == JsonNull && it["crossed_out_by"] == JsonNull })
         val restored = PersonalBackup.Snapshot.of(list, items.map { it.withCrossOutCleared() }, "user-1")
         assertNotEquals(snapshot.fingerprint, restored.fingerprint)
-        assertTrue(restored.items.none { "crossed_out_at" in it || "crossed_out_by" in it })
+        assertTrue(restored.items.all { it["crossed_out_at"] == JsonNull && it["crossed_out_by"] == JsonNull })
     }
 
     @Test
@@ -292,8 +295,8 @@ class PersonalBackupTest {
             val storedItem = store.item(milk.id)!!
             assertEquals(mine.copy(name = "n".repeat(998), budget = 99_999_999.99), storedList)
             assertEquals(milk.copy(name = "n".repeat(998), quantity = 1.0, estimatedPrice = 0.0), storedItem)
-            assertEquals(listOf(SupabaseRows.list(storedList, "user-a")), listsSent)
-            assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a")), itemsSent)
+            assertEquals(listOf(SupabaseRows.list(storedList, "user-a", soleWriter = true)), listsSent)
+            assertEquals(listOf(SupabaseRows.item(storedItem, mine.id, "user-a", soleWriter = true)), itemsSent)
             // Another account's list isn't taken, so it isn't cut either.
             assertEquals(long, store.lists.getValue(theirs.id).name)
         }

@@ -189,24 +189,25 @@ class CrossOutSyncTest {
         assertEquals(JsonNull, patch["crossed_out_by"])
     }
 
-    /** iOS `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected` (CrossOutTests.swift:183-212): design §2.4 rule 3. */
+    /** iOS `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected` (CrossOutTests.swift:183-222): design §2.4 rule 3. */
     @Test
     fun `a tick on one device and a cross out on another show as collected`() {
         val base = fields()
         val local = fields { it.withCrossedOut(true, "Bea", NINE_AM) }
         val remote = fields { it.copy(isChecked = true, checkedBy = "Al", checkedAt = NINE_AM.plusSeconds(60)) }
 
-        // Each group is kept on its own side.
+        // The remote tick wins, so B takes the remote pair too (the trigger cleared it): B sends nothing
+        // (`a remote tick takes the remote cross out so nothing is sent`).
         val merged = remote.merging(local, since = base)
         assertTrue(merged.isChecked)
         assertEquals("Al", merged.checkedBy)
-        assertEquals(NINE_AM_SECONDS, merged.crossedOutAt)
-        assertEquals("Bea", merged.crossedOutBy)
-        // B sends only its own group; the server's trigger drops it (the row is checked).
-        assertEquals(setOf("crossed_out_at", "crossed_out_by"), merged.changes(since = remote).keys)
+        assertNull(merged.crossedOutAt)
+        assertNull(merged.crossedOutBy)
+        assertTrue(merged.changes(since = remote).isEmpty())
 
-        // Meanwhile B's copy holds both, and shows as collected: a tick wins.
-        val item = merged.applyTo(ListItem(name = "Milk", quantity = 1.0, category = AisleCategory.DAIRY, sortOrder = 0))
+        // B's copy shows as collected.
+        val milk = ListItem(name = "Milk", quantity = 1.0, category = AisleCategory.DAIRY, sortOrder = 0)
+        val item = merged.applyTo(milk)
         assertEquals(listOf(item.id), ListDetail.collected(listOf(item)).map { it.id })
         assertFalse(item.isCrossedOut)
         assertFalse(item.isOpen)
@@ -215,14 +216,92 @@ class CrossOutSyncTest {
         assertEquals(1, stats.countedCount)
         assertEquals(1.0, stats.progress)
 
+        // B's cross-out was already on its way when the tick landed: the trigger drops it, and until then B's copy holds
+        // both and still shows as collected (a tick wins).
+        val both = remote.copy(crossedOutAt = NINE_AM_SECONDS, crossedOutBy = "Bea")
+        val holding = both.applyTo(item)
+        assertEquals(listOf(holding.id), ListDetail.collected(listOf(holding)).map { it.id })
+        assertFalse(holding.isCrossedOut)
+        assertFalse(holding.isOpen)
+        val holdingStats = ListStats(listOf(holding), null)
+        assertEquals(0, holdingStats.uncheckedCount)
+        assertEquals(1, holdingStats.countedCount)
+        assertEquals(1.0, holdingStats.progress)
+
         // B's next pull brings the normalised row and, with nothing unsent, takes it.
         val normalised = remote
-        val settled = normalised.merging(SyncedItemFields.from(item), since = merged)
+        val settled = normalised.merging(SyncedItemFields.from(holding), since = both)
         assertEquals(remote, settled)
-        val settledItem = settled.applyTo(item)
+        val settledItem = settled.applyTo(holding)
         assertTrue(settledItem.isChecked)
         assertNull(settledItem.crossedOutAt)
         assertNull(settledItem.crossedOutBy)
+    }
+
+    /**
+     * iOS `aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent` (CrossOutTests.swift:224-277), M2 review item 4: a cross-out
+     * the trigger would drop still restamps the row's `last_modified_by`, and the "collected" batch then credits the
+     * cross-outer with the other person's tick. So when the remote tick wins, the merge takes the remote pair and nothing
+     * is sent.
+     */
+    @Test
+    fun `a remote tick takes the remote cross out so nothing is sent`() {
+        val base = fields()
+        val crossed = fields { it.withCrossedOut(true, "Bea", NINE_AM) }
+        val ticked = fields { it.copy(isChecked = true, checkedBy = "Al", checkedAt = NINE_AM.plusSeconds(60)) }
+        val merged = ticked.merging(crossed, since = base)
+        assertEquals(ticked, merged)
+        assertTrue(merged.changes(since = ticked).isEmpty())
+
+        // The same through the offline journal: the entry has nothing left to send.
+        val itemId = UUID.randomUUID()
+        val listId = UUID.randomUUID()
+        val journal = OfflineItemJournal()
+        journal.remember(base, itemId, listId)
+        journal.record(itemId, listId, crossed, baseline = null)
+        assertEquals(ticked, assertNotNull(journal.merge(ticked, itemId)))
+        val entry = assertNotNull(journal.entry(itemId))
+        assertTrue(entry.fields.changes(since = assertNotNull(entry.baseline)).isEmpty())
+
+        // Other edits beside the cross-out still survive the tick.
+        val kept = ticked.merging(crossed.copy(name = "Oat milk"), since = base)
+        assertEquals("Oat milk", kept.name)
+        assertTrue(kept.isChecked)
+        assertNull(kept.crossedOutAt)
+        assertEquals(setOf("name"), kept.changes(since = ticked).keys)
+
+        // Without a remote tick, the local cross-out is kept (a remote note merges in).
+        val both = fields { it.copy(notes = "semi-skimmed") }.merging(crossed, since = base)
+        assertEquals(NINE_AM_SECONDS, both.crossedOutAt)
+        assertEquals("Bea", both.crossedOutBy)
+        assertEquals("semi-skimmed", both.notes)
+        // An item already checked at the base isn't a new tick: a local clear stays.
+        val stale = ticked.copy(crossedOutAt = NINE_AM_SECONDS, crossedOutBy = "Olive")
+        val cleared = stale.merging(ticked, since = stale)
+        assertNull(cleared.crossedOutAt)
+        assertNull(cleared.crossedOutBy)
+
+        // A local tick of a crossed-out item still sends both groups (rule 1), even when a remote rename arrives meanwhile.
+        val item =
+            ListItem(
+                name = "Milk",
+                quantity = 1.0,
+                category = AisleCategory.DAIRY,
+                sortOrder = 0,
+            ).withCrossedOut(true, "Olive", NINE_AM)
+        val crossedBase = SyncedItemFields.from(item)
+        // iOS `toggleChecked(by: "Sam")`.
+        val tickedItem = item.withChecked(!item.isChecked, "Sam", NINE_AM.plusSeconds(60))
+        val remoteRename = crossedBase.copy(name = "Oat milk")
+        val mine = remoteRename.merging(SyncedItemFields.from(tickedItem), since = crossedBase)
+        assertTrue(mine.isChecked)
+        assertNull(mine.crossedOutAt)
+        assertNull(mine.crossedOutBy)
+        assertEquals("Oat milk", mine.name)
+        assertEquals(
+            setOf("is_checked", "checked_by", "checked_at", "crossed_out_at", "crossed_out_by"),
+            mine.changes(since = remoteRename).keys,
+        )
     }
 
     /** iOS `offlineCrossOutSurvivesRestartAndMergesARemoteRename` (CrossOutTests.swift:214-243). */

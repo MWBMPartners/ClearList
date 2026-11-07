@@ -658,15 +658,17 @@ public class SharedListSyncEngine(
             // The list and every item cut to the server bounds where they're stored, so this copy is what's uploaded.
             val (bounded, items) = store.fitToServerBounds(listId, accountScope) ?: throw CancellationException("The list is gone")
             list = bounded
-            // Attributed to the sharer once, like any first upload.
+            // Attributed to the sharer once, like any first upload. The rows are still the owner's alone (nobody has
+            // joined), so they carry every optional column, null when unset: a value cleared since the personal backup (the
+            // same ids) must not survive on the server (ServicesSharedListSyncEngine.swift:389-394, :1645-1649).
             val outbound =
                 items.map { item ->
-                    val (attributed, row) = ItemAttribution.firstPushRow(item, listId, uid, cachedDisplayName)
+                    val (attributed, row) = ItemAttribution.firstPushRow(item, listId, uid, cachedDisplayName, soleWriter = true)
                     if (attributed.addedBy != item.addedBy) attributed.addedBy?.let { store.setAddedBy(item.id, it, list.copyScope) }
                     Triple(item.id, SyncedItemFields.from(attributed), row)
                 }
             val sentMetadata = SyncedListMetadata.from(list)
-            backend.upsertListRows(listOf(SupabaseRows.list(list, uid)))
+            backend.upsertListRows(listOf(SupabaseRows.list(list, uid, soleWriter = true)))
             list = requireList(listId)
             listMetadataJournal.receive(sentMetadata, SyncedListMetadata.from(list), listId)
             persistQueues()

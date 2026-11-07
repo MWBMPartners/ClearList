@@ -48,13 +48,16 @@ public object PersonalBackup {
                 userId: String,
             ): Snapshot {
                 val bounded = list.fitServerBounds()
-                val listRow = SupabaseRows.list(bounded, userId)
+                // Only the owner writes these rows, so each carries every optional column, null when unset: a value
+                // cleared since the last backup is cleared on the server too, and can't return if the list is shared
+                // (ServicesSupabaseService.swift:34-40).
+                val listRow = SupabaseRows.list(bounded, userId, soleWriter = true)
                 // Item order isn't stable across launches; the fingerprint must be.
                 val itemRows =
                     items
                         .map { it.fitServerBounds() }
                         .sortedBy { it.id.toString() }
-                        .map { SupabaseRows.item(it, bounded.id, userId) }
+                        .map { SupabaseRows.item(it, bounded.id, userId, soleWriter = true) }
                 val canonical = canonical(JsonArray(listOf(listRow, JsonArray(itemRows)))).toString()
                 val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
                 return Snapshot(bounded.id.toString(), listRow, itemRows, Base64.getEncoder().encodeToString(digest))

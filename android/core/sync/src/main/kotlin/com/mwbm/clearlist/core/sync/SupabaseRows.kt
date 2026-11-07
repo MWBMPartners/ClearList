@@ -13,15 +13,25 @@ import java.util.UUID
 /**
  * The one body shape per table the app writes (iOS `SupabaseRows`). Callers
  * bring models within [ServerBounds] first.
+ *
+ * `soleWriter`: the row is the owner's alone, so it sends every optional column,
+ * null when unset (API_CONTRACT §5.2, §8; ServicesSupabaseManager.swift:407-417).
+ * Only the first share and the personal backup pass it: they upsert the same ids,
+ * so without the nulls a value cleared since the last backup would survive on the
+ * server and come back to every member with the next pull. Any other full row (a
+ * shared list's insert or PATCH fallback) leaves unset optional columns out, so it
+ * never erases what another member set.
  */
 public object SupabaseRows {
     /**
      * A `grocery_lists` row. Pin and archive are personal: only a personal list
-     * or the owner's copy writes them. Event columns only once set.
+     * or the owner's copy writes them. Event columns only once set, or all of them
+     * for a [soleWriter] row.
      */
     public fun list(
         list: ClearList,
         userId: String?,
+        soleWriter: Boolean = false,
     ): JsonObject {
         val metadata = SyncedListMetadata.from(list)
         return JsonObject(
@@ -37,7 +47,7 @@ public object SupabaseRows {
                     put("is_pinned", JsonPrimitive(list.isPinned))
                     put("is_archived", JsonPrimitive(list.isArchived))
                 }
-                putAll(metadata.eventFields())
+                putAll(if (soleWriter) metadata.soleWriterEventFields() else metadata.eventFields())
                 if (userId != null) put("user_id", JsonPrimitive(userId))
             },
         )
@@ -50,14 +60,16 @@ public object SupabaseRows {
      * matters on insert (the server freezes it). Optional columns
      * (`assignee_*`, `due_at`, `link`, `crossed_out_*`) are present only once
      * set, so rows can differ in keys: a bulk upsert sends them by [columnGroups].
+     * A [soleWriter] row sends all of them, null when unset.
      */
     public fun item(
         item: ListItem,
         listId: UUID,
         userId: String?,
+        soleWriter: Boolean = false,
     ): JsonObject =
         JsonObject(
-            SyncedItemFields.from(item).fullBodyFields() +
+            SyncedItemFields.from(item).let { if (soleWriter) it.soleWriterBodyFields() else it.fullBodyFields() } +
                 buildMap {
                     put("id", JsonPrimitive(Ids.wire(item.id)))
                     put("list_id", JsonPrimitive(Ids.wire(listId)))

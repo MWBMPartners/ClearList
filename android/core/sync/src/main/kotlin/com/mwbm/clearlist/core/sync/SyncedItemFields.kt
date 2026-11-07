@@ -76,16 +76,21 @@ public data class SyncedItemFields(
                 link = if (local.link != base.link) local.link else link,
             )
         // Checked state, who and when travel together, so a local re-attribution is carried forward too.
-        if (local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt) {
+        val localCheckEdit = local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt
+        if (localCheckEdit) {
             result = result.copy(isChecked = local.isChecked, checkedBy = local.checkedBy, checkedAt = local.checkedAt)
         }
         // The assignee's account and name are one choice.
         if (local.assigneeId != base.assigneeId || local.assigneeName != base.assigneeName) {
             result = result.copy(assigneeId = local.assigneeId, assigneeName = local.assigneeName)
         }
-        // Crossed out, who and when: one group, independent of the check group. A local cross-out kept over a remote tick
-        // shows as collected (a tick wins), and the server's trigger drops it when it lands (ServicesSharedListItemMerge.swift:224-230).
-        if (local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy) {
+        // Crossed out, who and when: one group, independent of the check group, except when the remote tick wins (the check
+        // group is the remote's, and it ticked an item open at the base). Then the remote pair is taken too: the server's
+        // trigger has cleared it, a local cross-out sent now would only be dropped, and that write would still restamp the
+        // row's `last_modified_by`, so this person's next "collected" batch would claim the other's tick. A local tick still
+        // sends its nulls, design §2.4 rule 1 (ServicesSharedListItemMerge.swift:332-344).
+        val remoteTickWins = !localCheckEdit && result.isChecked && !base.isChecked
+        if (!remoteTickWins && (local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy)) {
             result = result.copy(crossedOutAt = local.crossedOutAt, crossedOutBy = local.crossedOutBy)
         }
         return result
@@ -94,8 +99,11 @@ public data class SyncedItemFields(
     /**
      * Every replicated column with explicit nulls, for full-row upserts. The
      * assignee columns, `due_at`, `link` and the cross-out pair only once set:
-     * older servers lack them (ServicesSharedListItemMerge.swift:234-252). The
-     * pair goes as a pair, with an explicit null for a missing half.
+     * older servers lack them, and a shared list's full row (an insert, or the
+     * fallback when a PATCH matched no live row) can land on a row other members
+     * write, where a merge-duplicates upsert with nulls would erase what they set
+     * (ServicesSharedListItemMerge.swift:362-383). The pair goes as a pair, with
+     * an explicit null for a missing half.
      */
     public fun fullBodyFields(): JsonObject =
         JsonObject(
@@ -124,6 +132,16 @@ public data class SyncedItemFields(
                 }
             },
         )
+
+    /**
+     * [fullBodyFields] plus each of [OPTIONAL_COLUMNS] it left out, as an explicit null: for a row only its owner writes
+     * (`SupabaseRows.item(soleWriter = true)`). Every such row has the same keys, so a bulk upsert is one column group
+     * (iOS `soleWriterBodyFields`, ServicesSharedListItemMerge.swift:385-392).
+     */
+    public fun soleWriterBodyFields(): JsonObject {
+        val fields = fullBodyFields()
+        return JsonObject(fields + OPTIONAL_COLUMNS.filterNot(fields::containsKey).associateWith { JsonNull })
+    }
 
     /** The PATCH body: only changed columns, the check, assignee and cross-out groups whole, clears as null. */
     public fun changes(since: SyncedItemFields): JsonObject {
@@ -198,6 +216,24 @@ public data class SyncedItemFields(
         )
 
     public companion object {
+        /**
+         * The optional item columns [fullBodyFields] leaves out until set, each with the migration that adds it
+         * (iOS `optionalColumns`, ServicesSharedListItemMerge.swift:348-360). A full row with a single writer, the owner's
+         * own rows (the first share and the personal backup: API_CONTRACT §5.2, §8), sends every one of them, null when
+         * unset: those rows have the same ids, so a value cleared after a backup must be cleared on the server before the
+         * list is shared, or the next pull brings it back. A server without a column answers PGRST204 to every such row,
+         * so a column joins this list only once its migration is live or ROLLOUT requires it before the apps ship.
+         */
+        public val OPTIONAL_COLUMNS: List<String> =
+            listOf(
+                "assignee_id", // 20261017120000 (live)
+                "assignee_name",
+                "due_at", // 20261019120000 (live)
+                "link", // 20261107120000
+                "crossed_out_at", // 20261107130000
+                "crossed_out_by",
+            )
+
         /** An item's replicated fields, with numbers and names brought within the server's bounds. */
         public fun from(item: ListItem): SyncedItemFields =
             SyncedItemFields(
