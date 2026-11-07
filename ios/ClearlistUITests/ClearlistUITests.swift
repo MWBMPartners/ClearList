@@ -442,6 +442,42 @@ final class ClearlistUITests: XCTestCase {
         capture("List with event and due date", app: app)
     }
 
+    /// Signed out, so no preview is asked for and the item is named after the host.
+    @MainActor
+    func testTypedLinkMakesAnItemNamedAfterItsHostWithALinkChip() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Links \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("https://www.example.com/kettle\n")
+        XCTAssertTrue(checkbox(for: "example.com", in: app).waitForExistence(timeout: 8))
+        let chip = app.buttons["item-link-example.com"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        XCTAssertEqual(chip.label, "Open example.com")
+        capture("List with a link chip", app: app)
+
+        app.closeKeyboard()
+        app.staticTexts["example.com"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["item-link-open"].waitForExistence(timeout: 5))
+        capture("Item details with a link", app: app)
+        app.buttons["item-link-menu"].tap()
+        let remove = app.buttons["Remove Link"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        XCTAssertTrue(app.buttons["item-link-add"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["item-link-open"].exists)
+    }
+
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an
     /// emoji, multi-buys, a line iCloud mirrored twice, nutrition, an empty receipt and the
     /// photo older builds stored. Every receipt must open on the first tap, every time.

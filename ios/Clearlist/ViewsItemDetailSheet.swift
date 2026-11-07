@@ -69,6 +69,7 @@ struct ItemDetailSheet: View {
 
     private static let notesScrollID = "item-notes-field"
     @FocusState private var notesFocused: Bool
+    @State private var linkTarget: LinkTarget?
     @State private var notesSelection: TextSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -96,6 +97,9 @@ struct ItemDetailSheet: View {
                             .disabled(isReadOnly)
                         photoSection
                             .disabled(isReadOnly)
+                        ItemLinkSection(link: editableBinding(\.link), accentColor: accentColor, isReadOnly: isReadOnly) {
+                            linkTarget = LinkTarget(url: $0)
+                        }
                         quickDetailsSection
                             .disabled(isReadOnly)
                         if let stats = itemStats {
@@ -131,6 +135,7 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(accentColor)
                 }
             }
+            .linkPresenter($linkTarget)
             .sheet(isPresented: $showEmojiPicker) {
                 if ListViewSafety.isAvailable(item, in: modelContext) {
                     EmojiPickerSheet(selectedEmoji: chosenEmojiBinding)

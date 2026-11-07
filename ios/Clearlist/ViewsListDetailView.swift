@@ -49,6 +49,8 @@ struct ListDetailView: View {
     @State private var isCollectedExpanded = false
     @State private var sortOrder: ItemSortOrder = .category
     @State private var detailItem: ListItem?
+    /// The link open in the in-app browser.
+    @State private var linkTarget: LinkTarget?
     @State private var editMode: EditMode = .inactive
 
     // ── Undo delete ───────────────────────────────────────────────────
@@ -436,6 +438,10 @@ struct ListDetailView: View {
             Text("Enter a spending target for this list. The progress bar on the card will track estimated spend vs. budget.")
         }
         .startFromTemplateAlert($templateStart) { openListID = $0.id.uuidString }
+        .linkPresenter($linkTarget)
+        .task(id: Set(list.items.compactMap(\.link))) {
+            await LinkPreviews.shared.prime(Set(list.items.compactMap(\.link)))
+        }
         .sheet(item: $detailItem) { item in
             if ListViewSafety.isAvailable(item, in: modelContext) {
                 let everyone = people
@@ -852,7 +858,8 @@ struct ListDetailView: View {
                         .accessibilityHint("Choose who's getting it")
                         .accessibilityIdentifier("assign-\(item.name)")
                     }
-                }
+                },
+                onOpenLink: { linkTarget = LinkTarget(url: $0) }
             ) {
                 toggleCheck(item)
             }
@@ -861,6 +868,11 @@ struct ListDetailView: View {
         .buttonStyle(.plain)
         // Distinct from the checkbox inside it, which reads the name alone.
         .accessibilityLabel("\(item.name), details")
+        .accessibilityActions {
+            if let url = item.link.flatMap(URL.init(string:)) {
+                Button("Open Link") { linkTarget = LinkTarget(url: url) }
+            }
+        }
         .modifier(DetailRowChrome(position: position))
         // Swipe right → check / uncheck (green, medium haptic)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -885,6 +897,11 @@ struct ListDetailView: View {
         .contextMenu {
             Button { detailItem = item } label: {
                 Label("View Details", systemImage: "info.circle")
+            }
+            if let url = item.link.flatMap(URL.init(string:)) {
+                Button { linkTarget = LinkTarget(url: url) } label: {
+                    Label("Open Link", systemImage: "safari")
+                }
             }
             if !isReadOnlyShare {
                 Button {
@@ -1256,6 +1273,7 @@ struct ListDetailView: View {
                         bulkItems = names.map { BulkItem(name: $0) }
                         showBulkSheet = true
                     },
+                    onAddLink: addLinkItem,
                     onMicPermissionDenied: { showMicPermissionAlert = true },
                     onCameraTap: { showScanSheet = true },
                     onBarcodeTap: { showBarcodeScanner = true }
@@ -1441,6 +1459,7 @@ struct ListDetailView: View {
         name rawName: String,
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
+        link: String? = nil,
         learnsCustomItem: Bool = false
     ) -> ListItem? {
         guard !isReadOnlyShare else { return nil }
@@ -1448,7 +1467,7 @@ struct ListDetailView: View {
         var assignee: AssignablePerson?
         if case .person(let key) = activeFilter { assignee = people.first { $0.id == key } }
         guard let item = Self.insertItem(
-            named: rawName, into: list, category: category, quantity: quantity, assignee: assignee,
+            named: rawName, into: list, category: category, quantity: quantity, assignee: assignee, link: link,
             smartSuggestions: smartSuggestions, learnsCustomItem: learnsCustomItem,
             animation: .spring(response: 0.38, dampingFraction: 0.7), in: modelContext
         ) else { return nil }
@@ -1483,6 +1502,38 @@ struct ListDetailView: View {
             if !suggestions.isEmpty {
                 fbtSourceName  = item.name
                 fbtSuggestions = suggestions
+            }
+        }
+        return true
+    }
+
+    /// Adds an item for a pasted link, named after the page title when it
+    /// arrives within 3 s, else after the host (a title that comes later renames
+    /// it while the name is untouched). False when nothing was added.
+    private func addLinkItem(_ link: String) async -> Bool {
+        guard !isReadOnlyShare else { return false }
+        let host = LinkURL.displayHost(link) ?? link
+        let preview = await LinkPreviews.shared.within(link, limit: .seconds(3))
+        guard let item = insertItem(
+            name: LinkItemNaming.name(title: preview?.title, host: host),
+            link: link,
+            learnsCustomItem: false
+        ) else { return false }
+        #if canImport(UIKit)
+        HapticFeedback.notification(.success)
+        #endif
+        if preview == nil {
+            let itemID = item.id
+            Task {
+                let late = await LinkPreviews.shared.load(link).value
+                guard let item = list.items.first(where: { $0.id == itemID }),
+                      ListViewSafety.isAvailable(item, in: modelContext),
+                      let name = LinkItemNaming.lateName(current: item.name, host: host, itemLink: item.link,
+                                                         link: link, title: late?.title)
+                else { return }
+                item.name = name
+                list.markAsUpdated()
+                if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
             }
         }
         return true
@@ -2243,6 +2294,8 @@ private struct AddItemPanel<Toasts: View>: View {
     /// Adds dictated items; false when none were added.
     let onVoiceItems: ([String]) -> Bool
     let onBulkPaste: ([String]) -> Void
+    /// Adds an item for a pasted or typed https link; false when nothing was added.
+    let onAddLink: (String) async -> Bool
     let onMicPermissionDenied: () -> Void
     let onCameraTap: () -> Void
     let onBarcodeTap: () -> Void
@@ -2265,6 +2318,8 @@ private struct AddItemPanel<Toasts: View>: View {
     @State private var receiptVariants: [String] = []
     @State private var lookupTask: Task<Void, Never>?
     @FocusState private var focused: Bool
+    /// True while a pasted link waits (up to 3 s) for its page title.
+    @State private var addingLink = false
     #if canImport(UIKit)
     @StateObject private var voice = VoiceInputService()
     /// Permission prompts and start-up; cancelled if the panel goes away first.
@@ -2307,6 +2362,7 @@ private struct AddItemPanel<Toasts: View>: View {
                 focused:      _focused,
                 onSubmit:     { add(text) },
                 isRecording:  isRecording,
+                isBusy:       addingLink,
                 onMicTap:     toggleDictation,
                 onCameraTap:  onCameraTap,
                 onBarcodeTap: onBarcodeTap
@@ -2347,11 +2403,29 @@ private struct AddItemPanel<Toasts: View>: View {
     // MARK: Adding
 
     private func add(_ name: String, category: AisleCategory? = nil, quantity: Quantity? = nil) {
+        if category == nil, quantity == nil, let link = LinkURL.pastedLink(name) {
+            addLink(link)
+            return
+        }
         guard onAdd(name, category, quantity) else { return }
         // Clear the text and keep the keyboard up for rapid entry: submitting
         // would otherwise end editing and drop the keyboard after every item.
         text = ""
         focused = true
+    }
+
+    /// A whole https link becomes an item named after its page (or host).
+    private func addLink(_ link: String) {
+        guard !addingLink else { return }
+        addingLink = true
+        Task {
+            let added = await onAddLink(link)
+            addingLink = false
+            if added {
+                text = ""
+                focused = true
+            }
+        }
     }
 
     // MARK: Typing
@@ -2366,6 +2440,11 @@ private struct AddItemPanel<Toasts: View>: View {
             suggestions        = []
             liveEmoji          = ""
             receiptVariants    = []
+            return
+        }
+        // A pasted link is one item, never a bulk paste.
+        if !isRecording, let link = AddBarPaste.link(from: previous, to: text) {
+            addLink(link)
             return
         }
         // Bulk paste (skipped while dictating): only text that arrives in one go,
@@ -2523,6 +2602,8 @@ private struct AddItemBar: View {
     @FocusState var focused: Bool
     let onSubmit: () -> Void
     var isRecording: Bool = false
+    /// A link is being added: the field waits and the scan buttons give way to a spinner.
+    var isBusy: Bool = false
     var onMicTap: () -> Void = {}
     var onCameraTap: () -> Void = {}
     var onBarcodeTap: () -> Void = {}
@@ -2551,6 +2632,7 @@ private struct AddItemBar: View {
 
             TextField(theme.style == .tint ? "Add something…" : "Add an item…", text: $text)
                 .accessibilityIdentifier("add-item")
+                .disabled(isBusy)
                 .font(.app(size: theme.style == .compact ? 15 : 16))
                 .focused($focused)
                 .submitLabel(.done)
@@ -2558,8 +2640,16 @@ private struct AddItemBar: View {
                 .padding(.leading, 6)
 
             #if canImport(UIKit)
-            iconButton("camera", label: "Scan text with camera", action: onCameraTap)
-            iconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
+            if isBusy {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 76, height: 44)
+                    .accessibilityLabel("Adding link")
+                    .accessibilityIdentifier("add-item-link-progress")
+            } else {
+                iconButton("camera", label: "Scan text with camera", action: onCameraTap)
+                iconButton("barcode.viewfinder", label: "Scan a barcode", action: onBarcodeTap)
+            }
             #endif
             micButton(theme)
         }

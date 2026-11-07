@@ -23,6 +23,8 @@ struct ItemRow<AssignControl: View>: View {
     var assignee: AssignablePerson? = nil
     /// The "who's getting this" button, beside the checkbox.
     @ViewBuilder var assignControl: AssignControl
+    /// Opens the item's link; nil hides the link chip.
+    var onOpenLink: ((URL) -> Void)? = nil
     let onToggle: () -> Void
 
     private var isMine: Bool { assignee?.isMe == true && !item.isChecked }
@@ -70,6 +72,12 @@ struct ItemRow<AssignControl: View>: View {
                     .font(.appNumber(size: 12))
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
+            }
+
+            // ── Link ──────────────────────────────────────────────────
+            if let onOpenLink, let link = item.link, let url = URL(string: link),
+               let host = LinkURL.displayHost(link) {
+                LinkChip(link: link, host: host, itemName: item.name, isChecked: item.isChecked) { onOpenLink(url) }
             }
 
             // ── Quantity ───────────────────────────────────────────────
@@ -202,9 +210,63 @@ struct ItemRow<AssignControl: View>: View {
 
 extension ItemRow where AssignControl == EmptyView {
     init(item: ListItem, isShared: Bool = false, isNewFromCollaborator: Bool = false,
-         onToggle: @escaping () -> Void) {
+         onOpenLink: ((URL) -> Void)? = nil, onToggle: @escaping () -> Void) {
         self.init(item: item, isShared: isShared,
-                  isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() }, onToggle: onToggle)
+                  isNewFromCollaborator: isNewFromCollaborator, assignControl: { EmptyView() },
+                  onOpenLink: onOpenLink, onToggle: onToggle)
+    }
+}
+
+// MARK: - Link Chip
+
+/// The item's link as a capsule: its site's icon when a cached preview has one,
+/// else a link glyph, then the host. A button nested in the row's, like the
+/// checkbox. Rows never touch the network for the icon.
+struct LinkChip: View {
+    let link: String
+    let host: String
+    let itemName: String
+    let isChecked: Bool
+    let onOpen: () -> Void
+
+    var body: some View {
+        let theme = Theme.current
+        Button(action: onOpen) {
+            HStack(spacing: 4) {
+                icon
+                Text(host)
+                    .font(.app(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .foregroundStyle(theme.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(theme.field, in: Capsule())
+            .frame(maxWidth: 140)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isChecked ? 0.45 : 1)
+        .accessibilityLabel("Open \(host)")
+        .accessibilityIdentifier("item-link-\(itemName)")
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        #if canImport(UIKit)
+        if let image = LinkPreviews.shared.iconImage(for: link) {
+            Image(uiImage: image)
+                .resizable()
+                .frame(width: 14, height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        } else {
+            Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+        }
+        #else
+        Image(systemName: "link").font(.app(size: 10, weight: .semibold))
+        #endif
     }
 }
 
