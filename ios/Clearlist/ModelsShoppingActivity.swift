@@ -130,4 +130,19 @@ nonisolated struct LiveActivityItem: Codable, Hashable {
     let emoji: String
     var isChecked: Bool
 }
+
+/// The final-hour countdown to a list's event (the flight out, the party). Shared with the
+/// widget extension, which draws it; the app starts, updates and ends it.
+nonisolated struct EventCountdownAttributes: ActivityAttributes {
+    let listID:         String
+    let listName:       String
+    let listEmoji:      String
+    let accentColorHex: String
+
+    struct ContentState: Codable, Hashable {
+        /// The moment counted down to; changes if the event is moved.
+        var eventDate: Date
+    }
+}
+
 #endif

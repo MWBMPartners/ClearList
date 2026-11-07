@@ -7,6 +7,29 @@ final class StylesAndKindsUITests: XCTestCase {
         MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
     }
 
+    // MARK: Flip clock
+
+    /// The flip-clock countdown on a list header, in each style and at the largest text sizes.
+    @MainActor
+    func testFlipClockCountdownShowsInEveryStyleAndAtLargeText() {
+        for style in ["native", "ledger", "tint", "soft", "compact"] {
+            let app = launch(["-ClearlistStyle", style, "-ClearlistGallery", "countdown"])
+            let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
+            XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(style): the list header has a countdown")
+            XCTAssertTrue(clock.label.hasPrefix("Countdown: "), "\(style): \(clock.label)")
+            XCTAssertEqual(clock.label.filter { $0 == ":" }.count, 3, "\(style): the final day ticks seconds: \(clock.label)")
+            capture("Flip clock in \(style)", app: app)
+            app.terminate()
+        }
+        for (name, size) in [("xxxLarge", "UICTContentSizeCategoryXXXL"), ("AX5", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            let app = launch(["-ClearlistGallery", "countdown", "-UIPreferredContentSizeCategoryName", size])
+            let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
+            XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(name): the countdown shows")
+            capture("Flip clock at \(name)", app: app)
+            app.terminate()
+        }
+    }
+
     // MARK: Styles
 
     /// Settings ▸ Appearance ▸ Style restyles the app at once; every style keeps

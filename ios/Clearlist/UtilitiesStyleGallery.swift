@@ -31,6 +31,11 @@ enum StyleGallery {
     static func seedIfNeeded(in context: ModelContext) {
         guard screen != nil else { return }
         let existing = (try? context.fetch(FetchDescriptor<ClearList>())) ?? []
+        // The countdown screen's event is always 5 h 12 min away, however old the store.
+        if screen == "countdown", let loved = existing.first(where: { $0.name == lovedName }) {
+            loved.eventDate = Date(timeIntervalSinceNow: 5 * 3_600 + 12 * 60 + 8)
+            try? context.save()
+        }
         guard !existing.contains(where: { $0.name == lovedName }) else { return }
 
         func list(_ name: String, _ emoji: String, _ type: ListType, _ hex: String, pinned: Bool,
@@ -57,7 +62,7 @@ enum StyleGallery {
             ("Eggs", "🥚", .dairy, true),
         ], minutesAgo: 51)
         _ = list("Generic packing", "🧳", .packing, "#FF9500", pinned: true, items: [], minutesAgo: 60 * 24 * 7)
-        _ = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
+        let loved = list(lovedName, "❤️", .todo, "#FF2D55", pinned: false, items: [
             ("The play that goes wrong", "🎭", .other, false),
             ("South African restaurant", "🍽️", .other, false),
             ("Thailand", "🏝️", .other, false),
@@ -67,6 +72,7 @@ enum StyleGallery {
             ("Wine tasting", "🍷", .other, false),
             ("Cinema night", "🍿", .other, false),
         ], minutesAgo: 47)
+        if screen == "countdown" { loved.eventDate = Date(timeIntervalSinceNow: 5 * 3_600 + 12 * 60 + 8) }
         _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
             ("Book the hall", "📅", .other, false),
             ("Order the cake", "🎂", .bakery, false),
@@ -86,7 +92,7 @@ enum StyleGallery {
     /// The list `screen` opens, by name.
     static var listName: String? {
         switch screen {
-        case "list", "item", "emoji", "schedule", "event", "shareout", "share", "look": return lovedName
+        case "list", "item", "emoji", "schedule", "event", "countdown", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
         default: return nil
         }

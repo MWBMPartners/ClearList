@@ -320,6 +320,12 @@ struct ContentView: View {
         companionRefreshTask = nil
         let lists = activeLists()
         syncListsToAppGroup(lists)
+        EventCountdownActivityService.shared.sync(lists.compactMap { list in
+            list.eventDate.map {
+                EventCountdownActivityService.Event(id: list.id.uuidString.lowercased(), name: list.name, emoji: list.emoji,
+                      accentColorHex: list.accentColorHex, date: $0)
+            }
+        })
 
         let recomputed = receiptDataIsStale
         if recomputed {

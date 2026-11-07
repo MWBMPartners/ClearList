@@ -12,6 +12,7 @@ struct ClearlistWidgetBundle: WidgetBundle {
         ClearlistWidget()
         #if canImport(ActivityKit)
         ShoppingLiveActivity()
+        EventCountdownLiveActivity()
         #endif
     }
 }

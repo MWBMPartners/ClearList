@@ -169,7 +169,7 @@ struct ListEventCard: View {
                 if let date = list.eventDate {
                     // Live countdown to the big moment — just for fun.
                     if EventPhase(date: date) != .over {
-                        CountdownPill(date: date, accentColor: accentColor)
+                        FlipClockView(date: date, accent: accentColor)
                     }
                     HStack(spacing: 6) {
                         Image(systemName: "calendar")
