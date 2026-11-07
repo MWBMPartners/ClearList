@@ -5,9 +5,17 @@ import { normalizeLink } from "./address.ts";
 export interface Price { amountMinor: number; currency: string }
 export interface PagePreview { title?: string; imageURL?: string; price?: Price; iconCandidates: string[] }
 
-const HEAD_FALLBACK_BYTES = 512 * 1024;
+/** Only this much of the decoded page is ever scanned (head and JSON-LD alike): hostile HTML can't cost more than this. */
+const MAX_SCAN_CHARS = 512 * 1024;
 const MAX_JSON_LD_BLOCKS = 20;
-const MAX_JSON_LD_BYTES = 512 * 1024;
+/** One JSON-LD script longer than this is skipped. */
+const MAX_JSON_LD_BYTES = 256 * 1024;
+/** A tag longer than this is skipped, not parsed. */
+const MAX_TAG_CHARS = 8 * 1024;
+const MAX_TITLE_SOURCE_CHARS = 16 * 1024;
+/** A price string longer than this is not a price. */
+const MAX_PRICE_CHARS = 64;
+const MAX_NESTING = 8;
 const MAX_TITLE_CODE_POINTS = 200;
 const MAX_MINOR = 9_999_999_999n;
 
@@ -71,7 +79,9 @@ export function minorUnits(value: unknown, currency: unknown): Price | null {
     if (s.includes("e")) return null;
     text = s;
   } else if (typeof value === "string") {
-    text = decimalText(value);
+    const trimmed = value.trim();
+    if (trimmed.length > MAX_PRICE_CHARS) return null;
+    text = decimalText(trimmed);
   } else {
     return null;
   }
@@ -85,13 +95,96 @@ export function minorUnits(value: unknown, currency: unknown): Price | null {
 }
 
 // ── Tags ─────────────────────────────────────────────────────────────────
-const ATTRIBUTE = /([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+))/g;
+// Everything here is linear in the text: tags are found with indexOf (never a backtracking regex over the page), the
+// next ">" and quote positions are cached because queries only move forward, and a tag that doesn't close ends the scan.
+const WS = /\s/;
+const isNameStart = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 58;
+const isNameChar = (c: number) => isNameStart(c) || (c >= 48 && c <= 57) || c === 45 || c === 46;
+/** After "<meta": a letter, digit, "-", "_" or ":" means a longer name such as <metadata>. */
+const continuesTagName = (c: number) => !Number.isNaN(c) && isNameChar(c) && c !== 46;
+
+const asciiLower = (s: string) => s.replace(/[A-Z]+/g, m => m.toLowerCase());
+
+class Scan {
+  readonly text: string;
+  readonly lower: string;
+  private gtAt = -2;
+  private gtFrom = 0;
+  constructor(text: string) { this.text = text; this.lower = asciiLower(text); }
+  /** The first ">" at or after [from] (-1 when none). Cached, so a pass over the text is linear; a query before the last one restarts. */
+  gt(from: number): number {
+    if (from < this.gtFrom) this.gtAt = -2;
+    this.gtFrom = from;
+    if (this.gtAt === -2 || (this.gtAt >= 0 && this.gtAt < from)) this.gtAt = this.lower.indexOf(">", from);
+    return this.gtAt;
+  }
+  /** The end (exclusive) of a `</name ws* >` at or after [from], with its start; null when there is none. */
+  close(name: string, from: number): { start: number; end: number } | null {
+    const needle = "</" + name;
+    let j = from;
+    while ((j = this.lower.indexOf(needle, j)) >= 0) {
+      const gt = this.gt(j);
+      if (gt < 0) return null;
+      if (gt - j <= 64 && /^\s*$/.test(this.lower.slice(j + needle.length, gt))) return { start: j, end: gt + 1 };
+      j += needle.length;
+    }
+    return null;
+  }
+}
+
+/** Open tags `<name ...>` of at most MAX_TAG_CHARS; stops at the first one that never closes. */
+function* openTags(scan: Scan, name: string): Generator<{ start: number; end: number }> {
+  const needle = "<" + name;
+  let i = 0;
+  while ((i = scan.lower.indexOf(needle, i)) >= 0) {
+    if (continuesTagName(scan.lower.charCodeAt(i + needle.length))) { i += needle.length; continue; }
+    const gt = scan.gt(i);
+    if (gt < 0) return;
+    if (gt - i >= MAX_TAG_CHARS) { i += needle.length; continue; }
+    yield { start: i, end: gt + 1 };
+    i = gt + 1;
+  }
+}
 
 function attributes(tag: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of tag.matchAll(ATTRIBUTE)) {
-    const name = m[1].toLowerCase();
-    if (!out.has(name)) out.set(name, decodeEntities(m[3] ?? m[4] ?? m[5] ?? ""));
+  const n = tag.length;
+  let dqAt = -2;
+  let sqAt = -2;
+  const nextQuote = (q: string, from: number): number => {
+    if (q === '"') {
+      if (dqAt === -2 || (dqAt >= 0 && dqAt < from)) dqAt = tag.indexOf('"', from);
+      return dqAt;
+    }
+    if (sqAt === -2 || (sqAt >= 0 && sqAt < from)) sqAt = tag.indexOf("'", from);
+    return sqAt;
+  };
+  let i = 0;
+  while (i < n) {
+    if (!isNameStart(tag.charCodeAt(i))) { i++; continue; }
+    let j = i + 1;
+    while (j < n && isNameChar(tag.charCodeAt(j))) j++;
+    const name = tag.slice(i, j).toLowerCase();
+    let k = j;
+    while (k < n && WS.test(tag[k])) k++;
+    if (tag[k] !== "=") { i = j; continue; }
+    k++;
+    while (k < n && WS.test(tag[k])) k++;
+    const q = tag[k];
+    let value: string;
+    if (q === '"' || q === "'") {
+      const close = nextQuote(q, k + 1);
+      if (close < 0) { i = k + 1; continue; }
+      value = tag.slice(k + 1, close);
+      i = close + 1;
+    } else {
+      let e = k;
+      while (e < n && !/[\s"'=<>`]/.test(tag[e])) e++;
+      if (e === k) { i = k + 1; continue; }
+      value = tag.slice(k, e);
+      i = e;
+    }
+    if (!out.has(name)) out.set(name, decodeEntities(value));
   }
   return out;
 }
@@ -138,24 +231,36 @@ function typeNames(node: Json): string[] {
   return list.filter((t): t is string => typeof t === "string").map(t => t.slice(Math.max(t.lastIndexOf("/"), t.lastIndexOf(":")) + 1));
 }
 
-function jsonLdNodes(html: string): Json[] {
+function jsonLdNodes(scan: Scan): Json[] {
   const nodes: Json[] = [];
-  const add = (value: unknown, depth: number) => {
-    if (Array.isArray(value)) { for (const v of value) add(v, depth); return; }
+  const add = (value: unknown, depth: number, nesting: number) => {
+    if (nesting > MAX_NESTING) return;
+    if (Array.isArray(value)) { for (const v of value) add(v, depth, nesting + 1); return; }
     if (!isObject(value)) return;
     nodes.push(value);
     if (depth >= 3) return;
-    add(value["@graph"], depth + 1);
-    add(value["mainEntity"], depth + 1);
+    add(value["@graph"], depth + 1, nesting + 1);
+    add(value["mainEntity"], depth + 1, nesting + 1);
   };
+  const { lower, text } = scan;
+  const needle = "<script";
   let blocks = 0;
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    const type = attributes(m[1]).get("type")?.trim().toLowerCase() ?? "";
+  let i = 0;
+  while ((i = lower.indexOf(needle, i)) >= 0) {
+    if (continuesTagName(lower.charCodeAt(i + needle.length))) { i += needle.length; continue; }
+    const gt = scan.gt(i);
+    if (gt < 0) break;
+    if (gt - i >= MAX_TAG_CHARS) { i += needle.length; continue; }
+    const closing = scan.close("script", gt + 1);
+    if (!closing) break; // an unclosed script ends the scan
+    const type = attributes(text.slice(i, gt + 1)).get("type")?.trim().toLowerCase() ?? "";
+    const bodyStart = gt + 1;
+    i = closing.end;
     if (!type.startsWith("application/ld+json")) continue;
     if (++blocks > MAX_JSON_LD_BLOCKS) break;
-    if (m[2].length > MAX_JSON_LD_BYTES) continue;
-    const text = m[2].replace(/<!--|-->/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
-    try { add(JSON.parse(text), 0); } catch { /* not JSON */ }
+    if (closing.start - bodyStart > MAX_JSON_LD_BYTES) continue;
+    const body = text.slice(bodyStart, closing.start).replace(/<!--|-->/g, "").replace(/<!\[CDATA\[|\]\]>/g, "");
+    try { add(JSON.parse(body), 0, 0); } catch { /* not JSON */ }
   }
   return nodes;
 }
@@ -164,16 +269,18 @@ function asString(v: unknown): string | undefined {
   return typeof v === "string" ? v : undefined;
 }
 
-function ldImages(value: unknown): string[] {
+function ldImages(value: unknown, nesting = 0): string[] {
+  if (nesting > MAX_NESTING) return [];
   if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.flatMap(ldImages);
+  if (Array.isArray(value)) return value.flatMap(v => ldImages(v, nesting + 1));
   if (isObject(value)) return [value.url, value.contentUrl].filter((u): u is string => typeof u === "string");
   return [];
 }
 
 function offerPrice(offer: unknown, depth = 0): Price | null {
+  if (depth > 3 + MAX_NESTING) return null;
   if (Array.isArray(offer)) {
-    for (const o of offer) { const p = offerPrice(o, depth); if (p) return p; }
+    for (const o of offer) { const p = offerPrice(o, depth + 1); if (p) return p; }
     return null;
   }
   if (!isObject(offer) || depth > 3) return null;
@@ -194,25 +301,32 @@ function offerPrice(offer: unknown, depth = 0): Price | null {
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────
-export function parsePreview(html: string, pageURL: string): PagePreview {
+export function parsePreview(fullHtml: string, pageURL: string): PagePreview {
+  const html = fullHtml.length > MAX_SCAN_CHARS ? fullHtml.slice(0, MAX_SCAN_CHARS) : fullHtml;
   const headEnd = html.search(/<\/head\s*>/i);
-  const head = headEnd >= 0 ? html.slice(0, headEnd) : html.slice(0, HEAD_FALLBACK_BYTES);
+  const headScan = new Scan(headEnd >= 0 ? html.slice(0, headEnd) : html);
+  const head = headScan.text;
 
   const meta = new Map<string, string>();
-  for (const m of head.matchAll(/<meta\b[^>]*>/gi)) {
-    const attrs = attributes(m[0]);
+  for (const tag of openTags(headScan, "meta")) {
+    const attrs = attributes(head.slice(tag.start, tag.end));
     const key = (attrs.get("property") ?? attrs.get("name") ?? attrs.get("itemprop"))?.trim().toLowerCase();
     const content = clean(attrs.get("content") ?? "");
     if (key && content && !meta.has(key)) meta.set(key, content);
   }
 
-  const nodes = jsonLdNodes(html);
+  const nodes = jsonLdNodes(headEnd >= 0 ? new Scan(html) : headScan);
   const product = nodes.find(n => typeNames(n).includes("Product"));
 
   // Title
-  const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(head);
+  let titleText: string | undefined;
+  for (const tag of openTags(headScan, "title")) {
+    const closing = headScan.close("title", tag.end);
+    if (closing) titleText = clean(head.slice(tag.end, Math.min(closing.start, tag.end + MAX_TITLE_SOURCE_CHARS)));
+    break;
+  }
   const titles = [meta.get("og:title"), meta.get("twitter:title"), asString(product?.name) && clean(product!.name as string),
-    titleTag ? clean(titleTag[1]) : undefined];
+    titleText];
   let title: string | undefined;
   for (const t of titles) {
     if (!t) continue;
@@ -247,8 +361,8 @@ export function parsePreview(html: string, pageURL: string): PagePreview {
   // Icons
   const iconLinks: { href: string; size: number }[] = [];
   const touch: string[] = [];
-  for (const m of head.matchAll(/<link\b[^>]*>/gi)) {
-    const attrs = attributes(m[0]);
+  for (const tag of openTags(headScan, "link")) {
+    const attrs = attributes(head.slice(tag.start, tag.end));
     const href = attrs.get("href");
     if (!href) continue;
     const rel = (attrs.get("rel") ?? "").toLowerCase().split(/\s+/);

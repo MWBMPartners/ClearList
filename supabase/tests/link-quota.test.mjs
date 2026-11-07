@@ -88,7 +88,9 @@ test("limits are per account; scans and previews are counted apart", async () =>
   } finally { await f.db.close(); }
 });
 
-test("simultaneous requests can't pass the hourly limit together", async () => {
+// Smoke test only: PGlite serialises connections, so this passes even without the advisory lock. Whether the lock
+// stops two real connections is checked by hand on staging (BACKEND_REVIEW.md, 7 November: item links).
+test("queued simultaneous requests still stop at the hourly limit (smoke; not a lock test)", async () => {
   const f = await fixture();
   try {
     await f.seed(alice, 58, "1 minute");

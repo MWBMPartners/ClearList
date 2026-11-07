@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import zlib from "node:zlib";
 import { createLinkPreviewHandler, DEFAULT_CONFIG } from "../functions/link-preview/handler.ts";
+import { FetchError, safeFetch } from "../functions/link-preview/fetch.ts";
 import { ogPage, page } from "./link-fixtures.mjs";
 
 // The real handler with a recording store and a fake Net serving canned raw HTTP bytes: no network.
@@ -353,7 +354,7 @@ test("the deadline answers 504 and closes the connection", async () => {
   h.hang = "read";
   r = await h.call();
   assert.equal(r.status, 504);
-  assert.ok(h.closed >= 1, "the open connection is closed on abort");
+  assert.ok(h.closed >= 1, "the open connection is closed by the end of the request");
 
   h = harness(config);
   h.hang = "resolve";
@@ -451,4 +452,94 @@ test("no_preview, and the title falls back to the host", async () => {
   const moved = await h.call({ url: "https://www.example.co.uk/a" });
   assert.equal(moved.body.title, "m.example.org");
   assert.equal(moved.body.imageURL, "https://m.example.org/pic.png");
+});
+
+test("the connection is closed at the moment of abort, not only when the fetch unwinds", async () => {
+  let closed = 0;
+  let readStarted;
+  const started = new Promise(resolve => { readStarted = resolve; });
+  const net = {
+    async resolve() { return ["93.184.216.34"]; },
+    async connect() {
+      return {
+        close() { closed++; },
+        writable: new WritableStream({ write() {} }),
+        readable: new ReadableStream({ pull() { readStarted(); return new Promise(() => {}); } }, { highWaterMark: 0 }),
+      };
+    },
+  };
+  const controller = new AbortController();
+  const result = safeFetch(net, "https://shop.example.com/", { kind: "html", language: "en", maxBytes: 1000, maxRedirects: 3, signal: controller.signal });
+  result.catch(() => {});
+  await started;
+  assert.equal(closed, 0);
+  controller.abort();
+  assert.equal(closed, 1, "closed synchronously by the abort listener, before any promise settles");
+  await assert.rejects(result, error => error instanceof FetchError && error.code === "timeout");
+});
+
+test("an unparseable URL is fetch_failed, not a thrown TypeError", async () => {
+  const net = { async resolve() { throw new Error("must not resolve"); }, async connect() { throw new Error("must not connect"); } };
+  await assert.rejects(
+    safeFetch(net, "https://[bad/", { kind: "html", language: "en", maxBytes: 1000, maxRedirects: 3, signal: new AbortController().signal }),
+    error => error instanceof FetchError && error.code === "fetch_failed");
+  const h = harness();
+  const r = await h.call({ url: "https://foo.0x1/" });
+  assert.equal(r.status, 422);
+  assert.equal(h.reservations, 0);
+});
+
+test("a flood of one-byte chunks is refused by wire size, quickly", async () => {
+  const config = { ...DEFAULT_CONFIG, maxPageBytes: 200_000 };
+  const h = harness(config);
+  const flood = Buffer.concat([Buffer.from("1\r\nX\r\n".repeat(100_000)), Buffer.from("0\r\n\r\n")]); // 600 KB on the wire, 100 KB of data
+  h.site["*"] = () => http(200, { "Content-Type": "text/html", "Transfer-Encoding": "chunked" }, flood);
+  const t = performance.now();
+  const r = await h.call();
+  assert.equal(r.status, 422);
+  assert.equal(r.body.code, "too_large");
+  assert.ok(performance.now() - t < 2000);
+
+  // The same data in sane chunks is fine, and many tiny chunks under the wire cap still parse.
+  const ok = Buffer.concat([Buffer.from("<title>Ok</title>"), Buffer.alloc(0)]);
+  const small = Buffer.concat([Buffer.from("1\r\n<\r\n"), Buffer.from(`${(ok.length - 1).toString(16)}\r\n`), ok.subarray(1), Buffer.from("\r\n0\r\n\r\n")]);
+  h.site["*"] = () => http(200, { "Content-Type": "text/html", "Transfer-Encoding": "chunked" }, small);
+  assert.equal((await h.call()).body.title, "Ok");
+
+  // 450k one-byte chunks (2.7 MB on the wire, 450 KB of data) are over twice a 1 MiB cap.
+  const big = harness({ ...DEFAULT_CONFIG, maxPageBytes: 1024 * 1024 });
+  const wire = Buffer.concat([Buffer.from("1\r\nX\r\n".repeat(450_000)), Buffer.from("0\r\n\r\n")]);
+  big.site["*"] = () => http(200, { "Content-Type": "text/html", "Transfer-Encoding": "chunked" }, wire);
+  const before = process.memoryUsage().rss;
+  const t2 = performance.now();
+  const r2 = await big.call();
+  assert.equal(r2.body.code, "too_large");
+  assert.ok(performance.now() - t2 < 5000);
+  assert.ok(process.memoryUsage().rss - before < 150 * 1024 * 1024, "no per-chunk part objects retained");
+});
+
+test("a decompression bomb from one small raw chunk is refused without inflating far past the cap", async () => {
+  for (const [name, compress, encoding] of [["gzip", zlib.gzipSync, "gzip"], ["deflate", zlib.deflateSync, "deflate"]]) {
+    const bomb = compress(Buffer.alloc(200 * 1024 * 1024, 97));
+    assert.ok(bomb.length < 1_000_000, `${name} bomb is ${bomb.length} bytes`);
+    const h = harness();
+    h.site["*"] = () => http(200, { "Content-Type": "text/html", "Content-Encoding": encoding, "Content-Length": bomb.length }, bomb);
+    const t = performance.now();
+    const before = process.memoryUsage();
+    const r = await h.call();
+    assert.equal(r.status, 422, name);
+    assert.equal(r.body.code, "too_large", name);
+    assert.ok(performance.now() - t < 5000, name);
+    const grown = process.memoryUsage().arrayBuffers - before.arrayBuffers;
+    assert.ok(grown < 100 * 1024 * 1024, `${name}: ${(grown / 1048576).toFixed(0)} MB of buffers`);
+  }
+  // A corrupt or truncated stream is fetch_failed; a good one still decodes.
+  const good = zlib.gzipSync(Buffer.from("<title>Zipped</title>"));
+  const h = harness();
+  h.site["*"] = () => http(200, { "Content-Type": "text/html", "Content-Encoding": "gzip" }, good);
+  assert.equal((await h.call()).body.title, "Zipped");
+  h.site["*"] = () => http(200, { "Content-Type": "text/html", "Content-Encoding": "gzip" }, good.subarray(0, good.length - 6));
+  assert.equal((await h.call()).body.code, "fetch_failed");
+  h.site["*"] = () => http(200, { "Content-Type": "text/html", "Content-Encoding": "gzip" }, Buffer.from("not gzip at all"));
+  assert.equal((await h.call()).body.code, "fetch_failed");
 });

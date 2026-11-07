@@ -333,6 +333,22 @@ risk is an authenticated server-side fetch of a URL a user chose.
   counted after decompression. No cookies or credentials are sent. A blocked
   address and an unresolvable name both answer `fetch_failed`, and the logs
   carry codes only, never URLs.
+- **Hardening after review.** The parser cuts the decoded page to 512 KiB before
+  any scan (head and JSON-LD alike), finds tags with `indexOf` rather than
+  backtracking regexes, stops at the first unclosed `<script`/`<meta`/`<title`,
+  skips tags over 8 KiB and JSON-LD scripts over 256 KiB, and refuses price
+  strings over 64 characters; hostile pages of 640 KB now parse in a few ms
+  (were 3 to 76 s). The reader counts wire bytes with framing against twice the
+  size cap, merges small chunks, feeds the decompressor 4 KiB at a time and
+  counts its output chunk by chunk into one capped buffer. Hosts whose last
+  label is all digits or `0x` hex are refused (browsers read them as IPv4), the
+  ASCII check precedes lowercasing (Kelvin sign), lone surrogates are refused,
+  an unparseable URL is `fetch_failed`, and DNS is asked for the fully
+  qualified name so search domains are never appended.
+- **Still to check on staging.** `link-quota.test.mjs`'s "simultaneous" test is a
+  smoke test: PGlite serialises connections, so it passes without the advisory
+  lock. A two-connection check against a real database (both racing past the
+  hourly limit when the lock is absent) is needed before rollout.
 - Tests: `link-quota.test.mjs` (both limits and the window that decides, per
   account, queued simultaneous requests, inactive accounts, privileges and
   usage-row tampering, no URL stored, the CHECK against every member of S and

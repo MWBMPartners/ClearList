@@ -158,3 +158,48 @@ test("a page with nothing on it", () => {
   assert.deepEqual(parsePreview("", URL_).title, undefined);
   assert.equal(parsePreview(page('<script type="application/ld+json">{not json</script>'), URL_).title, undefined);
 });
+
+// Hostile pages: every case must finish fast (the 8 s deadline can't interrupt synchronous parsing).
+test("pathological pages parse in linear time", () => {
+  const big = n => "x".repeat(n);
+  const cases = {
+    "unclosed <script x640K": "<html><head></head>" + "<script".repeat(91_000),
+    "unclosed <meta x640K": "<html><head>" + "<meta".repeat(131_000),
+    "unclosed <title> x640K": "<html><head>" + "<title>".repeat(91_000),
+    "unclosed <link x640K": "<html><head>" + "<link".repeat(131_000),
+    "one 640K attribute name": "<html><head><meta " + "a".repeat(640_000) + ">",
+    "many open quotes, late </head>": "<html><head>" + '<meta a="'.repeat(70_000) + "</head>",
+    "closed-less metas with one far >": "<html><head>" + "<meta a=1 ".repeat(60_000) + ">",
+    "script openers, one far close": "<html><head></head>" + "<script type=x>".repeat(40_000) + "</script>",
+    "300K JSON-LD script": '<html><head></head><script type="application/ld+json">' + big(300_000) + "</script>",
+    "nested arrays": "<html><head></head>" + `<script type="application/ld+json">${"[".repeat(200_000)}</script>`,
+    "entities": "<html><head><title>" + "&a".repeat(100_000) + "</title>",
+    "title with a late close": "<html><head><title>" + big(600_000) + "</title></head>",
+  };
+  for (const [name, html] of Object.entries(cases)) {
+    const t = performance.now();
+    parsePreview(html, URL_);
+    const ms = performance.now() - t;
+    assert.ok(ms < 1000, `${name}: ${ms.toFixed(0)} ms`);
+  }
+  const t = performance.now();
+  assert.equal(minorUnits("1" + "a".repeat(80_000) + "1", "USD"), null);
+  assert.ok(performance.now() - t < 1000, "price string");
+  assert.equal(minorUnits("1".repeat(65), "USD"), null, "price strings over 64 characters are not prices");
+  assert.deepEqual(minorUnits("  19.99  ", "USD"), { amountMinor: 1999, currency: "USD" });
+});
+
+test("scan bounds: nothing past 512 KiB is read; a JSON-LD script over 256 KiB is skipped", () => {
+  const product = { "@type": "Product", name: "Late", offers: { price: "5.00", priceCurrency: "USD" } };
+  const late = "<html><head></head>" + "<p>".repeat(200_000) + ld(product);
+  assert.equal(parsePreview(late, URL_).title, undefined);
+  const early = "<html><head></head>" + ld(product) + "<p>".repeat(200_000);
+  assert.equal(parsePreview(early, URL_).title, "Late");
+  const huge = ld({ "@type": "Product", name: "Huge", pad: "x".repeat(300_000), offers: { price: "5.00", priceCurrency: "USD" } });
+  assert.equal(parsePreview("<html><head></head>" + huge, URL_).title, undefined);
+  // A tag over 8 KiB is skipped, later ones still read.
+  const longTag = '<meta property="og:title" content="' + "a".repeat(9000) + '">';
+  assert.equal(parsePreview(page(longTag + meta("og:title", "Short")), URL_).title, "Short");
+  // An unclosed script ends the scan but earlier results stand.
+  assert.equal(parsePreview("<html><head></head>" + ld(product) + "<script>never closed", URL_).title, "Late");
+});

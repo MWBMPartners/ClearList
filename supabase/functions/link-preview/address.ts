@@ -26,6 +26,7 @@ export function normalizeLink(raw: string, allowSchemeless: boolean): string | n
   while (end > start && inS(cps[end - 1])) end--;
   const kept = cps.slice(start, end);
   if (kept.some(inS) || kept.includes(0x5c)) return null;
+  if (kept.some(cp => cp >= 0xd800 && cp <= 0xdfff)) return null; // a lone surrogate (Android refuses it too)
   let text = String.fromCodePoint(...kept);
   if (!SCHEME_PREFIX.test(text)) {
     if (!allowSchemeless) return null;
@@ -42,14 +43,17 @@ export function normalizeLink(raw: string, allowSchemeless: boolean): string | n
     host = authority.slice(0, colon);
     if (port !== "" && (!/^[0-9]+$/.test(port) || Number(port) !== 443)) return null;
   }
+  // ASCII first: lowercasing U+212A (Kelvin sign) would fold it to "k".
+  for (let i = 0; i < host.length; i++) if (host.charCodeAt(i) > 127) return null;
   host = host.toLowerCase();
   if (host.endsWith(".")) host = host.slice(0, -1);
-  for (let i = 0; i < host.length; i++) if (host.charCodeAt(i) > 127) return null;
   if (host.length === 0 || host.length > 253) return null;
   const labels = host.split(".");
   if (labels.length < 2) return null;
   for (const label of labels) if (label.length < 1 || label.length > 63 || !LABEL.test(label)) return null;
-  if (!/[a-z]/.test(labels[labels.length - 1])) return null;
+  // WHATWG "ends in a number": an all-digit or 0x-hex last label is read as an IPv4 part by browsers.
+  const last = labels[labels.length - 1];
+  if (!/[a-z]/.test(last) || /^0x[0-9a-f]*$/.test(last)) return null;
   if (host === "localhost" || BLOCKED_SUFFIXES.some(s => host.endsWith(s))) return null;
   let rest = m[3];
   if (!rest.startsWith("/")) rest = "/" + rest;

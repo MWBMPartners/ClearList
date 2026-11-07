@@ -48,6 +48,8 @@ class ByteReader {
   private guard: <T>(p: Promise<T>) => Promise<T>;
   buf = new Uint8Array(0);
   eof = false;
+  /** Bytes handed out so far by take() and until() (framing included): the wire cost of the body. */
+  taken = 0;
   constructor(stream: ReadableStream<Uint8Array>, guard: <T>(p: Promise<T>) => Promise<T>) {
     this.reader = stream.getReader();
     this.guard = guard;
@@ -71,6 +73,16 @@ class ByteReader {
     const n = Math.min(max, this.buf.length);
     const out = this.buf.subarray(0, n);
     this.buf = this.buf.subarray(n);
+    this.taken += n;
+    return out;
+  }
+  /** [until] without waiting: null when the marker isn't buffered yet. */
+  untilBuffered(marker: number[]): Uint8Array | null {
+    const at = indexOf(this.buf, marker, 0);
+    if (at < 0) return null;
+    const out = this.buf.subarray(0, at);
+    this.buf = this.buf.subarray(at + marker.length);
+    this.taken += at + marker.length;
     return out;
   }
   /** Bytes up to and excluding [marker], consuming the marker; the limit bounds the search. */
@@ -81,6 +93,7 @@ class ByteReader {
       if (at >= 0) {
         const out = this.buf.slice(0, at);
         this.buf = this.buf.subarray(at + marker.length);
+        this.taken += at + marker.length;
         return out;
       }
       if (this.buf.length > limit) throw failed();
@@ -127,8 +140,16 @@ async function readHead(r: ByteReader): Promise<Head> {
   }
 }
 
-/** The body's bytes with framing removed (raw, before content decoding), capped at [maxBytes]. */
-function bodyStream(r: ByteReader, headers: Map<string, string>, maxBytes: number): ReadableStream<Uint8Array> {
+const COALESCE_BYTES = 16 * 1024;
+const DECOMPRESS_SLICE = 4 * 1024;
+const YIELD_BYTES = 256 * 1024;
+
+/**
+ * The body's bytes with framing removed (raw, before content decoding). Every wire byte, framing included, counts
+ * against [rawCap], and small chunks are merged into pieces of about 16 KiB, so a flood of tiny chunks neither
+ * passes as cheap nor costs a part object each.
+ */
+function bodyStream(r: ByteReader, headers: Map<string, string>, rawCap: number): ReadableStream<Uint8Array> {
   const te = headers.get("transfer-encoding");
   const cl = headers.get("content-length");
   let remaining = -1; // -1: until EOF
@@ -140,84 +161,149 @@ function bodyStream(r: ByteReader, headers: Map<string, string>, maxBytes: numbe
     if (!/^\d+$/.test(cl)) throw failed();
     remaining = Number(cl);
   }
-  let raw = 0;
+  const startTaken = r.taken;
   let chunkLeft = 0;
   let finished = false;
-  const count = (n: number) => { raw += n; if (raw > maxBytes) throw new FetchError("too_large"); };
+  let yielded = 0;
+
+  /** The next run of body bytes, or null at the end of the body. */
+  const step = async (): Promise<Uint8Array | null> => {
+    if (chunked) {
+      if (chunkLeft === 0) {
+        const line = ascii.decode(r.untilBuffered(CRLF) ?? await r.until(CRLF, 1024));
+        const size = line.split(";")[0].trim();
+        if (!/^[0-9a-fA-F]{1,16}$/.test(size)) throw failed();
+        chunkLeft = Number.parseInt(size, 16);
+        if (chunkLeft === 0) {
+          // Trailers are dropped: read to the blank line.
+          for (let i = 0; i < MAX_HEADER_LINES; i++) {
+            const t = await r.until(CRLF, 8192);
+            if (t.length === 0) break;
+          }
+          return null;
+        }
+        if (chunkLeft > rawCap) throw new FetchError("too_large");
+      }
+      const piece = await r.take(chunkLeft);
+      if (!piece) throw failed();
+      chunkLeft -= piece.length;
+      const copy = piece.slice();
+      if (chunkLeft === 0) {
+        const end = r.untilBuffered(CRLF) ?? await r.until(CRLF, 8);
+        if (end.length !== 0) throw failed();
+      }
+      return copy;
+    }
+    if (remaining === 0) return null;
+    const piece = await r.take(remaining < 0 ? 65536 : Math.min(65536, remaining));
+    if (!piece) {
+      if (remaining > 0) throw failed();
+      return null;
+    }
+    if (remaining > 0) remaining -= piece.length;
+    return piece.slice();
+  };
+
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (finished) { controller.close(); return; }
-      if (chunked) {
-        if (chunkLeft === 0) {
-          const line = ascii.decode(await r.until(CRLF, 1024));
-          const size = line.split(";")[0].trim();
-          if (!/^[0-9a-fA-F]{1,16}$/.test(size)) throw failed();
-          chunkLeft = Number.parseInt(size, 16);
-          if (chunkLeft === 0) {
-            // Trailers are dropped: read to the blank line.
-            for (let i = 0; i < MAX_HEADER_LINES; i++) {
-              const t = await r.until(CRLF, 8192);
-              if (t.length === 0) break;
-            }
-            finished = true;
-            controller.close();
-            return;
-          }
-          if (chunkLeft > maxBytes) throw new FetchError("too_large");
-        }
-        const piece = await r.take(chunkLeft);
-        if (!piece) throw failed();
-        chunkLeft -= piece.length;
-        count(piece.length);
-        controller.enqueue(piece.slice());
-        if (chunkLeft === 0) {
-          const end = await r.until(CRLF, 8);
-          if (end.length !== 0) throw failed();
-        }
-        return;
+      const parts: Uint8Array[] = [];
+      let size = 0;
+      if (r.taken - startTaken - yielded >= YIELD_BYTES) {
+        yielded = r.taken - startTaken;
+        // Buffered input is parsed in microtasks only; let timers (the deadline) run now and then.
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
-      if (remaining === 0) { finished = true; controller.close(); return; }
-      const piece = await r.take(remaining < 0 ? 65536 : Math.min(65536, remaining));
-      if (!piece) {
-        if (remaining > 0) throw failed();
-        finished = true;
-        controller.close();
-        return;
+      while (size < COALESCE_BYTES) {
+        if (size > 0 && r.buf.length === 0) break; // the next step would wait on the network: pass on what we have
+        const piece = await step();
+        if (r.taken - startTaken > rawCap) throw new FetchError("too_large");
+        if (!piece) { finished = true; break; }
+        parts.push(piece);
+        size += piece.length;
       }
-      if (remaining > 0) remaining -= piece.length;
-      count(piece.length);
-      controller.enqueue(piece.slice());
+      if (size > 0) {
+        if (parts.length === 1) {
+          controller.enqueue(parts[0]);
+        } else {
+          const merged = new Uint8Array(size);
+          let at = 0;
+          for (const part of parts) { merged.set(part, at); at += part.length; }
+          controller.enqueue(merged);
+        }
+      }
+      if (finished) controller.close();
     },
     cancel() { r.cancel(); },
   });
 }
 
-/** Reads [stream] to the end, failing with too_large past [maxBytes]. */
-async function collect(stream: ReadableStream<Uint8Array>, maxBytes: number, guard: <T>(p: Promise<T>) => Promise<T>): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
+/** A byte buffer that doubles up to a hard cap and refuses anything past it. */
+class Sink {
+  private buf = new Uint8Array(0);
+  private length = 0;
+  private readonly cap: number;
+  constructor(cap: number) { this.cap = cap; }
+  append(chunk: Uint8Array) {
+    const need = this.length + chunk.length;
+    if (need > this.cap) throw new FetchError("too_large");
+    if (need > this.buf.length) {
+      const grown = new Uint8Array(Math.min(this.cap, Math.max(need, this.buf.length * 2, 16 * 1024)));
+      grown.set(this.buf.subarray(0, this.length));
+      this.buf = grown;
+    }
+    this.buf.set(chunk, this.length);
+    this.length = need;
+  }
+  bytes(): Uint8Array { return this.buf.slice(0, this.length); }
+}
+
+/**
+ * Reads [stream] to the end, undoing [format] compression when given. The decompressor is fed slices of 4 KiB and its
+ * output is counted chunk by chunk, so no input can inflate far past [maxBytes] before the cap is checked.
+ */
+async function collect(
+  stream: ReadableStream<Uint8Array>, format: "gzip" | "deflate" | null, maxBytes: number, guard: <T>(p: Promise<T>) => Promise<T>,
+): Promise<Uint8Array> {
+  const sink = new Sink(maxBytes);
+  const rawReader = stream.getReader();
+  let ds: DecompressionStream | null = null;
+  let source: ReadableStreamDefaultReader<Uint8Array> = rawReader;
+  let pump: Promise<void> | null = null;
+  if (format) {
+    ds = new DecompressionStream(format);
+    const writer = ds.writable.getWriter();
+    source = ds.readable.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+    pump = (async () => {
+      try {
+        while (true) {
+          const { done, value } = await guard(rawReader.read());
+          if (done) break;
+          for (let i = 0; i < value.length; i += DECOMPRESS_SLICE) await guard(writer.write(value.subarray(i, i + DECOMPRESS_SLICE) as Uint8Array<ArrayBuffer>));
+        }
+        await guard(writer.close());
+      } catch (error) {
+        await writer.abort(error).catch(() => {});
+        throw error;
+      }
+    })();
+    pump.catch(() => {});
+  }
   try {
     while (true) {
-      let step: ReadableStreamReadResult<Uint8Array>;
-      try {
-        step = await guard(reader.read());
-      } catch (error) {
-        if (error instanceof FetchError) throw error;
-        throw failed(); // corrupt compressed data and the like
-      }
+      const step = await guard(source.read());
       if (step.done) break;
-      total += step.value.length;
-      if (total > maxBytes) throw new FetchError("too_large");
-      parts.push(step.value);
+      sink.append(step.value);
     }
+    if (pump) await pump;
+  } catch (error) {
+    if (error instanceof FetchError) throw error;
+    throw failed(); // corrupt compressed data and the like
   } finally {
-    reader.cancel().catch(() => {});
+    source.cancel().catch(() => {});
+    rawReader.cancel().catch(() => {});
   }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const p of parts) { out.set(p, at); at += p.length; }
-  return out;
+  return sink.bytes();
 }
 
 const HTML_START = /^\s*<(!doctype html|html|head|meta|title)/i;
@@ -235,7 +321,8 @@ export async function safeFetch(net: Net, link: string, options: FetchOptions): 
   let current = link;
   for (let hop = 0; hop <= options.maxRedirects; hop++) {
     if (signal.aborted) throw new FetchError("timeout");
-    const url = new URL(current);
+    let url: URL;
+    try { url = new URL(current); } catch { throw failed(); }
     const host = url.hostname;
     let addresses: string[];
     try {
@@ -311,11 +398,12 @@ export async function safeFetch(net: Net, link: string, options: FetchOptions): 
       }
 
       const encoding = (head.headers.get("content-encoding") ?? "identity").trim().toLowerCase();
-      let stream = bodyStream(reader, head.headers, options.maxBytes);
-      if (encoding === "gzip" || encoding === "x-gzip") stream = stream.pipeThrough(new DecompressionStream("gzip") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
-      else if (encoding === "deflate") stream = stream.pipeThrough(new DecompressionStream("deflate") as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
+      let format: "gzip" | "deflate" | null = null;
+      if (encoding === "gzip" || encoding === "x-gzip") format = "gzip";
+      else if (encoding === "deflate") format = "deflate";
       else if (encoding !== "identity" && encoding !== "") throw failed();
-      const body = await collect(stream, options.maxBytes, guard);
+      const stream = bodyStream(reader, head.headers, options.maxBytes * 2);
+      const body = await collect(stream, format, options.maxBytes, guard);
 
       if (options.kind === "html" && contentType === null && !HTML_START.test(ascii.decode(body.subarray(0, 1024)))) {
         throw new FetchError("not_html");

@@ -4,7 +4,9 @@ import type { Conn, Net } from "./fetch.ts";
 
 export const denoNet: Net = {
   async resolve(host) {
-    const [a, aaaa] = await Promise.allSettled([Deno.resolveDns(host, "A"), Deno.resolveDns(host, "AAAA")]);
+    // Fully qualified (trailing dot) so the resolver never appends search domains; SNI and Host keep the bare name.
+    const fqdn = host.endsWith(".") ? host : host + ".";
+    const [a, aaaa] = await Promise.allSettled([Deno.resolveDns(fqdn, "A"), Deno.resolveDns(fqdn, "AAAA")]);
     if (a.status === "rejected" && aaaa.status === "rejected") throw new Error("DNS lookup failed");
     return [...(a.status === "fulfilled" ? a.value : []), ...(aaaa.status === "fulfilled" ? aaaa.value : [])];
   },

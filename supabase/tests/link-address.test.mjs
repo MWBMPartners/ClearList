@@ -40,6 +40,24 @@ const table = [
   ["https://example.com\\@evil.com/", false, null],
   ["https:/example.com", false, null],
   ["https://", false, null],
+  // IPv4 spelled with a hex or numeric last label (browsers read these as IP addresses). Same vectors on iOS and Android.
+  ["https://127.0.0.0x1/", false, null],
+  ["https://1.0x7f/", false, null],
+  ["https://127.0.0.0X1/", false, null],
+  ["https://1.0x/", false, null],
+  ["https://example.0xAbC/", false, null],
+  ["https://foo.0x1/", false, null],
+  ["https://10.0.0.1./", false, null],
+  ["https://example.123/", false, null],
+  ["https://example.0xg/", false, same],
+  ["https://example.0x1.com/", false, same],
+  // U+212A KELVIN SIGN would lowercase to "k": the ASCII check comes first.
+  ["https://\u212Aettle.example.com/", false, null],
+  ["https://Kettle.example.com/", false, "https://kettle.example.com/"],
+  // A lone surrogate anywhere is refused (Android refuses it too).
+  ["https://example.com/a\ud800b", false, null],
+  ["https://example.com/a\udc00", false, null],
+  ["https://example.com/\ud83d\ude00", false, same],
 ];
 
 test("link rules match the shared table", () => {
@@ -54,6 +72,11 @@ test("link rules match the shared table", () => {
   const astral = prefix + "😀".repeat(2048 - prefix.length);
   assert.equal(normalizeLink(astral, false), astral);
   assert.equal(normalizeLink(astral + "😀", false), null);
+  // 2048 code points with 3 emoji in the path is accepted, 2049 refused.
+  const mixed = prefix + "😀😀😀" + "a".repeat(2048 - prefix.length - 3);
+  assert.equal(Array.from(mixed).length, 2048);
+  assert.equal(normalizeLink(mixed, false), mixed);
+  assert.equal(normalizeLink(mixed + "a", false), null);
   // Trimming covers the whole of set S.
   assert.equal(normalizeLink(" 　https://example.com/​﻿\u0085", false), "https://example.com/");
   assert.equal(normalizeLink("https://example.com/\u0000x", false), null);
