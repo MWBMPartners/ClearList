@@ -82,6 +82,105 @@ nonisolated enum ServerBounds {
         }
         return String(value[..<end])
     }
+
+    // MARK: Places and date ranges (20261107140000, 20261107140100)
+
+    /// `grocery_lists.place_address`'s CHECK: 1-500 characters.
+    static let addressLength = 500
+    /// `place_maps_id`: 1-200 printable ASCII characters.
+    static let mapsIDLength = 200
+    /// `place_tz`: at most 64 characters.
+    static let timeZoneIDLength = 64
+    /// The longest event (`grocery_lists_event_consistency`, 20261107140100): an end
+    /// more than 366 days after the start is dropped.
+    static let maxEventSpanSeconds = 366 * 86_400
+
+    /// A coordinate to 6 decimal places (about 11 cm), half away from zero, -0
+    /// becoming 0. The same IEEE operations as Android's `ServerBounds.coordinate`,
+    /// so both agree bit for bit.
+    static func coordinate(_ v: Double) -> Double {
+        let r = (v.sign == .minus ? -1.0 : 1.0) * (abs(v) * 1_000_000 + 0.5).rounded(.down) / 1_000_000
+        return r == 0 ? 0 : r
+    }
+
+    /// The place the server's CHECKs accept, field by field (design §1.1), or nil:
+    /// - the name trimmed, cut to `displayNameLength` and trimmed again (so the rule
+    ///   is idempotent); empty means no place;
+    /// - the address's lines (split at `\n`/`\r`) trimmed, empty ones dropped,
+    ///   joined with ", ", cut to `addressLength` and trimmed; empty means none;
+    /// - each coordinate finite and in range (else no place), then `coordinate`;
+    /// - the Maps ID and the zone kept only when valid: **dropped**, never cut.
+    /// `place(place(p)) == place(p)`.
+    static func place(_ p: Place?) -> Place? {
+        guard let p else { return nil }
+        let name = trimmed(text(trimmed(p.name), limit: displayNameLength))
+        guard !name.isEmpty,
+              p.latitude.isFinite, (-90.0...90.0).contains(p.latitude),
+              p.longitude.isFinite, (-180.0...180.0).contains(p.longitude) else { return nil }
+        return Place(name: name, address: address(p.address),
+                     latitude: coordinate(p.latitude), longitude: coordinate(p.longitude),
+                     appleMapsID: mapsID(p.appleMapsID), timeZoneID: timeZoneID(p.timeZoneID))
+    }
+
+    /// The address on one line (see `place`), or nil when nothing is left.
+    static func address(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let lines = value.components(separatedBy: CharacterSet(charactersIn: "\n\r")).map(trimmed).filter { !$0.isEmpty }
+        let joined = trimmed(text(lines.joined(separator: ", "), limit: addressLength))
+        return joined.isEmpty ? nil : joined
+    }
+
+    /// An Apple Maps place ID: 1-`mapsIDLength` scalars, each U+0021...U+007E; else nil.
+    static func mapsID(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        var count = 0
+        for scalar in value.unicodeScalars {
+            count += 1
+            guard count <= mapsIDLength, (0x21...0x7E).contains(scalar.value) else { return nil }
+        }
+        return value
+    }
+
+    /// An IANA zone name the server's pattern accepts
+    /// (`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`, at most `timeZoneIDLength`),
+    /// checked by character as Android does; else nil.
+    static func timeZoneID(_ value: String?) -> String? {
+        guard let value, !value.isEmpty, value.unicodeScalars.count <= timeZoneIDLength else { return nil }
+        let parts = value.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false)
+        guard (1...3).contains(parts.count) else { return nil }
+        for (index, part) in parts.enumerated() {
+            guard let first = part.first else { return nil }
+            if index == 0, !isASCIILetter(first) { return nil }
+            guard part.allSatisfy({ isASCIILetter($0) || ("0"..."9").contains($0) || "_+-".unicodeScalars.contains($0) }) else {
+                return nil
+            }
+        }
+        return value
+    }
+
+    /// The end when it counts: both set, the end not before the start, and at most
+    /// 366 days after it, compared in whole seconds as they're stored. Otherwise nil.
+    /// A kept end is returned unchanged.
+    static func eventEnd(_ end: Date?, start: Date?) -> Date? {
+        guard let end, let start,
+              eventEndSeconds(epochSeconds(end), start: epochSeconds(start)) != nil else { return nil }
+        return end
+    }
+
+    /// `eventEnd` in stored whole seconds.
+    static func eventEndSeconds(_ end: Int?, start: Int?) -> Int? {
+        guard let end, let start, end >= start, end - start <= maxEventSpanSeconds else { return nil }
+        return end
+    }
+
+    /// Trimmed of whitespace and newlines (Android `SwiftText.trimmed`).
+    private static func trimmed(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isASCIILetter(_ scalar: Unicode.Scalar) -> Bool {
+        ("A"..."Z").contains(scalar) || ("a"..."z").contains(scalar)
+    }
 }
 
 extension ListItem {
@@ -111,8 +210,16 @@ extension ClearList {
         if name != self.name { self.name = name }
         let budget = ServerBounds.amount(self.budget)
         if budget != self.budget { self.budget = budget }
-        let place = eventPlace.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
-        if place != eventPlace { eventPlace = place }
+        // The place and the text naming it are fitted as a pair: a text that named
+        // the raw place names the bounded one, so fitting never makes it stale.
+        let raw = self.place
+        let place = ServerBounds.place(raw)
+        let named = raw.map { ClearList.sameText(eventPlace, $0.name) } ?? false
+        let text = named && place != nil ? place?.name : eventPlace.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        if !ClearList.sameText(text, eventPlace) { eventPlace = text }
+        if place != raw { self.place = place }
+        let end = ServerBounds.eventEnd(eventEndDate, start: eventDate)
+        if end != eventEndDate { eventEndDate = end }
     }
 }
 

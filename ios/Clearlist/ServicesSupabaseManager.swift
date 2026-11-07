@@ -375,6 +375,14 @@ struct RemoteList: Decodable {
     /// Event details (servers before 20261019120000 send neither).
     var eventAt:        String? = nil
     var eventPlace:     String? = nil
+    /// The event's end and structured place (servers before 20261107140000 send none of them).
+    var eventEndAt:     String? = nil
+    var placeName:      String? = nil
+    var placeAddress:   String? = nil
+    var placeLat:       Double? = nil
+    var placeLng:       Double? = nil
+    var placeMapsID:    String? = nil
+    var placeTz:        String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, budget
@@ -386,6 +394,13 @@ struct RemoteList: Decodable {
         case lastModifiedBy = "last_modified_by"
         case eventAt        = "event_at"
         case eventPlace     = "event_place"
+        case eventEndAt     = "event_end_at"
+        case placeName      = "place_name"
+        case placeAddress   = "place_address"
+        case placeLat       = "place_lat"
+        case placeLng       = "place_lng"
+        case placeMapsID    = "place_maps_id"
+        case placeTz        = "place_tz"
     }
 }
 
@@ -451,8 +466,10 @@ enum SupabaseTimestamp {
         return f
     }()
 
+    /// Nil for nil, unreadable text, and PostgREST's `"infinity"` / `"-infinity"`
+    /// (valid timestamptz input that no instant represents): absent, never a date.
     static func parse(_ string: String?) -> Date? {
-        guard let s = string else { return nil }
+        guard let s = string, !isInfinite(s) else { return nil }
         return isoFractional.date(from: s)
             ?? isoPlain.date(from: s)
             ?? microFormatter.date(from: s)
@@ -462,6 +479,12 @@ enum SupabaseTimestamp {
     /// UTC "Z" form — deliberately avoids '+' so values are query-string safe.
     static func string(from date: Date) -> String {
         isoPlain.string(from: date)
+    }
+
+    /// Postgres' infinite timestamps, in any case, with an optional sign.
+    private static func isInfinite(_ s: String) -> Bool {
+        let word = s.trimmingCharacters(in: .whitespaces).lowercased()
+        return word == "infinity" || word == "-infinity" || word == "+infinity"
     }
 }
 
@@ -829,6 +852,13 @@ final class SupabaseManager: ObservableObject {
     /// tag for the page's Accept-Language; the server falls back to en-GB.
     func linkPreview(url: String, language: String) async throws -> (status: Int, data: Data) {
         try await edgeFunction("link-preview", body: ["url": url, "language": language], timeout: 12)
+    }
+
+    /// Asks the weather function for a place's days or one day's hours (see
+    /// `WeatherReplies`, which reads the reply; `WeatherRequest` builds the body).
+    /// There's no iOS `places` call: iPhone searches with MapKit.
+    func weather(_ body: [String: Any]) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("weather", body: body, timeout: 15)
     }
 
     /// POSTs to an Edge Function as the signed-in account and hands back the raw reply.

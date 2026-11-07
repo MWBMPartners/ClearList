@@ -27,6 +27,16 @@ final class ClearList {
     /// Event details shown on the list (a party's date and place).
     var eventDate: Date? = nil
     var eventPlace: String? = nil
+    /// When the event ends (a trip's last day); counts only when it isn't before `eventDate` (`effectiveEventEnd`).
+    var eventEndDate: Date? = nil
+    /// The event's structured place (see `place`, ModelsPlace.swift). Counts only while `eventPlace` is its
+    /// name (`effectivePlace`). Flat optionals, never in `init`, so older CloudKit builds keep decoding.
+    var placeName: String? = nil
+    var placeAddress: String? = nil
+    var placeLatitude: Double? = nil
+    var placeLongitude: Double? = nil
+    var placeMapsID: String? = nil
+    var placeTimeZoneID: String? = nil
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 

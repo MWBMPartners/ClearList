@@ -661,7 +661,7 @@ Baselines live in `serverFields` in memory and are persisted as `itemJournal.ack
 
 ### 5.1 Fields (`SyncedListMetadata`)
 
-`ServicesListMetadataJournal.swift:3-31`.
+`ServicesListMetadataJournal.swift:3-64`.
 
 | Field | Column | Normalisation |
 |---|---|---|
@@ -669,8 +669,14 @@ Baselines live in `serverFields` in memory and are persisted as `itemJournal.ack
 | emoji | `emoji` | as-is |
 | accentColorHex | `accent_color_hex` | as-is |
 | budget | `budget` | `ServerBounds.amount` (non-finite → nil; clamp to [0, 99 999 999.99]) |
-| eventAt | `event_at` | whole epoch seconds |
+| eventAt | `event_at` | whole epoch seconds; `"infinity"`/`"-infinity"` read as nil (`SupabaseTimestamp.parse`) |
 | eventPlace | `event_place` | fitted to 200 locally. **Remote values are not re-bounded on receive.** |
+| eventEndAt | `event_end_at` (20261107140000) | whole epoch seconds, through `ServerBounds.eventEndSeconds` on both sides: nil without a start, before it, or more than 366 days (31 622 400 s) after it. Infinite values read as nil. |
+| place | `place_name`, `place_address`, `place_lat`, `place_lng`, `place_maps_id`, `place_tz` | `ServerBounds.place` locally **and on receive** (rounding is idempotent, so another writer's 7-decimal value isn't a local edit). A remote place needs `place_name`, `place_lat` and `place_lng` (`Place(remote)`, `ModelsPlace.swift:43-47`). |
+
+Journals written before M4 decode `eventEndAt` and `place` as nil (synthesized `decodeIfPresent`; `journalEntriesWithoutPlacesStillDecode`).
+
+A **place counts only while `event_place` equals its name**, Unicode scalar by scalar (`ClearList.effectivePlace`, `ModelsPlace.swift:86-100`; the server's `grocery_lists_event_consistency` drops a place whose name `event_place` no longer gives). The journal carries the raw (bounded) place; readers use `effectivePlace`. An end counts only through `ServerBounds.eventEnd` (`effectiveEventEnd`).
 
 **Not synced as shared metadata:**
 
@@ -678,15 +684,23 @@ Baselines live in `serverFields` in memory and are persisted as `itemJournal.ack
 - `is_pinned`, `is_archived`: personal. They appear in `SupabaseRows.list` only when `shareRole == nil` or `"owner"`, are never PATCHed, and are never applied from remote (`ServicesSupabaseManager.swift:401-404`; `ServicesSharedListSyncEngine.swift:1028`).
 - `is_permanent`, recurrence, reminder, completion dates.
 
-There are no merge groups: every field merges on its own.
+Two **merge groups** (M4 design §1.6); every other field merges on its own:
+- **Dates:** `eventAt` and `eventEndAt`.
+- **Place:** `eventPlace` and `place`.
+
+A group with any local change since the baseline keeps all of its local fields, and is PATCHed whole, so a text edit and a place pick (or a new start and a new end) made on two devices can't mix into a mismatched pair.
 
 ### 5.2 Rules
 
-- **`merging(local, baseline)`** (`:46-56`): **no baseline means the server copy wins outright.** Without a baseline, nothing proves a local value is an edit rather than a stale copy, such as a list rejoined after revocation or one that arrived through iCloud. Otherwise, take the server value for each field and keep the local value where `local != baseline`.
-- **`changes(since:)`** (`:58-72`):
+- **`merging(local, baseline)`** (`:72-91`): **no baseline means the server copy wins outright.** Without a baseline, nothing proves a local value is an edit rather than a stale copy, such as a list rejoined after revocation or one that arrived through iCloud. Otherwise, take the server value for each field and keep the local value where `local != baseline`, by group for the dates and the place.
+- **`changes(since:)`** (`:93-119`):
   - `name`, `emoji`, `accent_color_hex`: sent if they differ, or always when there is no baseline.
   - `budget`: always sent when there is no baseline, otherwise if it differs. A nil budget is sent as **JSON `null`** (`clearingBudgetWritesExplicitNull`).
-  - `event_at` and `event_place`: sent if they differ **and** (a baseline exists **or** the value is non-nil). An unset event is never in a first push; clearing one sends `null`.
+  - **Dates group**, when `eventAt` or `eventEndAt` differs: `event_at` if a baseline exists or it's non-nil; `event_end_at` (a whole-second UTC `Z` string, or `null`) if the baseline's or the current end is non-nil.
+  - **Place group**, when `eventPlace` or `place` differs: `event_place` if a baseline exists or it's non-nil; all six `place_*` (values, with `null` for a missing address, Maps ID or zone; all `null` when cleared) if the baseline's or the current place is non-nil.
+  - So an unset event is never in a first push, clearing sends `null`, and a list that never had an end or a place never sends those columns (servers before 20261107140000 lack them).
+- **`eventFields`** (`:53-60`, full rows through `SupabaseRows.list`): `event_at`, `event_end_at` and `event_place` each only when set, and the six `place_*` only when there's a place (explicit nulls for its missing optionals).
+- **`apply(to:)`** (`:121-133`): the end by whole seconds, like the start; the text by scalars and the place from the same merged group, so they never disagree.
 - **`ListMetadataJournal`** (`:84-153`):
   - `record(fields)`:
     - No-op if `fields == acknowledged` and nothing is pending. This means an unchanged pull creates no outbound echo.
@@ -845,7 +859,7 @@ For reference, the rules (`SharedCopyDeduplicatorTests`, `AttributionDedupTests`
 
 ### 7.2 ServerBounds (exact numbers)
 
-Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migrations/20260927100200_bound_shared_text_and_activity_names.sql`.
+Source: `ServicesSharedListItemMerge.swift:16-184`. Server CHECKs: `supabase/migrations/20260927100200_bound_shared_text_and_activity_names.sql`.
 
 | Bound | Value | Applied to |
 |---|---|---|
@@ -854,7 +868,11 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 | `displayNameLength` | **200** | `assignee_name`, `event_place`, `added_by`, `list_activity.user_name` and `target_name`, `list_shares.display_name`, profile `display_name` |
 | `maxAmount` | **99 999 999.99** (numeric(10,2)) | `price`, `budget`. Clamp to `[0, max]`; non-finite → null |
 | quantity | `[0, 100 000]`, non-finite → **1** | `quantity` |
-| `latestEpochSecond` | **253 402 300 799** (9999-12-31T23:59:59Z) | `checked_at`, `due_at`, `event_at`. Range `[0, latest]`; non-finite → nil |
+| `latestEpochSecond` | **253 402 300 799** (9999-12-31T23:59:59Z) | `checked_at`, `due_at`, `event_at`, `event_end_at`. Range `[0, latest]`; non-finite → nil |
+| `addressLength` / `mapsIDLength` / `timeZoneIDLength` | **500** / **200** / **64** | `place_address`, `place_maps_id`, `place_tz` (`:86-96`) |
+| `maxEventSpanSeconds` | **366 × 86 400** | `event_end_at` (`eventEnd`/`eventEndSeconds`, `:161-174`): nil without a start, before it, or later than this after it; compared in whole seconds |
+| `coordinate` | 6 decimals: `sign × floor(abs(v) × 1e6 + 0.5) / 1e6`, −0 → 0 (`:98-104`) | `place_lat`, `place_lng`. `51.50735095` → `51.507351`; `-0.0000004` → `0`; `89.99999995` → `90` |
+| `place` | field by field (`:106-123`) | name: trimmed, cut to 200, **trimmed again** (idempotent), empty → no place; address: lines split at `\n`/`\r`, trimmed, empty dropped, joined with `", "`, cut to 500, trimmed, empty → nil; lat/lng finite and in range (checked before rounding: `90.0000001` → no place), then `coordinate`; Maps ID 1–200 scalars U+0021…U+007E, zone by the `place_tz` pattern checked by character: otherwise **dropped**, never cut |
 | set_display_name | **1–60** scalars after trimming | `rpc/set_display_name`. The error text is "Your name must be 1 to 60 characters long." (`ServicesSupabaseManager.swift:1228-1254`) |
 
 **Text cutting** (`ServerBounds.text`):
@@ -865,8 +883,8 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 
 **`fitServerBounds`:**
 
-- Items: name, notes, quantity, price, assignee name, link, and `crossedOutBy` cut to 200 (`:89-104`; Android `core/sync/…/ServerBoundsFitting.kt:8-19`).
-- Lists: name, budget, event place (`:88-96`).
+- Items: name, notes, quantity, price, assignee name, link, and `crossedOutBy` cut to 200 (`:188-203`; Android `core/sync/…/ServerBoundsFitting.kt:8-19`).
+- Lists: name, budget, event place, the place and the end (`:207-223`). The place and the text naming it are fitted as a pair: when `eventPlace` named the raw place, it becomes the bounded place's name, so fitting never makes a place stale. A place that can't be bounded is cleared (all six fields); an end that doesn't count is cleared.
 - It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`), before sharing (`:385-386`), on joining (`activateSharedCopy`, `:1137`) and in the personal backup's snapshot (`SupabaseSyncService.Snapshot`, `ServicesSupabaseService.swift:30-32`). Local and server values therefore match, and a push can never be rejected and retried forever. A personal list keeps its full text until a backup takes it; a view-only copy, which sends nothing, is never cut.
 - **Android** (STATUS M8i): `ListRepository` cuts a shared copy's list and items (not view-only) inside the write's transaction, so the row is stored as the engine sends it; `PersonalBackup.syncAll` cuts each backed-up list and its items where they're stored before snapshotting; `shareList` and the engine's sends of stored rows (the 400 ms flush, the first full pull's upload, a queued item without a journal entry) cut a row still out of bounds through `SharedListStore.updateList`/`updateItem`, which read and write in one transaction, so an edit written meanwhile is cut rather than lost.
 
@@ -1025,6 +1043,21 @@ Each row gives the test name (`ClearlistTests/<file>:<line>`) and the rule it pi
 | `clearingBudgetWritesExplicitNull` (:27) | Clearing the budget gives the patch `{budget: null}` and nothing else. |
 | `acknowledgementOfOlderRequestRetainsAReversal` (:37) | rename → revert while the rename is in flight → acknowledging the rename leaves a pending entry whose patch is `name = original`. Acknowledging that clears it. |
 | `unchangedRemotePullDoesNotCreateAnOutboundEcho` (:53) | `record(fields)` equal to acknowledged with nothing pending leaves nothing pending. |
+
+**PlaceTests.swift** (holiday plan M4, list fields). Android ports these under the same names (`core/common` `ServerBoundsTest`, `core/sync` `ListMetadataTest`/`ListMetadataJournalTest`, `core/features-logic` `EventDetailsTest`):
+
+| Test | Rule |
+|---|---|
+| `placeBoundsKeepValidPlacesAndDropOthers` | The coordinate vectors; out-of-range or non-finite coordinates and an empty name give no place; the name trimmed, cut at 200 and trimmed again; the address on one line; an invalid Maps ID or zone dropped, the place kept; `place(place(p)) == place(p)`. |
+| `aStructuredPlaceCountsOnlyWhileTheTextNamesIt` | `effectivePlace` needs `eventPlace` equal to the name scalar by scalar (a canonically equal NFD text doesn't count); an unbounded raw place never counts; `fitServerBounds` keeps the pair a pair, clears a place it can't bound, and clearing a place nils all six fields. |
+| `eventEndDropsWithoutAStartOrBeforeIt` | `eventEnd` nil without either date or before the start (whole seconds); `effectiveEventEnd`; fitting drops an end the start moved past. |
+| `endsMoreThan366DaysAfterTheStartAreDropped` | Exactly 366 days is kept, one second more is dropped, locally, in the fields, in full rows and from a remote row. |
+| `infiniteTimestampsReadAsAbsent` | `"infinity"`, `"-infinity"` (any case, optional sign) parse as nil; a remote row with them has no start or end, and applying it clears them. |
+| `placeAndDatesSyncAsGroupsOnlyOnceSet` | Never set: no `event_end_at` or `place_*` in full rows or first pushes; a start move or text edit alone sends that column alone; an end sends `event_at` + `event_end_at`; a place sends `event_place` + all six (nulls for missing optionals); clearing sends nulls; a rename touches neither group. |
+| `placeGroupMergesAsAWhole` | A local text edit beats a remote place pick as a group (the place goes); a local end keeps the local start against a remote start move; untouched groups take the server's; the journal's pending patch sends the whole group. |
+| `remoteListsCarryPlacesAndOlderServersSendNone` | All seven columns decode and apply (`effectivePlace` with its zone, `effectiveEventEnd`); missing keys, explicit nulls, a half place, an end before or without a start give none. |
+| `remotePlacesAreBoundedSoTheyDontEcho` | An 8-decimal place and a bad Maps ID from another writer are bounded on receive; applying them and fitting leaves nothing pending. |
+| `journalEntriesWithoutPlacesStillDecode` | A pre-M4 journal decodes with nil end and place and sends only its own columns; the new fields round-trip. |
 
 ### 9.3 Cycle1SyncEngineTests.swift
 

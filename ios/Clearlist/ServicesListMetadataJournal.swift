@@ -8,12 +8,20 @@ struct SyncedListMetadata: Codable, Equatable {
     /// Event details: whole seconds, and a place within the server's bound.
     var eventAt: Int?
     var eventPlace: String?
+    /// The event's end (`event_end_at`, 20261107140000): whole seconds; nil without
+    /// a start, before it, or more than 366 days after it (`ServerBounds.eventEndSeconds`).
+    /// With `eventAt`, the dates merge group. Journals written before M4 decode it as nil.
+    var eventEndAt: Int? = nil
+    /// The structured place (`place_*`), within `ServerBounds.place`. With
+    /// `eventPlace`, the place merge group. Journals written before M4 decode it as nil.
+    var place: Place? = nil
 
     init(name: String, emoji: String, accentColorHex: String, budget: Double?,
-         eventAt: Int? = nil, eventPlace: String? = nil) {
+         eventAt: Int? = nil, eventPlace: String? = nil, eventEndAt: Int? = nil, place: Place? = nil) {
         self.name = name; self.emoji = emoji
         self.accentColorHex = accentColorHex; self.budget = ServerBounds.amount(budget)
         self.eventAt = eventAt; self.eventPlace = eventPlace
+        self.eventEndAt = eventEndAt; self.place = place
     }
 
     init(_ list: ClearList) {
@@ -21,21 +29,39 @@ struct SyncedListMetadata: Codable, Equatable {
         accentColorHex = list.accentColorHex; budget = ServerBounds.amount(list.budget)
         eventAt = list.eventDate.flatMap(ServerBounds.epochSeconds)
         eventPlace = list.eventPlace.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        eventEndAt = ServerBounds.eventEndSeconds(list.eventEndDate.flatMap(ServerBounds.epochSeconds), start: eventAt)
+        place = ServerBounds.place(list.place)
     }
 
+    /// Remote places are re-bounded (unlike `event_place`): rounding is idempotent,
+    /// and another writer's 7-decimal coordinate must not look like a local edit.
+    /// `"infinity"` timestamps parse as absent (`SupabaseTimestamp.parse`).
     init(_ list: RemoteList) {
         name = list.name; emoji = list.emoji
         accentColorHex = list.accentColorHex; budget = ServerBounds.amount(list.budget)
         eventAt = SupabaseTimestamp.parse(list.eventAt).flatMap(ServerBounds.epochSeconds)
         eventPlace = list.eventPlace
+        eventEndAt = ServerBounds.eventEndSeconds(SupabaseTimestamp.parse(list.eventEndAt).flatMap(ServerBounds.epochSeconds),
+                                                  start: eventAt)
+        place = ServerBounds.place(Place(list))
     }
 
-    /// The event columns for a full row, only those that are set.
+    /// The event columns for a full row, only those that are set: `event_at`,
+    /// `event_end_at`, `event_place`, and the six `place_*` (explicit nulls for its
+    /// missing optionals) once there's a place. A list that never had an end or a
+    /// place sends neither, so servers before 20261107140000 still take it.
     var eventFields: [String: Any] {
         var fields: [String: Any] = [:]
-        if let eventAt { fields["event_at"] = SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: eventAt)) }
+        if let eventAt { fields["event_at"] = Self.timestamp(eventAt) }
+        if let eventEndAt { fields["event_end_at"] = Self.timestamp(eventEndAt) }
         if let eventPlace { fields["event_place"] = eventPlace }
+        if let place { fields.merge(place.columns) { _, new in new } }
         return fields
+    }
+
+    /// A whole-second UTC `Z` timestamp.
+    private static func timestamp(_ seconds: Int) -> String {
+        SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: seconds))
     }
 
     /// The server's copy (`self`) with every field the user changed since
@@ -50,8 +76,17 @@ struct SyncedListMetadata: Codable, Equatable {
         if local.emoji != baseline.emoji { result.emoji = local.emoji }
         if local.accentColorHex != baseline.accentColorHex { result.accentColorHex = local.accentColorHex }
         if local.budget != baseline.budget { result.budget = local.budget }
-        if local.eventAt != baseline.eventAt { result.eventAt = local.eventAt }
-        if local.eventPlace != baseline.eventPlace { result.eventPlace = local.eventPlace }
+        // Two merge groups (M4 design §1.6): each merges as a whole, so a
+        // concurrent text edit and place pick (or start and end) can't mix into a
+        // mismatched pair. Any local change to a group keeps all of its local fields.
+        if local.eventAt != baseline.eventAt || local.eventEndAt != baseline.eventEndAt {
+            result.eventAt = local.eventAt
+            result.eventEndAt = local.eventEndAt
+        }
+        if local.eventPlace != baseline.eventPlace || local.place != baseline.place {
+            result.eventPlace = local.eventPlace
+            result.place = local.place
+        }
         return result
     }
 
@@ -61,12 +96,24 @@ struct SyncedListMetadata: Codable, Equatable {
         if baseline?.emoji != emoji { result["emoji"] = emoji }
         if baseline?.accentColorHex != accentColorHex { result["accent_color_hex"] = accentColorHex }
         if baseline == nil || baseline?.budget != budget { result["budget"] = budget.map { $0 as Any } ?? NSNull() }
-        // Unset event columns are left out of a first push (older servers lack them).
-        if baseline?.eventAt != eventAt, baseline != nil || eventAt != nil {
-            result["event_at"] = eventAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull()
+        // Each group is PATCHed whole. Unset columns stay out of a first push, and
+        // an end or a place that was never set is never sent (older servers lack
+        // those columns); clearing one sends null.
+        if baseline?.eventAt != eventAt || baseline?.eventEndAt != eventEndAt {
+            if baseline != nil || eventAt != nil {
+                result["event_at"] = eventAt.map { Self.timestamp($0) as Any } ?? NSNull()
+            }
+            if baseline?.eventEndAt != nil || eventEndAt != nil {
+                result["event_end_at"] = eventEndAt.map { Self.timestamp($0) as Any } ?? NSNull()
+            }
         }
-        if baseline?.eventPlace != eventPlace, baseline != nil || eventPlace != nil {
-            result["event_place"] = eventPlace.map { $0 as Any } ?? NSNull()
+        if baseline?.eventPlace != eventPlace || baseline?.place != place {
+            if baseline != nil || eventPlace != nil {
+                result["event_place"] = eventPlace.map { $0 as Any } ?? NSNull()
+            }
+            if baseline?.place != nil || place != nil {
+                result.merge(place?.columns ?? Place.clearedColumns) { _, new in new }
+            }
         }
         return result
     }
@@ -77,7 +124,12 @@ struct SyncedListMetadata: Codable, Equatable {
         if list.accentColorHex != accentColorHex { list.accentColorHex = accentColorHex }
         if list.budget != budget { list.budget = budget }
         if list.eventDate.flatMap(ServerBounds.epochSeconds) != eventAt { list.eventDate = eventAt.map(ServerBounds.date(epochSeconds:)) }
-        if list.eventPlace != eventPlace { list.eventPlace = eventPlace }
+        if list.eventEndDate.flatMap(ServerBounds.epochSeconds) != eventEndAt {
+            list.eventEndDate = eventEndAt.map(ServerBounds.date(epochSeconds:))
+        }
+        // The text and the place come from the same merged group, so they never disagree.
+        if !ClearList.sameText(list.eventPlace, eventPlace) { list.eventPlace = eventPlace }
+        if list.place != place { list.place = place }
     }
 }
 

@@ -58,6 +58,20 @@ enum EventText {
         return date.formatted(style.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 
+    /// The event's dates: `when(start)` alone without an end; `when(start)` + "–23:00" when it ends
+    /// the same local day; `when(start)` + " – Mon 23 Nov" when it ends on a later one. Pass
+    /// `ClearList.effectiveEventEnd`.
+    static func range(_ start: Date, _ end: Date?, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let from = when(start, locale: locale, timeZone: timeZone)
+        guard let end else { return from }
+        let calendar = EventRange.gregorian(timeZone)
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
+        if calendar.isDate(start, inSameDayAs: end) {
+            return from + "–" + end.formatted(style.hour().minute())
+        }
+        return from + " – " + end.formatted(style.weekday(.abbreviated).day().month(.abbreviated))
+    }
+
     /// A live countdown string: "2d 14h 05m" when a day or more out, "14:05:32"
     /// within the final day ("14h 05m" without seconds), nil once the moment has passed.
     static func liveCountdown(to date: Date, now: Date = .now, showsSeconds: Bool = true) -> String? {

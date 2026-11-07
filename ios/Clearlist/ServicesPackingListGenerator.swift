@@ -131,7 +131,8 @@ struct PackingListGenerator {
 
     // MARK: - Weather Items
 
-    private static func weatherItems(for weather: WeatherCategory) -> [PackItem] {
+    /// Also the packing chips' "For the Weather" group (`PackingWeather.suggestions`).
+    static func weatherItems(for weather: WeatherCategory) -> [PackItem] {
         switch weather {
         case .tropical, .warm:
             return [
