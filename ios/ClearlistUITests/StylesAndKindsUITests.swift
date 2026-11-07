@@ -208,12 +208,69 @@ final class StylesAndKindsUITests: XCTestCase {
         notes.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let heightAtFocus = notes.frame.height
 
         for line in 1...15 { notes.typeText("Line \(line)\n") }
 
-        XCTAssertTrue(waitUntil { notes.frame.maxY <= keyboard.frame.minY + 1 },
-                      "The notes field (bottom \(notes.frame.maxY)) stays above the keyboard (top \(keyboard.frame.minY))")
+        // The keyboard's Done bar sits above the keyboard; the field must clear whichever is higher.
+        XCTAssertTrue(waitUntil { notes.frame.maxY <= self.keyboardCeiling(app) },
+                      "The notes field (bottom \(notes.frame.maxY)) stays above the keyboard and its Done bar (top \(keyboardCeiling(app)))")
+        XCTAssertGreaterThan(notes.frame.height, heightAtFocus * 2.5,
+                             "The notes field grows past three lines (\(heightAtFocus) -> \(notes.frame.height))")
         capture("Long notes above the keyboard", app: app)
+    }
+
+    /// Editing the middle of a long note must not drag the view to the end of the text.
+    @MainActor
+    func testItemNotesEditingTheMiddleKeepsPosition() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        createList("Notes \(UUID().uuidString.prefix(5))", in: app)
+        let item = "Soup \(UUID().uuidString.prefix(4))"
+        addItem(item, in: app)
+        openDetails(item, in: app)
+
+        let notes = app.descendants(matching: .any).matching(identifier: "item-notes").firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        for line in 1...30 { notes.typeText("Line \(line)\n") }
+        XCTAssertTrue(waitUntil { notes.frame.maxY <= self.keyboardCeiling(app) })
+
+        // Scroll the sheet back until the Notes header (above the field) is on screen under the nav bar.
+        // (The field's own frame is clipped to the visible part, so a stable landmark is used instead.)
+        let header = app.scrollViews.staticTexts["Notes"].firstMatch
+        let navBottom = app.navigationBars["Item Details"].frame.maxY
+        let ceiling = keyboardCeiling(app)
+        for _ in 0..<8 where !(header.exists && header.frame.minY > navBottom + 8 && header.frame.minY < ceiling - 200) {
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 40))
+            let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: navBottom + 160))
+            from.press(forDuration: 0.1, thenDragTo: to)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        }
+        XCTAssertTrue(header.exists && header.frame.minY > navBottom + 8, "The Notes header is back on screen")
+        let headerBefore = header.frame.minY
+
+        // Tap the second line of the field (just under its header), then type.
+        let tapY = header.frame.maxY + 40
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: tapY)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        app.typeText("x")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+
+        XCTAssertEqual(header.frame.minY, headerBefore, accuracy: 2,
+                       "Editing near the top left the sheet where it was (\(headerBefore) -> \(header.frame.minY))")
+    }
+
+    /// The top edge of the keyboard or of its Done accessory bar, whichever is higher.
+    @MainActor
+    private func keyboardCeiling(_ app: XCUIApplication) -> CGFloat {
+        var ceiling = app.keyboards.firstMatch.frame.minY
+        let halfway = app.frame.height / 2
+        for button in app.buttons.matching(identifier: "Done").allElementsBoundByIndex
+        where button.frame.minY > halfway {
+            ceiling = min(ceiling, button.frame.minY)
+        }
+        return ceiling
     }
 
     // MARK: Helpers

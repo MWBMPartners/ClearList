@@ -69,6 +69,7 @@ struct ItemDetailSheet: View {
 
     private static let notesScrollID = "item-notes-field"
     @FocusState private var notesFocused: Bool
+    @State private var notesSelection: TextSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: Body
@@ -110,11 +111,12 @@ struct ItemDetailSheet: View {
                     .padding(.bottom, 32)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: notesFocused) { _, focused in
-                    if focused { scrollNotesIntoView(proxy) }
-                }
-                .onChange(of: item.notes) { _, _ in
-                    if notesFocused { scrollNotesIntoView(proxy) }
+                .onChange(of: notesFocused) { _, _ in followNotesCaret(proxy) }
+                .onChange(of: item.notes) { _, _ in followNotesCaret(proxy) }
+                .onChange(of: notesSelection) { _, _ in followNotesCaret(proxy) }
+                // The keyboard and its Done bar arrive after focus; scroll again once the inset grows.
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { _ in
+                    followNotesCaret(proxy)
                 }
             }
             .navigationTitle("Item Details")
@@ -554,24 +556,41 @@ struct ItemDetailSheet: View {
             TextField("Add a note…", text: Binding(
                 get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.notes ?? "" : "" },
                 set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
-            ), axis: .vertical)
+            ), selection: $notesSelection, axis: .vertical)
             .lineLimit(3...)
             .focused($notesFocused)
             .accessibilityIdentifier("item-notes")
             .font(.app(size: 15))
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .id(Self.notesScrollID)
+            // A marker over the field's last line; scrolling to it keeps the end of the text visible.
+            .overlay(alignment: .bottom) {
+                Color.clear.frame(height: 48).id(Self.notesScrollID).allowsHitTesting(false)
+            }
         }
     }
 
-    /// Keeps the growing notes field's bottom edge above the keyboard.
+    /// True when the notes caret sits at the end of the text, where the keyboard would cover it.
+    private var notesCaretAtEnd: Bool {
+        guard let selection = notesSelection,
+              case .selection(let range) = selection.indices else { return false }
+        let text = item.notes ?? ""
+        return range.isEmpty && range.upperBound == text.endIndex
+    }
+
+    /// Scrolls the notes field just far enough to show its end, only while the caret is there.
+    /// Edits elsewhere in the text are left to the system's own caret-follow.
+    private func followNotesCaret(_ proxy: ScrollViewProxy) {
+        guard notesFocused, notesCaretAtEnd else { return }
+        scrollNotesIntoView(proxy)
+    }
+
     private func scrollNotesIntoView(_ proxy: ScrollViewProxy) {
         if reduceMotion {
-            proxy.scrollTo(Self.notesScrollID, anchor: .bottom)
+            proxy.scrollTo(Self.notesScrollID, anchor: nil)
         } else {
             withAnimation(.easeOut(duration: 0.15)) {
-                proxy.scrollTo(Self.notesScrollID, anchor: .bottom)
+                proxy.scrollTo(Self.notesScrollID, anchor: nil)
             }
         }
     }
