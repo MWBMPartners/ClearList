@@ -32,22 +32,31 @@ enum CrossOutGesture: String, CaseIterable, Identifiable {
 /// The window is Android's double-tap timeout (`combinedClickable`, 300 ms).
 @MainActor final class RowTapGate {
     static let window: TimeInterval = 0.3
+    /// UI tests only (`-clearlist.uiTestTapWindow <seconds>`): XCUITest can't land two taps in 300 ms
+    /// (its double tap is one touch, which a Button fires once), so the test widens the window.
+    static var configuredWindow: TimeInterval {
+        let override = UserDefaults.standard.double(forKey: "clearlist.uiTestTapWindow")
+        return override > 0 ? override : window
+    }
+    private let windowLength = RowTapGate.configuredWindow
     private var pending: (id: UUID, at: Date, task: Task<Void, Never>)?
 
     /// Whether a tap on `id` at `now` is the second of a double tap.
-    static func isSecondTap(on id: UUID, after previous: (id: UUID, at: Date)?, at now: Date) -> Bool {
+    static func isSecondTap(on id: UUID, after previous: (id: UUID, at: Date)?, at now: Date,
+                            window: TimeInterval = RowTapGate.window) -> Bool {
         guard let previous else { return false }
         return previous.id == id && now.timeIntervalSince(previous.at) < window
     }
 
     /// `single` runs once the window passes without a second tap; `double` runs at once on one.
     func tap(_ id: UUID, now: Date = Date(), single: @escaping @MainActor () -> Void, double: () -> Void) {
-        if Self.isSecondTap(on: id, after: pending.map { ($0.id, $0.at) }, at: now) {
+        if Self.isSecondTap(on: id, after: pending.map { ($0.id, $0.at) }, at: now, window: windowLength) {
             cancel(); double(); return
         }
         cancel()
+        let wait = windowLength
         let task = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled else { return }
             self?.pending = nil
             single()
@@ -57,4 +66,14 @@ enum CrossOutGesture: String, CaseIterable, Identifiable {
 
     /// Drops a waiting single tap (the screen went away, or the row was reused).
     func cancel() { pending?.task.cancel(); pending = nil }
+}
+
+/// How faded a crossed-out item draws (design D11). Android stays at 0.45.
+enum RowFade {
+    static let crossedOut = 0.45
+    static let crossedOutHighContrast = 0.7
+    static func opacity(isCrossedOut: Bool, highContrast: Bool) -> Double {
+        guard isCrossedOut else { return 1 }
+        return highContrast ? crossedOutHighContrast : crossedOut
+    }
 }

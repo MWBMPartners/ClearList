@@ -762,3 +762,12 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         #expect(Set(export.items.map(\.name)) == ["Apples", "Bread"])
     }
 }
+
+@Suite struct CrossOutRowFadeTests {
+    @Test func aCrossedOutRowFadesToFortyFivePercentOrSeventyUnderIncreasedContrast() {
+        #expect(RowFade.opacity(isCrossedOut: false, highContrast: false) == 1)
+        #expect(RowFade.opacity(isCrossedOut: false, highContrast: true) == 1)
+        #expect(RowFade.opacity(isCrossedOut: true, highContrast: false) == 0.45)
+        #expect(RowFade.opacity(isCrossedOut: true, highContrast: true) == 0.7)
+    }
+}

@@ -43,7 +43,7 @@ struct CombineShoppingSheet: View {
             list.id != primaryList.id &&
             !list.isSharedViewer &&
             list.listType == .grocery &&
-            list.items.contains(where: { !$0.isChecked })
+            list.items.contains(where: \.isOpen)
         }
     }
 

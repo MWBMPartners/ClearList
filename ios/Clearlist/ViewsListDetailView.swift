@@ -181,6 +181,10 @@ struct ListDetailView: View {
     @AppStorage("clearlist.tipShownCount") private var tipShownCount = 0
     /// Settings ▸ "Smart Quantity Suggestions": off means new items never take a remembered quantity.
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions = true
+    /// Settings ▸ Lists ▸ "Cross Out With": Double Tap (the default) or the long-press menu only.
+    @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
+    /// Double Tap mode: a row's first tap waits for a second one (UtilitiesCrossOut.swift).
+    @State private var tapGate = RowTapGate()
 
     /// The list's colour as this style draws it (Ledger: its ink).
     private var accentColor: Color { Theme.current.listBaseColor(list.accentColorHex) }
@@ -517,6 +521,7 @@ struct ListDetailView: View {
         }
         .onDisappear {
             isOnScreen = false
+            tapGate.cancel()
             commitPendingDelete()
             if let id = subscribedListID {
                 syncEngine.unsubscribe(from: id)
@@ -797,7 +802,7 @@ struct ListDetailView: View {
         ForEach(sections, id: \.category) { group in
             let renderedIDs = group.items.map(\.id)
             Section {
-                CategorySectionHeader(category: group.category, count: group.items.count)
+                CategorySectionHeader(category: group.category, count: group.items.filter { !$0.isCrossedOut }.count)
                     .modifier(DetailTitleChrome())
                 ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
                     itemRow(item, roster, position: RowPosition(index: index, count: group.items.count))
@@ -840,7 +845,13 @@ struct ListDetailView: View {
     private func itemRow(_ item: ListItem, _ roster: AssignmentRoster, position: RowPosition) -> some View {
         let assignee = item.assigneeKey.flatMap { roster.byKey[$0] }
         Button {
-            detailItem = item
+            if usesDoubleTap(item) {
+                tapGate.tap(item.id, single: {
+                    if ListViewSafety.isAvailable(item, in: modelContext) { detailItem = item }
+                }, double: { toggleCrossOut(item) })
+            } else {
+                detailItem = item
+            }
         } label: {
             ItemRow(
                 item: item,
@@ -848,7 +859,7 @@ struct ListDetailView: View {
                 isNewFromCollaborator: syncEngine.recentlyChangedItemIDs.contains(item.id),
                 assignee: assignee,
                 assignControl: {
-                    if roster.showsControls && !item.isChecked {
+                    if roster.showsControls && !item.isChecked && !item.isCrossedOut {
                         Menu {
                             assignMenu(for: item, roster)
                         } label: {
@@ -868,11 +879,14 @@ struct ListDetailView: View {
         .buttonStyle(.plain)
         // Distinct from the checkbox inside it, which reads the name alone.
         .accessibilityLabel("\(item.name), details")
-        .accessibilityActions {
-            if let url = item.link.flatMap(LinkURL.openURL) {
-                Button("Open Link") { linkTarget = LinkTarget(url: url) }
-            }
-        }
+        .accessibilityValue(item.isCrossedOut ? "Crossed out" : "")
+        .modifier(CrossOutRowAccessibility(
+            opensDirectly: usesDoubleTap(item),
+            crossOutLabel: canCrossOut(item) ? (item.isCrossedOut ? "Restore" : "Cross Out") : nil,
+            openLink: item.link.flatMap(LinkURL.openURL).map { url in { linkTarget = LinkTarget(url: url) } },
+            open: { detailItem = item },
+            crossOut: { toggleCrossOut(item) }
+        ))
         .modifier(DetailRowChrome(position: position))
         // Swipe right → check / uncheck (green, medium haptic)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -898,11 +912,6 @@ struct ListDetailView: View {
             Button { detailItem = item } label: {
                 Label("View Details", systemImage: "info.circle")
             }
-            if let url = item.link.flatMap(LinkURL.openURL) {
-                Button { linkTarget = LinkTarget(url: url) } label: {
-                    Label("Open Link", systemImage: "safari")
-                }
-            }
             if !isReadOnlyShare {
                 Button {
                     toggleCheck(item)
@@ -910,7 +919,20 @@ struct ListDetailView: View {
                     Label(item.isChecked ? "Mark Uncollected" : "Mark Collected",
                           systemImage: item.isChecked ? "circle" : "checkmark.circle")
                 }
-                if roster.offersAssigning {
+                if !item.isChecked {
+                    Button { toggleCrossOut(item) } label: {
+                        Label(item.isCrossedOut ? "Restore" : "Cross Out",
+                              systemImage: item.isCrossedOut ? "arrow.uturn.backward" : "strikethrough")
+                    }
+                }
+            }
+            if let url = item.link.flatMap(LinkURL.openURL) {
+                Button { linkTarget = LinkTarget(url: url) } label: {
+                    Label("Open Link", systemImage: "safari")
+                }
+            }
+            if !isReadOnlyShare {
+                if roster.offersAssigning && !item.isCrossedOut {
                     Menu {
                         assignMenu(for: item, roster)
                     } label: {
@@ -1570,6 +1592,33 @@ struct ListDetailView: View {
         addOrIncrement(name: bankItem.name, category: bankItem.category)
     }
 
+    // MARK: Cross out
+
+    private var crossOutGesture: CrossOutGesture { .from(crossOutGestureRaw) }
+
+    /// Only an unchecked item, on a list you can edit.
+    private func canCrossOut(_ item: ListItem) -> Bool { !isReadOnlyShare && !item.isChecked }
+
+    /// Double Tap mode defers the row's single tap; collected rows, viewers and edit mode stay instant.
+    private func usesDoubleTap(_ item: ListItem) -> Bool {
+        crossOutGesture == .doubleTap && canCrossOut(item) && editMode != .active
+    }
+
+    /// Crosses an item out or restores it (Settings ▸ Lists ▸ Cross Out With).
+    /// Signs with `myName` on a shared list, as `toggleCheck` signs `checked_by`.
+    private func toggleCrossOut(_ item: ListItem) {
+        guard canCrossOut(item), ListViewSafety.isAvailable(item, in: modelContext) else { return }
+        #if canImport(UIKit)
+        HapticFeedback.impact(.light)
+        #endif
+        withAnimation(.easeInOut(duration: 0.2)) {
+            item.toggleCrossedOut(in: list, myName: syncEngine.myName)
+            list.markAsUpdated()
+        }
+        if list.isSharedRemotely { syncEngine.pushItem(item, listID: list.id) }
+        if list.reminderEnabled { NotificationService.shared.cancelReminderIfComplete(list) }
+    }
+
     // MARK: Toggle Check (with purchase recording)
 
     /// Toggles an item's checked state; on grocery lists (not templates)
@@ -1845,6 +1894,35 @@ struct ListDetailView: View {
 
 // MARK: - Category Section Header
 
+/// The row's VoiceOver actions for crossing out: "Cross Out" / "Restore" as a
+/// custom action, and (Double Tap mode, where the tap waits) an activate that
+/// opens the item at once.
+private struct CrossOutRowAccessibility: ViewModifier {
+    let opensDirectly: Bool
+    let crossOutLabel: String?
+    /// Opens the item's link; nil when it has none (or none worth opening).
+    let openLink: (() -> Void)?
+    let open: () -> Void
+    let crossOut: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            // One block: separate `.accessibilityActions` modifiers would each be
+            // a candidate set, so Open Link and Cross Out share this one.
+            .accessibilityActions {
+                if let crossOutLabel {
+                    Button(crossOutLabel, action: crossOut)
+                }
+                if let openLink {
+                    Button("Open Link", action: openLink)
+                }
+            }
+            .accessibilityAction(.default) {
+                if opensDirectly { open() }
+            }
+    }
+}
+
 /// An aisle's section title in the style, with its item count; also used by
 /// the read-only archived list.
 struct CategorySectionHeader: View {
@@ -2007,7 +2085,8 @@ private struct ListDetailHeader: View {
     var body: some View {
         let theme = Theme.current
         let colors = theme.listColors(list.accentColorHex)
-        let total = list.totalCount
+        // Crossed-out items aren't part of the count (ClearList.countedCount).
+        let total = list.countedCount
         let checked = list.checkedCount
         Group {
             switch theme.style {
@@ -2233,7 +2312,7 @@ private struct PeopleFilterBar: View {
     var body: some View {
         let byKey = ListAssignments.progressByKey(items)
         let withItems = people.filter { byKey[$0.id] != nil }
-        let open = items.filter { !$0.isChecked }
+        let open = items.filter(\.isOpen)
         let upForGrabs = open.filter { $0.assigneeKey == nil }.count
         let leader = isChores ? ListAssignments.leader(among: withItems, in: items) : nil
         ScrollView(.horizontal, showsIndicators: false) {

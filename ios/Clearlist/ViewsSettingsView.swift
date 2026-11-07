@@ -29,6 +29,7 @@ struct SettingsView: View {
     // ── Lists ─────────────────────────────────────────────────────────────
     @AppStorage("clearlist.defaultListType")  private var defaultListTypeRaw = "grocery"
     @AppStorage("clearlist.smartSuggestions") private var smartSuggestions   = true
+    @AppStorage("clearlist.crossOutGesture") private var crossOutGestureRaw = "doubleTap"
 
     // ── Receipts ────────────────────────────────────────────────────────
     @AppStorage("clearlist.autoDetectReceipts") private var autoDetectReceipts = false
@@ -740,7 +741,7 @@ struct SettingsView: View {
     // MARK: – Lists
 
     private var listsSection: some View {
-        Section("Lists") {
+        Section {
             Picker("Default List Type", selection: $defaultListTypeRaw) {
                 ForEach(ListType.allCases) { type in
                     Label(type.displayName, systemImage: listTypeIcon(type))
@@ -749,6 +750,15 @@ struct SettingsView: View {
             }
 
             Toggle("Smart Quantity Suggestions", isOn: $smartSuggestions)
+
+            Picker("Cross Out With", selection: $crossOutGestureRaw) {
+                ForEach(CrossOutGesture.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+            .accessibilityIdentifier("cross-out-gesture")
+        } header: {
+            Text("Lists")
+        } footer: {
+            Text("Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.")
         }
     }
 

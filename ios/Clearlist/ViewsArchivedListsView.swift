@@ -111,7 +111,7 @@ struct ArchivedListsView: View {
                             .lineLimit(1)
 
                         HStack(spacing: 6) {
-                            let total = list.totalCount
+                            let total = list.countedCount
                             Text(total == 0 ? "No items" : "\(total) \(total == 1 ? "item" : "items")")
                                 .font(.app(size: 13))
                                 .foregroundStyle(.secondary)

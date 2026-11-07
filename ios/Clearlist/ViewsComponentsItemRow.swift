@@ -27,7 +27,15 @@ struct ItemRow<AssignControl: View>: View {
     var onOpenLink: ((URL) -> Void)? = nil
     let onToggle: () -> Void
 
-    private var isMine: Bool { assignee?.isMe == true && !item.isChecked }
+    private var isMine: Bool { assignee?.isMe == true && !item.isChecked && !item.isCrossedOut }
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// A crossed-out row fades (0.45, or 0.7 under Increase Contrast / Reduce
+    /// Transparency); the strike carries the meaning. The checkbox and assign
+    /// control stay opaque: they're live controls.
+    private var fade: Double { RowFade.opacity(isCrossedOut: item.isCrossedOut, highContrast: reduceTransparency || contrast == .increased) }
 
     @State private var glowOpacity: Double = 0
 
@@ -43,7 +51,7 @@ struct ItemRow<AssignControl: View>: View {
             if let emoji = ItemEmoji.shown(for: item) {
                 Text(emoji)
                     .font(.app(size: compact ? 17 : 20))
-                    .opacity(item.isChecked ? 0.45 : 1)
+                    .opacity(item.isChecked ? 0.45 : fade)
                     .accessibilityHidden(true)
             }
 
@@ -52,17 +60,21 @@ struct ItemRow<AssignControl: View>: View {
                     Text(item.name)
                         .font(nameFont(theme))
                         .foregroundStyle(item.isChecked ? theme.textSecondary : theme.text)
-                        .strikethrough(item.isChecked, color: theme.textSecondary)
+                        .strikethrough(item.isChecked || item.isCrossedOut,
+                                       color: item.isCrossedOut ? theme.text : theme.textSecondary)
+                        .opacity(fade)
                         .lineLimit(2)
                     if item.photoData != nil {
                         Image(systemName: "camera.fill")
                             .font(.app(size: 11))
                             .foregroundStyle(theme.textTertiary)
+                            .opacity(fade)
                             .accessibilityLabel("Has a photo")
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 secondLine(theme, base)
+                    .opacity(fade)
             }
 
             Spacer(minLength: 6)
@@ -72,6 +84,7 @@ struct ItemRow<AssignControl: View>: View {
                     .font(.appNumber(size: 12))
                     .foregroundStyle(theme.textTertiary)
                     .lineLimit(1)
+                    .opacity(fade)
             }
 
             // ── Link ──────────────────────────────────────────────────
@@ -88,6 +101,7 @@ struct ItemRow<AssignControl: View>: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(theme.field, in: Capsule())
+                    .opacity(fade)
             }
 
             assignControl
@@ -112,6 +126,7 @@ struct ItemRow<AssignControl: View>: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: item.isChecked)
+        .animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)
         .onAppear {
             guard isNewFromCollaborator else { return }
             glowOpacity = 0.22
@@ -163,7 +178,12 @@ struct ItemRow<AssignControl: View>: View {
     @ViewBuilder
     private func secondLine(_ theme: Theme, _ base: Color) -> some View {
         let note = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let assignee, !item.isChecked {
+        if let text = ItemAttribution.crossedOutText(by: item.isCrossedOut ? item.crossedOutBy : nil) {
+            Text(text)
+                .font(.app(size: 12))
+                .foregroundStyle(theme.textTertiary)
+                .lineLimit(1)
+        } else if let assignee, !item.isChecked {
             HStack(spacing: 4) {
                 PersonAvatar(person: assignee, size: 14)
                 Text(assignee.isMe ? "Yours" : assignee.name)

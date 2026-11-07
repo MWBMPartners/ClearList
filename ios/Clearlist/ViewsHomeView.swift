@@ -117,7 +117,7 @@ struct HomeView: View {
         return lists.filter { list in
             guard !list.isPermanent,
                   let completedAt = list.completedAt,
-                  !list.items.isEmpty,
+                  list.countedCount > 0,
                   list.progress >= 1.0,
                   now.timeIntervalSince(completedAt) >= threshold,
                   !dismissedNudgeIDs.contains(list.id.uuidString)
@@ -553,7 +553,7 @@ struct HomeView: View {
                 Text("\(list.name) is done!")
                     .font(.app(size: 15, weight: .semibold))
                     .lineLimit(1)
-                Text("All \(list.totalCount) items checked off. Ready to archive?")
+                Text("All \(list.checkedCount) items checked off. Ready to archive?")
                     .font(.app(size: 13))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -793,7 +793,7 @@ struct HomeView: View {
 
     /// Items still to get across the open lists, and how many lists.
     private var openTotals: (remaining: Int, lists: Int) {
-        (lists.reduce(0) { $0 + max(0, $1.totalCount - $1.checkedCount) }, lists.count)
+        (lists.reduce(0) { $0 + $1.uncheckedCount }, lists.count)
     }
 
     /// The top of the list in each style: Native's subtitle under its large

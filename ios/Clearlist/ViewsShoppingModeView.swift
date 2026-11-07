@@ -893,13 +893,19 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
     /// Set on the row the focus panel shows: a bar in the list's colour links the halves.
     var currentColor: Color? = nil
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    /// Crossed out: struck through and faded, still on the list (UtilitiesCrossOut.swift).
+    private var fade: Double { RowFade.opacity(isCrossedOut: item.isCrossedOut, highContrast: reduceTransparency || contrast == .increased) }
+
     var body: some View {
         HStack(spacing: 16) {
             if let emoji = item.shownEmoji {
                 Text(emoji)
                     .font(.app(size: 40))
                     .frame(width: 52)
-                    .opacity(item.isChecked ? 0.45 : 1)
+                    .opacity(item.isChecked ? 0.45 : fade)
                     .accessibilityHidden(true)
             }
 
@@ -907,7 +913,9 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                 Text(item.name)
                     .font(.app(.title3, weight: .bold))
                     .foregroundStyle(item.isChecked ? Color.secondary : Color.primary)
-                    .strikethrough(item.isChecked, color: .secondary)
+                    .strikethrough(item.isChecked || item.isCrossedOut,
+                                   color: item.isCrossedOut ? .primary : .secondary)
+                    .opacity(fade)
                     .lineLimit(2)
 
                 if let subtitle = item.shoppingSubtitle {
@@ -915,6 +923,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                         .font(subtitleFont)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
+                        .opacity(fade)
                 }
             }
 
@@ -925,6 +934,7 @@ private struct ShoppingModeRow<Item: ShoppingModeItem>: View {
                     .font(.app(.body, weight: .medium))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .opacity(fade)
             }
         }
         .padding(.horizontal, 20)

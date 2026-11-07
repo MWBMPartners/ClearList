@@ -32,7 +32,7 @@ struct HomeListRow: View {
         // Counts walk every item, so derive them once per render.
         let theme = Theme.current
         let colors = theme.listColors(list.accentColorHex)
-        let summary = Summary(list: list, total: list.totalCount, checked: list.checkedCount, yours: yoursCount)
+        let summary = Summary(list: list, total: list.countedCount, checked: list.checkedCount, yours: yoursCount)
 
         switch theme.style {
         case .native: native(theme, summary)
