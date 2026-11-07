@@ -2,6 +2,7 @@ import { BodyError, json, postHandler, readJson, error as jsonError } from "../_
 import { authenticate, jwtUser, type ServiceClient } from "../_shared/auth.ts";
 import { displayHost, normalizeLink } from "./address.ts";
 import { FetchError, safeFetch, type Net } from "./fetch.ts";
+import { iconFits } from "./icon.ts";
 import { parsePreview, type Price } from "./parse.ts";
 
 /** clearlist_reserve_link_preview result (see 20261107120000_item_links). */
@@ -139,7 +140,7 @@ export function createLinkPreviewHandler(store: LinkPreviewStore, net: Net, conf
           try {
             const res = await safeFetch(net, candidate, { ...options, signal: budget, kind: "image", maxBytes: config.maxIconBytes });
             const mimeType = sniffIcon(res.body);
-            if (mimeType) { icon = { mimeType, base64: base64(res.body) }; break; }
+            if (mimeType && iconFits(res.body, mimeType)) { icon = { mimeType, base64: base64(res.body) }; break; }
           } catch { /* no icon is fine */ }
         }
       }

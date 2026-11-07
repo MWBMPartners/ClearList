@@ -4,10 +4,11 @@ import zlib from "node:zlib";
 import { createLinkPreviewHandler, DEFAULT_CONFIG } from "../functions/link-preview/handler.ts";
 import { FetchError, safeFetch } from "../functions/link-preview/fetch.ts";
 import { ogPage, page } from "./link-fixtures.mjs";
+import { gif, ico, jpeg, png, webpLossy } from "./link-icons.mjs";
 
 // The real handler with a recording store and a fake Net serving canned raw HTTP bytes: no network.
 const allowed = { allowed: true, reason: null, retry_after: null };
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 7)]);
+const PNG = png(32, 32);
 
 /** Raw HTTP/1.1 reply bytes. Chunks of [body] are delivered as given when it is an array. */
 function http(status, headers = {}, body = "", reason = "OK") {
@@ -395,14 +396,27 @@ test("success shape, favicon sniffing, budget and refusals", async () => {
 
   // Magic bytes decide, whatever the header says.
   const magic = {
-    "image/x-icon": Buffer.from([0, 0, 1, 0, 1, 0, 16, 16]), "image/gif": Buffer.from("GIF89a....."), "image/jpeg": Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0]),
-    "image/webp": Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 ", "latin1"),
+    "image/x-icon": ico([[16, 16]]), "image/gif": gif(16, 16), "image/jpeg": jpeg(16, 16), "image/webp": webpLossy(16, 16),
   };
   for (const [mimeType, bytes] of Object.entries(magic)) {
     h.site["*"] = path => path === "/icon-32.png" ? http(200, { "Content-Type": "image/png" }, bytes) : html(ogPage);
     r = await h.call();
     assert.equal(r.body.icon.mimeType, mimeType);
   }
+
+  // An icon over 256 either way, or with an unreadable header, is dropped; the next candidate is tried.
+  for (const big of [png(257, 16), png(30000, 30000), gif(16, 300), jpeg(16, 4000), webpLossy(5000, 16), ico([[16, 16]], png(9000, 9000)), Buffer.concat([png(16, 16).subarray(0, 8), Buffer.alloc(40, 7)])]) {
+    h.requests.length = 0;
+    h.site["*"] = path => path === "/icon-32.png" ? http(200, { "Content-Type": "image/png" }, big)
+      : path === "/favicon.ico" ? http(404, {}, "", "Not Found") : html(ogPage);
+    r = await h.call();
+    assert.equal(r.status, 200);
+    assert.equal(r.body.icon, undefined);
+    assert.deepEqual(h.requests.map(q => /^GET (\S+)/.exec(q)[1]), ["/p/1", "/icon-32.png", "/favicon.ico"]);
+  }
+  // A too-large first icon falls through to a fitting /favicon.ico.
+  h.site["*"] = path => path === "/icon-32.png" ? http(200, {}, png(1024, 1024)) : path === "/favicon.ico" ? http(200, {}, ico([[16, 16]])) : html(ogPage);
+  assert.equal((await h.call()).body.icon.mimeType, "image/x-icon");
 
   // SVG (or anything unknown) is skipped; the second try is /favicon.ico, then no icon.
   h.requests.length = 0;
