@@ -99,3 +99,9 @@ yarn-error.log*
 *.ipa
 *.dSYM.zip
 *.dSYM
+
+# ========================
+# Claude Code (local permissions and agent worktrees)
+# ========================
+.claude/settings.local.json
+.claude/worktrees/
