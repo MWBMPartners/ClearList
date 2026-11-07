@@ -1,6 +1,7 @@
 package com.mwbm.clearlist.feature.listdetail
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.cash.turbine.test
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.LinkPreview
@@ -86,6 +87,34 @@ class ListDetailLinkViewModelTest : ViewModelTestBase() {
             advanceTimeBy(2_000)
             runCurrent()
             assertEquals(title, screen.stored().last().name)
+        }
+
+    @Test
+    fun `a late answer with no title writes nothing to the item`() =
+        runTest {
+            linkFetch = {
+                delay(5_000)
+                LinkPreviewOutcome.Unavailable
+            }
+            val screen = screen { it.insertList(groceries, listOf(milk)) }
+            screen.vm.addLink("https://example.com/kettle")
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertEquals("example.com", screen.stored().last().name)
+            val id = screen.stored().last().id
+            screen.store.observeItems(screen.content.list.key).test {
+                awaitItem()
+                // The control: rewriting a row, even to the same values, is seen by the observer.
+                screen.repository.editItem(screen.content.list, id) { it }
+                runCurrent()
+                awaitItem()
+                advanceTimeBy(2_000)
+                runCurrent()
+                // The late answer had no title: no row write.
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals("example.com", screen.stored().last().name)
         }
 
     @Test

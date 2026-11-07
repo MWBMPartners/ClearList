@@ -753,7 +753,7 @@ Success (200, `handler.ts:147-151`):
 ```
 - `title` is always a non-empty string. When the page has none, the host of the final URL is used (`handler.ts:129`).
 - `imageURL`, `price` and `icon` are left out when absent. The price rules are in the design, §3.4.
-- `icon` is the favicon, at most 32 KiB decoded (`handler.ts:42`). Its MIME type comes from its first bytes: `image/png`, `image/x-icon`, `image/gif`, `image/jpeg` or `image/webp` (`handler.ts:61-69`). SVG and anything else is skipped.
+- `icon` is the favicon, at most 32 KiB decoded (`handler.ts:42`). Its MIME type comes from its first bytes: `image/png`, `image/x-icon`, `image/gif`, `image/jpeg` or `image/webp` (`handler.ts:61-69`). SVG and anything else is skipped. An icon whose header (PNG IHDR, GIF logical screen, JPEG start-of-frame, WebP VP8/VP8L/VP8X, the largest ICO entry) is unreadable or declares more than 256 px on a side is dropped (`link-preview/icon.ts`), so a small file can't decode to tens of megabytes; clients decode it at the size they draw it.
 
 Errors are `{"error":<message>,"code":<code>}`. 401 has `{"error"}` only. The shared `postHandler` answers OPTIONS with 204, other methods with 405, and a crash with 500 (`_shared/http.ts:28-39`).
 

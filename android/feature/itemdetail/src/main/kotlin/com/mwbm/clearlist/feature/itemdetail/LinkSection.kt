@@ -1,7 +1,6 @@
 package com.mwbm.clearlist.feature.itemdetail
 
 import android.content.ClipData
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +55,7 @@ import coil3.request.ImageRequest
 import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.MinorUnits
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.core.platform.openLink
 import kotlinx.coroutines.launch
@@ -69,7 +68,7 @@ import kotlinx.coroutines.launch
  *
  * What the field commits goes through [LinkUrl.edit]: empty removes the link, a valid one (a scheme-less one gets
  * `https://`) is stored normalised, and anything else shows the error and keeps the old link. Done on the keyboard, the
- * paste button, or leaving the field with something typed commit. [onSetLink] stores the link, or removes it with null.
+ * paste button, or leaving the field commit; leaving an existing link's field empty removes the link (as iOS does). [onSetLink] stores the link, or removes it with null.
  */
 @Composable
 internal fun LinkSection(
@@ -102,11 +101,17 @@ internal fun LinkSection(
             LinkUrl.Edit.Invalid -> showsError = true
         }
     }
-    Section(stringResource(R.string.link_title)) {
+
+    // Leaving the field commits what was typed; an emptied field of an existing link removes it, a new empty one just
+    // waits so Paste still lands (iOS :103-108).
+    fun onBlur() {
+        if (draft.isNotEmpty() || link != null) commit()
+    }
+    Section(stringResource(R.string.item_link)) {
         Card(Arrangement.spacedBy(0.dp)) {
             when {
                 editing && !readOnly ->
-                    LinkEditor(draft, showsError, onDraft = { draft = it }, onCommit = ::commit, onPasted = {
+                    LinkEditor(draft, showsError, onDraft = { draft = it }, onCommit = ::commit, onBlur = ::onBlur, onPasted = {
                         draft = it
                         commit()
                     })
@@ -157,7 +162,7 @@ private fun AddLinkButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Symbol("link", 15f, accent)
-        BasicText(stringResource(R.string.link_add), style = appText(15f, accent, FontWeight.Medium))
+        BasicText(stringResource(R.string.item_add_link), style = appText(15f, accent, FontWeight.Medium))
     }
 }
 
@@ -168,6 +173,7 @@ private fun LinkEditor(
     showsError: Boolean,
     onDraft: (String) -> Unit,
     onCommit: () -> Unit,
+    onBlur: () -> Unit,
     onPasted: (String) -> Unit,
 ) {
     val labels = systemLabels()
@@ -188,8 +194,8 @@ private fun LinkEditor(
                     .testTag("item-link-field")
                     .focusRequester(focus)
                     .onFocusChanged {
-                        // Done on the keyboard, or tapping away, commits what was typed (iOS :105-108).
-                        if (wasFocused && !it.isFocused && draft.isNotEmpty()) onCommit()
+                        // Done on the keyboard, or tapping away, commits what was typed, and an empty draft clears the link (iOS :105-108).
+                        if (wasFocused && !it.isFocused) onBlur()
                         wasFocused = it.isFocused
                     },
                 textStyle = appText(16f, labels.primary),
@@ -201,7 +207,7 @@ private fun LinkEditor(
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (draft.isEmpty()) {
                             BasicText(
-                                stringResource(R.string.link_placeholder),
+                                stringResource(R.string.item_link_placeholder),
                                 style = appText(16f, tokens.system.placeholder),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -211,7 +217,7 @@ private fun LinkEditor(
                     }
                 },
             )
-            val paste = stringResource(R.string.link_paste)
+            val paste = stringResource(R.string.item_link_paste)
             Box(
                 Modifier
                     .size(TOUCH)
@@ -234,7 +240,7 @@ private fun LinkEditor(
         }
         if (showsError) {
             BasicText(
-                stringResource(R.string.link_error),
+                stringResource(R.string.item_link_invalid),
                 Modifier.testTag("item-link-error"),
                 style = appText(13f, tokens.system.red),
             )
@@ -278,7 +284,7 @@ private fun LinkRow(
                 )
             }
             if (host != null) {
-                val open = stringResource(R.string.link_open)
+                val open = stringResource(R.string.item_open_link)
                 Box(
                     Modifier
                         .size(TOUCH)
@@ -288,7 +294,7 @@ private fun LinkRow(
                     contentAlignment = Alignment.Center,
                 ) { Symbol("arrow.up.right.square", 18f, accent) }
             }
-            val options = stringResource(R.string.link_options)
+            val options = stringResource(R.string.item_link_options)
             Box {
                 Box(
                     Modifier
@@ -305,12 +311,12 @@ private fun LinkRow(
                     containerColor = tokens.colors.surface,
                 ) {
                     if (!readOnly) {
-                        LinkMenuItem(stringResource(R.string.link_edit), "pencil", tokens.colors.text) {
+                        LinkMenuItem(stringResource(R.string.item_edit_link), "pencil", tokens.colors.text) {
                             menuOpen = false
                             onEdit()
                         }
                     }
-                    LinkMenuItem(stringResource(R.string.link_copy), "doc.on.doc", tokens.colors.text) {
+                    LinkMenuItem(stringResource(R.string.item_copy_link), "doc.on.doc", tokens.colors.text) {
                         menuOpen = false
                         scope.launch {
                             clipboard.setClipEntry(
@@ -320,7 +326,7 @@ private fun LinkRow(
                         }
                     }
                     if (!readOnly) {
-                        LinkMenuItem(stringResource(R.string.link_remove), "trash", tokens.system.red) {
+                        LinkMenuItem(stringResource(R.string.item_remove_link), "trash", tokens.system.red) {
                             menuOpen = false
                             onRemove()
                         }
@@ -350,7 +356,7 @@ private fun LinkMenuItem(
 @Composable
 private fun LinkIcon(preview: LinkPreview?) {
     val icon = preview?.icon
-    val bitmap = remember(icon) { icon?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
+    val bitmap = rememberLinkIcon(icon?.base64, 20) { icon?.bytes() }
     if (bitmap != null) {
         Image(bitmap, contentDescription = null, modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).clearAndSetSemantics {})
     } else {
@@ -368,7 +374,7 @@ private fun LinkPreviewCard(
     accent: Color,
     onOpen: () -> Unit,
 ) {
-    val hint = stringResource(R.string.link_preview_hint)
+    val hint = stringResource(R.string.item_link_preview_hint)
     Column(
         Modifier
             .fillMaxWidth()

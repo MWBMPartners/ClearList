@@ -63,6 +63,7 @@ class IosSettingsSourcesTest {
             // ServicesReceiptMaintenance.swift:15, :90: deleting stored receipt photos (Android never stores them); a UI-test seed.
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
             // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
             "clearlist.sharedLists" to "App Group inbox",
             "clearlist.importQueue" to "App Group inbox",

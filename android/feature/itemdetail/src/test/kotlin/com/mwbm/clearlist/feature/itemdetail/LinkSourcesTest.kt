@@ -46,16 +46,21 @@ class LinkSourcesTest {
     fun `the link strings are iOS's words`() {
         val table =
             listOf(
-                listOf("link_title", section, "Text(\"Link\")", "Link"),
-                listOf("link_add", section, "Label(\"Add Link\", systemImage: \"link\")", "Add Link"),
-                listOf("link_placeholder", section, "TextField(\"Paste or type a link\", text: \$draft)", "Paste or type a link"),
-                listOf("link_error", section, "Text(\"Enter a link starting with https://\")", "Enter a link starting with https://"),
-                listOf("link_open", section, ".accessibilityLabel(\"Open Link\")", "Open Link"),
-                listOf("link_options", section, ".accessibilityLabel(\"Link Options\")", "Link Options"),
-                listOf("link_edit", section, "Label(\"Edit Link\", systemImage: \"pencil\")", "Edit Link"),
-                listOf("link_copy", section, "Label(\"Copy Link\", systemImage: \"doc.on.doc\")", "Copy Link"),
-                listOf("link_remove", section, "Label(\"Remove Link\", systemImage: \"trash\")", "Remove Link"),
-                listOf("link_preview_hint", section, ".accessibilityHint(\"Opens the page\")", "Opens the page"),
+                listOf("item_link", section, "Text(\"Link\")", "Link"),
+                listOf("item_add_link", section, "Label(\"Add Link\", systemImage: \"link\")", "Add Link"),
+                listOf("item_link_placeholder", section, "TextField(\"Paste or type a link\", text: \$draft)", "Paste or type a link"),
+                listOf(
+                    "item_link_invalid",
+                    section,
+                    "Text(\"Enter a link starting with https://\")",
+                    "Enter a link starting with https://",
+                ),
+                listOf("item_open_link", section, ".accessibilityLabel(\"Open Link\")", "Open Link"),
+                listOf("item_link_options", section, ".accessibilityLabel(\"Link Options\")", "Link Options"),
+                listOf("item_edit_link", section, "Label(\"Edit Link\", systemImage: \"pencil\")", "Edit Link"),
+                listOf("item_copy_link", section, "Label(\"Copy Link\", systemImage: \"doc.on.doc\")", "Copy Link"),
+                listOf("item_remove_link", section, "Label(\"Remove Link\", systemImage: \"trash\")", "Remove Link"),
+                listOf("item_link_preview_hint", section, ".accessibilityHint(\"Opens the page\")", "open the page"),
                 listOf("item_link_open_host", row, ".accessibilityLabel(\"Open \\(host)\")", "Open %1\$s"),
                 listOf("menu_open_link", screen, "Button(\"Open Link\") { linkTarget = LinkTarget(url: url) }", "Open Link"),
                 listOf("menu_open_link", screen, "Label(\"Open Link\", systemImage: \"safari\")", "Open Link"),
@@ -95,7 +100,8 @@ class LinkSourcesTest {
 
     @Test
     fun `the link metrics are iOS's`() {
-        val chip = swift(row)
+        // Each metric is looked for in the struct it belongs to: `cornerRadius: 12` is also the Add Link button's.
+        val chip = swift(row).substringAfter("struct LinkChip").substringBefore("\n}\n")
         for (line in listOf(
             ".frame(width: 14, height: 14)",
             "cornerRadius: 3",
@@ -103,22 +109,29 @@ class LinkSourcesTest {
             "isChecked ? 0.45 : 1",
             ".app(size: 12, weight: .medium)",
         )) {
-            assertTrue("`$line` isn't in the row", line in chip)
+            assertTrue("`$line` isn't in LinkChip", line in chip)
         }
-        val card = swift(section)
-        for (line in listOf("frame(height: 160)", "cornerRadius: 12", ".lineLimit(3)", "frame(width: 20, height: 20)", "Text(\"Link\")")) {
-            assertTrue("`$line` isn't in the section", line in card)
+        val sectionSwift = swift(section)
+        val card = sectionSwift.substringAfter("struct LinkPreviewCard")
+        for (line in listOf("frame(height: 160)", "cornerRadius: 12", ".lineLimit(3)")) {
+            assertTrue("`$line` isn't in LinkPreviewCard", line in card)
+        }
+        val linkSection = sectionSwift.substringBefore("struct LinkPreviewCard")
+        for (line in listOf("frame(width: 20, height: 20)", "cornerRadius: 4", "Text(\"Link\")")) {
+            assertTrue("`$line` isn't in ItemLinkSection", line in linkSection)
         }
         val code = kotlin("core/designsystem/src/main/kotlin/com/mwbm/clearlist/core/designsystem/component/LinkChip.kt")
         for (line in listOf("size(14.dp)", "RoundedCornerShape(3.dp)", "140.dp", "0.45f", "appText(12f")) {
-            assertTrue(
-                "`$line` isn't in LinkChip",
-                line in code,
-            )
+            assertTrue("`$line` isn't in LinkChip", line in code)
         }
-        val section = kotlin("feature/itemdetail/src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/LinkSection.kt")
-        for (line in listOf("height(160.dp)", "RoundedCornerShape(12.dp)", "maxLines = 3", "size(20.dp)")) {
-            assertTrue("`$line` isn't in LinkSection", line in section)
+        val android = kotlin("feature/itemdetail/src/main/kotlin/com/mwbm/clearlist/feature/itemdetail/LinkSection.kt")
+        val androidCard = android.substringAfter("private fun LinkPreviewCard")
+        for (line in listOf("height(160.dp)", "RoundedCornerShape(12.dp)", "maxLines = 3")) {
+            assertTrue("`$line` isn't in the preview card", line in androidCard)
+        }
+        val androidIcon = android.substringAfter("private fun LinkIcon").substringBefore("private fun LinkPreviewCard")
+        for (line in listOf("size(20.dp)", "RoundedCornerShape(4.dp)", "rememberLinkIcon(icon?.base64, 20)")) {
+            assertTrue("`$line` isn't in the link icon", line in androidIcon)
         }
     }
 }

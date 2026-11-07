@@ -382,6 +382,7 @@ class StringResourcesTest {
                 // VoiceOver's hints, worded to follow TalkBack's "Double-tap to" (M14a).
                 "archive_row_hint" to ".accessibilityHint(\"Shows the list's items\")",
                 "event_card_hint" to ".accessibilityHint(\"Shows the event details\")",
+                "item_link_preview_hint" to ".accessibilityHint(\"Opens the page\")",
                 "header_share_hint" to ".accessibilityHint(\"Manage who it's shared with\")",
                 "assign_hint" to ".accessibilityHint(\"Choose who's getting it\")",
                 // Home's headers, each count's noun worded inline (ViewsHomeView.swift:706-748).
@@ -433,7 +434,7 @@ class StringResourcesTest {
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
                 // Words iOS's system controls say for themselves, which Android's own controls need from the app.
-                "link_paste" to "The Paste button beside the link field, which iOS's PasteButton labels itself for VoiceOver",
+                "item_link_paste" to "The Paste button beside the link field, which iOS's PasteButton labels itself for VoiceOver",
                 "sheet_grabber" to "A sheet's grabber, which UIKit's grabber labels itself for VoiceOver",
                 "sheet_expand" to "TalkBack's action on a sheet's grabber (UIKit's grabber offers its own)",
                 "archive_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",

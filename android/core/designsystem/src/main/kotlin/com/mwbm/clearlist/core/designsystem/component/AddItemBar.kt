@@ -182,7 +182,7 @@ public fun AddItemBar(
             BarIconButton("camera", stringResource(R.string.add_bar_camera), onCameraTap)
             BarIconButton("barcode.viewfinder", stringResource(R.string.add_bar_barcode), onBarcodeTap)
         }
-        MicButton(isRecording, listColors.base, listColors.onTile, onMicTap)
+        MicButton(isRecording, listColors.base, listColors.onTile, enabled = !isBusy, onMicTap)
     }
 }
 
@@ -212,6 +212,8 @@ private fun MicButton(
     isRecording: Boolean,
     listBase: Color,
     onListBase: Color,
+    // Dictation would fill the disabled field, then the link's add clears it (ViewsListDetailView.swift:2728).
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val tokens = ClearlistTheme.tokens
@@ -253,7 +255,7 @@ private fun MicButton(
             .size(bar.micSize)
             .clip(bar.micShape)
             .then(if (bar.micFilled) Modifier.background(fill, bar.micShape) else Modifier)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

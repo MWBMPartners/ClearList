@@ -33,6 +33,7 @@ import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.LinkPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -184,6 +185,27 @@ class LinkSectionScreenTest {
         compose.onNodeWithText("£239.00").assertIsDisplayed()
         tag("item-link-preview").performClick()
         assertEquals(Uri.parse(kettle), checkNotNull(shadowOf(app).nextStartedActivity).data)
+    }
+
+    @Test
+    fun `the preview card makes room for its picture, 160 dp tall, when it has one`() {
+        val preview = LinkPreview(title = "Le Creuset Signature Kettle")
+        withLink(preview = preview)
+        show()
+        val without =
+            tag("item-link-preview")
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .size.height
+        state = state.copy(linkPicture = LinkPicture(ItemGallery.photo().jpeg))
+        compose.waitForIdle()
+        val with =
+            tag("item-link-preview")
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .size.height
+        val picture = 160 * compose.density.density
+        assertTrue("$with vs $without", with - without >= picture.toInt())
     }
 
     @Test

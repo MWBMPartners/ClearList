@@ -1,6 +1,5 @@
 package com.mwbm.clearlist.feature.listdetail
 
-import android.graphics.BitmapFactory
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
@@ -37,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +66,7 @@ import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
 import com.mwbm.clearlist.core.designsystem.component.SwipeAction
 import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
+import com.mwbm.clearlist.core.designsystem.component.rememberLinkIcon
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistDurations
@@ -456,9 +455,9 @@ internal fun ItemRowFor(
     val context = LocalContext.current
     val link = item.link
     val host = link?.let(LinkUrl::displayHost)
-    val iconBytes = link?.let { state.linkPreviews[it] }?.icon
-    // The page's cached favicon, decoded once per icon; a row never touches the network for it.
-    val icon = remember(iconBytes) { iconBytes?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
+    val iconSource = link?.let { state.linkPreviews[it] }?.icon
+    // The page's cached favicon, decoded off the main thread at 14 dp and kept in LinkIcons; a row never touches the network for it.
+    val icon = rememberLinkIcon(iconSource?.base64, 14) { iconSource?.bytes() }
     ItemRow(
         name = item.name,
         isChecked = item.isChecked,

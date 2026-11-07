@@ -1058,9 +1058,12 @@ public class ListDetailViewModel
             if (preview == null) {
                 work.launch {
                     val late = linkPreviews.load(link).await()
-                    repository.editItem(content.list, item.id) { current ->
-                        LinkItemNaming.lateName(current.name, host, current.link, link, late?.title)?.let { current.copy(name = it) }
-                            ?: current
+                    // Nothing is saved (no row write, no queued upsert) unless the name is to change.
+                    val current = store.items(content.list.key).firstOrNull { it.id == item.id } ?: return@launch
+                    if (LinkItemNaming.lateName(current.name, host, current.link, link, late?.title) == null) return@launch
+                    repository.editItem(content.list, item.id) { latest ->
+                        // Re-checked against the row as stored now, which may have changed since it was read.
+                        LinkItemNaming.lateName(latest.name, host, latest.link, link, late?.title)?.let { latest.copy(name = it) } ?: latest
                     }
                 }
             }
