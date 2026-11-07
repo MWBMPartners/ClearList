@@ -469,9 +469,9 @@ services with server-held keys, and a shared server-side cache.
   link-preview limit count only their own endpoints.
 - **The service-only cache.** `clearlist_apple_cache(key, value, expires_at)`
   holds Apple's public answers, shared by every account: no user id; Maps keys
-  are `places:v1:<op>:` plus the SHA-256 of the request's parts, so free text
+  are `places:v1:<op>:` plus a hash of the request's parts, so free text
   is never stored; weather keys carry only coordinates rounded to 0.01° and
-  the zone. RLS is on with only the restrictive active-account policy and no
+  the zone (both now HMAC-keyed: see the security review below). RLS is on with only the restrictive active-account policy and no
   permissive one, and every client privilege is revoked (anon and
   authenticated hold none of SELECT … TRIGGER), so clients can neither read
   it nor plant a forged answer or breaker. Keys must match
@@ -506,6 +506,7 @@ services with server-held keys, and a shared server-side cache.
   pauses place search or weather for everyone until Apple's `Retry-After`.
   The shared cache and the device caches soften it; a global daily cap would
   bound it. Watching the quotas after release is a ROLLOUT.md step.
+  (Superseded: the security review below adds that global budget.)
 - **Still to check on staging.** As for link previews, the "simultaneous"
   test is a smoke test (PGlite serialises connections); a two-connection race
   past the hourly limit is a ROLLOUT.md smoke check, with Apple's own answers
@@ -523,3 +524,116 @@ services with server-held keys, and a shared server-side cache.
   cache table with its policy, indexes and service grants, and the three RPCs,
   with no other function body, policy or grant changed), and the place, dates
   and three RPCs in `full-schema.test.mjs`'s every-RPC run.
+
+## 7 November: places and weather security review (local only, not deployed)
+
+A review of the M4 backend (commit `fc9301d1`) found that one request could
+spend far more of Apple's quotas than it was charged for, that one Apple 429
+took both features down for an hour, and that the cache's keys could be
+matched to users. `20261107140100_apple_call_budget` (step A, straight after
+`20261107140000`, which is unchanged) and the functions fix them. Line numbers
+are the fixed files'.
+
+- **1 (high): a request reserved one call and made up to 13.** A 31-day
+  weather range past the forecast made 1 forecast and 12 history calls, and
+  moving the coordinates by 0.01° or the zone defeated the cache: about 7,200
+  WeatherKit calls a day per account. Fixed: the handlers read the cache
+  first and reserve the calls they will make, as `p_cost` on the new
+  `clearlist_reserve_apple_call(p_user, p_service, p_cost DEFAULT 1)`
+  (0-12; a cache hit is 0 and counts once against the account): the forecast
+  as `weather` (`weather/handler.ts:152`), history windows as the new, small
+  `weather-history` service (`:234`; 12 a minute, 36 an hour, 60 a day), at
+  most 12 a request (`:226`). A global budget per UTC day in the new
+  service-only `clearlist_apple_budget` refuses Apple calls (never cache hits)
+  for every account once spent: Maps 20,000, WeatherKit 12,900, about 80% of
+  Apple's quotas, as constants in the function. The budget row's lock
+  serialises reservations per product. A request writes at most one put of
+  100 rows (`_shared/apple.ts:155-161`). Worst case per account a day is now
+  600 forecasts and 60 history calls, and all accounts together stay under
+  the budget.
+- **2: the same budget protects Maps** (places 1000 a day and eta 600 a day
+  per account had no ceiling across accounts).
+- **3: the breaker turned one 429 into an outage.** Cache hits were refused
+  while it was up, it lasted an hour without `Retry-After`, and nothing
+  limited bursts. Fixed: L1 and table hits are served while Apple is paused
+  (`places/handler.ts:183-186`, `weather/handler.ts:150-151`, `:227-228`); the
+  breaker is Apple's `Retry-After` clamped to 60-900 s, else 120 s
+  (`_shared/apple.ts:206-209`); and the reservation caps each account per
+  minute (places 30, eta 20, weather 20, weather-history 12).
+- **4: history windows swallowed 429s and refusals** (all windows 429: a 200
+  after 12 calls and no breaker; a revoked key: 24 calls). Fixed: a 429 or a
+  refused key on any window stops the rest, aborts calls in flight
+  (`weatherkit.ts:54` sends nothing once aborted) and stores the breaker or a
+  shared `*:v1:refused` entry for 600 s (`weather/handler.ts:241-269`,
+  `:74-85`); a refused Maps exchange or call does the same
+  (`places/handler.ts:203-206`). While it stands both ops of both functions
+  answer `*_unconfigured` without calling Apple. Now: 3 calls for all-429
+  windows, at most 6 for a revoked key (the windows already in flight, each
+  with its one retry), then none for 10 minutes.
+- **5 (privacy): unsalted SHA-256 keys.** With database access, usage rows
+  (user, time) joined to cache rows' expiries tied users to keys, and short
+  queries or a home's coordinates could be guessed and checked. Fixed: keys
+  are HMAC-SHA-256 (`_shared/apple.ts:175-194`) with `CACHE_KEY_SECRET`, or
+  a key derived from `SUPABASE_SERVICE_ROLE_KEY` with HKDF-SHA-256 and a fixed
+  info string; weather's forecast and day keys too, so the table holds no
+  query, coordinate or zone. eta answers (origin at 6 decimals and the hour)
+  stay in isolate memory only (`places/handler.ts:143`, `:219`). Every cache
+  expiry is rounded up to the next 10 minutes, so a row no longer dates its
+  writer's call; breaker entries carry their own `until` and forecasts their
+  fetch time, so neither lasts longer for it.
+- **6: geocode by text and by completion could share a key.** Fixed with
+  `"q"` / `"c"` parts (`places/handler.ts:106`, `:111`); a completion is keyed
+  by the path actually called.
+- **7: L1 could outlive the table** (a table hit stayed a day in memory).
+  Fixed: `clearlist_apple_cache_get` returns each row's remaining seconds and
+  L1 keeps a hit for at most that and 10 minutes (`_shared/apple.ts:145`).
+- **8: Maps token sharing.** Sharers of one exchange used the first caller's
+  signal (502 instead of 504): the exchange now has its own 8 s timeout and
+  each caller races its own deadline (`maps.ts:31`, `:71-81`); a 429 on
+  `/v1/token` trips the breaker (`maps.ts:54`); a refused token is cleared
+  only if it is still the cached one (`maps.ts:103-105`; WeatherKit's too,
+  `weatherkit.ts:60`).
+- **9: users were charged while Apple was down.** The pauses are checked
+  before reserving, and a miss then answers 503 uncharged
+  (`places/handler.ts:189-192`, `weather/handler.ts:151`, `:285-288`).
+- **10 (SQL): any end date was accepted.** `grocery_lists_event_end_at_finite`
+  (validated) and `grocery_lists_event_at_finite` (`NOT VALID`, with a
+  ROLLOUT.md pre-check) refuse `infinity`, and the event trigger also drops an
+  end more than 366 days after the start (its body copied from
+  `20261107140000` with that one condition added).
+- **11: the time zone data's licence.** The vendored `tz-lookup` code is
+  CC0, but its boundary table comes from timezone-boundary-builder, whose data
+  is ODbL-1.0 from OpenStreetMap. The header and `_shared/README.md` now say
+  so, with the upstream `tz.js` SHA-256 and the one change made; ROLLOUT.md
+  asks the owner to place the OpenStreetMap credit in the apps.
+- Tests: `apple-quota.test.mjs` (cost-weighted reservations and their
+  `retry_after`, the per-minute caps, the history limit, the global budget
+  with its refusals, cache-hit exemption, pruning and table privileges,
+  rounded expiries and the read's `ttl`, and a catalog diff of the new file),
+  `list-places.test.mjs` (the 366-day rule and infinite dates),
+  `places-handler` and `weather-handler` (hits while paused, breaker expiry
+  and re-arming on a TTL-honouring store, history 429s and refusals, costs,
+  HMAC keys, eta in memory only, L1 bounds, per-caller deadlines),
+  `places-timezone` (the HMAC and HKDF derivation against Node's crypto) and
+  `apple-logs.test.mjs` (every console method spied while fetches, Apple,
+  the cache and the reservation fail with URLs, tokens, queries and
+  coordinates in their messages: none reaches a log). Each new SQL rule and
+  handler fix was weakened in a scratch copy, seen to fail a test, and
+  restored (`cmp`).
+- **Residual risks.** The budget counts our calls, not Apple's: Maps token
+  exchanges (at most one per isolate every 28 minutes) and attribution
+  fetches aren't counted, and Apple's quota day may not be UTC's, so the
+  20% headroom covers them; ROLLOUT.md's smoke check 13 compares the two.
+  Free accounts can still share out the budget: about 20 accounts at their
+  weather and history limits (660 calls a day each), or 13 at their places
+  and eta limits (1,600), could spend a day's budget and pause the feature
+  for everyone until UTC midnight (cache hits still served); the budget bounds
+  Apple's bill and quota, not who gets it. A two-connection race on the
+  budget row is a staging check, as for the per-account lock. HMAC keys protect against a database
+  reader without the Edge secrets; anyone holding the service-role key can
+  derive the HMAC key when `CACHE_KEY_SECRET` is unset. Clients clamp a 503's
+  `retryAfter` to at least an hour (design §4.3), so a 2-minute breaker still
+  hides the strip for an hour on that device. Neither app's timestamp parser
+  reads `"infinity"`; with the CHECKs no new row can carry it, and the
+  pre-check finds old ones. `ServerBounds.eventEnd` on both platforms doesn't
+  apply the 366-day rule yet (`android/docs/API_CONTRACT.md` §2.1).

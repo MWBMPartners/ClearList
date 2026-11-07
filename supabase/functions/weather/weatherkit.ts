@@ -1,7 +1,7 @@
 /** WeatherKit REST: developer token, calls, and reductions of Apple's days and hours to ours. */
 
 import { signES256 } from "../_shared/jwt.ts";
-import { round } from "../_shared/apple.ts";
+import { BREAKER_DEFAULT, round } from "../_shared/apple.ts";
 import { addDays, localDate, startOfLocalDay } from "../_shared/timezone.ts";
 
 export interface WeatherConfig {
@@ -18,7 +18,7 @@ export const WEATHER_HOST = "https://weatherkit.apple.com";
 export class WeatherError extends Error {
   kind: "refused" | "quota" | "failed";
   retryAfter: number;
-  constructor(kind: "refused" | "quota" | "failed", retryAfter = 3600) {
+  constructor(kind: "refused" | "quota" | "failed", retryAfter = BREAKER_DEFAULT) {
     super(`WeatherKit ${kind}`);
     this.kind = kind;
     this.retryAfter = retryAfter;
@@ -46,15 +46,18 @@ export function resetWeatherToken(): void {
 }
 
 /** GET [url] with the developer token. A 401/403 drops the token, re-signs and retries once; a second refusal throws
- *  "refused". 429 throws "quota" with [retryAfter]'s seconds. Returns the parsed JSON. */
+ *  "refused". 429 throws "quota" with [retryAfter]'s seconds. Returns the parsed JSON. Nothing is sent once [signal]
+ *  has aborted (a sibling history window that hit the quota or a refusal aborts it). */
 async function weatherJson(fetcher: typeof fetch, config: WeatherConfig, url: string, nowMs: number, signal: AbortSignal,
   retryAfter: (res: Response) => number): Promise<unknown> {
   for (let attempt = 0; attempt < 2; attempt++) {
+    signal.throwIfAborted();
     const token = await weatherToken(config, Math.floor(nowMs / 1000));
     const res = await fetcher(url, { headers: { Authorization: `Bearer ${token}` }, signal });
     if (res.status === 401 || res.status === 403) {
       await res.body?.cancel();
-      cached = null;
+      // Unless another call has already re-signed it.
+      if (cached?.jwt === token) cached = null;
       continue;
     }
     if (res.status === 429) {

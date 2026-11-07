@@ -62,12 +62,12 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (twenty files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty-one files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Eleven step A files sort after the drop
+file, waits for the legacy-table export. Twelve step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
-`20261107120000`, `20261107130000`, `20261107140000`), so production applies
+`20261107120000`, `20261107130000`, `20261107140000`, `20261107140100`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -98,7 +98,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last five (20261027120000 onwards):
+# lists only the last six (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -119,6 +119,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261107120000_item_links
 #   20261107130000_list_item_cross_out
 #   20261107140000_list_places_and_weather
+#   20261107140100_apple_call_budget
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -217,6 +218,29 @@ without them gets PGRST204 for every list that has an end or a place. Older
 apps never send the columns and ignore them in replies, so nothing already
 installed is affected. Then deploy `places` and `weather` ("Apple Maps and
 WeatherKit" below), which call the new RPCs.
+`20261107140100` (straight after `20261107140000`, in the same push) bounds
+what those functions can spend of Apple's quotas and hardens the cache and the
+event dates. It replaces `clearlist_reserve_apple_call(p_user, p_service)`
+with `(p_user, p_service, p_cost DEFAULT 1)`: a request costs the Apple calls
+it will make (0 for a cache hit, which still counts once against the
+account), per account a minute, an hour and a day (places 30 / 240 / 1000,
+eta 20 / 120 / 600, weather 20 / 120 / 600, and typical days' history windows
+under `weather-history`, 12 / 36 / 60), and Apple calls also spend a global
+budget per UTC day in the new service-only `clearlist_apple_budget` (no user;
+RLS on, no grants): Maps (places and eta) 20,000, 80% of the Maps Server
+API's 25,000 a day; WeatherKit (weather and history) 12,900, 80% of 500,000 a
+month over 31 days. Past it, Apple calls answer 503 `*_unavailable` until UTC
+midnight while cache hits are still served. The budgets are constants at the
+top of the function: change them with a new migration that replaces it. The
+cache read now returns each entry's remaining seconds (`{key: {value, ttl}}`),
+and every cache expiry is rounded up to the next 10 minutes, so a row no
+longer dates its writer's call. `grocery_lists` gains
+`grocery_lists_event_end_at_finite` (validated: the column is new) and
+`grocery_lists_event_at_finite` (`NOT VALID`; see "Text bounds" below for its
+pre-check), and the event trigger also drops an end more than 366 days after
+the start. Nothing calls the replaced functions before `places` and `weather`
+are deployed, so the new signature and reply shape break no deployed caller;
+it changes no rows.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -391,6 +415,16 @@ fail on every retry. Review and shorten those rows with the service role before
 step A. If all are zero, `ALTER TABLE ... VALIDATE CONSTRAINT ...` may follow
 later.
 
+`20261107140100` adds `grocery_lists_event_at_finite`, a `NOT VALID`
+`CHECK (isfinite(event_at))`, the same way. No app writes `infinity`, but the
+REST API accepts it, so count the rows it would refuse read-only before step A
+(any is the same stop condition; clear such an `event_at` with the service
+role first):
+
+```sql
+SELECT count(*) AS infinite_event_at FROM grocery_lists WHERE NOT isfinite(event_at);
+```
+
 ## Configure Apple and deploy
 
 Set a protected local environment file outside the checkout with the server-only
@@ -472,15 +506,21 @@ minute. Members choose in Settings → Shared List Alerts.
 
 ## Apple Maps and WeatherKit (places, weather)
 
-`20261107140000` (step A) and the `places` and `weather` functions give
-Android its place search (the iPhone searches with MapKit on the device) and
-both apps the list header's weather strip. Both functions check the JWT at
-the gateway and with getUser, take the account's reservation before any
-Apple call, and share the service-only `clearlist_apple_cache` (Maps answers
-24 h, forecasts 3 h, typical days 30 days, attribution 7 days). An Apple 429
-stores a breaker entry (`places:v1:quota` / `weather:v1:quota`) that stops
-every account's calls for Apple's `Retry-After` (else an hour). Access tokens
-stay in each isolate's memory, never in the database.
+`20261107140000` and `20261107140100` (step A) and the `places` and `weather`
+functions give Android its place search (the iPhone searches with MapKit on the
+device) and both apps the list header's weather strip. Both functions check
+the JWT at the gateway and with getUser, reserve the Apple calls a request
+will make before making them (per account a minute, an hour and a day, and a
+global budget per UTC day of about 80% of Apple's quota: Maps 20,000,
+WeatherKit 12,900), and share the service-only `clearlist_apple_cache`
+(autocomplete and geocode answers 24 h, forecasts 3 h, typical days 30 days,
+attribution 7 days; eta answers stay in isolate memory). Cache keys are
+HMAC-SHA-256 of the request, so the table holds no query, coordinate or zone.
+An Apple 429 stores a breaker entry (`places:v1:quota` / `weather:v1:quota`)
+that stops every account's Apple calls for Apple's `Retry-After` clamped to
+1-15 minutes (else 2 minutes), and a refused key a `*:v1:refused` entry that
+stops them for 10 minutes; cache hits are still served meanwhile. Access
+tokens stay in each isolate's memory, never in the database.
 
 1. **Apple Developer → Certificates, Identifiers & Profiles** (owner):
    - **Identifiers → Services IDs**: a WeatherKit Service ID (for example
@@ -496,14 +536,21 @@ stay in each isolate's memory, never in the database.
    ```sh
    # CLEARLIST_APPLE_SERVICES_ENV_FILE holds WEATHERKIT_SERVICE_ID,
    # WEATHERKIT_KEY_ID, WEATHERKIT_PRIVATE_KEY, MAPS_KEY_ID and
-   # MAPS_PRIVATE_KEY, and optionally WEATHERKIT_TYPICAL=off.
+   # MAPS_PRIVATE_KEY, and optionally WEATHERKIT_TYPICAL=off and
+   # CACHE_KEY_SECRET.
    supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_APPLE_SERVICES_ENV_FILE"
    ```
 
    `APPLE_TEAM_ID` is already set, for Sign in with Apple ("Configure Apple
    and deploy" above); both functions read it too. `WEATHERKIT_TYPICAL=off`
    turns typical days off (the strip then shows forecast days only) with a
-   secret change and no deploy.
+   secret change and no deploy. `CACHE_KEY_SECRET` is optional: the HMAC
+   secret for the shared cache's keys (any long random string, for example
+   `openssl rand -base64 32`). Without it the functions derive one from
+   `SUPABASE_SERVICE_ROLE_KEY` (always present in Edge) with HKDF-SHA-256 and
+   a fixed info string. Setting or rotating it, or rotating the service-role
+   key while it is unset, only empties the cache (every key changes; old rows
+   expire unread); nothing else depends on it.
 3. Deploy, after step A:
 
    ```sh
@@ -540,18 +587,35 @@ stay in each isolate's memory, never in the database.
       coordinates (check their precision, which matching relies on).
    10. Without the secrets, both functions give 503 `*_unconfigured`, and the
        apps show no strip and no Find on Map.
-   11. An unauthenticated request fails 401, the 241st `places` request in an
-       hour fails 429 `rate_limited` with `retryAfter`, and the function logs
+   11. An unauthenticated request fails 401, the 31st `places` request in a
+       minute fails 429 `rate_limited` with `retryAfter`, and the function logs
        carry codes only (no query, coordinate or token).
    12. Two real connections racing one account past the hourly limit: only
        the limit's worth are allowed (the advisory lock; PGlite can't show it).
+       Likewise two accounts racing the last of a product's daily budget
+       (set `clearlist_apple_budget.calls` near it on staging): only what is
+       left is allowed (the budget row's lock).
    13. Watch the Maps (25,000 calls a day, shared with MapKit JS) and
        WeatherKit (500,000 a month) quotas in the Apple Developer account for
-       a week after release.
+       a week after release, next to our own count
+       (`SELECT * FROM clearlist_apple_budget ORDER BY day DESC`, as the
+       database owner; Maps token exchanges, at most one per isolate every
+       28 minutes, aren't counted there). If Apple's numbers run higher, or
+       the app's audience grows, change the budget constants in a new
+       migration that replaces `clearlist_reserve_apple_call`.
 5. Before release the owner confirms that the 24 h Maps cache and the stored
    place IDs and coordinates are within the Maps Server API terms, and the
    3 h and 30-day weather caches within WeatherKit's
    (`docs/plans/designs/M4-places-weather.md` §6).
+6. **OpenStreetMap credit (owner decides where).** Every place's time zone
+   (`tz`, stored as `place_tz`) comes from the vendored `tz-lookup`, whose
+   boundary table is derived from timezone-boundary-builder's data, licensed
+   ODbL-1.0 and built from OpenStreetMap (`supabase/functions/_shared/README.md`).
+   ODbL asks for a notice wherever a work produced from it is used publicly:
+   add "Time zone boundaries © OpenStreetMap contributors (ODbL), via
+   timezone-boundary-builder" where both apps credit third-party data (for
+   example Settings › About or Acknowledgements, and the website's legal
+   page) before release.
 
 ## Android (`android/`)
 

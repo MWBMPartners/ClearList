@@ -15,7 +15,8 @@ export function isTimeZone(id: unknown): id is string {
   }
 }
 
-/** The zone at a coordinate (vendored CC0 lookup); `Etc/GMT±n` from the longitude if the lookup fails. */
+/** The zone at a coordinate (the vendored lookup: CC0 code, ODbL boundary data, see README.md); `Etc/GMT±n` from the
+ *  longitude if the lookup fails. */
 export function timeZoneAt(lat: number, lng: number): string {
   try {
     const zone = tzlookup(lat, lng);

@@ -656,12 +656,21 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     for (const service of ["places", "eta", "weather"]) {
       assert.deepEqual((await db.query("SELECT clearlist_reserve_apple_call($1,$2) AS r", [owner, service])).rows[0].r, { allowed: true, reason: null, retry_after: null }, service);
     }
-    const forecastKey = "weather:v1:forecast:41.39,2.17:Europe/Madrid", geoKey = "places:v1:geo:" + "0".repeat(64);
+    // The functions' own calls: a cache hit (cost 0) and history windows (cost 3), named as they send them.
+    assert.deepEqual((await db.query("SELECT clearlist_reserve_apple_call(p_user => $1, p_service => 'places', p_cost => 0) AS r", [owner])).rows[0].r,
+      { allowed: true, reason: null, retry_after: null });
+    assert.deepEqual((await db.query("SELECT clearlist_reserve_apple_call(p_user => $1, p_service => 'weather-history', p_cost => 3) AS r", [owner])).rows[0].r,
+      { allowed: true, reason: null, retry_after: null });
+    const forecastKey = "weather:v1:forecast:" + "f".repeat(64), geoKey = "places:v1:geo:" + "0".repeat(64);
     await db.query("SELECT clearlist_apple_cache_put($1)", [[{ key: forecastKey, value: { fetchedAt: 1, days: [], hours: [] }, ttl: 10800 }, { key: geoKey, value: null, ttl: 86400 }]]);
-    assert.deepEqual((await db.query("SELECT clearlist_apple_cache_get($1) AS r", [[forecastKey, geoKey, "weather:v1:quota"]])).rows[0].r,
+    const hits = (await db.query("SELECT clearlist_apple_cache_get($1) AS r", [[forecastKey, geoKey, "weather:v1:quota"]])).rows[0].r;
+    assert.deepEqual(Object.fromEntries(Object.entries(hits).map(([k, hit]) => [k, hit.value])),
       { [forecastKey]: { fetchedAt: 1, days: [], hours: [] }, [geoKey]: null });
+    // Each hit carries its row's remaining seconds: the TTL, rounded up to the next 10 minutes.
+    assert.ok(hits[forecastKey].ttl >= 10799 && hits[forecastKey].ttl <= 10800 + 600, `${hits[forecastKey].ttl}`);
+    assert.ok(hits[geoKey].ttl >= 86399 && hits[geoKey].ttl <= 86400 + 600, `${hits[geoKey].ttl}`);
     await asUser(owner);
-    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 6);
+    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 10);
     assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
     await admin();
   } finally { await db.close(); }

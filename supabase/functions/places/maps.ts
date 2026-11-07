@@ -1,7 +1,7 @@
 /** Apple Maps Server API: access tokens, calls, and the mappers from Apple's replies to ours. */
 
 import { signES256 } from "../_shared/jwt.ts";
-import { round } from "../_shared/apple.ts";
+import { BREAKER_DEFAULT, round } from "../_shared/apple.ts";
 import { timeZoneAt } from "../_shared/timezone.ts";
 
 export interface MapsConfig {
@@ -17,7 +17,7 @@ export const MAPS_HOST = "https://maps-api.apple.com";
 export class MapsError extends Error {
   kind: "refused" | "quota" | "failed";
   retryAfter: number;
-  constructor(kind: "refused" | "quota" | "failed", retryAfter = 3600) {
+  constructor(kind: "refused" | "quota" | "failed", retryAfter = BREAKER_DEFAULT) {
     super(`Apple Maps ${kind}`);
     this.kind = kind;
     this.retryAfter = retryAfter;
@@ -27,24 +27,34 @@ export class MapsError extends Error {
 let cached: { key: string; accessToken: string; expiresAt: number } | null = null;
 let inflight: { key: string; promise: Promise<string> } | null = null;
 
+/** The token exchange's own deadline: it is shared, so no one caller's deadline may cut it short. */
+const EXCHANGE_TIMEOUT_MS = 8000;
+
 /** Tests only: forget the cached access token. */
 export function resetMapsToken(): void {
   cached = null;
   inflight = null;
 }
 
-async function exchange(fetcher: typeof fetch, config: MapsConfig, now: number, signal: AbortSignal): Promise<string> {
+async function exchange(fetcher: typeof fetch, config: MapsConfig, now: number, retryAfter: (res: Response) => number): Promise<string> {
   const seconds = Math.floor(now / 1000);
   const jwt = await signES256(
     { alg: "ES256", kid: config.keyID, typ: "JWT" },
     { iss: config.teamID, iat: seconds, exp: seconds + 300, scope: "server_api" },
     config.privateKey,
   );
-  const res = await fetcher(`${MAPS_HOST}/v1/token`, { headers: { Authorization: `Bearer ${jwt}` }, signal });
+  const res = await fetcher(`${MAPS_HOST}/v1/token`, {
+    headers: { Authorization: `Bearer ${jwt}` }, signal: AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
+  });
   if (res.status === 401 || res.status === 403) {
     await res.body?.cancel();
     console.error("Apple Maps refused the key");
     throw new MapsError("refused");
+  }
+  if (res.status === 429) {
+    const seconds = retryAfter(res);
+    await res.body?.cancel();
+    throw new MapsError("quota", seconds);
   }
   if (!res.ok) {
     await res.body?.cancel();
@@ -57,17 +67,31 @@ async function exchange(fetcher: typeof fetch, config: MapsConfig, now: number, 
   return body.accessToken;
 }
 
-/** The Maps access token: cached until two minutes before Apple's expiry; concurrent callers share one exchange. */
+/** [promise], or [signal]'s reason as soon as it aborts: each caller of a shared exchange keeps its own deadline. */
+function within<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    promise.then(
+      value => { signal.removeEventListener("abort", abort); resolve(value); },
+      error => { signal.removeEventListener("abort", abort); reject(error); },
+    );
+  });
+}
+
+/** The Maps access token: cached until two minutes before Apple's expiry; concurrent callers share one exchange,
+ *  each within its own [signal]. */
 export async function mapsAccessToken(fetcher: typeof fetch, config: MapsConfig, now: number, signal: AbortSignal,
-  fresh = false): Promise<string> {
+  retryAfter: (res: Response) => number, fresh = false): Promise<string> {
   const key = `${config.teamID}:${config.keyID}`;
   if (!fresh && cached && cached.key === key && now < cached.expiresAt - 120_000) return cached.accessToken;
-  if (!fresh && inflight && inflight.key === key) return inflight.promise;
-  const promise = exchange(fetcher, config, now, signal).finally(() => {
+  if (!fresh && inflight && inflight.key === key) return within(inflight.promise, signal);
+  const promise = exchange(fetcher, config, now, retryAfter).finally(() => {
     if (inflight?.promise === promise) inflight = null;
   });
   inflight = { key, promise };
-  return promise;
+  return within(promise, signal);
 }
 
 /** GET [pathAndQuery] on the Maps API. */
@@ -75,23 +99,29 @@ export function mapsGet(fetcher: typeof fetch, token: string, pathAndQuery: stri
   return fetcher(`${MAPS_HOST}${pathAndQuery}`, { headers: { Authorization: `Bearer ${token}` }, signal });
 }
 
+/** Forgets [token] unless another request has already replaced it. */
+function drop(token: string): void {
+  if (cached?.accessToken === token) cached = null;
+}
+
 /** A Maps call's JSON. A 401 with a cached token re-exchanges and retries once. Throws [MapsError]. */
 export async function mapsJson(fetcher: typeof fetch, config: MapsConfig, pathAndQuery: string, now: number,
   signal: AbortSignal, retryAfter: (res: Response) => number): Promise<unknown> {
   const wasCached = cached !== null && cached.key === `${config.teamID}:${config.keyID}` && now < cached.expiresAt - 120_000;
-  let token = await mapsAccessToken(fetcher, config, now, signal);
+  let token = await mapsAccessToken(fetcher, config, now, signal, retryAfter);
   let res = await mapsGet(fetcher, token, pathAndQuery, signal);
   if (res.status === 401) {
     await res.body?.cancel();
-    cached = null;
+    drop(token);
     if (!wasCached) {
       console.error("Apple Maps refused the key");
       throw new MapsError("refused");
     }
-    token = await mapsAccessToken(fetcher, config, now, signal, true);
+    token = await mapsAccessToken(fetcher, config, now, signal, retryAfter, true);
     res = await mapsGet(fetcher, token, pathAndQuery, signal);
     if (res.status === 401) {
       await res.body?.cancel();
+      drop(token);
       console.error("Apple Maps refused the key");
       throw new MapsError("refused");
     }
@@ -103,6 +133,7 @@ export async function mapsJson(fetcher: typeof fetch, config: MapsConfig, pathAn
   }
   if (res.status === 403) {
     await res.body?.cancel();
+    console.error("Apple Maps refused the key");
     throw new MapsError("refused");
   }
   if (!res.ok) {

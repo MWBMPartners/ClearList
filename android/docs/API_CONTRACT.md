@@ -199,9 +199,9 @@ Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound),
 | `created_at` | timestamptz | NOT NULL default now() | — |
 | `updated_at` | timestamptz | NOT NULL default now(); trigger `set_updated_at` on UPDATE | S/R |
 | `last_modified_by` | uuid | trigger sets it to `auth.uid()` | S/R (echo suppression) |
-| `event_at` | timestamptz | null (`20261019120000:12`) | W/R |
+| `event_at` | timestamptz | null (`20261019120000:12`); CHECK `isfinite(event_at)` (`grocery_lists_event_at_finite`, `NOT VALID`, `20261107140100_apple_call_budget.sql:217`): `infinity` / `-infinity` are refused | W/R |
 | `event_place` | text | CHECK `char_length <= 200` (`20261019120000:13`); the place's display text when a place is set | W/R |
-| `event_end_at` | timestamptz | null (`20261107140000_list_places_and_weather.sql:24`); **dropped** by `grocery_lists_event_consistency` when `event_at` is null or later | W/R (whole seconds) |
+| `event_end_at` | timestamptz | null (`20261107140000_list_places_and_weather.sql:24`); **dropped** by `grocery_lists_event_consistency` when `event_at` is null or later, or more than 366 days earlier; CHECK `isfinite(event_end_at)` (`grocery_lists_event_end_at_finite`, `20261107140100:216`) | W/R (whole seconds) |
 | `place_name` | text | null; CHECK `char_length BETWEEN 1 AND 200` (`grocery_lists_place_name_length`); dropped with the rest of the place when it isn't `event_place` | W/R |
 | `place_address` | text | null; CHECK `char_length BETWEEN 1 AND 500` (`grocery_lists_place_address_length`) | W/R |
 | `place_lat` | double precision | null; CHECK `BETWEEN -90 AND 90` (`grocery_lists_place_lat_range`; NaN and ±Infinity fail it) | W/R (6 decimals) |
@@ -215,8 +215,9 @@ Triggers:
 - `trg_grocery_lists_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. On UPDATE by an end user it pins `user_id` to the old value, and it sets `last_modified_by = auth.uid()` (latest: `20260926182918:102-124`).
 - `trg_grocery_lists_updated_at` (BEFORE UPDATE): sets `updated_at = now()`.
 - `grocery_lists_guard_owner_columns` (BEFORE UPDATE): when the caller is not the owner, `is_archived`, `is_pinned` and `deleted_at` are silently reset to their old values (`public-schema.sql:218-233`).
-- `grocery_lists_event_consistency` (BEFORE INSERT/UPDATE OF `event_at`, `event_end_at`, `event_place`, `place_*`; `20261107140000:60-77`; it fires first, in name order). Values are **dropped**, not refused, so a stale write from any app version never fails on retry. The write still bumps `updated_at`, so the sender's next pull brings the normalised row.
-  - If `event_end_at` is set and `event_at` is null or later than it, `event_end_at` becomes NULL. An end equal to the start is kept. An older app that moves `event_at` past the end (it sends `event_at` alone) drops the end.
+- `grocery_lists_event_consistency` (BEFORE INSERT/UPDATE OF `event_at`, `event_end_at`, `event_place`, `place_*`; trigger `20261107140000:74-77`, function body as replaced by `20261107140100:225-238`; it fires first, in name order). Values are **dropped**, not refused, so a stale write from any app version never fails on retry. The write still bumps `updated_at`, so the sender's next pull brings the normalised row.
+  - If `event_end_at` is set and `event_at` is null or later than it, or `event_end_at` is more than 366 days after `event_at` (`event_at + interval '366 days'`, so an infinite end is dropped too), `event_end_at` becomes NULL. An end equal to the start, or exactly 366 days after it, is kept. An older app that moves `event_at` past the end, or back more than 366 days before it (it sends `event_at` alone), drops the end. **Client gap:** `ServerBounds.eventEnd` on both platforms doesn't apply the 366-day rule yet, so an app that keeps a longer span locally sees the end come back null on its next pull of a shared list; the event sheets should cap the end picker at start + 366 days.
+  - An infinite `event_at` is refused by its CHECK (no app sends one; neither app's timestamp parser reads `infinity`, which PostgREST would return as the JSON string `"infinity"`).
   - If `place_name` is set and `event_place` is not exactly equal to it (no trimming or case folding), all six `place_*` become NULL. An older app that edits or clears `event_place`, or removes the event, therefore drops the place.
   - A write that names none of the nine columns (for example a PATCH of `name`, or a merge-duplicates upsert without them) leaves them as they were.
 
@@ -429,8 +430,9 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor | `20261018120000:34-40` |
-| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview` and the Apple services (endpoint `link-preview`, `places`, `eta`, `weather`; no URL, query or position) | `public-schema.sql:583-594` |
-| `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id; Maps keys are `places:v1:<ac\|geo\|eta>:` plus a SHA-256 hex, weather keys carry coordinates rounded to 2 places and the zone; `places:v1:quota` / `weather:v1:quota` are the breakers. Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150` |
+| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview` and the Apple services (endpoint `link-preview`, `places`, `eta`, `weather`, `weather-history`; one row per Apple call, or one for a cache hit; no URL, query or position) | `public-schema.sql:583-594` |
+| `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id. Data keys are `places:v1:<ac\|geo>:`, `weather:v1:forecast:` or `weather:v1:day:` plus a 64-hex HMAC-SHA-256 of the request's parts (no query, coordinate or zone in the clear); eta answers are never stored here; `weather:v1:attribution:<lang>` is plain. `places:v1:quota` / `weather:v1:quota` are the breakers and `places:v1:refused` / `weather:v1:refused` the refused-key entries, each `{"until": epochMs}`. Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. Expiries are rounded up to the next 10 minutes. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150`, `20261107140100:179-205` |
+| `clearlist_apple_budget(product, day, calls)` | Apple calls per UTC day by every account together, for the global budget: `product` is `maps` (places, eta) or `weatherkit` (weather, weather-history). No user. Rows older than 60 days are pruned. RLS on, only the restrictive active-account policy, no privilege for anon, authenticated or service_role (only the reservation writes it). | `20261107140100:31-41` |
 | `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
 
 Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`20261107120000_item_links.sql:37-74`). `EXECUTE` is granted to `service_role` only, and `p_user` comes from the `link-preview` function's server-side user check (§3.14). It counts `clearlist_api_usage` rows with `endpoint = 'link-preview'` (no URL is stored) and allows at most 60 per rolling hour and 300 per rolling 24 hours per account. Each allowed call inserts one row. The scan allowance (§3.9) counts only `parse-receipt`, so these rows don't touch it. It returns:
@@ -441,10 +443,19 @@ Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`2
 ```
 `retry_after` is in seconds. A null `p_user` raises `Invalid link preview reservation` (ERRCODE 22023).
 
-Service-only RPCs of the `places` and `weather` functions (§3.15, §3.16; `20261107140000_list_places_and_weather.sql`). Each is SECURITY DEFINER with `search_path = ''`, and `EXECUTE` is granted to `service_role` only.
-- **`clearlist_reserve_apple_call(p_user uuid, p_service text) → json`** (`:89-128`): `p_service` is `places`, `eta` or `weather`; anything else, or a null `p_user`, raises `Invalid Apple service reservation` (22023). Per account and service, rolling: places 240 an hour and 1000 a day; eta 120 and 600; weather 120 and 600. Each allowed call inserts one `clearlist_api_usage` row with `endpoint = p_service`. The replies are the same three shapes as `clearlist_reserve_link_preview`, and `retry_after` comes from whichever full window frees later.
-- **`clearlist_apple_cache_get(p_keys text[]) → jsonb`** (`:154-166`): at most 200 keys, else `Invalid cache keys` (22023). Returns `{"<key>": <value>, …}` for the unexpired keys only: a negative entry maps to `null`, and a miss is absent.
-- **`clearlist_apple_cache_put(p_entries jsonb) → void`** (`:172-196`): `p_entries` is an array of at most 200 objects `{"key": text, "value": json | null, "ttl": seconds}`, else `Invalid cache entries` (22023). The TTL is clamped to 60 s…30 days (a missing one is 60 s); a repeated key keeps its first entry; an existing key is replaced. A key that fails the CHECK fails the whole put. Each put deletes up to 200 expired rows.
+Service-only RPCs of the `places` and `weather` functions (§3.15, §3.16; `20261107140000_list_places_and_weather.sql`, replaced by `20261107140100_apple_call_budget.sql`). Each is SECURITY DEFINER with `search_path = ''`, and `EXECUTE` is granted to `service_role` only.
+- **`clearlist_reserve_apple_call(p_user uuid, p_service text, p_cost integer DEFAULT 1) → json`** (`20261107140100:46-149`; it replaces the two-argument function, so a two-argument call means cost 1). `p_service` is `places`, `eta`, `weather` or `weather-history`, and `p_cost` (the Apple calls the request will make, 0 for a cache hit) is 0-12; anything else, or a null `p_user`, raises `Invalid Apple service reservation` (22023). A request counts `max(p_cost, 1)` `clearlist_api_usage` rows with `endpoint = p_service`. Per account and service, rolling, in those rows:
+
+  | service | a minute | an hour | a day |
+  |---|---|---|---|
+  | `places` | 30 | 240 | 1000 |
+  | `eta` | 20 | 120 | 600 |
+  | `weather` | 20 | 120 | 600 |
+  | `weather-history` | 12 | 36 | 60 |
+
+  Over one: `rate_limited`, with `retry_after` when enough of the latest-freeing full window has aged out for this cost. Then, for `p_cost > 0` only, the product's global budget for the UTC day (`clearlist_apple_budget`, constants at the top of the function): `maps` 20,000 (80% of the Maps Server API's 25,000 a day) and `weatherkit` 12,900 (80% of WeatherKit's 500,000 a month over 31 days). Past it: `{"allowed":false,"reason":"budget_exhausted","retry_after":<seconds to the next UTC midnight>}`, for every account; a cache hit (cost 0) is never refused by it. A refusal records nothing. Replies are otherwise the three shapes of `clearlist_reserve_link_preview`.
+- **`clearlist_apple_cache_get(p_keys text[]) → jsonb`** (`20261107140100:156-170`): at most 200 keys, else `Invalid cache keys` (22023). Returns `{"<key>": {"value": <value>, "ttl": <seconds left, at least 1>}, …}` for the unexpired keys only: a negative entry's value is `null`, and a miss is absent. The functions keep a hit in memory for at most its `ttl` and never more than 10 minutes.
+- **`clearlist_apple_cache_put(p_entries jsonb) → void`** (`20261107140100:179-205`): `p_entries` is an array of at most 200 objects `{"key": text, "value": json | null, "ttl": seconds}`, else `Invalid cache entries` (22023). The TTL is clamped to 60 s…30 days (a missing one is 60 s), and the expiry, `now() +` that TTL, is rounded up to the next whole 10 minutes of the UTC epoch; a repeated key keeps its first entry; an existing key is replaced. A key that fails the CHECK fails the whole put. Each put deletes up to 200 expired rows.
 
 Legacy tables still exist in production until Step B but are unused: `shared_lists`, `shared_list_*`, `shared_item_comments`, `household_members`, `purchase_*`, `budget_history`, `frequently_bought_together`, `item_variants`, `receipt_scan_log`, `recipe_saves`, and 5 views. **Do not use them.**
 
@@ -800,22 +811,24 @@ Request: `POST {URL}/functions/v1/places`, with `Authorization: Bearer <access_t
 
 - **Completion allow-list.** `completion` must parse as `new URL(completion, "https://maps-api.apple.com")` with that origin, a pathname of exactly `/v1/search`, at most 2000 characters and no `#`. The server replaces its `lang` and removes `enablePagination` and `pageToken`, so the server's token can't reach any other Apple endpoint.
 - **Places.** Every place field returned passes the §2.1 checks, so a client can store it as given (after its own `ServerBounds.place`). Apple's Place has no time zone, so `tz` always comes from the server's coordinate lookup (a vendored `@photostructure/tz-lookup` 11.8.0, falling back to `Etc/GMT±n`).
-- **Order.** `postHandler` (OPTIONS 204, other methods 405, a crash 500), then the JWT, then the unconfigured check, then the body and validation, then the reservation (§2.9: service `eta` for `eta`, `places` for the others), then the cache, then Apple.
-- **Caching.** Answers are cached on the server for 24 h and shared by every account. The key is the SHA-256 of the request's parts, with no user. A cache hit still counts against the limit. Replies are `Cache-Control: no-store`.
+- **Order** (`supabase/functions/places/handler.ts:161-221`). `postHandler` (OPTIONS 204, other methods 405, a crash 500), then the JWT, then the unconfigured check, then the body and validation, then the cache (`:176-187`: the isolate's memory, then one table read with the pause entries), then, for a miss, the pauses (`:189-192`), then the reservation (`:194`, §2.9: service `eta` for `eta`, `places` for the others), then Apple.
+- **Cost.** A cache hit reserves cost 0 (`:183-186`): it counts once against the account's limits and spends nothing of Apple's budget. A miss reserves cost 1, the one Apple call it makes. So the per-account limits (§2.9) count requests and Apple calls alike: places 30 a minute, 240 an hour and 1000 a day; eta 20, 120 and 600.
+- **Caching.** Autocomplete and geocode answers are cached on the server for 24 h and shared by every account (`:219`); eta answers stay in the isolate's memory only, for at most 10 minutes, and never reach the shared table (`:143`, `:219`). The key is an HMAC-SHA-256 of the request's parts (`:176`; `_shared/apple.ts:188-194`), keyed with the deployment's `CACHE_KEY_SECRET` or a key derived from its service-role key, so the table holds no query or coordinate and a guess can't be checked against it; geocode by text and by completion have separate keys (`:106`, `:111`). The isolate's memory keeps a table hit for at most its row's remaining life and 10 minutes (`_shared/apple.ts:145`). Replies are `Cache-Control: no-store`.
+- **When Apple is paused** (an Apple 429, a refused key, or the global budget): cached answers are still served, at cost 0 (`:183-186`). A miss answers 503 at once, without reserving or calling Apple (`:189-192`), so nobody is charged for it.
 
 Errors are `{"error":<message>,"code":<code>}`; 401 has `{"error"}` only.
 
 | Status | code | When |
 |---|---|---|
 | 401 | — | missing or invalid JWT |
-| 503 | `maps_unconfigured` | the Maps secrets aren't set: `retryAfter` 21600, plus a `Retry-After` header. The body isn't read, and nothing is reserved or fetched. Also when Apple refuses the key (`retryAfter` 3600). |
+| 503 | `maps_unconfigured` | the Maps secrets aren't set: `retryAfter` 21600, plus a `Retry-After` header. The body isn't read, and nothing is reserved or fetched. Also when Apple refuses the key (a 401/403 on the token exchange, or a 401 after the one retry, or a 403): the shared `places:v1:refused` entry then pauses every account's Maps calls for 600 s (`:203-206`), and misses answer this with the seconds left. |
 | 400 | `invalid_body` | not JSON, or not an object |
 | 413 | `body_too_large` | body over 4096 bytes |
 | 422 | `invalid_request` | any rule above. No reservation is taken. |
 | 403 | `account_unavailable` | the account is being deleted, or is gone |
-| 429 | `rate_limited` | over the account's limit: places 240 an hour and 1000 a day, eta 120 and 600. Body has `retryAfter` (seconds), with a `Retry-After` header. |
+| 429 | `rate_limited` | over the account's limit: places 30 a minute, 240 an hour and 1000 a day; eta 20, 120 and 600. Body has `retryAfter` (seconds), with a `Retry-After` header. |
 | 500 | — | the reservation failed: `{"error":"Could not check rate limit"}` |
-| 503 | `maps_unavailable` | Apple's quota is used up (the breaker, shared by every account): `retryAfter` from Apple's `Retry-After`, else 3600 |
+| 503 | `maps_unavailable` | Apple answered 429, on a call or on the token exchange (the breaker `places:v1:quota`, shared by every account, `:207-210`): `retryAfter` is Apple's `Retry-After` clamped to 60-900, else 120 (`_shared/apple.ts:206-209`), and misses answer this with the seconds left. Also when the global Maps budget for the UTC day is spent (§2.9): `retryAfter` until UTC midnight. Cache hits are still served in both cases. |
 | 502 | `upstream_failed` | any other Apple failure or a malformed reply |
 | 504 | `timeout` | the 8 s deadline |
 
@@ -852,14 +865,18 @@ Reply 200:
 
 **hours:** `{"op":"hours","lat":…,"lng":…,"date":"2026-11-20","tz"?,"lang"?}` gives `{"tz","date","hours":[{"time":"2026-11-20T08:00:00Z","condition":"Rain","tempC":12.3,"precipChance":60,"night":false}],"attribution":{…}}`. The hours are those whose local date in `tz` is `date`, or `[]`. They come from the same cached forecast as `days`, so the day sheet costs no extra Apple call.
 
-**Typical days** need WeatherKit REST to return history for past `dailyStart`/`dailyEnd` windows (at most 10 days each, at most 3 calls at a time, 6 s each). That is ROLLOUT smoke check 3, and `WEATHERKIT_TYPICAL=off` turns them off with a secret change. A failed window just leaves its days out. A window that answers without a sample date caches that date as a negative entry for 30 days.
+**Typical days** need WeatherKit REST to return history for past `dailyStart`/`dailyEnd` windows (at most 10 days each, at most 3 calls at a time, 6 s each). That is ROLLOUT smoke check 3, and `WEATHERKIT_TYPICAL=off` turns them off with a secret change. A request fetches at most 12 windows (a 31-day range in 3 years; more, which only a patchy cache can cause, are left out) (`supabase/functions/weather/handler.ts:226`). A failed window just leaves its days out. A window that answers without a sample date caches that date as a negative entry for 30 days. An Apple 429 or a refused key on any window stops the rest: calls in flight are aborted and the breaker or refused entry is stored (`:241-269`).
 
-**Caching** (`clearlist_apple_cache`, §2.9, shared by every account): the forecast is one entry per place and zone for 3 h, history samples 30 days, attribution 7 days. A cache hit still counts against the limit.
+**Cost** (`:138-153`, `:224-236`, `:289-292`). The handler reads the cache first, then reserves what the request will cost: service `weather` with cost 1 when it must fetch the forecast (`:152`), else cost 0 (a cache hit, counted once against the account); then, when sample days are missing, service `weather-history` with a cost of the windows it will fetch (`:234`). Per account (§2.9): weather 20 a minute, 120 an hour and 600 a day; weather-history 12, 36 and 60. Both spend WeatherKit's global budget, except at cost 0. When the history reservation is refused (the account's history limit or the budget), typical days that aren't cached are left out and `expiresIn` is shortened to its `retryAfter` (at least 60); with nothing else to show, the reply is that 429 or 503 (`:285-288`, `:299`).
+
+**Caching** (`clearlist_apple_cache`, §2.9, shared by every account): the forecast is one entry per place and zone for 3 h (an older row is a miss, whatever its expiry: `:40-45`), history samples 30 days, attribution 7 days. Forecast and history keys are HMAC-SHA-256 of the rounded coordinates, the zone and the date, as in §3.15. A request writes at most one put of at most 100 rows (`_shared/apple.ts:112`, `:155-161`).
+
+**When Apple is paused** (`weather:v1:quota` after a 429, `weather:v1:refused` for 600 s after a refused key, or the global budget): a cached forecast is still served for `days` and `hours`, and typical days from cached samples, at cost 0; missing history is skipped and `expiresIn` ends with the pause; Apple's attribution isn't fetched (the built-in marks are used). A request that needs the forecast or history and has nothing cached answers the pause's 503 without reserving or calling Apple (`:151`, `:227-228`, `:285-288`).
 
 Errors are as in §3.15, with these differences:
-- the unconfigured reply is `503 {"error":"Weather isn't available yet.","code":"weather_unconfigured","retryAfter":21600}`. It is also given, with `retryAfter` 3600, when WeatherKit refuses the re-signed token.
-- the rate limit is 120 an hour and 600 a day (service `weather`).
-- the breaker is `503 weather_unavailable`.
+- the unconfigured reply is `503 {"error":"Weather isn't available yet.","code":"weather_unconfigured","retryAfter":21600}`. It is also given, with `retryAfter` 600 (then the seconds left), when WeatherKit refuses the re-signed token, on the forecast or a history window (`:74-85`).
+- the rate limit is 20 a minute, 120 an hour and 600 a day (service `weather`), plus the history limit above.
+- the breaker is `503 weather_unavailable`, with Apple's `Retry-After` clamped to 60-900, else 120; also the global WeatherKit budget (`retryAfter` until UTC midnight).
 - the deadline is 10 s (`504 timeout`).
 - 422 `out_of_range` is added for `from` past today + 400. Every other invalid field is 422 `invalid_request`.
 

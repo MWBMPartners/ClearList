@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
+import { cacheKeyer } from "../functions/_shared/apple.ts";
 import { createPlacesHandler } from "../functions/places/handler.ts";
 import { resetMapsToken } from "../functions/places/maps.ts";
-import { hang, makeStore, post, reply, testKey, verifyJwt } from "./apple-fixtures.mjs";
+import { hang, makeStore, post, reply, testKey, testKeys, verifyJwt } from "./apple-fixtures.mjs";
 
 // The real handler with a recording store and a URL-routed fetch stub: no network, no Apple.
 // Recorded-shape fixtures are written from the design's documented response shapes (M4 §2). SMOKE TEST fields,
@@ -50,7 +52,11 @@ function harness({ routes = {}, options = {}, cfg = config } = {}) {
     return route(u, init);
   };
   h.fetch = fetcher;
-  h.handler = createPlacesHandler(store, fetcher, cfg, { deadlineMs: 8000, now: () => h.clock, ...options });
+  // The store honours TTLs on the harness's clock.
+  state.now = () => h.clock;
+  h.handler = createPlacesHandler(store, fetcher, cfg, { deadlineMs: 8000, now: () => h.clock, cacheKey: testKeys, ...options });
+  /** Another isolate (no L1, no token) on the same table. */
+  h.fresh = (opts = {}) => createPlacesHandler(store, fetcher, cfg, { deadlineMs: 8000, now: () => h.clock, cacheKey: testKeys, ...opts });
   h.send = (body, opts) => h.handler(post(body, opts));
   h.api = () => h.calls.filter(c => c.url.pathname !== "/v1/token");
   return h;
@@ -132,7 +138,22 @@ test("rate limits and unavailable accounts answer before Apple", async () => {
   await h.send(AC);
   await h.send({ op: "geocode", q: "airport" });
   await h.send({ op: "eta", from: { lat: 1, lng: 1 }, to: [{ lat: 2, lng: 2 }], mode: "drive" });
-  assert.deepEqual(h.state.reservations.slice(-3).map(r => r.service), ["places", "places", "eta"]);
+  assert.deepEqual(h.state.reservations.slice(-3).map(r => [r.service, r.cost]), [["places", 1], ["places", 1], ["eta", 1]]);
+
+  // Apple's quota is spent for every account (the global budget): the service is busy until it resets.
+  h.state.reserve = { allowed: false, reason: "budget_exhausted", retry_after: 4000 };
+  const fetches = h.calls.length;
+  res = await h.send({ op: "geocode", q: "budget spent" });
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get("Retry-After"), "4000");
+  assert.deepEqual(await res.json(), { error: "Place search is busy. Try again later.", code: "maps_unavailable", retryAfter: 4000 });
+  assert.equal(h.calls.length, fetches);
+  // A cache hit is still served then: it costs Apple nothing, so the budget allows it (the stub refuses only cost 1).
+  h.state.reserve = (_id, _service, cost) => cost > 0 ? { allowed: false, reason: "budget_exhausted", retry_after: 4000 } : { allowed: true, reason: null, retry_after: null };
+  res = await h.send(AC);
+  assert.equal(res.status, 200);
+  assert.deepEqual(h.state.reservations.at(-1), { id: "user-1", service: "places", cost: 0 });
+  assert.equal(h.calls.length, fetches);
 });
 
 test("the maps token is exchanged once and reused until shortly before it expires", async () => {
@@ -178,23 +199,42 @@ test("a refused token is retried once, then reported as unconfigured", async () 
   assert.equal(h.exchanges, 2, "one re-exchange");
   assert.equal(h.api().filter(c => c.url.searchParams.get("q") === "retry me").length, 2, "one retry");
 
+  // A refused exchange: 503 unconfigured, and a shared refused entry pauses every account's calls for 10 minutes.
   resetMapsToken();
   h.routes["/v1/token"] = () => reply(401, { error: "bad key" });
   const down = await h.send({ ...AC, q: "key is wrong" });
   assert.equal(down.status, 503);
   const body = await down.json();
   assert.equal(body.code, "maps_unconfigured");
-  assert.equal(body.retryAfter, 3600);
-  assert.equal(down.headers.get("Retry-After"), "3600");
+  assert.equal(body.retryAfter, 600);
+  assert.equal(down.headers.get("Retry-After"), "600");
+  const entry = h.state.puts.find(p => p.key === "places:v1:refused");
+  assert.deepEqual(entry, { key: "places:v1:refused", value: { until: CLOCK + 600_000 }, ttl: 600 });
+  const calls = h.calls.length, reservations = h.state.reservations.length;
+  h.clock = CLOCK + 599_000;
+  for (const handler of [h.handler, h.fresh()]) {
+    const paused = await handler(post({ op: "geocode", q: "while refused" }, { jwt: "other" }));
+    assert.equal(paused.status, 503);
+    assert.deepEqual(await paused.json(), { error: "Place search isn't available yet.", code: "maps_unconfigured", retryAfter: 1 });
+  }
+  assert.equal(h.calls.length, calls, "no Apple call while refused");
+  assert.equal(h.state.reservations.length, reservations, "and nobody is charged");
+  // ...but answers already cached are still served.
+  assert.equal((await h.fresh()(post(AC))).status, 200);
 
-  // An API 401 that survives the retry is the same answer.
+  // After the pause Apple is asked again. An API 401 that survives the retry is the same answer.
+  h.clock = CLOCK + 600_000;
   resetMapsToken();
   h.routes["/v1/token"] = () => { h.exchanges++; return reply(200, { accessToken: `a${h.exchanges}`, expiresInSeconds: 1800 }); };
-  await h.send({ op: "geocode", q: "warm up" });
+  assert.equal((await h.send({ op: "geocode", q: "warm up" })).status, 200);
   h.routes["/v1/search"] = () => reply(401, {});
   const again = await h.send({ op: "geocode", q: "still refused" });
   assert.equal(again.status, 503);
   assert.equal((await again.json()).code, "maps_unconfigured");
+  // An API 403 is a refusal too.
+  h.clock += 600_000;
+  h.routes["/v1/search"] = () => reply(403, {});
+  assert.equal((await (await h.send({ op: "geocode", q: "forbidden" })).json()).code, "maps_unconfigured");
 });
 
 test("autocomplete maps Apple's suggestions", async () => {
@@ -310,19 +350,23 @@ test("answers are cached for a day and shared", async () => {
   assert.equal(h.state.puts.length, 1);
   const [put] = h.state.puts;
   assert.match(put.key, /^places:v1:ac:[0-9a-f]{64}$/);
+  assert.equal(put.key, await testKeys("places:v1:ac:", ["en-GB", "sagrada fam", [41.4, 2.2]]));
   assert.equal(put.ttl, 86400);
   assert.ok(!put.key.includes("sagrada"), "no query text in the key");
 
-  // Another user, a fresh isolate (no L1) reading the shared table: no Apple fetch, but still a reservation.
-  const other = createPlacesHandler(h.store, h.fetch, config, { deadlineMs: 8000, now: () => h.clock });
+  // Another user, a fresh isolate (no L1) reading the shared table: no Apple fetch, but still a reservation, of
+  // no Apple call.
+  const other = h.fresh();
   const hit = await (await other(post({ ...AC, q: "  SAGRADA   fam " }, { jwt: "other" }))).json();
   assert.deepEqual(hit, first);
   assert.equal(h.api().length, 1);
-  assert.deepEqual(h.state.reservations.map(r => r.id), ["user-1", "user-2"]);
-  // Same isolate: L1.
+  assert.deepEqual(h.state.reservations.map(r => [r.id, r.cost]), [["user-1", 1], ["user-2", 0]]);
+  // Same isolate: L1, without a table read.
+  const gets = h.state.gets.length;
   await h.send(AC);
   assert.equal(h.api().length, 1);
   assert.equal(h.state.reservations.length, 3);
+  assert.equal(h.state.gets.length, gets);
 
   // A different language or location is a different key.
   await h.send({ ...AC, lang: "fr-FR" });
@@ -347,20 +391,24 @@ test("apple's quota and failures", async () => {
   assert.equal(body.retryAfter, 120);
   assert.equal(res.headers.get("Retry-After"), "120");
   const quota = h.state.puts.find(p => p.key === "places:v1:quota");
-  assert.ok(quota);
-  assert.equal(quota.ttl, 120);
-  const fetches = h.calls.length;
+  assert.deepEqual(quota, { key: "places:v1:quota", value: { until: CLOCK + 120_000 }, ttl: 120 });
+  const fetches = h.calls.length, reservations = h.state.reservations.length;
   res = await h.send({ op: "geocode", q: "other thing" });
   assert.equal(res.status, 503);
   assert.equal(h.calls.length, fetches, "the breaker stops every Apple call");
   // The quota entry is shared through the table too.
-  const fresh = createPlacesHandler(h.store, h.fetch, config, { deadlineMs: 8000, now: () => h.clock });
-  assert.equal((await fresh(post(AC))).status, 503);
+  assert.equal((await h.fresh()(post(AC))).status, 503);
   assert.equal(h.calls.length, fetches);
+  assert.equal(h.state.reservations.length, reservations, "a paused miss charges nobody");
 
-  const noHeader = harness({ routes: { "/v1/search": () => reply(429, {}) } });
-  body = await (await noHeader.send({ op: "geocode", q: "x y" })).json();
-  assert.equal(body.retryAfter, 3600);
+  // Without Retry-After the breaker lasts 2 minutes; Apple's is clamped to 1-15 minutes.
+  for (const [header, seconds] of [[undefined, 120], ["", 120], ["5", 60], ["60", 60], ["899.2", 900], ["100000", 900],
+    ["Wed, 21 Oct 2026 07:28:00 GMT", 120], ["-3", 120]]) {
+    const one = harness({ routes: { "/v1/search": () => reply(429, {}, header === undefined ? {} : { "Retry-After": header }) } });
+    body = await (await one.send({ op: "geocode", q: "x y" })).json();
+    assert.equal(body.retryAfter, seconds, String(header));
+    assert.equal(one.state.puts.find(p => p.key === "places:v1:quota").ttl, seconds, String(header));
+  }
 
   const broken = harness({ routes: { "/v1/search": () => reply(500, {}) } });
   res = await broken.send({ op: "geocode", q: "paris" });
@@ -373,4 +421,191 @@ test("apple's quota and failures", async () => {
   res = await slow.send({ op: "geocode", q: "paris" });
   assert.equal(res.status, 504);
   assert.equal((await res.json()).code, "timeout");
+});
+
+test("cache hits are served while apple is paused, and the breaker expires and re-arms", async () => {
+  const h = harness();
+  assert.equal((await h.send(AC)).status, 200);
+  h.routes["/v1/search"] = () => reply(429, {}, { "Retry-After": "60" });
+  assert.equal((await h.send({ op: "geocode", q: "trip it" })).status, 503);
+  const calls = h.calls.length;
+
+  // Cached answers keep coming, from L1 and from the table, charged as a request with no Apple call.
+  h.clock = CLOCK + 59_000;
+  assert.equal((await h.send(AC)).status, 200);
+  assert.equal((await h.fresh()(post(AC, { jwt: "other" }))).status, 200);
+  assert.deepEqual(h.state.reservations.slice(-2).map(r => [r.id, r.cost]), [["user-1", 0], ["user-2", 0]]);
+  // A miss gets the breaker's remaining second, uncharged and without a fetch.
+  const paused = await h.fresh()(post({ op: "geocode", q: "a miss" }));
+  assert.deepEqual(await paused.json(), { error: "Place search is busy. Try again later.", code: "maps_unavailable", retryAfter: 1 });
+  assert.equal(h.calls.length, calls);
+
+  // Once it has passed Apple is asked again (the row itself expires with it here), and a new 429 re-arms it.
+  h.clock = CLOCK + 60_000;
+  assert.equal((await h.send({ op: "geocode", q: "after the pause" })).status, 503);
+  assert.equal(h.calls.length, calls + 1);
+  assert.deepEqual(h.state.puts.filter(p => p.key === "places:v1:quota").at(-1).value, { until: CLOCK + 120_000 });
+  h.clock = CLOCK + 120_000;
+  h.routes["/v1/search"] = () => reply(200, { results: [AIRPORT] });
+  assert.equal((await h.fresh()(post({ op: "geocode", q: "after the pause" }))).status, 200);
+
+  // A breaker row that outlives its `until` (the table rounds expiries up) no longer stops anything.
+  h.state.cache.set("places:v1:quota", { until: CLOCK + 100_000 });
+  h.state.expiry.set("places:v1:quota", CLOCK + 600_000);
+  assert.equal((await h.fresh()(post({ op: "geocode", q: "stale breaker" }))).status, 200);
+});
+
+test("a token exchange answered 429 trips the breaker", async () => {
+  const h = harness({ routes: { "/v1/token": () => reply(429, {}, { "Retry-After": "300" }) } });
+  const res = await h.send({ op: "geocode", q: "paris" });
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).code, "maps_unavailable");
+  assert.deepEqual(h.state.puts, [{ key: "places:v1:quota", value: { until: CLOCK + 300_000 }, ttl: 300 }]);
+  assert.equal(h.api().length, 0);
+  assert.equal((await h.send({ op: "geocode", q: "london" })).status, 503);
+  assert.equal(h.calls.length, 1, "the exchange isn't retried while paused");
+});
+
+test("cache keys are HMACs of the request: keyed by the secret, with no plaintext", async () => {
+  const keyOf = put => put.key;
+  const run = async (body, cacheKey = testKeys) => {
+    const h = harness({ options: { cacheKey } });
+    assert.equal((await h.send(body)).status, 200);
+    return h.state.puts.map(keyOf);
+  };
+  const [ac] = await run(AC);
+  // The same request gives the same key, in any isolate; a different secret gives a different key.
+  assert.deepEqual(await run({ ...AC, q: "SAGRADA FAM" }), [ac]);
+  const [other] = await run(AC, cacheKeyer("another deployment's secret", ""));
+  assert.notEqual(other, ac);
+  assert.match(other, /^places:v1:ac:[0-9a-f]{64}$/);
+  // Without CACHE_KEY_SECRET the key is derived from the service-role key (HKDF): stable for it, different per key.
+  const derived = await run(AC, cacheKeyer("", "service-role-key-1"));
+  assert.deepEqual(await run(AC, cacheKeyer("", "service-role-key-1")), derived);
+  assert.notDeepEqual(await run(AC, cacheKeyer("", "service-role-key-2")), derived);
+  assert.notDeepEqual(derived, [ac]);
+  // Not the unkeyed SHA-256 of the parts, which anyone could compute from a guess.
+  const sha = createHash("sha256").update(JSON.stringify(["en-GB", "sagrada fam", [41.4, 2.2]])).digest("hex");
+  assert.notEqual(ac, `places:v1:ac:${sha}`);
+  for (const text of ["sagrada", "41.4", "2.2", "en-GB", sha]) assert.ok(!ac.includes(text), text);
+
+  // Geocode by text and by completion never share a key, even for the same string.
+  const [byText] = await run({ op: "geocode", q: "/v1/search?q=eiffel" });
+  const [byCompletion] = await run({ op: "geocode", completion: "/v1/search?q=eiffel" });
+  assert.notEqual(byText, byCompletion);
+  assert.equal(byText, await testKeys("places:v1:geo:", ["q", "en-GB", "/v1/search?q=eiffel"]));
+  assert.equal(byCompletion, await testKeys("places:v1:geo:", ["c", "/v1/search?q=eiffel&lang=en-GB"]));
+  // Completions that differ only in what the server strips share the answer.
+  assert.deepEqual(await run({ op: "geocode", completion: "/v1/search?q=eiffel&pageToken=x&enablePagination=true&lang=fr" }), [byCompletion]);
+
+  // With no secret at all nothing is keyed guessably: the request fails.
+  const bare = harness({ options: { cacheKey: cacheKeyer("", "") } });
+  assert.equal((await bare.send(AC)).status, 500);
+  assert.equal(bare.calls.length, 0);
+});
+
+test("eta answers stay in the isolate's memory and never reach the shared table", async () => {
+  const h = harness();
+  h.routes["/v1/etas"] = () => reply(200, { etas: [{ expectedTravelTimeSeconds: 60, distanceMeters: 70 }] });
+  const body = { op: "eta", from: { lat: 51.5194131, lng: -0.126957 }, to: [{ lat: 51.508112, lng: -0.075949 }], mode: "walk" };
+  assert.deepEqual(await (await h.send(body)).json(), { etas: [{ seconds: 60, meters: 70 }] });
+  assert.deepEqual(h.state.puts, [], "nothing written");
+  assert.ok(h.state.gets.every(keys => keys.every(k => !k.startsWith("places:v1:eta:"))), "and never read from the table");
+  // The same isolate answers again from memory, at no Apple cost; another isolate asks Apple.
+  assert.equal((await h.send(body)).status, 200);
+  assert.equal(h.api().length, 1);
+  assert.deepEqual(h.state.reservations.map(r => r.cost), [1, 0]);
+  assert.equal((await h.fresh()(post(body))).status, 200);
+  assert.equal(h.api().length, 2);
+  // Memory keeps it at most 10 minutes.
+  h.clock = CLOCK + 600_000;
+  assert.equal((await h.send(body)).status, 200);
+  assert.equal(h.api().length, 3);
+  assert.deepEqual(h.state.puts, []);
+});
+
+test("memory never keeps a table hit longer than its row, nor longer than 10 minutes", async () => {
+  const h = harness();
+  const key = await testKeys("places:v1:geo:", ["q", "en-GB", "short lived"]);
+  h.state.cache.set(key, { results: [] });
+  h.state.expiry.set(key, CLOCK + 30_000);
+  assert.deepEqual(await (await h.send({ op: "geocode", q: "short lived" })).json(), { results: [] });
+  assert.equal(h.api().length, 0);
+  // 31 s later the row has expired, and so has the isolate's copy: Apple is asked.
+  h.clock = CLOCK + 31_000;
+  assert.equal((await (await h.send({ op: "geocode", q: "short lived" })).json()).results.length, 1);
+  assert.equal(h.api().length, 1);
+
+  // A row with a day left is re-read from the table after 10 minutes.
+  const reads = () => h.state.gets.length;
+  await h.send(AC);
+  const before = reads();
+  h.clock += 599_000;
+  await h.send(AC);
+  assert.equal(reads(), before, "served from memory");
+  h.clock += 1_000;
+  await h.send(AC);
+  assert.equal(reads(), before + 1, "read from the table again");
+  assert.equal(h.api().filter(c => c.url.pathname === "/v1/searchAutocomplete").length, 1);
+});
+
+test("callers sharing a token exchange keep their own deadlines", async () => {
+  const h = harness();
+  let release;
+  h.routes["/v1/token"] = (_u, init) => new Promise((resolve, reject) => {
+    release = () => { h.exchanges++; resolve(reply(200, { accessToken: "shared", expiresInSeconds: 1800 })); };
+    init.signal.addEventListener("abort", () => reject(init.signal.reason));
+  });
+  const quick = h.fresh({ deadlineMs: 30 });
+  const patient = h.fresh({ deadlineMs: 8000 });
+  const first = quick(post({ op: "geocode", q: "quick" }));
+  await new Promise(r => setTimeout(r, 5));
+  const second = patient(post({ op: "geocode", q: "patient" }));
+  // The first caller gives up at its own deadline (504, not a failed upstream); the exchange carries on for the second.
+  const a = await first;
+  assert.equal(a.status, 504);
+  assert.equal((await a.json()).code, "timeout");
+  release();
+  const b = await second;
+  assert.equal(b.status, 200);
+  assert.equal(h.exchanges, 1);
+  assert.equal(h.api().at(-1).auth, "Bearer shared");
+});
+
+test("a refused token is forgotten only while it is still the cached one", async () => {
+  const h = harness();
+  let revoked = false, holdExchange = false, releaseExchange, exchangeHeld, release401;
+  h.routes["/v1/token"] = () => {
+    h.exchanges++;
+    const r = reply(200, { accessToken: `access-${h.exchanges}`, expiresInSeconds: 1800 });
+    if (!holdExchange) return r;
+    return new Promise(resolve => { releaseExchange = () => resolve(r); exchangeHeld = true; });
+  };
+  h.routes["/v1/search"] = (u, init) => {
+    if (revoked && init.headers.Authorization === "Bearer access-1") {
+      // Request a's refusal arrives late, after b has already replaced the token.
+      return u.searchParams.get("q") === "aa" ? new Promise(resolve => { release401 = () => resolve(reply(401, {})); }) : reply(401, {});
+    }
+    return reply(200, { results: [AIRPORT] });
+  };
+  assert.equal((await h.send({ op: "geocode", q: "warm" })).status, 200);
+  revoked = true;
+  const a = h.send({ op: "geocode", q: "aa" });
+  await new Promise(r => setTimeout(r, 5));
+  // b: access-1 refused, re-exchanged as access-2, retried.
+  assert.equal((await h.send({ op: "geocode", q: "bb" })).status, 200);
+  assert.equal(h.exchanges, 2);
+  // a's late refusal of access-1 must not wipe access-2; a re-exchanges for itself (held here).
+  holdExchange = true;
+  release401();
+  for (let i = 0; i < 50 && !exchangeHeld; i++) await new Promise(r => setTimeout(r, 2));
+  assert.ok(exchangeHeld, "a is re-exchanging");
+  // c, meanwhile, still uses access-2 at once instead of waiting on a's exchange.
+  const c = await Promise.race([h.send({ op: "geocode", q: "cc" }), new Promise(r => setTimeout(() => r("waited"), 300))]);
+  assert.notEqual(c, "waited");
+  assert.equal(c.status, 200);
+  assert.equal(h.api().at(-1).auth, "Bearer access-2");
+  releaseExchange();
+  assert.equal((await a).status, 200);
+  assert.equal(h.api().at(-1).auth, "Bearer access-3");
 });

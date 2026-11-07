@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWeatherHandler } from "../functions/weather/handler.ts";
 import { resetWeatherToken } from "../functions/weather/weatherkit.ts";
-import { hang, makeStore, post, reply, testKey, verifyJwt } from "./apple-fixtures.mjs";
+import { cacheKeyer } from "../functions/_shared/apple.ts";
+import { hang, makeStore, post, reply, testKey, testKeys, verifyJwt } from "./apple-fixtures.mjs";
 
 // The real handler with a recording store and a URL-routed fetch stub: no network, no Apple.
 // Recorded-shape fixtures are written from the design's documented WeatherKit shapes (M4 §3). SMOKE TEST items,
@@ -73,11 +74,16 @@ function harness({ options = {}, cfg = config } = {}) {
     assert.match(u.pathname, /^\/api\/v1\/weather\/en\/-?[\d.]+\/-?[\d.]+$/);
     return u.searchParams.has("dailyStart") ? h.history(u) : h.forecast(u);
   };
-  h.handler = createWeatherHandler(store, h.fetch, cfg, { deadlineMs: 10000, callTimeoutMs: 6000, historyConcurrency: 3, typical: true, now: () => h.clock, ...options });
+  // The store honours TTLs on the harness's clock.
+  state.now = () => h.clock;
+  const base = { deadlineMs: 10000, callTimeoutMs: 6000, historyConcurrency: 3, typical: true, now: () => h.clock, cacheKey: testKeys };
+  h.handler = createWeatherHandler(store, h.fetch, cfg, { ...base, ...options });
   h.send = (body, opts) => h.handler(post(body, opts));
   h.forecasts = () => h.calls.filter(c => c.url.pathname.startsWith("/api") && !c.url.searchParams.has("dailyStart"));
   h.histories = () => h.calls.filter(c => c.url.searchParams.has("dailyStart"));
-  h.fresh = () => createWeatherHandler(store, h.fetch, config, { deadlineMs: 10000, callTimeoutMs: 6000, historyConcurrency: 3, typical: true, now: () => h.clock });
+  h.api = () => h.calls.filter(c => c.url.pathname.startsWith("/api"));
+  /** Another isolate (no L1) on the same table. */
+  h.fresh = (opts = {}) => createWeatherHandler(store, h.fetch, config, { ...base, ...opts });
   return h;
 }
 test.beforeEach(() => resetWeatherToken());
@@ -166,13 +172,14 @@ test("the weatherkit token has exactly Apple's claims, is reused, and a refusal 
   assert.equal(ok.status, 200);
   const madrid = h.forecasts().filter(c => c.url.pathname.endsWith("/40.4/-3.7"));
   assert.equal(madrid.length, 2);
-  // A second refusal is "unconfigured" with an hour's retry.
+  // A second refusal is "unconfigured", and pauses every account's calls for 10 minutes (the refused entry).
   h.forecast = () => reply(403, {});
   const bad = await h.send({ ...DAYS, lat: 37.4, lng: -6, tz: "Europe/Madrid" });
   assert.equal(bad.status, 503);
   const body = await bad.json();
   assert.equal(body.code, "weather_unconfigured");
-  assert.equal(body.retryAfter, 3600);
+  assert.equal(body.retryAfter, 600);
+  assert.deepEqual(h.state.puts.find(p => p.key === "weather:v1:refused"), { key: "weather:v1:refused", value: { until: NOW + 600_000 }, ttl: 600 });
 });
 
 test("days read the forecast, with rounded coordinates, local dates and Apple's attribution", async () => {
@@ -228,6 +235,9 @@ test("days before today are dropped and a finished trip is empty", async () => {
   assert.equal(guessed.tz, "Europe/London");
 });
 
+const forecastKey = await testKeys("weather:v1:forecast:", [41.39, 2.17, TZ]);
+const dayKey = date => testKeys("weather:v1:day:", [41.39, 2.17, TZ, date]);
+
 test("typical days average earlier years beyond the forecast", async () => {
   const h = harness();
   const res = await h.send({ ...DAYS, from: "2026-11-15", to: "2026-11-17" });
@@ -251,12 +261,12 @@ test("typical days average earlier years beyond the forecast", async () => {
     assert.equal(c.url.searchParams.get("timezone"), TZ);
   }
 
-  // Cached: 30 days, per place, zone and date; a negative entry for none.
-  const day = h.state.puts.find(p => p.key === `weather:v1:day:41.39,2.17:${TZ}:2025-11-17`);
-  assert.ok(day);
-  assert.equal(day.ttl, 30 * 86400);
-  assert.deepEqual(day.value, { hi: 15, lo: 8, mm: 0, c: "Clear" });
-  assert.equal(h.state.puts.find(p => p.key === `weather:v1:forecast:41.39,2.17:${TZ}`).ttl, 10800);
+  // Cached: 30 days, per place, zone and date (an HMAC of them); a negative entry for none.
+  const key2025 = await dayKey("2025-11-17");
+  assert.deepEqual(h.state.puts.find(p => p.key === key2025), { key: key2025, value: { hi: 15, lo: 8, mm: 0, c: "Clear" }, ttl: 30 * 86400 });
+  assert.equal(h.state.puts.find(p => p.key === forecastKey).ttl, 10800);
+  // The request reserved its forecast call and, on the small history limit, its 3 windows.
+  assert.deepEqual(h.state.reservations.map(r => [r.service, r.cost]), [["weather", 1], ["weather-history", 3]]);
   assert.equal(h.state.puts.find(p => p.key === "weather:v1:attribution:en-GB").ttl, 7 * 86400);
 });
 
@@ -270,10 +280,13 @@ test("a far-future range makes no forecast call and caps history calls", async (
   assert.equal(h.histories().length, 12);
   assert.equal(body.expiresIn, 10800);
   assert.ok(h.state.puts.length <= 12 + 31 * 3 + 1);
-  // A second request is served from the day entries: no more history calls.
+  // No forecast call, 12 history calls: reserved as such before any of them was made.
+  assert.deepEqual(h.state.reservations.map(r => [r.service, r.cost]), [["weather", 0], ["weather-history", 12]]);
+  // A second request is served from the day entries: no more history calls, and no history cost.
   const again = await (await h.fresh()(post({ ...DAYS, from: "2027-03-05", to: "2027-03-06" }))).json();
   assert.equal(again.days.length, 2);
   assert.equal(h.histories().length, 12);
+  assert.deepEqual(h.state.reservations.slice(2).map(r => [r.service, r.cost]), [["weather", 0]]);
 });
 
 test("typical days can be switched off, and a failed or empty window just leaves its days out", async () => {
@@ -283,6 +296,7 @@ test("typical days can be switched off, and a failed or empty window just leaves
   assert.equal(off.histories().length, 0);
 
   const h = harness();
+  const negativeKey = await dayKey("2023-12-01");
   h.history = url => url.searchParams.get("dailyStart").startsWith("2024")
     ? reply(500, {})
     : url.searchParams.get("dailyStart").startsWith("2023") ? reply(200, { forecastDaily: { days: [] } }) : reply(200, historyBody(url));
@@ -291,16 +305,16 @@ test("typical days can be switched off, and a failed or empty window just leaves
   // Only one usable sample: not enough for an average.
   assert.deepEqual((await res.json()).days, []);
   const keys = h.state.puts.map(p => p.key);
-  assert.ok(keys.includes(`weather:v1:day:41.39,2.17:${TZ}:2025-12-01`));
-  assert.ok(!keys.includes(`weather:v1:day:41.39,2.17:${TZ}:2024-12-01`), "a failed window isn't cached");
-  const negative = h.state.puts.find(p => p.key === `weather:v1:day:41.39,2.17:${TZ}:2023-12-01`);
+  assert.ok(keys.includes(await dayKey("2025-12-01")));
+  assert.ok(!keys.includes(await dayKey("2024-12-01")), "a failed window isn't cached");
+  const negative = h.state.puts.find(p => p.key === negativeKey);
   assert.equal(negative.value, null, "a window answering without the date caches a negative entry");
   assert.equal(negative.ttl, 30 * 86400);
 
   // A slow window is cut at callTimeoutMs and leaves its days out.
   const slow = harness();
   const slowFetch = async (url, init) => url.includes("dailyStart") ? hang(url, init) : slow.fetch(url, init);
-  const slowHandler = createWeatherHandler(slow.store, slowFetch, config, { deadlineMs: 10000, callTimeoutMs: 30, historyConcurrency: 3, typical: true, now: () => NOW });
+  const slowHandler = createWeatherHandler(slow.store, slowFetch, config, { deadlineMs: 10000, callTimeoutMs: 30, historyConcurrency: 3, typical: true, now: () => NOW, cacheKey: testKeys });
   const slowRes = await slowHandler(post({ ...DAYS, from: "2026-12-01", to: "2026-12-01" }));
   assert.equal(slowRes.status, 200);
   assert.deepEqual((await slowRes.json()).days, []);
@@ -318,10 +332,14 @@ test("forecasts, days and attribution are cached and shared", async () => {
   assert.equal(res.status, 200);
   assert.equal((await res.json()).days.length, 4);
   assert.equal(h.calls.length, forecasts + histories + attributions, "no Apple call");
-  assert.deepEqual(h.state.reservations.map(r => r.id), ["user-1", "user-2"], "cache hits still count");
+  assert.deepEqual(h.state.reservations.map(r => [r.id, r.service, r.cost]),
+    [["user-1", "weather", 1], ["user-1", "weather-history", 3], ["user-2", "weather", 0]], "cache hits still count, at no Apple cost");
 
-  // Keys hold rounded coordinates only: 41.3874 never appears.
-  assert.ok(h.state.puts.every(p => !p.key.includes("41.3874")));
+  // Keys hold no coordinate or zone at all: an HMAC of the rounded values.
+  for (const p of h.state.puts.filter(p => !p.key.startsWith("weather:v1:attribution:"))) {
+    assert.match(p.key, /^weather:v1:(forecast|day):[0-9a-f]{64}$/);
+    for (const text of ["41.3874", "41.39", "2.17", "Madrid"]) assert.ok(!p.key.includes(text), `${p.key}: ${text}`);
+  }
 
   // The forecast's age shortens expiresIn: an hour old, 2 hours left; never under a minute.
   h.clock = NOW + 3600_000;
@@ -396,11 +414,16 @@ test("apple's quota and failures", async () => {
   assert.equal(body.retryAfter, 300);
   assert.equal(res.headers.get("Retry-After"), "300");
   const quota = h.state.puts.find(p => p.key === "weather:v1:quota");
-  assert.equal(quota.ttl, 300);
-  const calls = h.calls.length;
+  assert.deepEqual(quota, { key: "weather:v1:quota", value: { until: NOW + 300_000 }, ttl: 300 });
+  const calls = h.calls.length, reservations = h.state.reservations.length;
   assert.equal((await h.send({ ...DAYS, lat: 10, lng: 10 })).status, 503);
   assert.equal((await h.fresh()(post(DAYS))).status, 503);
   assert.equal(h.calls.length, calls, "the breaker stops every Apple call");
+  assert.equal(h.state.reservations.length, reservations, "a paused miss charges nobody");
+  // Without Retry-After, 2 minutes.
+  const plain = harness();
+  plain.forecast = () => reply(429, {});
+  assert.equal((await (await plain.send(DAYS)).json()).retryAfter, 120);
 
   const broken = harness();
   broken.forecast = () => reply(500, {});
@@ -413,8 +436,177 @@ test("apple's quota and failures", async () => {
 
   const slow = harness({ options: { deadlineMs: 50 } });
   const slowFetch = async (url, init) => new URL(url).pathname.startsWith("/api") ? hang(url, init) : slow.fetch(url, init);
-  const handler = createWeatherHandler(slow.store, slowFetch, config, { deadlineMs: 50, callTimeoutMs: 6000, historyConcurrency: 3, typical: true, now: () => NOW });
+  const handler = createWeatherHandler(slow.store, slowFetch, config, { deadlineMs: 50, callTimeoutMs: 6000, historyConcurrency: 3, typical: true, now: () => NOW, cacheKey: testKeys });
   res = await handler(post(DAYS));
   assert.equal(res.status, 504);
   assert.equal((await res.json()).code, "timeout");
+});
+
+const FAR = { ...DAYS, from: "2027-03-01", to: "2027-03-31" };
+
+test("history windows: apple's 429 trips the breaker and stops the remaining windows", async () => {
+  const h = harness();
+  h.history = () => reply(429, {}, { "Retry-After": "200" });
+  const res = await h.send(FAR);
+  // Nothing to show: the breaker's answer (the request was charged its planned calls, which Apple saw).
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { error: "Weather is busy. Try again later.", code: "weather_unavailable", retryAfter: 200 });
+  assert.ok(h.histories().length <= 3, `only the windows already in flight: ${h.histories().length}`);
+  assert.deepEqual(h.state.puts, [{ key: "weather:v1:quota", value: { until: NOW + 200_000 }, ttl: 200 }]);
+  assert.equal(h.calls.filter(c => c.url.pathname.startsWith("/attribution")).length, 0, "nothing else is asked of Apple");
+  // Every isolate then stops before calling, and charges nobody.
+  const calls = h.calls.length, reservations = h.state.reservations.length;
+  assert.equal((await h.fresh()(post(FAR, { jwt: "other" }))).status, 503);
+  assert.equal((await h.send(DAYS)).status, 503);
+  assert.equal(h.calls.length, calls);
+  assert.equal(h.state.reservations.length, reservations);
+
+  // With forecast days to show, they are shown, and expiresIn ends with the breaker.
+  const mixed = harness();
+  mixed.history = () => reply(429, {});
+  const body = await (await mixed.send({ ...DAYS, from: "2026-11-14", to: "2026-11-20" })).json();
+  // 17 November (the forecast's NaN day), 19 and 20 would be typical.
+  assert.deepEqual(body.days.map(d => `${d.date.slice(8)}:${d.kind}`), ["14:forecast", "15:forecast", "16:forecast", "18:forecast"]);
+  assert.equal(body.expiresIn, 120);
+  assert.ok(mixed.state.puts.some(p => p.key === "weather:v1:quota"));
+});
+
+test("history windows: a refused key stops every window and pauses weather for 10 minutes", async () => {
+  const h = harness();
+  h.history = () => reply(401, {});
+  const res = await h.send(FAR);
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { error: "Weather isn't available yet.", code: "weather_unconfigured", retryAfter: 600 });
+  // At most one retry for each window already in flight, then nothing (the probe saw 24 calls).
+  assert.ok(h.histories().length <= 6, `${h.histories().length} calls`);
+  assert.deepEqual(h.state.puts, [{ key: "weather:v1:refused", value: { until: NOW + 600_000 }, ttl: 600 }]);
+  const calls = h.calls.length;
+  // Both ops, in any isolate, answer unconfigured without calling Apple until the entry passes.
+  h.clock = NOW + 599_000;
+  for (const body of [DAYS, { op: "hours", lat: 41.39, lng: 2.17, date: "2026-11-08", tz: TZ }, FAR]) {
+    const paused = await h.fresh()(post(body));
+    assert.equal(paused.status, 503);
+    assert.deepEqual(await paused.json(), { error: "Weather isn't available yet.", code: "weather_unconfigured", retryAfter: 1 });
+  }
+  assert.equal(h.calls.length, calls);
+  h.clock = NOW + 600_000;
+  h.history = url => reply(200, historyBody(url));
+  assert.equal((await h.fresh()(post(DAYS))).status, 200);
+  assert.ok(h.calls.length > calls, "asked again after the pause");
+});
+
+test("cache hits are served while the breaker is up, and the breaker expires and re-arms", async () => {
+  const h = harness();
+  assert.equal((await h.send(DAYS)).status, 200);
+  h.forecast = () => reply(429, {}, { "Retry-After": "60" });
+  assert.equal((await h.send({ ...DAYS, lat: 10, lng: 10 })).status, 503);
+  const calls = h.calls.length;
+
+  // The cached forecast keeps being served, by any isolate, at no Apple cost; hours too.
+  h.clock = NOW + 59_000;
+  const hit = await h.fresh()(post(DAYS, { jwt: "other" }));
+  assert.equal(hit.status, 200);
+  assert.equal((await hit.json()).days.length, 3);
+  assert.equal((await h.fresh()(post({ op: "hours", lat: 41.39, lng: 2.17, date: "2026-11-08", tz: TZ }))).status, 200);
+  assert.deepEqual(h.state.reservations.slice(-2).map(r => [r.service, r.cost]), [["weather", 0], ["weather", 0]]);
+  // Typical days from cached samples too, while history that isn't cached is skipped.
+  assert.equal(h.calls.length, calls);
+
+  // It passes, Apple is asked, a new 429 re-arms it; then the place answers.
+  h.clock = NOW + 60_000;
+  assert.equal((await h.send({ ...DAYS, lat: 10, lng: 10 })).status, 503);
+  assert.equal(h.calls.length, calls + 1);
+  assert.deepEqual(h.state.puts.filter(p => p.key === "weather:v1:quota").at(-1).value, { until: NOW + 120_000 });
+  h.clock = NOW + 120_000;
+  h.forecast = () => reply(200, forecastBody());
+  assert.equal((await h.fresh()(post({ ...DAYS, lat: 10, lng: 10 }))).status, 200);
+});
+
+test("typical days from cached samples are served while apple is paused; missing ones are skipped", async () => {
+  const h = harness();
+  await h.send({ ...DAYS, from: "2026-12-01", to: "2026-12-01" });
+  const calls = h.calls.length;
+  h.state.cache.set("weather:v1:quota", { until: NOW + 300_000 });
+  // 1 December is cached; 2 December isn't, and can't be fetched now.
+  const res = await h.fresh()(post({ ...DAYS, from: "2026-12-01", to: "2026-12-02" }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.days.map(d => `${d.date}:${d.kind}`), ["2026-12-01:typical"]);
+  assert.equal(body.expiresIn, 300, "until the breaker ends");
+  assert.equal(h.calls.length, calls);
+  // Nothing at all to show: the breaker's 503, uncharged.
+  const reservations = h.state.reservations.length;
+  const none = await h.fresh()(post({ ...DAYS, from: "2026-12-20", to: "2026-12-21" }));
+  assert.equal(none.status, 503);
+  assert.equal(h.state.reservations.length, reservations);
+});
+
+test("history has its own small limit: a refusal leaves typical days out", async () => {
+  const h = harness();
+  h.state.reserve = (_id, service) => service === "weather-history"
+    ? { allowed: false, reason: "rate_limited", retry_after: 900 } : { allowed: true, reason: null, retry_after: null };
+  // Forecast days are still shown, with expiresIn shortened to the limit's retry.
+  const body = await (await h.send({ ...DAYS, from: "2026-11-14", to: "2026-11-20" })).json();
+  // 17 November (the forecast's NaN day), 19 and 20 would be typical.
+  assert.deepEqual(body.days.map(d => `${d.date.slice(8)}:${d.kind}`), ["14:forecast", "15:forecast", "16:forecast", "18:forecast"]);
+  assert.equal(body.expiresIn, 900);
+  assert.equal(h.histories().length, 0);
+  // With nothing else to show, the 429 itself.
+  const res = await h.send(FAR);
+  assert.equal(res.status, 429);
+  assert.equal(res.headers.get("Retry-After"), "900");
+  assert.equal((await res.json()).code, "rate_limited");
+  assert.equal(h.histories().length, 0);
+  // The global budget: busy for everyone until it resets.
+  h.state.reserve = (_id, _service, cost) => cost > 0
+    ? { allowed: false, reason: "budget_exhausted", retry_after: 5000 } : { allowed: true, reason: null, retry_after: null };
+  const spent = await h.send({ ...DAYS, lat: 20, lng: 20 });
+  assert.equal(spent.status, 503);
+  assert.deepEqual(await spent.json(), { error: "Weather is busy. Try again later.", code: "weather_unavailable", retryAfter: 5000 });
+  assert.equal(h.forecasts().length, 1, "only the first request's forecast");
+  // A cached forecast is still served.
+  assert.equal((await h.send({ ...DAYS, from: "2026-11-14", to: "2026-11-16" })).status, 200);
+});
+
+test("one request writes one put of at most 100 rows, and plans at most 12 history calls", async () => {
+  const h = harness();
+  let puts = 0;
+  const put = h.store.cachePut;
+  h.store.cachePut = entries => { puts++; assert.ok(entries.length <= 100, `${entries.length} rows`); return put(entries); };
+  await h.send({ ...DAYS, from: "2026-11-07", to: "2026-12-07" });
+  assert.equal(puts, 1);
+  assert.ok(h.histories().length <= 12);
+  // Sample dates cached on alternate days split the rest into many runs: still at most 12 calls (and cost 12).
+  const gappy = harness();
+  for (let i = 0; i < 31; i += 2) {
+    for (const year of [2024, 2025, 2026]) {
+      const date = `${year}-03-${String(i + 1).padStart(2, "0")}`;
+      gappy.state.cache.set(await testKeys("weather:v1:day:", [41.39, 2.17, TZ, date]), null);
+    }
+  }
+  await gappy.send({ ...DAYS, from: "2027-03-01", to: "2027-03-31" });
+  assert.equal(gappy.histories().length, 12);
+  assert.deepEqual(gappy.state.reservations.map(r => [r.service, r.cost]), [["weather", 0], ["weather-history", 12]]);
+});
+
+test("a forecast row older than 3 hours is a miss, whatever the row's expiry", async () => {
+  const h = harness();
+  h.state.cache.set(forecastKey, { fetchedAt: NOW - 3 * 3600_000 - 1000, days: [], hours: [] });
+  const body = await (await h.send(DAYS)).json();
+  assert.equal(h.forecasts().length, 1);
+  assert.equal(body.days.length, 3);
+});
+
+test("weather keys are HMACs: keyed by the secret, with no coordinate or zone", async () => {
+  const keys = async cacheKey => {
+    const h = harness({ options: { cacheKey } });
+    await h.send({ ...DAYS, from: "2026-11-15", to: "2026-11-17" });
+    return h.state.puts.map(p => p.key).filter(k => !k.startsWith("weather:v1:attribution:")).sort();
+  };
+  const mine = await keys(testKeys);
+  assert.equal(mine.length, 4);
+  assert.deepEqual(mine, [forecastKey, await dayKey("2023-11-17"), await dayKey("2024-11-17"), await dayKey("2025-11-17")].sort());
+  const theirs = await keys(cacheKeyer("another deployment's secret", ""));
+  assert.equal(theirs.length, 4);
+  assert.ok(theirs.every(k => !mine.includes(k)));
 });

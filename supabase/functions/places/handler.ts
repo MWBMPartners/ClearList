@@ -1,18 +1,27 @@
 import { authenticate } from "../_shared/auth.ts";
 import { json, postHandler } from "../_shared/http.ts";
 import {
-  type AppleStore, cacheKey, fail, invalid, MemoryCache, quotaRemaining, readObject, requestLanguage, reserveCall,
-  retryAfterSeconds, round, unavailable,
+  AppleCache, type AppleStore, cacheKeyer, type CacheKeyer, fail, invalid, pause, pausedFor, readObject, REFUSED_TTL,
+  requestLanguage, reserveCall, retryAfterSeconds, round, unavailable,
 } from "../_shared/apple.ts";
 import { MAPS_HOST, MapsError, type MapsConfig, mapsJson, toEta, toPlace, toSuggestion } from "./maps.ts";
 
-export const DEFAULT_PLACES_OPTIONS = { deadlineMs: 8000, now: () => Date.now() };
+/** `cacheKey` keys the shared cache; index.ts passes one keyed with the deployment's secret. This default has none,
+ *  so it fails every request that reaches the cache (500) rather than key it guessably. */
+export const DEFAULT_PLACES_OPTIONS: { deadlineMs: number; now: () => number; cacheKey: CacheKeyer } = {
+  deadlineMs: 8000, now: () => Date.now(), cacheKey: cacheKeyer("", ""),
+};
 export type PlacesOptions = typeof DEFAULT_PLACES_OPTIONS;
 
 const DAY = 86400;
+/** Apple's 429 (the breaker) and a refused key: shared entries that stop every account's Apple calls. */
 const QUOTA_KEY = "places:v1:quota";
+const REFUSED_KEY = "places:v1:refused";
 const MODES: Record<string, string> = { walk: "Walking", drive: "Automobile", transit: "Transit" };
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+const busy = (retryAfter: number) => unavailable("maps_unavailable", "Place search is busy. Try again later.", retryAfter);
+const unconfigured = (retryAfter: number) => unavailable("maps_unconfigured", "Place search isn't available yet.", retryAfter);
 
 type Coordinate = { lat: number; lng: number };
 
@@ -49,7 +58,11 @@ function completionPath(value: unknown, lang: string): string | null {
 
 interface Plan {
   service: "places" | "eta";
-  key: Promise<string>;
+  /** The cache key's prefix and parts (keyed by the handler). */
+  prefix: string;
+  parts: unknown[];
+  /** True for eta: its from/to coordinates and hour never reach the shared table, only this isolate's memory. */
+  memoryOnly: boolean;
   /** The Apple path and query. */
   path: string;
   map(body: unknown): unknown;
@@ -73,8 +86,8 @@ function plan(body: Record<string, unknown>, now: number): Plan | Response {
       const params = new URLSearchParams({ q, lang, resultTypeFilter: "address,poi,physicalFeature" });
       if (near1) params.set("searchLocation", `${near1.lat},${near1.lng}`);
       return {
-        service: "places", path: `/v1/searchAutocomplete?${params}`,
-        key: cacheKey("places:v1:ac:", [lang, q.toLowerCase(), near1 ? [near1.lat, near1.lng] : null]),
+        service: "places", path: `/v1/searchAutocomplete?${params}`, memoryOnly: false,
+        prefix: "places:v1:ac:", parts: [lang, q.toLowerCase(), near1 ? [near1.lat, near1.lng] : null],
         map: apple => {
           const results = isObjectWith(apple, "results") ? apple.results : [];
           return { results: results.map(toSuggestion).filter(Boolean).slice(0, 8) };
@@ -85,19 +98,21 @@ function plan(body: Record<string, unknown>, now: number): Plan | Response {
       const hasQ = body.q !== undefined, hasCompletion = body.completion !== undefined;
       if (hasQ === hasCompletion) return invalid();
       let path: string | null;
-      let identity: string;
+      let parts: unknown[];
       if (hasQ) {
         const q = query(body.q);
         if (!q) return invalid();
         path = `/v1/search?${new URLSearchParams({ q, lang })}`;
-        identity = q.toLowerCase();
+        parts = ["q", lang, q.toLowerCase()];
       } else {
         path = completionPath(body.completion, lang);
-        identity = String(body.completion);
+        // The path we would call (our language in it, paging removed): two completions that differ only in what we
+        // strip share an answer. "q" and "c" keep a text that looks like a path from sharing a completion's key.
+        parts = ["c", path];
       }
       if (!path) return invalid();
       return {
-        service: "places", path, key: cacheKey("places:v1:geo:", [lang, identity]),
+        service: "places", path, memoryOnly: false, prefix: "places:v1:geo:", parts,
         map: apple => {
           const results = isObjectWith(apple, "results") ? apple.results : [];
           return { results: results.map(toPlace).filter(Boolean).slice(0, 5) };
@@ -125,8 +140,8 @@ function plan(body: Record<string, unknown>, now: number): Plan | Response {
       });
       if (depart) params.set("departureDate", depart);
       return {
-        service: "eta", path: `/v1/etas?${params}`,
-        key: cacheKey("places:v1:eta:", [body.mode, coord6(from), destinations.map(coord6), hour]),
+        service: "eta", path: `/v1/etas?${params}`, memoryOnly: true,
+        prefix: "places:v1:eta:", parts: [body.mode, coord6(from), destinations.map(coord6), hour],
         map: apple => ({ etas: toEta(apple, destinations) }),
       };
     }
@@ -140,58 +155,58 @@ function isObjectWith(value: unknown, key: string): value is Record<string, unkn
 }
 
 export function createPlacesHandler(store: AppleStore, fetcher: typeof fetch, config: MapsConfig | null,
-  options: PlacesOptions = DEFAULT_PLACES_OPTIONS) {
-  const l1 = new MemoryCache();
+  options: Partial<PlacesOptions> = DEFAULT_PLACES_OPTIONS) {
+  const { deadlineMs, now: clock, cacheKey } = { ...DEFAULT_PLACES_OPTIONS, ...options };
+  const cache = new AppleCache(store, "Places");
   return postHandler(async req => {
     const user = await authenticate(req, jwt => store.user(jwt));
     if (user instanceof Response) return user;
 
     // Without Apple's secrets nothing is read, reserved or fetched.
-    if (config === null) {
-      return unavailable("maps_unconfigured", "Place search isn't available yet.", 21600);
-    }
+    if (config === null) return unconfigured(21600);
 
-    // Validate before reserving: a bad request costs nothing and touches no network.
+    // Validate before anything else: a bad request costs nothing and touches no network.
     const body = await readObject(req, 4096);
     if (body instanceof Response) return body;
-    const now = options.now();
+    const now = clock();
     const call = plan(body, now);
     if (call instanceof Response) return call;
 
-    const limited = await reserveCall(store, user.id, call.service);
-    if (limited) return limited;
-
-    const key = await call.key;
-    const quota = l1.get(QUOTA_KEY, now);
-    if (quota !== undefined) return unavailable("maps_unavailable", "Place search is busy. Try again later.", quotaRemaining(quota, now));
-    const local = l1.get(key, now);
-    if (local !== undefined && local !== null) return json(local);
-    try {
-      const stored = await store.cacheGet([key, QUOTA_KEY]);
-      if (Object.hasOwn(stored, QUOTA_KEY)) {
-        return unavailable("maps_unavailable", "Place search is busy. Try again later.", quotaRemaining(stored[QUOTA_KEY], now));
-      }
-      const hit = stored[key];
-      if (hit !== undefined && hit !== null) {
-        l1.set(key, hit, DAY, now);
-        return json(hit);
-      }
-    } catch {
-      console.error("Places cache read failed");
+    // The cache first, served even while Apple is paused; a hit costs the account one request and Apple nothing.
+    const key = await cacheKey(call.prefix, call.parts);
+    let hit = cache.peek(key, now);
+    let found = new Map<string, unknown>();
+    if (hit === undefined || hit === null) {
+      found = await cache.get(call.memoryOnly ? [QUOTA_KEY, REFUSED_KEY] : [key, QUOTA_KEY, REFUSED_KEY], now);
+      hit = found.get(key);
+    }
+    if (hit !== undefined && hit !== null) {
+      const limited = await reserveCall(store, user.id, call.service, 0, busy);
+      return limited ?? json(hit);
     }
 
-    const signal = AbortSignal.timeout(options.deadlineMs);
+    // A miss while Apple is paused answers at once, uncharged.
+    const refused = pausedFor(found.get(REFUSED_KEY), now);
+    if (refused !== null) return unconfigured(refused);
+    const quota = pausedFor(found.get(QUOTA_KEY), now);
+    if (quota !== null) return busy(quota);
+
+    const limited = await reserveCall(store, user.id, call.service, 1, busy);
+    if (limited) return limited;
+
+    const signal = AbortSignal.timeout(deadlineMs);
     let reply: unknown;
     try {
       reply = call.map(await mapsJson(fetcher, config, call.path, now, signal, retryAfterSeconds));
     } catch (error) {
       if (error instanceof MapsError) {
-        if (error.kind === "refused") return unavailable("maps_unconfigured", "Place search isn't available yet.", 3600);
+        if (error.kind === "refused") {
+          await pause(cache, REFUSED_KEY, REFUSED_TTL, now);
+          return unconfigured(REFUSED_TTL);
+        }
         if (error.kind === "quota") {
-          l1.set(QUOTA_KEY, { until: now + error.retryAfter * 1000 }, error.retryAfter, now);
-          await store.cachePut([{ key: QUOTA_KEY, value: { until: now + error.retryAfter * 1000 }, ttl: error.retryAfter }])
-            .catch(() => console.error("Places cache write failed"));
-          return unavailable("maps_unavailable", "Place search is busy. Try again later.", error.retryAfter);
+          await pause(cache, QUOTA_KEY, error.retryAfter, now);
+          return busy(error.retryAfter);
         }
         console.error("Places upstream failed");
         return fail(502, "upstream_failed", "Place search failed.");
@@ -201,8 +216,7 @@ export function createPlacesHandler(store: AppleStore, fetcher: typeof fetch, co
       return fail(502, "upstream_failed", "Place search failed.");
     }
 
-    l1.set(key, reply, DAY, now);
-    await store.cachePut([{ key, value: reply, ttl: DAY }]).catch(() => console.error("Places cache write failed"));
+    await cache.put([{ key, value: reply, ttl: DAY }], now, call.memoryOnly);
     return json(reply);
   });
 }

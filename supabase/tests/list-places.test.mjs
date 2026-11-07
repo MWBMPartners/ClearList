@@ -167,6 +167,43 @@ test("the end is dropped without a start or before it", async () => {
   } finally { await f.db.close(); }
 });
 
+test("an end more than 366 days after the start is dropped, and infinite dates are refused (20261107140100)", async () => {
+  const f = await fixture();
+  const patch = (sets, params) => f.as(bob, `UPDATE grocery_lists SET ${sets} WHERE id=$${params.length + 1} RETURNING id`, [...params, list]);
+  try {
+    // 366 days is the longest span kept; a second more drops the end (dropped, not refused, like an end before the start).
+    await patch("event_at=$1, event_end_at=$2", [start, "2027-11-21T09:00:00Z"]);
+    assert.deepEqual(await f.dates(), [iso(start), "2027-11-21T09:00:00.000Z"]);
+    assert.deepEqual(await patch("event_at=$1, event_end_at=$2", [start, "2027-11-21T09:00:01Z"]), [{ id: list }]);
+    assert.deepEqual(await f.dates(), [iso(start), null]);
+    // An older app moving the start back past the span drops the end too.
+    await patch("event_at=$1, event_end_at=$2", [start, end]);
+    await f.as(alice, "UPDATE grocery_lists SET event_at=$1 WHERE id=$2", ["2025-11-20T09:00:00Z", list]);
+    assert.deepEqual(await f.dates(), ["2025-11-20T09:00:00.000Z", null]);
+    // On insert too.
+    await f.as(alice, "INSERT INTO grocery_lists(id,user_id,name,event_at,event_end_at) VALUES($1,$2,'Long',$3,$4)",
+      [id(21), alice, start, "2028-01-01T00:00:00Z"]);
+    assert.deepEqual(await f.dates(id(21)), [iso(start), null]);
+    // Infinite ends are dropped by the trigger (no app can parse them); infinite starts are refused.
+    for (const value of ["infinity", "-infinity"]) {
+      await patch("event_at=$1, event_end_at=$2::timestamptz", [start, value]);
+      assert.deepEqual(await f.dates(), [iso(start), null], value);
+      await assert.rejects(patch("event_at=$1::timestamptz", [value]), /grocery_lists_event_at_finite/, value);
+      await assert.rejects(f.as(alice, "INSERT INTO grocery_lists(id,user_id,name,event_at) VALUES($1,$2,'Never',$3::timestamptz)", [id(22), alice, value]),
+        /grocery_lists_event_at_finite/, value);
+    }
+    // The end's CHECK holds for a writer that gets past the trigger.
+    await f.db.exec("ALTER TABLE grocery_lists DISABLE TRIGGER grocery_lists_event_consistency");
+    await assert.rejects(f.db.query("UPDATE grocery_lists SET event_end_at='infinity' WHERE id=$1", [list]), /grocery_lists_event_end_at_finite/);
+    await f.db.exec("ALTER TABLE grocery_lists ENABLE TRIGGER grocery_lists_event_consistency");
+    // event_at's CHECK is NOT VALID (existing rows aren't rescanned; ROLLOUT.md's pre-check counts them), and the
+    // end's is validated.
+    assert.deepEqual((await f.db.query(`SELECT conname, convalidated FROM pg_constraint
+      WHERE conname IN ('grocery_lists_event_at_finite', 'grocery_lists_event_end_at_finite') ORDER BY conname`)).rows,
+    [{ conname: "grocery_lists_event_at_finite", convalidated: false }, { conname: "grocery_lists_event_end_at_finite", convalidated: true }]);
+  } finally { await f.db.close(); }
+});
+
 test("an older app's text edit drops the place", async () => {
   const f = await fixture();
   try {

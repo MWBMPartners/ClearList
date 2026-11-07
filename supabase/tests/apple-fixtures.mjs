@@ -1,6 +1,7 @@
 // Shared harness for the places and weather handler tests: a recording AppleStore, a P-256 test key, JWT
 // verification, and request helpers. Nothing here reaches a network.
 import assert from "node:assert/strict";
+import { cacheKeyer } from "../functions/_shared/apple.ts";
 
 export const allowed = { allowed: true, reason: null, retry_after: null };
 
@@ -22,33 +23,50 @@ export async function verifyJwt(jwt, publicKey) {
   return { header: JSON.parse(Buffer.from(h, "base64url")), claims: JSON.parse(Buffer.from(c, "base64url")) };
 }
 
-/** A recording store. `cache` is a Map of key -> value (null is a negative entry), expiry ignored; puts are kept in `puts`. */
+/** A recording store. `cache` is a Map of key -> value (null is a negative entry); puts are kept in `puts`.
+ *  With `now` set (a clock in ms), it honours TTLs as the table does: a put's row expires `ttl` seconds after `now()`
+ *  (without the table's 10-minute rounding) and a read reports the seconds left; without it, rows never expire and
+ *  report a day left. `reserve` is a Reservation, an Error to throw, or a function (id, service, cost) -> either. */
 export function makeStore() {
   const s = {
-    reservations: [], reserve: allowed, cache: new Map(), puts: [], gets: [], getThrows: false, putThrows: false,
+    reservations: [], reserve: allowed, cache: new Map(), expiry: new Map(), now: null, puts: [], gets: [],
+    getThrows: false, putThrows: false,
     async user(jwt) { return jwt === "test" ? { id: "user-1" } : jwt === "other" ? { id: "user-2" } : null; },
-    async reserve_(id, service) {
-      s.reservations.push({ id, service });
-      if (s.reserve instanceof Error) throw s.reserve;
-      return s.reserve;
+    async reserve_(id, service, cost) {
+      s.reservations.push({ id, service, cost });
+      const q = typeof s.reserve === "function" ? s.reserve(id, service, cost) : s.reserve;
+      if (q instanceof Error) throw q;
+      return q;
     },
     async cacheGet(keys) {
       s.gets.push(keys);
-      if (s.getThrows) throw new Error("cache read failed");
+      if (s.getThrows) throw s.getThrows instanceof Error ? s.getThrows : new Error("cache read failed");
       const out = {};
-      for (const k of keys) if (s.cache.has(k)) out[k] = s.cache.get(k);
+      for (const k of keys) {
+        if (!s.cache.has(k)) continue;
+        const expires = s.now ? s.expiry.get(k) : undefined;
+        if (expires !== undefined && expires <= s.now()) continue;
+        out[k] = { value: s.cache.get(k), ttl: expires === undefined ? 86400 : Math.ceil((expires - s.now()) / 1000) };
+      }
       return out;
     },
     async cachePut(entries) {
-      if (s.putThrows) throw new Error("cache write failed");
+      if (s.putThrows) throw s.putThrows instanceof Error ? s.putThrows : new Error("cache write failed");
       s.puts.push(...entries);
-      for (const e of entries) s.cache.set(e.key, e.value);
+      for (const e of entries) {
+        s.cache.set(e.key, e.value);
+        if (s.now) s.expiry.set(e.key, s.now() + e.ttl * 1000);
+      }
     },
   };
   s.reserve = allowed;
   const store = { user: s.user, reserve: s.reserve_, cacheGet: s.cacheGet, cachePut: s.cachePut };
   return { state: s, store };
 }
+
+/** The cache keyer the handler tests use, and the one a different deployment would use. */
+export const TEST_SECRET = "test-cache-key-secret";
+export const testKeys = cacheKeyer(TEST_SECRET, "");
 
 export const post = (body, { jwt = "test", raw } = {}) => new Request("https://edge.test/fn", {
   method: "POST",

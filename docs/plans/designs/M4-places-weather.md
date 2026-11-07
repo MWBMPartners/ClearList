@@ -1712,3 +1712,36 @@ only, not deployed)", covering:
   read.
 - The lookup's accuracy near borders for places picked on Android (iPhone places carry MapKit's
   zone). It matters more for M5's local times than for weather.
+
+---
+
+## Addendum: changes after the security review (conductor, 2026-11-07)
+
+These override §2.3, §3.4, §6 and the client sections where they differ.
+
+### Server
+- The new migration is `20261107140100_apple_call_budget.sql`.
+- **Reservations are cost-weighted:** `clearlist_reserve_apple_call(p_user, p_service, p_cost)`.
+- **Per-account limits, per minute / hour / day:**
+
+  | Service | Limits |
+  |---|---|
+  | places | 30 / 240 / 1000 |
+  | eta | 20 / 120 / 600 |
+  | weather | 20 / 120 / 600 |
+  | `weather-history` | 12 / 36 / 60 |
+
+- **Global daily budget:** Maps 20,000 and WeatherKit 12,900, counted in `clearlist_apple_budget`. Cache hits never spend it.
+- **Breaker:** 120 s by default; Apple's `Retry-After` is clamped to 60–900 s. A refused key pauses for 600 s.
+- **Cache hits keep being served** while Apple is paused.
+- **Cache keys** are HMAC-SHA-256, using `CACHE_KEY_SECRET` or else HKDF of the service-role key.
+- **eta answers** are cached in memory only.
+- **Dates:**
+  - `event_end_at` and `event_at` must be finite.
+  - The trigger drops an end more than 366 days after the start.
+
+### Clients (the iOS and Android builders must do these)
+1. **366-day rule:** `ServerBounds.eventEnd` (or wherever the end date is fitted) applies the same rule. An end more than 366 days after the start is dropped, never sent.
+2. **Non-finite timestamps:** timestamp parsing must cope with PostgREST's `"infinity"` / `"-infinity"` by treating them as absent. They can't be stored any more, but older rows or other writers might send them.
+3. **`retryAfter`:** honour a 503's `retryAfter` as sent, with a floor of 60 s and a ceiling of 6 h. Don't clamp it to at least 1 h: a 2-minute breaker must not hide the strip for an hour.
+4. **Licence credit:** the vendored time-zone boundaries are ODbL-1.0 data from OpenStreetMap (via timezone-boundary-builder). The apps' acknowledgements or licences screen, wherever Android shows open-source licences and iOS shows acknowledgements, must credit "© OpenStreetMap contributors (ODbL)" for time-zone data. If neither app has such a screen, add the line to the weather/place attribution area's "Other data sources" page.

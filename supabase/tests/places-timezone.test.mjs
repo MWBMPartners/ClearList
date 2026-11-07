@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { createHmac, hkdfSync } from "node:crypto";
 import test from "node:test";
 import { addDays, isDate, isTimeZone, localDate, startOfLocalDay, timeZoneAt } from "../functions/_shared/timezone.ts";
-import { cacheKey, MemoryCache, round } from "../functions/_shared/apple.ts";
+import { CACHE_KEY_INFO, cacheKeyer, MemoryCache, round } from "../functions/_shared/apple.ts";
 
 test("time zones come from coordinates", () => {
   assert.equal(timeZoneAt(51.5074, -0.1278), "Europe/London");
@@ -46,7 +47,7 @@ test("local dates and day arithmetic", () => {
   assert.equal(isDate("2026-02-28"), true);
 });
 
-test("shared helpers: rounding, cache keys and the L1 cache", async () => {
+test("shared helpers: rounding, HMAC cache keys and the L1 cache", async () => {
   assert.equal(round(51.50735095, 6), 51.507351);
   assert.equal(round(-0.12775829, 6), -0.127758);
   assert.equal(Object.is(round(-0.0000004, 6), 0), true);
@@ -55,10 +56,21 @@ test("shared helpers: rounding, cache keys and the L1 cache", async () => {
   assert.equal(round(-2.5, 0), -3);
   assert.equal(round(41.394, 2), 41.39);
 
+  // Cache keys: HMAC-SHA-256 of the parts' JSON, with CACHE_KEY_SECRET or a key derived from the service-role key.
+  const cacheKey = cacheKeyer("secret-1", "service-role");
   const a = await cacheKey("places:v1:ac:", ["en-GB", "sagrada", null]);
   assert.match(a, /^places:v1:ac:[0-9a-f]{64}$/);
   assert.equal(a, await cacheKey("places:v1:ac:", ["en-GB", "sagrada", null]));
   assert.notEqual(a, await cacheKey("places:v1:ac:", ["en-GB", "sagrada", [1, 2]]));
+  const hmac = createHmac("sha256", "secret-1").update(JSON.stringify(["en-GB", "sagrada", null])).digest("hex");
+  assert.equal(a, `places:v1:ac:${hmac}`, "the secret, when set, is the HMAC key itself");
+  assert.notEqual(a, await cacheKeyer("secret-2", "service-role")("places:v1:ac:", ["en-GB", "sagrada", null]));
+  // Without a secret: HKDF-SHA-256 of the service-role key (empty salt, fixed info), 32 bytes, as the HMAC key.
+  const derivedKey = Buffer.from(hkdfSync("sha256", "service-role", Buffer.alloc(0), CACHE_KEY_INFO, 32));
+  const derived = createHmac("sha256", derivedKey).update(JSON.stringify(["en-GB", "sagrada", null])).digest("hex");
+  assert.equal(await cacheKeyer("", "service-role")("places:v1:ac:", ["en-GB", "sagrada", null]), `places:v1:ac:${derived}`);
+  assert.equal(CACHE_KEY_INFO, "clearlist apple cache keys v1");
+  await assert.rejects(cacheKeyer("", "")("places:v1:ac:", []), /No cache key secret/);
 
   const c = new MemoryCache(3);
   c.set("a", 1, 10, 0); c.set("b", 2, 10, 0); c.set("c", null, 10, 0); c.set("d", 4, 10, 0);
