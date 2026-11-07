@@ -91,6 +91,7 @@ struct ItemRow<AssignControl: View>: View {
             if let onOpenLink, let link = item.link, let url = LinkURL.openURL(link),
                let host = LinkURL.displayHost(link) {
                 LinkChip(link: link, host: host, itemName: item.name, isChecked: item.isChecked) { onOpenLink(url) }
+                    .opacity(fade)
             }
 
             // ── Quantity ───────────────────────────────────────────────

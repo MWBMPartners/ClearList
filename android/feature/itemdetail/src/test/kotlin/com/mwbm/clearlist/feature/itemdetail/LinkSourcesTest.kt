@@ -62,7 +62,7 @@ class LinkSourcesTest {
                 listOf("item_remove_link", section, "Label(\"Remove Link\", systemImage: \"trash\")", "Remove Link"),
                 listOf("item_link_preview_hint", section, ".accessibilityHint(\"Opens the page\")", "open the page"),
                 listOf("item_link_open_host", row, ".accessibilityLabel(\"Open \\(host)\")", "Open %1\$s"),
-                listOf("menu_open_link", screen, "Button(\"Open Link\") { linkTarget = LinkTarget(url: url) }", "Open Link"),
+                listOf("menu_open_link", screen, "Button(\"Open Link\", action: openLink)", "Open Link"),
                 listOf("menu_open_link", screen, "Label(\"Open Link\", systemImage: \"safari\")", "Open Link"),
                 listOf("add_bar_adding_link", screen, ".accessibilityLabel(\"Adding link\")", "Adding link"),
             )
