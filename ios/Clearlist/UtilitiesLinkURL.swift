@@ -164,7 +164,8 @@ nonisolated enum LinkURL {
     }
 
     /// At most 253 characters and 2+ labels; each label 1–63 of `[a-z0-9-]`,
-    /// not starting or ending with "-"; the last label has a letter.
+    /// not starting or ending with "-"; the last label has a letter and is
+    /// neither all digits nor `0x` plus hex digits.
     private static func isValidHost(_ host: String) -> Bool {
         guard host.unicodeScalars.count <= 253 else { return false }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
@@ -175,7 +176,14 @@ nonisolated enum LinkURL {
                   scalars.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" })
             else { return false }
         }
-        return labels.last?.unicodeScalars.contains { ("a"..."z").contains($0) } ?? false
+        // The last label must not read as an IPv4 part (WHATWG "ends in a
+        // number"): all digits, or "0x" plus hex digits (127.0.0.0x1 is
+        // 127.0.0.1 to a browser), and must contain a letter.
+        guard let last = labels.last?.unicodeScalars else { return false }
+        if last.allSatisfy({ ("0"..."9").contains($0) }) { return false }
+        if last.count >= 2, last.starts(with: "0x".unicodeScalars),
+           last.dropFirst(2).allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) { return false }
+        return last.contains { ("a"..."z").contains($0) }
     }
 }
 

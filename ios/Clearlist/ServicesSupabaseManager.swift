@@ -511,7 +511,7 @@ final class SupabaseManager: ObservableObject {
     // Published so Views can react to sign-in/out without explicit observation.
     @Published private(set) var session: SupabaseSession?
     @Published private(set) var accountGeneration = UUID()
-    private let identity = AccountRequestGate()
+    private let identity: AccountRequestGate
     private(set) var initialAccountScope = "guest"
     @Published private(set) var pendingDeletionAttempt: AccountDeletionAttempt?
     var hasPendingAccountDeletion: Bool { pendingDeletionAttempt?.scope == accountScope }
@@ -574,7 +574,16 @@ final class SupabaseManager: ObservableObject {
     private(set) var appleProvidedName: String?
 
     private init() {
+        identity = AccountRequestGate()
         loadSessionFromKeychain()
+        initialAccountScope = accountScope
+    }
+
+    /// For tests: a manager whose requests go through `transport`, signed in
+    /// with `session`, reading and writing no stored session.
+    init(transport: @escaping (URLRequest) async throws -> (Data, URLResponse), session: SupabaseSession) {
+        identity = AccountRequestGate(scope: session.userId.lowercased(), transport: transport)
+        self.session = session
         initialAccountScope = accountScope
     }
 

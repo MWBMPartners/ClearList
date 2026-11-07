@@ -406,6 +406,13 @@ nonisolated private final class FirstAnswer: @unchecked Sendable {
 /// https on a public host only, every redirect re-checked, image types other
 /// than SVG, at most 2 MiB, the last 8 kept in memory. Never `AsyncImage`,
 /// which has no size cap.
+///
+/// Hosts that are IP literals or local names are refused before any request
+/// (`LinkURL.normalized`, here and on every redirect). Known gap: URLSession
+/// gives no hook to check the address a public name resolves to, so a name
+/// whose DNS points at a private address is not caught on iOS (Android pins
+/// this with PublicDns and PublicSocketFactory). The reply is only ever
+/// decoded as an image and never shown as text, which limits the exposure.
 nonisolated enum LinkImageLoader {
     static let maxBytes = 2 * 1024 * 1024
     static let timeout: TimeInterval = 15
@@ -422,6 +429,8 @@ nonisolated enum LinkImageLoader {
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
         configuration.timeoutIntervalForRequest = timeout
+        // The idle timeout alone lets a host trickle a byte at a time for days.
+        configuration.timeoutIntervalForResource = timeout
         return URLSession(configuration: configuration, delegate: PublicRedirectGuard(), delegateQueue: nil)
     }()
 

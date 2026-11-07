@@ -19,6 +19,15 @@ private func link(ofLength scalars: Int) -> String {
     return base + String(repeating: "a", count: scalars - base.unicodeScalars.count)
 }
 
+/// A link of exactly `scalars` Unicode scalars (not UTF-16 units or bytes) whose
+/// path holds astral emoji: the server's CHECK counts code points.
+private func astralLink(ofLength scalars: Int) -> String {
+    let base = "https://example.com/"
+    let emoji = "\u{1F600}\u{1F375}\u{1F9C1}"   // 3 scalars, 6 UTF-16 units, 12 UTF-8 bytes
+    let filler = String(repeating: "a", count: scalars - base.unicodeScalars.count - emoji.unicodeScalars.count)
+    return base + emoji + filler
+}
+
 private let kettle = "https://example.com/kettle"
 
 @MainActor
@@ -45,12 +54,16 @@ private let kettle = "https://example.com/kettle"
             ("https://localhost/", nil), ("https://printer.local/", nil), ("https://db.internal/", nil),
             ("https://1.0.0.127.in-addr.arpa/", nil),
             ("https://127.0.0.1/", nil), ("https://2130706433/", nil), ("https://0x7f.1/", nil), ("https://[::1]/", nil),
+            ("https://127.0.0.0x1/", nil), ("https://1.0x7f/", nil), ("https://127.0.0.0X1/", nil),
+            ("https://1.0x/", nil), ("https://example.0xAbC/", nil), ("https://example.0xg/", "https://example.0xg/"),
+            ("https://example.0x1.com/", "https://example.0x1.com/"), ("https://10.0.0.1./", nil),
             ("https://exa mple.com/", nil), ("https://example.com/a b", nil), ("https://example.com/\u{200B}x", nil),
             ("https://bücher.de/", nil), ("https://a_b.example.com/", nil), ("https://-bad-.com/", nil),
             ("https://example/", nil),
             ("https://example.com\\@evil.com/", nil), ("https://example.com\\\\@evil.com/", nil),
             ("https:/example.com", nil), ("https://", nil),
             (link(ofLength: 2048), link(ofLength: 2048)), (link(ofLength: 2049), nil),
+            (astralLink(ofLength: 2048), astralLink(ofLength: 2048)), (astralLink(ofLength: 2049), nil),
         ]
         for (input, output) in same {
             for allowSchemeless in [false, true] {
@@ -119,6 +132,8 @@ private let kettle = "https://example.com/kettle"
         #expect(ServerBounds.link(link(ofLength: 2048)) == link(ofLength: 2048))
         // Dropped, never cut: a cut URL is another page.
         #expect(ServerBounds.link(link(ofLength: 2049)) == nil)
+        #expect(ServerBounds.link(astralLink(ofLength: 2048)) == astralLink(ofLength: 2048))
+        #expect(ServerBounds.link(astralLink(ofLength: 2049)) == nil)
         for bad in ["http://example.com/", "HTTPS://example.com/", "https://example.com/a b", "https://example.com/\n",
                     "https://example.com/\u{200B}", "https://example.com/\u{85}", "https://example.com\\x", ""] {
             #expect(ServerBounds.link(bad) == nil, "\(bad.debugDescription)")
@@ -286,6 +301,48 @@ private let kettle = "https://example.com/kettle"
         #expect(rows.map(\.count).reduce(0, +) == names.count)
         for group in rows { #expect(Set(group.map { Set($0.keys) }).count == 1) }
         _ = container
+    }
+
+    @Test func bulkUpsertsSendOnePostPerColumnGroup() async throws {
+        final class Recorder: @unchecked Sendable {
+            private let lock = NSLock()
+            private var seen: [(path: String, method: String, prefer: String?, rows: [[String: Any]])] = []
+            func add(_ request: URLRequest) {
+                let rows = (request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]]) ?? []
+                lock.lock(); defer { lock.unlock() }
+                seen.append((request.url?.path ?? "", request.httpMethod ?? "", request.value(forHTTPHeaderField: "Prefer"), rows))
+            }
+            var all: [(path: String, method: String, prefer: String?, rows: [[String: Any]])] {
+                lock.lock(); defer { lock.unlock() }
+                return seen
+            }
+        }
+        let recorder = Recorder()
+        let session = SupabaseSession(accessToken: "token", refreshToken: "refresh",
+                                      expiresAt: Date().addingTimeInterval(3600), userId: "user-1")
+        let manager = SupabaseManager(transport: { request in
+            recorder.add(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
+            return (Data(), response)
+        }, session: session)
+        let rows: [[String: Any]] = [
+            ["id": "a", "name": "Tea"],
+            ["id": "b", "name": "Kettle", "link": kettle],
+            ["id": "c", "name": "Cake", "due_at": "2026-11-07T18:00:00Z"],
+            ["id": "d", "name": "Milk"],
+            ["id": "e", "name": "Toaster", "link": kettle],
+        ]
+        try await manager.upsertListItemRows(rows)
+        try await manager.upsertListRows([["id": "l1", "name": "A"], ["id": "l2", "name": "B"]])
+        let requests = recorder.all
+        #expect(requests.count == 4)   // 3 item groups, 1 list group
+        #expect(requests.allSatisfy { $0.method == "POST" && $0.prefer == "resolution=merge-duplicates,return=minimal" })
+        let items = requests.prefix(3)
+        #expect(items.allSatisfy { $0.path == "/rest/v1/list_items" })
+        #expect(items.map { $0.rows.map { $0["id"] as? String ?? "" } } == [["a", "d"], ["b", "e"], ["c"]])
+        for request in requests { #expect(Set(request.rows.map { Set($0.keys) }).count == 1) }
+        #expect(requests[3].path == "/rest/v1/grocery_lists")
+        #expect(requests[3].rows.count == 2)
     }
 
     // MARK: Item names (§4.1, §4.3)
