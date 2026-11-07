@@ -116,7 +116,7 @@ public abstract class ClearlistDatabase : RoomDatabase() {
     public abstract fun appliedInboxOperationDao(): AppliedInboxOperationDao
 
     public companion object {
-        public const val VERSION: Int = 1
+        public const val VERSION: Int = 2
         public const val FILE_NAME: String = "clearlist.db"
 
         /**

@@ -439,7 +439,7 @@ Legacy tables still exist in production until Step B but are unused: `shared_lis
 | `maxAmount` | 99,999,999.99 | `price`, `budget` (values below 0 clamp to 0; non-finite becomes null) |
 | quantity | 0…100,000 | non-finite becomes 1 |
 | instants | whole seconds, 1970…9999-12-31T23:59:59Z | `checked_at`, `due_at`, `event_at` |
-| `linkLength` | 2048 | `list_items.link` (§2.2). A link that fails the link rules, or is longer, is dropped, never cut. The rules are in `docs/plans/designs/M1-links.md` §2. |
+| `linkLength` | 2048 | `list_items.link` (§2.2). A link that fails the link rules, or is longer, is dropped, never cut. The rules are in `docs/plans/designs/M1-links.md` §2. Android: `ServerBounds.link` (`core/common/…/ServerBounds.kt:31-48`, code point by code point, no regex), applied in `fitServerBounds` (`core/sync/…/ServerBoundsFitting.kt:15-16`) and both `SyncedItemFields.from` (`SyncedItemFields.kt:187, 216`); the link rules are `LinkUrl` (`core/common/…/LinkUrl.kt:12-212`). |
 | `set_display_name` | 1–60 after trim | server and client |
 
 Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Truncation happens at a grapheme (Character) boundary (`:55-67`). Bounds are applied before every push (`fitServerBounds`, `:72-96`), so local data equals server data and the server never refuses a push.
@@ -762,6 +762,8 @@ Errors are `{"error":<message>,"code":<code>}`. 401 has `{"error"}` only. The sh
 - A blocked address and an unresolvable name give the same `fetch_failed`, so the function can't be used to probe internal names. Only error codes are logged.
 - The request sends no cookies or credentials. The deadline is 8 s (`handler.ts:41`). The page is capped at 5 MiB, and the favicon is fetched only when at least 1.5 s of the deadline remain: the first icon candidate, then `/favicon.ico`, at most 2 fetches (`handler.ts:132-145`).
 
+**Clients.** iOS calls it with a 12 s timeout and `Locale.current.identifier(.bcp47)` (`ServicesSupabaseManager.swift:813-818`, `ServicesLinkPreviewService.swift:201-212`). Android: `SupabaseRpc.linkPreview(url, language)` (`core/network/…/SupabaseRpc.kt:136-154`, `LINK_PREVIEW_TIMEOUT` 12 s) with `Locale.getDefault().toLanguageTag()` (`app/…/di/LinkPreviewModule.kt`). Both read the reply the same way (iOS `LinkPreviews.outcome`; Android `LinkPreviewReply.outcome`, `core/network/…/LinkPreviewReply.kt:94-156`): a 200 is validated field by field (title non-empty after trimming the link set S, `imageURL` through the link rules, the price 1…9 999 999 999 with `^[A-Z]{3}$`, the icon one of the five types and at most 32 KiB of padded base64), a bad field is dropped and a reply with no title is unavailable; a 429 with a numeric `retryAfter` asks to wait; anything else, or a thrown call, is unavailable or offline. Backoffs (iOS `LinkPreviews.resolve`, `ServicesLinkPreviewService.swift:321-340`; Android `LinkPreviews.resolve`, `core/data/…/LinkPreviews.kt:112-143`): `rate_limited` holds **every** link for max(`retryAfter`, 60 s), as the limit is per account; unavailable holds that link for 1 hour and offline for 5 minutes. Signed out, nothing is asked. Previews are cached on the device only, one JSON file per link named by the link's SHA-256 (`{"v":1,"link","fetchedAt","preview"}`, at most 300, fresh for 7 days; iOS `Library/Caches/link-previews`, Android `cacheDir/link-previews`, `core/data/…/LinkPreviewCache.kt`). The preview's picture is loaded on the device from `imageURL`, https and public addresses only, every redirect re-checked, at most 2 MiB, never SVG (iOS `LinkImageLoader`; Android `LinkImageFetcher`, `core/network/…/LinkImageFetcher.kt`).
+
 ---
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
@@ -878,7 +880,7 @@ The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` 
 ```
 `deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
 
-A bulk body must have one key set for all its rows. Rows with optional keys (`assignee_*`, `due_at`, `link`) are split into groups by key set, one POST per group (§10, invariant 15).
+A bulk body must have one key set for all its rows. Rows with optional keys (`assignee_*`, `due_at`, `link`) are split into groups by key set, one POST per group (§10, invariant 15). Android: `link` is in the full row only once set (`SyncedItemFields.fullBodyFields`, `core/sync/…/SyncedItemFields.kt:85-107`); the groups are `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`), sent by `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`).
 
 When a list is first shared, `added_by` is attributed to the sharer's display name for items that have none (`ItemAttribution.firstPushRow`, `ServicesSharedListItemMerge.swift:271-274`). Personal backup sends items in chunks of 400 (§8).
 
@@ -893,7 +895,7 @@ Prefer: return=representation
 - Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`, `link`.
 - **`is_checked`, `checked_by` and `checked_at` are always sent together** if any one of them changed.
 - **`assignee_id` and `assignee_name` are always sent together.**
-- **`link` is sent on its own**, as its string, or as explicit `null` when cleared. It is not grouped with any other column.
+- **`link` is sent on its own**, as its string, or as explicit `null` when cleared. It is not grouped with any other column. Android: `SyncedItemFields.changes` (`core/sync/…/SyncedItemFields.kt:133-134`).
 - Nulls are explicit.
 
 Response handling:
@@ -938,7 +940,7 @@ Cursor rules (`ServicesSharedListSyncEngine.swift:1156-1215,1871-1913`):
 - After a full pull, local items missing from the server are pushed as inserts (unless the user is a viewer).
 - Reset to a full pull: when joining or re-joining, on a role change, on viewer edits, when baselines are seeded, and during a 1-hour forced-full window after de-duplication.
 
-The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?` (`ServicesSupabaseManager.swift:310-354`). Servers before `20261107120000` send no `link` key.
+The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?` (`ServicesSupabaseManager.swift:310-354`). Servers before `20261107120000` send no `link` key (Android `RemoteListItem.link`, `core/sync/…/RemoteListItem.kt:35-36`, defaults to null).
 
 ### 5.7 Soft-delete an item
 
@@ -957,7 +959,7 @@ Prefer: return=representation
 - **Per-field three-way merge.** The baseline is the last server state seen. Remote values win for every field the user did not change locally since the baseline (`ServicesSharedListItemMerge.swift:160-187`).
   - `(is_checked, checked_by, checked_at)` merge as one unit.
   - `(assignee_id, assignee_name)` merge as one unit.
-- **`link`** is an ordinary field. It merges on its own, like `notes`.
+- **`link`** is an ordinary field. It merges on its own, like `notes` (Android `SyncedItemFields.merging`, `core/sync/…/SyncedItemFields.kt:66-67`).
 - **Lists:** the same rule over `{name, emoji, accent, budget, event_at, event_place}`. With no baseline, the server copy wins (`ServicesListMetadataJournal.swift:46-56`).
 - **Unknown remote values:** an unknown `category` keeps the local category; an empty or null `emoji` keeps the local emoji (`ServicesSharedListItemMerge.swift:140-145`). Numbers are clamped.
 - **Echo suppression:** ignore realtime rows where `last_modified_by == me`.
@@ -1244,4 +1246,4 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 12. Register FCM with `p_platform: "fcm"`, create the `shared_lists` notification channel, and open the list from `data.listID`.
 13. Treat HTTP 403 `"Account unavailable"` as account deletion in progress and stop all sync.
 14. Invite tokens are 32 lowercase hex characters. Keep raw tokens on the device only, and use `https://clearl1st.mwbm.io/join?token=…` as the link.
-15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. Optional keys (`assignee_*`, `due_at`, `event_*`, `link`) are left out until set, so one list can have rows with different keys. Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8.
+15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. Optional keys (`assignee_*`, `due_at`, `event_*`, `link`) are left out until set, so one list can have rows with different keys. Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.

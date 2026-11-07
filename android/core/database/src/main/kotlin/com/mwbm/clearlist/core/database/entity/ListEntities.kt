@@ -125,6 +125,8 @@ public data class ListItemEntity(
     val assignedTo: String? = null,
     val assignedToUserID: String? = null,
     val dueDate: Instant? = null,
+    /** The item's https link (iOS `ListItem.link`); version 2 (`ClearlistMigrations.MIGRATION_1_2`). */
+    val link: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
     /** The newest accepted watch toggle per source, as iOS writes it: `{"source":sequence}`. */
@@ -256,6 +258,7 @@ public fun ListItemEntity.toDomain(): ListItem =
         assignedTo = assignedTo,
         assignedToUserId = assignedToUserID,
         dueDate = dueDate,
+        link = link,
         sortOrder = sortOrder,
         createdAt = createdAt,
         extensionToggleSequences = ToggleSequencesJson.decode(extensionToggleSequencesJSON),
@@ -287,6 +290,7 @@ public fun ListItem.toEntity(
         assignedTo = assignedTo,
         assignedToUserID = assignedToUserId,
         dueDate = dueDate,
+        link = link,
         sortOrder = sortOrder,
         createdAt = createdAt,
         extensionToggleSequencesJSON = ToggleSequencesJson.encode(extensionToggleSequences),

@@ -133,6 +133,26 @@ public class SupabaseRpc(
             NOTIFY_TIMEOUT,
         )
 
+    // Link previews
+
+    /**
+     * Asks `link-preview` for a page's title, picture and price (iOS `SupabaseManager.linkPreview`,
+     * ServicesSupabaseManager.swift:813-818; API_CONTRACT §3.14). [language] is a BCP 47 tag for the page's
+     * Accept-Language; the server falls back to en-GB. The raw reply comes back: [LinkPreviewReply.outcome] reads it.
+     */
+    public suspend fun linkPreview(
+        url: String,
+        language: String,
+    ): HttpResponse =
+        edgeFunction(
+            "link-preview",
+            buildJsonObject {
+                put("url", url)
+                put("language", language)
+            },
+            LINK_PREVIEW_TIMEOUT,
+        )
+
     // Receipts
 
     /** The account's AI scan allowance this month. */
@@ -214,6 +234,9 @@ public class SupabaseRpc(
     public companion object {
         public val NOTIFY_TIMEOUT: Duration = 20.seconds
         public val RECEIPT_TIMEOUT: Duration = 90.seconds
+
+        /** iOS `edgeFunction("link-preview", …, timeout: 12)`: the server's own deadline is 8 s. */
+        public val LINK_PREVIEW_TIMEOUT: Duration = 12.seconds
 
         /** What a `parse-receipt` reply means (iOS `receiptResponse(status:data:)`). */
         public fun receiptResponse(

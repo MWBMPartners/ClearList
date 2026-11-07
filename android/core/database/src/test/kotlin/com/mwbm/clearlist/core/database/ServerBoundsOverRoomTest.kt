@@ -35,11 +35,14 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -174,6 +177,41 @@ class ServerBoundsOverRoomTest {
             assertEquals(sent, JsonObject(row.filterKeys { it in sent }))
             // The feed names it as the server stores it.
             assertEquals(listOf(Logged(ActivityAction.ADDED, CUT_NAME)), backend.activity)
+        }
+
+    /**
+     * Links on items (M1, iOS `fitServerBounds`, ServicesSharedListItemMerge.swift:100-101): a link the server's CHECK
+     * would refuse is dropped where a shared row is written, never cut, so the row goes without it; a valid one is
+     * PATCHed alone, and one that breaks the CHECK later clears it with an explicit null.
+     */
+    @Test
+    fun `a link outside the server's check is dropped where the row is written`() =
+        runTest {
+            val app = start { put(shared, milk) }
+            val kettle = "https://example.com/kettle"
+
+            val added =
+                app.repository.addItem(
+                    shared,
+                    ListItem(id = id(12), name = "Kettle", link = "https://example.com/a b", createdAt = now),
+                )!!
+            runCurrent()
+
+            assertNull(added.link)
+            assertFalse("link" in backend.upserted.single())
+            assertNull(app.items(shared).single { it.id == id(12) }.link)
+
+            app.repository.editItem(shared, milk.id) { it.copy(link = kettle) }
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertEquals(JsonObject(mapOf("link" to JsonPrimitive(kettle))), backend.patches.last().second)
+            assertEquals(kettle, app.items(shared).single { it.id == milk.id }.link)
+
+            app.repository.editItem(shared, milk.id) { it.copy(link = "https://example.com/" + "a".repeat(ServerBounds.LINK_LENGTH)) }
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+            assertEquals(JsonObject(mapOf("link" to JsonNull)), backend.patches.last().second)
+            assertNull(app.items(shared).single { it.id == milk.id }.link)
         }
 
     @Test

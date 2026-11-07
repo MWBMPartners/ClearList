@@ -1,10 +1,12 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.catalog.ProductName
+import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.model.AisleCategory
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -58,6 +60,30 @@ class AddSourcesTest {
     }
 
     // Voice and shared text
+
+    /** iOS `ItemLinkTests.aPastedLinkIsALinkNotABulkPaste` (ItemLinkTests.swift:73-92). */
+    @Test
+    fun `a pasted link is a link, not a bulk paste`() {
+        val pasted = "https://example.com/a,b,c,d"
+        assertEquals(pasted, AddBarPaste.link("", pasted))
+        // Why the link is checked first.
+        assertNotNull(AddBarPaste.items("", pasted))
+        assertEquals(pasted, AddBarPaste.link("  ", "  $pasted"))
+        // Only into an empty bar, only the whole input, only https.
+        assertNull(AddBarPaste.link("Milk", "Milk $pasted"))
+        assertNull(AddBarPaste.link("", "Look at https://example.com/a"))
+        assertNull(AddBarPaste.link("", "www.example.com"))
+        assertNull(AddBarPaste.link("", "http://example.com/"))
+        // Typing it key by key never counts as a paste.
+        var typed = ""
+        for (character in pasted) {
+            val next = typed + character
+            assertNull(AddBarPaste.link(typed, next), "fired at \"$next\"")
+            typed = next
+        }
+        assertEquals("https://example.com/kettle", LinkUrl.pastedLink("  https://Example.com/kettle\n"))
+        assertNull(LinkUrl.pastedLink("example.com/kettle"))
+    }
 
     @Test
     fun `spoken and shared text splits on commas, semicolons, lines and joining words`() {

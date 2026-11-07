@@ -178,6 +178,22 @@ class SupabaseRpcTest {
             )
         }
 
+    /** iOS `SupabaseManager.linkPreview` (ServicesSupabaseManager.swift:813-818): the link and language, and the raw reply back. */
+    @Test
+    fun `link-preview gets the link and the language, and its raw reply comes back`() =
+        runBlocking<Unit> {
+            reply("""{"title":"Kettle"}""")
+            reply("""{"error":"Too many","code":"rate_limited","retryAfter":120}""", code = 429)
+            val kettle = "https://example.com/kettle"
+            val found = rpc.linkPreview(kettle, "en-GB")
+            assertEquals(HttpResponse(200, """{"title":"Kettle"}"""), found)
+            assertEquals(LinkPreviewOutcome.Preview(LinkPreview("Kettle")), LinkPreviewReply.outcome(found))
+            assertEquals(LinkPreviewOutcome.RetryAfter(120.0), LinkPreviewReply.outcome(rpc.linkPreview(kettle, "fr-FR")))
+            take().assertFunction("link-preview", """{"url":"$kettle","language":"en-GB"}""")
+            take().assertFunction("link-preview", """{"url":"$kettle","language":"fr-FR"}""")
+            assertEquals(12, SupabaseRpc.LINK_PREVIEW_TIMEOUT.inWholeSeconds)
+        }
+
     @Test
     fun `the alerts host connects ListAlerts to list-notify`() =
         runBlocking<Unit> {

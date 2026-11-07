@@ -35,6 +35,11 @@ public data class SyncedItemFields(
     val assigneeName: String? = null,
     /** Whole seconds, like [checkedAt]. */
     val dueAt: Long? = null,
+    /**
+     * The item's https link (`list_items.link`), within [ServerBounds.link] (ServicesSharedListItemMerge.swift:137-139).
+     * Journals written before links decode it as null.
+     */
+    val link: String? = null,
 ) {
     /**
      * Remote state with every field the user changed locally since [base] kept.
@@ -58,6 +63,8 @@ public data class SyncedItemFields(
                 price = if (local.price != base.price) local.price else price,
                 recipeSource = if (local.recipeSource != base.recipeSource) local.recipeSource else recipeSource,
                 dueAt = if (local.dueAt != base.dueAt) local.dueAt else dueAt,
+                // An ordinary field, merged on its own like notes (ServicesSharedListItemMerge.swift:194).
+                link = if (local.link != base.link) local.link else link,
             )
         // Checked state, who and when travel together, so a local re-attribution is carried forward too.
         if (local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt) {
@@ -72,7 +79,8 @@ public data class SyncedItemFields(
 
     /**
      * Every replicated column with explicit nulls, for full-row upserts. The
-     * assignee columns and `due_at` only once set: older servers lack them.
+     * assignee columns, `due_at` and `link` only once set: older servers lack
+     * them (ServicesSharedListItemMerge.swift:213-226).
      */
     public fun fullBodyFields(): JsonObject =
         JsonObject(
@@ -94,6 +102,7 @@ public data class SyncedItemFields(
                     put("assignee_name", text(assigneeName))
                 }
                 if (dueAt != null) put("due_at", stamp(dueAt))
+                if (link != null) put("link", JsonPrimitive(link))
             },
         )
 
@@ -121,6 +130,8 @@ public data class SyncedItemFields(
                     put("assignee_name", text(assigneeName))
                 }
                 if (dueAt != base.dueAt) put("due_at", stamp(dueAt))
+                // On its own, an explicit null when cleared (ServicesSharedListItemMerge.swift:264).
+                if (link != base.link) put("link", text(link))
             },
         )
     }
@@ -151,6 +162,7 @@ public data class SyncedItemFields(
             assignedToUserId = if (item.assignedToUserId?.lowercase() == assigneeId) item.assignedToUserId else assigneeId,
             assignedTo = assigneeName,
             dueDate = if (item.dueDate?.let(ServerBounds::epochSeconds) == dueAt) item.dueDate else dueAt?.let(ServerBounds::instant),
+            link = link,
         )
 
     public companion object {
@@ -172,6 +184,7 @@ public data class SyncedItemFields(
                 assigneeId = item.assignedToUserId?.lowercase(),
                 assigneeName = item.assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                 dueAt = item.dueDate?.let(ServerBounds::epochSeconds),
+                link = ServerBounds.link(item.link),
             )
 
         /**
@@ -199,6 +212,8 @@ public data class SyncedItemFields(
                 assigneeId = remote.assigneeId?.lowercase(),
                 assigneeName = remote.assigneeName,
                 dueAt = SupabaseTimestamp.parse(remote.dueAt)?.let(ServerBounds::epochSeconds),
+                // A link another client stored outside the bounds is dropped on arrival (ServicesSharedListItemMerge.swift:179).
+                link = ServerBounds.link(remote.link),
             )
 
         private fun text(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull

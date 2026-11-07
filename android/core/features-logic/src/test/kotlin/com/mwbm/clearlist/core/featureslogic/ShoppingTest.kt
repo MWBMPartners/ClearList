@@ -248,4 +248,27 @@ class ShoppingTest {
         val legacy = listOf(item("Bread"), item("Tea", checked = true))
         assertEquals(1, PermanentListCycle.archiveEndedTrip(permanent, legacy, now, "alice")?.clearedItemIds?.size)
     }
+
+    /**
+     * iOS `ItemLinkTests.templatesAndArchivesKeepTheLink` (ItemLinkTests.swift:223-252): copies keep the item's web page
+     * (`ListTemplates.copy`, ModelsList.swift:567-568), in a template saved from a list, a list started from it and a
+     * trip's archive.
+     */
+    @Test
+    fun `templates and archives keep the link`() {
+        val kettle = "https://example.com/kettle"
+        val list = ClearList(name = "Wedding gifts", emoji = "🎁", listType = ListType.GENERAL, isPermanent = true)
+        val gift = ListItem(name = "Kettle", sortOrder = 0, link = kettle, isChecked = true, checkedAt = hoursAgo(1))
+        val plain = ListItem(name = "Card", sortOrder = 1)
+
+        assertEquals(kettle, PermanentListCycle.copyOf(gift).link)
+        assertNull(PermanentListCycle.copyOf(plain).link)
+        val (template, templateItems) = ListTemplates.saveAsTemplate(list, listOf(gift, plain), now)
+        assertEquals(kettle, templateItems.first { it.name == "Kettle" }.link)
+        val (_, started) = ListTemplates.startList(template, templateItems, now = now)
+        assertEquals(kettle, started.first { it.name == "Kettle" }.link)
+        assertNull(started.first { it.name == "Card" }.link)
+        val archive = assertNotNull(PermanentListCycle.archiveTripAndClear(list, listOf(gift, plain), now, "account", now = now))
+        assertEquals(kettle, archive.archivedItems.single { it.name == "Kettle" }.link)
+    }
 }

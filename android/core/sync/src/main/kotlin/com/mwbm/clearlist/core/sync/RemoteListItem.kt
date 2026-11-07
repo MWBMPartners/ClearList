@@ -32,4 +32,6 @@ public data class RemoteListItem(
     @SerialName("assignee_id") val assigneeId: String? = null,
     @SerialName("assignee_name") val assigneeName: String? = null,
     @SerialName("due_at") val dueAt: String? = null,
+    /** The item's https link: servers before 20261107120000 don't send it (ServicesSupabaseManager.swift:336-337). */
+    val link: String? = null,
 )

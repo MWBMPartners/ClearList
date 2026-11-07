@@ -47,8 +47,9 @@ public object SupabaseRows {
      * A `list_items` row with every synced column and explicit nulls.
      * `deleted_at` is left out so a stale upsert can't revive an item a
      * collaborator deleted; `updated_at` is server-stamped; `added_by` only
-     * matters on insert (the server freezes it). Every row has the same keys,
-     * which a bulk upsert needs.
+     * matters on insert (the server freezes it). Optional columns
+     * (`assignee_*`, `due_at`, `link`) are present only once set, so rows can
+     * differ in keys: a bulk upsert sends them by [columnGroups].
      */
     public fun item(
         item: ListItem,
@@ -68,4 +69,16 @@ public object SupabaseRows {
                     if (userId != null) put("user_id", JsonPrimitive(userId))
                 },
         )
+
+    /**
+     * [rows] split into groups whose rows have identical key sets, in order of each key set's first appearance (rows
+     * keep their order within a group), as iOS `SupabaseManager.columnGroups` (ServicesSupabaseManager.swift:1241-1257).
+     * PostgREST refuses a JSON array whose objects have different keys (400 PGRST102 "All object keys must match"), and
+     * full rows carry optional columns only once set, so each group is one bulk body it accepts. Empty input, no groups.
+     */
+    public fun columnGroups(rows: List<JsonObject>): List<List<JsonObject>> {
+        val groups = LinkedHashMap<Set<String>, MutableList<JsonObject>>()
+        for (row in rows) groups.getOrPut(row.keys) { mutableListOf() } += row
+        return groups.values.toList()
+    }
 }

@@ -12,6 +12,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -89,6 +90,36 @@ class OfflineItemJournalTest {
         assertTrue(restored.entries.isEmpty())
         assertTrue(restored.acknowledged.isEmpty())
         assertTrue(restored.deletions.isEmpty())
+    }
+
+    /** iOS `ItemLinkTests.journalEntriesWithoutLinksStillDecode` (ItemLinkTests.swift:198-221). */
+    @Test
+    fun `journal entries without links still decode`() {
+        val itemId = UUID.randomUUID()
+        val listId = UUID.randomUUID()
+        val revision = UUID.randomUUID()
+        // A journal written by a build before links: no "link" key anywhere.
+        val fields = """{"name":"Kettle","emoji":"","quantity":1,"unit":"each","category":"other","isChecked":false,"sortOrder":0}"""
+        val json =
+            """{"entries":{"$itemId":{"listId":"$listId","fields":$fields,"baseline":$fields,"revision":"$revision"}},""" +
+                """"acknowledged":{"$itemId":{"listId":"$listId","fields":$fields}},"deletions":{}}"""
+        val journal = SyncJson.decodeFromString<OfflineItemJournal>(json)
+        val entry = journal.entry(itemId)!!
+        assertEquals("Kettle", entry.fields.name)
+        assertNull(entry.fields.link)
+        assertNull(entry.baseline?.link)
+        assertNull(journal.acknowledged[itemId.toString()]?.fields?.link)
+        // A link survives the round trip, and the next PATCH carries it.
+        journal.record(itemId, listId, entry.fields.copy(link = "https://example.com/kettle"), entry.baseline)
+        val again = journal.roundTrip().entry(itemId)!!
+        assertEquals("https://example.com/kettle", again.fields.link)
+        assertEquals(
+            "https://example.com/kettle",
+            again.fields
+                .changes(again.baseline!!)["link"]
+                ?.jsonPrimitive
+                ?.content,
+        )
     }
 
     @Test

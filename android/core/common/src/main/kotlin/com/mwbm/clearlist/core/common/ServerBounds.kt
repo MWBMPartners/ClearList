@@ -17,10 +17,35 @@ public object ServerBounds {
     public const val MAX_AMOUNT: Double = 99_999_999.99
 
     /**
+     * `list_items.link`'s CHECK (20261107120000): at most 2048 characters (iOS `ServerBounds.linkLength`,
+     * ServicesSharedListItemMerge.swift:22).
+     */
+    public const val LINK_LENGTH: Int = 2048
+
+    /**
      * Latest instant stored as whole seconds: 9999-12-31T23:59:59Z, the last
      * date a four-digit ISO 8601 year (and so the server's parser) accepts.
      */
     public const val LATEST_EPOCH_SECOND: Long = 253_402_300_799L
+
+    /**
+     * A link the server's CHECK accepts, unchanged, else null (iOS `ServerBounds.link`, ServicesSharedListItemMerge.swift:24-37):
+     * it starts with "https://", has at most [LINK_LENGTH] Unicode scalars (Postgres `char_length`), and no whitespace,
+     * control, zero-width character (set S, [LinkUrl.isRefused]) or backslash. Counted and checked code point by code
+     * point, with no regex. A link is dropped, never cut: a cut URL is a different, broken page.
+     */
+    public fun link(value: String?): String? {
+        if (value == null || !value.startsWith("https://")) return null
+        var count = 0
+        var index = 0
+        while (index < value.length) {
+            val scalar = value.codePointAt(index)
+            count++
+            if (count > LINK_LENGTH || scalar == '\\'.code || LinkUrl.isRefused(scalar)) return null
+            index += Character.charCount(scalar)
+        }
+        return value
+    }
 
     /** Finite and within 0…100 000; a non-finite quantity becomes 1. */
     public fun quantity(value: Double): Double = if (value.isFinite()) value.coerceIn(0.0, 100_000.0) else 1.0

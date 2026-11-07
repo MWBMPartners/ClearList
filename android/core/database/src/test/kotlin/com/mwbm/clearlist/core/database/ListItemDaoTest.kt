@@ -57,6 +57,20 @@ class ListItemDaoTest : DatabaseTest() {
             assertEquals(0.30000000000000004, stored?.estimatedPrice)
         }
 
+    /** Links on items (M1): `list_items.link`, version 2, kept code point for code point. */
+    @Test
+    fun `an item's link round-trips`() =
+        runTest {
+            val link = "https://example.com/café?q=1#frag"
+            val item = bareItem().copy(link = link)
+            save(item)
+
+            assertEquals(link, items.item(ACCOUNT_A, item.id)?.link)
+            assertEquals(item, items.item(ACCOUNT_A, item.id)?.toDomain())
+            save(item.copy(link = null))
+            assertNull(items.item(ACCOUNT_A, item.id)?.link)
+        }
+
     @Test
     fun `an item keeps its empty fields`() =
         runTest {

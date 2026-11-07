@@ -108,6 +108,36 @@ class SupabaseRestTest {
             assertEquals(2, server.requestCount)
         }
 
+    /**
+     * Design M1 §0 (iOS `upsertListItemRows`/`upsertListRows`, ServicesSupabaseManager.swift:1209-1239): PostgREST refuses
+     * an array whose objects have different keys (PGRST102), so rows go one POST per key set, in order of first
+     * appearance, each with the same Prefer.
+     */
+    @Test
+    fun `bulk upserts send one POST per column group`() =
+        runBlocking<Unit> {
+            val plain = buildJsonObject { put("id", "a") }
+            val linked =
+                buildJsonObject {
+                    put("id", "b")
+                    put("link", "https://example.com/kettle")
+                }
+            val plainToo = buildJsonObject { put("id", "c") }
+            repeat(3) { reply(code = 201) }
+            rest.upsertListItemRows(listOf(plain, linked, plainToo))
+            rest.upsertListRows(listOf(buildJsonObject { put("id", listPath) }))
+            take().apply {
+                assertCall("POST", "/rest/v1/list_items", SupabaseRest.UPSERT)
+                assertEquals(json("""[{"id":"a"},{"id":"c"}]"""), json())
+            }
+            take().apply {
+                assertCall("POST", "/rest/v1/list_items", SupabaseRest.UPSERT)
+                assertEquals(json("""[{"id":"b","link":"https://example.com/kettle"}]"""), json())
+            }
+            take().assertCall("POST", "/rest/v1/grocery_lists", SupabaseRest.UPSERT)
+            assertEquals(3, server.requestCount)
+        }
+
     @Test
     fun `an item patch reports whether a live row matched`() =
         runBlocking<Unit> {

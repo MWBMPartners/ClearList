@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ProductName
 import com.mwbm.clearlist.core.catalog.graphemeCount
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.AisleCategory
 import kotlinx.serialization.json.Json
@@ -111,6 +112,19 @@ public object ItemNameSplitting {
 /** Telling a paste from typing in the add bar (iOS `AddBarPaste`). */
 public object AddBarPaste {
     private val newlines = Regex("[\n\u000B\u000C\r\u0085\u2028\u2029]")
+
+    /**
+     * A whole https link pasted into an empty add bar (it grew by more than one character), else null (iOS
+     * `AddBarPaste.link`, UtilitiesLinkURL.swift:214-221). Checked before [items], so a URL with commas is never split
+     * into a bulk paste.
+     */
+    public fun link(
+        old: String,
+        new: String,
+    ): String? {
+        if (LinkUrl.trimmed(old).isNotEmpty() || new.graphemeCount() - old.graphemeCount() <= 1) return null
+        return LinkUrl.pastedLink(new)
+    }
 
     /**
      * The pasted item names (two or more lines, else three or more

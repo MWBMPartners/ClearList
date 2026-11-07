@@ -63,4 +63,39 @@ class ClearlistMigrationsTest {
                 db.close()
             }
         }
+
+    /** Links on items (M1): version 2 adds `list_items.link`, null for every item that was there. */
+    @Test
+    fun `a version 1 database migrates to version 2 with its items and no links`() =
+        runTest {
+            helper.createDatabase(1).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute) VALUES ('${id(
+                            1,
+                        )}', '', 'Wedding gifts', '🎁', 'general', '#34C759', " +
+                        "0, 0, 0, 0, '2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt) VALUES ('${id(10)}', '', '${id(1)}', 'Kettle', '', 1.0, 'each', 'other', 0, 0, 0, " +
+                        "'2026-10-28T09:15:30.000000000Z')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(2, listOf(ClearlistMigrations.MIGRATION_1_2)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val item = db.listItemDao().item(PERSONAL_SCOPE, id(10))
+                assertEquals("Kettle", item?.name)
+                assertEquals(null, item?.link)
+                db.listItemDao().upsert(item!!.copy(link = "https://example.com/kettle"))
+                assertEquals("https://example.com/kettle", db.listItemDao().item(PERSONAL_SCOPE, id(10))?.link)
+            } finally {
+                db.close()
+            }
+        }
 }

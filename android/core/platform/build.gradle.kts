@@ -17,6 +17,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // Store arrival alerts (M12i): geofences around saved stores and the position a store is saved at.
     implementation(libs.play.services.location)
+    // Opening an item's link in Custom Tabs (M1, LinkOpener), as iOS opens it in SFSafariViewController.
+    implementation(libs.androidx.browser)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)

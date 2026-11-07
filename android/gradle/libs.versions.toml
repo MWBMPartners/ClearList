@@ -92,6 +92,9 @@ androidx-concurrent = "1.3.0"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.0"
+# Links on items (holiday plan M1), pinned 2026-11-07: AndroidX Browser 1.10.0 (the version in the local Gradle cache)
+# opens an item's link in Custom Tabs, as iOS opens it in SFSafariViewController.
+androidx-browser = "1.10.0"
 
 [libraries]
 ktlint-gradle-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
@@ -191,6 +194,7 @@ androidx-baselineprofile-gradle-plugin = { module = "androidx.benchmark:benchmar
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
+androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

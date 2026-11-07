@@ -12,6 +12,8 @@ public fun ListItem.fitServerBounds(): ListItem =
         quantity = ServerBounds.quantity(quantity),
         estimatedPrice = ServerBounds.amount(estimatedPrice),
         assignedTo = assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+        // Dropped, never cut (ServicesSharedListItemMerge.swift:100-101).
+        link = ServerBounds.link(link),
     )
 
 /** The list with its synced fields within [ServerBounds] (iOS `ClearList.fitServerBounds`); items separately. */

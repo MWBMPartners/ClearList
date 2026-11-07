@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
@@ -247,6 +248,7 @@ class SyncedItemFieldsTest {
         dueAt: String? = null,
         assigneeId: String? = null,
         assigneeName: String? = null,
+        link: String? = null,
     ) = RemoteListItem(
         id = UUID.randomUUID().toString(),
         listId = UUID.randomUUID().toString(),
@@ -263,5 +265,148 @@ class SyncedItemFieldsTest {
         dueAt = dueAt,
         assigneeId = assigneeId,
         assigneeName = assigneeName,
+        link = link,
     )
+
+    // Links on items (holiday plan M1): ports of iOS ItemLinkTests (ItemLinkTests.swift:113-289).
+
+    private val kettle = "https://example.com/kettle"
+
+    /** A link of exactly [ofLength] Unicode scalars. */
+    private fun link(ofLength: Int): String {
+        val base = "https://example.com/"
+        return base + "a".repeat(ofLength - base.length)
+    }
+
+    /** iOS `ItemLinkTests.serverBoundsKeepValidLinksAndDropOthers`. */
+    @Test
+    fun `server bounds keep valid links and drop others`() {
+        assertEquals(2048, ServerBounds.LINK_LENGTH)
+        assertNull(ServerBounds.link(null))
+        assertEquals(kettle, ServerBounds.link(kettle))
+        // Within the server's CHECK though not normal: kept as it is.
+        assertEquals("https://Example.COM:443/x", ServerBounds.link("https://Example.COM:443/x"))
+        assertEquals(link(ofLength = 2048), ServerBounds.link(link(ofLength = 2048)))
+        // Counted in scalars, not UTF-16 units: 2048 of them with an emoji in the path still fit.
+        val emoji = link(ofLength = 2047) + "🍎"
+        assertEquals(emoji, ServerBounds.link(emoji))
+        // Dropped, never cut: a cut URL is another page.
+        assertNull(ServerBounds.link(link(ofLength = 2049)))
+        for (bad in listOf(
+            "http://example.com/",
+            "HTTPS://example.com/",
+            "https://example.com/a b",
+            "https://example.com/\n",
+            "https://example.com/\u200B",
+            "https://example.com/\u0085",
+            "https://example.com\\x",
+            "",
+        )) {
+            assertNull(ServerBounds.link(bad), "\"$bad\"")
+        }
+        // Brought within bounds where items are written.
+        val item = ListItem(name = "Kettle", link = "https://example.com/a b")
+        assertNull(SyncedItemFields.from(item).link)
+        assertNull(item.fitServerBounds().link)
+        assertEquals(kettle, item.copy(link = kettle).fitServerBounds().link)
+    }
+
+    /** iOS `ItemLinkTests.linksSyncOnlyOnceSetAndClearAsNull`. */
+    @Test
+    fun `links sync only once set and clear as null`() {
+        val item = ListItem(name = "Kettle")
+        val none = SyncedItemFields.from(item)
+        assertNull(none.link)
+        assertFalse("link" in none.fullBodyFields())
+        assertFalse("link" in SupabaseRows.item(item, UUID.randomUUID(), null))
+        val linked = SyncedItemFields.from(item.copy(link = kettle))
+        assertEquals(JsonPrimitive(kettle), linked.fullBodyFields()["link"])
+        assertEquals(JsonPrimitive(kettle), SupabaseRows.item(item.copy(link = kettle), UUID.randomUUID(), null)["link"])
+        // An edit PATCHes the link alone; clearing sends an explicit null.
+        assertEquals(setOf("link"), linked.changes(since = none).keys)
+        assertEquals(JsonPrimitive(kettle), linked.changes(since = none)["link"])
+        assertEquals(setOf("link"), none.changes(since = linked).keys)
+        assertEquals(JsonNull, none.changes(since = linked)["link"])
+        assertTrue(linked.changes(since = linked).isEmpty())
+        // A collaborator's rename keeps this device's new link…
+        val renamed = none.copy(name = "Electric kettle")
+        val merged = renamed.merging(linked, since = none)
+        assertEquals("Electric kettle", merged.name)
+        assertEquals(kettle, merged.link)
+        // …and their new link wins when this device didn't touch it…
+        val relinked = linked.copy(link = "https://example.org/other")
+        assertEquals("https://example.org/other", relinked.merging(linked, since = linked).link)
+        // …while a local removal survives their rename.
+        val removed = linked.copy(name = "Electric kettle").merging(none, since = linked)
+        assertEquals("Electric kettle", removed.name)
+        assertNull(removed.link)
+        // Applied to the model, both ways.
+        val copy = merged.applyTo(ListItem(name = "Kettle"))
+        assertEquals(kettle, copy.link)
+        assertEquals("Electric kettle", copy.name)
+        assertNull(removed.applyTo(copy).link)
+    }
+
+    /** iOS `ItemLinkTests.remoteRowsCarryLinksAndOlderServersSendNone`. */
+    @Test
+    fun `remote rows carry links and older servers send none`() {
+        fun row(extra: String): RemoteListItem =
+            SyncJson.decodeFromString(
+                """{"id":"${UUID.randomUUID()}","list_id":"${UUID.randomUUID()}","name":"Kettle",""" +
+                    """"quantity":1,"unit":"each","category":"other","sort_order":0,"is_checked":false,""" +
+                    """"updated_at":"2026-11-07T09:00:00Z"$extra}""",
+            )
+        val local = ListItem(name = "Kettle")
+        val linked = row(""","link":"https://example.com/kettle"""")
+        assertEquals(kettle, linked.link)
+        assertEquals(kettle, SyncedItemFields.from(linked, local).link)
+        assertNull(row(""","link":null""").link)
+        // A server before 20261107120000 has no such key.
+        val older = row("")
+        assertNull(older.link)
+        assertNull(SyncedItemFields.from(older, local).link)
+        // A link another client stored outside the bounds is dropped on arrival.
+        assertNull(SyncedItemFields.from(row(""","link":"http://example.com/""""), local).link)
+    }
+
+    /** iOS `ItemLinkTests.bulkUpsertsGroupRowsWithTheSameColumns` (design §0: PostgREST's PGRST102). */
+    @Test
+    fun `bulk upserts group rows with the same columns`() {
+        assertTrue(SupabaseRows.columnGroups(emptyList()).isEmpty())
+
+        fun row(vararg fields: Pair<String, String>) = JsonObject(fields.associate { (key, value) -> key to JsonPrimitive(value) })
+        val a = row("id" to "a", "name" to "Tea")
+        val b = row("id" to "b", "name" to "Kettle", "link" to kettle)
+        val c = row("id" to "c", "name" to "Cake", "due_at" to "2026-11-07T18:00:00Z")
+        val d = row("id" to "d", "name" to "Milk")
+        // The same keys in another order are the same key set.
+        val e = row("link" to kettle, "name" to "Toaster", "id" to "e")
+        val groups = SupabaseRows.columnGroups(listOf(a, b, c, d, e))
+        // One group per key set, in order of first appearance, rows in order.
+        assertEquals(
+            listOf(listOf("a", "d"), listOf("b", "e"), listOf("c")),
+            groups.map { group ->
+                group.map { it.getValue("id").jsonPrimitive.content }
+            },
+        )
+        for (group in groups) assertEquals(1, group.map { it.keys }.toSet().size)
+        assertEquals(1, SupabaseRows.columnGroups(listOf(a, d)).size)
+
+        // A real list mixing items with and without links, due dates and assignees.
+        val listId = UUID.randomUUID()
+        val names = listOf("Cups", "Kettle", "Cake", "Plates", "Toaster")
+        val items =
+            names.mapIndexed { index, name ->
+                ListItem(
+                    name = name,
+                    sortOrder = index,
+                    link = kettle.takeIf { name == "Kettle" || name == "Toaster" },
+                    dueDate = Instant.ofEpochSecond(1_792_951_200).takeIf { name == "Cake" },
+                )
+            }
+        val rows = SupabaseRows.columnGroups(items.map { SupabaseRows.item(it, listId, "user-1") })
+        assertEquals(3, rows.size)
+        assertEquals(names.size, rows.sumOf { it.size })
+        for (group in rows) assertEquals(1, group.map { it.keys }.toSet().size)
+    }
 }

@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.InviteRole
 import com.mwbm.clearlist.core.sync.RemoteList
 import com.mwbm.clearlist.core.sync.RemoteListItem
+import com.mwbm.clearlist.core.sync.SupabaseRows
 import com.mwbm.clearlist.core.sync.SyncJson
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
@@ -83,15 +84,20 @@ public class SupabaseRest(
             get(path, ListSerializer(RemoteListItem.serializer()))
         }
 
-    /** Upserts list rows in one statement: one rejected row fails the batch. */
+    /**
+     * Upserts list rows, one statement per group of rows with the same keys ([SupabaseRows.columnGroups]): one rejected
+     * row fails its group. PostgREST refuses an array whose objects have different keys (400 PGRST102), and full rows
+     * carry optional columns (`event_*`; on items `assignee_*`, `due_at`, `link`) only once set
+     * (ServicesSupabaseManager.swift:1209-1239). Upserts are idempotent (merge-duplicates): a group that fails after an
+     * earlier one landed is retried as before. Nothing is sent for no rows.
+     */
     public suspend fun upsertListRows(rows: List<JsonObject>) {
-        if (rows.isEmpty()) return
-        request("/rest/v1/grocery_lists", "POST", JsonArray(rows), UPSERT)
+        for (group in SupabaseRows.columnGroups(rows)) request("/rest/v1/grocery_lists", "POST", JsonArray(group), UPSERT)
     }
 
+    /** Upserts item rows, one statement per group of rows with the same keys, as [upsertListRows]. */
     public suspend fun upsertListItemRows(rows: List<JsonObject>) {
-        if (rows.isEmpty()) return
-        request("/rest/v1/list_items", "POST", JsonArray(rows), UPSERT)
+        for (group in SupabaseRows.columnGroups(rows)) request("/rest/v1/list_items", "POST", JsonArray(group), UPSERT)
     }
 
     /** Updates only the given columns of a live item. False when no live row matched (never uploaded, or deleted). */

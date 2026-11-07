@@ -189,4 +189,25 @@ class AttributionAndRowsTest {
         assertNull(unchecked.checkedBy)
         assertNull(unchecked.checkedAt)
     }
+
+    /**
+     * iOS `LinkPreviewTests.insertedLinksArePushedWithTheFirstRow` (LinkPreviewTests.swift:305-332), its rows: an insert
+     * (no baseline) carries the link in its full row, through the journal and the first push; an item without one adds
+     * nothing. The add bar's insert with a link is `ListDetailViewModel`'s.
+     */
+    @Test
+    fun `inserted links are pushed with the first row`() {
+        val kettle = "https://example.com/kettle"
+        val item = ListItem(name = "example.com", link = kettle)
+        val journal = OfflineItemJournal()
+        journal.record(item.id, listId, SyncedItemFields.from(item), baseline = null)
+        val stored = SyncJson.decodeFromString<OfflineItemJournal>(SyncJson.encodeToString(journal))
+        val entry = stored.entry(item.id)!!
+        assertNull(entry.baseline)
+        assertEquals(JsonPrimitive(kettle), entry.fields.fullBodyFields()["link"])
+        val (_, row) = ItemAttribution.firstPushRow(item, listId, "user-1", adderName = null)
+        assertEquals(JsonPrimitive(kettle), row["link"])
+        // Without a link, nothing is added to the row.
+        assertFalse("link" in SupabaseRows.item(ListItem(name = "Card"), listId, null))
+    }
 }

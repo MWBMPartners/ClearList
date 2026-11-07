@@ -32,6 +32,11 @@ public data class ListItem(
     val assignedTo: String? = null,
     val assignedToUserId: String? = null,
     val dueDate: Instant? = null,
+    /**
+     * The item's web page: an https link (`LinkUrl`), null for none (iOS `ListItem.link`, ModelsListItem.swift:36-39).
+     * Synced on shared lists (`list_items.link`).
+     */
+    val link: String? = null,
     val sortOrder: Int = 0,
     val createdAt: Instant = Instant.now(),
     /** The newest widget/watch toggle accepted from each source, by sequence (iOS `extensionToggleSequencesJSON`). Device-only. */

@@ -309,6 +309,8 @@ public object PermanentListCycle {
             sortOrder = item.sortOrder,
             assignedTo = item.assignedTo,
             assignedToUserId = item.assignedToUserId,
+            // Templates, archives and account copies keep the item's web page (ModelsList.swift:567-568).
+            link = item.link,
             createdAt = now,
         )
     }
