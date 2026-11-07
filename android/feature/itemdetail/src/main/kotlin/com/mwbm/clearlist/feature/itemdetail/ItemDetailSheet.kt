@@ -61,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,7 +70,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -91,6 +91,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -126,6 +127,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemStats
 import com.mwbm.clearlist.core.featureslogic.assigneeKey
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -974,10 +976,13 @@ private fun StatRow(
 
 /**
  * "Add a note…", three lines tall and growing without a cap (iOS `.lineLimit(3...)`, :550); follows the stored notes
- * while it isn't being edited. While it has focus its bottom edge is brought into view above the keyboard when it
- * gains focus, on every text change and as the keyboard or the field's height changes (iOS `scrollNotesIntoView`,
- * `.onChange(of: notesFocused)` and `.onChange(of: item.notes)`, ViewsItemDetailSheet.swift:112-118), as `imePadding` on the sheet's
- * column leaves the room. Android's scroll animation already follows the system's animation scale.
+ * while it isn't being edited. While it has focus the caret is kept in view above the keyboard: it is brought into
+ * view when the field gains focus and whenever the selection, the text, the keyboard's height or the field's size
+ * change (iOS keeps the field's bottom in view with `scrollNotesIntoView`, ViewsItemDetailSheet.swift:112-118;
+ * following the caret keeps that bottom in view while typing at the end and lets a long note be edited anywhere),
+ * as `imePadding` on the sheet's column leaves the room. The keyboard's height is read inside the effect, so
+ * the keyboard's animation doesn't recompose the field. Android's scroll animation already follows the system's
+ * animation scale.
  */
 @Composable
 private fun NotesSection(
@@ -991,13 +996,22 @@ private fun NotesSection(
     var focused by remember { mutableStateOf(false) }
     val bringIntoView = remember { BringIntoViewRequester() }
     var fieldSize by remember { mutableStateOf(IntSize.Zero) }
-    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
-    val strip = with(LocalDensity.current) { NOTES_BOTTOM_STRIP.roundToPx() }
-    LaunchedEffect(focused, value.text, fieldSize, keyboard) {
-        if (focused && fieldSize.height > 0) {
-            val top = (fieldSize.height - strip).coerceAtLeast(0)
-            bringIntoView.bringIntoView(Rect(0f, top.toFloat(), fieldSize.width.toFloat(), fieldSize.height.toFloat()))
-        }
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        val inset = with(density) { NOTES_PADDING.toPx() }
+        val margin = with(density) { NOTES_CARET_MARGIN.toPx() }
+        snapshotFlow { CaretView(value.selection.end, value.text, fieldSize, textLayout, ime.getBottom(density)) }
+            .collectLatest { view ->
+                val layout = view.layout
+                if (layout != null && view.size.height > 0) {
+                    val caret = layout.getCursorRect(view.offset.coerceIn(0, layout.layoutInput.text.length))
+                    // The text sits inside the field's padding; the requester is on the field itself.
+                    bringIntoView.bringIntoView(caret.translate(inset, inset).inflate(margin))
+                }
+            }
     }
     LaunchedEffect(stored) { if (!focused && value.text != stored) value = TextFieldValue(stored, TextRange(stored.length)) }
     val shape = RoundedCornerShape(14.dp)
@@ -1015,10 +1029,11 @@ private fun NotesSection(
                 .bringIntoViewRequester(bringIntoView)
                 .onSizeChanged { fieldSize = it }
                 .background(ClearlistTheme.colors.field, shape)
-                .padding(16.dp)
+                .padding(NOTES_PADDING)
                 .onFocusChanged { focused = it.isFocused },
             enabled = !readOnly,
             textStyle = appText(15f, labels.primary),
+            onTextLayout = { textLayout = it },
             minLines = 3,
             cursorBrush = SolidColor(ClearlistTheme.colors.accent),
             decorationBox = { field ->
@@ -1039,8 +1054,20 @@ private fun NotesSection(
 /** The notes field's testTag (iOS `.accessibilityIdentifier("item-notes")`). */
 internal const val ITEM_NOTES_TAG = "item-notes"
 
-/** How much of the field's bottom is kept in view: its last line and the padding under it. */
-private val NOTES_BOTTOM_STRIP = 48.dp
+/** The padding inside the notes field (iOS `.padding(16)`, :561). */
+private val NOTES_PADDING = 16.dp
+
+/** How far past the caret's line stays in view: a little of the lines above and below it. */
+private val NOTES_CARET_MARGIN = 12.dp
+
+/** What decides where the notes field's caret must be seen: the caret, the text laid out, the field and the keyboard. */
+private data class CaretView(
+    val offset: Int,
+    val text: String,
+    val size: IntSize,
+    val layout: TextLayoutResult?,
+    val keyboard: Int,
+)
 
 // Info (iOS `metadataSection`, :554-582)
 

@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -89,7 +91,8 @@ class ItemNotesKeyboardTest {
         val field = compose.onNodeWithTag(ITEM_NOTES_TAG)
         field.performScrollTo().performClick()
         keyboard(400)
-        val keyboardTop = checkNotNull(view).rootView.height - 400 * checkNotNull(view).resources.displayMetrics.density
+        val keyboardTop = keyboardTop()
+        val threeLines = field.fetchSemanticsNode().boundsInRoot.height
 
         for (line in 1..15) {
             field.performTextInput("Line $line\n")
@@ -98,7 +101,34 @@ class ItemNotesKeyboardTest {
 
         assertTrue(notes.last().startsWith("Line 1\nLine 2\n"))
         assertEquals(15, notes.last().lines().count { it.startsWith("Line") })
-        val bottom = field.fetchSemanticsNode().boundsInRoot.bottom
-        assertTrue("the notes field ends at $bottom, below the keyboard at $keyboardTop", bottom <= keyboardTop + 1f)
+        val bounds = field.fetchSemanticsNode().boundsInRoot
+        assertTrue("the notes field ends at ${bounds.bottom}, below the keyboard at $keyboardTop", bounds.bottom <= keyboardTop + 1f)
+        // No cap: fifteen lines are far taller than the three it opened with (a six-line cap would stop near 2x).
+        assertTrue("the field is ${bounds.height} px after 15 lines, from $threeLines px", bounds.height > 2.5f * threeLines)
     }
+
+    @Test
+    fun `a caret moved into a long note is kept in view as you type`() {
+        show()
+        val field = compose.onNodeWithTag(ITEM_NOTES_TAG)
+        field.performScrollTo().performClick()
+        keyboard(400)
+        val keyboardTop = keyboardTop()
+        field.performTextInput((1..40).joinToString("\n") { "Line $it" })
+        compose.waitForIdle()
+        // Typing at the end followed the caret down: the field's bottom is above the keyboard.
+        assertTrue(field.fetchSemanticsNode().boundsInRoot.bottom <= keyboardTop + 1f)
+
+        field.performTextInputSelection(TextRange(0))
+        field.performTextInput("X")
+        compose.waitForIdle()
+
+        // The caret is on the first line, so the field's top is in view, not left above the screen as when the view
+        // jumped to the field's bottom edge on every change.
+        val top = field.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("the notes field starts at $top: its first line is off screen", top >= -1f && top < keyboardTop)
+        assertTrue(notes.last().startsWith("XLine 1\n"))
+    }
+
+    private fun keyboardTop(): Float = checkNotNull(view).rootView.height - 400 * checkNotNull(view).resources.displayMetrics.density
 }
