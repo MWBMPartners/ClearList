@@ -67,6 +67,10 @@ struct ItemDetailSheet: View {
         })
     }
 
+    private static let notesScrollID = "item-notes-field"
+    @FocusState private var notesFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     // MARK: Body
 
     var body: some View {
@@ -84,25 +88,34 @@ struct ItemDetailSheet: View {
 
     private var editorContent: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 24) {
-                    headerSection
-                        .disabled(isReadOnly)
-                    photoSection
-                        .disabled(isReadOnly)
-                    quickDetailsSection
-                        .disabled(isReadOnly)
-                    if let stats = itemStats {
-                        purchaseIntelligenceSection(stats)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 24) {
+                        headerSection
+                            .disabled(isReadOnly)
+                        photoSection
+                            .disabled(isReadOnly)
+                        quickDetailsSection
+                            .disabled(isReadOnly)
+                        if let stats = itemStats {
+                            purchaseIntelligenceSection(stats)
+                        }
+                        notesSection
+                            .disabled(isReadOnly)
+                        metadataSection
+                        if !isReadOnly { deleteSection }
                     }
-                    notesSection
-                        .disabled(isReadOnly)
-                    metadataSection
-                    if !isReadOnly { deleteSection }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 32)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: notesFocused) { _, focused in
+                    if focused { scrollNotesIntoView(proxy) }
+                }
+                .onChange(of: item.notes) { _, _ in
+                    if notesFocused { scrollNotesIntoView(proxy) }
+                }
             }
             .navigationTitle("Item Details")
             #if canImport(UIKit)
@@ -542,10 +555,24 @@ struct ItemDetailSheet: View {
                 get: { ListViewSafety.isAvailable(item, in: modelContext) ? item.notes ?? "" : "" },
                 set: { if !isReadOnly { item.notes = $0.isEmpty ? nil : $0 } }
             ), axis: .vertical)
-            .lineLimit(3...6)
+            .lineLimit(3...)
+            .focused($notesFocused)
+            .accessibilityIdentifier("item-notes")
             .font(.app(size: 15))
             .padding(16)
             .background(Theme.current.field, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .id(Self.notesScrollID)
+        }
+    }
+
+    /// Keeps the growing notes field's bottom edge above the keyboard.
+    private func scrollNotesIntoView(_ proxy: ScrollViewProxy) {
+        if reduceMotion {
+            proxy.scrollTo(Self.notesScrollID, anchor: .bottom)
+        } else {
+            withAnimation(.easeOut(duration: 0.15)) {
+                proxy.scrollTo(Self.notesScrollID, anchor: .bottom)
+            }
         }
     }
 

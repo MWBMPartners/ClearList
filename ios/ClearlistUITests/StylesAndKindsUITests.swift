@@ -191,6 +191,31 @@ final class StylesAndKindsUITests: XCTestCase {
         closeDetails(in: app)
     }
 
+    // MARK: Item notes
+
+    /// The notes field grows as lines are typed and the sheet scrolls with it,
+    /// so the end of the text is never hidden behind the keyboard.
+    @MainActor
+    func testItemNotesStayAboveKeyboard() {
+        let app = launch(["-clearlist.appStyle", "native", "-clearlist.defaultListType", "grocery"])
+        createList("Notes \(UUID().uuidString.prefix(5))", in: app)
+        let item = "Soup \(UUID().uuidString.prefix(4))"
+        addItem(item, in: app)
+        openDetails(item, in: app)
+
+        let notes = app.descendants(matching: .any).matching(identifier: "item-notes").firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 5))
+        notes.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+
+        for line in 1...15 { notes.typeText("Line \(line)\n") }
+
+        XCTAssertTrue(waitUntil { notes.frame.maxY <= keyboard.frame.minY + 1 },
+                      "The notes field (bottom \(notes.frame.maxY)) stays above the keyboard (top \(keyboard.frame.minY))")
+        capture("Long notes above the keyboard", app: app)
+    }
+
     // MARK: Helpers
 
     @MainActor
