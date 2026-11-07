@@ -10,6 +10,7 @@
 
 import CryptoKit
 import Foundation
+import ImageIO
 import Observation
 #if canImport(UIKit)
 import UIKit
@@ -291,7 +292,9 @@ final class LinkPreviews {
         // Read the preview first, so a view showing this observes its arrival.
         guard let icon = previews[link]?.icon else { return nil }
         if let cached = icons.object(forKey: link as NSString) { return cached }
-        guard let data = Data(base64Encoded: icon.base64), let image = UIImage(data: data) else { return nil }
+        guard let data = Data(base64Encoded: icon.base64),
+              let thumbnail = ImageDownsampler.thumbnail(data, maxPixelSize: ImageDownsampler.iconPixels) else { return nil }
+        let image = UIImage(cgImage: thumbnail)
         icons.setObject(image, forKey: link as NSString)
         return image
     }
@@ -351,7 +354,7 @@ final class LinkPreviews {
         return false
     }
 
-    private func store(_ preview: LinkPreview, for link: String, fetchedAt date: Date) {
+    fileprivate func store(_ preview: LinkPreview, for link: String, fetchedAt date: Date) {
         if previews[link] != preview { previews[link] = preview }
         fetchedAt[link] = date
         diskChecked.insert(link)
@@ -402,6 +405,29 @@ nonisolated private final class FirstAnswer: @unchecked Sendable {
 
 // MARK: - Preview pictures
 
+/// Decodes an image no larger than a bound, never at full size: a 2 MiB PNG
+/// can claim billions of pixels, and a 32 KiB icon tens of megapixels.
+nonisolated enum ImageDownsampler {
+    /// The card's picture: 3x of a phone's content width.
+    static let cardPixels = 1320
+    /// The icon beside the host (20 pt) at 3x.
+    static let iconPixels = 60
+
+    /// The image scaled so neither side exceeds `maxPixelSize` (never enlarged),
+    /// decoded now rather than when first drawn. Nil when `data` isn't an image.
+    static func thumbnail(_ data: Data, maxPixelSize: Int) -> CGImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
+}
+
 /// Loads a preview's picture on the device (the user opened Item Details):
 /// https on a public host only, every redirect re-checked, image types other
 /// than SVG, at most 2 MiB, the last 8 kept in memory. Never `AsyncImage`,
@@ -417,7 +443,7 @@ nonisolated enum LinkImageLoader {
     static let maxBytes = 2 * 1024 * 1024
     static let timeout: TimeInterval = 15
 
-    nonisolated(unsafe) private static let cache: NSCache<NSString, NSData> = {
+    nonisolated(unsafe) fileprivate static let cache: NSCache<NSString, NSData> = {
         let cache = NSCache<NSString, NSData>()
         cache.countLimit = 8
         return cache
@@ -433,6 +459,13 @@ nonisolated enum LinkImageLoader {
         configuration.timeoutIntervalForResource = timeout
         return URLSession(configuration: configuration, delegate: PublicRedirectGuard(), delegateQueue: nil)
     }()
+
+    /// The picture, downsampled to the card's size off the main actor, or nil
+    /// when the URL, the reply, its size or its content is refused.
+    @concurrent static func image(for urlString: String) async -> CGImage? {
+        guard let data = await data(for: urlString) else { return nil }
+        return ImageDownsampler.thumbnail(data, maxPixelSize: ImageDownsampler.cardPixels)
+    }
 
     /// The picture's bytes, or nil when the URL, the reply or its size is refused.
     @concurrent static func data(for urlString: String) async -> Data? {
@@ -482,3 +515,50 @@ nonisolated final class PublicRedirectGuard: NSObject, URLSessionTaskDelegate, @
         completionHandler(Self.allows(request.url) ? request : nil)
     }
 }
+
+#if DEBUG && canImport(UIKit)
+/// `-clearlist.uiTestSeedLinkPreview YES` gives `https://www.example.com/kettle` a preview
+/// ("Kettle 1.7L", GBP 24.99) with a picture already in the loader's memory, so UI tests
+/// can see the card without a server.
+enum UITestLinkPreviewSeed {
+    static let launchKey = "clearlist.uiTestSeedLinkPreview"
+    static let link = "https://www.example.com/kettle"
+    static let imageURL = "https://media.example.com/kettle.png"
+
+    @MainActor static func seedIfRequested(defaults: UserDefaults = .standard) {
+        guard defaults.bool(forKey: launchKey), let picture = png() else { return }
+        LinkImageLoader.seed(picture, for: imageURL)
+        LinkPreviews.shared.seedForUITest(
+            LinkPreview(title: "Kettle 1.7L", imageURL: imageURL, price: .init(amountMinor: 2499, currency: "GBP")),
+            for: link
+        )
+    }
+
+    private static func png() -> Data? {
+        let width = 600, height = 400
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(red: 0.9, green: 0.5, blue: 0.1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+}
+
+extension LinkPreviews {
+    func seedForUITest(_ preview: LinkPreview, for link: String) {
+        store(preview, for: link, fetchedAt: Date())
+    }
+}
+
+extension LinkImageLoader {
+    static func seed(_ data: Data, for urlString: String) {
+        guard let link = LinkURL.normalized(urlString, allowSchemeless: false) else { return }
+        cache.setObject(data as NSData, forKey: link as NSString)
+    }
+}
+#endif

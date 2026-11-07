@@ -75,7 +75,7 @@ struct ItemRow<AssignControl: View>: View {
             }
 
             // ── Link ──────────────────────────────────────────────────
-            if let onOpenLink, let link = item.link, let url = URL(string: link),
+            if let onOpenLink, let link = item.link, let url = LinkURL.openURL(link),
                let host = LinkURL.displayHost(link) {
                 LinkChip(link: link, host: host, itemName: item.name, isChecked: item.isChecked) { onOpenLink(url) }
             }

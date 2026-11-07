@@ -56,17 +56,26 @@ private struct LinkPresenter: ViewModifier {
     @Environment(\.openURL) private var openURL
     #endif
 
+    /// SFSafariViewController crashes on anything but http(s); only https is allowed.
+    private var httpsOnly: Binding<LinkTarget?> {
+        Binding(
+            get: { target.flatMap { $0.url.scheme?.lowercased() == "https" ? $0 : nil } },
+            set: { target = $0 }
+        )
+    }
+
     func body(content: Content) -> some View {
         #if canImport(SafariServices) && canImport(UIKit)
-        content.fullScreenCover(item: $target) { link in
+        content.fullScreenCover(item: httpsOnly) { link in
             SafariView(url: link.url) { target = nil }
                 .ignoresSafeArea()
         }
         #else
         content.onChange(of: target) { _, new in
             guard let new else { return }
+            defer { target = nil }
+            guard new.url.scheme?.lowercased() == "https" else { return }
             openURL(new.url)
-            target = nil
         }
         #endif
     }

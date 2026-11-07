@@ -99,9 +99,12 @@ struct ItemLinkSection: View {
                     .accessibilityIdentifier("item-link-error")
             }
         }
+        .onAppear { fieldFocused = true }
         .onChange(of: fieldFocused) { _, focused in
-            // Done on the keyboard, or tapping away, commits what was typed.
-            if !focused, !draft.isEmpty { commit() }
+            // Done on the keyboard, or tapping away, commits what was typed;
+            // an emptied field removes the link (a new, empty one just waits,
+            // so Paste still lands).
+            if !focused, isEditing, !draft.isEmpty || link != nil { commit() }
         }
     }
 
@@ -109,7 +112,6 @@ struct ItemLinkSection: View {
         draft = ""
         showsError = false
         isEditing = true
-        fieldFocused = true
     }
 
     private func commit() {
@@ -132,7 +134,7 @@ struct ItemLinkSection: View {
     @ViewBuilder
     private func linkRow(_ link: String) -> some View {
         let host = LinkURL.displayHost(link) ?? link
-        let url = URL(string: link)
+        let url = LinkURL.openURL(link)
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 icon(for: link)
@@ -165,7 +167,6 @@ struct ItemLinkSection: View {
                             draft = link
                             showsError = false
                             isEditing = true
-                            fieldFocused = true
                         } label: { Label("Edit Link", systemImage: "pencil") }
                     }
                     Button { OutgoingShare.copy(link) } label: {
@@ -219,11 +220,23 @@ struct LinkPreviewCard: View {
     let accentColor: Color
     let onOpen: () -> Void
 
+    /// The picture, fetched only from a public https link and downsampled;
+    /// absent (no placeholder) when there is none or it fails. Loaded by a task
+    /// on the card itself, which always exists (a task on a view that is empty
+    /// until the picture arrives would never start).
+    @State private var picture: CGImage?
+
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 8) {
-                if let imageURL = preview.imageURL {
-                    LinkImageView(imageURL: imageURL)
+                if let picture {
+                    Image(decorative: picture, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 160)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityHidden(true)
                 }
                 Text(preview.title)
                     .font(.app(size: 15, weight: .semibold))
@@ -244,36 +257,10 @@ struct LinkPreviewCard: View {
         .accessibilityAddTraits(.isLink)
         .accessibilityHint("Opens the page")
         .accessibilityIdentifier("item-link-preview")
-    }
-}
-
-/// The preview's picture: fetched only from a public https link, and absent
-/// (no placeholder) when there is none or it fails.
-private struct LinkImageView: View {
-    let imageURL: String
-    #if canImport(UIKit)
-    @State private var image: UIImage?
-    #endif
-
-    var body: some View {
-        #if canImport(UIKit)
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 160)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
-            }
+        .task(id: preview.imageURL) {
+            picture = nil
+            guard let imageURL = preview.imageURL else { return }
+            picture = await LinkImageLoader.image(for: imageURL)
         }
-        .task(id: imageURL) {
-            image = nil
-            if let data = await LinkImageLoader.data(for: imageURL) { image = UIImage(data: data) }
-        }
-        #else
-        EmptyView()
-        #endif
     }
 }

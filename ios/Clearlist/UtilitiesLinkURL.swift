@@ -128,6 +128,12 @@ nonisolated enum LinkURL {
         return host
     }
 
+    /// The URL to open for a stored link: only a valid public https link
+    /// (a link from CloudKit or an older build may be anything).
+    static func openURL(_ link: String) -> URL? {
+        normalized(link, allowSchemeless: false).flatMap { URL(string: $0) }
+    }
+
     /// What committing Item Details' link field does.
     enum Edit: Equatable {
         /// Empty after trimming: remove the link.
@@ -206,6 +212,13 @@ nonisolated enum LinkItemNaming {
         var name = ServerBounds.text(String(collapsed), limit: ServerBounds.nameLength)
         while name.hasSuffix(" ") { name.removeLast() }   // a cut just after a space
         return name.isEmpty ? host : name
+    }
+
+    /// Whether a title that arrived late may rename the item: the list must
+    /// still exist and the user still be able to edit it (it can be deleted,
+    /// left or demoted to viewer within the load's window).
+    static func mayApplyLateName(listAvailable: Bool, isViewer: Bool) -> Bool {
+        listAvailable && !isViewer
     }
 
     /// The name for a title that arrived after the item was added under its

@@ -83,6 +83,9 @@ struct ClearlistApp: App {
     init() {
         AppFonts.register()
         Theme.applyChrome()
+        #if DEBUG && canImport(UIKit)
+        UITestLinkPreviewSeed.seedIfRequested()
+        #endif
     }
 
     private var preferredColorScheme: ColorScheme? {

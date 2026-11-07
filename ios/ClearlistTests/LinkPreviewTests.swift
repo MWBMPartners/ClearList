@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import ImageIO
 import SwiftData
 import Testing
 @testable import Clearlist
@@ -347,5 +348,57 @@ private func json(_ object: Any) -> Data {
         // Refused before any request.
         #expect(await LinkImageLoader.data(for: "http://media.example.com/p.jpg") == nil)
         #expect(await LinkImageLoader.data(for: "https://localhost/p.jpg") == nil)
+    }
+
+    /// A solid grey PNG, `side` pixels square.
+    private func png(side: Int) throws -> Data {
+        let context = try #require(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceGray(),
+                                             bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 0.5, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    @Test func aHugePictureIsDecodedAtTheCardSizeNotItsOwn() throws {
+        let huge = try png(side: 6000)
+        let card = try #require(ImageDownsampler.thumbnail(huge, maxPixelSize: ImageDownsampler.cardPixels))
+        #expect(max(card.width, card.height) == ImageDownsampler.cardPixels)
+        let icon = try #require(ImageDownsampler.thumbnail(huge, maxPixelSize: ImageDownsampler.iconPixels))
+        #expect(max(icon.width, icon.height) == ImageDownsampler.iconPixels)
+        // A small picture is never enlarged; garbage is no image.
+        let small = try #require(ImageDownsampler.thumbnail(try png(side: 40), maxPixelSize: ImageDownsampler.cardPixels))
+        #expect(small.width == 40)
+        #expect(ImageDownsampler.thumbnail(Data("not an image".utf8), maxPixelSize: 100) == nil)
+    }
+
+    #if DEBUG && canImport(UIKit)
+    @Test func aKnownPictureLoadsWithNoNetworkAndDownsampled() async throws {
+        let url = "https://media.example.com/big.png"
+        LinkImageLoader.seed(try png(side: 3000), for: url)
+        let image = try #require(await LinkImageLoader.image(for: url))
+        #expect(max(image.width, image.height) == ImageDownsampler.cardPixels)
+    }
+    #endif
+
+    // MARK: Safety
+
+    @Test func aLateTitleNeverRenamesOnAGoneOrReadOnlyList() {
+        #expect(LinkItemNaming.mayApplyLateName(listAvailable: true, isViewer: false))
+        #expect(!LinkItemNaming.mayApplyLateName(listAvailable: false, isViewer: false))
+        #expect(!LinkItemNaming.mayApplyLateName(listAvailable: true, isViewer: true))
+    }
+
+    @Test func onlyAValidHttpsLinkOpens() {
+        #expect(LinkURL.openURL("https://www.example.com/kettle")?.absoluteString == "https://www.example.com/kettle")
+        #expect(LinkURL.openURL("http://example.com/") == nil)
+        #expect(LinkURL.openURL("javascript:alert(1)") == nil)
+        #expect(LinkURL.openURL("https://127.0.0.0x1/") == nil)
+        #expect(LinkURL.openURL("https://localhost/") == nil)
+        #expect(LinkURL.openURL("not a link") == nil)
     }
 }

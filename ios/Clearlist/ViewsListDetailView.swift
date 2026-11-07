@@ -108,7 +108,7 @@ struct ListDetailView: View {
 
     /// True while any sheet, cover, alert or dialog from this screen is up.
     private var isPresentingSomething: Bool {
-        detailItem != nil || combinedSession != nil || templateStart != nil || [
+        detailItem != nil || combinedSession != nil || templateStart != nil || linkTarget != nil || [
             showQuickAddMore, showShoppingMode, showCombineSheet, showShareOut, showClearAssignments, itemForNewPerson != nil,
             showEventSheet,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
@@ -869,7 +869,7 @@ struct ListDetailView: View {
         // Distinct from the checkbox inside it, which reads the name alone.
         .accessibilityLabel("\(item.name), details")
         .accessibilityActions {
-            if let url = item.link.flatMap(URL.init(string:)) {
+            if let url = item.link.flatMap(LinkURL.openURL) {
                 Button("Open Link") { linkTarget = LinkTarget(url: url) }
             }
         }
@@ -898,7 +898,7 @@ struct ListDetailView: View {
             Button { detailItem = item } label: {
                 Label("View Details", systemImage: "info.circle")
             }
-            if let url = item.link.flatMap(URL.init(string:)) {
+            if let url = item.link.flatMap(LinkURL.openURL) {
                 Button { linkTarget = LinkTarget(url: url) } label: {
                     Label("Open Link", systemImage: "safari")
                 }
@@ -1526,7 +1526,10 @@ struct ListDetailView: View {
             let itemID = item.id
             Task {
                 let late = await LinkPreviews.shared.load(link).value
-                guard let item = list.items.first(where: { $0.id == itemID }),
+                // The list may be gone, left or no longer editable since.
+                guard LinkItemNaming.mayApplyLateName(listAvailable: ListViewSafety.isAvailable(list, in: modelContext),
+                                                      isViewer: list.isSharedViewer),
+                      let item = list.items.first(where: { $0.id == itemID }),
                       ListViewSafety.isAvailable(item, in: modelContext),
                       let name = LinkItemNaming.lateName(current: item.name, host: host, itemLink: item.link,
                                                          link: link, title: late?.title)
@@ -2320,6 +2323,8 @@ private struct AddItemPanel<Toasts: View>: View {
     @FocusState private var focused: Bool
     /// True while a pasted link waits (up to 3 s) for its page title.
     @State private var addingLink = false
+    /// Focus returns once the field is enabled again (it is disabled while busy).
+    @State private var refocusAfterLink = false
     #if canImport(UIKit)
     @StateObject private var voice = VoiceInputService()
     /// Permission prompts and start-up; cancelled if the panel goes away first.
@@ -2374,6 +2379,12 @@ private struct AddItemPanel<Toasts: View>: View {
             hasText = !text.isEmpty
         }
         .onChange(of: focused) { isFocused = focused }
+        .onChange(of: addingLink) {
+            if !addingLink, refocusAfterLink {
+                refocusAfterLink = false
+                focused = true
+            }
+        }
         .onChange(of: text.isEmpty) { hasText = !text.isEmpty }
         .onChange(of: text) { previous, _ in textChanged(from: previous) }
         #if canImport(UIKit)
@@ -2420,11 +2431,11 @@ private struct AddItemPanel<Toasts: View>: View {
         addingLink = true
         Task {
             let added = await onAddLink(link)
-            addingLink = false
             if added {
                 text = ""
-                focused = true
+                refocusAfterLink = true
             }
+            addingLink = false
         }
     }
 
@@ -2714,6 +2725,7 @@ private struct AddItemBar: View {
                 }
         }
         .buttonStyle(.plain)
+        .disabled(isBusy)   // dictation would fill the disabled field, then the link's add clears it
         .accessibilityLabel(isRecording ? "Stop voice input" : "Add items by voice")
     }
 

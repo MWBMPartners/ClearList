@@ -478,6 +478,37 @@ final class ClearlistUITests: XCTestCase {
         XCTAssertFalse(app.buttons["item-link-open"].exists)
     }
 
+    /// A seeded preview (title, price and a picture already in memory) shows its picture on the
+    /// card in Item Details: the card is much taller than its title and price alone.
+    @MainActor
+    func testLinkPreviewCardShowsItsPicture() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery",
+                               "-clearlist.uiTestSeedLinkPreview", "YES"]
+        app.launch()
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Picture \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        let addItem = app.textFields["add-item"]
+        XCTAssertTrue(addItem.waitForExistence(timeout: 5))
+        addItem.tap()
+        addItem.typeText("https://www.example.com/kettle\n")
+        XCTAssertTrue(checkbox(for: "Kettle 1.7L", in: app).waitForExistence(timeout: 8))
+        app.closeKeyboard()
+        app.staticTexts["Kettle 1.7L"].firstMatch.tap()
+        let card = app.buttons["item-link-preview"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let deadline = Date().addingTimeInterval(8)
+        while card.frame.height <= 150, Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertGreaterThan(card.frame.height, 150, "the picture never appeared")
+        XCTAssertTrue(card.label.contains("Kettle 1.7L"))
+    }
+
     /// Seeded receipts mirror real scans: a negative saving, a free line, long names, an
     /// emoji, multi-buys, a line iCloud mirrored twice, nutrition, an empty receipt and the
     /// photo older builds stored. Every receipt must open on the first tap, every time.
