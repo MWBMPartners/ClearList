@@ -18,6 +18,23 @@ nonisolated enum ServerBounds {
     static let notesLength = 10_000
     static let displayNameLength = 200
     static let maxAmount = 99_999_999.99
+    /// `list_items.link`'s CHECK (20261107120000): at most 2048 characters.
+    static let linkLength = 2048
+
+    /// A link the server's CHECK accepts, unchanged, else nil: it starts with
+    /// "https://", has at most `linkLength` Unicode scalars (Postgres
+    /// `char_length`), and no whitespace, control, zero-width character (set S,
+    /// `LinkURL.isRefused`) or backslash. A link is dropped, never cut: a cut
+    /// URL is a different, broken page.
+    static func link(_ value: String?) -> String? {
+        guard let value, value.unicodeScalars.starts(with: "https://".unicodeScalars) else { return nil }
+        var count = 0
+        for scalar in value.unicodeScalars {
+            count += 1
+            guard count <= linkLength, scalar != "\\", !LinkURL.isRefused(scalar) else { return nil }
+        }
+        return value
+    }
 
     /// Finite and within 0…100 000; a non-finite quantity becomes 1.
     static func quantity(_ value: Double) -> Double {
@@ -80,6 +97,8 @@ extension ListItem {
         if price != estimatedPrice { estimatedPrice = price }
         let assignee = assignedTo.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
         if assignee != assignedTo { assignedTo = assignee }
+        let link = ServerBounds.link(self.link)
+        if link != self.link { self.link = link }
     }
 }
 
@@ -115,6 +134,9 @@ struct SyncedItemFields: Equatable, Codable {
     var assigneeName: String?
     /// Whole seconds, like `checkedAt`.
     var dueAt: Int?
+    /// The item's https link (`list_items.link`), within `ServerBounds.link`.
+    /// Journals written before links decode it as nil.
+    var link: String?
 
     init(_ item: ListItem) {
         name = item.name
@@ -132,6 +154,7 @@ struct SyncedItemFields: Equatable, Codable {
         assigneeID = item.assignedToUserID?.lowercased()
         assigneeName = item.assignedTo.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
         dueAt = item.dueDate.flatMap(ServerBounds.epochSeconds)
+        link = ServerBounds.link(item.link)
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
@@ -153,6 +176,7 @@ struct SyncedItemFields: Equatable, Codable {
         assigneeID = remote.assigneeID?.lowercased()
         assigneeName = remote.assigneeName
         dueAt = SupabaseTimestamp.parse(remote.dueAt).flatMap(ServerBounds.epochSeconds)
+        link = ServerBounds.link(remote.link)
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -167,7 +191,7 @@ struct SyncedItemFields: Equatable, Codable {
         }
         keep(\.name); keep(\.emoji); keep(\.quantity); keep(\.unit)
         keep(\.category); keep(\.sortOrder); keep(\.notes); keep(\.price)
-        keep(\.recipeSource); keep(\.dueAt)
+        keep(\.recipeSource); keep(\.dueAt); keep(\.link)
         // Checked state, who and when travel together. The condition mirrors
         // `changes(since:)` so a local re-attribution (checkedBy/checkedAt changed
         // without isChecked flipping) is carried forward, not silently dropped.
@@ -188,7 +212,8 @@ struct SyncedItemFields: Equatable, Codable {
 
     /// Every replicated column → value, with explicit NULLs, for full-row upserts.
     /// The assignee columns only when set: a server without them (before
-    /// 20261017120000) still accepts every unassigned item.
+    /// 20261017120000) still accepts every unassigned item. Likewise `due_at`
+    /// and `link` (20261107120000).
     var fullBodyFields: [String: Any] {
         var fields = baseBodyFields
         if assigneeID != nil || assigneeName != nil {
@@ -196,6 +221,7 @@ struct SyncedItemFields: Equatable, Codable {
             fields["assignee_name"] = assigneeName.map { $0 as Any } ?? NSNull()
         }
         if let dueAt { fields["due_at"] = SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: dueAt)) }
+        if let link { fields["link"] = link }
         return fields
     }
 
@@ -235,6 +261,7 @@ struct SyncedItemFields: Equatable, Codable {
             patch["assignee_name"] = assigneeName ?? NSNull()
         }
         add("due_at", \.dueAt) { $0.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull() }
+        add("link", \.link) { $0.map { $0 as Any } ?? NSNull() }
         return patch
     }
 
@@ -257,6 +284,7 @@ struct SyncedItemFields: Equatable, Codable {
         if item.assignedToUserID?.lowercased() != assigneeID { item.assignedToUserID = assigneeID }
         if item.assignedTo != assigneeName { item.assignedTo = assigneeName }
         if item.dueDate.flatMap(ServerBounds.epochSeconds) != dueAt { item.dueDate = dueAt.map(ServerBounds.date(epochSeconds:)) }
+        if item.link != link { item.link = link }
     }
 }
 

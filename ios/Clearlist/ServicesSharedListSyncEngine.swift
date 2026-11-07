@@ -1680,6 +1680,7 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(item.assignedTo)
         hasher.combine(item.assignedToUserID)
         hasher.combine(item.dueDate.flatMap(ServerBounds.epochSeconds))
+        hasher.combine(item.link)
         return hasher.finalize()
     }
 }

@@ -333,9 +333,11 @@ struct RemoteListItem: Decodable {
     var assigneeName:   String? = nil
     /// When it's due (servers before 20261019120000 don't send it).
     var dueAt:          String? = nil
+    /// The item's https link (servers before 20261107120000 don't send it).
+    var link:           String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, quantity, unit, category, notes, price
+        case id, name, emoji, quantity, unit, category, notes, price, link
         case listId         = "list_id"
         case sortOrder      = "sort_order"
         case isChecked      = "is_checked"
@@ -808,6 +810,13 @@ final class SupabaseManager: ObservableObject {
         return try await edgeFunction("list-notify", body: body, timeout: 20)
     }
 
+    /// Asks link-preview for a page's title, picture and price (see
+    /// `LinkPreviews.outcome`, which reads the reply). `language` is a BCP 47
+    /// tag for the page's Accept-Language; the server falls back to en-GB.
+    func linkPreview(url: String, language: String) async throws -> (status: Int, data: Data) {
+        try await edgeFunction("link-preview", body: ["url": url, "language": language], timeout: 12)
+    }
+
     /// POSTs to an Edge Function as the signed-in account and hands back the raw reply.
     private func edgeFunction(_ name: String, body: [String: Any],
                               timeout: TimeInterval) async throws -> (status: Int, data: Data) {
@@ -1200,26 +1209,51 @@ final class SupabaseManager: ObservableObject {
     // ── Upserts ──────────────────────────────────────────────────────────────
     // PostgREST takes a JSON array on POST, so one request writes any number
     // of rows (built by `SupabaseRows`). A batch is one statement: if any row
-    // is rejected, the whole batch fails.
+    // is rejected, the whole batch fails. PostgREST also refuses an array whose
+    // objects have different keys (400 PGRST102 "All object keys must match"),
+    // and full rows carry optional columns (`assignee_*`, `due_at`, `link`,
+    // `event_*`) only once set, so rows go in one POST per key set
+    // (`columnGroups`). Upserts are idempotent (merge-duplicates): a group that
+    // fails after an earlier one landed is simply retried as before.
 
     func upsertListRows(_ bodies: [[String: Any]]) async throws {
-        guard !bodies.isEmpty else { return }
-        _ = try await sharingRequest(
-            path:   "/rest/v1/grocery_lists",
-            method: "POST",
-            body:   bodies,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
+        for group in Self.columnGroups(bodies) {
+            _ = try await sharingRequest(
+                path:   "/rest/v1/grocery_lists",
+                method: "POST",
+                body:   group,
+                prefer: "resolution=merge-duplicates,return=minimal"
+            )
+        }
     }
 
     func upsertListItemRows(_ bodies: [[String: Any]]) async throws {
-        guard !bodies.isEmpty else { return }
-        _ = try await sharingRequest(
-            path:   "/rest/v1/list_items",
-            method: "POST",
-            body:   bodies,
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
+        for group in Self.columnGroups(bodies) {
+            _ = try await sharingRequest(
+                path:   "/rest/v1/list_items",
+                method: "POST",
+                body:   group,
+                prefer: "resolution=merge-duplicates,return=minimal"
+            )
+        }
+    }
+
+    /// `rows` split into groups whose rows have identical key sets, in order of
+    /// each key set's first appearance (rows keep their order within a group).
+    /// Each group is one bulk body PostgREST accepts. Empty input, no groups.
+    nonisolated static func columnGroups(_ rows: [[String: Any]]) -> [[[String: Any]]] {
+        var groups: [[[String: Any]]] = []
+        var index: [Set<String>: Int] = [:]
+        for row in rows {
+            let keys = Set(row.keys)
+            if let at = index[keys] {
+                groups[at].append(row)
+            } else {
+                index[keys] = groups.count
+                groups.append([row])
+            }
+        }
+        return groups
     }
 
     /// Updates the user's display name everywhere it appears (profile +

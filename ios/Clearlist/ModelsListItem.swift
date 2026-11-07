@@ -33,6 +33,10 @@ final class ListItem {
     var assignedToUserID: String? = nil
     /// When it should be done by (a chore, a party job); the person it's for is reminded.
     var dueDate: Date? = nil
+    /// The item's web page: an https link (`LinkURL`), nil for none. Synced on shared lists (`list_items.link`).
+    /// Optional with a default so older builds keep decoding; set after construction (not in `init`).
+    /// CloudKit: deploy the schema (`CD_link` on `CD_ListItem`) to Production before a build with it ships.
+    var link: String? = nil
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var photoData: Data?

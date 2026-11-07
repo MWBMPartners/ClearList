@@ -1390,6 +1390,7 @@ struct ListDetailView: View {
     /// this screen. Its emoji is only the user's own remembered choice for the
     /// name; quantity defaults come from purchase history unless given (and unless
     /// Smart Quantity Suggestions is off). `assignee` gets it before it's inserted;
+    /// so does `link` (an https link, `LinkURL`), so the first push carries it;
     /// `animation` animates the append. Nil when the name is blank.
     @discardableResult
     static func insertItem(
@@ -1398,6 +1399,7 @@ struct ListDetailView: View {
         category: AisleCategory? = nil,
         quantity: (quantity: Double, unit: String)? = nil,
         assignee: AssignablePerson? = nil,
+        link: String? = nil,
         smartSuggestions: Bool,
         learnsCustomItem: Bool,
         animation: Animation? = nil,
@@ -1416,6 +1418,7 @@ struct ListDetailView: View {
             sortOrder: list.nextSortOrder
         )
         if let assignee { item.assign(to: assignee) }
+        item.link = link
         context.insert(item)
         if let animation {
             withAnimation(animation) { list.items.append(item) }

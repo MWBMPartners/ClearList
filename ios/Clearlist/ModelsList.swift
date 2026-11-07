@@ -564,6 +564,8 @@ enum ListTemplates {
         // A chores template keeps who does what.
         copy.assignedTo = item.assignedTo
         copy.assignedToUserID = item.assignedToUserID
+        // Templates, archives and account copies keep the item's web page.
+        copy.link = item.link
         return copy
     }
 
