@@ -228,7 +228,8 @@ test("a list whose only open items are crossed out is all done", async () => {
   } finally { await f.db.close(); }
 });
 
-/** Columns, checks, functions (with their security and grants), triggers, policies and table grants. */
+/** Columns, checks, functions (with their security and grants), triggers, policies, table grants and the realtime
+ *  publication's tables (as full-schema.test.mjs's catalog). */
 async function catalog(db) {
   return new Set((await db.query(`
     SELECT 'col:' || table_name || ':' || column_name || ':' || data_type AS k FROM information_schema.columns WHERE table_schema = 'public'
@@ -241,7 +242,8 @@ async function catalog(db) {
       || COALESCE(qual, '') || ':' || COALESCE(with_check, '') FROM pg_policies WHERE schemaname = 'public'
     UNION ALL SELECT 'grant:' || table_name || ':' || grantee || ':' || privilege_type FROM information_schema.role_table_grants
       WHERE table_schema = 'public'
-    UNION ALL SELECT 'idx:' || tablename || ':' || indexdef FROM pg_indexes WHERE schemaname = 'public'`)).rows.map(r => r.k));
+    UNION ALL SELECT 'idx:' || tablename || ':' || indexdef FROM pg_indexes WHERE schemaname = 'public'
+    UNION ALL SELECT 'pub:' || pubname || ':' || tablename FROM pg_publication_tables`)).rows.map(r => r.k));
 }
 const bodies = async db => Object.fromEntries((await db.query(
   "SELECT p.oid::regprocedure::text AS fn, md5(p.prosrc) AS h FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace")).rows.map(r => [r.fn, r.h]));
@@ -250,7 +252,14 @@ test("the migration adds the pair, its checks and one invoker trigger, and chang
   // The schema as it stood just before this file, then this file alone.
   const { db } = await baseDb({ skip: pendingPatches.filter(p => p.version >= CROSS_OUT).map(p => p.version) });
   try {
+    // The live realtime publication (bootstrap.test.mjs restores these four tables); the base fixture has none, so
+    // without it the `pub:` rows would pin nothing. Realtime sends whole rows: the pair needs no publication change.
+    await db.exec("CREATE PUBLICATION supabase_realtime FOR TABLE public.list_items, public.grocery_lists, public.list_activity, public.list_shares");
     const before = await catalog(db), beforeBodies = await bodies(db);
+    assert.deepEqual([...before].filter(k => k.startsWith("pub:")).sort(), [
+      "pub:supabase_realtime:grocery_lists", "pub:supabase_realtime:list_activity",
+      "pub:supabase_realtime:list_items", "pub:supabase_realtime:list_shares",
+    ]);
     await db.exec(patch(CROSS_OUT));
     const after = await catalog(db), afterBodies = await bodies(db);
     assert.deepEqual([...before].filter(k => !after.has(k)), []);
