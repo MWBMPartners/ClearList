@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,8 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -65,10 +69,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -92,6 +98,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.ImageLoader
@@ -287,8 +294,10 @@ private fun ItemDetailContent(
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // Outside the scroll, so the keyboard shortens the scrolling area (iOS's ScrollView ends at the keyboard) and
+            // bringing the notes into view stops at the keyboard's top rather than under it.
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
@@ -963,7 +972,13 @@ private fun StatRow(
 
 // Notes (iOS `notesSection`, :537-550)
 
-/** "Add a note…", three lines tall, growing to six; follows the stored notes while it isn't being edited. */
+/**
+ * "Add a note…", three lines tall and growing without a cap (iOS `.lineLimit(3...)`, :550); follows the stored notes
+ * while it isn't being edited. While it has focus its bottom edge is brought into view above the keyboard when it
+ * gains focus, on every text change and as the keyboard or the field's height changes (iOS `scrollNotesIntoView`,
+ * `.onChange(of: notesFocused)` and `.onChange(of: item.notes)`, ViewsItemDetailSheet.swift:112-118), as `imePadding` on the sheet's
+ * column leaves the room. Android's scroll animation already follows the system's animation scale.
+ */
 @Composable
 private fun NotesSection(
     notes: String?,
@@ -974,6 +989,16 @@ private fun NotesSection(
     val stored = notes.orEmpty()
     var value by remember { mutableStateOf(TextFieldValue(stored, TextRange(stored.length))) }
     var focused by remember { mutableStateOf(false) }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    var fieldSize by remember { mutableStateOf(IntSize.Zero) }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    val strip = with(LocalDensity.current) { NOTES_BOTTOM_STRIP.roundToPx() }
+    LaunchedEffect(focused, value.text, fieldSize, keyboard) {
+        if (focused && fieldSize.height > 0) {
+            val top = (fieldSize.height - strip).coerceAtLeast(0)
+            bringIntoView.bringIntoView(Rect(0f, top.toFloat(), fieldSize.width.toFloat(), fieldSize.height.toFloat()))
+        }
+    }
     LaunchedEffect(stored) { if (!focused && value.text != stored) value = TextFieldValue(stored, TextRange(stored.length)) }
     val shape = RoundedCornerShape(14.dp)
     Section(stringResource(R.string.item_notes)) {
@@ -986,13 +1011,15 @@ private fun NotesSection(
             },
             Modifier
                 .fillMaxWidth()
+                .testTag(ITEM_NOTES_TAG)
+                .bringIntoViewRequester(bringIntoView)
+                .onSizeChanged { fieldSize = it }
                 .background(ClearlistTheme.colors.field, shape)
                 .padding(16.dp)
                 .onFocusChanged { focused = it.isFocused },
             enabled = !readOnly,
             textStyle = appText(15f, labels.primary),
             minLines = 3,
-            maxLines = 6,
             cursorBrush = SolidColor(ClearlistTheme.colors.accent),
             decorationBox = { field ->
                 Box {
@@ -1008,6 +1035,12 @@ private fun NotesSection(
         )
     }
 }
+
+/** The notes field's testTag (iOS `.accessibilityIdentifier("item-notes")`). */
+internal const val ITEM_NOTES_TAG = "item-notes"
+
+/** How much of the field's bottom is kept in view: its last line and the padding under it. */
+private val NOTES_BOTTOM_STRIP = 48.dp
 
 // Info (iOS `metadataSection`, :554-582)
 
