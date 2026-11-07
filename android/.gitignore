@@ -11,3 +11,5 @@ google-services.json
 *.jks
 *.keystore
 secrets.properties
+# Gradle's daemon JVM pin (updateDaemonJvm): machine-specific; the project and CI use JDK 21
+gradle/gradle-daemon-jvm.properties
