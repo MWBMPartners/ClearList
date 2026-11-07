@@ -194,6 +194,15 @@ tasks.withType<Test>().configureEach {
             ),
         ).withPropertyName("travelVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // BillVectorsSourcesTest: iOS's bill maths vectors and the copy :core:features-logic's BillMathTest reads.
+    inputs
+        .files(
+            iosSources.file("ClearlistTests/BillVectors.json"),
+            rootProject.layout.projectDirectory.file(
+                "core/features-logic/src/test/kotlin/com/mwbm/clearlist/core/featureslogic/BillVectors.kt",
+            ),
+        ).withPropertyName("billVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .files(
             fileTree(rootProject.layout.projectDirectory) {
