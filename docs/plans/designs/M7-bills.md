@@ -109,9 +109,13 @@ functions:
 - internal `(…, p_user)` helpers that only definer code calls. Clients have no EXECUTE on them, so nobody
   can probe another person's membership.
 
-**M5 hook:** `clearlist_bill_list_role` is the only place that maps a list to a role. M5 resolves child lists
-through `root_list_id` by replacing that one body. Its other rules ("a member of the root can reach a
-child") then apply to bills with no policy change.
+**M5 hook (conductor's correction after the M5 design):** `clearlist_bill_list_role` is the only place
+that maps a list to a role. M5's migration (`20261107150000_trips.sql`, docs/plans/designs/M5-trips.md)
+runs **before** this one and defines `public.clearlist_list_role(p_list uuid, p_user uuid)`, which already
+resolves a stop through its trip root. So this function's body is
+`SELECT public.clearlist_list_role(p_list, p_user)`: delegate to M5's helper and don't copy the
+`list_shares` lookup below. If M5 hasn't landed when M7 is built, use the body below and leave a
+follow-up note. Either way no bill policy changes.
 
 ```sql
 -- Bills (holiday plan M7, 7 November 2026): scan or type a restaurant bill on
@@ -267,8 +271,8 @@ CREATE INDEX bill_settlements_to_user ON public.bill_settlements (to_user_id);
 -- The role p_user holds on p_list ('owner', 'editor' or 'viewer'), or NULL:
 -- not a member, or the list is deleted. Internal: only definer code calls it
 -- (no client EXECUTE), so nobody can probe another person's memberships.
--- M5 (trips) replaces this body to resolve a child list through its root;
--- every bill policy and trigger goes through it.
+-- With M5 landed, the body is `SELECT public.clearlist_list_role(p_list, p_user)`
+-- (M5 resolves stops through their trip root). Every bill policy and trigger goes through it.
 CREATE FUNCTION public.clearlist_bill_list_role(p_list uuid, p_user uuid)
 RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
