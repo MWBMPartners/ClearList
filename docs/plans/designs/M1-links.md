@@ -725,9 +725,14 @@ it through the private `insertItem(name:…)` (:1438-1452).
 **`ListDetailView` wiring:**
 - `@State private var linkTarget: LinkTarget?` and `.linkPresenter($linkTarget)` on the screen.
 - The `itemRow` builder (:834) passes `onOpenLink: { linkTarget = LinkTarget(url: $0) }`.
-- In `.contextMenu` (:883), after "View Details" and also for viewers:
-  `if let url = item.link.flatMap(URL.init(string:)) { Button { linkTarget = LinkTarget(url: url) } label: { Label("Open Link", systemImage: "safari") } }`.
-- The same goes in the row's `.accessibilityActions`.
+- In `.contextMenu` (:883), also for viewers:
+  `if let url = item.link.flatMap(LinkURL.openURL) { Button { linkTarget = LinkTarget(url: url) } label: { Label("Open Link", systemImage: "safari") } }`.
+  Since M2 the menu runs View Details, Mark Collected, Cross Out / Restore, Open Link, Who's Getting
+  It, Delete (`ViewsListDetailView.swift:911-946`): Open Link comes after the collect and cross-out
+  actions, which viewers don't get, so for a viewer it still follows View Details. Android's
+  `ItemRowFor` (`ListDetailItems.kt:378-396`) builds the same order.
+- The same goes in the row's `.accessibilityActions`, after Cross Out / Restore when the row offers it
+  (`ViewsListDetailView.swift:1912-1919`).
 - `.task(id: Set(list.items.compactMap(\.link))) { await LinkPreviews.shared.prime($0) }` reads the disk
   only.
 

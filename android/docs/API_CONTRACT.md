@@ -231,7 +231,7 @@ Table CHECK `grocery_lists_tree_shape` (`20261107150000:33-37`): `parent_list_id
 
 A plain CHECK violation (also 23514, `constraint` named, no `clearlist_tree:` message) means a malformed value: `layout` not 1-32 lowercase letters, an order out of range, or `parent_list_id = id`.
 
-Table CHECK `grocery_lists_place_complete` (`20261107140000:39-42`): `place_name`, `place_lat` and `place_lng` are all set or all null, and `place_address`, `place_maps_id` and `place_tz` need them. A **place** is the six `place_*` columns; it counts only while `event_place` equals `place_name` (iOS `ClearList.effectivePlace`). The apps send the dates group (`event_at`, `event_end_at`) and the place group (`event_place` and all six `place_*`, with explicit nulls for the missing optionals) each whole, and only once a list has ever had an end or a place. RLS, grants and the realtime publication are unchanged: owners and editors write the columns, viewers read them. A server without the columns answers `PGRST204` to a body that carries them, so the migration must be live before an app that sends an end or a place ships (`supabase/ROLLOUT.md`). No server function copies list columns: join and invite replies carry no event (§3.1), and the first pull brings it.
+Table CHECK `grocery_lists_place_complete` (`20261107140000:39-42`): `place_name`, `place_lat` and `place_lng` are all set or all null, and `place_address`, `place_maps_id` and `place_tz` need them. A **place** is the six `place_*` columns; it counts only while `event_place` equals `place_name` (iOS `ClearList.effectivePlace`). The apps send the dates group (`event_at`, `event_end_at`) and the place group (`event_place` and all six `place_*`, with explicit nulls for the missing optionals) each whole, and only once a list has ever had an end or a place. The owner's own rows, the first share's and the personal backup's, are the exception: they send all nine, `null` when unset (sole-writer rows, §5.2). RLS, grants and the realtime publication are unchanged: owners and editors write the columns, viewers read them. A server without the columns answers `PGRST204` to a body that carries them, and every iOS personal backup and first share from this release carries them, so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`). No server function copies list columns: join and invite replies carry no event (§3.1), and the first pull brings it.
 
 Triggers:
 - `trg_grocery_lists_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. On UPDATE by an end user it pins `user_id` to the old value, and it sets `last_modified_by = auth.uid()` (latest: `20260926182918:102-124`).
@@ -303,9 +303,9 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `currency` | text | null; CHECK `~ '^[A-Z]{3}$'` (`list_items_currency_format`); CHECK `(cost_minor IS NULL) = (currency IS NULL)` (`list_items_cost_pair`, `:84`) | W/R |
 | `travel_mode_to_next` | text | null; CHECK `~ '^[a-z]{1,16}$'` (`list_items_travel_mode_format`); `walk`, `drive`, `transit` known (M6), others read as the trip's default | W/R |
 
-`link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to an item that carries a link, so the migration must be live before an app that sends links ships (`supabase/ROLLOUT.md`).
+`link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to a body that carries it, and every personal backup and first share from this release carries it (`null` when unset, §5.2), so the migration must be live before any build of this release ships, TestFlight included (`supabase/ROLLOUT.md`).
 
-An item is crossed out when `crossed_out_at` is set and `is_checked` is false. The pair is sent together, only once set, with explicit nulls to restore. The server never holds a row that is both checked and crossed out (`list_items_cross_out`, below), whichever app version wrote it. RLS, grants and the realtime publication are unchanged: owners and editors write the pair, viewers read it. A server without the columns answers `PGRST204` to a body that carries them, so the migration must be live before an app that crosses out ships (`supabase/ROLLOUT.md`). Android: `ListItem.isCrossedOut`/`isOpen` (`core/model/…/ListItem.kt:56`, `:62`), stored in Room from version 3 (`ClearlistMigrations.MIGRATION_2_3`).
+An item is crossed out when `crossed_out_at` is set and `is_checked` is false. The pair is sent together, with explicit nulls to restore; a shared list's full rows carry it only once set, the owner's own rows (first share, personal backup) always (§5.2). The server never holds a row that is both checked and crossed out (`list_items_cross_out`, below), whichever app version wrote it. RLS, grants and the realtime publication are unchanged: owners and editors write the pair, viewers read it. A server without the columns answers `PGRST204` to a body that carries them, and every personal backup and first share from this release carries them, so the migration must be live before any build of this release ships (`supabase/ROLLOUT.md`). Android: `ListItem.isCrossedOut`/`isOpen` (`core/model/…/ListItem.kt:56`, `:62`), stored in Room from version 3 (`ClearlistMigrations.MIGRATION_2_3`).
 
 Triggers:
 - `trg_list_items_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. Pins `user_id` on end-user UPDATE, increments `version`, sets `last_modified_by = auth.uid()` and `last_modified_at = now()`.
@@ -1028,18 +1028,16 @@ POST /rest/v1/grocery_lists
 Prefer: resolution=merge-duplicates,return=minimal
 [ <list row> ]
 ```
-The row comes from `SupabaseRows.list` (`ServicesSupabaseManager.swift:391-409`):
+The row comes from `SupabaseRows.list(list, userID:, soleWriter: true)` (`ServicesSupabaseManager.swift:407-441`):
 ```json
 {"id":"…","name":"…","emoji":"…","list_type":"grocery","accent_color_hex":"#34C759",
  "is_permanent":false,"budget":null|12.5,
  "is_pinned":false,"is_archived":false,          // only when personal or owner copy
- "event_at":"…Z","event_place":"…",              // only when set
- "event_end_at":"…Z",                             // only when set (20261107140000)
- "place_name":"…","place_lat":41.403629,"place_lng":2.174356,
- "place_address":"…"|null,"place_maps_id":"…"|null,"place_tz":"…"|null,  // all six, only when there's a place
+ "event_at":"…Z"|null,"event_place":"…"|null,    // always here (a sole-writer row, §5.2)
+ "event_end_at":"…Z"|null,"place_name":…|null, …  // iOS: the end and all six place_*, null when unset
  "user_id":"<my uid>"}
 ```
-The event columns come from `SyncedListMetadata.eventFields` (iOS `ServicesListMetadataJournal.swift:50-60`; Android `core/sync/…/SyncedListMetadata.kt:42-48`), so a list that never had an end or a place sends neither, and servers before `20261107140000` still take its row.
+- The first share and the personal backup send this **sole-writer** row: every event column, `null` when unset (`SyncedListMetadata.soleWriterEventFields`, `ServicesListMetadataJournal.swift:62-73`). An event, end or place removed after a backup is then removed on the server before anyone joins. Any other full list row (`SupabaseRows.list` without `soleWriter`) carries the event columns only once set. Android: `SupabaseRows.list(soleWriter = true)` (`core/sync/…/SupabaseRows.kt:31-53`); its `soleWriterEventFields` sends `event_at` and `event_place` (Android has no end or place before its M4 port, which adds them there).
 - The body is always a JSON array (bulk).
 - There is no explicit `on_conflict`, so PostgREST uses the primary key `id`.
 - The batch is a single statement: one rejected row fails the whole batch (`:1200-1213`).
@@ -1051,23 +1049,30 @@ POST /rest/v1/list_items
 Prefer: resolution=merge-duplicates,return=minimal
 [ <item row>, … ]
 ```
-The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` (`ServicesSupabaseManager.swift:415-423`; `ServicesSharedListItemMerge.swift:192-210`):
+The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` (`ServicesSupabaseManager.swift:443-457`; `ServicesSharedListItemMerge.swift:362-392`):
 ```json
 {"id":"…","list_id":"…","user_id":"<my uid>","source":"manual","added_by":"<my display name>"|null,
  "name":"…","emoji":"🍎"|"","quantity":1,"unit":"each","category":"produce","is_checked":false,"sort_order":3,
  "notes":null,"price":null,"recipe_source":null,"checked_by":null,"checked_at":null,
- "assignee_id":"<uuid>"|null,"assignee_name":"…"|null,   // pair only when either is set
- "due_at":"…Z",                                            // only when set
- "link":"https://…",                                       // only when set
- "crossed_out_at":"…Z"|null,"crossed_out_by":"…"|null}     // pair only when either is set
+ "assignee_id":"<uuid>"|null,"assignee_name":"…"|null,   // pair only when either is set (*)
+ "due_at":"…Z",                                            // only when set (*)
+ "link":"https://…",                                       // only when set (*)
+ "crossed_out_at":"…Z"|null,"crossed_out_by":"…"|null}     // pair only when either is set (*)
 ```
-`deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
+(*) In a sole-writer row, always, `null` when unset (below). `deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
 
-The cross-out pair is in the row only once the item has been crossed out (`fullBodyFields`, `ServicesSharedListItemMerge.swift:247-250`). `crossed_out_by` is `null` on a personal list's backup, which never signs a cross-out. A server without the columns therefore still accepts every item that was never crossed out. Android: `SyncedItemFields.fullBodyFields` (`core/sync/…/SyncedItemFields.kt:121-124`).
+**Two shapes of full row.**
+- **A shared list's full row** (the insert of an item the server hasn't seen, or the fallback when a PATCH matched no live row, §5.3) carries the optional columns `assignee_*`, `due_at`, `link` and `crossed_out_*` only once set. Such a row can land on a row other members write, and a merge-duplicates upsert with `null` would erase what they set.
+- **A sole-writer row** (`SupabaseRows.item(…, soleWriter: true)`, `ServicesSupabaseManager.swift:407-417, :443-457`; `SyncedItemFields.soleWriterBodyFields` and `optionalColumns`, `ServicesSharedListItemMerge.swift:348-360, :385-392`) carries every one of them, `null` when unset. Only the first share (`ItemAttribution.firstPushRow(…, soleWriter: true)`, §9) and the personal backup (§8) send it. Those are the owner's own rows: nobody else writes them yet, and they are the same ids (a shared list keeps its personal ids). Without the nulls, a value cleared after a backup (a restored cross-out, a removed link, due date or assignee) survives on the server, and the sharer's first pull, whose baseline is the local copy it sent, brings it back to every member (M2 review item 2; `SoleWriterRowsTests.aCrossOutRestoredBeforeSharingIsNotCrossedOutOnTheServer` and `aLinkDueDateOrAssigneeClearedBeforeSharingIsClearedOnTheServer`).
+- Android: `SupabaseRows.item(soleWriter = true)` (`core/sync/…/SupabaseRows.kt:65-80`), `SyncedItemFields.soleWriterBodyFields` and `OPTIONAL_COLUMNS` (`core/sync/…/SyncedItemFields.kt:141-144`, `:227-235`), `ItemAttribution.firstPushRow(soleWriter = true)`; the first share (`SharedListSyncEngine.shareList`, `core/data/…/SharedListSyncEngine.kt:663-671`) and `PersonalBackup.Snapshot.of` (`core/data/…/PersonalBackup.kt:50-60`) pass it.
 
-A bulk body must have one key set for all its rows. Rows with optional keys (`assignee_*`, `due_at`, `link`, `crossed_out_*`) are split into groups by key set, one POST per group (§10, invariant 15). Nothing is filled in with `null`: a merge-duplicates upsert would erase what other devices had set (`bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup`). Android: `link` and the cross-out pair are in the full row only once set (`SyncedItemFields.fullBodyFields`, `core/sync/…/SyncedItemFields.kt:94-126`); the groups are `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`), sent by `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`).
+**Why nulls, and the rollout order (the decision).** A body naming a column the server lacks is refused with `PGRST204`, and that fails the whole bulk upsert: with sole-writer rows, every first share and every backup on such a server, not only the rows that use the feature. So a column joins `optionalColumns` only once its migration is live in production or `supabase/ROLLOUT.md` requires it before the apps ship. Today `assignee_*` (20261017120000) and `due_at` (20261019120000) are live, and `link` (20261107120000) and `crossed_out_*` (20261107130000), like the list's end and place (20261107140000), must be pushed before any build of this release reaches anyone, TestFlight included. The alternative, seeding the first share's baselines from the rows the server returns (`return=representation`) and PATCHing the differences, was rejected: it leaves the backup copy stale, costs a second request per stale item after every share (and shows the stale value to an early joiner until it lands), and adds a new step to the share path on both platforms, for a risk the rollout order already removes.
 
-When a list is first shared, `added_by` is attributed to the sharer's display name for items that have none (`ItemAttribution.firstPushRow`, `ServicesSharedListItemMerge.swift:271-274`). Personal backup sends items in chunks of 400 (§8).
+`crossed_out_by` is `null` on a personal list's backup, which never signs a cross-out.
+
+A bulk body must have one key set for all its rows. A shared list's rows with optional keys are split into groups by key set, one POST per group (§10, invariant 15), and are never filled in with `null` (`bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup`). A sole writer's rows all carry every key, so they form one group. The groups are iOS `SupabaseManager.columnGroups` and Android `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt`), sent by `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`).
+
+When a list is first shared, `added_by` is attributed to the sharer's display name for items that have none (`ItemAttribution.firstPushRow`, `ServicesSharedListItemMerge.swift:477-487`). Personal backup sends items in chunks of 400 (§8).
 
 ### 5.3 Field-level item PATCH (edits after the server has seen the item)
 
@@ -1088,9 +1093,11 @@ Prefer: return=representation
   - On a server without `20261107120000`, `PGRST204` therefore holds back every pending edit of that
     item until the migration is deployed. ROLLOUT's "migration first" order prevents this, and there's no
     runtime fallback, as with `due_at`.
-  - Known gap, shared with `due_at` and `assignee_*`: the full upsert used when there's no baseline
-    (`ServicesSharedListSyncEngine.swift:1650-1652`) can't clear a link, so a link cleared then can
-    come back on the next pull.
+  - Known gap, shared with `due_at`, `assignee_*` and the cross-out pair: a shared list's full upsert
+    used when there's no baseline (`ServicesSharedListSyncEngine.swift:1655-1665`) can't clear a link,
+    so a link cleared then can come back on the next pull. It leaves unset columns out on purpose, since
+    other members write that row (§5.2). The first share and the personal backup don't have the gap:
+    they send sole-writer rows.
 - Nulls are explicit.
 
 Response handling:
@@ -1155,7 +1162,7 @@ Prefer: return=representation
 - **Per-field three-way merge.** The baseline is the last server state seen. Remote values win for every field the user did not change locally since the baseline (`ServicesSharedListItemMerge.swift:160-187`).
   - `(is_checked, checked_by, checked_at)` merge as one unit.
   - `(assignee_id, assignee_name)` merge as one unit.
-  - `(crossed_out_at, crossed_out_by)` merge as a third unit, **independent of the check group** (`ServicesSharedListItemMerge.swift:224-230`). A tick on one device and a cross-out on another both survive the merge. The copy that holds both shows the item as collected, because a tick wins (`isCrossedOut = crossedOutAt != nil && !isChecked`, `ModelsListItem.swift:108`). The cross-out it then PATCHes is dropped by the server's trigger, and the next pull brings the normalised row (`aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`). Android: `SyncedItemFields.merging` (`core/sync/…/SyncedItemFields.kt:86-90`).
+  - `(crossed_out_at, crossed_out_by)` merge as a third unit, **independent of the check group** (`ServicesSharedListItemMerge.swift:332-344`), with one exception: **when the remote tick wins** (the check group comes from the remote, which is checked, and the base wasn't), the remote pair is taken too. The server's trigger has already cleared it, so a local cross-out sent then would only be dropped, yet the write would restamp `last_modified_by` with this user, and `clearlist_prepare_list_notification`'s `ticked` CTE (which filters on `last_modified_by = p_actor`) would report the other person's tick in this user's next "collected" batch (M2 review item 4). So nothing is sent (`aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent`). A local tick still sends the cross-out nulls with it. A cross-out already in flight when the tick lands is dropped by the trigger; until the next pull that copy holds both and shows the item as collected, because a tick wins (`isCrossedOut = crossedOutAt != nil && !isChecked`, `ModelsListItem.swift:108`; `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`). Android: `SyncedItemFields.merging` (`core/sync/…/SyncedItemFields.kt:79-96`).
 - **`link`** is an ordinary field. It merges on its own, like `notes` (Android `SyncedItemFields.merging`, `core/sync/…/SyncedItemFields.kt:66-67`).
 - **Lists:** the same rule over `{name, emoji, accent, budget}`, and two merge groups: the dates (`event_at`, `event_end_at`) and the place (`event_place` and the six `place_*`). A group with any local change keeps all its local fields, so a text edit and a place pick (or a start and an end) made on two devices never mix. With no baseline, the server copy wins (`ServicesListMetadataJournal.swift:67-91`; Android `SyncedListMetadata.merging`, `core/sync/…/SyncedListMetadata.kt:57-77`). Remote places are re-bounded on receive (`ServerBounds.place`, rounding is idempotent), so another writer's extra decimals are no local edit (`from(remote)`, `:152-165`).
 - **Unknown remote values:** an unknown `category` keeps the local category; an empty or null `emoji` keeps the local emoji (`ServicesSharedListItemMerge.swift:140-145`). Numbers are clamped.
@@ -1387,17 +1394,18 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 - **When:** on every activation and foreground, and when adopting lists in Settings (`ContentView.swift:105-106,143-146`; `ViewsSettingsView.swift:194`). Only when signed in.
 - **Which lists:** local lists where `isArchived == false && isTemplate == false && !isSharedRemotely && backupAccountScope == <current uid>` (`ServicesSupabaseService.swift:64-70`; `ModelsList.swift:83-85`). A list made while signed in gets that account's scope; one made signed out is `"unassigned"` and is backed up only once Settings adopts it (`ServicesAccountLifecycle.swift:69-72`, `:104-111`; `ViewsSettingsView.swift:193`).
 - **Accounts:** a run works for one account, the enclosing `AccountOperation`'s or else the current one. It does nothing when that account is no longer current, and keeps no ledger when the account changes before it ends (`ServicesSupabaseService.swift:58-79`); its requests are refused once the account changes (`AccountRequestGate`). The ledger is per account. A confirmed account deletion removes that account's `clearlist.backup.<scope>.` keys (`ServicesSharedListSyncEngine.swift:160`); its personal lists stay on the device, still bound to it, so no other account backs them up. While a deletion is pending, `validToken` refuses, so nothing is sent.
-- **Format:** the same rows as sharing:
-  - `SupabaseRows.list(list, userID)`, which **includes** `is_pinned` and `is_archived` because `shareRole` is nil.
-  - `SupabaseRows.item(item, listID, userID)` for each item, sorted by id. These include `added_by` from local state and `source: "manual"`.
+- **Format:** the same sole-writer rows as the first share (§5.1, §5.2), since only the owner writes them:
+  - `SupabaseRows.list(list, userID, soleWriter: true)`, which **includes** `is_pinned` and `is_archived` because `shareRole` is nil, and every event column, `null` when unset.
+  - `SupabaseRows.item(item, listID, userID, soleWriter: true)` for each item, sorted by id. These include `added_by` from local state, `source: "manual"` and every optional item column, `null` when unset.
   - Everything is bounded by `ServerBounds` first (`:30-46`).
+  - Android: `PersonalBackup.Snapshot.of` (`core/data/…/PersonalBackup.kt:50-60`).
 - **Change detection:** a SHA-256 of the canonical (sorted-keys) JSON of `[listRow, itemRows]`, base64-encoded, stored per list in UserDefaults `clearlist.backup.<scope>.fingerprints`. Only changed lists are uploaded (`:71-76,86-108`).
 - **Upload:**
   1. `POST /rest/v1/grocery_lists` with all changed list rows (merge-duplicates).
   2. `POST /rest/v1/list_items` in chunks of **400** rows (merge-duplicates).
   3. On a 4xx response other than 401, retry list by list. On network or 5xx errors, stop until the next foreground (`:110-123`).
-- **Not done:** no deletes are ever sent. A list or item deleted locally stays on the server, and so do archived lists. Explicitly cleared `due_at` and assignee values are not sent in a full-body upsert (they are only included when set; `ServicesSharedListItemMerge.swift:192-200`), so the server keeps the stale value. The same applies to a cleared `link`.
-- **Places and ends (M4):** the same gap on Android. A cleared place or end on a personal list isn't sent by Android's full-row upsert (the columns are left out once unset), so the backup copy keeps it. iOS closes it since `a8242175` (the backup and the first share send every optional event column, `null` when unset: `SyncedListMetadata.soleWriterEventFields`, `ServicesListMetadataJournal.swift:62-73`, with `SoleWriterRowsTests`); Android's port of that commit is pending. A restored list's place would be ignored anyway, as its `event_place` was cleared with it (`effectivePlace`; Android `EventPlace.effective`, `core/features-logic/…/EventDetails.kt:88`), and the server's trigger drops it on the next write that names `event_place`.
+- **Cleared values:** sent, as `null`. Before the sole-writer rows, a cleared `due_at`, assignee, `link`, cross-out or event stayed on the server, and came back to every member once the list was shared (§5.2). The first backup after updating uploads every list once, because every row gains keys (so every fingerprint changes).
+- **Not done:** no deletes are ever sent. A list or item deleted locally stays on the server, and so do archived lists.
 - **Not restored:** iOS never downloads personal backups. CloudKit is iOS's device sync; Supabase holds a write-only copy.
 
 > **Android implication:** a personal list exists on the server under `user_id = me` with no `list_shares` rows. An Android client that wants to "restore" personal lists would read `grocery_lists?user_id=eq.<me>&deleted_at=is.null` itself. iOS defines no such contract, and iOS will overwrite those rows whenever its local copy changes.
@@ -1409,9 +1417,9 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 **Share (owner)** (`ServicesSharedListSyncEngine.swift:370-438`):
 1. Load the display name. If none is set, prompt via `set_display_name`.
 2. Bound the list and its items.
-3. Upsert the list row (§5.1).
+3. Upsert the list row (§5.1), a sole-writer row.
 4. Bootstrap the owner `list_shares` row (§5.11).
-5. Upsert all items as inserts (§5.2).
+5. Upsert all items as inserts (§5.2), sole-writer rows (`ItemAttribution.firstPushRow(…, soleWriter: true)`).
 6. Mark the list shared locally (role `owner`, `shareOwnerId = me`) and open the channel (§4.2).
 7. Create an invite (§6).
 
@@ -1444,5 +1452,5 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 12. Register FCM with `p_platform: "fcm"`, create the `shared_lists` notification channel, and open the list from `data.listID`.
 13. Treat HTTP 403 `"Account unavailable"` as account deletion in progress and stop all sync.
 14. Invite tokens are 32 lowercase hex characters. Keep raw tokens on the device only, and use `https://clearl1st.mwbm.io/join?token=…` as the link.
-15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. Optional keys (`assignee_*`, `due_at`, `event_*` including `event_end_at`, `place_*`, `link`, `crossed_out_*`) are left out until set, so one list can have rows with different keys. Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.
+15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. In a shared list's full rows, optional keys (`assignee_*`, `due_at`, `event_*`, `place_*`, `link`, `crossed_out_*`) are left out until set, so one list can have rows with different keys; they are never filled in with `null`, which would erase what another member set. The first share's and the personal backup's rows are the owner's alone (sole-writer rows, §5.2): they carry every optional key, `null` when unset, so a value cleared after a backup can't survive on the server, and they form one group. A column joins those rows only once its migration is live or ROLLOUT requires it before the apps ship, because a server without it refuses the whole body (`PGRST204`). Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.
 16. **A place counts only while `event_place` names it; send the place group and the dates group whole.** The structured place (`place_*`) is read only while `event_place` equals its name, UTF-16/scalar for scalar with no normalising (iOS `effectivePlace`, `ModelsPlace.swift:86-100`; Android `EventPlace.effective`, `core/features-logic/…/EventDetails.kt:88`), so an older app's text edit drops it, as the server's trigger does. Write the text and the place together, fit them as a pair (`fitServerBounds`, Android `core/sync/…/ServerBoundsFitting.kt:27-41`), and PATCH `event_place` with all six `place_*`, and `event_at` with `event_end_at`, whenever either side of a group has ever been set (§5.4). An end before the start or more than 366 days after it is dropped, never sent; `infinity` timestamps read as absent.

@@ -21,10 +21,13 @@ crossed-out item:
 - is left out of every "remaining", "total" and "done" count.
 
 Crossing out an item that's crossed out restores it. You can only cross out an unchecked item, and
-only on a list you can edit. Checking a crossed-out item (checkbox, swipe, shopping mode, widget,
-Watch or Siri) clears the cross-out and collects it. Unchecking also clears any leftover cross-out.
+only on a list you can edit. Checking a crossed-out item (checkbox, swipe or shopping mode) clears
+the cross-out and collects it. Widgets, the Watch and Siri never show a crossed-out item (D3), so
+they can't tick one; a check-off they queued before it was crossed out still clears the cross-out
+when it's applied. Unchecking also clears any leftover cross-out.
 The fields are `crossedOutAt` and `crossedOutBy` (a display name, as `checkedBy` is). They travel as
-one merge group, as the check group does, and as a **separate** group from it.
+one merge group, as the check group does, and as a **separate** group from it (except that a remote
+tick that wins brings the remote pair with it, §2.4 rule 3).
 
 ---
 
@@ -295,10 +298,13 @@ These are the rules, and how the clients and the server reach them.
    - If A lands first, the trigger drops B's cross-out, because `NEW.is_checked`.
    - If B lands first, A's tick fires the trigger, which clears the cross-out.
    - Either way the server holds *checked, not crossed out*.
-   - B's local copy can briefly hold both: its journal merge keeps the local cross-out over the
-     remote check (SYNC_SPEC §4.4). It displays as checked, because a tick wins.
-   - B's next delta pull brings the normalised row (`updated_at` was bumped) and, with nothing
-     unsent, takes it.
+   - If A's tick reaches B before B's cross-out has gone, B's merge takes the remote pair too
+     (the remote tick wins, SYNC_SPEC §4.3), so B sends nothing. Sending it would change nothing,
+     but the write would restamp `last_modified_by` with B, and B's next "collected" alert batch
+     would then claim A's tick (M2 review item 4, `aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent`).
+   - If B's cross-out was already in flight, B's copy holds both until its next pull. It displays
+     as checked, because a tick wins. B's next delta pull brings the normalised row (`updated_at`
+     was bumped) and, with nothing unsent, takes it.
 4. **Offline race: A restores while B renames** (or makes any other edit). The groups are
    independent and both survive.
 5. **An older app ticks a crossed-out item.** The trigger clears the cross-out, so the item never
@@ -334,7 +340,9 @@ The new tests are listed in §9.
     line appears. This mirrors `checked_by` (SYNC_SPEC §8.1: "Personal lists never record
     `checked_by`").
   - Personal backups send `crossed_out_at` with a null `crossed_out_by` once set; the checks allow
-    that.
+    that. Backup rows (and the first share's) send the pair as `null` when it isn't set, so a
+    restore after a backup can't survive on the server and come back when the list is shared
+    (M2 review item 2, API_CONTRACT §5.2).
 - **Older app builds** show a crossed-out item as a normal unchecked item, counted in "remaining".
   This is acceptable: it's what they did before M2. A tick from them collects it (and, on a shared
   list, the server clears the cross-out). An old build never clears a cross-out it can't see, and

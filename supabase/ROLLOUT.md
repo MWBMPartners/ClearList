@@ -164,8 +164,9 @@ so `db push` skips it) adds item assignees ("who's getting what"): nullable
 a trigger that names member assignees from their profile (and drops an id
 that isn't on the list), a trigger that hands a leaver's items back, and three
 new feed actions. It changes no rows. App builds that assign items need it
-(they send the new columns once an item is assigned); older builds never send
-them and skip the new feed actions.
+(they send the new columns once an item is assigned, and from the holiday
+release as `null` in every personal backup and first share); older builds
+never send them and skip the new feed actions.
 `20261106120000` replaces two function bodies with index-friendly
 equivalents: the "collected" / "shopping" audience in
 `clearlist_prepare_list_notification` and the rows `clearlist_scan_usage`
@@ -178,10 +179,15 @@ character and no backslash, checked by a CHECK) and the service-only
 account per rolling hour and 300 per 24 hours, counted in
 `clearlist_api_usage` under endpoint `link-preview` with no URL stored. It
 changes no rows and leaves the receipt-scan allowance alone (that counts only
-`parse-receipt`). Push it **before either app ships links**: an app that sends
-`link` to a server without the column gets PGRST204 for every item that has a
-link. Older apps never send the column and ignore it in replies, so nothing
-already installed is affected. Then deploy `link-preview` ("Configure Apple and
+`parse-receipt`). Push it **before any build of this release reaches anyone,
+TestFlight included**. Against a server without the column, PostgREST answers
+PGRST204 to any body that names `link`. Every item given a link then fails to
+sync, and so does every later edit to it while it keeps the link, because the
+unsent link rides in each PATCH of that item until one lands. Worse, the personal backup and the
+first share send `link` on every item, as `null` when unset (API_CONTRACT
+§5.2, sole-writer rows), so every backup and every share fails. Older apps
+never send the column and ignore it in replies, so nothing already installed
+is affected. Then deploy `link-preview` ("Configure Apple and
 deploy" below), which calls the new RPC.
 `20261107130000` adds crossing out: nullable `list_items.crossed_out_at` /
 `crossed_out_by` (a display name of at most 200 characters, which needs a
@@ -192,9 +198,15 @@ tick clears a cross-out, and a cross-out sent for a ticked item is dropped. The
 `all_done` flag in `clearlist_prepare_list_notification` ("Everything's done
 🎉") now ignores crossed-out items; its signature and grants are unchanged, so
 list-notify needs no redeploy. It changes no rows, and RLS, grants and the
-realtime publication are unchanged. Push it **before releasing app builds that
-cross out**: until then such a build's crossed-out items fail to sync
-(PGRST204) and stay queued to retry.
+realtime publication are unchanged. Push it **before any build of this release
+reaches anyone, TestFlight included**. Until then such a build's crossed-out
+items fail to sync (PGRST204) and stay queued to retry. So does every later
+edit to such an item while it stays crossed out (a rename, a note), because
+the unsent pair rides in each PATCH of that item until one lands; only a tick
+or a restore, which leave the pair as the server last saw it, gets through.
+And every personal backup and
+every first share fails, because those rows send the pair on every item, as
+`null` when unset (API_CONTRACT §5.2, sole-writer rows).
 `20261107140000` adds places, date ranges and weather on lists: nullable
 `grocery_lists.event_end_at` and the place Apple Maps gives, `place_name`
 (1-200 characters), `place_lat` / `place_lng` (in range, so never NaN),
@@ -214,11 +226,14 @@ Apple's answers, shared by every account, holding no user id, with free-text
 queries only as SHA-256 hashes; RLS on and no client grants. It changes no
 rows; RLS and grants on existing tables, the realtime publication and every
 existing function are unchanged, and the scan allowance and link-preview
-limit don't count these rows. Push it **before either app ships places or
-end dates**: an app that sends `event_end_at` or `place_*` to a server
-without them gets PGRST204 for every list that has an end or a place. Older
-apps never send the columns and ignore them in replies, so nothing already
-installed is affected. Then deploy `places` and `weather` ("Apple Maps and
+limit don't count these rows. Push it **before any build of this release
+reaches anyone, TestFlight included**. An app that sends `event_end_at` or
+`place_*` to a server without them gets PGRST204 for every list that has an
+end or a place. The iOS personal backup and first share also send all seven on
+every list, as `null` when unset (API_CONTRACT §5.1, sole-writer rows), so
+every backup and every share fails too; Android joins them with its M4 port.
+Older apps never send the columns and ignore them in replies, so nothing
+already installed is affected. Then deploy `places` and `weather` ("Apple Maps and
 WeatherKit" below), which call the new RPCs.
 `20261107140100` (straight after `20261107140000`, in the same push) bounds
 what those functions can spend of Apple's quotas and hardens the cache and the
@@ -697,7 +712,9 @@ Server-side changes for it:
 ## Collaboration extras
 
 `20261019120000` (step A) adds `list_items.due_at`, `grocery_lists.event_at` /
-`event_place` (synced like the other columns; apps send them only once set),
+`event_place` (synced like the other columns; apps send them only once set,
+except that the personal backup and the first share send them as `null` when
+unset),
 and `list_rsvps` ("who's coming", set through `clearlist_set_rsvp`, readable
 by the list's members only). Leaving a list removes that person's reply. `20261018120000` also adds
 `list_shares.alerts_muted` (`clearlist_set_list_muted`) and the "at the shop"

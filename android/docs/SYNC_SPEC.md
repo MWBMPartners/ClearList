@@ -155,13 +155,13 @@ Android SHOULD do the same: on `ON_START` (process foreground), run refresh → 
 1. Requires sign-in. The list must belong to this account's backup scope or be unassigned (`:378-381`).
 2. `loadMyDisplayName()`.
 3. Bring the list and every item within `ServerBounds` (§7.2). Save locally.
-4. **Upsert the list row:** `POST /rest/v1/grocery_lists` with `Prefer: resolution=merge-duplicates,return=minimal`. The body is `SupabaseRows.list(list, userID)` (`ServicesSupabaseManager.swift:391-409`).
+4. **Upsert the list row:** `POST /rest/v1/grocery_lists` with `Prefer: resolution=merge-duplicates,return=minimal`. The body is `SupabaseRows.list(list, userID, soleWriter: true)` (`ServicesSupabaseManager.swift:407-441`; `ServicesSharedListSyncEngine.swift:389-394`): a **sole-writer row**, with every event column, `null` when unset (API_CONTRACT §5.1-5.2). Nobody has joined yet, and the row has the personal backup's id, so a value cleared since the last backup must be cleared here or the first pull brings it back.
 5. Set the metadata baseline: `listMetadataJournal.receive(sent, local:)`, then persist (`:393-394`).
 6. **Owner membership** via `bootstrapOwnerMembership` (`ServicesSupabaseManager.swift:910-932`):
    - Plain `POST /rest/v1/list_shares` with `{list_id, user_id, role:"owner", display_name?}`.
    - **HTTP 409 means the row already exists and is treated as success.** Do not use upsert or ignore-duplicates; RLS rejects those.
    - If a display name exists, `PATCH list_shares?list_id=eq.X&user_id=eq.ME` with `{display_name}`.
-7. **Upsert all items in one request** (`POST /rest/v1/list_items` with merge-duplicates). Each row comes from `ItemAttribution.firstPushRow`, which stamps `added_by` (§8.1).
+7. **Upsert all items in one request** (`POST /rest/v1/list_items` with merge-duplicates). Each row comes from `ItemAttribution.firstPushRow(…, soleWriter: true)` (`ServicesSharedListSyncEngine.swift:1645-1649`), which stamps `added_by` (§8.1) and sends every optional item column, `null` when unset (§4.3 "Full body"). Android: `SharedListSyncEngine.shareList` (`core/data/…/SharedListSyncEngine.kt:661-671`).
 8. For each item: `serverFields[id] = fields` and `itemJournal.remember(fields)`. Persist.
 9. Mark the local copy:
    - `isSharedRemotely = true`
@@ -574,15 +574,17 @@ result = remote
 if base == nil: return remote            // no ancestor: remote wins outright
 for f in [name, emoji, quantity, unit, category, sortOrder, notes, price, recipeSource, dueAt]:
     if local.f != base.f: result.f = local.f
-if local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt:
+localCheckEdit = local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || local.checkedAt != base.checkedAt
+if localCheckEdit:
     result.(isChecked, checkedBy, checkedAt) = local.(isChecked, checkedBy, checkedAt)   // travel together
 if local.assigneeID != base.assigneeID || local.assigneeName != base.assigneeName:
     result.(assigneeID, assigneeName) = local.(assigneeID, assigneeName)                // one choice
-if local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy:
+remoteTickWins = !localCheckEdit && result.isChecked && !base.isChecked
+if !remoteTickWins && (local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy):
     result.(crossedOutAt, crossedOutBy) = local.(crossedOutAt, crossedOutBy)            // independent of the check group
 ```
 
-- **Check × cross-out** (`ServicesSharedListItemMerge.swift:224-230`). The two groups merge independently. When device A ticks while device B crosses out offline, B's merge keeps both, B's copy shows the item as collected (a tick wins), and B PATCHes only the cross-out pair. The server's `list_items_cross_out` trigger drops that pair because the row is checked, and bumps `updated_at`, so B's next pull brings the normalised row and, with nothing unsent, takes it (`aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`). Locally the same rule holds: `toggleChecked` clears the cross-out in both directions, `setCrossedOut` refuses a checked item, a companion tick clears it (`ModelsListItem.swift:115-139`; `ServicesExtensionItemMutation.swift:27`). Android: `SyncedItemFields.merging` (`core/sync/…/SyncedItemFields.kt:86-90`); `ListItem.withChecked`, `withCrossedOut` (`core/model/…/ListItem.kt:69-96`); `CompanionToggle.apply` (`core/features-logic/…/ShoppingSession.kt:272-280`).
+- **Check × cross-out** (`ServicesSharedListItemMerge.swift:332-344`). The two groups merge independently, except **when the remote tick wins**: the check group comes from the remote, which ticked an item that was open at the base. Then the remote pair is taken too. When device A ticks while device B crosses out offline, B's merge takes A's tick and the pair as the server holds it (cleared by its `list_items_cross_out` trigger), B's copy shows the item as collected, and B sends nothing (`aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent`). Sending B's pair would change nothing (the trigger drops a cross-out on a checked row), but the write would restamp `last_modified_by` with B, and `clearlist_prepare_list_notification`'s `ticked` CTE (`last_modified_by = p_actor`) would then put A's tick in B's next "collected" batch (M2 review item 4). A local tick still sends its cross-out nulls with it (design §2.4 rule 1). If B's cross-out PATCH was already in flight when the tick landed, the trigger drops it and bumps `updated_at`; until B's next pull brings the normalised row, B's copy holds both and shows the item as collected, because a tick wins (`aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`). Locally the same rule holds: `toggleChecked` clears the cross-out in both directions, `setCrossedOut` refuses a checked item, a companion tick clears it (`ModelsListItem.swift:115-139`; `ServicesExtensionItemMutation.swift:27`). Android: `SyncedItemFields.merging` (`core/sync/…/SyncedItemFields.kt:79-96`); `ListItem.withChecked`, `withCrossedOut` (`core/model/…/ListItem.kt:69-96`); `CompanionToggle.apply` (`core/features-logic/…/ShoppingSession.kt:272-280`).
 
 - **Tie-break:** for a field changed on both sides, the **local** value is kept locally and PATCHed. The server's final value is whichever write it applied last.
 - **Equality:** compare normalised values. Timestamps are whole seconds, so sub-second differences are not edits (`subSecondTimestampDifferencesAreNotEdits`). NaN can't appear, because quantity and price are sanitised before comparison (`JournalNumberSanitisingTests`).
@@ -595,14 +597,17 @@ if local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossed
 - `due_at`: a `Z` string or null.
 - Cross-out group: if either differs, send both `crossed_out_at` (a whole-second `Z` string or null) and `crossed_out_by` (or null). Restoring sends both as null (`:297-300`; Android `core/sync/…/SyncedItemFields.kt:154-158`).
 
-**Full body** (`fullBodyFields`, `:192-210`):
+**Full body** (`fullBodyFields`, `:362-383`), for a shared list's full rows (an insert, or the fallback when a PATCH matched no live row):
 
 - Always: `name, emoji, quantity, unit, category, is_checked, sort_order, notes|null, price|null, recipe_source|null, checked_by|null, checked_at|null`.
 - **`assignee_id` and `assignee_name` only if either is set.**
 - **`due_at` only if set**, because older servers lack these columns. Likewise `link`.
-- **`crossed_out_at` and `crossed_out_by` only if either is set**, both of them, with an explicit null for a missing half (`:247-250`; Android `core/sync/…/SyncedItemFields.kt:121-124`). A personal list's backup sends `crossed_out_by: null`.
+- **`crossed_out_at` and `crossed_out_by` only if either is set**, both of them, with an explicit null for a missing half (Android `core/sync/…/SyncedItemFields.kt:108-134`).
+- "Only once set" also protects other members: such a row can land on a row they write, and a merge-duplicates upsert with `null` would erase what they set.
 
-`SupabaseRows.item` (`ServicesSupabaseManager.swift:415-423`) adds `id`, `list_id`, `source:"manual"`, `added_by|null` and `user_id` when known. **Every item row in a bulk upsert must have the same set of keys** (`itemRowsHaveIdenticalKeysSoABulkUpsertKeepsEveryColumn`), because PostgREST bulk inserts take the union of keys. Rows whose optional columns differ go in one POST per key set (`SupabaseManager.columnGroups`, M1); nothing is filled in with null (`bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup`).
+**Sole-writer body** (`soleWriterBodyFields`, `:385-392`; Android `soleWriterBodyFields()`, `core/sync/…/SyncedItemFields.kt:141-144`): the full body plus every one of `optionalColumns` (`assignee_id`, `assignee_name`, `due_at`, `link`, `crossed_out_at`, `crossed_out_by`; Android `OPTIONAL_COLUMNS`) it left out, as `null`. Only the rows their owner alone writes use it: the first share (§2.4) and the personal backup (API_CONTRACT §8), through `SupabaseRows.item(…, soleWriter: true)`. They share ids, so without the nulls a value cleared after a backup survives on the server, and the sharer's first pull, whose baseline is the local copy it sent, brings it back to every member (`SoleWriterRowsTests`, §9.15). A personal list's backup sends `crossed_out_by: null`. A column joins `optionalColumns` only once its migration is live or ROLLOUT requires it before the apps ship: a server without it answers `PGRST204` to the whole body (API_CONTRACT §5.2 has the decision and the alternative rejected).
+
+`SupabaseRows.item` (`ServicesSupabaseManager.swift:443-457`) adds `id`, `list_id`, `source:"manual"`, `added_by|null` and `user_id` when known. **Every item row in a bulk upsert must have the same set of keys** (`itemRowsHaveIdenticalKeysSoABulkUpsertKeepsEveryColumn`), because PostgREST bulk inserts take the union of keys. A shared list's rows whose optional columns differ go in one POST per key set (`SupabaseManager.columnGroups`, M1), and are never filled in with null (`bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup`); sole-writer rows all have every key, so they are one group.
 
 **apply(to:)** (`:241-260`):
 
@@ -702,6 +707,7 @@ A group with any local change since the baseline keeps all of its local fields, 
   - **Place group**, when `eventPlace` or `place` differs: `event_place` if a baseline exists or it's non-nil; all six `place_*` (values, with `null` for a missing address, Maps ID or zone; all `null` when cleared) if the baseline's or the current place is non-nil.
   - So an unset event is never in a first push, clearing sends `null`, and a list that never had an end or a place never sends those columns (servers before 20261107140000 lack them).
 - **`eventFields`** (`:53-60`, full rows through `SupabaseRows.list`): `event_at`, `event_end_at` and `event_place` each only when set, and the six `place_*` only when there's a place (explicit nulls for its missing optionals).
+- **`soleWriterEventFields`** (`:62-73`, `SupabaseRows.list(…, soleWriter: true)`: the first share and the personal backup): `eventFields` plus every event column it left out, as `null`, so an event, end or place removed after a backup is removed on the server before anyone joins (`anEventClearedBeforeSharingIsClearedOnTheServer`). Android: `SyncedListMetadata.soleWriterEventFields()` sends `event_at` and `event_place`; its M4 port adds `event_end_at` and the six `place_*` there.
 - **`apply(to:)`** (`:121-133`): the end by whole seconds, like the start; the text by scalars and the place from the same merged group, so they never disagree.
 - **Android** ports each line: `eventFields` (`core/sync/…/SyncedListMetadata.kt:42-48`), `merging` by group (`:57-77`), `changes` (`:85-101`), `applyTo` (`:108-129`).
 - **`ListMetadataJournal`** (`:84-153`):
@@ -1230,22 +1236,34 @@ Each row gives the test name (`ClearlistTests/<file>:<line>`) and the rule it pi
 
 ### 9.14 CrossOutTests.swift (CrossOutSyncTests)
 
-Holiday plan M2 (`docs/plans/designs/M2-cross-out.md` §2, §9.1). Android ports these under the same names in `core/sync/src/test/…/CrossOutSyncTest.kt` (all 12; the personal backup's grouping is `PersonalBackupTest › a personal backup's crossed-out rows go in their own column group`).
+Holiday plan M2 (`docs/plans/designs/M2-cross-out.md` §2, §9.1). Android ports these under the same names in `core/sync/src/test/…/CrossOutSyncTest.kt` (all 13; the personal backup's part of `bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` is `PersonalBackupTest › a personal backup's rows send every optional column in one column group`).
 
 | Test | Rule |
 |---|---|
 | `crossOutTravelsWithWhoAndWhen` (:56) | A local cross-out (who and when, whole seconds) is kept as one group while a remote notes edit merges in. A remote cross-out wins when the pair is untouched locally; a local restore survives a remote rename. |
 | `crossingOutSendsBothColumnsAndRestoringSendsNulls` (:78) | The PATCH keys are exactly `crossed_out_at` (a whole-second UTC `Z` string, `2026-11-07T09:00:00Z` from `09:00:00.7`) and `crossed_out_by`; a re-signing sends both. Restoring sends both as `null`; an unsigned cross-out sends `crossed_out_by: null`. No server-owned column. |
-| `crossOutStaysOutOfFullRowsUntilSet` (:104) | Unset: neither key in the full body or `SupabaseRows.item`. Set: both. On a personal list `crossed_out_by` is null. Restored: neither key again. |
+| `crossOutStaysOutOfFullRowsUntilSet` (:104) | A shared list's full rows: unset, neither key in the full body or `SupabaseRows.item`. Set: both. On a personal list `crossed_out_by` is null. Restored: neither key again (the sole-writer rows of §9.15 send the nulls). |
 | `remoteRowsReadTheCrossOutAndOlderServersSendNone` (:132) | `crossed_out_at` (microseconds, `+00:00`) decodes to whole seconds and applies; explicit nulls clear; a row without the keys gives nil; `1900-01-01` clamps to 0. |
 | `subSecondCrossOutDifferencesAreNotEdits` (:157) | A 0.4 s difference compares equal and gives an empty patch; applying the whole second keeps the local sub-second instant. |
 | `checkingACrossedOutItemClearsItInTheSamePatch` (:169) | `toggleChecked(by: "Sam")` on a crossed-out item: the patch is the check group plus `crossed_out_at: null`, `crossed_out_by: null`. |
-| `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected` (:184) | Base plain, local crossed out, remote checked: the merge keeps both groups, and the patch against the remote is the cross-out pair only. After `apply` the item is in `collectedItems`, `!isCrossedOut`, `uncheckedCount == 0`, `progress == 1`. The normalised row from the next pull is taken whole. |
-| `offlineCrossOutSurvivesRestartAndMergesARemoteRename` (:214) | Through the `OfflineItemJournal` JSON round trip, then `merge` of a remote rename: the merged fields have both, the next patch is the cross-out pair only, and `acknowledge` empties the journal. |
-| `legacyJournalEntriesWithoutCrossOutKeysStillDecode` (:245) | `SyncedItemFields` and journal JSON without the keys decode with nil; such an entry sends nothing for the pair. |
-| `everySyncPathSurvivesAnAbsurdCrossedOutAt` (:269) | `distantFuture`, `1e300`, NaN, infinity and `distantPast`: the full body, PATCH and row encode; seconds stay within `[0, 253402300799]`; `apply` gives a finite date and the fields round-trip. |
-| `crossedOutByIsBoundedToTheServerLimit` (:287) | A 300-scalar name becomes 200 in the fields, the full body and after `fitServerBounds`; an emoji at the limit is dropped whole. |
-| `bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (:304) | M1's `columnGroups` over plain, crossed-out and due-dated rows gives one group per key set, in first-appearance order, keeping the values and adding no nulls; the personal backup's snapshot groups the same way. |
+| `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected` (:184) | Base plain, local crossed out, remote checked: the remote tick wins, so the merge takes the remote pair too and the patch against the remote is empty. After `apply` the item is in `collectedItems`, `!isCrossedOut`, `uncheckedCount == 0`, `progress == 1`. A copy holding both (a cross-out already in flight) shows the same, and the normalised row from the next pull is taken whole. |
+| `aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent` (:229) | M2 review item 4. A remote tick over a local cross-out merges to exactly the remote fields, directly and through `OfflineItemJournal.merge` (the entry has nothing to send); a local rename beside the cross-out survives and is the only patch key. Without a remote tick (a remote note) the local cross-out is kept; an item already checked at the base keeps a local clear. A local tick of a crossed-out item still patches the check group and both cross-out nulls when a remote rename arrives. |
+| `offlineCrossOutSurvivesRestartAndMergesARemoteRename` (:280) | Through the `OfflineItemJournal` JSON round trip, then `merge` of a remote rename: the merged fields have both, the next patch is the cross-out pair only, and `acknowledge` empties the journal. |
+| `legacyJournalEntriesWithoutCrossOutKeysStillDecode` (:311) | `SyncedItemFields` and journal JSON without the keys decode with nil; such an entry sends nothing for the pair. |
+| `everySyncPathSurvivesAnAbsurdCrossedOutAt` (:335) | `distantFuture`, `1e300`, NaN, infinity and `distantPast`: the full body, PATCH and row encode; seconds stay within `[0, 253402300799]`; `apply` gives a finite date and the fields round-trip. |
+| `crossedOutByIsBoundedToTheServerLimit` (:353) | A 300-scalar name becomes 200 in the fields, the full body and after `fitServerBounds`; an emoji at the limit is dropped whole. |
+| `bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (:370) | M1's `columnGroups` over a shared list's plain, crossed-out and due-dated rows gives one group per key set, in first-appearance order, keeping the values and adding no nulls. The personal backup's snapshot of the same list is one group of five: sole-writer rows carry every key, two with a cross-out time and three with nulls. |
+
+### 9.15 SoleWriterRowsTests.swift
+
+M2 review item 2 (API_CONTRACT §5.2, §8). Android ports these under the same names in `core/data/src/test/…/SoleWriterRowsTest.kt`; its list rows carry `event_at` and `event_place` only until Android's M4 port adds the end and the place. A fake server applies each upsert as PostgREST's merge-duplicates does (a column the body leaves out keeps its value), group by group.
+
+| Test | Rule |
+|---|---|
+| `soleWriterRowsSendEveryOptionalColumnAndSharedRowsOnlyWhatIsSet` (:76) | `optionalColumns` is exactly `assignee_id, assignee_name, due_at, link, crossed_out_at, crossed_out_by`. A sole-writer item row has each as `null` when unset and otherwise the shared row's keys and values, never a server-owned column; a set value is sent as in the shared row. A sole-writer list row has every event column as `null` (iOS: `event_at`, `event_end_at`, `event_place` and the six `place_*`), the shared row none, and both rows keep one key set. |
+| `aCrossOutRestoredBeforeSharingIsNotCrossedOutOnTheServer` (:119) | Crossed out on a personal list, backed up, restored, then shared before the next backup: the server row's `crossed_out_at`/`crossed_out_by` are `null`, and the sharer's next pull (baseline = what it sent) leaves the item open. A backup after a restore clears it too. |
+| `aLinkDueDateOrAssigneeClearedBeforeSharingIsClearedOnTheServer` (:158) | The same for a link, a due date and an assignee: all four columns `null` on the server after the share, and the next pull merges to the sent fields. |
+| `anEventClearedBeforeSharingIsClearedOnTheServer` (:189) | A list with a date, an end and a place (iOS), backed up, then cleared and shared: every event column `null` on the server, and the pulled metadata equals what was sent. |
 
 ---
 
@@ -1258,8 +1276,8 @@ Holiday plan M2 (`docs/plans/designs/M2-cross-out.md` §2, §9.1). Android ports
    - Full upsert (`POST`, `resolution=merge-duplicates`) only when there is no baseline.
    - Otherwise a field PATCH with `deleted_at=is.null&select=id`, `return=representation`, and a fallback to the full upsert when 0 rows match.
    - Never send `deleted_at` (except the tombstone), `updated_at`, `created_at` or `last_modified_by`.
-3. **Merge groups:** `(is_checked, checked_by, checked_at)`, `(assignee_id, assignee_name)` and `(crossed_out_at, crossed_out_by)` are always sent together. The cross-out group is independent of the check group; a tick clears the cross-out locally (and the server's trigger clears it for every app version), so a checked item is never shown crossed out. Every other column is sent independently.
-4. **Optional columns** `assignee_*`, `due_at`, `link`, `crossed_out_*`, `event_*` are left out of full rows and first pushes until set. Clearing sends JSON `null`.
+3. **Merge groups:** `(is_checked, checked_by, checked_at)`, `(assignee_id, assignee_name)` and `(crossed_out_at, crossed_out_by)` are always sent together. The cross-out group is independent of the check group, except that when the remote tick wins the remote pair is taken too, so nothing is sent (§4.3); a tick clears the cross-out locally (and the server's trigger clears it for every app version), so a checked item is never shown crossed out. Every other column is sent independently.
+4. **Optional columns** `assignee_*`, `due_at`, `link`, `crossed_out_*`, `event_*`, `place_*` are left out of a shared list's full rows and first pushes until set. Clearing sends JSON `null`. The first share and the personal backup send sole-writer rows instead: every optional column, `null` when unset (§4.3, API_CONTRACT §5.2).
 5. **Time values** are whole-second UTC `Z` strings. The delta filter is `updated_at=gt.<floor-second Z>`. Paging uses keyset `(updated_at, id)` with the raw server stamp, page size 500, and all pages are collected before applying.
 6. **Cursor:** advance only to the max server `updated_at` of a completed pull. Never advance from realtime. An empty first pull stays full.
 7. **No baseline means the server wins** for both item and list metadata. Seed baselines from the local copy for shared rows that have none, then force a full pull.
