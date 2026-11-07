@@ -18,10 +18,23 @@ public fun ListItem.fitServerBounds(): ListItem =
         crossedOutBy = crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
     )
 
-/** The list with its synced fields within [ServerBounds] (iOS `ClearList.fitServerBounds`); items separately. */
-public fun ClearList.fitServerBounds(): ClearList =
-    copy(
+/**
+ * The list with its synced fields within [ServerBounds] (iOS `ClearList.fitServerBounds`,
+ * ServicesSharedListItemMerge.swift:207-223); items separately. The place and the text naming it are fitted as a pair:
+ * a text that named the raw place names the bounded one, so fitting never makes it stale. A place that can't be bounded
+ * is cleared; an end that doesn't count (before the start, more than 366 days after it, or without one) is cleared.
+ */
+public fun ClearList.fitServerBounds(): ClearList {
+    val raw = place
+    val bounded = ServerBounds.place(raw)
+    // Kotlin's `==` compares UTF-16 units: iOS's scalar-by-scalar `sameText`.
+    val named = raw != null && eventPlace == raw.name
+    val text = if (named && bounded != null) bounded.name else eventPlace?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) }
+    return copy(
         name = ServerBounds.text(name, ServerBounds.NAME_LENGTH),
         budget = ServerBounds.amount(budget),
-        eventPlace = eventPlace?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
+        eventPlace = text,
+        place = bounded,
+        eventEndDate = ServerBounds.eventEnd(eventEndDate, eventDate),
     )
+}

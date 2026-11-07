@@ -12,6 +12,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
@@ -192,6 +194,25 @@ class SupabaseRpcTest {
             take().assertFunction("link-preview", """{"url":"$kettle","language":"en-GB"}""")
             take().assertFunction("link-preview", """{"url":"$kettle","language":"fr-FR"}""")
             assertEquals(12, SupabaseRpc.LINK_PREVIEW_TIMEOUT.inWholeSeconds)
+        }
+
+    /**
+     * The M4 functions (design §5): `places` (Android's place search; iPhone uses MapKit) and `weather` (iOS
+     * `SupabaseManager.weather`, ServicesSupabaseManager.swift:857-862), each with its body and the raw reply back.
+     */
+    @Test
+    fun `places and weather get their bodies, and their raw replies come back`() =
+        runBlocking<Unit> {
+            reply("""{"results":[]}""")
+            reply("""{"error":"Weather isn't available yet.","code":"weather_unconfigured","retryAfter":21600}""", code = 503)
+            val search = rpc.places(PlacesReply.autocompleteBody("sagrada fam", "en-GB"))
+            assertEquals(PlacesOutcome.Suggestions(emptyList()), PlacesReply.suggestions(search))
+            val body = buildJsonObject { put("op", "days") }
+            assertEquals(WeatherOutcome.Unavailable(21_600.0), WeatherReply.days(rpc.weather(body)))
+            take().assertFunction("places", """{"op":"autocomplete","q":"sagrada fam","lang":"en-GB"}""")
+            take().assertFunction("weather", """{"op":"days"}""")
+            assertEquals(12, SupabaseRpc.PLACES_TIMEOUT.inWholeSeconds)
+            assertEquals(15, SupabaseRpc.WEATHER_TIMEOUT.inWholeSeconds)
         }
 
     @Test

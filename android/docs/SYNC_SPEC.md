@@ -676,7 +676,9 @@ Baselines live in `serverFields` in memory and are persisted as `itemJournal.ack
 
 Journals written before M4 decode `eventEndAt` and `place` as nil (synthesized `decodeIfPresent`; `journalEntriesWithoutPlacesStillDecode`).
 
-A **place counts only while `event_place` equals its name**, Unicode scalar by scalar (`ClearList.effectivePlace`, `ModelsPlace.swift:86-100`; the server's `grocery_lists_event_consistency` drops a place whose name `event_place` no longer gives). The journal carries the raw (bounded) place; readers use `effectivePlace`. An end counts only through `ServerBounds.eventEnd` (`effectiveEventEnd`).
+**Android** (`core/sync/…/SyncedListMetadata.kt`): `eventEndAt: Long?` and `place: SyncedPlace?` (`:31-35`), both `= null`, so a journal `SyncJson` wrote before M4 decodes with neither (`ListMetadataJournalTest`). `SyncedPlace` (`SyncedPlace.kt`) is the `@Serializable` mirror of `core/model`'s `Place`, with `columns()` (the six `place_*`, explicit nulls for its missing optionals, `:28-36`) and `from(remote)` (null unless `place_name`, `place_lat` and `place_lng` are all present, `:46-52`). `RemoteList` (`RemoteList.kt:20-29`) has the seven columns, each `= null`. `from(list)` and `from(remote)` (`:133-165`) apply `ServerBounds.eventEndSeconds` and `ServerBounds.place`, the remote place included; `SupabaseTimestamp.parse` reads `infinity` as absent (`core/common/…/SupabaseTimestamp.kt:20-23`).
+
+A **place counts only while `event_place` equals its name**, Unicode scalar by scalar (`ClearList.effectivePlace`, `ModelsPlace.swift:86-100`; the server's `grocery_lists_event_consistency` drops a place whose name `event_place` no longer gives). The journal carries the raw (bounded) place; readers use `effectivePlace`. An end counts only through `ServerBounds.eventEnd` (`effectiveEventEnd`). Android: `EventPlace.effective` and `EventRange.effectiveEnd` (`core/features-logic/…/EventDetails.kt:88`, `:119`); Kotlin's `==` on strings compares UTF-16 units, which is the same scalar-by-scalar test as iOS's `sameText`, so no helper is needed.
 
 **Not synced as shared metadata:**
 
@@ -701,6 +703,7 @@ A group with any local change since the baseline keeps all of its local fields, 
   - So an unset event is never in a first push, clearing sends `null`, and a list that never had an end or a place never sends those columns (servers before 20261107140000 lack them).
 - **`eventFields`** (`:53-60`, full rows through `SupabaseRows.list`): `event_at`, `event_end_at` and `event_place` each only when set, and the six `place_*` only when there's a place (explicit nulls for its missing optionals).
 - **`apply(to:)`** (`:121-133`): the end by whole seconds, like the start; the text by scalars and the place from the same merged group, so they never disagree.
+- **Android** ports each line: `eventFields` (`core/sync/…/SyncedListMetadata.kt:42-48`), `merging` by group (`:57-77`), `changes` (`:85-101`), `applyTo` (`:108-129`).
 - **`ListMetadataJournal`** (`:84-153`):
   - `record(fields)`:
     - No-op if `fields == acknowledged` and nothing is pending. This means an unchanged pull creates no outbound echo.
@@ -859,7 +862,7 @@ For reference, the rules (`SharedCopyDeduplicatorTests`, `AttributionDedupTests`
 
 ### 7.2 ServerBounds (exact numbers)
 
-Source: `ServicesSharedListItemMerge.swift:16-184`. Server CHECKs: `supabase/migrations/20260927100200_bound_shared_text_and_activity_names.sql`.
+Source: `ServicesSharedListItemMerge.swift:16-184`; Android `core/common/…/ServerBounds.kt` (the M4 rows at `:83-176`, checked by code point with no regex, pinned on ART by `ServerBoundsTest`). Server CHECKs: `supabase/migrations/20260927100200_bound_shared_text_and_activity_names.sql`.
 
 | Bound | Value | Applied to |
 |---|---|---|
@@ -884,7 +887,7 @@ Source: `ServicesSharedListItemMerge.swift:16-184`. Server CHECKs: `supabase/mig
 **`fitServerBounds`:**
 
 - Items: name, notes, quantity, price, assignee name, link, and `crossedOutBy` cut to 200 (`:188-203`; Android `core/sync/…/ServerBoundsFitting.kt:8-19`).
-- Lists: name, budget, event place, the place and the end (`:207-223`). The place and the text naming it are fitted as a pair: when `eventPlace` named the raw place, it becomes the bounded place's name, so fitting never makes a place stale. A place that can't be bounded is cleared (all six fields); an end that doesn't count is cleared.
+- Lists: name, budget, event place, the place and the end (`:207-223`; Android `core/sync/…/ServerBoundsFitting.kt:27-41`). The place and the text naming it are fitted as a pair: when `eventPlace` named the raw place, it becomes the bounded place's name, so fitting never makes a place stale. A place that can't be bounded is cleared (all six fields); an end that doesn't count is cleared. On Android the fitting runs where the row is written, as for the other fields (`ServerBoundsOverRoomTest` › a place outside the server's checks is dropped where the row is written).
 - It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`), before sharing (`:385-386`), on joining (`activateSharedCopy`, `:1137`) and in the personal backup's snapshot (`SupabaseSyncService.Snapshot`, `ServicesSupabaseService.swift:30-32`). Local and server values therefore match, and a push can never be rejected and retried forever. A personal list keeps its full text until a backup takes it; a view-only copy, which sends nothing, is never cut.
 - **Android** (STATUS M8i): `ListRepository` cuts a shared copy's list and items (not view-only) inside the write's transaction, so the row is stored as the engine sends it; `PersonalBackup.syncAll` cuts each backed-up list and its items where they're stored before snapshotting; `shareList` and the engine's sends of stored rows (the 400 ms flush, the first full pull's upload, a queued item without a journal entry) cut a row still out of bounds through `SharedListStore.updateList`/`updateItem`, which read and write in one transaction, so an edit written meanwhile is cut rather than lost.
 
@@ -1044,7 +1047,7 @@ Each row gives the test name (`ClearlistTests/<file>:<line>`) and the rule it pi
 | `acknowledgementOfOlderRequestRetainsAReversal` (:37) | rename → revert while the rename is in flight → acknowledging the rename leaves a pending entry whose patch is `name = original`. Acknowledging that clears it. |
 | `unchangedRemotePullDoesNotCreateAnOutboundEcho` (:53) | `record(fields)` equal to acknowledged with nothing pending leaves nothing pending. |
 
-**PlaceTests.swift** (holiday plan M4, list fields). Android ports these under the same names (`core/common` `ServerBoundsTest`, `core/sync` `ListMetadataTest`/`ListMetadataJournalTest`, `core/features-logic` `EventDetailsTest`):
+**PlaceTests.swift** (holiday plan M4, list fields). Android ports these under the same names (`core/common` `ServerBoundsTest`, `core/sync` `PlaceSyncTest`/`ListMetadataJournalTest`, `core/features-logic` `EventDetailsTest`; `TEST_PORT_MAP.md`):
 
 | Test | Rule |
 |---|---|

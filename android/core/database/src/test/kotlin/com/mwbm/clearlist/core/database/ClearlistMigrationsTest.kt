@@ -10,6 +10,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
 import com.mwbm.clearlist.core.database.entity.toDomain
+import com.mwbm.clearlist.core.database.entity.toEntity
+import com.mwbm.clearlist.core.model.Place
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -144,6 +146,51 @@ class ClearlistMigrationsTest {
                 assertEquals(at, crossed?.crossedOutAt)
                 assertEquals("Sam", crossed?.crossedOutBy)
                 assertTrue(crossed?.isCrossedOut == true)
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * Places and dates (M4): version 4 adds `lists.eventEndDate` and the structured place's six columns, null for every
+     * list that was there, so none has an end or a place; its event and its items' cross-outs are kept, and the new
+     * columns then hold a place and an end.
+     */
+    @Test
+    fun `a version 3 database migrates to version 4 with its lists and no places`() =
+        runTest {
+            helper.createDatabase(3).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, eventDate, eventPlace, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, " +
+                        "recurrenceMinute, reminderEnabled, reminderHour, reminderMinute) VALUES ('${id(1)}', '', 'Barcelona', '🏖️', " +
+                        "'packing', '#FF9500', 0, 0, 0, 0, '2026-11-20T09:00:00.000000000Z', 'Barcelona', " +
+                        "'2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, crossedOutAt, crossedOutBy) VALUES ('${id(10)}', '', '${id(1)}', 'Sunscreen', '', 1.0, " +
+                        "'each', 'other', 0, 0, 0, '2026-10-28T09:15:30.000000000Z', '2026-11-07T09:00:00.000000000Z', 'Sam')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(4, listOf(ClearlistMigrations.MIGRATION_3_4)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val list = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals("Barcelona", list.eventPlace)
+                assertEquals(Instant.parse("2026-11-20T09:00:00Z"), list.eventDate)
+                assertEquals(null, list.eventEndDate)
+                assertEquals(null, list.place)
+                assertEquals("Sam", db.listItemDao().item(PERSONAL_SCOPE, id(10))?.crossedOutBy)
+                val place = Place("Barcelona", "Catalonia, Spain", 41.3874, 2.1686, null, "Europe/Madrid")
+                val end = Instant.parse("2026-11-23T18:00:00Z")
+                db.clearListDao().upsert(list.copy(place = place, eventEndDate = end).toEntity())
+                val stored = db.clearListDao().list(PERSONAL_SCOPE, id(1))!!.toDomain()
+                assertEquals(place, stored.place)
+                assertEquals(end, stored.eventEndDate)
             } finally {
                 db.close()
             }

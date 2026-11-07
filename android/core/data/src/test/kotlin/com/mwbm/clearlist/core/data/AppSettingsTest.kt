@@ -4,6 +4,7 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -50,6 +51,8 @@ class AppSettingsTest {
             "clearlist.ai.checkingOff" to Row(true, StoredValue.Bool::class),
             // ViewsSettingsView.swift:83
             "clearlist.travelDetectionEnabled" to Row(true, StoredValue.Bool::class),
+            // UtilitiesWeather.swift:76-96 (M4 design §4.5)
+            "clearlist.temperatureUnit" to Row(TemperatureUnit.AUTO, StoredValue.Text::class),
             // ViewsSettingsView.swift:30, ViewsNewListSheet.swift:44-45
             "clearlist.defaultListType" to Row(ListType.GROCERY, StoredValue.Text::class),
             // ViewsSettingsView.swift:31
@@ -88,6 +91,7 @@ class AppSettingsTest {
             is AppColorScheme -> AppColorScheme.DARK
             is ListType -> ListType.PACKING
             is CrossOutGesture -> CrossOutGesture.LONG_PRESS
+            is TemperatureUnit -> TemperatureUnit.FAHRENHEIT
             is List<*> -> listOf("A1", "b/2", "🧾")
             null -> Instant.parse("2026-10-28T09:15:30.123456789Z")
             else ->
@@ -229,6 +233,6 @@ class AppSettingsTest {
                 .toSet(),
         )
         // Every Settings-screen choice moves with the app's data, as iOS restores UserDefaults.
-        assertTrue(AppSetting.ALL.take(16).all { it.backedUp })
+        assertTrue(AppSetting.ALL.take(17).all { it.backedUp })
     }
 }

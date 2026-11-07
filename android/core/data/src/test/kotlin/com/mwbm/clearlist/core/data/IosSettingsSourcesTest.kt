@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
 import com.mwbm.clearlist.core.model.CrossOutGesture
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import com.mwbm.clearlist.core.sync.ListAlerts
 import java.io.File
 import java.util.UUID
@@ -46,6 +47,9 @@ class IosSettingsSourcesTest {
             ListNotifications.resetId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.resetId",
             ListNotifications.reminderId(NO_ID).removeSuffix(NO_ID.toString().uppercase()) to "ListNotifications.reminderId",
             ListNotifications.DUE_PREFIX to "ListNotifications.dueId",
+            // ServicesWeatherService.swift:480-482: until when the weather function said it can't answer (a 503's
+            // retryAfter). Device state, not a setting: never backed up, not cleared on sign-out (M4 design §5).
+            WeatherStore.GATE_KEY to "WeatherStore gate (ServiceGate, sync-state preferences)",
         )
 
     /** iOS keys with no Android counterpart, and why. */
@@ -65,6 +69,11 @@ class IosSettingsSourcesTest {
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
+            // UtilitiesUITestSeeds.swift:19, :50, :62 (M4): canned place search and weather for XCUITest, and the
+            // weather seed's defaults suite.
+            "clearlist.uiTestSeedPlaces" to "iOS UI-test launch flag",
+            "clearlist.uiTestSeedWeather" to "iOS UI-test launch flag",
+            "clearlist.uitest.weather" to "iOS UI-test defaults suite",
             // UtilitiesCrossOut.swift:35-38: the double-tap window widened for XCUITest (CrossOutUITests); Compose's own
             // double-tap timeout serves Android's tests.
             "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
@@ -117,7 +126,9 @@ class IosSettingsSourcesTest {
         // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree. Cross Out With
         // (M2) is counted apart: UtilitiesCrossOut.swift names its key, and the list and settings screens declare it once
         // their UI reads it (docs/plans/designs/M2-cross-out.md §4); its default is checked below wherever it's declared.
-        val declared = declarations.map { it.second }.toSet() - AppSetting.CROSS_OUT_GESTURE.key
+        // Temperature (M4) likewise: UtilitiesWeather.swift names its key, and the strip and Settings declare it once their
+        // UI lands (docs/plans/designs/M4-places-weather.md §4.4-§4.5).
+        val declared = declarations.map { it.second }.toSet() - AppSetting.CROSS_OUT_GESTURE.key - AppSetting.TEMPERATURE_UNIT.key
         assertEquals(22, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
@@ -155,6 +166,12 @@ class IosSettingsSourcesTest {
         swift("UtilitiesCrossOut.swift", "case doubleTap, longPress")
         assertEquals("doubleTap", AppSetting.CROSS_OUT_GESTURE.default.raw)
         assertEquals(listOf("doubleTap", "longPress"), CrossOutGesture.entries.map { it.raw })
+        // Temperature (UtilitiesWeather.swift:74-96): the key, the values, and anything unknown is Automatic.
+        swift("UtilitiesWeather.swift", "static let defaultsKey = \"clearlist.temperatureUnit\"")
+        swift("UtilitiesWeather.swift", "TemperatureUnit(rawValue: raw) ?? .auto")
+        swift("UtilitiesWeather.swift", "case auto, celsius, fahrenheit")
+        assertEquals("auto", AppSetting.TEMPERATURE_UNIT.default.raw)
+        assertEquals(listOf("auto", "celsius", "fahrenheit"), TemperatureUnit.entries.map { it.raw })
     }
 
     /** A Swift default literal as the setting would store it. */

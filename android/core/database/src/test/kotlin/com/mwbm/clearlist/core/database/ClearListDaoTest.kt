@@ -17,6 +17,7 @@ import com.mwbm.clearlist.core.database.entity.RecipeEntity
 import com.mwbm.clearlist.core.database.entity.toDomain
 import com.mwbm.clearlist.core.database.entity.toEntity
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -200,5 +201,45 @@ class ClearListDaoTest : DatabaseTest() {
                 lists.delete(PERSONAL_SCOPE, list.id)
                 assertNull(awaitItem())
             }
+        }
+
+    /**
+     * Places and dates (M4, iOS `ClearList.place`, ModelsPlace.swift:68-84): the end and all six place fields round-trip;
+     * a place needs its name and both coordinates; clearing it clears all six columns.
+     */
+    @Test
+    fun `a list's place and end round-trip`() =
+        runTest {
+            val place = Place("Café Müller", "Zürich, Schweiz", 47.376887, 8.541694, "I6FD7B6A1B8C2D3E4", "Europe/Zurich")
+            val list =
+                bareList().copy(
+                    eventDate = T0,
+                    eventEndDate = T0.plusSeconds(3 * 86_400).plusNanos(5),
+                    eventPlace = place.name,
+                    place = place,
+                )
+            save(list)
+            assertEquals(list, lists.list(PERSONAL_SCOPE, list.id)?.toDomain())
+
+            // A half place (no longitude) reads as none, its stored fields left as they are.
+            lists.upsert(list.toEntity().copy(placeLongitude = null))
+            assertNull(lists.list(PERSONAL_SCOPE, list.id)?.toDomain()?.place)
+            assertEquals("Café Müller", lists.list(PERSONAL_SCOPE, list.id)?.placeName)
+
+            // Clearing the place clears all six.
+            save(list.copy(place = null))
+            val cleared = lists.list(PERSONAL_SCOPE, list.id)!!
+            assertEquals(
+                listOf<Any?>(null, null, null, null, null, null),
+                listOf(
+                    cleared.placeName,
+                    cleared.placeAddress,
+                    cleared.placeLatitude,
+                    cleared.placeLongitude,
+                    cleared.placeMapsId,
+                    cleared.placeTimeZoneId,
+                ),
+            )
+            assertEquals(list.eventEndDate, cleared.eventEndDate)
         }
 }

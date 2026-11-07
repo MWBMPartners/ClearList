@@ -373,6 +373,30 @@ public object EventText {
         return "$day at ${DueText.time(date, zone, locale, use24Hour)}"
     }
 
+    /**
+     * The event's dates (iOS `EventText.range`, ViewsListEventSheet.swift:61-73): [whenText] alone without an end;
+     * [whenText] + "–23:00" when it ends the same local day; [whenText] + " – Mon 23 Nov" when it ends on a later one.
+     * Pass `EventRange.effectiveEnd`. [datePattern] is the locale's best pattern for the weekday, day and month, as for
+     * [whenText].
+     */
+    public fun range(
+        start: Instant,
+        end: Instant?,
+        locale: Locale = Locale.getDefault(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        datePattern: String = "EEE d MMM",
+        use24Hour: Boolean? = null,
+    ): String {
+        val from = whenText(start, locale, zone, datePattern, use24Hour)
+        end ?: return from
+        if (start.atZone(zone).toLocalDate() ==
+            end.atZone(zone).toLocalDate()
+        ) {
+            return from + "–" + DueText.time(end, zone, locale, use24Hour)
+        }
+        return from + " – " + DateTimeFormatter.ofPattern(datePattern, locale).withZone(zone).format(end)
+    }
+
     /** "4 going · 1 maybe", or null before anyone says they're coming. Replies are `list_rsvps` statuses by user. */
     public fun rsvpSummary(replies: Map<String, String>): String? {
         val going = replies.values.count { it == "going" }

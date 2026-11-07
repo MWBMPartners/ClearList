@@ -21,6 +21,16 @@ public data class ClearList(
     val isTemplate: Boolean = false,
     val eventDate: Instant? = null,
     val eventPlace: String? = null,
+    /**
+     * When the event ends (a trip's last day; iOS `eventEndDate`, ModelsList.swift:30-31). Counts only when it isn't
+     * before [eventDate] nor more than 366 days after it (`ServerBounds.eventEnd`).
+     */
+    val eventEndDate: Instant? = null,
+    /**
+     * The event's structured place, raw (iOS `ClearList.place`, ModelsPlace.swift:68-84, over the flat `place*`
+     * fields). Counts only while [eventPlace] is its name (`EventPlace.effective`).
+     */
+    val place: Place? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     /** Lives in Supabase as a shared list; this is the local working copy. */

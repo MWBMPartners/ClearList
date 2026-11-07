@@ -42,16 +42,6 @@ MANUAL = {
     "undoOrphanRemainsUsableUntilActuallyDeleted": "ios:SwiftData model lifetime",
     "inboxReceiptSharesTransactionAndSurvivesReload": "ios:App Group inbox (widget/extension writes); Android writes in-process",
     # Later milestones.
-    "placeBoundsKeepValidPlacesAndDropOthers": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "aStructuredPlaceCountsOnlyWhileTheTextNamesIt": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "eventEndDropsWithoutAStartOrBeforeIt": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "endsMoreThan366DaysAfterTheStartAreDropped": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "infiniteTimestampsReadAsAbsent": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "placeAndDatesSyncAsGroupsOnlyOnceSet": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "placeGroupMergesAsAWhole": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "remoteListsCarryPlacesAndOlderServersSendNone": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "remotePlacesAreBoundedSoTheyDontEcho": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
-    "journalEntriesWithoutPlacesStillDecode": "later:M4 Android port (PlaceTests.swift, holiday plan M4 design §7.2)",
 }
 
 

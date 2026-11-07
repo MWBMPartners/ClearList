@@ -7,6 +7,7 @@ import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
 import com.mwbm.clearlist.core.model.RecurringInterval
 import com.mwbm.clearlist.core.model.ShareRole
@@ -53,6 +54,19 @@ public data class ClearListEntity(
     val isTemplate: Boolean = false,
     val eventDate: Instant? = null,
     val eventPlace: String? = null,
+    /** When the event ends (iOS `ClearList.eventEndDate`); version 4 (`ClearlistMigrations.MIGRATION_3_4`). */
+    val eventEndDate: Instant? = null,
+    /**
+     * The event's structured place as flat columns (iOS `placeName`…`placeTimeZoneID`, ModelsList.swift:32-39), version
+     * 4. No `@Embedded`: a nullable embedded type with non-null fields is ambiguous in Room (M4 design §1.3). A place
+     * needs [placeName], [placeLatitude] and [placeLongitude].
+     */
+    val placeName: String? = null,
+    val placeAddress: String? = null,
+    val placeLatitude: Double? = null,
+    val placeLongitude: Double? = null,
+    val placeMapsId: String? = null,
+    val placeTimeZoneId: String? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
     val isSharedRemotely: Boolean = false,
@@ -178,6 +192,8 @@ public fun ClearListEntity.toDomain(): ClearList =
         isTemplate = isTemplate,
         eventDate = eventDate,
         eventPlace = eventPlace,
+        eventEndDate = eventEndDate,
+        place = storedPlace(),
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,
@@ -201,6 +217,14 @@ public fun ClearListEntity.toDomain(): ClearList =
         reminderDate = reminderDate,
     )
 
+/** The stored place, raw: null unless its name and both coordinates are set (iOS `ClearList.place`, ModelsPlace.swift:70-74). */
+private fun ClearListEntity.storedPlace(): Place? {
+    val name = placeName ?: return null
+    val latitude = placeLatitude ?: return null
+    val longitude = placeLongitude ?: return null
+    return Place(name, placeAddress, latitude, longitude, placeMapsId, placeTimeZoneId)
+}
+
 /** The row for this list; its key scope is [ClearList.sharedAccountScope], or personal without one. */
 public fun ClearList.toEntity(): ClearListEntity =
     ClearListEntity(
@@ -216,6 +240,13 @@ public fun ClearList.toEntity(): ClearListEntity =
         isTemplate = isTemplate,
         eventDate = eventDate,
         eventPlace = eventPlace,
+        eventEndDate = eventEndDate,
+        placeName = place?.name,
+        placeAddress = place?.address,
+        placeLatitude = place?.latitude,
+        placeLongitude = place?.longitude,
+        placeMapsId = place?.appleMapsId,
+        placeTimeZoneId = place?.timeZoneId,
         createdAt = createdAt,
         updatedAt = updatedAt,
         isSharedRemotely = isSharedRemotely,

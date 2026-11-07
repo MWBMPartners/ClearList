@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.assigned
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.Recipe
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.sync.fitServerBounds
@@ -140,6 +141,25 @@ public class ListRepository(
     ): ClearList? =
         writeList(list, editable = true) { current ->
             current.copy(eventDate = date, eventPlace = place).takeIf { date != current.eventDate || place != current.eventPlace }
+        }
+
+    /**
+     * The event with its range and structured place (holiday plan M4, design §5): the start, the end, the text and the
+     * place, written together so the text names the place (`EventPlace.effective`) and the two sync groups travel whole.
+     * Nothing is written when they're what the list has already; a shared copy's are fitted where they're written
+     * ([fitServerBounds]: an end that doesn't count, or a place outside the server's checks, is dropped).
+     */
+    public suspend fun setEvent(
+        list: ClearList,
+        date: Instant?,
+        end: Instant?,
+        placeText: String?,
+        place: Place?,
+    ): ClearList? =
+        writeList(list, editable = true) { current ->
+            current
+                .copy(eventDate = date, eventEndDate = end, eventPlace = placeText, place = place)
+                .takeIf { it != current }
         }
 
     /** Pin or unpin (also on a view-only copy: pinning is this device's). */

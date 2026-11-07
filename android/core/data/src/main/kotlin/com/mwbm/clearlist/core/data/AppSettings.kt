@@ -5,6 +5,7 @@ import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.TemperatureUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -134,6 +135,14 @@ public class AppSetting<T> private constructor(
         /** Travel ▸ Calendar Scanning (ViewsSettingsView.swift:83, ViewsHomeView.swift:122). */
         public val TRAVEL_DETECTION_ENABLED: AppSetting<Boolean> = bool("clearlist.travelDetectionEnabled", true)
 
+        /**
+         * Travel ▸ Temperature: Automatic (the locale's weather unit), Celsius or Fahrenheit. Unknown → Automatic
+         * (UtilitiesWeather.swift:76-96; docs/plans/designs/M4-places-weather.md §4.5). Stored like every setting: local,
+         * and restored with the device.
+         */
+        public val TEMPERATURE_UNIT: AppSetting<TemperatureUnit> =
+            choice("clearlist.temperatureUnit", TemperatureUnit.AUTO, TemperatureUnit::fromRaw) { it.raw }
+
         /** Lists ▸ Default List Type. Unknown → Grocery (ViewsSettingsView.swift:30, ViewsNewListSheet.swift:44-45). */
         public val DEFAULT_LIST_TYPE: AppSetting<ListType> =
             choice("clearlist.defaultListType", ListType.GROCERY, { raw -> ListType.entries.firstOrNull { it.raw == raw } }) { it.raw }
@@ -205,6 +214,7 @@ public class AppSetting<T> private constructor(
                 AI_CREATING_LISTS,
                 AI_CHECKING_OFF,
                 TRAVEL_DETECTION_ENABLED,
+                TEMPERATURE_UNIT,
                 DEFAULT_LIST_TYPE,
                 SMART_SUGGESTIONS,
                 CROSS_OUT_GESTURE,

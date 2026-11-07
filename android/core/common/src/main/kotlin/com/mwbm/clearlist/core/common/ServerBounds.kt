@@ -1,8 +1,11 @@
 package com.mwbm.clearlist.core.common
 
+import com.mwbm.clearlist.core.model.Place
 import java.text.BreakIterator
 import java.time.Instant
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.sign
 
 /**
  * What the server's columns accept: CHECK constraints on text and numeric(10,2)
@@ -69,6 +72,110 @@ public object ServerBounds {
 
     /** The instant for stored whole seconds, brought into the same range. */
     public fun instant(epochSeconds: Long): Instant = Instant.ofEpochSecond(epochSeconds.coerceIn(0L, LATEST_EPOCH_SECOND))
+
+    // Places and date ranges (20261107140000, 20261107140100; iOS ServicesSharedListItemMerge.swift:86-184)
+
+    /** `grocery_lists.place_address`'s CHECK: 1-500 characters (iOS `addressLength`). */
+    public const val ADDRESS_LENGTH: Int = 500
+
+    /** `place_maps_id`: 1-200 printable ASCII characters (iOS `mapsIDLength`). */
+    public const val MAPS_ID_LENGTH: Int = 200
+
+    /** `place_tz`: at most 64 characters (iOS `timeZoneIDLength`). */
+    public const val TIME_ZONE_ID_LENGTH: Int = 64
+
+    /**
+     * The longest event (`grocery_lists_event_consistency`, 20261107140100): an end more than 366 days after the start
+     * is dropped (iOS `maxEventSpanSeconds`, :97).
+     */
+    public const val MAX_EVENT_SPAN_SECONDS: Long = 366L * 86_400
+
+    /**
+     * A coordinate to 6 decimal places (about 11 cm), half away from zero, -0 becoming 0 (iOS `coordinate`, :99-104):
+     * the same IEEE operations, so both platforms agree bit for bit.
+     */
+    public fun coordinate(v: Double): Double {
+        val r = sign(v) * floor(abs(v) * 1_000_000.0 + 0.5) / 1_000_000.0
+        return if (r == 0.0) 0.0 else r
+    }
+
+    /**
+     * The place the server's CHECKs accept, field by field, or null (iOS `place`, :106-123; design §1.1):
+     * - the name trimmed, cut to [DISPLAY_NAME_LENGTH] and trimmed again (so the rule is idempotent); empty means none;
+     * - the address's lines (split at `\n`/`\r`) trimmed, empty ones dropped, joined with ", ", cut to [ADDRESS_LENGTH]
+     *   and trimmed; empty means no address;
+     * - each coordinate finite and in range (else no place), then [coordinate];
+     * - the Maps ID and the zone kept only when valid: **dropped**, never cut.
+     * `place(place(p)) == place(p)`.
+     */
+    public fun place(p: Place?): Place? {
+        p ?: return null
+        val name = SwiftText.trimmed(text(SwiftText.trimmed(p.name), DISPLAY_NAME_LENGTH))
+        if (name.isEmpty() || !p.latitude.isFinite() || p.latitude !in -90.0..90.0) return null
+        if (!p.longitude.isFinite() || p.longitude !in -180.0..180.0) return null
+        return Place(
+            name = name,
+            address = address(p.address),
+            latitude = coordinate(p.latitude),
+            longitude = coordinate(p.longitude),
+            appleMapsId = mapsId(p.appleMapsId),
+            timeZoneId = timeZoneId(p.timeZoneId),
+        )
+    }
+
+    /** The address on one line (see [place]), or null when nothing is left (iOS `address`, :125-131). */
+    public fun address(value: String?): String? {
+        value ?: return null
+        val lines = value.split('\n', '\r').map(SwiftText::trimmed).filter { it.isNotEmpty() }
+        return SwiftText.trimmed(text(lines.joinToString(", "), ADDRESS_LENGTH)).ifEmpty { null }
+    }
+
+    /** An Apple Maps place ID: 1-[MAPS_ID_LENGTH] scalars, each U+0021…U+007E; else null (iOS `mapsID`, :133-142). */
+    public fun mapsId(value: String?): String? {
+        if (value.isNullOrEmpty()) return null
+        // Printable ASCII is one UTF-16 unit per scalar, so units count scalars here.
+        if (value.length > MAPS_ID_LENGTH || value.any { it.code !in 0x21..0x7E }) return null
+        return value
+    }
+
+    /**
+     * An IANA zone name the server's pattern accepts (`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`, at most
+     * [TIME_ZONE_ID_LENGTH]), checked by character with no regex; else null (iOS `timeZoneID`, :144-159).
+     */
+    public fun timeZoneId(value: String?): String? {
+        if (value.isNullOrEmpty() || value.codePointCount(0, value.length) > TIME_ZONE_ID_LENGTH) return null
+        val parts = value.split('/')
+        if (parts.size !in 1..3) return null
+        for ((index, part) in parts.withIndex()) {
+            val first = part.firstOrNull() ?: return null
+            if (index == 0 && !isAsciiLetter(first)) return null
+            if (!part.all { isAsciiLetter(it) || it in '0'..'9' || it == '_' || it == '+' || it == '-' }) return null
+        }
+        return value
+    }
+
+    /**
+     * The end when it counts: both set, the end not before the start and at most 366 days after it, compared in whole
+     * seconds as they're stored. Otherwise null; a kept end is returned unchanged (iOS `eventEnd`, :161-168).
+     */
+    public fun eventEnd(
+        end: Instant?,
+        start: Instant?,
+    ): Instant? {
+        if (end == null || start == null) return null
+        return end.takeIf { eventEndSeconds(epochSeconds(end), epochSeconds(start)) != null }
+    }
+
+    /** [eventEnd] in stored whole seconds (iOS `eventEndSeconds`, :170-174). */
+    public fun eventEndSeconds(
+        end: Long?,
+        start: Long?,
+    ): Long? {
+        if (end == null || start == null || end < start || end - start > MAX_EVENT_SPAN_SECONDS) return null
+        return end
+    }
+
+    private fun isAsciiLetter(char: Char): Boolean = char in 'A'..'Z' || char in 'a'..'z'
 
     /**
      * Postgres `char_length` counts Unicode scalars (code points); cut at a

@@ -35,5 +35,27 @@ public object ClearlistMigrations {
             }
         }
 
-    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
+    /**
+     * Version 4 (holiday plan M4, places and dates): `lists.eventEndDate` and the structured place's six columns, null for
+     * every list that was there, so none has an end or a place (iOS `ClearList.eventEndDate`/`place*`, optionals with
+     * defaults, ModelsList.swift:30-39; docs/plans/designs/M4-places-weather.md §1.3).
+     */
+    public val MIGRATION_3_4: Migration =
+        object : Migration(3, 4) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                for (column in listOf(
+                    "`eventEndDate` TEXT",
+                    "`placeName` TEXT",
+                    "`placeAddress` TEXT",
+                    "`placeLatitude` REAL",
+                    "`placeLongitude` REAL",
+                    "`placeMapsId` TEXT",
+                    "`placeTimeZoneId` TEXT",
+                )) {
+                    connection.execSQL("ALTER TABLE `lists` ADD COLUMN $column")
+                }
+            }
+        }
+
+    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

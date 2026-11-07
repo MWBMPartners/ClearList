@@ -1,9 +1,14 @@
 package com.mwbm.clearlist.core.featureslogic
 
+import com.mwbm.clearlist.core.catalog.ListKind
+import com.mwbm.clearlist.core.common.LocalDay
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SwiftText
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListType
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.RsvpStatus
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -72,6 +77,94 @@ public data class EventDetails(
     val date: Instant?,
     val place: String?,
 )
+
+/**
+ * The structured place a list's event uses (iOS `ClearList.effectivePlace`, ModelsPlace.swift:86-95): the stored place,
+ * bounded, and only while `eventPlace` still names it. An older app that edited or cleared the text leaves stale place
+ * fields behind, which never count (the server's `grocery_lists_event_consistency` drops them too). The comparison is
+ * Kotlin's `==` on UTF-16 units, which is iOS's scalar-by-scalar `sameText` (no trimming, case folding or normalising).
+ */
+public object EventPlace {
+    public fun effective(list: ClearList): Place? = ServerBounds.place(list.place)?.takeIf { list.eventPlace == it.name }
+
+    /** The zone to read [place]'s local dates in: its own, when this device knows it, else the device's (iOS `Place.timeZone`). */
+    public fun zone(
+        place: Place,
+        fallback: ZoneId = ZoneId.systemDefault(),
+    ): ZoneId = zone(place.timeZoneId, fallback)
+
+    /** [id] as a zone this device knows, else [fallback]. */
+    public fun zone(
+        id: String?,
+        fallback: ZoneId = ZoneId.systemDefault(),
+    ): ZoneId =
+        id?.let {
+            try {
+                ZoneId.of(it)
+            } catch (_: DateTimeException) {
+                null
+            }
+        } ?: fallback
+}
+
+/**
+ * A list event's date range: which lists are trips, the end's default and the local days it covers (iOS `EventRange`,
+ * ModelsPlace.swift:103-165).
+ */
+public object EventRange {
+    /** The trip kinds besides packing lists (ViewsComponentsListKinds.swift:64-71; M5 adds trips). */
+    private val TRIP_KINDS = setOf("holiday", "travel", "camping")
+
+    /** The event's end when it counts: not before the start, nor more than 366 days after it (iOS `effectiveEventEnd`). */
+    public fun effectiveEnd(list: ClearList): Instant? = ServerBounds.eventEnd(list.eventEndDate, list.eventDate)
+
+    /** Packing lists and the Holiday, Travel and Camping kinds (iOS `isTripLike`, ModelsPlace.swift:105-108). */
+    public fun isTripLike(list: ClearList): Boolean = list.listType == ListType.PACKING || ListKind.matching(list.emoji)?.id in TRIP_KINDS
+
+    /**
+     * A trip's end defaults to 7 days after its start (the same time of day in [zone], across a clock change), anything
+     * else to 3 hours (iOS `defaultEnd`, ModelsPlace.swift:110-114).
+     */
+    public fun defaultEnd(
+        start: Instant,
+        tripLike: Boolean,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): Instant = if (tripLike) start.atZone(zone).plusDays(7).toInstant() else start.plusSeconds(3 * 3600)
+
+    /**
+     * Local dates "yyyy-MM-dd" from [start] to [end] (inclusive) in [zone], at most [limit]. Without an end, or with one
+     * before the start, it's the start's day alone (iOS `days`, ModelsPlace.swift:116-123).
+     */
+    public fun days(
+        start: Instant,
+        end: Instant?,
+        zone: ZoneId,
+        limit: Int = 31,
+    ): List<String> {
+        val last = maxOf(end ?: start, start)
+        return localDays(start.atZone(zone).toLocalDate(), last.atZone(zone).toLocalDate(), limit)
+    }
+
+    /** [instant]'s local day in [zone], "yyyy-MM-dd" (iOS `localDate`, ModelsPlace.swift:125-128). */
+    public fun localDate(
+        instant: Instant,
+        zone: ZoneId,
+    ): String = LocalDay.format(instant.atZone(zone).toLocalDate())
+
+    /** The calendar days from [first] through [last], at most [limit] (iOS `localDays`, ModelsPlace.swift:130-144). */
+    public fun localDays(
+        first: LocalDate,
+        last: LocalDate,
+        limit: Int,
+    ): List<String> =
+        buildList {
+            var day = first
+            while (size < limit && !day.isAfter(last)) {
+                add(LocalDay.format(day))
+                day = day.plusDays(1)
+            }
+        }
+}
 
 /** Who's coming to a shared list's event (iOS `ListEventSheet.whosComing` and `myReply`). */
 public object EventReplies {

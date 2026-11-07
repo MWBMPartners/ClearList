@@ -153,6 +153,22 @@ public class SupabaseRpc(
             LINK_PREVIEW_TIMEOUT,
         )
 
+    // Places and weather (holiday plan M4)
+
+    /**
+     * Asks `places` to autocomplete, geocode or time a journey (API_CONTRACT §3.15; Android's place search, as iPhone
+     * searches with MapKit and has no such call). [body] is the op's request ([PlacesReply] builds them); the raw reply
+     * comes back for [PlacesReply.suggestions] or [PlacesReply.places] to read. The server's own deadline is 8 s.
+     */
+    public suspend fun places(body: JsonObject): HttpResponse = edgeFunction("places", body, PLACES_TIMEOUT)
+
+    /**
+     * Asks `weather` for a place's days or one day's hours (iOS `SupabaseManager.weather`,
+     * ServicesSupabaseManager.swift:857-862; API_CONTRACT §3.16). [body] comes from `WeatherRequest`; the raw reply
+     * comes back for [WeatherReply.days] or [WeatherReply.hours] to read. The server's own deadline is 10 s.
+     */
+    public suspend fun weather(body: JsonObject): HttpResponse = edgeFunction("weather", body, WEATHER_TIMEOUT)
+
     // Receipts
 
     /** The account's AI scan allowance this month. */
@@ -237,6 +253,12 @@ public class SupabaseRpc(
 
         /** iOS `edgeFunction("link-preview", …, timeout: 12)`: the server's own deadline is 8 s. */
         public val LINK_PREVIEW_TIMEOUT: Duration = 12.seconds
+
+        /** `places` (M4 design §5): the server's deadline is 8 s, as link-preview's. */
+        public val PLACES_TIMEOUT: Duration = 12.seconds
+
+        /** iOS `edgeFunction("weather", …, timeout: 15)`: the server's own deadline is 10 s. */
+        public val WEATHER_TIMEOUT: Duration = 15.seconds
 
         /** What a `parse-receipt` reply means (iOS `receiptResponse(status:data:)`). */
         public fun receiptResponse(

@@ -1,11 +1,13 @@
 package com.mwbm.clearlist.core.featureslogic
 
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.model.ShareRole
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -102,5 +104,65 @@ class EventDetailsTest {
         assertEquals(replies, EventReplies.replying(listOf(me, aleesha), replies + ("me" to "going"), null))
         // Signed out, the user has no account on the list to reply as.
         assertNull(EventReplies.replying(listOf(AssignablePerson("You", null, "#FF2D55", isMe = true), aleesha), replies, RsvpStatus.GOING))
+    }
+
+    // Date ranges (holiday plan M4; ports of iOS PlaceTests, ClearlistTests/PlaceTests.swift:477-520)
+
+    private fun utc(text: String) = Instant.parse(text)
+
+    /**
+     * Port of iOS `PlaceTests.eventRangeTextReadsOneDayOrSeveral` (PlaceTests.swift:479-502), en_GB in London; pins
+     * the range's date and time formats for ART too (`:compat:device`).
+     */
+    @Test
+    fun `event range text reads one day or several`() {
+        val gb = Locale.UK
+        val start = utc("2026-11-20T09:00:00Z")
+        val whenText = EventText.whenText(start, gb, london, use24Hour = true)
+        assertEquals("Fri 20 Nov at 09:00", whenText)
+        assertEquals(whenText, EventText.range(start, null, gb, london, use24Hour = true))
+        assertEquals("$whenText–23:00", EventText.range(start, utc("2026-11-20T23:00:00Z"), gb, london, use24Hour = true))
+        assertEquals("$whenText – Mon 23 Nov", EventText.range(start, utc("2026-11-23T18:00:00Z"), gb, london, use24Hour = true))
+        // The same local day is the reader's zone's: 23:30 in London is the next day in Tokyo.
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        assertEquals(
+            EventText.whenText(start, gb, tokyo, use24Hour = true) + " – Sat 21 Nov",
+            EventText.range(start, utc("2026-11-20T15:30:00Z"), gb, tokyo, use24Hour = true),
+        )
+
+        // The local days a range covers, in the place's zone.
+        assertEquals(listOf("2026-11-20"), EventRange.days(utc("2026-11-20T23:30:00Z"), null, london))
+        assertEquals(listOf("2026-11-21"), EventRange.days(utc("2026-11-20T23:30:00Z"), null, tokyo))
+        assertEquals(
+            listOf("2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"),
+            EventRange.days(start, utc("2026-11-23T18:00:00Z"), london),
+        )
+        assertEquals(listOf("2026-11-20"), EventRange.days(start, start.minusSeconds(86_400), london))
+        assertEquals(31, EventRange.days(start, start.plusSeconds(90L * 86_400), london).size)
+        // Across the clocks going forward.
+        assertEquals(
+            listOf("2026-03-28", "2026-03-29", "2026-03-30"),
+            EventRange.days(utc("2026-03-28T12:00:00Z"), utc("2026-03-30T12:00:00Z"), london),
+        )
+    }
+
+    /** Port of iOS `PlaceTests.defaultEndIsAWeekForTripsAndThreeHoursOtherwise` (PlaceTests.swift:504-511). */
+    @Test
+    fun `default end is a week for trips and three hours otherwise`() {
+        val start = utc("2026-10-20T09:00:00Z") // 10:00 BST
+        assertEquals(utc("2026-10-20T12:00:00Z"), EventRange.defaultEnd(start, tripLike = false, zone = london))
+        // A week later at the same local time, across the clocks going back.
+        assertEquals(utc("2026-10-27T10:00:00Z"), EventRange.defaultEnd(start, tripLike = true, zone = london))
+    }
+
+    /** Port of iOS `PlaceTests.tripLikeListsArePackingHolidayTravelAndCamping` (PlaceTests.swift:513-520). */
+    @Test
+    fun `trip-like lists are packing holiday travel and camping`() {
+        assertTrue(EventRange.isTripLike(ClearList(name = "Bag", listType = ListType.PACKING)))
+        assertTrue(EventRange.isTripLike(ClearList(name = "Beach", emoji = "🏖️", listType = ListType.GENERAL)))
+        assertTrue(EventRange.isTripLike(ClearList(name = "Flight", emoji = "✈️", listType = ListType.TODO)))
+        assertTrue(EventRange.isTripLike(ClearList(name = "Tent", emoji = "🏕️", listType = ListType.GENERAL)))
+        assertFalse(EventRange.isTripLike(ClearList(name = "Shop", emoji = "🛒", listType = ListType.GROCERY)))
+        assertFalse(EventRange.isTripLike(ClearList(name = "Party", emoji = "🎉", listType = ListType.GENERAL)))
     }
 }

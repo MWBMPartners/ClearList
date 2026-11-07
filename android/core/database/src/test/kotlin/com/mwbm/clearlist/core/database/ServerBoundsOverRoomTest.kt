@@ -18,6 +18,7 @@ import com.mwbm.clearlist.core.database.entity.ListItemPhotoEntity
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.Place
 import com.mwbm.clearlist.core.model.ShareRole
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
@@ -270,6 +271,42 @@ class ServerBoundsOverRoomTest {
             assertEquals(0.0, stored.budget!!, 0.0)
             assertEquals(CUT_PERSON, stored.eventPlace)
             assertEquals(stored, edited)
+        }
+
+    /**
+     * Places and dates (M4 design §1.5): a shared list's place is fitted where its row is written, with the text naming
+     * it (iOS `ClearList.fitServerBounds`, ServicesSharedListItemMerge.swift:207-223): trimmed, rounded to 6 decimals, an
+     * invalid Maps ID dropped; an end more than 366 days after the start is dropped, so it's never sent; a place outside
+     * the coordinates' range is dropped and the text kept.
+     */
+    @Test
+    fun `a place outside the server's checks is dropped where the row is written`() =
+        runTest {
+            val app = start { put(shared) }
+
+            val raw = Place(" Park Güell ", null, 41.41449251, 2.15269731, "bad id", "Europe/Madrid")
+            val edited = app.repository.setEvent(shared, T0, T0.plusSeconds(367L * 86_400), " Park Güell ", raw)!!
+            advanceTimeBy(SharedListSyncEngine.PUSH_DEBOUNCE)
+            runCurrent()
+
+            val patch = backend.metadataPatches.single().second
+            assertEquals("Park Güell", patch.text("event_place"))
+            assertEquals("Park Güell", patch.text("place_name"))
+            assertEquals("41.414493", patch.text("place_lat"))
+            assertEquals("2.152697", patch.text("place_lng"))
+            assertEquals(JsonNull, patch["place_maps_id"])
+            assertEquals("Europe/Madrid", patch.text("place_tz"))
+            assertFalse("event_end_at" in patch)
+            val stored = app.list(shared)
+            assertEquals("Park Güell", stored.eventPlace)
+            assertEquals(Place("Park Güell", null, 41.414493, 2.152697, null, "Europe/Madrid"), stored.place)
+            assertNull(stored.eventEndDate)
+            assertEquals(stored, edited)
+
+            val pole = app.repository.setEvent(stored, T0, null, "North Pole", Place("North Pole", latitude = 91.0, longitude = 0.0))!!
+            assertNull(pole.place)
+            assertEquals("North Pole", pole.eventPlace)
+            assertNull(app.list(shared).place)
         }
 
     @Test

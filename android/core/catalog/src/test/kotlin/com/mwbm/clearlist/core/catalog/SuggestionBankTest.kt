@@ -89,4 +89,27 @@ class SuggestionBankTest {
         assertTrue(ItemCatalog.suggestions("mil", limit = -1).isEmpty())
         assertTrue(ItemCatalog.suggestions("mil", limit = 2).size <= 2)
     }
+
+    /**
+     * The seasonal override (holiday plan M4, design §4.6; the Android half of iOS
+     * `WeatherTests.packingChipsUseTheForecastWhenThereIsOne`): a packing list's forecast items replace the month's
+     * seasonal chips and the More sheet's Seasonal group, as "For the Weather"; without one, nothing changes.
+     */
+    @Test
+    fun `a seasonal override replaces the month's items`() {
+        val override = listOf("Sunscreen", "Umbrella").map { SuggestionBankItem.fromCatalog(it, "For the Weather", isSeasonal = true) }
+        // December's grocery seasonals give way: the chips' seasonal ones are exactly the override.
+        val chips = SuggestionBank.chips(ListType.GROCERY, emptySet(), emptyList(), month = 12, seasonalOverride = override)
+        assertEquals(listOf("Sunscreen", "Umbrella"), chips.filter { it.isSeasonal }.map { it.name })
+        assertFalse(chips.any { it.name == "Mince Pies" })
+        val plain = SuggestionBank.chips(ListType.GROCERY, emptySet(), emptyList(), month = 12)
+        assertTrue(plain.any { it.name == "Mince Pies" && it.isSeasonal })
+        // The More sheet: "For the Weather" in Seasonal's place; an empty override leaves no group at all.
+        val sections = SuggestionBank.allItems(ListType.GROCERY, month = 12, seasonalOverride = override)
+        assertEquals(SuggestionBank.WEATHER_SUBCATEGORY, sections.first().subcategory)
+        assertFalse(sections.any { it.subcategory == "Seasonal" })
+        val empty = SuggestionBank.allItems(ListType.GROCERY, month = 12, seasonalOverride = emptyList())
+        assertFalse(empty.any { it.subcategory == "Seasonal" || it.subcategory == SuggestionBank.WEATHER_SUBCATEGORY })
+        assertEquals("Seasonal", SuggestionBank.allItems(ListType.GROCERY, month = 12).first().subcategory)
+    }
 }

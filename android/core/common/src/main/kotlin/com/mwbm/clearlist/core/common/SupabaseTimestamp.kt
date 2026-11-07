@@ -12,9 +12,13 @@ import java.time.temporal.ChronoUnit
  * offset; the client sends whole-second UTC `Z` strings.
  */
 public object SupabaseTimestamp {
-    /** Every form PostgREST emits (fractional or not, `Z` or `±hh:mm`); null for anything else. */
+    /**
+     * Every form PostgREST emits (fractional or not, `Z` or `±hh:mm`); null for anything else, including PostgREST's
+     * `"infinity"` / `"-infinity"` (valid timestamptz input that no instant represents: absent, never a date; iOS
+     * `SupabaseTimestamp.parse`, ServicesSupabaseManager.swift:469-484; M4 design Addendum 2).
+     */
     public fun parse(value: String?): Instant? {
-        if (value.isNullOrEmpty()) return null
+        if (value.isNullOrEmpty() || isInfinite(value)) return null
         return try {
             OffsetDateTime.parse(value, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
         } catch (_: DateTimeParseException) {
@@ -28,4 +32,16 @@ public object SupabaseTimestamp {
      * PostgREST filters such as `updated_at=gt.<ts>`.
      */
     public fun format(instant: Instant): String = DateTimeFormatter.ISO_INSTANT.format(instant.truncatedTo(ChronoUnit.SECONDS))
+
+    /**
+     * Postgres' infinite timestamps, in any case, with an optional sign, around spaces (iOS `isInfinite`,
+     * ServicesSupabaseManager.swift:484-488). Compared by hand in ASCII, so no locale's case rules apply.
+     */
+    private fun isInfinite(value: String): Boolean {
+        val trimmed = value.trim(SwiftText::isWhitespace)
+        val word = if (trimmed.startsWith('+') || trimmed.startsWith('-')) trimmed.substring(1) else trimmed
+        return word.length == INFINITY.length && word.indices.all { word[it] == INFINITY[it] || word[it] == INFINITY[it].uppercaseChar() }
+    }
+
+    private const val INFINITY = "infinity"
 }

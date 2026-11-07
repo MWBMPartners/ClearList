@@ -45,6 +45,9 @@ public interface LearnedItem {
 
 /** Curated item banks per list type, seasonal suggestions and chip selection (iOS `SuggestionBankService`). */
 public object SuggestionBank {
+    /** The More sheet's group for a forecast's override (iOS `PackingWeather.subcategory`, ServicesPackingWeather.swift:16). */
+    public const val WEATHER_SUBCATEGORY: String = "For the Weather"
+
     public data class Section(
         val subcategory: String,
         val items: List<SuggestionBankItem>,
@@ -53,7 +56,9 @@ public object SuggestionBank {
     /**
      * Prioritised chips: learned items (useCount ≥ 2), then purchase-history
      * favourites, then this month's seasonal items, then the bank. [onList] holds
-     * lowercased names already on the list. [month] is 1…12.
+     * lowercased names already on the list. [month] is 1…12. A non-null
+     * [seasonalOverride] (a packing list's forecast, `PackingWeather.suggestions`)
+     * replaces the month's seasonal items (ServicesSuggestionBankService.swift:65-104).
      */
     public fun chips(
         listType: ListType,
@@ -62,6 +67,7 @@ public object SuggestionBank {
         frequentNames: List<String> = emptyList(),
         month: Int,
         limit: Int = 20,
+        seasonalOverride: List<SuggestionBankItem>? = null,
     ): List<QuickAddChip> {
         val result = mutableListOf<QuickAddChip>()
         val seen = onList.toMutableSet()
@@ -78,7 +84,7 @@ public object SuggestionBank {
             val match = ItemCatalog.bestMatch(name)
             if (add(QuickAddChip(match?.emoji ?: "📦", name, match?.category ?: AisleCategory.OTHER))) return result
         }
-        seasonalItems(listType, month).forEach {
+        (seasonalOverride ?: seasonalItems(listType, month)).forEach {
             if (add(QuickAddChip(it.emoji, it.name, it.category, isSeasonal = true))) return result
         }
         items(listType).forEach {
@@ -87,11 +93,15 @@ public object SuggestionBank {
         return result
     }
 
-    /** The More sheet: learned items, then this month's seasonal items, then the bank in aisle order. */
+    /**
+     * The More sheet: learned items, then this month's seasonal items, then the bank in aisle order. A non-null
+     * [seasonalOverride] replaces the seasonal group with "For the Weather" (ServicesSuggestionBankService.swift:126-161).
+     */
     public fun allItems(
         listType: ListType,
         learned: List<LearnedItem> = emptyList(),
         month: Int,
+        seasonalOverride: List<SuggestionBankItem>? = null,
     ): List<Section> {
         // One row per name and never a repeated id (two devices can each learn the same item).
         val seenIds = HashSet<String>()
@@ -101,7 +111,11 @@ public object SuggestionBank {
         if (custom.isNotEmpty()) {
             groups += Section("Your Items", custom.map { SuggestionBankItem(it.id, it.name, it.emoji, it.category, "Your Items") })
         }
-        seasonalItems(listType, month).takeIf { it.isNotEmpty() }?.let { groups += Section("Seasonal", it) }
+        if (seasonalOverride != null) {
+            if (seasonalOverride.isNotEmpty()) groups += Section(WEATHER_SUBCATEGORY, seasonalOverride)
+        } else {
+            seasonalItems(listType, month).takeIf { it.isNotEmpty() }?.let { groups += Section("Seasonal", it) }
+        }
         return groups + sections(listType)
     }
 
