@@ -409,3 +409,117 @@ members read who crossed it out.
   only the two columns, two CHECKs, the trigger and its function, with only
   the push function's body changed), and a cross-out and tick in
   `full-schema.test.mjs`'s every-RPC run.
+
+## 7 November: places, date ranges and weather (local only, not deployed)
+
+Holiday plan M4 (`docs/plans/designs/M4-places-weather.md`): a list's event
+gains an end and a structured place from Apple Maps, and the list header shows
+the weather there. The new risks are two authenticated proxies to paid Apple
+services with server-held keys, and a shared server-side cache.
+
+- **The columns.** `20261107140000_list_places_and_weather` (step A) adds
+  nullable `grocery_lists.event_end_at` and `place_name`, `place_address`,
+  `place_lat`, `place_lng`, `place_maps_id` and `place_tz`, synced in two
+  groups (dates: `event_at` and `event_end_at`; place: `event_place` and the
+  six), each only once set and with explicit nulls to clear. CHECKs are the
+  server's copy of the apps' `ServerBounds.place`: name 1-200 and address
+  1-500 characters (code points), latitude -90…90 and longitude -180…180
+  (which refuse NaN and the infinities), the Apple Maps ID 1-200 printable
+  ASCII (`[!-~]`, by code point), the zone at most 64 characters of the IANA
+  shape (`Area/Location[/Sub]`, so no `..` or extra levels), and
+  `grocery_lists_place_complete`: a name and both coordinates, or nothing, and
+  no address, ID or zone without them. The apps drop an ID or zone that fails,
+  so the CHECKs only stop other writers.
+- **The trigger (drop, not refuse).** `grocery_lists_event_consistency`
+  (BEFORE INSERT, or UPDATE OF any of the nine event columns) drops an end
+  without a start or before it, and drops all six place columns when
+  `event_place` no longer equals `place_name` (exactly; no trimming or case
+  folding). So an older build that edits or clears the event's text, removes
+  the event, or moves its date past the end leaves no stale place (and wrong
+  weather) or end behind, and a stale offline write from any build is
+  normalised instead of failing on every retry. A merge-duplicates upsert fires
+  it only for the columns it sends, so an older build's full row without
+  `event_place` keeps the place. It is SECURITY INVOKER (it reads no table),
+  `search_path = ''`, EXECUTE revoked from PUBLIC, anon and authenticated, and
+  sorts before the guard, stamp and `updated_at` triggers, none of which reads
+  or writes these columns. The CHECKs still hold for a writer that gets past
+  the trigger. RLS and grants are unchanged: owners and editors write the
+  columns, viewers read them, and strangers and accounts being deleted can do
+  neither. No other function, trigger or view lists `grocery_lists` columns
+  for copying (checked: `accept_invite` and `preview_invite` name the fields
+  they return and carry no event, so join replies have no place, as for the
+  event today; `clearlist_stamp_modified`, `grocery_lists_guard_owner_columns`,
+  `clearlist_prepare_list_notification`, the assignee and release triggers and
+  `clearlist_handover_shared_items` read none of them; there is no SQL list
+  copy, and the legacy views don't read `grocery_lists`). Realtime publishes
+  `grocery_lists` without a column list
+  (`20260611111837_cooperative_lists_hardening.sql:443`), so the columns arrive
+  with no publication change (on a bootstrapped local stack the publication
+  keeps the snapshot's columns, as noted for cross out).
+- **The rate limits.** Service-only `clearlist_reserve_apple_call(p_user,
+  p_service)` (SECURITY DEFINER, `search_path = ''`, EXECUTE for
+  service_role only) takes one call under a per-account, per-service advisory
+  lock and the active-account guard: places 240 per rolling hour and 1000 per
+  24 hours, eta 120 and 600, weather 120 and 600, answering `retry_after` from
+  the window that frees later. Every validated request counts, cache hits
+  included; refusals cost nothing. Rows go in `clearlist_api_usage` under the
+  service's name with no query, place or coordinate. Any other `p_service`
+  (`link-preview`, `parse-receipt`, a different case) raises 22023, so the
+  RPC can't spend another endpoint's rows; the scan allowance and the
+  link-preview limit count only their own endpoints.
+- **The service-only cache.** `clearlist_apple_cache(key, value, expires_at)`
+  holds Apple's public answers, shared by every account: no user id; Maps keys
+  are `places:v1:<op>:` plus the SHA-256 of the request's parts, so free text
+  is never stored; weather keys carry only coordinates rounded to 0.01° and
+  the zone. RLS is on with only the restrictive active-account policy and no
+  permissive one, and every client privilege is revoked (anon and
+  authenticated hold none of SELECT … TRIGGER), so clients can neither read
+  it nor plant a forged answer or breaker. Keys must match
+  `^[a-z]+:v[0-9]+:[!-~]{1,180}$` and values are at most 256 KiB as text.
+  `clearlist_apple_cache_get` (at most 200 keys) returns unexpired entries,
+  with a negative entry as null and a miss absent; `clearlist_apple_cache_put`
+  (at most 200 objects with string keys) clamps each TTL to 60 s-30 days,
+  keeps the first of a repeated key and prunes up to 200 expired rows
+  (`SKIP LOCKED`, so concurrent puts never wait on each other's pruning). Both
+  are SECURITY DEFINER, `search_path = ''`, service_role only. The breakers
+  (`places:v1:quota`, `weather:v1:quota`) are entries too, so one Apple 429
+  stops every account's calls for Apple's `Retry-After`. Account deletion
+  needs nothing new: lists go with their owner by FK cascade, usage rows with
+  the user, and the cache holds no user.
+- **The functions** (`places`, `weather`; gateway JWT plus getUser, per the
+  design): without their secrets they answer 503 `*_unconfigured` before
+  reading the body, reserving or calling Apple; validation failures cost no
+  reservation; a geocode `completion` must parse against
+  `https://maps-api.apple.com` with pathname exactly `/v1/search`, no `#` and
+  at most 2000 characters, and its `lang` is replaced and paging removed, so
+  our token can't reach another Apple endpoint; the Maps access token and the
+  WeatherKit token stay in isolate memory, never in the database; both JWTs
+  carry exactly Apple's header and claims; weather coordinates are rounded to
+  2 places before the Apple request, the cache key and the reply, and
+  autocomplete hints to 1; logs carry codes only, never a query, coordinate
+  or token. Their tests are `places-handler`, `places-timezone`,
+  `weather-handler` and `weather-typical`, with stubbed `fetch`.
+- **Residual risk: the team-wide quota.** The limits are per account, and
+  accounts are free, so about 25 accounts at their daily places limit could
+  use up Maps' 25,000 calls a day (WeatherKit's 500,000 a month is further
+  off). Apple's 429 then trips the breaker, which stops our calls but also
+  pauses place search or weather for everyone until Apple's `Retry-After`.
+  The shared cache and the device caches soften it; a global daily cap would
+  bound it. Watching the quotas after release is a ROLLOUT.md step.
+- **Still to check on staging.** As for link previews, the "simultaneous"
+  test is a smoke test (PGlite serialises connections); a two-connection race
+  past the hourly limit is a ROLLOUT.md smoke check, with Apple's own answers
+  (history windows, the hourly length, the precipitation scale, `eta`'s
+  echoed coordinates) and the owner's review of Apple's caching terms.
+- Tests: `apple-quota.test.mjs` (every limit and the window that decides, per
+  account and per service, queued simultaneous calls, unknown services,
+  inactive accounts, privileges and table access for anon, authenticated and
+  an account being deleted, the scan balance, expiry, TTL clamps, repeated
+  keys, key and size bounds, pruning, negative entries, account deletion),
+  `list-places.test.mjs` (every CHECK at and past its edges, with the trigger
+  disabled too; ends on insert, update and start moves; older builds' PATCHes
+  and merge-duplicates upserts; roles; and a catalog diff showing the file adds
+  only the seven columns, their CHECKs, the trigger and its function, the
+  cache table with its policy, indexes and service grants, and the three RPCs,
+  with no other function body, policy or grant changed), and the place, dates
+  and three RPCs in `full-schema.test.mjs`'s every-RPC run.

@@ -175,7 +175,7 @@ All `public` tables carry a **RESTRICTIVE** policy `"clearlist: active account"`
 
 ### 2.1 `grocery_lists`
 
-Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound) and `20261019120000` (event columns).
+Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound), `20261019120000` (event columns) and `20261107140000` (event end and place).
 
 | Column | Type | Null / default / constraint | iOS |
 |---|---|---|---|
@@ -200,12 +200,25 @@ Base definition `public-schema.sql:643-664`, plus `20260927100200` (name bound) 
 | `updated_at` | timestamptz | NOT NULL default now(); trigger `set_updated_at` on UPDATE | S/R |
 | `last_modified_by` | uuid | trigger sets it to `auth.uid()` | S/R (echo suppression) |
 | `event_at` | timestamptz | null (`20261019120000:12`) | W/R |
-| `event_place` | text | CHECK `char_length <= 200` (`20261019120000:13`) | W/R |
+| `event_place` | text | CHECK `char_length <= 200` (`20261019120000:13`); the place's display text when a place is set | W/R |
+| `event_end_at` | timestamptz | null (`20261107140000_list_places_and_weather.sql:24`); **dropped** by `grocery_lists_event_consistency` when `event_at` is null or later | W/R (whole seconds) |
+| `place_name` | text | null; CHECK `char_length BETWEEN 1 AND 200` (`grocery_lists_place_name_length`); dropped with the rest of the place when it isn't `event_place` | W/R |
+| `place_address` | text | null; CHECK `char_length BETWEEN 1 AND 500` (`grocery_lists_place_address_length`) | W/R |
+| `place_lat` | double precision | null; CHECK `BETWEEN -90 AND 90` (`grocery_lists_place_lat_range`; NaN and ±Infinity fail it) | W/R (6 decimals) |
+| `place_lng` | double precision | null; CHECK `BETWEEN -180 AND 180` (`grocery_lists_place_lng_range`) | W/R (6 decimals) |
+| `place_maps_id` | text | null; CHECK `~ '^[!-~]{1,200}$'` (printable ASCII, `grocery_lists_place_maps_id_format`) | W/R |
+| `place_tz` | text | null; CHECK `char_length <= 64 AND ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$'` (`grocery_lists_place_tz_format`) | W/R |
+
+Table CHECK `grocery_lists_place_complete` (`20261107140000:39-42`): `place_name`, `place_lat` and `place_lng` are all set or all null, and `place_address`, `place_maps_id` and `place_tz` need them. A **place** is the six `place_*` columns; it counts only while `event_place` equals `place_name` (iOS `ClearList.effectivePlace`). The apps send the dates group (`event_at`, `event_end_at`) and the place group (`event_place` and all six `place_*`, with explicit nulls for the missing optionals) each whole, and only once a list has ever had an end or a place. RLS, grants and the realtime publication are unchanged: owners and editors write the columns, viewers read them. A server without the columns answers `PGRST204` to a body that carries them, so the migration must be live before an app that sends an end or a place ships (`supabase/ROLLOUT.md`). No server function copies list columns: join and invite replies carry no event (§3.1), and the first pull brings it.
 
 Triggers:
 - `trg_grocery_lists_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. On UPDATE by an end user it pins `user_id` to the old value, and it sets `last_modified_by = auth.uid()` (latest: `20260926182918:102-124`).
 - `trg_grocery_lists_updated_at` (BEFORE UPDATE): sets `updated_at = now()`.
 - `grocery_lists_guard_owner_columns` (BEFORE UPDATE): when the caller is not the owner, `is_archived`, `is_pinned` and `deleted_at` are silently reset to their old values (`public-schema.sql:218-233`).
+- `grocery_lists_event_consistency` (BEFORE INSERT/UPDATE OF `event_at`, `event_end_at`, `event_place`, `place_*`; `20261107140000:60-77`; it fires first, in name order). Values are **dropped**, not refused, so a stale write from any app version never fails on retry. The write still bumps `updated_at`, so the sender's next pull brings the normalised row.
+  - If `event_end_at` is set and `event_at` is null or later than it, `event_end_at` becomes NULL. An end equal to the start is kept. An older app that moves `event_at` past the end (it sends `event_at` alone) drops the end.
+  - If `place_name` is set and `event_place` is not exactly equal to it (no trimming or case folding), all six `place_*` become NULL. An older app that edits or clears `event_place`, or removes the event, therefore drops the place.
+  - A write that names none of the nine columns (for example a PATCH of `name`, or a merge-duplicates upsert without them) leaves them as they were.
 
 RLS (`public-schema.sql:1689-1701`):
 
@@ -416,7 +429,8 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_push_devices(token PK, user_id, environment, platform, updated_at)` | push targets; `platform` in (`apns`, `fcm`); APNs tokens match `^[0-9a-f]{64,200}$`; FCM tokens match `^[A-Za-z0-9_:-]{32,}$` with length ≤1024 | `20261018120000:16-22`, `20261027120000:12-17` |
 | `clearlist_notification_prefs(user_id PK, items_given, items_collected, updated_at)` | a missing row means both on | `20261018120000:25-30` |
 | `clearlist_list_notifications(list_id, actor_id, kind, sent_at)` | rate limit and cursor | `20261018120000:34-40` |
-| `clearlist_api_usage` | scan reservations | `public-schema.sql:583-594` |
+| `clearlist_api_usage` | scan reservations, and the rate-limit rows of `link-preview` and the Apple services (endpoint `link-preview`, `places`, `eta`, `weather`; no URL, query or position) | `public-schema.sql:583-594` |
+| `clearlist_apple_cache(key PK, value jsonb, expires_at)` | Apple's answers for the `places` and `weather` functions, shared by every account: no user id; Maps keys are `places:v1:<ac\|geo\|eta>:` plus a SHA-256 hex, weather keys carry coordinates rounded to 2 places and the zone; `places:v1:quota` / `weather:v1:quota` are the breakers. Key CHECK `^[a-z]+:v[0-9]+:[!-~]{1,180}$`, value at most 262144 bytes as text, NULL value = negative entry. RLS on, only the restrictive active-account policy, no anon or authenticated privilege. | `20261107140000:140-150` |
 | `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
 
 Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`20261107120000_item_links.sql:37-74`). `EXECUTE` is granted to `service_role` only, and `p_user` comes from the `link-preview` function's server-side user check (§3.14). It counts `clearlist_api_usage` rows with `endpoint = 'link-preview'` (no URL is stored) and allows at most 60 per rolling hour and 300 per rolling 24 hours per account. Each allowed call inserts one row. The scan allowance (§3.9) counts only `parse-receipt`, so these rows don't touch it. It returns:
@@ -426,6 +440,11 @@ Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`2
 {"allowed":false,"reason":"account_unavailable","retry_after":null}
 ```
 `retry_after` is in seconds. A null `p_user` raises `Invalid link preview reservation` (ERRCODE 22023).
+
+Service-only RPCs of the `places` and `weather` functions (§3.15, §3.16; `20261107140000_list_places_and_weather.sql`). Each is SECURITY DEFINER with `search_path = ''`, and `EXECUTE` is granted to `service_role` only.
+- **`clearlist_reserve_apple_call(p_user uuid, p_service text) → json`** (`:89-128`): `p_service` is `places`, `eta` or `weather`; anything else, or a null `p_user`, raises `Invalid Apple service reservation` (22023). Per account and service, rolling: places 240 an hour and 1000 a day; eta 120 and 600; weather 120 and 600. Each allowed call inserts one `clearlist_api_usage` row with `endpoint = p_service`. The replies are the same three shapes as `clearlist_reserve_link_preview`, and `retry_after` comes from whichever full window frees later.
+- **`clearlist_apple_cache_get(p_keys text[]) → jsonb`** (`:154-166`): at most 200 keys, else `Invalid cache keys` (22023). Returns `{"<key>": <value>, …}` for the unexpired keys only: a negative entry maps to `null`, and a miss is absent.
+- **`clearlist_apple_cache_put(p_entries jsonb) → void`** (`:172-196`): `p_entries` is an array of at most 200 objects `{"key": text, "value": json | null, "ttl": seconds}`, else `Invalid cache entries` (22023). The TTL is clamped to 60 s…30 days (a missing one is 60 s); a repeated key keeps its first entry; an existing key is replaced. A key that fails the CHECK fails the whole put. Each put deletes up to 200 expired rows.
 
 Legacy tables still exist in production until Step B but are unused: `shared_lists`, `shared_list_*`, `shared_item_comments`, `household_members`, `purchase_*`, `budget_history`, `frequently_bought_together`, `item_variants`, `receipt_scan_log`, `recipe_saves`, and 5 views. **Do not use them.**
 
@@ -711,7 +730,7 @@ Notifications delivered:
 | `join` (GET, `verify_jwt=false`) | `302` to `https://clearl1st.mwbm.io/join?token=<t>` when `t` matches `^[A-Za-z0-9_-]{1,200}$` (`functions/join/index.ts`). Old links only. |
 | `parse-natural-language`, `collab-notify` | always `410` (`functions/_shared/http.ts:22-25`) |
 | RPCs `share_list`, `check_scan_rate_limit`, `reserve_receipt_scan`, `has_shared_write`, `is_shared_collaborator` | dropped; do not call |
-| `reserve_receipt_scan_attempt`, `clearlist_reserve_receipt_scan`, `clearlist_finish_receipt_scan`, `clearlist_prepare_list_notification`, `clearlist_forget_push_devices`, `clearlist_handover_shared_items`, etc. | service_role only |
+| `reserve_receipt_scan_attempt`, `clearlist_reserve_receipt_scan`, `clearlist_finish_receipt_scan`, `clearlist_prepare_list_notification`, `clearlist_forget_push_devices`, `clearlist_handover_shared_items`, `clearlist_reserve_link_preview`, `clearlist_reserve_apple_call`, `clearlist_apple_cache_get`, `clearlist_apple_cache_put`, etc. | service_role only |
 
 ### 3.14 Edge function `link-preview`
 
@@ -763,6 +782,86 @@ Errors are `{"error":<message>,"code":<code>}`. 401 has `{"error"}` only. The sh
 - The request sends no cookies or credentials. The deadline is 8 s (`handler.ts:41`). The page is capped at 5 MiB, and the favicon is fetched only when at least 1.5 s of the deadline remain: the first icon candidate, then `/favicon.ico`, at most 2 fetches (`handler.ts:132-145`).
 
 **Clients.** iOS calls it with a 12 s timeout and `Locale.current.identifier(.bcp47)` (`ServicesSupabaseManager.swift:813-818`, `ServicesLinkPreviewService.swift:201-212`). Android: `SupabaseRpc.linkPreview(url, language)` (`core/network/…/SupabaseRpc.kt:136-154`, `LINK_PREVIEW_TIMEOUT` 12 s) with `Locale.getDefault().toLanguageTag()` (`app/…/di/LinkPreviewModule.kt`). Both read the reply the same way (iOS `LinkPreviews.outcome`; Android `LinkPreviewReply.outcome`, `core/network/…/LinkPreviewReply.kt:94-156`): a 200 is validated field by field (title non-empty after trimming the link set S, `imageURL` through the link rules, the price 1…9 999 999 999 with `^[A-Z]{3}$`, the icon one of the five types and at most 32 KiB of padded base64), a bad field is dropped and a reply with no title is unavailable; a 429 with a numeric `retryAfter` asks to wait; anything else, or a thrown call, is unavailable or offline. Backoffs (iOS `LinkPreviews.resolve`, `ServicesLinkPreviewService.swift:321-340`; Android `LinkPreviews.resolve`, `core/data/…/LinkPreviews.kt:112-143`): `rate_limited` holds **every** link for max(`retryAfter`, 60 s), as the limit is per account; unavailable holds that link for 1 hour and offline for 5 minutes. Signed out, nothing is asked. Previews are cached on the device only, one JSON file per link named by the link's SHA-256 (`{"v":1,"link","fetchedAt","preview"}`, at most 300, fresh for 7 days; iOS `Library/Caches/link-previews`, Android `cacheDir/link-previews`, `core/data/…/LinkPreviewCache.kt`). The preview's picture is loaded on the device from `imageURL`, https and public addresses only, every redirect re-checked, at most 2 MiB, never SVG (iOS `LinkImageLoader`; Android `LinkImageFetcher`, `core/network/…/LinkImageFetcher.kt`).
+
+### 3.15 Edge function `places`
+
+`verify_jwt = true` (`supabase/config.toml`, `[functions.places]`). Source: `supabase/functions/places/*` (`handler.ts`, `maps.ts`), with `_shared/apple.ts` and `_shared/timezone.ts`. Design: `docs/plans/designs/M4-places-weather.md` §2. It searches Apple Maps (the Maps Server API) for Android's place picker; the iPhone uses MapKit on the device. It stores no query and logs codes only.
+
+Request: `POST {URL}/functions/v1/places`, with `Authorization: Bearer <access_token>` and `Content-Type: application/json`. The body is at most 4096 bytes. On every op:
+- `lang` is optional and must match `^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$`, else `en-GB` is used.
+- Coordinates are JSON numbers, finite and in range.
+- `q` is trimmed, its whitespace runs are collapsed to one space, and it must then be 2–100 scalars long.
+
+| op | Request | Reply 200 |
+|---|---|---|
+| `autocomplete` | `{"op":"autocomplete","q":"sagrada fam","near":{"lat":41.4,"lng":2.17},"lang":"en-GB"}`. `near` is optional, a hint sent to Apple rounded to 1 decimal. | `{"results":[{"title":"Sagrada Família","subtitle":"Carrer de Mallorca, 401, Barcelona, Spain","completion":"/v1/search?q=…","place":{"name":"Sagrada Família","address":"…","lat":41.403629,"lng":2.174356,"tz":"Europe/Madrid"}}]}`, at most 8. `subtitle` is omitted when empty. `place` is present only when Apple gives a location: 6-decimal coordinates, no maps ID. Results without a `/v1/search` completion are dropped. |
+| `geocode` | `{"op":"geocode","q":"BCN Airport, Terminal 1"}` or `{"op":"geocode","completion":"/v1/search?…"}`, exactly one of the two | `{"results":[{"name","address"?,"lat","lng","mapsID"?,"tz"}]}`, at most 5. `address` leaves out a first line equal to the name. `mapsID` is present only when it passes the `place_maps_id` rule (§2.1). |
+| `eta` (for M6) | `{"op":"eta","from":{"lat":51.519413,"lng":-0.126957},"to":[{"lat":…,"lng":…}],"mode":"walk","departAt":"2026-11-21T09:30:00Z"}`. `to` has 1–10 entries; `mode` is `walk`, `drive` or `transit`; `departAt` is optional, whole-second UTC `Z`, between now − 1 day and now + 366 days. | `{"etas":[{"seconds":840,"meters":1100},null]}`, in `to`'s order, `null` where Apple gives no route |
+
+- **Completion allow-list.** `completion` must parse as `new URL(completion, "https://maps-api.apple.com")` with that origin, a pathname of exactly `/v1/search`, at most 2000 characters and no `#`. The server replaces its `lang` and removes `enablePagination` and `pageToken`, so the server's token can't reach any other Apple endpoint.
+- **Places.** Every place field returned passes the §2.1 checks, so a client can store it as given (after its own `ServerBounds.place`). Apple's Place has no time zone, so `tz` always comes from the server's coordinate lookup (a vendored `@photostructure/tz-lookup` 11.8.0, falling back to `Etc/GMT±n`).
+- **Order.** `postHandler` (OPTIONS 204, other methods 405, a crash 500), then the JWT, then the unconfigured check, then the body and validation, then the reservation (§2.9: service `eta` for `eta`, `places` for the others), then the cache, then Apple.
+- **Caching.** Answers are cached on the server for 24 h and shared by every account. The key is the SHA-256 of the request's parts, with no user. A cache hit still counts against the limit. Replies are `Cache-Control: no-store`.
+
+Errors are `{"error":<message>,"code":<code>}`; 401 has `{"error"}` only.
+
+| Status | code | When |
+|---|---|---|
+| 401 | — | missing or invalid JWT |
+| 503 | `maps_unconfigured` | the Maps secrets aren't set: `retryAfter` 21600, plus a `Retry-After` header. The body isn't read, and nothing is reserved or fetched. Also when Apple refuses the key (`retryAfter` 3600). |
+| 400 | `invalid_body` | not JSON, or not an object |
+| 413 | `body_too_large` | body over 4096 bytes |
+| 422 | `invalid_request` | any rule above. No reservation is taken. |
+| 403 | `account_unavailable` | the account is being deleted, or is gone |
+| 429 | `rate_limited` | over the account's limit: places 240 an hour and 1000 a day, eta 120 and 600. Body has `retryAfter` (seconds), with a `Retry-After` header. |
+| 500 | — | the reservation failed: `{"error":"Could not check rate limit"}` |
+| 503 | `maps_unavailable` | Apple's quota is used up (the breaker, shared by every account): `retryAfter` from Apple's `Retry-After`, else 3600 |
+| 502 | `upstream_failed` | any other Apple failure or a malformed reply |
+| 504 | `timeout` | the 8 s deadline |
+
+### 3.16 Edge function `weather`
+
+`verify_jwt = true` (`supabase/config.toml`, `[functions.weather]`). Source: `supabase/functions/weather/*` (`handler.ts`, `weatherkit.ts`, `typical.ts`), with `_shared/apple.ts` and `_shared/timezone.ts`. Design: `docs/plans/designs/M4-places-weather.md` §3. Both apps call it for the list header's weather strip and the day sheet. It reaches WeatherKit's REST API and stores no user data.
+
+Request: `POST {URL}/functions/v1/weather` with the same headers as §3.15. The body is at most 2048 bytes. The server rounds `lat` and `lng` to 2 decimals (about 1.1 km) before anything else, so the Apple request, the cache keys and the reply all use the rounded values. The apps round too.
+
+**days** (`op` may be omitted):
+```json
+{"op":"days","lat":41.39,"lng":2.17,"from":"2026-11-20","to":"2026-11-23","tz":"Europe/Madrid","lang":"en-GB"}
+```
+- `from` and `to` are real `yyyy-MM-dd` dates with `from ≤ to ≤ from + 30` (31 days).
+- `tz` is optional. When it's missing or not a valid zone, the server looks it up from the coordinates.
+- `lang` is used only for the attribution.
+- Today is the date in `tz`. Earlier days are dropped, so `to` before today gives `{"days":[]}`. `from` after today + 400 gives 422 `out_of_range`.
+
+Reply 200:
+```json
+{"tz":"Europe/Madrid",
+ "days":[{"date":"2026-11-20","kind":"forecast","condition":"PartlyCloudy","highC":18.4,"lowC":11.0,"precipChance":20,"hours":true},
+         {"date":"2026-12-02","kind":"typical","condition":"MostlyClear","highC":15.9,"lowC":8.1,"precipChance":33,"samples":3}],
+ "attribution":{"serviceName":"Apple Weather","logoLight":"https://weatherkit.apple.com/assets/branding/…png","logoDark":"https://weatherkit.apple.com/assets/branding/…png","legalURL":"https://weatherkit.apple.com/legal-attribution.html"},
+ "expiresIn":10800}
+```
+- Days are in date order. A requested date with no data is absent.
+- `kind` is `forecast` (WeatherKit's next 10 days) or `typical`. A typical day is the average of the same date in up to the 3 most recent years, with at least 2 samples. Its `precipChance` is the share of those days with at least 1 mm of rain (0, 33, 67 or 100 with 3 samples), and `samples` is the count. `samples` appears on typical days only.
+- `condition` is WeatherKit's `conditionCode` when it matches `^[A-Za-z]{1,40}$`, else `"Unknown"`. The clients map it with the design's §3.7 table.
+- `highC`, `lowC` (and `tempC`) are °C at 1 decimal. `precipChance` is an integer 0–100.
+- `hours` is true when the cached forecast has at least one hour on that local date.
+- `attribution` is always present: the logos are absolute URLs on Apple's branding path, and `legalURL` is fixed.
+- `expiresIn` is `max(60, 10800 − the forecast's age)` seconds, or 10800 when no forecast was needed.
+
+**hours:** `{"op":"hours","lat":…,"lng":…,"date":"2026-11-20","tz"?,"lang"?}` gives `{"tz","date","hours":[{"time":"2026-11-20T08:00:00Z","condition":"Rain","tempC":12.3,"precipChance":60,"night":false}],"attribution":{…}}`. The hours are those whose local date in `tz` is `date`, or `[]`. They come from the same cached forecast as `days`, so the day sheet costs no extra Apple call.
+
+**Typical days** need WeatherKit REST to return history for past `dailyStart`/`dailyEnd` windows (at most 10 days each, at most 3 calls at a time, 6 s each). That is ROLLOUT smoke check 3, and `WEATHERKIT_TYPICAL=off` turns them off with a secret change. A failed window just leaves its days out. A window that answers without a sample date caches that date as a negative entry for 30 days.
+
+**Caching** (`clearlist_apple_cache`, §2.9, shared by every account): the forecast is one entry per place and zone for 3 h, history samples 30 days, attribution 7 days. A cache hit still counts against the limit.
+
+Errors are as in §3.15, with these differences:
+- the unconfigured reply is `503 {"error":"Weather isn't available yet.","code":"weather_unconfigured","retryAfter":21600}`. It is also given, with `retryAfter` 3600, when WeatherKit refuses the re-signed token.
+- the rate limit is 120 an hour and 600 a day (service `weather`).
+- the breaker is `503 weather_unavailable`.
+- the deadline is 10 s (`504 timeout`).
+- 422 `out_of_range` is added for `from` past today + 400. Every other invalid field is 422 `invalid_request`.
 
 ---
 

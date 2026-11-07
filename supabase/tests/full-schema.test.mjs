@@ -604,6 +604,12 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.equal((await db.query("UPDATE list_items SET is_checked=true WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
     assert.deepEqual((await db.query("SELECT crossed_out_at,crossed_out_by FROM list_items WHERE id=$1", [item2])).rows, [{ crossed_out_at: null, crossed_out_by: null }]);
     assert.equal((await db.query("UPDATE list_items SET link='https://example.com/eggs' WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
+    // The list's dates and place groups, each PATCHed whole.
+    assert.deepEqual((await db.query(`UPDATE grocery_lists SET event_at=$1, event_end_at=$2 WHERE id=$3
+      RETURNING event_end_at IS NOT NULL AS has_end`, ["2026-11-20T09:00:00Z", "2026-11-27T09:00:00Z", list2])).rows, [{ has_end: true }]);
+    assert.deepEqual((await db.query(`UPDATE grocery_lists SET event_place=$1, place_name=$1, place_address=NULL, place_lat=$2, place_lng=$3,
+      place_maps_id=NULL, place_tz=$4 WHERE id=$5 RETURNING place_name, place_tz`, ["Barcelona", 41.387, 2.170, "Europe/Madrid", list2])).rows,
+    [{ place_name: "Barcelona", place_tz: "Europe/Madrid" }]);
     await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name) VALUES($1,$2,'Sam','checked','Eggs')", [list2, stranger]);
     assert.equal((await db.query("SELECT user_name FROM list_activity WHERE list_id=$1 ORDER BY created_at DESC LIMIT 50", [list2])).rows[0].user_name, "Sam");
     await db.query("UPDATE list_items SET deleted_at=now() WHERE id=$1", [item2]);
@@ -644,6 +650,18 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.deepEqual((await db.query("SELECT clearlist_reserve_link_preview($1) AS r", [owner])).rows[0].r, { allowed: true, reason: null, retry_after: null });
     await asUser(owner);
     assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 3);
+    assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
+    // places and weather: service rate-limit reservations and the shared Apple cache. Neither is a scan.
+    await asUser(null, "service_role");
+    for (const service of ["places", "eta", "weather"]) {
+      assert.deepEqual((await db.query("SELECT clearlist_reserve_apple_call($1,$2) AS r", [owner, service])).rows[0].r, { allowed: true, reason: null, retry_after: null }, service);
+    }
+    const forecastKey = "weather:v1:forecast:41.39,2.17:Europe/Madrid", geoKey = "places:v1:geo:" + "0".repeat(64);
+    await db.query("SELECT clearlist_apple_cache_put($1)", [[{ key: forecastKey, value: { fetchedAt: 1, days: [], hours: [] }, ttl: 10800 }, { key: geoKey, value: null, ttl: 86400 }]]);
+    assert.deepEqual((await db.query("SELECT clearlist_apple_cache_get($1) AS r", [[forecastKey, geoKey, "weather:v1:quota"]])).rows[0].r,
+      { [forecastKey]: { fetchedAt: 1, days: [], hours: [] }, [geoKey]: null });
+    await asUser(owner);
+    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 6);
     assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
     await admin();
   } finally { await db.close(); }

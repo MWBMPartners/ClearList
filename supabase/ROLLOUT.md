@@ -37,7 +37,7 @@ values, commit credential files, or use the bootstrap to repair production.
 npm ci --prefix supabase/tests --ignore-scripts
 node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,list-notify,link-preview,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,list-notify,link-preview,places,weather,join,delete-account,parse-natural-language,collab-notify}/index.ts
 npm test --prefix web && npm run build --prefix web
 python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 # On a separately initialized empty local Supabase platform, set the localhost
@@ -62,12 +62,12 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (nineteen files, no table drops)
+Pending migrations go out in two pushes. Step A (twenty files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Ten step A files sort after the drop
+file, waits for the legacy-table export. Eleven step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
 `20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
-`20261107120000`, `20261107130000`), so production applies
+`20261107120000`, `20261107130000`, `20261107140000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -98,7 +98,7 @@ supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 # Expected: these files in this order. The first fifteen (through
 # 20261019120000) have been live since 18 October 2026, so the dry run now
-# lists only the last four (20261027120000 onwards):
+# lists only the last five (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -118,6 +118,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261106120000_indexed_push_audience_and_scan_window
 #   20261107120000_item_links
 #   20261107130000_list_item_cross_out
+#   20261107140000_list_places_and_weather
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -191,6 +192,31 @@ list-notify needs no redeploy. It changes no rows, and RLS, grants and the
 realtime publication are unchanged. Push it **before releasing app builds that
 cross out**: until then such a build's crossed-out items fail to sync
 (PGRST204) and stay queued to retry.
+`20261107140000` adds places, date ranges and weather on lists: nullable
+`grocery_lists.event_end_at` and the place Apple Maps gives, `place_name`
+(1-200 characters), `place_lat` / `place_lng` (in range, so never NaN),
+`place_address` (1-500), `place_maps_id` (1-200 printable ASCII) and
+`place_tz` (an IANA-shaped name of at most 64), with CHECKs that a place is
+a name and both coordinates or nothing. `event_place` stays the place's
+display text. The `grocery_lists_event_consistency` trigger drops an end
+without a start or before it, and a place whose name `event_place` no longer
+gives, rather than refusing the write: an older build that edits or clears
+the event's text, or moves its date past the end, leaves no stale place or
+end behind, and a stale offline edit can't fail on every retry. It also adds
+service-only `clearlist_reserve_apple_call` (per account: places 240 an hour
+and 1000 a day, eta and weather 120 and 600, counted in `clearlist_api_usage`
+under the service's name, with no query or position stored) and the
+`clearlist_apple_cache` table with `clearlist_apple_cache_get` / `_put`:
+Apple's answers, shared by every account, holding no user id, with free-text
+queries only as SHA-256 hashes; RLS on and no client grants. It changes no
+rows; RLS and grants on existing tables, the realtime publication and every
+existing function are unchanged, and the scan allowance and link-preview
+limit don't count these rows. Push it **before either app ships places or
+end dates**: an app that sends `event_end_at` or `place_*` to a server
+without them gets PGRST204 for every list that has an end or a place. Older
+apps never send the columns and ignore them in replies, so nothing already
+installed is affected. Then deploy `places` and `weather` ("Apple Maps and
+WeatherKit" below), which call the new RPCs.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -392,7 +418,8 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # step A (20261016120000); before step A it fails closed with 500.
 # link-preview reserves each preview through clearlist_reserve_link_preview
 # (20261107120000); before that file is applied it fails closed with 500
-# "Could not check rate limit", before any fetch.
+# "Could not check rate limit", before any fetch. places and weather are
+# deployed with their own secrets ("Apple Maps and WeatherKit" below).
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
 supabase functions deploy list-notify --project-ref awflqeelefizohkgcopn
@@ -403,8 +430,8 @@ supabase functions deploy parse-natural-language --project-ref awflqeelefizohkgc
 supabase functions deploy collab-notify --project-ref awflqeelefizohkgcopn
 ```
 
-Use the checked-in gateway configuration: receipt, push, link-preview and
-retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
+Use the checked-in gateway configuration: receipt, push, link-preview, places,
+weather and retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
 Deletion internally authorizes all new requests with server getUser and Apple
 proof. Confirm deployed configuration matches; do not enable gateway checking
 on deletion because expired original-bearer retries must reach the handler.
@@ -442,6 +469,89 @@ minute. Members choose in Settings → Shared List Alerts.
    Apple's push service only speaks HTTP/2; Supabase's Edge runtime fetch
    does, but confirm the first real send in the function logs (`APNs 200` is
    silent, failures log their status).
+
+## Apple Maps and WeatherKit (places, weather)
+
+`20261107140000` (step A) and the `places` and `weather` functions give
+Android its place search (the iPhone searches with MapKit on the device) and
+both apps the list header's weather strip. Both functions check the JWT at
+the gateway and with getUser, take the account's reservation before any
+Apple call, and share the service-only `clearlist_apple_cache` (Maps answers
+24 h, forecasts 3 h, typical days 30 days, attribution 7 days). An Apple 429
+stores a breaker entry (`places:v1:quota` / `weather:v1:quota`) that stops
+every account's calls for Apple's `Retry-After` (else an hour). Access tokens
+stay in each isolate's memory, never in the database.
+
+1. **Apple Developer → Certificates, Identifiers & Profiles** (owner):
+   - **Identifiers → Services IDs**: a WeatherKit Service ID (for example
+     `com.mwbm.clearlist.weatherkit`), and **Keys**: a key with **WeatherKit**
+     enabled.
+   - **Identifiers → Maps IDs**: a Maps ID, and **Keys**: a key with **MapKit
+     JS** (which covers the Maps Server API) enabled.
+   - Download each `.p8` once and keep it outside the checkout; note each Key ID.
+2. Set the secrets from a protected env file outside the checkout (each
+   private key is the whole `.p8`, line breaks kept or written `\n`; no value
+   is printed):
+
+   ```sh
+   # CLEARLIST_APPLE_SERVICES_ENV_FILE holds WEATHERKIT_SERVICE_ID,
+   # WEATHERKIT_KEY_ID, WEATHERKIT_PRIVATE_KEY, MAPS_KEY_ID and
+   # MAPS_PRIVATE_KEY, and optionally WEATHERKIT_TYPICAL=off.
+   supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_APPLE_SERVICES_ENV_FILE"
+   ```
+
+   `APPLE_TEAM_ID` is already set, for Sign in with Apple ("Configure Apple
+   and deploy" above); both functions read it too. `WEATHERKIT_TYPICAL=off`
+   turns typical days off (the strip then shows forecast days only) with a
+   secret change and no deploy.
+3. Deploy, after step A:
+
+   ```sh
+   supabase functions deploy places --project-ref awflqeelefizohkgcopn
+   supabase functions deploy weather --project-ref awflqeelefizohkgcopn
+   ```
+
+   Without the secrets they answer 503 `maps_unconfigured` /
+   `weather_unconfigured` (`retryAfter` 6 hours) without reading the body,
+   reserving or calling Apple, and the apps hide Find on Map (Android) and the
+   weather strip. Before step A they fail closed with 500 "Could not check
+   rate limit", before any Apple call.
+4. Smoke checks, with a disposable staging account's JWT and `curl`:
+   1. `weather` `days` for London from today to today + 3 gives 4 forecast
+      days. In a direct WeatherKit call, confirm that daily
+      `precipitationChance` is 0-1 and that each day's `forecastStart` is
+      local midnight in the requested `timezone`.
+   2. Without `hourlyStart` the hourly forecast is about 240 hours: count
+      `forecastHourly.hours` in a direct call.
+   3. **History:** one direct WeatherKit call with `dailyStart`/`dailyEnd` a
+      year ago over 10 days, then over 11, then one dated 2021-07-30. Record
+      whether days come back and the largest span accepted. If none come
+      back, set `WEATHERKIT_TYPICAL=off`.
+   4. `weather` `days` 20-25 days out gives `typical` days with `samples` 3.
+   5. `https://weatherkit.apple.com/attribution/en-GB` answers (else `en`),
+      and both logos load.
+   6. The Maps token exchange (`GET https://maps-api.apple.com/v1/token`)
+      gives `expiresInSeconds`.
+   7. `places` `autocomplete` "sagrada" has `location` keyed `lat`/`lng` and a
+      `completionUrl` starting `/v1/search?`, and Apple accepts
+      `resultTypeFilter=address,poi,physicalFeature`.
+   8. `geocode` with a `completion` returns an `id`.
+   9. `eta` with `mode: "transit"` and a `departAt` echoes the destination
+      coordinates (check their precision, which matching relies on).
+   10. Without the secrets, both functions give 503 `*_unconfigured`, and the
+       apps show no strip and no Find on Map.
+   11. An unauthenticated request fails 401, the 241st `places` request in an
+       hour fails 429 `rate_limited` with `retryAfter`, and the function logs
+       carry codes only (no query, coordinate or token).
+   12. Two real connections racing one account past the hourly limit: only
+       the limit's worth are allowed (the advisory lock; PGlite can't show it).
+   13. Watch the Maps (25,000 calls a day, shared with MapKit JS) and
+       WeatherKit (500,000 a month) quotas in the Apple Developer account for
+       a week after release.
+5. Before release the owner confirms that the 24 h Maps cache and the stored
+   place IDs and coordinates are within the Maps Server API terms, and the
+   3 h and 30-day weather caches within WeatherKit's
+   (`docs/plans/designs/M4-places-weather.md` §6).
 
 ## Android (`android/`)
 
@@ -535,6 +645,8 @@ before a launch spike.
   - an unauthenticated request fails 401, `https://localhost/` fails 422
     `invalid_url`, and the 61st preview within an hour fails 429
     `rate_limited` with `retryAfter`; the function logs show no URLs.
+- Places and weather (`20261107140000`, `places`, `weather`): the smoke checks
+  in "Apple Maps and WeatherKit (places, weather)" above.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider
