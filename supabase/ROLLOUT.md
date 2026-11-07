@@ -37,7 +37,7 @@ values, commit credential files, or use the bootstrap to repair production.
 npm ci --prefix supabase/tests --ignore-scripts
 node --test --test-concurrency=1 supabase/tests/*.test.mjs
 node --test proxy/*.test.mjs
-deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,list-notify,join,delete-account,parse-natural-language,collab-notify}/index.ts
+deno check --frozen --config supabase/functions/deno.json supabase/functions/{parse-receipt,list-notify,link-preview,join,delete-account,parse-natural-language,collab-notify}/index.ts
 npm test --prefix web && npm run build --prefix web
 python3 supabase/bootstrap/bootstrap.py --emit-sql /tmp/clearlist-bootstrap.sql
 # On a separately initialized empty local Supabase platform, set the localhost
@@ -62,11 +62,12 @@ any managed upgrade and restore verification separately; none was performed here
 
 ## Review and apply the migration plan
 
-Pending migrations go out in two pushes. Step A (fifteen files, no table drops)
+Pending migrations go out in two pushes. Step A (eighteen files, no table drops)
 closes the live exposures above and goes out now. Step B, the one destructive
-file, waits for the legacy-table export. Six step A files sort after the drop
+file, waits for the legacy-table export. Nine step A files sort after the drop
 (`20261011120000`, `20261014120000`, `20261016120000`, `20261017120000`,
-`20261018120000`, `20261019120000`), so production applies
+`20261018120000`, `20261019120000`, `20261027120000`, `20261106120000`,
+`20261107120000`), so production applies
 them before it while a version-order bootstrap applies them after it; that is
 safe because the drop touches only the 13 legacy tables, 5 views and
 `sync_recipe_save_count()`, which no step A file references. The "rollout order" test fails if a pending
@@ -95,8 +96,9 @@ rm "$CLEARLIST_STAGE/supabase/migrations/20260927200000_drop_unused_legacy_schem
 supabase --workdir "$CLEARLIST_STAGE" link --project-ref awflqeelefizohkgcopn
 supabase --workdir "$CLEARLIST_STAGE" migration list --linked
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
-# Expected: these files in this order, except 20261017120000, which has been
-# live since 18 October 2026, so the dry run lists the other fourteen:
+# Expected: these files in this order. The first fifteen (through
+# 20261019120000) have been live since 18 October 2026, so the dry run now
+# lists only the last three (20261027120000 onwards):
 #   20260926081115_drop_unused_share_list
 #   20260926081816_bound_receipt_scan_attempts
 #   20260926182918_account_deletion_lifecycle
@@ -114,6 +116,7 @@ supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all --dry-run
 #   20261019120000_collaboration_extras
 #   20261027120000_android_push_devices
 #   20261106120000_indexed_push_audience_and_scan_window
+#   20261107120000_item_links
 supabase --workdir "$CLEARLIST_STAGE" db push --linked --include-all
 rm -rf "$CLEARLIST_STAGE"
 ```
@@ -163,6 +166,18 @@ equivalents: the "collected" / "shopping" audience in
 `clearlist_prepare_list_notification` and the rows `clearlist_scan_usage`
 reads. Results, signatures and grants are unchanged, so nothing needs
 redeploying with it.
+`20261107120000` adds links on items: a nullable `list_items.link` (an https
+link of at most 2048 characters with no whitespace, control or zero-width
+character and no backslash, checked by a CHECK) and the service-only
+`clearlist_reserve_link_preview`, link-preview's limit of 60 previews per
+account per rolling hour and 300 per 24 hours, counted in
+`clearlist_api_usage` under endpoint `link-preview` with no URL stored. It
+changes no rows and leaves the receipt-scan allowance alone (that counts only
+`parse-receipt`). Push it **before either app ships links**: an app that sends
+`link` to a server without the column gets PGRST204 for every item that has a
+link. Older apps never send the column and ignore it in replies, so nothing
+already installed is affected. Then deploy `link-preview` ("Configure Apple and
+deploy" below), which calls the new RPC.
 
 ### Step B: legacy-table drop (export-gated)
 
@@ -362,17 +377,21 @@ supabase secrets set --project-ref awflqeelefizohkgcopn --env-file "$CLEARLIST_A
 # The new parse-receipt reserves and settles scans through
 # clearlist_reserve_receipt_scan / clearlist_finish_receipt_scan, created by
 # step A (20261016120000); before step A it fails closed with 500.
+# link-preview reserves each preview through clearlist_reserve_link_preview
+# (20261107120000); before that file is applied it fails closed with 500
+# "Could not check rate limit", before any fetch.
 # Shared helpers in functions/_shared are bundled on deploy.
 supabase functions deploy parse-receipt --project-ref awflqeelefizohkgcopn
 supabase functions deploy list-notify --project-ref awflqeelefizohkgcopn
+supabase functions deploy link-preview --project-ref awflqeelefizohkgcopn
 supabase functions deploy join --project-ref awflqeelefizohkgcopn
 supabase functions deploy delete-account --project-ref awflqeelefizohkgcopn
 supabase functions deploy parse-natural-language --project-ref awflqeelefizohkgcopn
 supabase functions deploy collab-notify --project-ref awflqeelefizohkgcopn
 ```
 
-Use the checked-in gateway configuration: receipt and retired routes require
-JWTs; public join and deletion retries do not use gateway JWT verification.
+Use the checked-in gateway configuration: receipt, push, link-preview and
+retired routes require JWTs; public join and deletion retries do not use gateway JWT verification.
 Deletion internally authorizes all new requests with server getUser and Apple
 proof. Confirm deployed configuration matches; do not enable gateway checking
 on deletion because expired original-bearer retries must reach the handler.
@@ -488,6 +507,21 @@ before a launch spike.
   caller's numbers.
 - A receipt request from an account with a pending deletion must fail 403
   "Account unavailable" before a paid provider call.
+- Link previews (`20261107120000` and `link-preview`), with a disposable
+  staging account:
+  - first confirm the hosted Edge runtime allows the function's only network
+    calls, which local tests stub: `Deno.resolveDns` for A and AAAA records,
+    `Deno.connect` to a literal IP on port 443, and `Deno.startTls` on that
+    connection with ALPN `http/1.1`. Without them every preview answers 502
+    `fetch_failed`, so a working public page below is the proof;
+  - one public https page previews: 200 with its title;
+  - a name that resolves to a private address (e.g.
+    `https://127.0.0.1.nip.io/`) is refused with 502 `fetch_failed`;
+  - a public page that redirects to a private address is refused with 502
+    `fetch_failed`;
+  - an unauthenticated request fails 401, `https://localhost/` fails 422
+    `invalid_url`, and the 61st preview within an hour fails 429
+    `rate_limited` with `retryAfter`; the function logs show no URLs.
 - Call retired Edge routes with a disposable valid staging JWT: expect 410 and
   no work. If the legacy Cloudflare Worker exists, deploy its retirement with
   the appropriate Worker account and confirm 410; remove obsolete provider

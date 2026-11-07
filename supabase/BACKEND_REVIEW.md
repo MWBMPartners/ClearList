@@ -286,3 +286,57 @@ Checked with EXPLAIN on a seeded PGlite (5,000 devices; 20,000 scans for one
 account): the audience becomes per-member index lookups, and the usage read
 drops from the whole history to this month's rows. `list-notify.test.mjs` and
 `scan-allowance.test.mjs` run against it unchanged.
+
+## 7 November: item links and link previews (local only, not deployed)
+
+Holiday plan M1 (`docs/plans/designs/M1-links.md`): a shared item can carry one
+https link, and the apps show the page's title, picture and price. The new
+risk is an authenticated server-side fetch of a URL a user chose.
+
+- **The column.** `20261107120000_item_links` (step A) adds nullable
+  `list_items.link`, synced like `notes` (apps send it only once set, and an
+  explicit null to clear it). Its CHECK is the server's copy of the apps'
+  `ServerBounds.link`: at most 2048 characters, lowercase `https://` first,
+  no backslash, and nothing from the shared rules' set S (Unicode White_Space,
+  C0/C1 controls, U+200B–U+200D, U+2060, U+FEFF). S is written out by code
+  point, not as `[[:space:][:cntrl:]]`, whose meaning follows the database's
+  locale provider: under libc (and PGlite) it lets U+00A0 and U+200B through,
+  and under ICU it would also refuse format characters such as U+00AD that the
+  apps accept, so a stored link could never sync. List_items RLS is unchanged:
+  owners and editors set it, viewers, strangers and accounts being deleted
+  can't. Realtime publishes the table without a column list, so the column
+  arrives with no publication change. No function, trigger or view lists
+  list_items' columns for copying (checked: the handover, push, stamp,
+  attribution, assignee and invite-preview functions), and account deletion
+  needs nothing new.
+- **The rate limit.** Service-only `clearlist_reserve_link_preview(p_user)`
+  (SECURITY DEFINER, `search_path = ''`, EXECUTE revoked from PUBLIC, anon
+  and authenticated) allows 60 previews per account per rolling hour and 300
+  per 24 hours under the per-user advisory lock and the active-account guard,
+  and answers `retry_after` from the window's oldest attempt. Every allowed
+  attempt counts, since each one fetches a page; refusals cost nothing. Rows go
+  in `clearlist_api_usage` as endpoint `link-preview` with no URL, title or
+  page data, and the scan allowance (which counts only `parse-receipt`) is
+  untouched. `p_user` is the caller from link-preview's server-side getUser;
+  clients can't call the RPC, write usage rows (for themselves or to use up
+  someone else's previews), age or delete their own, or read anyone else's.
+- **The fetch.** `link-preview` (gateway JWT plus getUser) takes its
+  reservation before any DNS lookup. It accepts https on port 443 only, with
+  ASCII hosts that aren't IP literals or local names. Every A and AAAA answer
+  must be public unicast (the Android `PublicAddress` ranges: private,
+  loopback, link-local and metadata, CGNAT, documentation, multicast, IPv6
+  outside 2000::/3, and IPv4 embedded in IPv6 judged by its IPv4 part), or
+  nothing is connected. It connects to the vetted address itself and runs TLS
+  with SNI and certificate checks for the hostname, so DNS rebinding can't
+  swap the address. Each of at most 5 redirects is checked again. An 8 s
+  deadline applies, with 5 MiB for the page and 32 KiB for the favicon, both
+  counted after decompression. No cookies or credentials are sent. A blocked
+  address and an unresolvable name both answer `fetch_failed`, and the logs
+  carry codes only, never URLs.
+- Tests: `link-quota.test.mjs` (both limits and the window that decides, per
+  account, queued simultaneous requests, inactive accounts, privileges and
+  usage-row tampering, no URL stored, the CHECK against every member of S and
+  its neighbours, RLS by role), the `clearlist_reserve_link_preview` call in
+  `full-schema.test.mjs`, and `link-address`, `link-parse` and `link-handler`
+  for the function. Their stubbed `Net` makes no connections, so the hosted
+  runtime's DNS, socket and TLS permissions are a ROLLOUT.md smoke check.

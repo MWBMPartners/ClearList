@@ -2,7 +2,7 @@
 
 > Source of truth: the iOS app in `ios/Clearlist/*.swift`, the live schema snapshot `supabase/bootstrap/public-schema.sql` (exported 2026-09-26; see `supabase/bootstrap/provenance.json`), plus every later file in `supabase/migrations/`, where the latest definition wins. Edge functions are in `supabase/functions/*`.
 > Citations look like `File.swift:line`. All Swift files are in `ios/Clearlist/`.
-> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Three files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them), `20261027120000_android_push_devices` (needed for Android FCM push) and `20261106120000_indexed_push_audience_and_scan_window` (query plans only; no request or reply changes). Check that the latter has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
+> **Deployment status** (`supabase/ROLLOUT.md:3-9, 64-115`): everything up to `20261019120000` is live. Four files are still pending: `20260927200000_drop_unused_legacy_schema` (Step B: drops the legacy tables; nothing in this contract uses them), `20261027120000_android_push_devices` (needed for Android FCM push), `20261106120000_indexed_push_audience_and_scan_window` (query plans only; no request or reply changes) and `20261107120000_item_links` (the `link` column and its RPC; §2.2, §2.9, §3.14). Check that `20261106120000` has been applied, and that `list-notify` has been redeployed with `fcm.ts`, before relying on §3.4/§3.12 for Android.
 
 ---
 
@@ -220,7 +220,7 @@ Soft delete: the owner PATCHes `deleted_at` (§5.10). A non-owner member that re
 
 ### 2.2 `list_items`
 
-Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`.
+Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `20261017120000`, `20261019120000`, `20261107120000`.
 
 | Column | Type | Null / default / constraint | iOS |
 |---|---|---|---|
@@ -252,6 +252,9 @@ Base `public-schema.sql:801-827`, plus `20260927100200`, `20261014120000`, `2026
 | `assignee_id` | uuid | null (`20261017120000:12`) | W/R |
 | `assignee_name` | text | CHECK `char_length <= 200` | W/R |
 | `due_at` | timestamptz | null (`20261019120000:10`) | W/R |
+| `link` | text | null; CHECK (`20261107120000_item_links.sql:21-26`): at most 2048 characters, starts with `https://`, no character of the link set S (Unicode White_Space, C0 and C1 controls, U+200B–U+200D, U+2060, U+FEFF) and no backslash. The CHECK tests S by code point, not with a POSIX class. | W/R |
+
+`link` has no trigger, and no function lists `list_items` columns, so the migration needs no other change (`20261107120000_item_links.sql:8-9`). Realtime sends whole rows, so the column arrives with no publication change. A server without the column answers `PGRST204` to an item that carries a link, so the migration must be live before an app that sends links ships (`supabase/ROLLOUT.md`).
 
 Triggers:
 - `trg_list_items_stamp` (BEFORE INSERT/UPDATE): `clearlist_stamp_modified`. Pins `user_id` on end-user UPDATE, increments `version`, sets `last_modified_by = auth.uid()` and `last_modified_at = now()`.
@@ -408,6 +411,14 @@ RLS: SELECT is now **owner-only** (`20260926182918:51-54`); INSERT, UPDATE and D
 | `clearlist_api_usage` | scan reservations | `public-schema.sql:583-594` |
 | `clearlist_account_deletions` | deletion ledger | `20260926182918:3-14` |
 
+Service-only RPC: **`clearlist_reserve_link_preview(p_user uuid) → json`** (`20261107120000_item_links.sql:37-74`). `EXECUTE` is granted to `service_role` only, and `p_user` comes from the `link-preview` function's server-side user check (§3.14). It counts `clearlist_api_usage` rows with `endpoint = 'link-preview'` (no URL is stored) and allows at most 60 per rolling hour and 300 per rolling 24 hours per account. Each allowed call inserts one row. The scan allowance (§3.9) counts only `parse-receipt`, so these rows don't touch it. It returns:
+```json
+{"allowed":true,"reason":null,"retry_after":null}
+{"allowed":false,"reason":"rate_limited","retry_after":1800}
+{"allowed":false,"reason":"account_unavailable","retry_after":null}
+```
+`retry_after` is in seconds. A null `p_user` raises `Invalid link preview reservation` (ERRCODE 22023).
+
 Legacy tables still exist in production until Step B but are unused: `shared_lists`, `shared_list_*`, `shared_item_comments`, `household_members`, `purchase_*`, `budget_history`, `frequently_bought_together`, `item_variants`, `receipt_scan_log`, `recipe_saves`, and 5 views. **Do not use them.**
 
 ### 2.10 Client-side text and number bounds (`ServerBounds`, `ServicesSharedListItemMerge.swift:16-68`)
@@ -420,6 +431,7 @@ Legacy tables still exist in production until Step B but are unused: `shared_lis
 | `maxAmount` | 99,999,999.99 | `price`, `budget` (values below 0 clamp to 0; non-finite becomes null) |
 | quantity | 0…100,000 | non-finite becomes 1 |
 | instants | whole seconds, 1970…9999-12-31T23:59:59Z | `checked_at`, `due_at`, `event_at` |
+| `linkLength` | 2048 | `list_items.link` (§2.2). A link that fails the link rules, or is longer, is dropped, never cut. The rules are in `docs/plans/designs/M1-links.md` §2. |
 | `set_display_name` | 1–60 after trim | server and client |
 
 Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Truncation happens at a grapheme (Character) boundary (`:55-67`). Bounds are applied before every push (`fitServerBounds`, `:72-96`), so local data equals server data and the server never refuses a push.
@@ -693,6 +705,55 @@ Notifications delivered:
 | RPCs `share_list`, `check_scan_rate_limit`, `reserve_receipt_scan`, `has_shared_write`, `is_shared_collaborator` | dropped; do not call |
 | `reserve_receipt_scan_attempt`, `clearlist_reserve_receipt_scan`, `clearlist_finish_receipt_scan`, `clearlist_prepare_list_notification`, `clearlist_forget_push_devices`, `clearlist_handover_shared_items`, etc. | service_role only |
 
+### 3.14 Edge function `link-preview`
+
+`verify_jwt = true` (`supabase/config.toml`, `[functions.link-preview]`). Source: `supabase/functions/link-preview/*`. `index.ts:31` registers the handler, which is `handler.ts:85-161`. The network code is in `fetch.ts` and `address.ts`. It fetches the page for an item's link and returns its title, picture, price and favicon. It stores and logs no URL.
+
+Request (`POST {URL}/functions/v1/link-preview`, with `Authorization: Bearer <access_token>` and `Content-Type: application/json`):
+```json
+{"url":"https://www.example.com/p/123","language":"en-GB"}
+```
+- The body is at most 4096 bytes (`handler.ts:93`).
+- `url` must pass the link rules (`docs/plans/designs/M1-links.md` §2) with no scheme added (`handler.ts:104`). A link that fails gets 422 before any reservation or network call.
+- `language` is optional. It must match `^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$` (`handler.ts:46`), or `en-GB` is used. It is sent to the page as `Accept-Language: <language>,en;q=0.5` (`fetch.ts:270`).
+
+Success (200, `handler.ts:147-151`):
+```json
+{"title":"Le Creuset Signature Cast Iron Casserole, 24cm",
+ "imageURL":"https://media.example/p/123.jpg",
+ "price":{"amountMinor":23900,"currency":"GBP"},
+ "icon":{"mimeType":"image/png","base64":"iVBORw0…"}}
+```
+- `title` is always a non-empty string. When the page has none, the host of the final URL is used (`handler.ts:129`).
+- `imageURL`, `price` and `icon` are left out when absent. The price rules are in the design, §3.4.
+- `icon` is the favicon, at most 32 KiB decoded (`handler.ts:42`). Its MIME type comes from its first bytes: `image/png`, `image/x-icon`, `image/gif`, `image/jpeg` or `image/webp` (`handler.ts:61-69`). SVG and anything else is skipped.
+
+Errors are `{"error":<message>,"code":<code>}`. 401 has `{"error"}` only. The shared `postHandler` answers OPTIONS with 204, other methods with 405, and a crash with 500 (`_shared/http.ts:28-39`).
+
+| Status | code | When |
+|---|---|---|
+| 400 | `invalid_body` | not JSON, not an object, or `url` missing or not a string (`handler.ts:96,101`) |
+| 413 | `body_too_large` | body over 4096 bytes (`handler.ts:96`) |
+| 401 | — | missing or invalid JWT (`_shared/auth.ts:21-22`) |
+| 422 | `invalid_url` | `url` fails the link rules. No reservation is taken (`handler.ts:105`). |
+| 403 | `account_unavailable` | the reservation says the account is unavailable (`handler.ts:116`) |
+| 429 | `rate_limited` | over the limit. Body has `retryAfter` (seconds), and the response has a `Retry-After` header (`handler.ts:117-118`) |
+| 500 | — | the reservation RPC failed: `{"error":"Could not check rate limit"}` (`handler.ts:111-113`) |
+| 502 | `fetch_failed` | no DNS answer, any address not public, refused redirect, more than 5 redirects, connect or TLS failure, status other than 200, malformed HTTP, unsupported encoding |
+| 504 | `timeout` | the 8 s deadline (`handler.ts:41-42,158`) |
+| 422 | `not_html` | the page isn't HTML (`handler.ts:53-58`) |
+| 422 | `too_large` | the page is over 5 MiB after decompression (`handler.ts:57`) |
+| 422 | `no_preview` | no title, image or price on the page (`handler.ts:128`) |
+
+**Rate limit.** Every request that passes validation counts, before any DNS lookup, so every request that can touch the network is counted. The limit is 60 per rolling hour and 300 per rolling 24 hours per account (`20261107120000_item_links.sql:37-74`, §2.9).
+
+**Fetch guard** (`fetch.ts:226-249`, `address.ts:142`):
+- Each hop's URL must pass the link rules again. Redirects (301, 302, 303, 307, 308) are followed up to 5 times, and each target is checked the same way (`fetch.ts:236`).
+- The name is resolved first. If any address is not public, the answer is `fetch_failed` before any connection (`fetch.ts:249`). The ranges are the same as Android's `PublicAddress`, listed in the design §3.3.
+- The connection goes to the vetted address, with TLS checked against the hostname. DNS can't change the address between the check and the connection.
+- A blocked address and an unresolvable name give the same `fetch_failed`, so the function can't be used to probe internal names. Only error codes are logged.
+- The request sends no cookies or credentials. The deadline is 8 s (`handler.ts:41`). The page is capped at 5 MiB, and the favicon is fetched only when at least 1.5 s of the deadline remain: the first icon candidate, then `/favicon.ico`, at most 2 fetches (`handler.ts:132-145`).
+
 ---
 
 ## 4. Realtime (Phoenix protocol v1, Supabase Realtime)
@@ -804,9 +865,12 @@ The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` 
  "name":"…","emoji":"🍎"|"","quantity":1,"unit":"each","category":"produce","is_checked":false,"sort_order":3,
  "notes":null,"price":null,"recipe_source":null,"checked_by":null,"checked_at":null,
  "assignee_id":"<uuid>"|null,"assignee_name":"…"|null,   // pair only when either is set
- "due_at":"…Z"}                                            // only when set
+ "due_at":"…Z",                                            // only when set
+ "link":"https://…"}                                       // only when set
 ```
 `deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
+
+A bulk body must have one key set for all its rows. Rows with optional keys (`assignee_*`, `due_at`, `link`) are split into groups by key set, one POST per group (§10, invariant 15).
 
 When a list is first shared, `added_by` is attributed to the sharer's display name for items that have none (`ItemAttribution.firstPushRow`, `ServicesSharedListItemMerge.swift:271-274`). Personal backup sends items in chunks of 400 (§8).
 
@@ -818,9 +882,10 @@ Prefer: return=representation
 { <changed columns only> }
 ```
 (`ServicesSupabaseManager.swift:1178-1187`). The patch is built by `SyncedItemFields.changes(since: baseline)` (`ServicesSharedListItemMerge.swift:212-239`):
-- Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`.
+- Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`, `link`.
 - **`is_checked`, `checked_by` and `checked_at` are always sent together** if any one of them changed.
 - **`assignee_id` and `assignee_name` are always sent together.**
+- **`link` is sent on its own**, as its string, or as explicit `null` when cleared. It is not grouped with any other column.
 - Nulls are explicit.
 
 Response handling:
@@ -865,7 +930,7 @@ Cursor rules (`ServicesSharedListSyncEngine.swift:1156-1215,1871-1913`):
 - After a full pull, local items missing from the server are pushed as inserts (unless the user is a viewer).
 - Reset to a full pull: when joining or re-joining, on a role change, on viewer edits, when baselines are seeded, and during a 1-hour forced-full window after de-duplication.
 
-The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?` (`ServicesSupabaseManager.swift:310-354`).
+The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?` (`ServicesSupabaseManager.swift:310-354`). Servers before `20261107120000` send no `link` key.
 
 ### 5.7 Soft-delete an item
 
@@ -884,6 +949,7 @@ Prefer: return=representation
 - **Per-field three-way merge.** The baseline is the last server state seen. Remote values win for every field the user did not change locally since the baseline (`ServicesSharedListItemMerge.swift:160-187`).
   - `(is_checked, checked_by, checked_at)` merge as one unit.
   - `(assignee_id, assignee_name)` merge as one unit.
+- **`link`** is an ordinary field. It merges on its own, like `notes`.
 - **Lists:** the same rule over `{name, emoji, accent, budget, event_at, event_place}`. With no baseline, the server copy wins (`ServicesListMetadataJournal.swift:46-56`).
 - **Unknown remote values:** an unknown `category` keeps the local category; an empty or null `emoji` keeps the local emoji (`ServicesSharedListItemMerge.swift:140-145`). Numbers are clamped.
 - **Echo suppression:** ignore realtime rows where `last_modified_by == me`.
@@ -1123,7 +1189,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
   1. `POST /rest/v1/grocery_lists` with all changed list rows (merge-duplicates).
   2. `POST /rest/v1/list_items` in chunks of **400** rows (merge-duplicates).
   3. On a 4xx response other than 401, retry list by list. On network or 5xx errors, stop until the next foreground (`:110-123`).
-- **Not done:** no deletes are ever sent. A list or item deleted locally stays on the server, and so do archived lists. Explicitly cleared `due_at` and assignee values are not sent in a full-body upsert (they are only included when set; `ServicesSharedListItemMerge.swift:192-200`), so the server keeps the stale value.
+- **Not done:** no deletes are ever sent. A list or item deleted locally stays on the server, and so do archived lists. Explicitly cleared `due_at` and assignee values are not sent in a full-body upsert (they are only included when set; `ServicesSharedListItemMerge.swift:192-200`), so the server keeps the stale value. The same applies to a cleared `link`.
 - **Not restored:** iOS never downloads personal backups. CloudKit is iOS's device sync; Supabase holds a write-only copy.
 
 > **Android implication:** a personal list exists on the server under `user_id = me` with no `list_shares` rows. An Android client that wants to "restore" personal lists would read `grocery_lists?user_id=eq.<me>&deleted_at=is.null` itself. iOS defines no such contract, and iOS will overwrite those rows whenever its local copy changes.
@@ -1170,3 +1236,4 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 12. Register FCM with `p_platform: "fcm"`, create the `shared_lists` notification channel, and open the list from `data.listID`.
 13. Treat HTTP 403 `"Account unavailable"` as account deletion in progress and stop all sync.
 14. Invite tokens are 32 lowercase hex characters. Keep raw tokens on the device only, and use `https://clearl1st.mwbm.io/join?token=…` as the link.
+15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. Optional keys (`assignee_*`, `due_at`, `event_*`, `link`) are left out until set, so one list can have rows with different keys. Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8.

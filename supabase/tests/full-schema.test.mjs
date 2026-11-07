@@ -601,6 +601,7 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.equal((await db.query("SELECT * FROM grocery_lists WHERE id=$1", [list2])).rows.length, 1);
     assert.equal((await db.query("SELECT * FROM list_items WHERE list_id=$1 ORDER BY updated_at", [list2])).rows.length, 1);
     assert.equal((await db.query("UPDATE list_items SET is_checked=true WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
+    assert.equal((await db.query("UPDATE list_items SET link='https://example.com/eggs' WHERE id=$1 AND deleted_at IS NULL RETURNING id", [item2])).rows.length, 1);
     await db.query("INSERT INTO list_activity(list_id,user_id,user_name,action,item_name) VALUES($1,$2,'Sam','checked','Eggs')", [list2, stranger]);
     assert.equal((await db.query("SELECT user_name FROM list_activity WHERE list_id=$1 ORDER BY created_at DESC LIMIT 50", [list2])).rows[0].user_name, "Sam");
     await db.query("UPDATE list_items SET deleted_at=now() WHERE id=$1", [item2]);
@@ -635,6 +636,12 @@ test("after the drop, every table and RPC the app, website and Edge functions us
     assert.equal((await db.query("SELECT reserve_receipt_scan_attempt($1,30) AS r", [owner])).rows[0].r.allowed, true);
     await asUser(owner);
     assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 2);
+    assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
+    // link-preview: service rate-limit reservation. It isn't a scan.
+    await asUser(null, "service_role");
+    assert.deepEqual((await db.query("SELECT clearlist_reserve_link_preview($1) AS r", [owner])).rows[0].r, { allowed: true, reason: null, retry_after: null });
+    await asUser(owner);
+    assert.equal((await db.query("SELECT * FROM clearlist_api_usage")).rows.length, 3);
     assert.equal((await db.query("SELECT clearlist_scan_balance() AS b")).rows[0].b.freeScansRemaining, 2);
     await admin();
   } finally { await db.close(); }
