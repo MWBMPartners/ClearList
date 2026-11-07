@@ -3,6 +3,7 @@ package com.mwbm.clearlist.di
 import android.content.Context
 import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.EventCountdownNotices
 import com.mwbm.clearlist.core.data.ListReminders
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListScheduleResets
@@ -11,7 +12,9 @@ import com.mwbm.clearlist.core.data.NotificationPrompt
 import com.mwbm.clearlist.core.data.PushRegistration
 import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.platform.AlarmManagerDueReminderAlarms
+import com.mwbm.clearlist.core.platform.AndroidEventCountdown
 import com.mwbm.clearlist.core.sync.PreferenceStore
+import com.mwbm.clearlist.startup.EventCountdownReceiver
 import com.mwbm.clearlist.startup.ListReminderReceiver
 import dagger.Module
 import dagger.Provides
@@ -78,6 +81,24 @@ object RemindersModule {
             clock = clock::instant,
             // Read each time: a time-zone change moves the notices to their times there.
             zone = ZoneId::systemDefault,
+        )
+
+    /** The final-hour countdown notification; its T-60 alarm goes to [EventCountdownReceiver]. */
+    @Provides
+    @Singleton
+    fun eventCountdownNotices(
+        @ApplicationContext context: Context,
+        store: ListStore,
+        auth: AuthClient,
+        prefs: PreferenceStore,
+        clock: Clock,
+    ): EventCountdownNotices =
+        EventCountdownNotices(
+            activeLists = store::activeLists,
+            accountScope = auth.account.map { it.lease.scope },
+            surface = AndroidEventCountdown(context, EventCountdownReceiver::class.java),
+            prefs = prefs,
+            clock = clock::instant,
         )
 
     @Provides

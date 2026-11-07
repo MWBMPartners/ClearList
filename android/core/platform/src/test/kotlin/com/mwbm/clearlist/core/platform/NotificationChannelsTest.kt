@@ -40,7 +40,7 @@ class NotificationChannelsTest {
     fun `each kind of iOS notification has its channel, named as the inventory names them, saying what it's for`() {
         val channels = channels()
         assertEquals(
-            listOf("reminders", "due_items", "store_arrival", "shared_lists", "shopping").toSet(),
+            listOf("reminders", "due_items", "store_arrival", "shared_lists", "shopping", "event_countdown").toSet(),
             channels.keys,
         )
         assertEquals(
@@ -50,6 +50,7 @@ class NotificationChannelsTest {
                 "store_arrival" to "Store arrival",
                 "shared_lists" to "Shared lists",
                 "shopping" to "Shopping progress",
+                "event_countdown" to "Event countdown",
             ),
             channels.mapValues { it.value.name.toString() },
         )
@@ -60,6 +61,7 @@ class NotificationChannelsTest {
                 "store_arrival" to "When you arrive at a store you saved, to start shopping for its list.",
                 "shared_lists" to "When someone on a list you share gives you items, collects items, is at the shop or leaves notes.",
                 "shopping" to "Your progress while you're shopping, and a receipt while it's being scanned.",
+                "event_countdown" to "A countdown on the lock screen in the last hour before a list's event.",
             ),
             channels.mapValues { it.value.description },
         )

@@ -272,12 +272,12 @@ class ComponentBehaviourTest {
         compose.mainClock.autoAdvance = false
         show { LiveCountdownPill(start.plusSeconds(3), Color.Red, clock = { start.plusMillis(compose.mainClock.currentTime - t0) }) }
         compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithContentDescription("Countdown: 00:00:03").assertExists()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 3 seconds").assertExists()
         // It redraws on the second boundaries, each showing the whole seconds left then.
         compose.mainClock.advanceTimeBy(1_100)
-        compose.onNodeWithContentDescription("Countdown: 00:00:02").assertExists()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 2 seconds").assertExists()
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithContentDescription("Countdown: 00:00:01").assertExists()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 1 second").assertExists()
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithContentDescription("Event time reached").assertExists()
     }
@@ -288,7 +288,7 @@ class ComponentBehaviourTest {
         show { LiveCountdownPill(event, Color.Red, clock = { event.plusSeconds(3_601) }) }
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithContentDescription("Event time reached").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Countdown: 00:00:01", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 1 second", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -306,11 +306,11 @@ class ComponentBehaviourTest {
             })
         }
         compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithContentDescription("Countdown: 00:00:03").assertExists()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 3 seconds").assertExists()
         compose.mainClock.advanceTimeBy(1_050)
-        compose.onNodeWithContentDescription("Countdown: 00:00:02").assertExists()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 2 seconds").assertExists()
         compose.mainClock.advanceTimeBy(1_000)
-        compose.onNodeWithContentDescription("Countdown: 00:00:01").assertExists()
+        compose.onNodeWithContentDescription("Countdown: 0 hours, 0 minutes, 1 second").assertExists()
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithContentDescription("Event time reached").assertExists()
     }

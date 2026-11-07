@@ -37,7 +37,7 @@ import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
-import com.mwbm.clearlist.core.designsystem.component.LiveCountdownPill
+import com.mwbm.clearlist.core.designsystem.component.LiveFlipClock
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.designsystem.type.AppTextStyle
 import com.mwbm.clearlist.core.featureslogic.BudgetBanner
@@ -217,8 +217,8 @@ internal fun EventCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         list.eventDate?.let { date ->
-            // The pill counts down, says "It's time!" for the hour after, then goes (iOS ListEventCard, ViewsListEventSheet.swift:171-173).
-            LiveCountdownPill(date, accent, clock = clock)
+            // The flip clock counts down, says "It's time!" for the hour after, then goes (iOS ListEventCard, ViewsListEventSheet.swift:171-173).
+            LiveFlipClock(date, accent, clock = clock)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol("calendar", style.fontSize.value, colors.text)
                 // The face of that weight: a copy with another weight would keep the regular face.

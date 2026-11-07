@@ -1,0 +1,81 @@
+package com.mwbm.clearlist.core.platform
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mwbm.clearlist.core.data.CountdownEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import java.time.Instant
+
+/** The final-hour notification as Android shows it (iOS's event Live Activity): a chronometer counting down to the event. */
+@RunWith(AndroidJUnit4::class)
+class EventCountdownNotificationTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val manager = context.getSystemService(NotificationManager::class.java)
+    private val surface = AndroidEventCountdown(context, Receiver::class.java)
+    private val id = "11111111-1111-4111-8111-111111111111"
+
+    class Receiver : BroadcastReceiver() {
+        override fun onReceive(
+            context: Context,
+            intent: Intent,
+        ) = Unit
+    }
+
+    private fun event(inMillis: Long) =
+        CountdownEvent(id, "Date night", "❤️", "#FF2D55", Instant.ofEpochMilli(System.currentTimeMillis() + inMillis))
+
+    @Test
+    fun `it counts down to the event in the list's accent, quietly, and times out at the event`() {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val event = event(20 * 60_000L)
+        surface.post(event)
+        val posted = manager.activeNotifications.single().notification
+        assertEquals("Starts soon · Date night", posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals("❤️", posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(event.date.toEpochMilli(), posted.`when`)
+        assertTrue(posted.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(posted.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals(0xFFFF2D55.toInt(), posted.color)
+        assertEquals(ClearlistNotifications.EVENT_COUNTDOWN, posted.channelId)
+        assertTrue(posted.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertNotNull(posted.contentIntent)
+        assertTrue(posted.timeoutAfter in 1..(20 * 60_000L))
+        surface.cancel(id)
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun `nothing is posted without permission, and a moment already past posts nothing`() {
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        surface.post(event(60_000))
+        assertTrue(manager.activeNotifications.isEmpty())
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        surface.post(event(-1_000))
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
+
+    @Test
+    fun `the T-60 alarm is inexact, named by the list, and replaced or removed with it`() {
+        val alarms = shadowOf(context.getSystemService(AlarmManager::class.java))
+        surface.arm(id, Instant.ofEpochMilli(System.currentTimeMillis() + 3_600_000))
+        val scheduled = alarms.scheduledAlarms.single()
+        assertNotNull(scheduled)
+        surface.arm(id, Instant.ofEpochMilli(System.currentTimeMillis() + 7_200_000))
+        assertEquals(1, alarms.scheduledAlarms.size)
+        surface.disarm(id)
+        assertTrue(alarms.scheduledAlarms.isEmpty())
+    }
+}

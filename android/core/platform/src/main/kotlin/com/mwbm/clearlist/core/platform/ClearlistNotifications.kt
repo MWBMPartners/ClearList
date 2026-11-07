@@ -39,6 +39,9 @@ public object ClearlistNotifications {
     /** A shopping trip's or a receipt scan's ongoing notification (iOS's Live Activity, [AndroidShoppingNotices]). */
     public const val SHOPPING: String = "shopping"
 
+    /** The final hour before a list's event: "Starts soon · {name}" counting down (iOS's Live Activity, [AndroidEventCountdown]). */
+    public const val EVENT_COUNTDOWN: String = "event_countdown"
+
     /** "You're at {store}" on entering a saved store's geofence (iOS `LocationService`, M12i). */
     public const val STORE_ARRIVAL: String = "store_arrival"
 
@@ -56,6 +59,7 @@ public object ClearlistNotifications {
             SHARED_LISTS to R.string.channel_shared_lists_description,
             STORE_ARRIVAL to R.string.channel_store_arrival_description,
             SHOPPING to R.string.channel_shopping_description,
+            EVENT_COUNTDOWN to R.string.channel_event_countdown_description,
         )
 
     /**
@@ -74,6 +78,16 @@ public object ClearlistNotifications {
                 NotificationChannel(SHARED_LISTS, context.getString(R.string.channel_shared_lists), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(STORE_ARRIVAL, context.getString(R.string.channel_store_arrival), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(SHOPPING, context.getString(R.string.channel_shopping), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
+                // Like the shopping one: a Live Activity makes no sound and isn't counted on the icon.
+                NotificationChannel(
+                    EVENT_COUNTDOWN,
+                    context.getString(R.string.channel_event_countdown),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
                     setSound(null, null)
                     enableVibration(false)
                     setShowBadge(false)
@@ -261,6 +275,15 @@ public object ClearlistNotifications {
         AppEntry.launchIntent(context)?.let {
             PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
+
+    /** The tap on a notice about [listId]. */
+    internal fun openListPending(
+        context: Context,
+        listId: UUID,
+    ): PendingIntent = openList(context, listId)
+
+    /** A list's colour (`#RRGGBB`) as Android's notification accent. */
+    internal fun accentArgb(hex: String): Int = runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(0)
 
     private fun openList(
         context: Context,

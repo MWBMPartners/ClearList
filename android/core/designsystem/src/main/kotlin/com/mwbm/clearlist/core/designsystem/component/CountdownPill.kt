@@ -9,7 +9,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -42,6 +45,7 @@ import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
 import com.mwbm.clearlist.core.featureslogic.EventPhase
 import com.mwbm.clearlist.core.featureslogic.EventText
+import com.mwbm.clearlist.core.featureslogic.FlipClockFace
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -58,11 +62,14 @@ public fun CountdownPill(
     text: String?,
     accentColor: Color,
     modifier: Modifier = Modifier,
+    /** The units spelled out for TalkBack ("5 hours, 12 minutes, 3 seconds"), as the fixed iOS label reads; else [text]. */
+    spoken: String? = null,
 ) {
     val label =
-        if (text != null) stringResource(R.string.countdown_label, text) else stringResource(R.string.countdown_reached)
+        if (text != null) stringResource(R.string.countdown_label, spoken ?: text) else stringResource(R.string.countdown_reached)
     Row(
         modifier
+            .testTag(EVENT_COUNTDOWN_TAG)
             .clearAndSetSemantics { contentDescription = label }
             .glassPill(accent = accentColor, selected = true)
             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -99,6 +106,29 @@ public fun LiveCountdownPill(
     accentColor: Color,
     modifier: Modifier = Modifier,
     clock: () -> Instant = Instant::now,
+): Unit = LiveCountdown(date, accentColor, modifier, clock, flipClock = false)
+
+/**
+ * The event card's countdown (iOS `FlipClockView`, ViewsFlipClock.swift:19-87): the [FlipClock] counting down to [date],
+ * then "It's time!" and the celebration as [LiveCountdownPill] has them, ticking the same way. At font scales past
+ * [FLIP_CLOCK_MAX_FONT_SCALE] the cards won't fit and the compact [CountdownPill] stands in (iOS: the accessibility
+ * text sizes). Seconds always show in the final day: iOS's always-on cadence has no Android counterpart.
+ */
+@Composable
+public fun LiveFlipClock(
+    date: Instant,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    clock: () -> Instant = Instant::now,
+): Unit = LiveCountdown(date, accent, modifier, clock, flipClock = true)
+
+@Composable
+private fun LiveCountdown(
+    date: Instant,
+    accentColor: Color,
+    modifier: Modifier,
+    clock: () -> Instant,
+    flipClock: Boolean,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now by produceState(clock(), date, lifecycle) {
@@ -127,8 +157,18 @@ public fun LiveCountdownPill(
         }
     }
     if (phase != EventPhase.OVER) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            CountdownPill(EventText.liveCountdown(date, now, showsSeconds = true), accentColor)
+        val face = FlipClockFace.of(date, now)
+        val spoken = face?.let { spokenText(it) }
+        val density = LocalDensity.current
+        val fontSize = with(density) { 30.sp.toDp() }
+        BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+            // The cards won't fit at the largest text or in a narrow space: the compact pill reads the same.
+            val fits = density.fontScale <= FLIP_CLOCK_MAX_FONT_SCALE && face != null && flipClockWidth(face, fontSize) <= maxWidth
+            if (flipClock && face != null && fits) {
+                FlipClock(face, accentColor, secondsLeft(date, now))
+            } else {
+                CountdownPill(EventText.liveCountdown(date, now, showsSeconds = true), accentColor, spoken = spoken)
+            }
             if (confetti) AnimatedConfetti(accentColor)
         }
     }

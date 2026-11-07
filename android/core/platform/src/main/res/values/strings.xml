@@ -10,6 +10,8 @@
     <string name="channel_store_arrival">Store arrival</string>
     <!-- Android's own: iOS shows a trip as a Live Activity, which has no channel. -->
     <string name="channel_shopping">Shopping progress</string>
+    <!-- Android's own: iOS shows the final hour before an event as a Live Activity, which has no channel. -->
+    <string name="channel_event_countdown">Event countdown</string>
 
     <!--
         What each channel is for, under its name in Android's settings (M13e). Android wording, for the owner: iOS has one
@@ -22,4 +24,7 @@
     <string name="channel_shared_lists_description">When someone on a list you share gives you items, collects items, is at the shop or leaves notes.</string>
     <string name="channel_store_arrival_description">When you arrive at a store you saved, to start shopping for its list.</string>
     <string name="channel_shopping_description">Your progress while you\'re shopping, and a receipt while it\'s being scanned.</string>
+    <string name="channel_event_countdown_description">A countdown on the lock screen in the last hour before a list\'s event.</string>
+    <!-- The event countdown notification (EventCountdownActivityWidget.swift:56). -->
+    <string name="event_countdown_title">Starts soon · %1$s</string>
 </resources>

@@ -171,6 +171,10 @@
         <receiver
             android:name=".startup.ListReminderReceiver"
             android:exported="false" />
+        <!-- The T-60 alarm before a list's event: it posts the final-hour countdown notification (only this app's alarms reach it). -->
+        <receiver
+            android:name=".startup.EventCountdownReceiver"
+            android:exported="false" />
         <!--
             Store arrival (M12i): Play services' geofence entries (its PendingIntent names this receiver), and setting the
             geofences again after a reboot or an update, as Android drops them on a reboot.

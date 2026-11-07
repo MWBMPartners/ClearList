@@ -505,6 +505,16 @@ class StringResourcesTest {
                 "channel_shared_lists_description" to "Android notification channel's description (M13e owner decision)",
                 "channel_store_arrival_description" to "Android notification channel's description (M13e owner decision)",
                 "channel_shopping_description" to "Android notification channel's description (M13e owner decision)",
+                "flip_clock_spoken_days" to
+                    "The flip clock read aloud with its units spelled out; iOS uses the system's wide duration units",
+                "flip_clock_spoken_hours" to
+                    "The flip clock read aloud with its units spelled out; iOS uses the system's wide duration units",
+                "flip_clock_spoken_minutes" to
+                    "The flip clock read aloud with its units spelled out; iOS uses the system's wide duration units",
+                "flip_clock_spoken_seconds" to
+                    "The flip clock read aloud with its units spelled out; iOS uses the system's wide duration units",
+                "channel_event_countdown" to "Android notification channel (M3): iOS's event Live Activity has none",
+                "channel_event_countdown_description" to "Android notification channel's description (M3)",
                 "ai_hint_analytics" to "Google Assistant for iOS's Siri (M12o owner decision)",
                 "ai_hint_list" to "Google Assistant for iOS's Siri (M12o owner decision)",
                 "auth_sign_in_with_google" to "Google's sign-in button text (its branding guidelines); Android signs in with Google only",

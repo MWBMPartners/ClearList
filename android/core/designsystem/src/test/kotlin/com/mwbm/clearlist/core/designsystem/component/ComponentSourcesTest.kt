@@ -122,6 +122,60 @@ class ComponentSourcesTest {
     }
 
     @Test
+    fun `the flip clock matches the iOS source`() {
+        val units = swift("UtilitiesFlipClock.swift")
+        for (text in listOf(
+            "case .days: return \"Days\"",
+            "case .hours: return \"Hours\"",
+            "case .minutes: return \"Minutes\"",
+            "case .seconds: return \"Seconds\"",
+            "static let flipDuration: TimeInterval = 0.35",
+            "static let crossFadeDuration: TimeInterval = 0.25",
+            "static let pulseWindow: TimeInterval = 10",
+            "static let pulseScale: Double = 1.06",
+            "static let length: TimeInterval = 3_600",
+            "return remaining > 0 && remaining <= length",
+            "if digits.count < 2 { digits.insert(0, at: 0) }",
+        )) {
+            assertTrue(text, units.contains(text))
+        }
+        val clock = swift("ViewsFlipClock.swift").substringAfter("private struct FlipClockFaceView").substringBefore("#Preview")
+        for (text in listOf(
+            "@ScaledMetric(relativeTo: .title) private var fontSize: CGFloat = 30",
+            "CGSize(width: fontSize * 0.84, height: fontSize * 1.18)",
+            "HStack(alignment: .top, spacing: 4)",
+            "HStack(spacing: 3)",
+            "VStack(spacing: fontSize * 0.2)",
+            "Circle().frame(width: 3, height: 3)",
+            ".foregroundStyle(theme.textTertiary)",
+            "min(theme.chipRadius, 8)",
+            "if theme.style == .ledger { shape.strokeBorder(theme.separator, lineWidth: 1) }",
+            ".font(.appNumber(size: fontSize, weight: .semibold))",
+            ".textCase(theme.capitalHeaders ? .uppercase : nil)",
+            ".foregroundStyle(theme.textSecondary)",
+            ".easeIn(duration: FlipClockMotion.flipDuration)",
+            "let shade = 0.28 * sin(progress * .pi)",
+            "top ? 0 : 0.07",
+            "rotation3DEffect(.degrees(-180 * progress)",
+            "rotation3DEffect(.degrees(180 * (1 - progress))",
+            "anchor: .bottom, perspective: 0.5",
+            "anchor: .top, perspective: 0.5",
+        )) {
+            assertTrue(text, clock.contains(text))
+        }
+        val view = swift("ViewsFlipClock.swift").substringBefore("private struct FlipClockFaceView")
+        for (text in listOf(
+            ".accessibilityIdentifier(\"event-countdown\")",
+            ".accessibilityLabel(\"Event time reached\")",
+            "Text(\"It's time!\")",
+            "HapticFeedback.notification(.success)",
+            "if old == .upcoming && new == .celebrating { celebrate() }",
+        )) {
+            assertTrue(text, view.contains(text))
+        }
+    }
+
+    @Test
     fun `the tab bar's tabs and New list match the iOS source`() {
         val kit = swift("ViewsComponentsStyleKit.swift")
         assertTrue(kit.contains(".accessibilityIdentifier(\"new-list\")"))

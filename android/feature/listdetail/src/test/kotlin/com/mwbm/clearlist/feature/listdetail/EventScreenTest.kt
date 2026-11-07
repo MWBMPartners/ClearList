@@ -151,7 +151,10 @@ class EventScreenTest {
                     .getOrNull(SemanticsProperties.Text)
                     .orEmpty()
                     .map { it.text }
-        assertEquals(listOf("Countdown: 4d 9h 19m", "Sun 1 Nov at 19:00", "Southbank Centre, London", "2 going · 1 maybe"), read)
+        assertEquals(
+            listOf("Countdown: 4 days, 9 hours, 19 minutes", "Sun 1 Nov at 19:00", "Southbank Centre, London", "2 going · 1 maybe"),
+            read,
+        )
         card.performClick()
         compose.waitUntil(5_000) { shows("Who's Coming") }
         assertEquals(listOf("shown"), calls)
