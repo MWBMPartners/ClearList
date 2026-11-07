@@ -65,6 +65,9 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  * @param secondLine [ItemSecondLine.of].
  * @param compactMeta [ItemRowText.compactMeta]; drawn in Compact only.
  * @param isMine the item is assigned to the user and still to get.
+ * @param isCrossedOut the item is crossed out (iOS `ItemRow`, ViewsComponentsItemRow.swift:35-38, :54-100): the name is
+ *   struck through in the text colour and everything but the checkbox and [assignControl] fades to [CrossOutFade] (they
+ *   are live controls); it is never "mine".
  * @param link the item's link as a [LinkChip] before the quantity pill (iOS `onOpenLink` and `item.link`,
  *   ViewsComponentsItemRow.swift:77-81); none hides it. Like the checkbox it stays apart from the row's label.
  * @param labelledByRow the row around it has a label of its own ("Milk, details", iOS's `accessibilityLabel`), which
@@ -85,6 +88,7 @@ public fun ItemRow(
     secondLine: ItemSecondLine? = null,
     compactMeta: String? = null,
     isMine: Boolean = false,
+    isCrossedOut: Boolean = false,
     isNewFromCollaborator: Boolean = false,
     labelledByRow: Boolean = false,
     link: ItemLinkChip? = null,
@@ -98,8 +102,15 @@ public fun ItemRow(
     val base = tokens.listBaseColor(listColorHex)
     val checkedFade = tween<Color>(ClearlistDurations.ITEM_CHECKED_FADE, easing = ClearlistEasing.EaseInOut)
     val nameColor by animateColorAsState(if (isChecked) colors.textSecondary else colors.text, checkedFade, label = "item name")
+    // A crossed-out row fades (0.45, or 0.7 under the system's high-contrast text); the strike carries the meaning.
+    val highContrast = rememberHighContrastText()
+    val fade by animateFloatAsState(
+        CrossOutFade.alpha(isCrossedOut, highContrast),
+        tween(CROSS_OUT_ANIMATION_MILLIS, easing = ClearlistEasing.EaseInOut),
+        label = "item crossed out",
+    )
     val emojiAlpha by animateFloatAsState(
-        if (isChecked) 0.45f else 1f,
+        if (isChecked) 0.45f else fade,
         tween(ClearlistDurations.ITEM_CHECKED_FADE, easing = ClearlistEasing.EaseInOut),
         label = "item emoji",
     )
@@ -117,7 +128,7 @@ public fun ItemRow(
             )
         }
     }
-    val mine = isMine && !isChecked
+    val mine = isMine && !isChecked && !isCrossedOut
 
     Row(
         modifier
@@ -156,27 +167,42 @@ public fun ItemRow(
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(
                     name,
-                    Modifier.weight(1f, fill = false).then(words),
-                    style = row.name.style(nameColor).copy(textDecoration = if (isChecked) TextDecoration.LineThrough else null),
+                    Modifier.weight(1f, fill = false).alpha(fade).then(words),
+                    style =
+                        row.name
+                            .style(nameColor)
+                            .copy(textDecoration = if (isChecked || isCrossedOut) TextDecoration.LineThrough else null),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (hasPhoto) {
-                    Symbol("camera.fill", 11f, colors.textTertiary, words, contentDescription = stringResource(R.string.item_has_photo))
+                    Symbol(
+                        "camera.fill",
+                        11f,
+                        colors.textTertiary,
+                        Modifier.alpha(fade).then(words),
+                        contentDescription = stringResource(R.string.item_has_photo),
+                    )
                 }
             }
-            secondLine?.let { SecondLine(it, base, words) }
+            secondLine?.let { Box(Modifier.alpha(fade)) { SecondLine(it, base, words) } }
         }
         // SwiftUI's Spacer(minLength: 6) between the text and what follows.
         Spacer(Modifier.width(6.dp))
         if (compact && compactMeta != null) {
-            BasicText(compactMeta, words, style = AppFont.appNumber(12f).copy(color = colors.textTertiary), maxLines = 1)
+            BasicText(
+                compactMeta,
+                Modifier.alpha(fade).then(words),
+                style = AppFont.appNumber(12f).copy(color = colors.textTertiary),
+                maxLines = 1,
+            )
         }
-        if (link != null) LinkChip(name, link, isChecked)
+        if (link != null) LinkChip(name, link, isChecked, Modifier.alpha(fade))
         if (quantityText.isNotEmpty()) {
             BasicText(
                 quantityText,
                 words
+                    .alpha(fade)
                     .background(colors.field, StyleMetrics.Capsule)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 style = row.quantity.style(colors.textSecondary),
@@ -243,6 +269,14 @@ private fun SecondLine(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        is ItemSecondLine.CrossedOutBy ->
+            BasicText(
+                stringResource(R.string.item_crossed_out_by, line.name),
+                words,
+                style = appText(12f, colors.textTertiary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         is ItemSecondLine.Added ->
             BasicText(line.text, words, style = appText(12f, colors.textTertiary), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -304,3 +338,6 @@ internal val LABEL_ICON_COLUMN = 23.dp
 internal const val LABEL_ICON_SIZE: Float = 14.5f
 internal val LABEL_SPACING = 16.5.dp
 internal const val COLLABORATOR_GLOW_ALPHA = 0.22f
+
+/** iOS `.animation(.easeInOut(duration: 0.2), value: item.isCrossedOut)` (ViewsComponentsItemRow.swift:129). */
+internal const val CROSS_OUT_ANIMATION_MILLIS = 200

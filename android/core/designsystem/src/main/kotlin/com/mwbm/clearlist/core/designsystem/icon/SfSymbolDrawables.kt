@@ -200,6 +200,7 @@ internal val sfSymbolDrawables: Map<String, Int> =
         "sterlingsign.circle" to R.drawable.ic_sym_currency_pound_ring,
         "sterlingsign.circle.fill" to R.drawable.ic_sym_currency_pound_disc,
         "stethoscope" to R.drawable.ic_sym_stethoscope,
+        "strikethrough" to R.drawable.ic_sym_format_strikethrough,
         "stroller" to R.drawable.ic_sym_stroller,
         "suitcase" to R.drawable.ic_sym_luggage,
         "suitcase.fill" to R.drawable.ic_sym_luggage_fill,

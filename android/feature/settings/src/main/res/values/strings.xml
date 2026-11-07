@@ -236,6 +236,11 @@
     <string name="list_type_gift">Gift Ideas</string>
     <string name="list_type_general">General</string>
     <string name="settings_smart_suggestions">Smart Quantity Suggestions</string>
+    <!-- Lists ▸ Cross Out With (ViewsSettingsView.swift:754-761; the options UtilitiesCrossOut.swift:24). -->
+    <string name="settings_cross_out_with">Cross Out With</string>
+    <string name="settings_cross_out_double_tap">Double Tap</string>
+    <string name="settings_cross_out_long_press">Long-Press Menu</string>
+    <string name="settings_lists_footer">Crossing out keeps an item on the list, struck through, without collecting it. With Double Tap, opening an item waits a moment for a second tap.</string>
 
     <!--
         Data (ViewsSettingsView.swift:761-815). iOS doesn't pluralise "records". Its iCloud Sync row has no Android

@@ -118,6 +118,8 @@ import java.util.UUID
 public class ListDetailActions(
     public val onBack: () -> Unit = {},
     public val toggle: (itemId: UUID) -> Unit = {},
+    /** Cross Out / Restore on a row (double tap, the menu or a TalkBack action). */
+    public val toggleCrossOut: (itemId: UUID) -> Unit = {},
     public val reorder: (category: AisleCategory, shown: List<UUID>, from: Int, to: Int) -> Unit = { _, _, _, _ -> },
     public val setSortOrder: (ItemSortOrder) -> Unit = {},
     public val setReordering: (Boolean) -> Unit = {},
@@ -298,6 +300,7 @@ public fun ListDetailScreen(
             ListDetailActions(
                 onBack = { back() },
                 toggle = viewModel::toggle,
+                toggleCrossOut = viewModel::toggleCrossOut,
                 reorder = viewModel::reorder,
                 setSortOrder = viewModel::setSortOrder,
                 setReordering = viewModel::setReordering,

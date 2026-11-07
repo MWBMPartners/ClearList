@@ -49,6 +49,7 @@ import com.mwbm.clearlist.core.featureslogic.ShakeSuggest
 import com.mwbm.clearlist.core.featureslogic.ShoppingTrip
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListKey
@@ -123,6 +124,8 @@ public data class ListDetailState(
     val eventReplyFailed: Boolean = false,
     /** Every link preview this device knows, by link: a row's chip shows the page's cached icon (iOS `LinkPreviews.shared.iconImage`). */
     val linkPreviews: Map<String, LinkPreview> = emptyMap(),
+    /** Settings ▸ Lists ▸ Cross Out With (iOS `crossOutGestureRaw`): Double Tap makes a row's second tap cross it out. */
+    val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -248,6 +251,7 @@ private data class Live(
     val toast: ListToast?,
     val event: EventReplyState,
     val linkPreviews: Map<String, LinkPreview> = emptyMap(),
+    val crossOutGesture: CrossOutGesture = CrossOutGesture.DOUBLE_TAP,
 )
 
 /** The event's replies as last read or shown, and whether the user's last reply failed. */
@@ -480,7 +484,8 @@ public class ListDetailViewModel
                         ::Live,
                     ),
                     linkPreviews.previews,
-                ) { live, previews -> live.copy(linkPreviews = previews) },
+                    settings.flow(AppSetting.CROSS_OUT_GESTURE),
+                ) { live, previews, gesture -> live.copy(linkPreviews = previews, crossOutGesture = gesture) },
             ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
                 val pending = read.pending
@@ -517,6 +522,7 @@ public class ListDetailViewModel
                     eventReplies = live.event.replies,
                     eventReplyFailed = live.event.failed,
                     linkPreviews = live.linkPreviews,
+                    crossOutGesture = live.crossOutGesture,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 

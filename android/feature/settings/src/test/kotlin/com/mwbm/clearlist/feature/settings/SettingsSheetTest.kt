@@ -47,6 +47,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.featureslogic.LearnedRoutes
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -78,6 +79,7 @@ class SettingsSheetTest {
             setCurrency = { calls += "currency $it" },
             setSwitch = { setting, on -> calls += "${setting.key} $on" },
             setDefaultListType = { calls += "type ${it.raw}" },
+            setCrossOutGesture = { calls += "cross out ${it.raw}" },
             editName = { calls += "name $it" },
             saveName = { calls += "save" },
             signOut = { calls += "sign out" },
@@ -253,6 +255,29 @@ class SettingsSheetTest {
         for (name in listOf("Grocery / Shopping", "To-Do", "Gift Ideas", "General")) compose.onNodeWithText(name).assertExists()
         compose.onNodeWithText("Gift Ideas").performClick()
         assertEquals(listOf("type gift"), calls)
+    }
+
+    /** Port of iOS `CrossOutUITests.testSettingsOffersTheCrossOutGesture` (picker `cross-out-gesture`, ViewsSettingsView.swift:754). */
+    @Test
+    fun testSettingsOffersTheCrossOutGesture() {
+        show(state.copy(crossOutGesture = CrossOutGesture.DOUBLE_TAP))
+        val picker = compose.onNodeWithTag("cross-out-gesture").performScrollTo()
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Cross Out With")))
+        picker.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Double Tap"))
+        compose
+            .onNodeWithText(
+                "Crossing out keeps an item on the list, struck through, without collecting it. " +
+                    "With Double Tap, opening an item waits a moment for a second tap.",
+            ).assertExists()
+        picker.performClick()
+        compose.onNodeWithText("Double Tap").assertExists()
+        compose.onNodeWithText("Long-Press Menu").performClick()
+        assertEquals(listOf("cross out longPress"), calls)
+        state = state.copy(crossOutGesture = CrossOutGesture.LONG_PRESS)
+        compose
+            .onNodeWithTag(
+                "cross-out-gesture",
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Long-Press Menu"))
     }
 
     @Test

@@ -246,6 +246,7 @@ SYMBOLS = {
     "square.on.square": "filter_none",
     "star": "star",
     "star.fill": "star:fill",
+    "strikethrough": "format_strikethrough",
     "sterlingsign.circle": "ring:currency_pound",
     "sterlingsign.circle.fill": "disc:currency_pound",
     "stethoscope": "stethoscope",

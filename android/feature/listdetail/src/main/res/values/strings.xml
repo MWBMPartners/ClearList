@@ -110,6 +110,9 @@
     <string name="menu_open_link">Open Link</string>
     <string name="menu_mark_collected">Mark Collected</string>
     <string name="menu_mark_uncollected">Mark Uncollected</string>
+    <!-- Cross Out / Restore: the context menu's label and the row's accessibility action (ViewsListDetailView.swift:885, :924). -->
+    <string name="menu_cross_out">Cross Out</string>
+    <string name="menu_restore_crossed_out">Restore</string>
     <!-- Android only: UIKit's reorder control reads "Reorder" and the row itself; TalkBack gets actions to move a row. -->
     <string name="reorder_item">Reorder %1$s</string>
     <string name="reorder_up">Move Up</string>

@@ -215,7 +215,7 @@ class AddPanelScreenTest {
     @Test
     fun `an item swiped left or deleted from its menu goes, and the toast's Undo brings it back`() {
         show()
-        assertEquals(listOf("Collect", "Delete"), compose.onNodeWithText("Milk").fetchSemanticsNode().actionLabels())
+        assertEquals(listOf("Collect", "Delete", "Cross Out"), compose.onNodeWithText("Milk").fetchSemanticsNode().actionLabels())
         compose.onNodeWithText("Milk").performTouchInput { swipeLeft(startX = right - 10f, endX = right - 10f - 300.dp.toPx()) }
         compose.waitForIdle()
         assertEquals(listOf("delete Milk"), calls)

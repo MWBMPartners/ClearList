@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -31,10 +32,13 @@ import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
 import com.mwbm.clearlist.core.designsystem.component.ClearlistTab
 import com.mwbm.clearlist.core.designsystem.component.Confetti
 import com.mwbm.clearlist.core.designsystem.component.CountdownPill
+import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
 import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
 import com.mwbm.clearlist.core.designsystem.component.ListMarker
+import com.mwbm.clearlist.core.designsystem.component.LocalHighContrastText
 import com.mwbm.clearlist.core.designsystem.component.MessageToast
+import com.mwbm.clearlist.core.designsystem.component.PersonAvatar
 import com.mwbm.clearlist.core.designsystem.component.PillChip
 import com.mwbm.clearlist.core.designsystem.component.ProgressRing
 import com.mwbm.clearlist.core.designsystem.component.QuickAddChipButton
@@ -195,6 +199,68 @@ class ComponentScreenshotTest(
                             secondLine = ItemSecondLine.of(style, false, isShared = true, addedText = "Added 5 min ago by Sam"),
                             compactMeta = "S · 51m",
                         )
+                    },
+                )
+            ComponentFrame(listBackground()) {
+                rows.forEach { (caption, row) ->
+                    Caption(caption)
+                    Box(Modifier.padding(horizontal = inset)) { row() }
+                }
+            }
+        }
+
+    /** Crossed out (iOS `ItemRow`, ViewsComponentsItemRow.swift): struck through and faded, the checkbox and assign control opaque. */
+    @Test
+    fun crossedOutItemRows() =
+        capture("item-row-crossed-out") {
+            val inset = ClearlistTheme.metrics.listDetail.rowSideInset
+            val groceries = GalleryLists.groceries.hex
+            val sam = AssignablePerson("Sam", colorHex = "#FF6B6B")
+            val rows: List<Pair<String, @Composable () -> Unit>> =
+                listOf(
+                    "crossed out" to { ItemRow("Milk", false, groceries, {}, isCrossedOut = true) },
+                    "shared: crossed out by Sam, emoji, quantity" to {
+                        ItemRow(
+                            "Bananas",
+                            false,
+                            groceries,
+                            {},
+                            emoji = "🍌",
+                            quantityText = "6",
+                            isCrossedOut = true,
+                            secondLine = ItemSecondLine.of(style, false, isCrossedOut = true, crossedOutBy = "Sam"),
+                            compactMeta = "S · 51m",
+                        )
+                    },
+                    "photo, link chip, no name: the usual line, dimmed" to {
+                        ItemRow(
+                            "Olive oil",
+                            false,
+                            groceries,
+                            {},
+                            quantityText = "500 ml",
+                            hasPhoto = true,
+                            isCrossedOut = true,
+                            secondLine = ItemSecondLine.of(style, false, dueText = "Due today, 18:00", isCrossedOut = true),
+                            link = ItemLinkChip("example.com", null) {},
+                        )
+                    },
+                    "assigned to Sam, crossed out: not mine, control stays opaque" to {
+                        ItemRow(
+                            "Order the cake",
+                            false,
+                            groceries,
+                            {},
+                            isMine = true,
+                            isCrossedOut = true,
+                            secondLine = ItemSecondLine.of(style, false, sam, isCrossedOut = true, crossedOutBy = "Sam"),
+                            assignControl = { PersonAvatar(sam, 24.dp) },
+                        )
+                    },
+                    "high-contrast text: 70%" to {
+                        CompositionLocalProvider(LocalHighContrastText provides true) {
+                            ItemRow("Milk", false, groceries, {}, isCrossedOut = true)
+                        }
                     },
                 )
             ComponentFrame(listBackground()) {

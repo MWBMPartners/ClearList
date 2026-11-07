@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ import com.mwbm.clearlist.core.designsystem.component.formBody
 import com.mwbm.clearlist.core.designsystem.component.formSecondaryText
 import com.mwbm.clearlist.core.model.AccentColors
 import com.mwbm.clearlist.core.model.AppColorScheme
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 
 /**
@@ -287,6 +289,118 @@ internal fun ListTypePicker(
         }
     }
 }
+
+/**
+ * "Cross Out With" (ViewsSettingsView.swift:754-757): the same menu `Picker` row as [ListTypePicker] without a leading
+ * symbol, Double Tap or Long-Press Menu, tagged `cross-out-gesture` (its accessibility identifier).
+ */
+@Composable
+internal fun CrossOutGesturePicker(
+    position: RowPosition,
+    selection: CrossOutGesture,
+    onPick: (CrossOutGesture) -> Unit,
+) {
+    val colors = ClearlistTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.settings_cross_out_with)
+    val chosen = crossOutGestureName(selection)
+    Box {
+        FormRow(
+            position,
+            Modifier
+                .clickable(role = Role.DropdownList) { open = true }
+                .clearAndSetSemantics {
+                    testTag = "cross-out-gesture"
+                    contentDescription = title
+                    stateDescription = chosen
+                    role = Role.DropdownList
+                },
+            vertical = PICKER_ROW_PADDING,
+        ) {
+            Layout(
+                content = {
+                    BasicText(title, style = formBody(colors.text))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(
+                            chosen,
+                            Modifier.weight(1f, fill = false),
+                            style = formBody(colors.accent),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Symbol("chevron.up.chevron.down", 13f, colors.accent)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { measurables, constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val label = measurables[0].measure(loose)
+                val value = measurables[1].measure(loose)
+                val gap = 8.dp.roundToPx()
+                if (label.width + gap + value.width <= constraints.maxWidth) {
+                    val height = maxOf(label.height, value.height)
+                    layout(constraints.maxWidth, height) {
+                        label.placeRelative(0, (height - label.height) / 2)
+                        value.placeRelative(constraints.maxWidth - value.width, (height - value.height) / 2)
+                    }
+                } else {
+                    // Stacked, as iOS lays out a value too wide to sit beside its label (as in [ListTypePicker]).
+                    val spacing = STACKED_SPACING.roundToPx()
+                    layout(constraints.maxWidth, label.height + spacing + value.height) {
+                        label.placeRelative(0, 0)
+                        value.placeRelative(0, label.height + spacing)
+                    }
+                }
+            }
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.widthIn(min = 250.dp),
+            shape = RoundedCornerShape(MENU_RADIUS),
+            containerColor = colors.surface,
+        ) {
+            for (gesture in CrossOutGesture.entries) {
+                val picked = gesture == selection
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                                if (picked) Symbol("checkmark", 14f, colors.text)
+                            }
+                            BasicText(
+                                crossOutGestureName(gesture),
+                                style = appText(17f, colors.text),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onPick(gesture)
+                    },
+                    modifier = Modifier.semantics { selected = picked },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A gesture's name (iOS `CrossOutGesture.label`, UtilitiesCrossOut.swift:24). */
+@Composable
+internal fun crossOutGestureName(gesture: CrossOutGesture): String =
+    stringResource(
+        if (gesture ==
+            CrossOutGesture.DOUBLE_TAP
+        ) {
+            R.string.settings_cross_out_double_tap
+        } else {
+            R.string.settings_cross_out_long_press
+        },
+    )
 
 /** A list type's name (iOS `ListType.displayName`, ModelsEnums.swift:23-31). */
 @Composable

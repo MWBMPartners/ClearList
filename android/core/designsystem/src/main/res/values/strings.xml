@@ -30,6 +30,9 @@
     <string name="item_has_photo">Has a photo</string>
     <string name="item_yours">Yours</string>
     <string name="item_collected_by">Collected by %1$s</string>
+    <!-- Crossed out (ServicesSharedListItemMerge.swift:373 for the second line; the row's value ViewsListDetailView.swift:882). -->
+    <string name="item_crossed_out_by">Crossed out by %1$s</string>
+    <string name="item_crossed_out">Crossed out</string>
     <!--
         The second line's due date beside who's getting it, and a note on its own or after the due date
         (ViewsComponentsItemRow.swift:167, :181): texts of their own beside the others, their separators in them.

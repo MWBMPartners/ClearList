@@ -78,6 +78,7 @@ import com.mwbm.clearlist.core.designsystem.Rgb
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.ClearlistBottomSheet
 import com.mwbm.clearlist.core.designsystem.component.ClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.CrossOutFade
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetsInPlace
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.StyleSectionTitle
@@ -86,6 +87,7 @@ import com.mwbm.clearlist.core.designsystem.component.SwipeActionsRow
 import com.mwbm.clearlist.core.designsystem.component.ToastVisibility
 import com.mwbm.clearlist.core.designsystem.component.UndoBar
 import com.mwbm.clearlist.core.designsystem.component.rememberClearlistSheetState
+import com.mwbm.clearlist.core.designsystem.component.rememberHighContrastText
 import com.mwbm.clearlist.core.designsystem.haptics.ClearlistHaptic
 import com.mwbm.clearlist.core.designsystem.haptics.rememberClearlistHaptics
 import com.mwbm.clearlist.core.featureslogic.ArchivedEntry
@@ -451,7 +453,16 @@ private fun ArchivedItemRow(
     val colors = tokens.colors
     val details = ArchivedListDetail.details(item, currencyCode, currentLocale())
     val label = (listOf(item.name) + details).joinToString(", ")
-    val state = stringResource(if (item.isChecked) R.string.archive_collected else R.string.archive_not_collected)
+    val state =
+        stringResource(
+            when {
+                item.isChecked -> R.string.archive_collected
+                item.isCrossedOut -> R.string.archive_crossed_out
+                else -> R.string.archive_not_collected
+            },
+        )
+    // Crossed out: struck through and faded, still in the list (iOS `ArchivedItemRow.fade`, :127-153).
+    val fade = CrossOutFade.alpha(item.isCrossedOut, rememberHighContrastText())
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -467,19 +478,20 @@ private fun ArchivedItemRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ItemEmoji.shown(item.emoji, item.name, remembered)?.let { emoji ->
-            BasicText(emoji, Modifier.alpha(if (item.isChecked) 0.45f else 1f), style = appText(22f, colors.text))
+            BasicText(emoji, Modifier.alpha(if (item.isChecked) 0.45f else fade), style = appText(22f, colors.text))
         }
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             BasicText(
                 item.name,
+                Modifier.alpha(fade),
                 style =
                     appText(17f, if (item.isChecked) colors.textSecondary else colors.text, FontWeight.SemiBold)
-                        .copy(textDecoration = if (item.isChecked) TextDecoration.LineThrough else null),
+                        .copy(textDecoration = if (item.isChecked || item.isCrossedOut) TextDecoration.LineThrough else null),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (details.isNotEmpty()) {
-                BasicText(details.joinToString(" · "), style = appText(13f, colors.textSecondary))
+                BasicText(details.joinToString(" · "), Modifier.alpha(fade), style = appText(13f, colors.textSecondary))
             }
         }
         Symbol(if (item.isChecked) "checkmark.circle.fill" else "circle", 22f, if (item.isChecked) accent else tokens.system.gray4)

@@ -36,6 +36,11 @@ public sealed interface ItemSecondLine {
         val name: String,
     ) : ItemSecondLine
 
+    /** "Crossed out by {name}" (iOS `ItemAttribution.crossedOutText(by:)`), the first branch while the item is crossed out. */
+    public data class CrossedOutBy(
+        val name: String,
+    ) : ItemSecondLine
+
     /** On a shared list outside Compact: "Added 5 min ago by Sam" (iOS `ItemAttribution.addedText`). */
     public data class Added(
         val text: String,
@@ -57,9 +62,13 @@ public sealed interface ItemSecondLine {
             checkedBy: String? = null,
             isShared: Boolean = false,
             addedText: String? = null,
+            isCrossedOut: Boolean = false,
+            crossedOutBy: String? = null,
         ): ItemSecondLine? {
             val note = notes?.let(SwiftText::trimmed).orEmpty()
+            val crossedOutName = if (isCrossedOut) crossedOutBy?.let(SwiftText::trimmed)?.takeIf { it.isNotEmpty() } else null
             return when {
+                crossedOutName != null -> CrossedOutBy(crossedOutName)
                 assignee != null && !isChecked -> Assignee(assignee, dueText, isOverdue)
                 !isChecked && (dueText != null || note.isNotEmpty()) -> DueAndNote(dueText, isOverdue, note)
                 !isChecked && recipeSource != null -> Recipe(recipeSource)

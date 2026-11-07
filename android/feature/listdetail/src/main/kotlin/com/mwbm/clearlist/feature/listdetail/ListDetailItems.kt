@@ -78,9 +78,11 @@ import com.mwbm.clearlist.core.featureslogic.DueText
 import com.mwbm.clearlist.core.featureslogic.ItemSection
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.sync.ItemAttribution
+import com.mwbm.clearlist.core.designsystem.R as DesignR
 
 /** A row's place in its section, for Soft's cards (iOS `RowPosition`). */
 internal typealias RowPosition = FormRowPosition
@@ -351,6 +353,13 @@ private fun ItemEntry(
     val context = LocalContext.current
     val openLinkLabel = stringResource(R.string.menu_open_link)
     val openLink = item.link?.takeIf { LinkUrl.displayHost(it) != null }?.let { link -> { context.openLink(link) } }
+    // Cross Out / Restore: an editor's, on an unchecked item (iOS `canCrossOut`, ViewsListDetailView.swift:915-919, :884-888).
+    val canCrossOut = canEdit && !item.isChecked
+    val crossOut = {
+        haptics(ClearlistHaptic.LIGHT)
+        actions.toggleCrossOut(item.id)
+    }
+    val crossOutLabel = stringResource(if (item.isCrossedOut) R.string.menu_restore_crossed_out else R.string.menu_cross_out)
     val whosGettingIt = stringResource(R.string.menu_whos_getting_it)
     var assigning by remember { mutableStateOf(false) }
     val assignMenu =
@@ -368,7 +377,6 @@ private fun ItemEntry(
         } else {
             buildList {
                 actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
-                openLink?.let { open -> add(MenuEntry(openLinkLabel, "safari") { open() }) }
                 if (canEdit) {
                     add(
                         MenuEntry(
@@ -377,13 +385,30 @@ private fun ItemEntry(
                             onClick = toggle,
                         ),
                     )
-                    if (content.roster.offersAssigning) add(MenuEntry(whosGettingIt, "person.crop.circle") { assigning = true })
+                }
+                if (canCrossOut) {
+                    add(MenuEntry(crossOutLabel, if (item.isCrossedOut) "arrow.uturn.backward" else "strikethrough", onClick = crossOut))
+                }
+                openLink?.let { open -> add(MenuEntry(openLinkLabel, "safari") { open() }) }
+                if (canEdit && content.roster.offersAssigning && !item.isCrossedOut) {
+                    add(MenuEntry(whosGettingIt, "person.crop.circle") { assigning = true })
                 }
                 delete?.let { add(MenuEntry(deleteLabel, "trash", destructive = true, divided = true, onClick = it)) }
             }
         }
     var menuOpen by remember { mutableStateOf(false) }
     val open = actions.onOpenItem
+    // Double Tap mode: only an unchecked item an editor can change, outside edit mode, waits for a second tap (iOS `usesDoubleTap`,
+    // ViewsListDetailView.swift:1551); anything else opens at once.
+    val doubleTapCrossesOut =
+        open != null && canCrossOut && state.crossOutGesture == CrossOutGesture.DOUBLE_TAP && !state.isReordering
+    // One block of TalkBack actions, Cross Out / Restore then Open Link (iOS `CrossOutRowAccessibility`).
+    val accessibilityActions =
+        buildList {
+            if (canCrossOut) add(CustomAccessibilityAction(crossOutLabel) { true.also { crossOut() } })
+            openLink?.let { open -> add(CustomAccessibilityAction(openLinkLabel) { true.also { open() } }) }
+        }
+    val crossedOutState = stringResource(DesignR.string.item_crossed_out).takeIf { item.isCrossedOut }
     Box(modifier) {
         SwipeActionsRow(
             Modifier.longPressMenu(menu.isNotEmpty()) { menuOpen = true },
@@ -392,7 +417,9 @@ private fun ItemEntry(
             onClick = open?.let { { it(item) } },
             // VoiceOver reads the row as "Milk, details" (ViewsListDetailView.swift:850), its checkbox apart.
             contentDescription = open?.let { stringResource(R.string.row_details, item.name) },
-            extraActions = openLink?.let { open -> listOf(CustomAccessibilityAction(openLinkLabel) { true.also { open() } }) }.orEmpty(),
+            extraActions = accessibilityActions,
+            onDoubleClick = crossOut.takeIf { doubleTapCrossesOut },
+            stateDescription = crossedOutState,
         ) {
             RowChrome(
                 position,
@@ -401,7 +428,13 @@ private fun ItemEntry(
                 item,
             ) {
                 ItemRowFor(item, content, state, onToggle = { if (canEdit) actions.toggle(item.id) }, labelledByRow = open != null) {
-                    if (canEdit && content.roster.showsControls && !item.isChecked) AssignButton(item, content, assign, someoneElse)
+                    if (canEdit &&
+                        content.roster.showsControls &&
+                        !item.isChecked &&
+                        !item.isCrossedOut
+                    ) {
+                        AssignButton(item, content, assign, someoneElse)
+                    }
                 }
             }
         }
@@ -479,9 +512,12 @@ internal fun ItemRowFor(
                 checkedBy = item.checkedBy,
                 isShared = list.isSharedRemotely,
                 addedText = addedText,
+                isCrossedOut = item.isCrossedOut,
+                crossedOutBy = item.crossedOutBy,
             ),
         compactMeta = ItemRowText.compactMeta(list.isSharedRemotely, item.isChecked, item.addedBy, item.createdAt, now),
         isMine = assignee?.isMe == true,
+        isCrossedOut = item.isCrossedOut,
         isNewFromCollaborator = item.id in state.recentlyChanged,
         labelledByRow = labelledByRow,
         link = if (link != null && host != null) ItemLinkChip(host, icon) { context.openLink(link) } else null,

@@ -20,6 +20,7 @@ import com.mwbm.clearlist.core.featureslogic.ListsTextExport
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.AnthropicKeyStore
 import com.mwbm.clearlist.core.network.DisplayNames
@@ -60,6 +61,8 @@ public data class SettingsState(
     val defaultAccentHex: String = AppSetting.DEFAULT_ACCENT_HEX.default,
     val currencyCode: String = AppSetting.CURRENCY_CODE.default,
     val defaultListType: ListType = AppSetting.DEFAULT_LIST_TYPE.default,
+    /** Lists ▸ Cross Out With (iOS `crossOutGestureRaw`, ViewsSettingsView.swift:754). */
+    val crossOutGesture: CrossOutGesture = AppSetting.CROSS_OUT_GESTURE.default,
     /** Each switch Settings shows, on or off. */
     val switches: Map<AppSetting<Boolean>, Boolean> = SettingsViewModel.SWITCHES.associateWith { it.default },
     val account: AccountRows = AccountRows(),
@@ -219,6 +222,7 @@ public class SettingsViewModel
                     AppSetting.DEFAULT_ACCENT_HEX,
                     AppSetting.CURRENCY_CODE,
                     AppSetting.DEFAULT_LIST_TYPE,
+                    AppSetting.CROSS_OUT_GESTURE,
                 ) + SWITCHES
         }
 
@@ -292,6 +296,7 @@ public class SettingsViewModel
                 defaultAccentHex = settings[AppSetting.DEFAULT_ACCENT_HEX],
                 currencyCode = settings[AppSetting.CURRENCY_CODE],
                 defaultListType = settings[AppSetting.DEFAULT_LIST_TYPE],
+                crossOutGesture = settings[AppSetting.CROSS_OUT_GESTURE],
                 switches = SWITCHES.associateWith { settings[it] },
             )
 
@@ -305,6 +310,8 @@ public class SettingsViewModel
         public fun setCurrency(code: String): Unit = write(AppSetting.CURRENCY_CODE, code)
 
         public fun setDefaultListType(type: ListType): Unit = write(AppSetting.DEFAULT_LIST_TYPE, type)
+
+        public fun setCrossOutGesture(gesture: CrossOutGesture): Unit = write(AppSetting.CROSS_OUT_GESTURE, gesture)
 
         public fun setSwitch(
             switch: AppSetting<Boolean>,

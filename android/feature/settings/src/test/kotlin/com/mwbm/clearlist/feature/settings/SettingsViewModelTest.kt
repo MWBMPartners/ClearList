@@ -49,6 +49,7 @@ import com.mwbm.clearlist.core.featureslogic.ShoppingPath
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
 import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListAlertKind
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.ListType
@@ -404,6 +405,21 @@ class SettingsViewModelTest {
             assertEquals("compact", stored["clearlist.appStyle"])
             assertEquals("dark", stored["clearlist.colorScheme"])
             assertEquals("general", stored["clearlist.defaultListType"])
+        }
+
+    @Test
+    fun `Cross Out With starts on Double Tap, is stored as iOS stores it, and follows a change made elsewhere`() =
+        runTest {
+            val screen = screen()
+            assertEquals(CrossOutGesture.DOUBLE_TAP, screen.state.crossOutGesture)
+            screen.vm.setCrossOutGesture(CrossOutGesture.LONG_PRESS)
+            eventually { screen.state.crossOutGesture == CrossOutGesture.LONG_PRESS }
+            assertEquals(CrossOutGesture.LONG_PRESS, screen.settings[AppSetting.CROSS_OUT_GESTURE])
+            screen.settings.set(AppSetting.CROSS_OUT_GESTURE, CrossOutGesture.DOUBLE_TAP)
+            eventually { screen.state.crossOutGesture == CrossOutGesture.DOUBLE_TAP }
+            screen.vm.setCrossOutGesture(CrossOutGesture.LONG_PRESS)
+            eventually { screen.state.crossOutGesture == CrossOutGesture.LONG_PRESS }
+            assertEquals("longPress", onDisk()["clearlist.crossOutGesture"])
         }
 
     @Test

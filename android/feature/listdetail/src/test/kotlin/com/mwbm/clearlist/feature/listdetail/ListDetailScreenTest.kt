@@ -216,7 +216,7 @@ class ListDetailScreenTest {
     @Test
     fun `swiping an item right collects it, and TalkBack offers Collect`() {
         show()
-        assertEquals(listOf("Collect"), row("Milk").fetchSemanticsNode().actionLabels())
+        assertEquals(listOf("Collect", "Cross Out"), row("Milk").fetchSemanticsNode().actionLabels())
         row("Milk").performTouchInput { swipeRight(startX = left + 10f, endX = left + 10f + 300.dp.toPx()) }
         compose.waitForIdle()
         assertEquals(listOf("toggle Milk"), calls)

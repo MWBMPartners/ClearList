@@ -448,7 +448,7 @@ private fun travelSection(
         footer = stringResource(R.string.settings_travel_footer),
     )
 
-// Lists (:738-749)
+// Lists (:743-763)
 
 @Composable
 private fun listsSection(
@@ -460,7 +460,9 @@ private fun listsSection(
         listOf(
             { position -> ListTypePicker(position, state.defaultListType, actions.setDefaultListType) },
             switchRow(state, actions, AppSetting.SMART_SUGGESTIONS, { stringResource(R.string.settings_smart_suggestions) }),
+            { position -> CrossOutGesturePicker(position, state.crossOutGesture, actions.setCrossOutGesture) },
         ),
+        footer = stringResource(R.string.settings_lists_footer),
     )
 
 // About (:828-861), with Android's Privacy Policy before Credits.

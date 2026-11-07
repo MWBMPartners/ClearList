@@ -96,6 +96,16 @@ class SettingsScreenshotTest(
         capture("settings-ai")
     }
 
+    /**
+     * Lists with its new Cross Out With row and the footer under it (M2; no iOS capture of it: iOS's pages don't scroll to
+     * it, so the header sits where Travel's does).
+     */
+    @Test
+    fun lists() {
+        scrolledTo("Lists", TRAVEL_HEADER_TOP, SettingsSamples.opened(style, dark))
+        capture("settings-lists")
+    }
+
     /** iOS `settings-routes-*`: the Learned Shopping Routes header where the iOS capture has it. */
     @Test
     fun routes() {
