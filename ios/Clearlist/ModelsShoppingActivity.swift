@@ -145,4 +145,49 @@ nonisolated struct EventCountdownAttributes: ActivityAttributes {
     }
 }
 
+/// Keeps an accent readable: the lowest-contrast list colours (Amber on white, navy on black)
+/// are mixed toward black or white, in 2% steps, until they reach `minimum` against the
+/// background. Pure maths on "#RRGGBB" strings, shared with the widget extension.
+nonisolated enum AccentContrast {
+    /// WCAG's bar for large text and graphics.
+    static let minimum = 3.0
+
+    private static func channels(_ hex: String) -> (Double, Double, Double) {
+        let digits = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return (0.5, 0.5, 0.5) }
+        return (Double(value >> 16 & 0xFF) / 255, Double(value >> 8 & 0xFF) / 255, Double(value & 0xFF) / 255)
+    }
+
+    private static func luminance(_ c: (Double, Double, Double)) -> Double {
+        func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
+    }
+
+    /// WCAG contrast ratio, 1...21.
+    static func ratio(_ a: String, _ b: String) -> Double {
+        let la = luminance(channels(a)), lb = luminance(channels(b))
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    static func hex(_ c: (Double, Double, Double)) -> String {
+        func byte(_ v: Double) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(c.0), byte(c.1), byte(c.2))
+    }
+
+    /// `hex`, or the nearest mix toward black (light background) or white (dark one) that
+    /// reaches `minimum` against `background`.
+    static func readable(_ hex: String, on background: String, minimum: Double = AccentContrast.minimum) -> String {
+        if ratio(hex, background) >= minimum { return hex }
+        let c = channels(hex)
+        let target: Double = luminance(channels(background)) > 0.5 ? 0 : 1
+        for step in 1...50 {
+            let t = Double(step) * 0.02
+            let mixed = (c.0 + (target - c.0) * t, c.1 + (target - c.1) * t, c.2 + (target - c.2) * t)
+            let candidate = Self.hex(mixed)
+            if ratio(candidate, background) >= minimum { return candidate }
+        }
+        return Self.hex((target, target, target))
+    }
+}
+
 #endif

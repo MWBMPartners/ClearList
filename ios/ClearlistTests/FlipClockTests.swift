@@ -95,14 +95,95 @@ import SwiftUI
         #expect(quiet.map { event.timeIntervalSince($0) } == [100, 60, 0])
     }
 
-    @Test func liveActivityRunsOnlyInTheFinalHour() {
-        #expect(EventCountdownWindow.isOpen(eventDate: now.addingTimeInterval(3_600), now: now))
-        #expect(!EventCountdownWindow.isOpen(eventDate: now.addingTimeInterval(3_601), now: now))
+    @Test func liveActivityRunsInsideActivityKitsEightHours() {
+        #expect(EventCountdownWindow.isOpen(eventDate: now.addingTimeInterval(8 * 3_600), now: now))
+        #expect(!EventCountdownWindow.isOpen(eventDate: now.addingTimeInterval(8 * 3_600 + 1), now: now))
         #expect(!EventCountdownWindow.isOpen(eventDate: now, now: now))
-        let picked = EventCountdownWindow.soonest([(id: "far", date: now.addingTimeInterval(7_200)),
-                                                   (id: "b", date: now.addingTimeInterval(1_800)),
+        let picked = EventCountdownWindow.soonest([(id: "far", date: now.addingTimeInterval(9 * 3_600)),
+                                                   (id: "b", date: now.addingTimeInterval(7_200)),
                                                    (id: "a", date: now.addingTimeInterval(600))], now: now)
         #expect(picked?.id == "a")
-        #expect(EventCountdownWindow.soonest([(id: "far", date: now.addingTimeInterval(7_200))], now: now) == nil)
+        #expect(EventCountdownWindow.soonest([(id: "far", date: now.addingTimeInterval(9 * 3_600))], now: now) == nil)
     }
+
+    @Test func spokenTextSpellsUnitsOut() {
+        #expect(clock(5, 12, 3)?.spokenText == "5 hours, 12 minutes, 3 seconds")
+        #expect(clock(1, 1, 1)?.spokenText == "1 hour, 1 minute, 1 second")
+        #expect(face(2 * 86_400 + 14 * 3_600 + 5 * 60)?.spokenText == "2 days, 14 hours, 5 minutes")
+        #expect(face(120 * 86_400)?.spokenText == "120 days, 0 hours, 0 minutes")
+        #expect(face(7 * 3_600 + 5, showsSeconds: false)?.spokenText == "7 hours, 0 minutes")
+        #expect(EventText.spokenCountdown(to: now.addingTimeInterval(5 * 3_600 + 12 * 60 + 3), now: now) == "5 hours, 12 minutes, 3 seconds")
+        #expect(EventText.spokenCountdown(to: now, now: now) == nil)
+    }
+
+    // MARK: Live Activity planner
+
+    private func event(_ id: String, in seconds: TimeInterval, name: String = "Trip", hex: String = "#FFCC00") -> EventCountdownEvent {
+        EventCountdownEvent(id: id, name: name, emoji: "🧳", accentColorHex: hex, date: now.addingTimeInterval(seconds))
+    }
+    private func running(_ activity: String, _ e: EventCountdownEvent) -> EventCountdownPlanner.Running {
+        .init(activityID: activity, event: e)
+    }
+
+    @Test func plannerStartsForTheSoonestEventInsideTheWindow() {
+        let plan = EventCountdownPlanner.plan(events: [event("far", in: 9 * 3_600), event("b", in: 7_200), event("a", in: 600)], running: [], now: now)
+        #expect(plan.start?.id == "a" && plan.end.isEmpty && plan.update == nil)
+    }
+
+    @Test func plannerEndsWhenNothingQualifiesOrAnotherListIsSoonest() {
+        let old = event("a", in: 600)
+        #expect(EventCountdownPlanner.plan(events: [], running: [running("x", old)], now: now).end == ["x"])
+        #expect(EventCountdownPlanner.plan(events: [event("a", in: -5)], running: [running("x", old)], now: now).end == ["x"])
+        let other = EventCountdownPlanner.plan(events: [event("b", in: 300), old], running: [running("x", old)], now: now)
+        #expect(other.end == ["x"] && other.start?.id == "b")
+    }
+
+    @Test func plannerUpdatesWhenTheDateMovesAndLeavesAnUnchangedOneAlone() {
+        let was = event("a", in: 600)
+        let moved = event("a", in: 900)
+        let update = EventCountdownPlanner.plan(events: [moved], running: [running("x", was)], now: now)
+        #expect(update.update?.activityID == "x" && update.update?.date == moved.date && update.end.isEmpty && update.start == nil)
+        #expect(EventCountdownPlanner.plan(events: [was], running: [running("x", was)], now: now) == .init())
+    }
+
+    @Test func plannerRestartsWhenTheFixedAttributesDiffer() {
+        let was = event("a", in: 600)
+        for changed in [event("a", in: 600, name: "Renamed"), event("a", in: 600, hex: "#5856D6")] {
+            let plan = EventCountdownPlanner.plan(events: [changed], running: [running("x", was)], now: now)
+            #expect(plan.end == ["x"] && plan.start == changed && plan.update == nil)
+        }
+    }
+
+    // MARK: Contrast
+
+    @Test func readableAccentReachesThreeToOne() {
+        #expect(AccentContrast.ratio("#FFCC00", "#FFFFFF") < 3)
+        for hex in ["#FFCC00", "#FF9500", "#34C759", "#5856D6", "#000080", "#FFFF00"] {
+            #expect(AccentContrast.ratio(AccentContrast.readable(hex, on: "#FFFFFF"), "#FFFFFF") >= 3, "\(hex) on white")
+            #expect(AccentContrast.ratio(AccentContrast.readable(hex, on: "#000000"), "#000000") >= 3, "\(hex) on black")
+        }
+        #expect(AccentContrast.readable("#5856D6", on: "#FFFFFF") == "#5856D6")
+    }
+
+    #if canImport(UIKit)
+    /// The digits' colour (the list's ink) against the card, resolved per mode, for the
+    /// lightest and darkest palette colours in every style.
+    @Test func digitInkReachesThreeToOneOnTheCardInEveryStyle() {
+        func resolved(_ color: Color, _ dark: Bool) -> String {
+            let ui = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return AccentContrast.hex((Double(r), Double(g), Double(b)))
+        }
+        for style in AppStyle.allCases {
+            let theme = Theme.theme(for: style)
+            for hex in ["#FFCC00", "#FF9500", "#34C759", "#5856D6", "#007AFF", "#FF2D55"] {
+                for dark in [false, true] {
+                    let ratio = AccentContrast.ratio(resolved(theme.listColors(hex).ink, dark), resolved(theme.surface, dark))
+                    #expect(ratio >= 3, "\(style) \(hex) dark=\(dark): \(ratio)")
+                }
+            }
+        }
+    }
+    #endif
 }

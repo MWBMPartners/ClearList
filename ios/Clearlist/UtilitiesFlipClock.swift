@@ -44,6 +44,15 @@ nonisolated struct FlipClockFace: Equatable {
         let unit: FlipClockUnit
         /// Most significant first; at least two digits ("05"), more for 100+ days.
         let digits: [Int]
+
+        /// The group's cards, ids "unit.place" (place 0 is the ones digit).
+        var cards: [FlipClockCard] {
+            digits.enumerated().map { index, digit in
+                FlipClockCard(id: "\(unit.rawValue).\(digits.count - 1 - index)", digit: digit)
+            }
+        }
+
+        var value: Int { digits.reduce(0) { $0 * 10 + $1 } }
     }
 
     let groups: [Group]
@@ -72,11 +81,15 @@ nonisolated struct FlipClockFace: Equatable {
 
     /// Every card, left to right.
     var cards: [FlipClockCard] {
-        groups.flatMap { group in
-            group.digits.enumerated().map { index, digit in
-                FlipClockCard(id: "\(group.unit.rawValue).\(group.digits.count - 1 - index)", digit: digit)
-            }
-        }
+        groups.flatMap(\.cards)
+    }
+
+    /// What VoiceOver reads, units spelled out: "2 days, 14 hours, 5 minutes", "5 hours, 12 minutes, 3 seconds".
+    var spokenText: String {
+        groups.map { group in
+            let noun = String(group.unit.rawValue.dropLast())
+            return "\(group.value) \(noun)\(group.value == 1 ? "" : "s")"
+        }.joined(separator: ", ")
     }
 
     /// The same moment as text: "2d 14h 05m" is "02:14:05" here, "07:00:05" in the final day.
@@ -115,17 +128,67 @@ nonisolated enum FlipClockMotion: Equatable {
     }
 }
 
-/// When the event's Live Activity runs: the final hour before the event, until the moment arrives.
+/// When the event's Live Activity runs: from when the app last runs inside ActivityKit's
+/// 8-hour limit until the moment arrives (the activity is stale then and shows "It's time!";
+/// the next sync ends it). Push-to-start is out of scope, so an event further away than 8 h
+/// starts its activity the first time the app syncs inside the window.
 nonisolated enum EventCountdownWindow {
-    static let length: TimeInterval = 3_600
+    static let length: TimeInterval = 8 * 3_600
 
     static func isOpen(eventDate: Date, now: Date = .now) -> Bool {
         let remaining = eventDate.timeIntervalSince(now)
         return remaining > 0 && remaining <= length
     }
 
-    /// The one event to show on the lock screen: the soonest inside its final hour.
+    /// The one event to show on the lock screen: the soonest inside the window.
     static func soonest<ID: Hashable>(_ events: [(id: ID, date: Date)], now: Date = .now) -> (id: ID, date: Date)? {
         events.filter { isOpen(eventDate: $0.date, now: now) }.min { $0.date < $1.date }
+    }
+}
+
+/// A list's event as the Live Activity sees it.
+nonisolated struct EventCountdownEvent: Equatable {
+    let id: String, name: String, emoji: String, accentColorHex: String, date: Date
+}
+
+/// What `EventCountdownActivityService.sync` does, decided without ActivityKit.
+nonisolated enum EventCountdownPlanner {
+    struct Running: Equatable {
+        let activityID: String
+        let event: EventCountdownEvent
+    }
+
+    struct Plan: Equatable {
+        var end: [String] = []
+        var update: (activityID: String, date: Date)?
+        var start: EventCountdownEvent?
+
+        static func == (a: Plan, b: Plan) -> Bool {
+            a.end == b.end && a.start == b.start && a.update?.activityID == b.update?.activityID && a.update?.date == b.update?.date
+        }
+    }
+
+    /// - End everything when no event qualifies, and anything running for another list.
+    /// - Same list, same name/emoji/colour: update when the date moved, else nothing.
+    /// - Same list but the attributes (fixed once started) differ: end and start again.
+    static func plan(events: [EventCountdownEvent], running: [Running], now: Date = .now) -> Plan {
+        var plan = Plan()
+        guard let pick = EventCountdownWindow.soonest(events.map { (id: $0.id, date: $0.date) }, now: now),
+              let target = events.first(where: { $0.id == pick.id && $0.date == pick.date }) else {
+            plan.end = running.map(\.activityID)
+            return plan
+        }
+        let mine = running.filter { $0.event.id == target.id }
+        plan.end = running.filter { $0.event.id != target.id }.map(\.activityID)
+        if let keep = mine.first(where: {
+            $0.event.name == target.name && $0.event.emoji == target.emoji && $0.event.accentColorHex == target.accentColorHex
+        }) {
+            plan.end += mine.filter { $0.activityID != keep.activityID }.map(\.activityID)
+            if keep.event.date != target.date { plan.update = (keep.activityID, target.date) }
+        } else {
+            plan.end += mine.map(\.activityID)
+            plan.start = target
+        }
+        return plan
     }
 }

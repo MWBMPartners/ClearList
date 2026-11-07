@@ -85,6 +85,11 @@ enum EventText {
         if !showsSeconds { return String(format: "%dh %02dm", hours, minutes) }
         return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
     }
+
+    /// What VoiceOver reads for `liveCountdown`, units spelled out: "5 hours, 12 minutes, 3 seconds".
+    static func spokenCountdown(to date: Date, now: Date = .now, showsSeconds: Bool = true) -> String? {
+        FlipClockFace(to: date, now: now, showsSeconds: showsSeconds)?.spokenText
+    }
 }
 
 // MARK: - Countdown Pill
@@ -124,14 +129,15 @@ struct CountdownPill: View {
     let date: Date
     let accentColor: Color
 
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
     @State private var showConfetti = false
 
     var body: some View {
         TimelineView(CountdownSchedule(date: date)) { context in
             let phase = EventPhase(date: date, now: context.date)
-            // Seconds only while the system updates every second (not always-on).
-            let text = EventText.liveCountdown(to: date, now: context.date,
-                                               showsSeconds: context.cadence <= .seconds)
+            // Seconds except on the always-on display.
+            let showsSeconds = !luminanceReduced
+            let text = EventText.liveCountdown(to: date, now: context.date, showsSeconds: showsSeconds)
             if phase != .over {
                 HStack(spacing: 5) {
                     Image(systemName: text == nil ? "party.popper.fill" : "timer")
@@ -143,7 +149,8 @@ struct CountdownPill: View {
                         .animation(.snappy(duration: 0.2), value: text)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(text.map { "Countdown: \($0)" } ?? "Event time reached")
+                .accessibilityLabel(EventText.spokenCountdown(to: date, now: context.date, showsSeconds: showsSeconds)
+                    .map { "Countdown: \($0)" } ?? "Event time reached")
                 .foregroundStyle(accentColor)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -183,7 +190,7 @@ struct ListEventCard: View {
                 if let date = list.eventDate {
                     // Live countdown to the big moment — just for fun.
                     if EventPhase(date: date) != .over {
-                        FlipClockView(date: date, accent: accentColor)
+                        FlipClockView(date: date, accentHex: list.accentColorHex)
                     }
                     HStack(spacing: 6) {
                         Image(systemName: "calendar")

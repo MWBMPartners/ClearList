@@ -17,7 +17,8 @@ final class StylesAndKindsUITests: XCTestCase {
             let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
             XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(style): the list header has a countdown")
             XCTAssertTrue(clock.label.hasPrefix("Countdown: "), "\(style): \(clock.label)")
-            XCTAssertEqual(clock.label.filter { $0 == ":" }.count, 3, "\(style): the final day ticks seconds: \(clock.label)")
+            XCTAssertTrue(clock.label.range(of: #"^Countdown: 5 hours, 1[12] minutes, \d+ seconds?$"#, options: .regularExpression) != nil,
+                          "\(style): the final day is spelled out with seconds: \(clock.label)")
             capture("Flip clock in \(style)", app: app)
             app.terminate()
         }
@@ -25,7 +26,21 @@ final class StylesAndKindsUITests: XCTestCase {
             let app = launch(["-ClearlistGallery", "countdown", "-UIPreferredContentSizeCategoryName", size])
             let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
             XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(name): the countdown shows")
+            XCTAssertTrue(clock.label.contains("seconds") || clock.label.contains("second"), "\(name): seconds show at every size: \(clock.label)")
             capture("Flip clock at \(name)", app: app)
+            app.terminate()
+        }
+    }
+
+    /// Dark mode and a right-to-left language: the digits keep their order and stay readable.
+    @MainActor
+    func testFlipClockCountdownInDarkModeAndRightToLeft() {
+        for (name, extra) in [("dark", ["-AppleInterfaceStyle", "Dark"]),
+                              ("rtl", ["-AppleLanguages", "(ar)", "-AppleLocale", "ar_SA"])] {
+            let app = launch(["-ClearlistGallery", "countdown"] + extra)
+            let clock = app.descendants(matching: .any)["event-countdown"].firstMatch
+            XCTAssertTrue(clock.waitForExistence(timeout: 15), "\(name): the countdown shows")
+            capture("Flip clock \(name)", app: app)
             app.terminate()
         }
     }

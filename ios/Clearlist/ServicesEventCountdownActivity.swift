@@ -2,9 +2,11 @@
 //  ServicesEventCountdownActivity.swift
 //  Clearlist
 //
-//  The Live Activity for the final hour before a list's event: started while the app
-//  is open once the event is within an hour, kept on the soonest event, moved if the
-//  event moves, and ended when it arrives or is cancelled.
+//  The Live Activity for an event inside ActivityKit's 8-hour limit: started or moved
+//  whenever the app syncs (on leaving the app, and in the companion refresh) while the
+//  soonest event is within 8 h, kept on that event, and ended when the event is cleared,
+//  moved out of the window, or has passed (stale at the event, "It's time!", ended by the
+//  next sync). Decisions live in `EventCountdownPlanner`.
 //
 
 import Foundation
@@ -17,36 +19,40 @@ final class EventCountdownActivityService {
     static let shared = EventCountdownActivityService()
     private init() {}
 
-    struct Event { let id: String, name: String, emoji: String, accentColorHex: String, date: Date }
+    typealias Event = EventCountdownEvent
 
-    /// Brings the activity in line with `events`: one for the soonest event inside its final hour.
+    /// Brings the activity in line with `events`: one for the soonest event inside the window.
     func sync(_ events: [Event], now: Date = .now) {
-        let target = EventCountdownWindow.soonest(events.map { (id: $0.id, date: $0.date) }, now: now)
-            .flatMap { pick in events.first { $0.id == pick.id } }
-        let running = Activity<EventCountdownAttributes>.activities
-        guard let target else {
-            end(running.map(\.id))
-            return
+        let running = Activity<EventCountdownAttributes>.activities.map { activity in
+            EventCountdownPlanner.Running(
+                activityID: activity.id,
+                event: Event(id: activity.attributes.listID, name: activity.attributes.listName,
+                             emoji: activity.attributes.listEmoji, accentColorHex: activity.attributes.accentColorHex,
+                             date: activity.content.state.eventDate))
         }
-        end(running.filter { $0.attributes.listID != target.id }.map(\.id))
-        let content = Self.content(for: target.date)
-        if let same = running.first(where: { $0.attributes.listID == target.id }) {
-            guard same.content.state.eventDate != target.date else { return }
-            Task { await same.update(content) }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+        let plan = EventCountdownPlanner.plan(events: events, running: running, now: now)
+        end(plan.end)
+        if let update = plan.update,
+           let activity = Activity<EventCountdownAttributes>.activities.first(where: { $0.id == update.activityID }) {
+            let content = Self.content(for: update.date, now: now)
+            Task { await activity.update(content) }
+        }
+        if let target = plan.start, ActivityAuthorizationInfo().areActivitiesEnabled {
             let attributes = EventCountdownAttributes(listID: target.id, listName: target.name,
                                                       listEmoji: target.emoji, accentColorHex: target.accentColorHex)
             do {
-                _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                _ = try Activity.request(attributes: attributes, content: Self.content(for: target.date, now: now), pushType: nil)
             } catch {
                 print("[EventCountdownActivityService] Failed to start Live Activity: \(error.localizedDescription)")
             }
         }
     }
 
-    /// Stale a minute after the moment, so it never lingers looking live.
-    private static func content(for date: Date) -> ActivityContent<EventCountdownAttributes.ContentState> {
-        ActivityContent(state: .init(eventDate: date), staleDate: date.addingTimeInterval(60))
+    /// Stale at the event, so the lock screen shows "It's time!" even if the app never runs
+    /// again; more relevant in the final hour when several activities compete.
+    static func content(for date: Date, now: Date) -> ActivityContent<EventCountdownAttributes.ContentState> {
+        ActivityContent(state: .init(eventDate: date), staleDate: date,
+                        relevanceScore: date.timeIntervalSince(now) <= 3_600 ? 100 : 50)
     }
 
     private func end(_ ids: [String]) {
@@ -65,7 +71,7 @@ final class EventCountdownActivityService {
 final class EventCountdownActivityService {
     static let shared = EventCountdownActivityService()
     private init() {}
-    struct Event { let id: String, name: String, emoji: String, accentColorHex: String, date: Date }
+    typealias Event = EventCountdownEvent
     func sync(_ events: [Event], now: Date = .now) {}
 }
 

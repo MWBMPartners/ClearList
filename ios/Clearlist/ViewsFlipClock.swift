@@ -11,12 +11,16 @@
 import SwiftUI
 
 /// A flip clock counting down to `date`. Ticks with `CountdownSchedule` (each second
-/// in the final day, each minute otherwise and whenever the system updates rarely),
-/// plays the celebration at zero, and reads aloud as "Countdown: <text>".
+/// in the final day, each minute otherwise),
+/// plays the celebration at zero, and reads aloud as "Countdown: 5 hours, 12 minutes, 3 seconds".
 struct FlipClockView: View {
     let date: Date
-    let accent: Color
+    /// The list's colour; the digits use its darker "ink" shade for the style, which
+    /// keeps light colours such as Amber at 3:1 or better against the card.
+    let accentHex: String
     var style: AppStyle = StyleStore.shared.style
+
+    private var accent: Color { Theme.theme(for: style).listColors(accentHex).ink }
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -36,18 +40,23 @@ struct FlipClockView: View {
     private var clock: some View {
         TimelineView(CountdownSchedule(date: date)) { context in
             let phase = EventPhase(date: date, now: context.date)
-            let showsSeconds = context.cadence <= .seconds || !luminanceReduced
+            // Seconds except on the always-on display (`context.cadence` says nothing useful).
+            let showsSeconds = !luminanceReduced
             let face = FlipClockFace(to: date, now: context.date, showsSeconds: showsSeconds)
             let secondsLeft = date.timeIntervalSince(context.date)
             Group {
                 if phase != .over {
                     if let face {
-                        FlipClockFaceView(face: face, accent: accent, theme: Theme.theme(for: style),
-                                          motion: .resolve(reduceMotion: reduceMotion),
-                                          pulsing: FlipClockMotion.pulses(secondsLeft: secondsLeft, reduceMotion: reduceMotion))
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Countdown: \(EventText.liveCountdown(to: date, now: context.date, showsSeconds: showsSeconds) ?? face.text)")
-                            .accessibilityAddTraits(.updatesFrequently)
+                        // Too wide for the row (1000 days at the largest sizes on a small phone): the pill.
+                        ViewThatFits(in: .horizontal) {
+                            FlipClockFaceView(face: face, accent: accent, theme: Theme.theme(for: style),
+                                              motion: .resolve(reduceMotion: reduceMotion),
+                                              pulsing: FlipClockMotion.pulses(secondsLeft: secondsLeft, reduceMotion: reduceMotion))
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Countdown: \(face.spokenText)")
+                                .accessibilityAddTraits(.updatesFrequently)
+                            CountdownPill(date: date, accentColor: accent)
+                        }
                     } else {
                         timeReached
                     }
@@ -93,6 +102,8 @@ private struct FlipClockFaceView: View {
     let pulsing: Bool
 
     @ScaledMetric(relativeTo: .title) private var fontSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 11
+    @ScaledMetric(relativeTo: .title) private var dotSize: CGFloat = 3
 
     private var cardSize: CGSize { CGSize(width: fontSize * 0.84, height: fontSize * 1.18) }
 
@@ -102,30 +113,36 @@ private struct FlipClockFaceView: View {
                 if index > 0 { colon }
                 VStack(spacing: 4) {
                     HStack(spacing: 3) {
-                        ForEach(Array(group.digits.enumerated()), id: \.offset) { position, digit in
-                            FlipDigitCard(digit: digit, accent: accent, theme: theme, motion: motion,
+                        // Keyed by "unit.place", so only a digit that changed is the same card.
+                        ForEach(group.cards) { card in
+                            FlipDigitCard(digit: card.digit, accent: accent, theme: theme, motion: motion,
                                           size: cardSize, fontSize: fontSize)
-                                .id("\(group.unit.rawValue).\(group.digits.count - 1 - position)")
                         }
                     }
                     Text(group.unit.label)
-                        .font(.app(size: 11, weight: .medium))
+                        .font(.app(size: captionSize, weight: .medium))
                         .textCase(theme.capitalHeaders ? .uppercase : nil)
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                .scaleEffect(pulsing && group.unit == .seconds ? FlipClockMotion.pulseScale : 1)
-                .animation(pulsing ? .easeOut(duration: 0.18) : nil, value: pulsing ? face.text : "")
+                .keyframeAnimator(initialValue: 1.0, trigger: pulsing && group.unit == .seconds ? face.text : "") { content, scale in
+                    content.scaleEffect(scale)
+                } keyframes: { _ in
+                    // Swell and settle once per second through the final 10 s.
+                    CubicKeyframe(FlipClockMotion.pulseScale, duration: 0.12)
+                    CubicKeyframe(1, duration: 0.3)
+                }
             }
         }
-        .fixedSize()
+        // Digits read left to right in every language.
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var colon: some View {
         VStack(spacing: fontSize * 0.2) {
-            Circle().frame(width: 3, height: 3)
-            Circle().frame(width: 3, height: 3)
+            Circle().frame(width: dotSize, height: dotSize)
+            Circle().frame(width: dotSize, height: dotSize)
         }
         .foregroundStyle(theme.textTertiary)
         .frame(height: cardSize.height)
@@ -186,7 +203,7 @@ private struct FlipDigitCard: View {
     }
 
     private var hinge: some View {
-        Rectangle().fill(theme.canvas).frame(height: 1)
+        Rectangle().fill(theme.separator).frame(height: 1)
     }
 
     private var shape: RoundedRectangle {
@@ -250,9 +267,9 @@ private struct FlipFlap: View, Animatable {
 
 #Preview("Flip clock") {
     VStack(alignment: .leading, spacing: 20) {
-        FlipClockView(date: Date().addingTimeInterval(3 * 86_400 + 2 * 3_600 + 30 * 60), accent: .indigo)
-        FlipClockView(date: Date().addingTimeInterval(5 * 3_600 + 12 * 60 + 8), accent: .pink)
-        FlipClockView(date: Date().addingTimeInterval(14), accent: .orange)
+        FlipClockView(date: Date().addingTimeInterval(3 * 86_400 + 2 * 3_600 + 30 * 60), accentHex: "#5856D6")
+        FlipClockView(date: Date().addingTimeInterval(5 * 3_600 + 12 * 60 + 8), accentHex: "#FF2D55")
+        FlipClockView(date: Date().addingTimeInterval(14), accentHex: "#FFCC00")
     }
     .padding()
 }
