@@ -1379,12 +1379,23 @@ struct ListDetailView: View {
     }
 
     /// The item a chip or "More" tap bumps instead of adding a duplicate: one still
-    /// to get with the same name. A collected one is left alone (a new row is added).
+    /// to get (or crossed out) with the same name. A collected one is left alone (a
+    /// new row is added).
     static func incrementTarget(named name: String, in list: ClearList, context: ModelContext) -> ListItem? {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return list.items.first {
             ListViewSafety.isAvailable($0, in: context) && !$0.isChecked
                 && $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
+    }
+
+    /// A chip for an item already on the list: a crossed-out one comes back as it
+    /// was (decision D5), anything else gets one more.
+    static func bumpOrRestore(_ item: ListItem) {
+        if item.isCrossedOut {
+            item.clearCrossOut()
+        } else {
+            item.quantity = ServerBounds.quantity(item.quantity + 1)
         }
     }
 
@@ -1549,7 +1560,7 @@ struct ListDetailView: View {
             insertItem(name: name, category: category)
             return
         }
-        withAnimation { existing.quantity = ServerBounds.quantity(existing.quantity + 1) }
+        withAnimation { Self.bumpOrRestore(existing) }
         list.markAsUpdated()
         if list.isSharedRemotely { syncEngine.pushItem(existing, listID: list.id) }
     }

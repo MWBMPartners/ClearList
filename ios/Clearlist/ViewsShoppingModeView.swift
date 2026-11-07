@@ -49,19 +49,21 @@ enum ShoppingItemOrdering {
         }
     }
 
-    /// Unchecked rows plus rows still flashing after a check-off.
+    /// Unchecked rows plus rows still flashing after a check-off. Crossed-out rows
+    /// stay (dimmed, still swipeable to collect).
     static func visibleItems<Item: ShoppingModeItem>(_ items: [Item], recentlyChecked: Set<Item.ID>) -> [Item] {
         items.filter { !$0.isChecked || recentlyChecked.contains($0.id) }
     }
 
     /// The item you're on: the first row still to get, in route order, with its
     /// aisle and the row after it. A row flashing after its tick is already
-    /// got, so the next one takes over at once. Nil when everything is got.
+    /// got, so the next one takes over at once; a crossed-out row isn't to get.
+    /// Nil when everything is got.
     static func focus<Item: ShoppingModeItem>(
         in sections: [(category: AisleCategory, items: [Item])]
     ) -> ShoppingFocus<Item>? {
         let toGet = sections.flatMap { section in
-            section.items.filter { !$0.isChecked }.map { (section.category, $0) }
+            section.items.filter { !$0.isChecked && !$0.isCrossedOut }.map { (section.category, $0) }
         }
         guard let first = toGet.first else { return nil }
         return ShoppingFocus(current: first.1, aisle: first.0, next: toGet.dropFirst().first?.1)
@@ -216,7 +218,7 @@ struct ShoppingModeView: View {
                 accentColor: accentColor,
                 sections: uncheckedSections,
                 collected: checkedItems,
-                totalCount: list.totalCount,
+                totalCount: list.countedCount,
                 flashingIDs: justCheckedIDs,
                 showsLearnedRoute: showsLearnedRoute,
                 showsBasket: true,
@@ -256,7 +258,7 @@ struct ShoppingModeView: View {
                 #endif
             }
             // Also catches check-offs applied from the companion queue or by collaborators.
-            .onChange(of: [list.checkedCount, list.totalCount]) {
+            .onChange(of: [list.checkedCount, list.countedCount]) {
                 updateLiveActivity()
             }
             .task {
@@ -343,10 +345,10 @@ struct ShoppingModeView: View {
     private func showTripSummary() {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
         summaryCollected = list.checkedCount
-        summaryTotal     = list.totalCount
+        summaryTotal     = list.countedCount
         ShoppingActivityService.shared.end(
             checkedCount: list.checkedCount,
-            total:        list.totalCount
+            total:        list.countedCount
         )
         activityEnded = true
         withAnimation { showSummary = true }
@@ -403,12 +405,13 @@ struct ShoppingModeView: View {
     }
 
     /// The island shows the first aisle that still has unchecked items: a row still
-    /// flashing after its check-off must not hold it on a finished aisle.
+    /// flashing after its check-off must not hold it on a finished aisle, nor a
+    /// crossed-out row (the Live Activity leaves them out).
     private func updateLiveActivity() {
         guard !activityEnded, ListViewSafety.isAvailable(list, in: modelContext) else { return }
         // Dedup/order once and reuse — fires on every check-off, so avoid the
         // extra uniqueByID + re-group `sections(_:)` would otherwise do.
-        let rows = self.rows
+        let rows = self.rows.filter { !$0.isCrossedOut }
         let currentSection = ShoppingItemOrdering.sections(
             rows,
             recentlyChecked: [],
@@ -424,7 +427,7 @@ struct ShoppingModeView: View {
         guard ListViewSafety.isAvailable(list, in: modelContext) else { dismiss(); return }
         guard !tripFinished else { dismiss(); return }
         tripFinished = true
-        ShoppingTrip.finish([list], checkOffSequence: checkOffSequence, itemCount: list.totalCount, in: modelContext)
+        ShoppingTrip.finish([list], checkOffSequence: checkOffSequence, itemCount: list.countedCount, in: modelContext)
         checkOffSequence = []
 
         // Offer to save store location if authorized and no nearby store exists
@@ -451,6 +454,8 @@ protocol ShoppingModeItem: Identifiable {
     var shownEmoji: String? { get }
     var category: AisleCategory { get }
     var isChecked: Bool { get }
+    /// Shown dimmed and struck through, never counted (a combined row never is).
+    var isCrossedOut: Bool { get }
     var quantityText: String { get }
     /// Secondary line under the name, if any.
     var shoppingSubtitle: String? { get }
@@ -469,7 +474,10 @@ extension ListItem: ShoppingModeItem {
 
 enum ShoppingLiveActivity {
     /// Pushes progress, the basket estimate and the current aisle's first five rows.
+    /// Crossed-out rows are left out of every count and row.
     static func update<Item: ShoppingModeItem>(items: [Item], currentSection: (category: AisleCategory, items: [Item])?) {
+        let items = items.filter { !$0.isCrossedOut }
+        let currentSection = currentSection.map { (category: $0.category, items: $0.items.filter { !$0.isCrossedOut }) }
         let checked = items.filter(\.isChecked)
         let estimatedTotal = checked.flatMap(\.basketPrices).moneySum
 
@@ -501,8 +509,9 @@ enum ShoppingLiveActivity {
     }
 
     /// Aisles whose every row is checked; an aisle with one row ticked is not done yet.
+    /// Crossed-out rows are left out, so they neither hold an aisle open nor make one.
     static func completedAisles<Item: ShoppingModeItem>(_ items: [Item]) -> Int {
-        Dictionary(grouping: items, by: \.category).values.filter { $0.allSatisfy(\.isChecked) }.count
+        Dictionary(grouping: items.filter { !$0.isCrossedOut }, by: \.category).values.filter { $0.allSatisfy(\.isChecked) }.count
     }
 }
 

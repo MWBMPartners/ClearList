@@ -248,13 +248,20 @@ extension ClearList {
     }
 
     /// Un-ticks what was ticked before the reset at `due` (keeping the items and
-    /// who's doing them). Ticks made since belong to the new cycle and stay, so
-    /// running the same reset twice (two of the owner's devices) changes nothing.
+    /// who's doing them), and restores what was crossed out before it. Ticks and
+    /// cross-outs made since belong to the new cycle and stay, so running the
+    /// same reset twice (two of the owner's devices) changes nothing.
     func resetForNewCycle(due: Date = Date(), now: Date = Date()) {
-        for item in items where item.isChecked && (item.checkedAt ?? .distantPast) < due {
-            item.isChecked = false
-            item.checkedAt = nil
-            item.checkedBy = nil
+        for item in items {
+            if item.isChecked && (item.checkedAt ?? .distantPast) < due {
+                item.isChecked = false
+                item.checkedAt = nil
+                item.checkedBy = nil
+                // An untick never brings a leftover cross-out back (as `toggleChecked`).
+                item.clearCrossOut()
+            } else if let crossedOutAt = item.crossedOutAt, crossedOutAt < due {
+                item.clearCrossOut()
+            }
         }
         completedAt = nil
         lastResetAt = now
@@ -265,30 +272,47 @@ extension ClearList {
 // MARK: - Computed Properties
 
 extension ClearList {
-    /// Number of unchecked items
+    /// Items still to get: neither checked nor crossed out (`ListItem.isOpen`).
+    /// Every "remaining" / "N to get" count uses this.
     var uncheckedCount: Int {
-        items.filter { !$0.isChecked }.count
+        items.filter(\.isOpen).count
     }
     
     /// Number of checked items
     var checkedCount: Int {
         items.filter { $0.isChecked }.count
     }
-    
-    /// Progress as a value between 0 and 1
-    var progress: Double {
-        guard !items.isEmpty else { return 0 }
-        return Double(checkedCount) / Double(items.count)
+
+    /// The items that count toward "c of t" and progress: every item but the
+    /// crossed-out ones (a checked item always counts, as a tick wins).
+    var countedCount: Int {
+        items.filter { !$0.isCrossedOut }.count
     }
     
-    /// Total number of items
+    /// Progress as a value between 0 and 1: checked of counted, so crossed-out
+    /// items are left out. 0 when nothing counts.
+    var progress: Double {
+        let counted = countedCount
+        guard counted > 0 else { return 0 }
+        return Double(checkedCount) / Double(counted)
+    }
+
+    /// Nothing left to get: every item is checked or crossed out (true for an
+    /// empty list; callers that need items check `totalCount > 0`). Drives the
+    /// "list is done" alert and the reminder cancel, as the server's `all_done`.
+    var allCollected: Bool {
+        items.allSatisfy { $0.isChecked || $0.isCrossedOut }
+    }
+    
+    /// Every item, crossed out or not: what a template's "N items" copies.
     var totalCount: Int {
         items.count
     }
     
-    /// Estimated total price of all items
+    /// Estimated total price of the items that count (crossed-out ones are left
+    /// out: the budget bar and widget spend, decision D7).
     var estimatedTotal: Double? {
-        let prices = items.compactMap { $0.estimatedPrice }
+        let prices = items.filter { !$0.isCrossedOut }.compactMap { $0.estimatedPrice }
         guard !prices.isEmpty else { return nil }
         return prices.moneySum
     }

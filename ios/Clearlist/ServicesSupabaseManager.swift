@@ -335,6 +335,9 @@ struct RemoteListItem: Decodable {
     var dueAt:          String? = nil
     /// The item's https link (servers before 20261107120000 don't send it).
     var link:           String? = nil
+    /// Crossed out, when and by whom (servers before 20261107130000 send neither).
+    var crossedOutAt:   String? = nil
+    var crossedOutBy:   String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, name, emoji, quantity, unit, category, notes, price, link
@@ -352,6 +355,8 @@ struct RemoteListItem: Decodable {
         case assigneeID     = "assignee_id"
         case assigneeName   = "assignee_name"
         case dueAt          = "due_at"
+        case crossedOutAt   = "crossed_out_at"
+        case crossedOutBy   = "crossed_out_by"
     }
 }
 

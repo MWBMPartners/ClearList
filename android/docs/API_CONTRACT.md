@@ -52,7 +52,7 @@ No `apikey` here. The exception is `delete-account`, which also sends `apikey` (
   **Android: send lowercase and compare case-insensitively.**
 - **Timestamps the client sends** are produced by `SupabaseTimestamp.string(from:)`: ISO-8601 UTC in whole seconds with a `Z` suffix, e.g. `2026-10-27T12:34:56Z`. The fraction is dropped deliberately so the value is safe in a query string with no `+` (`ServicesSupabaseManager.swift:455-458`).
 - **Timestamps the client receives** look like `2026-10-27T12:34:56.123456+00:00`. iOS parses fractional or plain ISO-8601, microseconds, and `xxxxx` offsets (`:427-453`).
-- Synced item and list instants (`checked_at`, `due_at`, `event_at`) are compared locally in **whole epoch seconds**, clamped to `[0, 253402300799]` (`ServicesSharedListItemMerge.swift:33-53,110-117`).
+- Synced item and list instants (`checked_at`, `due_at`, `crossed_out_at`, `event_at`) are compared locally in **whole epoch seconds**, clamped to `[0, 253402300799]` (`ServicesSharedListItemMerge.swift:33-53,110-117`; `crossed_out_at`: `:168`, `:192`, `:324-328`).
 
 ---
 
@@ -465,14 +465,14 @@ Legacy tables still exist in production until Step B but are unused: `shared_lis
 |---|---|---|
 | `nameLength` | 1000 | `grocery_lists.name`, `list_items.name`, `list_activity.item_name` |
 | `notesLength` | 10000 | `list_items.notes` |
-| `displayNameLength` | 200 | `list_shares.display_name`, `list_activity.user_name`/`target_name`, `list_items.added_by`/`assignee_name`, `grocery_lists.event_place`, profile `display_name` upsert |
+| `displayNameLength` | 200 | `list_shares.display_name`, `list_activity.user_name`/`target_name`, `list_items.added_by`/`assignee_name`/`crossed_out_by`, `grocery_lists.event_place`, profile `display_name` upsert |
 | `maxAmount` | 99,999,999.99 | `price`, `budget` (values below 0 clamp to 0; non-finite becomes null) |
 | quantity | 0…100,000 | non-finite becomes 1 |
-| instants | whole seconds, 1970…9999-12-31T23:59:59Z | `checked_at`, `due_at`, `event_at` |
+| instants | whole seconds, 1970…9999-12-31T23:59:59Z | `checked_at`, `due_at`, `crossed_out_at`, `event_at` |
 | `linkLength` | 2048 | `list_items.link` (§2.2). A link that fails the link rules, or is longer, is dropped, never cut. The rules are in `docs/plans/designs/M1-links.md` §2. Android: `ServerBounds.link` (`core/common/…/ServerBounds.kt:31-48`, code point by code point, no regex), applied in `fitServerBounds` (`core/sync/…/ServerBoundsFitting.kt:15-16`) and both `SyncedItemFields.from` (`SyncedItemFields.kt:187, 216`); the link rules are `LinkUrl` (`core/common/…/LinkUrl.kt:12-212`). |
 | `set_display_name` | 1–60 after trim | server and client |
 
-Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Truncation happens at a grapheme (Character) boundary (`:55-67`). Bounds are applied before every push (`fitServerBounds`, `:72-96`), so local data equals server data and the server never refuses a push.
+Lengths are counted in **Unicode scalars**, matching Postgres `char_length`. Truncation happens at a grapheme (Character) boundary (`:55-67`). Bounds are applied before every push (`fitServerBounds`, `:72-96`; `crossedOutBy` is cut to 200 at `:102-103`, and `SyncedItemFields` cuts it again at `:169`), so local data equals server data and the server never refuses a push.
 
 ---
 
@@ -992,11 +992,14 @@ The item row comes from `SupabaseRows.item` + `SyncedItemFields.fullBodyFields` 
  "notes":null,"price":null,"recipe_source":null,"checked_by":null,"checked_at":null,
  "assignee_id":"<uuid>"|null,"assignee_name":"…"|null,   // pair only when either is set
  "due_at":"…Z",                                            // only when set
- "link":"https://…"}                                       // only when set
+ "link":"https://…",                                       // only when set
+ "crossed_out_at":"…Z"|null,"crossed_out_by":"…"|null}     // pair only when either is set
 ```
 `deleted_at`, `updated_at`, `created_at`, `version` and `last_modified_*` are never sent.
 
-A bulk body must have one key set for all its rows. Rows with optional keys (`assignee_*`, `due_at`, `link`) are split into groups by key set, one POST per group (§10, invariant 15). Android: `link` is in the full row only once set (`SyncedItemFields.fullBodyFields`, `core/sync/…/SyncedItemFields.kt:85-107`); the groups are `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`), sent by `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`).
+The cross-out pair is in the row only once the item has been crossed out (`fullBodyFields`, `ServicesSharedListItemMerge.swift:247-250`). `crossed_out_by` is `null` on a personal list's backup, which never signs a cross-out. A server without the columns therefore still accepts every item that was never crossed out.
+
+A bulk body must have one key set for all its rows. Rows with optional keys (`assignee_*`, `due_at`, `link`, `crossed_out_*`) are split into groups by key set, one POST per group (§10, invariant 15). Nothing is filled in with `null`: a merge-duplicates upsert would erase what other devices had set (`bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup`). Android: `link` is in the full row only once set (`SyncedItemFields.fullBodyFields`, `core/sync/…/SyncedItemFields.kt:85-107`); the groups are `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`), sent by `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`).
 
 When a list is first shared, `added_by` is attributed to the sharer's display name for items that have none (`ItemAttribution.firstPushRow`, `ServicesSharedListItemMerge.swift:271-274`). Personal backup sends items in chunks of 400 (§8).
 
@@ -1008,9 +1011,10 @@ Prefer: return=representation
 { <changed columns only> }
 ```
 (`ServicesSupabaseManager.swift:1178-1187`). The patch is built by `SyncedItemFields.changes(since: baseline)` (`ServicesSharedListItemMerge.swift:212-239`):
-- Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`, `link`.
+- Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`, `link`, `crossed_out_at`, `crossed_out_by`.
 - **`is_checked`, `checked_by` and `checked_at` are always sent together** if any one of them changed.
 - **`assignee_id` and `assignee_name` are always sent together.**
+- **`crossed_out_at` and `crossed_out_by` are always sent together** if either changed (`ServicesSharedListItemMerge.swift:297-300`): a whole-second `Z` string and the display name, or both `null` to restore. Checking a crossed-out item sends the check group and both cross-out nulls in one PATCH, because a tick clears the cross-out locally first (`ModelsListItem.swift:138-139`). The server's trigger would clear it anyway (§2.2).
 - **`link` is its own field.** It is sent as its string, or as an explicit `null` when cleared.
   - It's never tied to another column, but it rides in the same PATCH as any other fields that changed
     with it (iOS `ServicesSharedListItemMerge.swift:264`; Android `SyncedItemFields.changes`,
@@ -1065,7 +1069,7 @@ Cursor rules (`ServicesSharedListSyncEngine.swift:1156-1215,1871-1913`):
 - After a full pull, local items missing from the server are pushed as inserts (unless the user is a viewer).
 - Reset to a full pull: when joining or re-joining, on a role change, on viewer edits, when baselines are seeded, and during a 1-hour forced-full window after de-duplication.
 
-The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?` (`ServicesSupabaseManager.swift:310-354`). Servers before `20261107120000` send no `link` key (Android `RemoteListItem.link`, `core/sync/…/RemoteListItem.kt:35-36`, defaults to null).
+The fetch row decodes into `RemoteListItem`: `id`, `list_id`, `name`, `emoji?`, `quantity`, `unit`, `category`, `sort_order`, `is_checked`, `checked_at?`, `checked_by?`, `notes?`, `price?`, `recipe_source?`, `deleted_at?`, `updated_at`, `last_modified_by?`, `added_by?`, `created_at?`, `assignee_id?`, `assignee_name?`, `due_at?`, `link?`, `crossed_out_at?`, `crossed_out_by?` (`ServicesSupabaseManager.swift:310-360`). Servers before `20261107120000` send no `link` key, and servers before `20261107130000` send neither cross-out key (Android `RemoteListItem.link`, `core/sync/…/RemoteListItem.kt:35-36`, defaults to null).
 
 ### 5.7 Soft-delete an item
 
@@ -1084,6 +1088,7 @@ Prefer: return=representation
 - **Per-field three-way merge.** The baseline is the last server state seen. Remote values win for every field the user did not change locally since the baseline (`ServicesSharedListItemMerge.swift:160-187`).
   - `(is_checked, checked_by, checked_at)` merge as one unit.
   - `(assignee_id, assignee_name)` merge as one unit.
+  - `(crossed_out_at, crossed_out_by)` merge as a third unit, **independent of the check group** (`ServicesSharedListItemMerge.swift:224-230`). A tick on one device and a cross-out on another both survive the merge. The copy that holds both shows the item as collected, because a tick wins (`isCrossedOut = crossedOutAt != nil && !isChecked`, `ModelsListItem.swift:108`). The cross-out it then PATCHes is dropped by the server's trigger, and the next pull brings the normalised row (`aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`).
 - **`link`** is an ordinary field. It merges on its own, like `notes` (Android `SyncedItemFields.merging`, `core/sync/…/SyncedItemFields.kt:66-67`).
 - **Lists:** the same rule over `{name, emoji, accent, budget, event_at, event_place}`. With no baseline, the server copy wins (`ServicesListMetadataJournal.swift:46-56`).
 - **Unknown remote values:** an unknown `category` keeps the local category; an empty or null `emoji` keeps the local emoji (`ServicesSharedListItemMerge.swift:140-145`). Numbers are clamped.
@@ -1358,7 +1363,7 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 ## 10. Interop invariants and gotchas (checklist for Android)
 
 1. Upserts are always JSON **arrays** with `Prefer: resolution=merge-duplicates`. Never include `deleted_at`, `updated_at`, `created_at`, `version` or `last_modified_*` in an upsert.
-2. Edits to existing items are **field-level PATCHes** filtered by `deleted_at=is.null`. Send `is_checked`/`checked_by`/`checked_at` together and `assignee_id`/`assignee_name` together.
+2. Edits to existing items are **field-level PATCHes** filtered by `deleted_at=is.null`. Send `is_checked`/`checked_by`/`checked_at` together, `assignee_id`/`assignee_name` together and `crossed_out_at`/`crossed_out_by` together.
 3. `checked_by` is the checker's **display name** (or `"Someone"`), not a uuid. Clear `checked_by` and `checked_at` when unchecking (`ModelsListItem.swift:95-104`).
 4. `emoji` is `""` when there is none. Treat a remote `null` or `""` as "none" or "keep local".
 5. `price` is the item price column; `estimated_price` is unused.
@@ -1371,4 +1376,4 @@ Accent presets (`UtilitiesTheme.swift:47-58`): `#2DD4BF` Teal, `#FF6B6B` Coral, 
 12. Register FCM with `p_platform: "fcm"`, create the `shared_lists` notification channel, and open the list from `data.listID`.
 13. Treat HTTP 403 `"Account unavailable"` as account deletion in progress and stop all sync.
 14. Invite tokens are 32 lowercase hex characters. Keep raw tokens on the device only, and use `https://clearl1st.mwbm.io/join?token=…` as the link.
-15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. Optional keys (`assignee_*`, `due_at`, `event_*`, `link`) are left out until set, so one list can have rows with different keys. Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.
+15. **Bulk writes have uniform keys.** PostgREST refuses a JSON array whose objects have different keys, with `400 PGRST102 "All object keys must match"`. Group the rows by their exact key set, keeping the groups in order of first appearance, and send one POST per group with the same `Prefer`. Optional keys (`assignee_*`, `due_at`, `event_*`, `link`, `crossed_out_*`) are left out until set, so one list can have rows with different keys. Upserts are idempotent, so a partly failed group is retried as before. Applies to §5.1, §5.2 and §8. iOS: `SupabaseManager.columnGroups` (`ServicesSupabaseManager.swift:1209-1257`). Android: `SupabaseRows.columnGroups` (`core/sync/…/SupabaseRows.kt:72-83`) in `SupabaseRest.upsertListRows`/`upsertListItemRows` (`core/network/…/SupabaseRest.kt:87-101`), which the first share (`SharedListSyncEngine`) and the personal backup (`PersonalBackup`) both call.

@@ -309,7 +309,9 @@ Each hook applies only if the list is shared and visible to the current account.
 4. `itemJournal.record(...)`, `enqueueUpsert`, `persistQueues()`. **The write must reach disk before any I/O.**
 5. Launch `sendQueuedItem(id)`.
 
-**`contentHash` covers** (`:1631-1648`): name, emoji, quantity, unit, category, isChecked, checkedBy, notes, estimatedPrice, sortOrder, recipeSource, assignedTo, assignedToUserID, and dueDate in whole seconds. (`checkedAt` is not in the hash. Android may include it; this is local only.)
+**`contentHash` covers** (`:1668-1690`): name, emoji, quantity, unit, category, isChecked, checkedBy, notes, estimatedPrice, sortOrder, recipeSource, assignedTo, assignedToUserID, dueDate in whole seconds, link, and the cross-out pair: crossedOutAt in whole seconds and crossedOutBy (`:1685-1687`). Without the pair, the save observer would treat a local cross-out as a remote echo and never push it. (`checkedAt` is not in the hash. Android may include it; this is local only.)
+
+**Crossing out** (holiday plan M2) is a hot path with no feed entry: the list screen calls `pushItem(item, listID)` when `list.isSharedRemotely`, as a chip's quantity bump does. Android: `ListRepository.toggleCrossedOut` calls `engine.pushItem` and then `engine.listEdited`.
 
 **Journal write coalescing** (`CoalescedWrite`, `:1918-1941`):
 
@@ -535,6 +537,10 @@ Decoding is tolerant: missing keys decode as empty (`legacyJournalWithoutAcknowl
 | assigneeID | `assignee_id` | `assignedToUserID` | **lowercased** | **assignee group** |
 | assigneeName | `assignee_name` | `assignedTo` | fitted to 200 | **assignee group** |
 | dueAt | `due_at` | `dueDate` | whole epoch seconds, clamped | own |
+| crossedOutAt | `crossed_out_at` | `crossedOutAt` | whole epoch seconds, clamped (`ServicesSharedListItemMerge.swift:168`) | **cross-out group** |
+| crossedOutBy | `crossed_out_by` | `crossedOutBy`: display name, or `nil` | fitted to 200 (`:169`) | **cross-out group** |
+
+The cross-out pair carries the **raw** values even while the item is checked. A tick wins on display: `isCrossedOut = crossedOutAt != nil && !isChecked`, and `isOpen = !isChecked && crossedOutAt == nil` (`ModelsListItem.swift:108`, `:112`). Journals written before cross-outs decode both fields as nil (`legacyJournalEntriesWithoutCrossOutKeysStillDecode`).
 
 `AisleCategory` raw values (`ModelsEnums.swift:46-59`): `produce`, `meatSeafood`, `dairy`, `bakery`, `cannedPantry`, `frozen`, `beverages`, `snacks`, `spicesCondiments`, `household`, `cleaning`, `healthPharmacy`, `other`.
 
@@ -554,9 +560,10 @@ Decoding is tolerant: missing keys decode as empty (`legacyJournalWithoutAcknowl
 - `emoji`: a remote null or empty value **keeps the local emoji**.
 - `category`: a remote raw value unknown to this app version **keeps the local category**.
 - `quantity`, `price`: clamped as above, since other clients and the web can store values outside the app's range (`ServerBoundsClampTests`).
-- `checked_at`, `due_at`: parsed, then whole seconds, then clamped. `1900-01-01` becomes 0.
+- `checked_at`, `due_at`, `crossed_out_at`: parsed, then whole seconds, then clamped. `1900-01-01` becomes 0 (`:192`).
 - `assignee_id`: lowercased.
-- `name`, `unit`, `notes`, `recipe_source`, `checked_by`, `assignee_name`: as-is.
+- `name`, `unit`, `notes`, `recipe_source`, `checked_by`, `assignee_name`, `crossed_out_by`: as-is.
+- A server before `20261107130000` sends no cross-out keys: both are nil.
 
 ### 4.3 Merge rule
 
@@ -571,7 +578,11 @@ if local.isChecked != base.isChecked || local.checkedBy != base.checkedBy || loc
     result.(isChecked, checkedBy, checkedAt) = local.(isChecked, checkedBy, checkedAt)   // travel together
 if local.assigneeID != base.assigneeID || local.assigneeName != base.assigneeName:
     result.(assigneeID, assigneeName) = local.(assigneeID, assigneeName)                // one choice
+if local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy:
+    result.(crossedOutAt, crossedOutBy) = local.(crossedOutAt, crossedOutBy)            // independent of the check group
 ```
+
+- **Check × cross-out** (`ServicesSharedListItemMerge.swift:224-230`). The two groups merge independently. When device A ticks while device B crosses out offline, B's merge keeps both, B's copy shows the item as collected (a tick wins), and B PATCHes only the cross-out pair. The server's `list_items_cross_out` trigger drops that pair because the row is checked, and bumps `updated_at`, so B's next pull brings the normalised row and, with nothing unsent, takes it (`aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected`). Locally the same rule holds: `toggleChecked` clears the cross-out in both directions, `setCrossedOut` refuses a checked item, a companion tick clears it (`ModelsListItem.swift:115-139`; `ServicesExtensionItemMutation.swift:27`).
 
 - **Tie-break:** for a field changed on both sides, the **local** value is kept locally and PATCHed. The server's final value is whichever write it applied last.
 - **Equality:** compare normalised values. Timestamps are whole seconds, so sub-second differences are not edits (`subSecondTimestampDifferencesAreNotEdits`). NaN can't appear, because quantity and price are sanitised before comparison (`JournalNumberSanitisingTests`).
@@ -582,20 +593,22 @@ if local.assigneeID != base.assigneeID || local.assigneeName != base.assigneeNam
 - Check group: if any of the three differ, send `is_checked`, `checked_by` (or null) and `checked_at` (a `Z` string or null).
 - Assignee group: if either differs, send both `assignee_id` and `assignee_name` (or null).
 - `due_at`: a `Z` string or null.
+- Cross-out group: if either differs, send both `crossed_out_at` (a whole-second `Z` string or null) and `crossed_out_by` (or null). Restoring sends both as null (`:297-300`).
 
 **Full body** (`fullBodyFields`, `:192-210`):
 
 - Always: `name, emoji, quantity, unit, category, is_checked, sort_order, notes|null, price|null, recipe_source|null, checked_by|null, checked_at|null`.
 - **`assignee_id` and `assignee_name` only if either is set.**
-- **`due_at` only if set**, because older servers lack these columns.
+- **`due_at` only if set**, because older servers lack these columns. Likewise `link`.
+- **`crossed_out_at` and `crossed_out_by` only if either is set**, both of them, with an explicit null for a missing half (`:247-250`). A personal list's backup sends `crossed_out_by: null`.
 
-`SupabaseRows.item` (`ServicesSupabaseManager.swift:415-423`) adds `id`, `list_id`, `source:"manual"`, `added_by|null` and `user_id` when known. **Every item row in a bulk upsert must have the same set of keys** (`itemRowsHaveIdenticalKeysSoABulkUpsertKeepsEveryColumn`), because PostgREST bulk inserts take the union of keys.
+`SupabaseRows.item` (`ServicesSupabaseManager.swift:415-423`) adds `id`, `list_id`, `source:"manual"`, `added_by|null` and `user_id` when known. **Every item row in a bulk upsert must have the same set of keys** (`itemRowsHaveIdenticalKeysSoABulkUpsertKeepsEveryColumn`), because PostgREST bulk inserts take the union of keys. Rows whose optional columns differ go in one POST per key set (`SupabaseManager.columnGroups`, M1); nothing is filled in with null (`bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup`).
 
 **apply(to:)** (`:241-260`):
 
 - Write only the fields that differ.
 - Category is applied only if it is a known raw value.
-- `checkedAt` is replaced when the seconds differ, or when the local date isn't representable.
+- `checkedAt` is replaced when the seconds differ, or when the local date isn't representable. `crossedOutAt` follows the same rule, keeping the local sub-second instant; `crossedOutBy` is copied when it differs (`:324-329`).
 
 ### 4.4 Applying a remote item row
 
@@ -852,7 +865,7 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 
 **`fitServerBounds`:**
 
-- Items: name, notes, quantity, price, assignee name (`:72-84`).
+- Items: name, notes, quantity, price, assignee name, link, and `crossedOutBy` cut to 200 (`:89-104`).
 - Lists: name, budget, event place (`:88-96`).
 - It runs on the local model **before** every journal snapshot (`outgoingFields`, `outgoingMetadata`, `ServicesSharedListSyncEngine.swift:1486-1494`), before sharing (`:385-386`), on joining (`activateSharedCopy`, `:1137`) and in the personal backup's snapshot (`SupabaseSyncService.Snapshot`, `ServicesSupabaseService.swift:30-32`). Local and server values therefore match, and a push can never be rejected and retried forever. A personal list keeps its full text until a backup takes it; a view-only copy, which sends nothing, is never cut.
 - **Android** (STATUS M8i): `ListRepository` cuts a shared copy's list and items (not view-only) inside the write's transaction, so the row is stored as the engine sends it; `PersonalBackup.syncAll` cuts each backed-up list and its items where they're stored before snapshotting; `shareList` and the engine's sends of stored rows (the 400 ms flush, the first full pull's upload, a queued item without a journal entry) cut a row still out of bounds through `SharedListStore.updateList`/`updateItem`, which read and write in one transaction, so an edit written meanwhile is cut rather than lost.
@@ -891,8 +904,15 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 
 - In-app: to `myName`, which is the cached display name or **`"Someone"`** if none has loaded (`ViewsListDetailView.swift:1394`, `ViewsShoppingModeView.swift:332`).
 - From widgets and companions: to `myDisplayNameIfLoaded`, which may be nil (`ClearlistTests/Cycle1CompanionTests.swift:59`).
-- Unchecking clears `checked_by` and `checked_at` (`ModelsListItem.swift:95-104`).
+- Unchecking clears `checked_by` and `checked_at` (`ModelsListItem.swift:138-148`).
 - Personal lists never record `checked_by`.
+
+**`crossed_out_by`** is set when an item is crossed out (`toggleCrossedOut(in:myName:)`, `ModelsListItem.swift:131-133`):
+
+- On a shared list: to `myName` (the cached display name, or **`"Someone"`**), exactly as an in-app tick signs `checked_by`. The server doesn't stamp it.
+- Personal lists never record it; their backups send `crossed_out_at` with a null `crossed_out_by`.
+- Restoring clears both. Checking (or unchecking) clears both, on every path: in-app, shopping mode, companions and the recurring reset.
+- The row's second line reads "Crossed out by <name>" for a trimmed, non-empty name, else the usual line (`ItemAttribution.crossedOutText`, `ServicesSharedListItemMerge.swift:371-374`).
 
 **`added_by`** (`ItemAttribution`, `ServicesSharedListItemMerge.swift:266-310`):
 
@@ -928,7 +948,7 @@ Source: `ServicesSharedListItemMerge.swift:16-68`. Server CHECKs: `supabase/migr
 | `left` | `leaveSharedList`, before the membership DELETE | `ServicesSupabaseManager.swift:1038` |
 | `joined` | written by the server's `accept_invite` | migration |
 
-Bulk assignment (`itemsAssigned`) writes no feed entries.
+Bulk assignment (`itemsAssigned`) writes no feed entries. Crossing out and restoring write none either (decision D8): the row's "Crossed out by" line is the record.
 
 ### 8.3 Push-notification batching (`list-notify`)
 
@@ -942,7 +962,7 @@ Bulk assignment (`itemsAssigned`) writes no feed entries.
 
 **What triggers a batch** (`noteAlerts`, `ServicesSharedListSyncEngine.swift:709-722`). It is evaluated in every `pushItem`, against `baseline = sentFields ?? serverFields`, and skipped on viewer copies:
 
-- **collected:** `baseline != nil && fields.isChecked && !baseline.isChecked`. `listIsDone = all items checked`.
+- **collected:** `baseline != nil && fields.isChecked && !baseline.isChecked`. `listIsDone = list.allCollected`: every item is checked or crossed out (`ServicesSharedListSyncEngine.swift:713`; `ModelsList.swift:303-305`), as the server's `all_done`. A cross-out never starts a batch.
 - **given:** `fields.assigneeID != nil && fields.assigneeID != baseline?.assigneeID && fields.assigneeID != me`. This fires on an insert too.
 - **noted:** `baseline != nil && fields.notes != baseline.notes && fields.assigneeID != nil && fields.assigneeID != me` and the notes aren't blank once trimmed of Swift's `.whitespacesAndNewlines` (Android `SwiftText.trimmed`: NEL is blank, the separators U+001C–U+001F aren't, unlike Kotlin's `isBlank`). Only an account's id counts: an item given to someone without the app (a household name) tells nobody.
 
@@ -1172,6 +1192,25 @@ Each row gives the test name (`ClearlistTests/<file>:<line>`) and the rule it pi
 | `listInviteUsesTheClearlistSite` (ShareAndCycleTests:15), `joinTokenAcceptsTheSiteAndTheCustomScheme` (:33), `anOutgoingShareDoesNotComeBackAsAJoin` (:24) | Invite link formats; an outgoing share doesn't come back as a join. |
 | `companionCheckOffOnASharedListIsAttributedLikeAnInAppCheck` (Cycle1CompanionTests:59) | Widget or companion check sets `checked_by` to the loaded name; uncheck clears it; personal lists never set it. |
 
+### 9.14 CrossOutTests.swift (CrossOutSyncTests)
+
+Holiday plan M2 (`docs/plans/designs/M2-cross-out.md` §2, §9.1). Android ports these under the same names in `core/sync/src/test/…/CrossOutSyncTest.kt`.
+
+| Test | Rule |
+|---|---|
+| `crossOutTravelsWithWhoAndWhen` (:56) | A local cross-out (who and when, whole seconds) is kept as one group while a remote notes edit merges in. A remote cross-out wins when the pair is untouched locally; a local restore survives a remote rename. |
+| `crossingOutSendsBothColumnsAndRestoringSendsNulls` (:78) | The PATCH keys are exactly `crossed_out_at` (a whole-second UTC `Z` string, `2026-11-07T09:00:00Z` from `09:00:00.7`) and `crossed_out_by`; a re-signing sends both. Restoring sends both as `null`; an unsigned cross-out sends `crossed_out_by: null`. No server-owned column. |
+| `crossOutStaysOutOfFullRowsUntilSet` (:104) | Unset: neither key in the full body or `SupabaseRows.item`. Set: both. On a personal list `crossed_out_by` is null. Restored: neither key again. |
+| `remoteRowsReadTheCrossOutAndOlderServersSendNone` (:132) | `crossed_out_at` (microseconds, `+00:00`) decodes to whole seconds and applies; explicit nulls clear; a row without the keys gives nil; `1900-01-01` clamps to 0. |
+| `subSecondCrossOutDifferencesAreNotEdits` (:157) | A 0.4 s difference compares equal and gives an empty patch; applying the whole second keeps the local sub-second instant. |
+| `checkingACrossedOutItemClearsItInTheSamePatch` (:169) | `toggleChecked(by: "Sam")` on a crossed-out item: the patch is the check group plus `crossed_out_at: null`, `crossed_out_by: null`. |
+| `aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected` (:184) | Base plain, local crossed out, remote checked: the merge keeps both groups, and the patch against the remote is the cross-out pair only. After `apply` the item is in `collectedItems`, `!isCrossedOut`, `uncheckedCount == 0`, `progress == 1`. The normalised row from the next pull is taken whole. |
+| `offlineCrossOutSurvivesRestartAndMergesARemoteRename` (:214) | Through the `OfflineItemJournal` JSON round trip, then `merge` of a remote rename: the merged fields have both, the next patch is the cross-out pair only, and `acknowledge` empties the journal. |
+| `legacyJournalEntriesWithoutCrossOutKeysStillDecode` (:245) | `SyncedItemFields` and journal JSON without the keys decode with nil; such an entry sends nothing for the pair. |
+| `everySyncPathSurvivesAnAbsurdCrossedOutAt` (:269) | `distantFuture`, `1e300`, NaN, infinity and `distantPast`: the full body, PATCH and row encode; seconds stay within `[0, 253402300799]`; `apply` gives a finite date and the fields round-trip. |
+| `crossedOutByIsBoundedToTheServerLimit` (:287) | A 300-scalar name becomes 200 in the fields, the full body and after `fitServerBounds`; an emoji at the limit is dropped whole. |
+| `bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (:304) | M1's `columnGroups` over plain, crossed-out and due-dated rows gives one group per key set, in first-appearance order, keeping the values and adding no nulls; the personal backup's snapshot groups the same way. |
+
 ---
 
 ## 10. Interop checklist (summary of the MUSTs)
@@ -1183,8 +1222,8 @@ Each row gives the test name (`ClearlistTests/<file>:<line>`) and the rule it pi
    - Full upsert (`POST`, `resolution=merge-duplicates`) only when there is no baseline.
    - Otherwise a field PATCH with `deleted_at=is.null&select=id`, `return=representation`, and a fallback to the full upsert when 0 rows match.
    - Never send `deleted_at` (except the tombstone), `updated_at`, `created_at` or `last_modified_by`.
-3. **Merge groups:** `(is_checked, checked_by, checked_at)` and `(assignee_id, assignee_name)` are always sent together. Every other column is sent independently.
-4. **Optional columns** `assignee_*`, `due_at`, `event_*` are left out of full rows and first pushes until set. Clearing sends JSON `null`.
+3. **Merge groups:** `(is_checked, checked_by, checked_at)`, `(assignee_id, assignee_name)` and `(crossed_out_at, crossed_out_by)` are always sent together. The cross-out group is independent of the check group; a tick clears the cross-out locally (and the server's trigger clears it for every app version), so a checked item is never shown crossed out. Every other column is sent independently.
+4. **Optional columns** `assignee_*`, `due_at`, `link`, `crossed_out_*`, `event_*` are left out of full rows and first pushes until set. Clearing sends JSON `null`.
 5. **Time values** are whole-second UTC `Z` strings. The delta filter is `updated_at=gt.<floor-second Z>`. Paging uses keyset `(updated_at, id)` with the raw server stamp, page size 500, and all pages are collected before applying.
 6. **Cursor:** advance only to the max server `updated_at` of a completed pull. Never advance from realtime. An empty first pull stays full.
 7. **No baseline means the server wins** for both item and list metadata. Seed baselines from the local copy for shared rows that have none, then force a full pull.

@@ -32,7 +32,8 @@ final class ShoppingActivityService {
             listID:         list.id.uuidString,
             listName:       list.name,
             listEmoji:      list.emoji,
-            totalItems:     list.totalCount,
+            // Crossed-out items aren't part of the trip (as shopping mode's "c of t").
+            totalItems:     list.countedCount,
             accentColorHex: list.accentColorHex,
             mode:           .solo
         )

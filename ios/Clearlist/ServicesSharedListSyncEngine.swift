@@ -709,7 +709,8 @@ final class SharedListSyncEngine: ObservableObject {
     private func noteAlerts(_ item: ListItem, fields: SyncedItemFields, baseline: SyncedItemFields?, listID: UUID) {
         guard let list = item.list, !list.isSharedViewer else { return }
         if let baseline, fields.isChecked, !baseline.isChecked {
-            ListAlerts.shared.itemCollected(in: listID, listIsDone: list.items.allSatisfy(\.isChecked))
+            // Crossed-out items don't hold the list open (as the server's `all_done`).
+            ListAlerts.shared.itemCollected(in: listID, listIsDone: list.allCollected)
         }
         let me = myUserID?.lowercased()
         if let to = fields.assigneeID, to != baseline?.assigneeID, to != me {
@@ -1681,6 +1682,9 @@ final class SharedListSyncEngine: ObservableObject {
         hasher.combine(item.assignedToUserID)
         hasher.combine(item.dueDate.flatMap(ServerBounds.epochSeconds))
         hasher.combine(item.link)
+        // Without these a local cross-out would look like a remote echo and never push.
+        hasher.combine(item.crossedOutAt.flatMap(ServerBounds.epochSeconds))
+        hasher.combine(item.crossedOutBy)
         return hasher.finalize()
     }
 }

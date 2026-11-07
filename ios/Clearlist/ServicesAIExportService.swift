@@ -102,15 +102,21 @@ enum AIExportService {
     /// Nil unless AI may read lists.
     static func exportLists(_ lists: [ClearList]) -> [AIExportList]? {
         guard AISettings.canReadLists else { return nil }
-        return lists.map { list in
+        return exported(lists)
+    }
+
+    /// What AI reads of `lists`. Crossed-out items are left out, as from every
+    /// other companion (decision D3).
+    static func exported(_ lists: [ClearList]) -> [AIExportList] {
+        lists.map { list in
             AIExportList(
                 id: list.id.uuidString,
                 name: list.name,
                 emoji: list.emoji,
                 type: list.listType.rawValue,
-                totalItems: list.totalCount,
+                totalItems: list.countedCount,
                 checkedItems: list.checkedCount,
-                items: list.items.map { item in
+                items: list.items.filter { !$0.isCrossedOut }.map { item in
                     AIExportItem(
                         name: item.name,
                         emoji: item.emoji,

@@ -99,6 +99,8 @@ extension ListItem {
         if assignee != assignedTo { assignedTo = assignee }
         let link = ServerBounds.link(self.link)
         if link != self.link { self.link = link }
+        let crossedOutBy = crossedOutBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
+        if crossedOutBy != self.crossedOutBy { self.crossedOutBy = crossedOutBy }
     }
 }
 
@@ -137,6 +139,14 @@ struct SyncedItemFields: Equatable, Codable {
     /// The item's https link (`list_items.link`), within `ServerBounds.link`.
     /// Journals written before links decode it as nil.
     var link: String?
+    /// Crossed out (`list_items.crossed_out_at`, 20261107130000): whole seconds,
+    /// like `checkedAt`. With `crossedOutBy`, one merge group, separate from the
+    /// check group. The raw values travel even while the item is checked (a tick
+    /// wins on display; the server's trigger clears the pair). Journals written
+    /// before cross-outs decode both as nil.
+    var crossedOutAt: Int?
+    /// Who crossed it out: a display name, like `checkedBy`, within `displayNameLength`.
+    var crossedOutBy: String?
 
     init(_ item: ListItem) {
         name = item.name
@@ -155,6 +165,8 @@ struct SyncedItemFields: Equatable, Codable {
         assigneeName = item.assignedTo.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
         dueAt = item.dueDate.flatMap(ServerBounds.epochSeconds)
         link = ServerBounds.link(item.link)
+        crossedOutAt = item.crossedOutAt.flatMap(ServerBounds.epochSeconds)
+        crossedOutBy = item.crossedOutBy.map { ServerBounds.text($0, limit: ServerBounds.displayNameLength) }
     }
 
     /// Remote values, keeping the local emoji/category when the server's are
@@ -177,6 +189,8 @@ struct SyncedItemFields: Equatable, Codable {
         assigneeName = remote.assigneeName
         dueAt = SupabaseTimestamp.parse(remote.dueAt).flatMap(ServerBounds.epochSeconds)
         link = ServerBounds.link(remote.link)
+        crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt).flatMap(ServerBounds.epochSeconds)
+        crossedOutBy = remote.crossedOutBy
     }
 
     /// Remote state with every field the user changed locally since `base`
@@ -207,13 +221,21 @@ struct SyncedItemFields: Equatable, Codable {
             result.assigneeID = local.assigneeID
             result.assigneeName = local.assigneeName
         }
+        // Crossed out, who and when: one group, independent of the check group.
+        // A local cross-out kept over a remote tick shows as collected (a tick
+        // wins), and the server's trigger drops it when it lands.
+        if local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy {
+            result.crossedOutAt = local.crossedOutAt
+            result.crossedOutBy = local.crossedOutBy
+        }
         return result
     }
 
     /// Every replicated column → value, with explicit NULLs, for full-row upserts.
     /// The assignee columns only when set: a server without them (before
-    /// 20261017120000) still accepts every unassigned item. Likewise `due_at`
-    /// and `link` (20261107120000).
+    /// 20261017120000) still accepts every unassigned item. Likewise `due_at`,
+    /// `link` (20261107120000) and the cross-out pair (20261107130000), which
+    /// goes as a pair with an explicit null for a missing half.
     var fullBodyFields: [String: Any] {
         var fields = baseBodyFields
         if assigneeID != nil || assigneeName != nil {
@@ -222,7 +244,16 @@ struct SyncedItemFields: Equatable, Codable {
         }
         if let dueAt { fields["due_at"] = SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: dueAt)) }
         if let link { fields["link"] = link }
+        if crossedOutAt != nil || crossedOutBy != nil {
+            fields["crossed_out_at"] = crossedOutAtValue
+            fields["crossed_out_by"] = crossedOutBy.map { $0 as Any } ?? NSNull()
+        }
         return fields
+    }
+
+    /// `crossed_out_at` on the wire: a whole-second UTC `Z` string, or NSNull.
+    private var crossedOutAtValue: Any {
+        crossedOutAt.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull()
     }
 
     private var baseBodyFields: [String: Any] {
@@ -262,6 +293,11 @@ struct SyncedItemFields: Equatable, Codable {
         }
         add("due_at", \.dueAt) { $0.map { SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: $0)) as Any } ?? NSNull() }
         add("link", \.link) { $0.map { $0 as Any } ?? NSNull() }
+        // The cross-out pair always travels together; restoring sends both as null.
+        if crossedOutAt != base.crossedOutAt || crossedOutBy != base.crossedOutBy {
+            patch["crossed_out_at"] = crossedOutAtValue
+            patch["crossed_out_by"] = crossedOutBy ?? NSNull()
+        }
         return patch
     }
 
@@ -285,6 +321,12 @@ struct SyncedItemFields: Equatable, Codable {
         if item.assignedTo != assigneeName { item.assignedTo = assigneeName }
         if item.dueDate.flatMap(ServerBounds.epochSeconds) != dueAt { item.dueDate = dueAt.map(ServerBounds.date(epochSeconds:)) }
         if item.link != link { item.link = link }
+        // Whole seconds, keeping the local sub-second instant (as `checkedAt`).
+        let crossedOutSeconds = item.crossedOutAt.flatMap(ServerBounds.epochSeconds)
+        if crossedOutSeconds != crossedOutAt || (item.crossedOutAt != nil && crossedOutSeconds == nil) {
+            item.crossedOutAt = crossedOutAt.map(ServerBounds.date(epochSeconds:))
+        }
+        if item.crossedOutBy != crossedOutBy { item.crossedOutBy = crossedOutBy }
     }
 }
 
@@ -321,6 +363,14 @@ enum ItemAttribution {
         let fraction = local - local.rounded(.down)
         guard second.isFinite, fraction.isFinite else { return server }
         return Date(timeIntervalSinceReferenceDate: second + fraction)
+    }
+
+    /// "Crossed out by Sam" for a trimmed, non-empty name (only shared lists
+    /// sign a cross-out), else nil: the row keeps its usual second line.
+    /// Pass the name only while the item `isCrossedOut`.
+    static func crossedOutText(by name: String?) -> String? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return "Crossed out by \(name)"
     }
 
     /// "Added 2 min ago", plus "by Sam" on a shared list that knows who added it.

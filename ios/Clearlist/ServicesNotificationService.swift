@@ -74,9 +74,9 @@ final class NotificationService {
         center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
         guard list.reminderEnabled, !list.isArchived else { return }
 
-        let total = list.totalCount
-        let remaining = total - list.checkedCount
-        guard total > 0, remaining > 0 else { return }
+        // Crossed-out items aren't still to tick (`uncheckedCount` counts open items).
+        let remaining = list.uncheckedCount
+        guard remaining > 0 else { return }
 
         let trigger: UNNotificationTrigger
         if let c = list.reminderComponents {
@@ -104,10 +104,11 @@ final class NotificationService {
         center.add(UNNotificationRequest(identifier: reminderID(list), content: content, trigger: trigger))
     }
 
-    /// Call after a check-off: cancels the reminder once everything is ticked,
-    /// or re-arms it if the list dropped back below complete.
+    /// Call after a check-off or a cross-out: cancels the reminder once
+    /// everything is ticked or crossed out, or re-arms it if the list dropped
+    /// back below complete.
     func cancelReminderIfComplete(_ list: ClearList) {
-        if list.totalCount > 0, list.checkedCount >= list.totalCount {
+        if list.totalCount > 0, list.allCollected {
             center.removePendingNotificationRequests(withIdentifiers: [reminderID(list)])
         } else {
             scheduleReminder(list)
@@ -120,8 +121,9 @@ final class NotificationService {
 
     /// Which open items remind this device when they fall due: everything on a
     /// personal list, and on a shared list the user's own items and nobody's.
+    /// Checked and crossed-out items never remind.
     static func remindsHere(_ item: ListItem, myUserID: String?) -> Bool {
-        guard !item.isChecked, item.dueDate != nil, let list = item.list, !list.isArchived, !list.isTemplate else { return false }
+        guard !item.isChecked, !item.isCrossedOut, item.dueDate != nil, let list = item.list, !list.isArchived, !list.isTemplate else { return false }
         guard list.isSharedRemotely else { return true }
         return item.assigneeKey == nil || (myUserID != nil && item.assignedToUserID?.lowercased() == myUserID?.lowercased())
     }

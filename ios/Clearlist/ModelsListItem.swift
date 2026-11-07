@@ -20,6 +20,13 @@ final class ListItem {
     var isChecked: Bool = false
     var checkedBy: String?
     var checkedAt: Date?
+    /// When it was crossed out: still on the list, not collected (see `isCrossedOut`).
+    /// Optional with a default so older builds keep decoding; never set in `init`.
+    /// CloudKit: deploy the schema (`CD_crossedOutAt`, `CD_crossedOutBy` on `CD_ListItem`) to
+    /// Production before a build with it ships.
+    var crossedOutAt: Date? = nil
+    /// Who crossed it out (display name), on shared lists; nil on personal lists.
+    var crossedOutBy: String? = nil
     var notes: String?
     var estimatedPrice: Double?
     var isRecurring: Bool = false
@@ -95,8 +102,41 @@ extension ListItem {
     /// Full display text for quantity and unit
     var quantityText: String { QuantityFormat.text(quantity, unit: unit) }
     
-    /// Toggle checked state
+    /// Crossed out: kept on the list, struck through, never collected and left
+    /// out of every count. A tick wins: a checked item is never crossed out, even
+    /// with a leftover `crossedOutAt` (an older build ticked it).
+    var isCrossedOut: Bool { crossedOutAt != nil && !isChecked }
+
+    /// Still to get: neither collected nor crossed out. Every "remaining" count uses this.
+    /// Reads the raw `crossedOutAt`: unchecked with a leftover one is crossed out, so not open.
+    var isOpen: Bool { !isChecked && crossedOutAt == nil }
+
+    /// A collected item can't be crossed out; restoring clears who and when.
+    func setCrossedOut(_ crossedOut: Bool, by userName: String?, at date: Date = Date()) {
+        guard crossedOut else { clearCrossOut(); return }
+        guard !isChecked else { return }
+        crossedOutAt = date
+        crossedOutBy = userName
+    }
+
+    /// Writes only what changes (CloudKit and the save observer see real edits only).
+    func clearCrossOut() {
+        if crossedOutAt != nil { crossedOutAt = nil }
+        if crossedOutBy != nil { crossedOutBy = nil }
+    }
+
+    /// The list screen's action: crosses out an unchecked item, or restores a
+    /// crossed-out one. Signed with `myName` on a shared list (as `checkedBy`
+    /// is), unsigned on a personal one. A checked item is left alone.
+    func toggleCrossedOut(in list: ClearList, myName: String, at date: Date = Date()) {
+        setCrossedOut(!isCrossedOut, by: list.isSharedRemotely ? myName : nil, at: date)
+    }
+
+    /// Toggle checked state. Either way the cross-out is cleared, as the
+    /// server's `list_items_cross_out` trigger does: a collected item is never
+    /// crossed out, and an untick never brings a cross-out back.
     func toggleChecked(by userName: String? = nil) {
+        clearCrossOut()
         isChecked.toggle()
         if isChecked {
             checkedBy = userName

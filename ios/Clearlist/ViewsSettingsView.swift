@@ -912,16 +912,20 @@ struct SettingsView: View {
     }
 
     /// Plain-text export of every visible list, built only when the user taps Export.
-    private func exportText() -> String {
+    private func exportText() -> String { Self.exportText(of: allLists) }
+
+    /// The export's text: each list, most recently updated first, its items to get
+    /// (☐) in list order with crossed-out ones in place (✗), then what's collected (☑).
+    static func exportText(of lists: [ClearList]) -> String {
         var lines = ["Clearlist Export", ""]
-        for list in allLists.sorted(by: { $0.updatedAt > $1.updatedAt }) {
+        for list in lists.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             lines.append("\(list.emoji) \(list.name)")
             lines.append(String(repeating: "─", count: min(list.name.count + 4, 40)))
             let unchecked = list.items.filter { !$0.isChecked }.sorted { $0.sortOrder < $1.sortOrder }
             let checked   = list.items.filter {  $0.isChecked }.sorted { ($0.checkedAt ?? .distantPast) > ($1.checkedAt ?? .distantPast) }
             for item in unchecked {
                 let qty = QuantityFormat.text(item.quantity, unit: item.unit)
-                lines.append("☐ \(item.emoji) \(item.name)\(qty.isEmpty ? "" : " (\(qty))")")
+                lines.append("\(item.isCrossedOut ? "✗" : "☐") \(item.emoji) \(item.name)\(qty.isEmpty ? "" : " (\(qty))")")
             }
             for item in checked {
                 lines.append("☑ \(item.emoji) \(item.name)")

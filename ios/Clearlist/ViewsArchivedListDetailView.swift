@@ -100,10 +100,10 @@ struct ArchivedListDetailView: View {
 
 extension ArchivedListDetailView {
     /// "5 items · 3 collected · £12.40 estimated"; nil when the list is empty
-    /// (the empty state says so).
+    /// (the empty state says so). Crossed-out items aren't counted, nor priced.
     static func summary(of list: ClearList) -> String? {
-        let total = list.totalCount
-        guard total > 0 else { return nil }
+        guard list.totalCount > 0 else { return nil }
+        let total = list.countedCount
         var parts = ["\(total) \(total == 1 ? "item" : "items")", "\(list.checkedCount) collected"]
         if let estimate = list.estimatedTotal {
             parts.append("\(estimate.asCurrency) estimated")

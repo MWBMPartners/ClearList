@@ -365,16 +365,11 @@ struct ContentView: View {
         return lists.first { $0.id == id && !$0.isSharedViewer } ?? fallback
     }
 
-    /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
-    /// (for widget and Watch) to the shared App Group.
-    private func syncListsToAppGroup(_ allLists: [ClearList]) {
-        // List summaries — Share Extension / AppIntent picker
-        AppGroupService.syncLists(allLists.filter { !$0.isSharedViewer }.map {
-            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
-        }, accountScope: accountScope)
-
-        // Full snapshots — widget rendering
-        let snapshots = allLists.map { list in
+    /// What widgets, the Watch and Siri see of `lists`, in list order. Crossed-out
+    /// items are left out (decision D3), so every companion row and count ignores
+    /// them with no change to the snapshot format or to older Watch builds.
+    static func widgetSnapshots(of lists: [ClearList], accountScope: String) -> [WidgetListSnapshot] {
+        lists.map { list in
             WidgetListSnapshot(
                 id:             list.id.uuidString,
                 name:           list.name,
@@ -385,7 +380,7 @@ struct ContentView: View {
                 budget:         ServerBounds.amount(list.budget),
                 estimatedSpend: ServerBounds.amount(list.estimatedTotal),
                 eventDate:      list.eventDate,
-                items:          list.orderedItems.map { item in
+                items:          list.orderedItems.filter { !$0.isCrossedOut }.map { item in
                     WidgetItemSnapshot(
                         id:        item.id.uuidString,
                         name:      item.name,
@@ -400,6 +395,18 @@ struct ContentView: View {
                 isReadOnly: list.isSharedViewer
             )
         }
+    }
+
+    /// Writes list summaries (for Share Extension / AppIntent) and full snapshots
+    /// (for widget and Watch) to the shared App Group.
+    private func syncListsToAppGroup(_ allLists: [ClearList]) {
+        // List summaries — Share Extension / AppIntent picker
+        AppGroupService.syncLists(allLists.filter { !$0.isSharedViewer }.map {
+            ListSummary(id: $0.id.uuidString, name: $0.name, emoji: $0.emoji, accentColorHex: $0.accentColorHex, accountScope: accountScope)
+        }, accountScope: accountScope)
+
+        // Full snapshots — widget rendering
+        let snapshots = Self.widgetSnapshots(of: allLists, accountScope: accountScope)
 
         // Grocery list ID — used by Siri intents and Watch to find the primary grocery list
         let primary = Self.primaryWritableList(in: allLists, preferredID: nativeGroceryListID)
