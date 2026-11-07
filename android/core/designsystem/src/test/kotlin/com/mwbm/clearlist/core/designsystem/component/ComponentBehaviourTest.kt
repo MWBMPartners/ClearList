@@ -292,6 +292,52 @@ class ComponentBehaviourTest {
     }
 
     @Test
+    fun `the countdown pill shows the scheduled second when the wake-up is a few milliseconds late`() {
+        // A clock 0.5% fast: every wait ends a few milliseconds past its tick, as a device's does. iOS draws at the
+        // schedule's own date, so 00:00:02 shows, not the 00:00:01 a floor of the late clock would give.
+        val start = Instant.parse("2026-10-28T12:00:00Z")
+        val t0 = compose.mainClock.currentTime
+        compose.mainClock.autoAdvance = false
+        show {
+            LiveCountdownPill(start.plusSeconds(3), Color.Red, clock = {
+                start.plusNanos(
+                    (compose.mainClock.currentTime - t0) * 1_005_000L,
+                )
+            })
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("Countdown: 00:00:03").assertExists()
+        compose.mainClock.advanceTimeBy(1_050)
+        compose.onNodeWithContentDescription("Countdown: 00:00:02").assertExists()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("Countdown: 00:00:01").assertExists()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("Event time reached").assertExists()
+    }
+
+    @Test
+    fun `the countdown pill goes after a sleep that crossed the end of the celebration`() {
+        val start = Instant.parse("2026-10-28T12:00:00Z")
+        val t0 = compose.mainClock.currentTime
+        var slept = 0L
+        compose.mainClock.autoAdvance = false
+        show {
+            LiveCountdownPill(
+                start.plusSeconds(2),
+                Color.Red,
+                clock = { start.plusMillis(compose.mainClock.currentTime - t0).plusSeconds(slept) },
+            )
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(2_100)
+        compose.onNodeWithContentDescription("Event time reached").assertExists()
+        // The device sleeps past date + 3600 s: its delay clock stopped, so nothing wakes the pill for most of an hour.
+        slept = 3_700
+        compose.mainClock.advanceTimeBy(60_100)
+        compose.onNodeWithContentDescription("Event time reached").assertDoesNotExist()
+    }
+
+    @Test
     fun `a sheet swiped down past halfway is dismissed`() {
         var dismissed = 0
         lateinit var state: ClearlistSheetState
