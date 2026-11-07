@@ -1,0 +1,152 @@
+//
+//  UtilitiesUITestSeeds.swift
+//  Clearlist
+//
+//  Debug builds only: canned places and weather for the UI tests, so they never reach MapKit's
+//  servers or ours.
+//    -clearlist.uiTestSeedPlaces YES              the place picker searches a fixed list
+//    -clearlist.uiTestSeedWeather forecast        the weather function answers a made-up forecast
+//    -clearlist.uiTestSeedWeather unconfigured    ... or "not available" (a 503), so the strip hides
+//  `-ClearlistGallery weather` (UtilitiesStyleGallery.swift) gives the gallery list a London trip.
+//
+
+#if DEBUG
+import CoreGraphics
+import Foundation
+import ImageIO
+
+enum UITestPlaceSeed {
+    static let launchKey = "clearlist.uiTestSeedPlaces"
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: launchKey) }
+
+    /// What the canned search knows: a title and subtitle (suggestions) and the place they resolve to.
+    static let places: [(title: String, subtitle: String, place: Place)] = [
+        ("Sagrada Família", "Carrer de Mallorca, 401, Barcelona, Spain",
+         Place(name: "Sagrada Família", address: "Carrer de Mallorca, 401, Barcelona, Spain",
+               latitude: 41.403629, longitude: 2.174356, appleMapsID: "I63802885C0D1C4CF", timeZoneID: "Europe/Madrid")),
+        ("Sagrada Família Metro", "Barcelona, Spain",
+         Place(name: "Sagrada Família Metro", address: "Barcelona, Spain",
+               latitude: 41.404, longitude: 2.175, appleMapsID: nil, timeZoneID: "Europe/Madrid")),
+    ]
+
+    @MainActor final class Completer: PlaceCompleting {
+        var onResults: (([PlaceCompletion]) -> Void)?
+        var onFailure: (() -> Void)?
+
+        func search(_ fragment: String) {
+            let found = UITestPlaceSeed.places.filter { $0.title.localizedCaseInsensitiveContains(fragment) }
+            onResults?(found.map { PlaceCompletion(title: $0.title, subtitle: $0.subtitle) })
+        }
+
+        func cancel() {}
+
+        func resolve(_ completion: PlaceCompletion) async -> Place? {
+            UITestPlaceSeed.places.first { $0.title == completion.title }?.place
+        }
+    }
+}
+
+enum UITestWeatherSeed {
+    static let launchKey = "clearlist.uiTestSeedWeather"
+    /// The zone of the gallery's London trip.
+    static let zone = "Europe/London"
+    /// Forecast days from today; later days are "typical".
+    static let forecastDays = 10
+
+    /// The seeded store, or nil without the launch argument.
+    @MainActor static func store(arguments: [String] = ProcessInfo.processInfo.arguments) -> WeatherStore? {
+        guard let index = arguments.firstIndex(of: "-\(launchKey)"), index + 1 < arguments.count else { return nil }
+        let mode = arguments[index + 1]
+        guard mode == "forecast" || mode == "unconfigured" else { return nil }
+        // A gate left by an earlier launch must not hide this one's strip.
+        let suite = "clearlist.uitest.weather"
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        return WeatherStore(
+            fetch: { _, body in
+                if mode == "unconfigured" {
+                    return (503, Data(#"{"code":"weather_unconfigured","retryAfter":21600}"#.utf8))
+                }
+                return (200, reply(for: body))
+            },
+            isSignedIn: { true },
+            directory: nil,
+            defaults: defaults,
+            now: { Date() },
+            markFetch: { _ in markPNG() }
+        )
+    }
+
+    private static let attribution: [String: Any] = [
+        "serviceName": "Apple Weather",
+        "logoLight": "https://weatherkit.apple.com/assets/branding/en/Apple_Weather_light.png",
+        "logoDark": "https://weatherkit.apple.com/assets/branding/en/Apple_Weather_dark.png",
+        "legalURL": "https://weatherkit.apple.com/legal-attribution.html",
+    ]
+
+    private static let conditions = ["Clear", "PartlyCloudy", "Rain", "Cloudy", "SunShowers"]
+
+    private static func reply(for body: [String: Any]) -> Data {
+        let object: [String: Any]
+        if (body["op"] as? String) == "hours", let date = body["date"] as? String {
+            object = ["hours": hours(on: date), "attribution": attribution]
+        } else {
+            object = ["tz": zone, "days": days(from: body["from"] as? String ?? "", to: body["to"] as? String ?? ""),
+                      "attribution": attribution, "expiresIn": 10_800]
+        }
+        return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+    }
+
+    private static func days(from: String, to: String) -> [[String: Any]] {
+        guard let first = WeatherText.noon(from), let last = WeatherText.noon(to),
+              let zone = TimeZone(identifier: zone) else { return [] }
+        let today = WeatherText.noon(EventRange.localDate(Date(), in: zone)) ?? first
+        let calendar = EventRange.gregorian(.gmt)
+        var rows: [[String: Any]] = []
+        var day = first
+        while day <= last && rows.count < WeatherRequest.maxDays {
+            let ahead = calendar.dateComponents([.day], from: today, to: day).day ?? 0
+            let date = EventRange.localDate(day, in: .gmt)
+            let typical = ahead >= forecastDays
+            var row: [String: Any] = [
+                "date": date, "kind": typical ? "typical" : "forecast", "condition": conditions[abs(ahead) % conditions.count],
+                "highC": 14 + Double(abs(ahead) % 5), "lowC": 8.0, "precipChance": (abs(ahead) % 4) * 20,
+            ]
+            if typical { row["samples"] = 3 } else { row["hours"] = true }
+            rows.append(row)
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return rows
+    }
+
+    private static func hours(on date: String) -> [[String: Any]] {
+        guard let noon = WeatherText.noon(date), let zone = TimeZone(identifier: zone) else { return [] }
+        let utc = EventRange.gregorian(.gmt)
+        let local = EventRange.gregorian(zone)
+        let parts = utc.dateComponents([.year, .month, .day], from: noon)
+        return (6...22).compactMap { hour in
+            var components = parts
+            components.hour = hour
+            guard let time = local.date(from: components) else { return nil }
+            return ["time": time.formatted(Date.ISO8601FormatStyle()), "condition": hour >= 19 ? "Clear" : "PartlyCloudy",
+                    "tempC": 10.0 + Double(hour % 7), "precipChance": hour % 3 == 0 ? 40 : 0, "night": hour >= 19]
+        }
+    }
+
+    /// A stand-in for Apple's mark: a dark pill, 112 by 28.
+    static func markPNG() -> Data? {
+        let width = 112, height = 28
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(red: 0.35, green: 0.35, blue: 0.4, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+}
+#endif

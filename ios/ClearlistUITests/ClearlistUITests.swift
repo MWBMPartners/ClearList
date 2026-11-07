@@ -421,7 +421,7 @@ final class ClearlistUITests: XCTestCase {
         let dateToggle = app.switches["Date & Time"]
         XCTAssertTrue(dateToggle.waitForExistence(timeout: 5))
         dateToggle.switches.firstMatch.tap()
-        let place = app.textFields["Place or address"]
+        let place = app.textFields["event-place-field"]
         place.tap()
         place.typeText("Victoria Park")
         capture("Event sheet", app: app)
@@ -440,6 +440,90 @@ final class ClearlistUITests: XCTestCase {
         app.navigationBars["Item Details"].swipeDown(velocity: .fast)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Due ")).firstMatch.waitForExistence(timeout: 5))
         capture("List with event and due date", app: app)
+    }
+
+    /// Opens the event sheet on a fresh list and turns on its date.
+    @MainActor
+    private func openEventSheet(_ app: XCUIApplication) {
+        let create = app.buttons["new-list"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        let name = app.textFields["new-list-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Trip \(UUID().uuidString.prefix(6))")
+        app.buttons["create-list"].tap()
+        XCTAssertTrue(app.textFields["add-item"].waitForExistence(timeout: 5))
+        app.buttons["More options"].tap()
+        let addEvent = app.buttons["Add Event Details"]
+        XCTAssertTrue(addEvent.waitForExistence(timeout: 5))
+        addEvent.tap()
+        let dateToggle = app.switches["Date & Time"]
+        XCTAssertTrue(dateToggle.waitForExistence(timeout: 5))
+        dateToggle.switches.firstMatch.tap()
+    }
+
+    /// An event can span several days: the End Date toggle shows an Ends picker, and the card reads the range.
+    @MainActor
+    func testEventSheetSavesADateRange() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery"]
+        app.launch()
+        openEventSheet(app)
+        let endToggle = app.switches["event-end-toggle"]
+        XCTAssertTrue(endToggle.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["event-ends"].exists, "Ends shows only with End Date on")
+        endToggle.switches.firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["event-ends"].waitForExistence(timeout: 5))
+        capture("Event sheet with a date range", app: app)
+        app.barButton("Done", in: app.navigationBars["Event"]).tap()
+        let card = app.buttons["event-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.label.contains("–"), "The card reads the range: \(card.label)")
+        capture("List with a date range", app: app)
+    }
+
+    /// Find on Map: a suggestion (canned, no network) becomes the structured place, shown with its address,
+    /// kept by Done, and removable.
+    @MainActor
+    func testEventSheetPicksASeededPlaceAndRemovesIt() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-clearlist.skippedAuth", "YES", "-clearlist.defaultListType", "grocery",
+                               "-clearlist.uiTestSeedPlaces", "YES"]
+        app.launch()
+        openEventSheet(app)
+        let find = app.buttons["event-place-search"]
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.tap()
+        XCTAssertTrue(app.navigationBars["Find a Place"].waitForExistence(timeout: 5))
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Sagr")
+        let first = app.buttons["place-result-0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.label.contains("Sagrada Família"), first.label)
+        capture("Place search results", app: app)
+        first.tap()
+
+        let row = app.buttons["event-place"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Picking a place returns to the sheet")
+        XCTAssertTrue(row.label.contains("Sagrada Família") && row.label.contains("Barcelona"), row.label)
+        XCTAssertFalse(app.textFields["event-place-field"].exists)
+        capture("Event sheet with a place", app: app)
+        app.barButton("Done", in: app.navigationBars["Event"]).tap()
+        let card = app.buttons["event-card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.label.contains("Sagrada Família"), card.label)
+
+        // Reopen: the place is still structured; Remove Place brings back the text field.
+        card.tap()
+        XCTAssertTrue(app.buttons["event-place"].waitForExistence(timeout: 5))
+        let remove = app.buttons["event-place-remove"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        XCTAssertTrue(app.textFields["event-place-field"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["event-place-search"].exists)
     }
 
     /// Signed out, so no preview is asked for and the item is named after the host.

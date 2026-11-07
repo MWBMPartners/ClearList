@@ -143,6 +143,8 @@ struct QuickAddChipsRow: View {
 struct QuickAddMoreSheet: View {
     let listType: ListType
     let accentColor: Color
+    /// A packing list's forecast items, in place of the month's seasonal group (`PackingWeather`).
+    let seasonalOverride: [SuggestionBankItem]?
     let onAdd: (SuggestionBankItem) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -151,9 +153,11 @@ struct QuickAddMoreSheet: View {
     @State private var searchText = ""
     @State private var addedNames: Set<String> = []
 
-    init(listType: ListType, accentColor: Color, onAdd: @escaping (SuggestionBankItem) -> Void) {
+    init(listType: ListType, accentColor: Color, seasonalOverride: [SuggestionBankItem]? = nil,
+         onAdd: @escaping (SuggestionBankItem) -> Void) {
         self.listType = listType
         self.accentColor = accentColor
+        self.seasonalOverride = seasonalOverride
         self.onAdd = onAdd
         _customItems = Query(UserCustomItem.descriptor(for: listType))
     }
@@ -246,7 +250,7 @@ struct QuickAddMoreSheet: View {
     // MARK: - Data
 
     private var filteredSections: [SuggestionBankService.Section] {
-        let sections = SuggestionBankService.allItems(for: listType, customItems: customItems)
+        let sections = SuggestionBankService.allItems(for: listType, customItems: customItems, seasonalOverride: seasonalOverride)
         let query = searchText.lowercased().trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return sections }
 

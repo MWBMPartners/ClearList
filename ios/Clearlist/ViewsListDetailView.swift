@@ -83,6 +83,8 @@ struct ListDetailView: View {
     @State private var showEventSheet = false
     /// Who's coming, by user id (shared lists with an event).
     @State private var eventReplies: [String: String] = [:]
+    /// The weather day whose sheet is open.
+    @State private var weatherDay: WeatherDay?
 
     // ── Cooperative sharing (Supabase) ────────────────────────────────
     @ObservedObject private var syncEngine = SharedListSyncEngine.shared
@@ -110,7 +112,7 @@ struct ListDetailView: View {
     private var isPresentingSomething: Bool {
         detailItem != nil || combinedSession != nil || templateStart != nil || linkTarget != nil || [
             showQuickAddMore, showShoppingMode, showCombineSheet, showShareOut, showClearAssignments, itemForNewPerson != nil,
-            showEventSheet,
+            showEventSheet, weatherDay != nil,
             showShareListSheet, showClearCollectedConfirm, showActivityFeed, showBulkSheet, showScanSheet,
             showBarcodeScanner, showReceiptScanner, showRecipeImport, showShakeSuggest,
             showMicPermissionAlert, showBudgetEdit, showLookSheet,
@@ -300,6 +302,11 @@ struct ListDetailView: View {
         .sheet(isPresented: $showEventSheet) {
             ListEventSheet(list: list, people: people, replies: $eventReplies)
         }
+        .sheet(item: $weatherDay) { day in
+            if let request = WeatherRequest.forList(list) {
+                WeatherDaySheet(day: day, request: request, placeName: list.effectivePlace?.name ?? "")
+            }
+        }
         .sheet(isPresented: $showLookSheet) {
             ListLookSheet(list: list)
         }
@@ -360,6 +367,30 @@ struct ListDetailView: View {
         }
     }
 
+    /// A packing list's "For the Weather" chips, from the forecast the store holds (nil elsewhere).
+    private var weatherChipOverride: [SuggestionBankItem]? {
+        PackingWeather.suggestions(for: list)
+    }
+
+    /// Builds the quick-add chip pool from SuggestionBankService (all list types); a packing list with a
+    /// forecast shows the forecast's items where the month's seasonal ones go.
+    private func rebuildChips(override: [SuggestionBankItem]?) {
+        let onList = Set(list.items.map { $0.name.lowercased() })
+        let customItems = (try? modelContext.fetch(UserCustomItem.descriptor(for: list.listType))) ?? []
+        let frequent: [String] = list.listType == .grocery
+            ? PurchaseHistoryService.frequentItems(limit: 20, in: modelContext)
+                .filter { !onList.contains($0) }
+            : []
+        dynamicChips = SuggestionBankService.chips(
+            for: list.listType,
+            excluding: onList,
+            customItems: customItems,
+            frequentNames: frequent,
+            limit: 20,
+            seasonalOverride: override
+        )
+    }
+
     private func detailScreen(people: [AssignablePerson]) -> some View {
         let theme = Theme.current
         return VStack(spacing: 0) {
@@ -387,6 +418,10 @@ struct ListDetailView: View {
 
             if list.eventDate != nil || !(list.eventPlace ?? "").isEmpty {
                 ListEventCard(list: list, replies: eventReplies, accentColor: accentColor) { showEventSheet = true }
+            }
+
+            if let request = WeatherRequest.forList(list) {
+                WeatherStrip(request: request, placeName: list.effectivePlace?.name ?? "", accentColor: accentColor) { weatherDay = $0 }
             }
 
             if list.items.contains(where: { $0.assigneeKey != nil }) {
@@ -458,6 +493,7 @@ struct ListDetailView: View {
             QuickAddMoreSheet(
                 listType: list.listType,
                 accentColor: accentColor,
+                seasonalOverride: weatherChipOverride,
                 onAdd: { quickAddFromBank($0) }
             )
         }
@@ -494,20 +530,11 @@ struct ListDetailView: View {
 
             learnedLayout = ShoppingTrip.learnedLayout(for: list, in: modelContext)
 
-            // Build chip pool from SuggestionBankService (all list types)
-            let onList = Set(list.items.map { $0.name.lowercased() })
-            let customItems = (try? modelContext.fetch(UserCustomItem.descriptor(for: list.listType))) ?? []
-            let frequent: [String] = list.listType == .grocery
-                ? PurchaseHistoryService.frequentItems(limit: 20, in: modelContext)
-                    .filter { !onList.contains($0) }
-                : []
-            dynamicChips = SuggestionBankService.chips(
-                for: list.listType,
-                excluding: onList,
-                customItems: customItems,
-                frequentNames: frequent,
-                limit: 20
-            )
+            rebuildChips(override: weatherChipOverride)
+        }
+        .onChange(of: weatherChipOverride?.map(\.name)) {
+            guard hasLoaded else { return }
+            rebuildChips(override: weatherChipOverride)
         }
         .onAppear {
             isOnScreen = true

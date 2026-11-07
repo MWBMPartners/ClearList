@@ -119,6 +119,14 @@ final class PlaceSearch {
     /// MapKit's completions, alongside `suggestions` (same order).
     @ObservationIgnored private var completions: [PlaceCompletion] = []
 
+    /// The search the place picker uses: MapKit's, or in UI tests a canned one (`UITestPlaceSeed`).
+    static func standard() -> PlaceSearch {
+        #if DEBUG
+        if UITestPlaceSeed.isOn { return PlaceSearch(completer: UITestPlaceSeed.Completer()) }
+        #endif
+        return PlaceSearch()
+    }
+
     init(completer: PlaceCompleting? = nil) {
         self.completer = completer ?? MapKitPlaceCompleter()
         self.completer.onResults = { [weak self] in self?.receive($0) }

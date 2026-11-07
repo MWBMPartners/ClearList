@@ -82,6 +82,7 @@ struct SettingsView: View {
 
     // ── Travel ──────────────────────────────────────────────────────────
     @AppStorage("clearlist.travelDetectionEnabled")  private var travelDetectionEnabled  = true
+    @AppStorage("clearlist.temperatureUnit")         private var temperatureUnitRaw      = "auto"
     @State private var travelService = TravelDetectionService()
     @State private var showTravelScanAlert = false
     @State private var travelScanCount = 0
@@ -725,6 +726,13 @@ struct SettingsView: View {
                 Label("Scan Calendar Now", systemImage: "magnifyingglass")
             }
             .disabled(!travelDetectionEnabled || !travelService.hasCalendarAccess())
+
+            Picker(selection: $temperatureUnitRaw) {
+                ForEach(TemperatureUnit.allCases) { Text($0.label).tag($0.rawValue) }
+            } label: {
+                Label("Temperature", systemImage: "thermometer.medium")
+            }
+            .accessibilityIdentifier("temperature-unit")
         } header: {
             Label("Travel", systemImage: "airplane")
         } footer: {
@@ -883,6 +891,9 @@ struct SettingsView: View {
                     Text("OCR powered by Apple Vision framework.")
                     Text("Voice input powered by Apple Speech framework.")
                     Text("Live Activities powered by ActivityKit.")
+                    Text("Weather by Apple Weather.")
+                    Text(WeatherCredits.timeZoneData)
+                        .accessibilityIdentifier("credits-timezone")
                 }
                 Section("Typefaces") {
                     Text("IBM Plex Sans and IBM Plex Mono by IBM (Ledger).")

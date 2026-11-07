@@ -36,6 +36,10 @@ enum StyleGallery {
             loved.eventDate = Date(timeIntervalSinceNow: 5 * 3_600 + 12 * 60 + 8)
             try? context.save()
         }
+        if screen == "weather", let loved = existing.first(where: { $0.name == lovedName }) {
+            applyWeatherTrip(to: loved)
+            try? context.save()
+        }
         guard !existing.contains(where: { $0.name == lovedName }) else { return }
 
         func list(_ name: String, _ emoji: String, _ type: ListType, _ hex: String, pinned: Bool,
@@ -73,6 +77,7 @@ enum StyleGallery {
             ("Cinema night", "🍿", .other, false),
         ], minutesAgo: 47)
         if screen == "countdown" { loved.eventDate = Date(timeIntervalSinceNow: 5 * 3_600 + 12 * 60 + 8) }
+        if screen == "weather" { applyWeatherTrip(to: loved) }
         _ = list("Example", "💼", .general, "#007AFF", pinned: false, items: [
             ("Book the hall", "📅", .other, false),
             ("Order the cake", "🎂", .bakery, false),
@@ -89,10 +94,21 @@ enum StyleGallery {
         try? context.save()
     }
 
+    /// The weather screen's trip: London, from 2 days out for 16 days (10 days of forecast, then "typical").
+    static func applyWeatherTrip(to list: ClearList) {
+        let start = Date(timeIntervalSinceNow: 2 * 86_400)
+        let london = Place(name: "London", address: "England, United Kingdom", latitude: 51.5074, longitude: -0.1278,
+                           appleMapsID: nil, timeZoneID: "Europe/London")
+        list.eventDate = start
+        list.eventEndDate = start.addingTimeInterval(15 * 86_400)
+        list.eventPlace = london.name
+        list.place = london
+    }
+
     /// The list `screen` opens, by name.
     static var listName: String? {
         switch screen {
-        case "list", "item", "emoji", "schedule", "event", "countdown", "shareout", "share", "look": return lovedName
+        case "list", "item", "emoji", "schedule", "event", "countdown", "weather", "shareout", "share", "look": return lovedName
         case "grocery", "shopping", "more", "combine", "recipe": return groceriesName
         default: return nil
         }

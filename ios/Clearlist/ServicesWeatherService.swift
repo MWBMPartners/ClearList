@@ -489,14 +489,19 @@ final class WeatherStore {
     /// A mark is fetched again after this long (the stored one keeps showing).
     static let markRefresh: TimeInterval = 30 * 86_400
 
-    static let shared = WeatherStore(
-        fetch: { _, body in try await SupabaseManager.shared.weather(body) },
-        isSignedIn: { SupabaseManager.shared.isAuthenticated },
-        directory: WeatherCache.directory,
-        defaults: .standard,
-        now: { Date() },
-        markFetch: { url in await WeatherMarkLoader.data(for: url) }
-    )
+    static let shared: WeatherStore = {
+        #if DEBUG
+        if let seeded = UITestWeatherSeed.store() { return seeded }
+        #endif
+        return WeatherStore(
+            fetch: { _, body in try await SupabaseManager.shared.weather(body) },
+            isSignedIn: { SupabaseManager.shared.isAuthenticated },
+            directory: WeatherCache.directory,
+            defaults: .standard,
+            now: { Date() },
+            markFetch: { url in await WeatherMarkLoader.data(for: url) }
+        )
+    }()
 
     struct Reply: Equatable {
         var forecast: WeatherForecast
