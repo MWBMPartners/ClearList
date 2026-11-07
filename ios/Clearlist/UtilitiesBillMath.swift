@@ -1,0 +1,559 @@
+//
+//  UtilitiesBillMath.swift
+//  Clearlist
+//
+//  Splitting a bill (holiday plan M7): who owes what, in integer minor units,
+//  from the lines, the claims on them and the extras. One pure function on
+//  every tier, `BillMath.split`, the same on iOS and Android (`BillMath.kt`),
+//  so a shared bill adds up to the same pennies on every phone. The rules are
+//  docs/plans/designs/M7-bills.md §2; the shared vectors are
+//  ClearlistTests/BillVectors.json.
+//
+//  Only Foundation and CryptoKit: no SwiftUI, no SwiftData, no network.
+//
+
+import CryptoKit
+import Foundation
+
+// MARK: - Stored values (enums are stored as their raw strings)
+
+/// Who pays (`bills.mode`): one person paid, or everyone pays their own share at the table.
+nonisolated enum BillMode: String, CaseIterable, Sendable {
+    case onePaid = "one_paid"
+    case payAtTable = "pay_at_table"
+
+    /// The stored text's mode; anything unknown reads as `.onePaid`.
+    init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .onePaid }
+}
+
+/// How an extra is shared: by what each person had, or equally.
+nonisolated enum BillSplit: String, CaseIterable, Sendable {
+    case proRata = "pro_rata"
+    case equal
+
+    /// The stored text's split; anything unknown reads as `.proRata`.
+    init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .proRata }
+}
+
+/// Whether a bill can still change.
+nonisolated enum BillStatus: String, CaseIterable, Sendable {
+    case open
+    case closed
+
+    /// The stored text's status. Anything unknown reads as `.closed`, which is
+    /// read-only, so an old build never edits a status it doesn't know.
+    init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .closed }
+}
+
+/// Where a bill came from.
+nonisolated enum BillSource: String, CaseIterable, Sendable {
+    case scan
+    case manual
+
+    /// The stored text's source; anything unknown reads as `.manual`.
+    init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .manual }
+}
+
+// MARK: - The maths
+
+/// The split of one bill (M7 §2). Every amount is an integer number of minor
+/// units (pence, cents, yen) in the bill's one currency; never a Double.
+nonisolated enum BillMath {
+    /// One unit of a line, in parts: `BillMath.partsPerUnit = 720_720 = lcm(1…16)`.
+    /// A unit shared by any group of up to 16 people is exact, and the largest
+    /// claim, 999 × 720,720, fits a Postgres `integer`.
+    static let partsPerUnit: Int64 = 720_720
+    /// The largest amount, and the largest sum of the lines (`ServerBounds.billMaxMinor`).
+    static let maxMinor: Int64 = 1_000_000_000
+    /// The largest quantity on a line (`ServerBounds.billMaxQuantity`).
+    static let maxQuantity: Int64 = 999
+
+    /// A line as the maths sees it: `totalMinor` is what's shared; `unitPriceMinor` is for display only.
+    nonisolated struct Line: Hashable, Sendable {
+        var id: UUID
+        var position: Int
+        var quantity: Int64
+        var totalMinor: Int64
+    }
+
+    /// How much of one line one participant had, in parts (`quantity × partsPerUnit` is all of it).
+    nonisolated struct Claim: Hashable, Sendable {
+        var lineID: UUID
+        var participantID: UUID
+        var parts: Int64
+    }
+
+    /// Service, tip, tax added on top, or the discount.
+    nonisolated struct Extra: Hashable, Sendable {
+        var amountMinor: Int64
+        var split: BillSplit
+
+        /// Nothing added (or taken off).
+        static let zero = Extra(amountMinor: 0, split: .proRata)
+    }
+
+    /// One bill's values: participants and lines that aren't deleted, in any order.
+    nonisolated struct Input: Hashable, Sendable {
+        var billID: UUID
+        var participants: [UUID]
+        var lines: [Line]
+        var claims: [Claim]
+        var service: Extra = .zero
+        var tip: Extra = .zero
+        var tax: Extra = .zero
+        var discount: Extra = .zero
+        /// The total printed on the receipt, for `.totalMismatch` only.
+        var receiptTotalMinor: Int64? = nil
+
+        /// These claims written over the input's, as absolute parts per (line, participant);
+        /// parts of 0 or less remove the claim. Claim actions return such claims.
+        func applying(_ changes: [Claim]) -> Input {
+            var copy = self
+            for change in changes {
+                let index = copy.claims.firstIndex {
+                    $0.lineID == change.lineID && $0.participantID == change.participantID
+                }
+                switch (index, change.parts > 0) {
+                case let (index?, true): copy.claims[index].parts = change.parts
+                case let (index?, false): copy.claims.remove(at: index)
+                case (nil, true): copy.claims.append(change)
+                case (nil, false): break
+                }
+            }
+            return copy
+        }
+    }
+
+    /// What's wrong with an input, in the order `problems` reports them.
+    nonisolated enum Problem: Hashable, Sendable {
+        /// An amount outside 0…`maxMinor`, lines adding up to more than `maxMinor`, or a
+        /// quantity outside 1…`maxQuantity`. `split` returns nil; the editor won't save.
+        case tooLarge
+        /// The line's claims add up to more than all of it (stale local state). The maths
+        /// treats the whole line as unclaimed until it's fixed.
+        case overclaimed(lineID: UUID)
+        /// The discount is more than the lines; the maths uses the lines' sum.
+        case discountExceedsItems
+        /// The receipt's printed total isn't the computed one (a warning only).
+        case totalMismatch(printed: Int64, computed: Int64)
+        /// Nobody is on the bill: everything stays unclaimed.
+        case noParticipants
+    }
+
+    /// One bucket's amounts: a participant's, or the unclaimed bucket's.
+    nonisolated struct Share: Hashable, Sendable {
+        var items: Int64 = 0
+        var service: Int64 = 0
+        var tip: Int64 = 0
+        var tax: Int64 = 0
+        /// Positive: what comes off.
+        var discount: Int64 = 0
+        /// The bucket's amount of each line it was given more than 0 of.
+        var lines: [UUID: Int64] = [:]
+
+        /// items + service + tip + tax − discount. Negative only through an equal discount (a credit).
+        var total: Int64 { items + service + tip + tax - discount }
+    }
+
+    /// A bill's split. Every participant's total plus the unclaimed total is exactly `total`.
+    nonisolated struct Result: Hashable, Sendable {
+        var shares: [UUID: Share]
+        var unclaimed: Share
+        /// The bill total: Σ lines + service + tip + tax − min(discount, Σ lines).
+        var total: Int64
+
+        var claimed: Int64 { total - unclaimed.total }
+        /// The progress bar's fraction, claimed of total; 1 for a bill of 0.
+        var claimedFraction: Double { total == 0 ? 1 : Double(claimed) / Double(total) }
+
+        /// What everyone but `payer` owes them in `one_paid` (a negative share is the payer owing).
+        func owed(to payer: UUID) -> Int64 {
+            shares.reduce(Int64(0)) { $1.key == payer ? $0 : $0 + $1.value.total }
+        }
+    }
+
+    // MARK: Validation (§2.2)
+
+    /// Every problem with `input`, in the order of the `Problem` cases.
+    static func problems(_ input: Input) -> [Problem] {
+        var found: [Problem] = []
+        let tooLarge = isTooLarge(input)
+        if tooLarge { found.append(.tooLarge) }
+        let claims = countedClaims(input)
+        for line in stepOrder(input.lines) where hasValidQuantity(line) {
+            if claimedParts(claims[line.id]) > capacity(of: line) { found.append(.overclaimed(lineID: line.id)) }
+        }
+        if input.discount.amountMinor > linesSum(input.lines) { found.append(.discountExceedsItems) }
+        if !tooLarge, let printed = input.receiptTotalMinor, let computed = billTotal(input), printed != computed {
+            found.append(.totalMismatch(printed: printed, computed: computed))
+        }
+        if input.participants.isEmpty { found.append(.noParticipants) }
+        return found
+    }
+
+    /// Σ lines + service + tip + tax − min(discount, Σ lines), never below 0; nil when too large.
+    static func billTotal(_ input: Input) -> Int64? {
+        guard !isTooLarge(input) else { return nil }
+        let items = linesSum(input.lines)
+        return items + input.service.amountMinor + input.tip.amountMinor + input.tax.amountMinor
+            - min(input.discount.amountMinor, items)
+    }
+
+    private static func isTooLarge(_ input: Input) -> Bool {
+        let amounts = [input.service, input.tip, input.tax, input.discount].map(\.amountMinor)
+            + [input.receiptTotalMinor].compactMap { $0 }
+        if amounts.contains(where: { !(0...maxMinor).contains($0) }) { return true }
+        var sum: Int64 = 0
+        for line in input.lines {
+            guard (0...maxMinor).contains(line.totalMinor), hasValidQuantity(line) else { return true }
+            sum += line.totalMinor
+            if sum > maxMinor { return true }
+        }
+        return false
+    }
+
+    private static func hasValidQuantity(_ line: Line) -> Bool { (1...maxQuantity).contains(line.quantity) }
+
+    /// q × partsPerUnit; only for a quantity in 1…`maxQuantity`.
+    private static func capacity(of line: Line) -> Int64 { line.quantity * partsPerUnit }
+
+    /// Σ of the lines' totals, saturating instead of overflowing on input that's too large anyway.
+    private static func linesSum(_ lines: [Line]) -> Int64 {
+        lines.reduce(Int64(0)) { sum, line in
+            let (added, overflow) = sum.addingReportingOverflow(line.totalMinor)
+            return overflow ? (line.totalMinor > 0 ? .max : .min) : added
+        }
+    }
+
+    /// The sum of one line's counted claims, saturating above any capacity.
+    private static func claimedParts(_ claims: [UUID: Int64]?) -> Int64 {
+        (claims ?? [:]).values.reduce(Int64(0)) { sum, parts in
+            let (added, overflow) = sum.addingReportingOverflow(parts)
+            return overflow ? .max : added
+        }
+    }
+
+    /// The claims the maths counts, by line then participant: parts > 0, on a known line,
+    /// by a known participant. A repeated pair (which the stores never produce) counts once,
+    /// with its largest parts, so the order of the claims never matters.
+    private static func countedClaims(_ input: Input) -> [UUID: [UUID: Int64]] {
+        let lineIDs = Set(input.lines.map(\.id))
+        let people = Set(input.participants)
+        var counted: [UUID: [UUID: Int64]] = [:]
+        for claim in input.claims
+        where claim.parts > 0 && lineIDs.contains(claim.lineID) && people.contains(claim.participantID) {
+            counted[claim.lineID, default: [:]][claim.participantID] =
+                max(counted[claim.lineID]?[claim.participantID] ?? 0, claim.parts)
+        }
+        return counted
+    }
+
+    /// Lines in step order: position, then the id's lowercase string.
+    static func stepOrder(_ lines: [Line]) -> [Line] {
+        lines.sorted { ($0.position, idString($0.id)) < ($1.position, idString($1.id)) }
+    }
+
+    private static func idString(_ id: UUID) -> String { id.uuidString.lowercased() }
+
+    // MARK: Ranks (§2.3, tie key 3)
+
+    /// The participant's rank on this bill: the first 8 bytes of
+    /// SHA-256(UTF-8("<billID>:<participantID>")), both ids lowercase, read as an unsigned
+    /// big-endian integer. Lower ranks win ties; the bill id reshuffles them on every bill.
+    static func rank(billID: UUID, participantID: UUID) -> UInt64 {
+        let digest = SHA256.hash(data: Data("\(idString(billID)):\(idString(participantID))".utf8))
+        return digest.prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+    }
+
+    /// `participants` in rank order on this bill (rank, then the id string).
+    static func rankOrder(_ participants: [UUID], billID: UUID) -> [UUID] {
+        let ranked = Set(participants).map { (id: $0, rank: rank(billID: billID, participantID: $0), key: idString($0)) }
+        return ranked.sorted { ($0.rank, $0.key) < ($1.rank, $1.key) }.map(\.id)
+    }
+
+    // MARK: The split (§2.3, normative)
+
+    private nonisolated enum Bucket: Hashable {
+        case person(UUID)
+        case unclaimed
+    }
+
+    private nonisolated enum StepKind {
+        /// Lines, service, tip, tax: lower burden wins a tie, and a winner's burden goes up.
+        case charge
+        /// The discount: higher burden wins a tie, and a winner's burden goes down.
+        case discount
+    }
+
+    /// The running state of one split: ranks, burdens and the buckets' amounts.
+    private nonisolated struct Ledger {
+        let ranks: [UUID: UInt64]
+        var burden: [UUID: Int64] = [:]
+
+        /// Shares `amount` among buckets with weights by the largest-remainder method, the
+        /// leftover going one each in tie order, and updates the burdens. Weights of 0 take no part.
+        mutating func allocate(_ amount: Int64, _ weights: [(Bucket, Int64)], _ kind: StepKind) -> [Bucket: Int64] {
+            let taking = weights.filter { $0.1 > 0 }
+            guard amount > 0, !taking.isEmpty else { return [:] }
+            let whole = taking.reduce(Int64(0)) { $0 + $1.1 }
+            var amounts: [Bucket: Int64] = [:]
+            var remainders: [Bucket: Int64] = [:]
+            var leftover = amount
+            for (bucket, weight) in taking {
+                // amount × weight ≤ 10⁹ × 999·720720 for lines and 10⁹ × 10⁹ for extras: below 2⁶³.
+                let (floor, remainder) = (amount * weight).quotientAndRemainder(dividingBy: whole)
+                amounts[bucket] = floor
+                remainders[bucket] = remainder
+                leftover -= floor
+            }
+            let order = taking.map(\.0).sorted { first, second in
+                comesFirst(first, second, remainders: remainders, kind: kind)
+            }
+            for bucket in order.prefix(Int(leftover)) {
+                amounts[bucket, default: 0] += 1
+                if case let .person(id) = bucket { burden[id, default: 0] += kind == .charge ? 1 : -1 }
+            }
+            return amounts
+        }
+
+        /// Tie order: larger remainder; then burden (lower on charges, higher on the discount);
+        /// then lower rank; then the id string. The unclaimed bucket comes after every
+        /// participant at the keys after the remainder.
+        private func comesFirst(_ first: Bucket, _ second: Bucket, remainders: [Bucket: Int64], kind: StepKind) -> Bool {
+            let (r1, r2) = (remainders[first] ?? 0, remainders[second] ?? 0)
+            if r1 != r2 { return r1 > r2 }
+            switch (first, second) {
+            case (.unclaimed, _): return false
+            case (_, .unclaimed): return true
+            case let (.person(p1), .person(p2)):
+                let (b1, b2) = (burden[p1] ?? 0, burden[p2] ?? 0)
+                if b1 != b2 { return kind == .charge ? b1 < b2 : b1 > b2 }
+                let (k1, k2) = (ranks[p1] ?? 0, ranks[p2] ?? 0)
+                if k1 != k2 { return k1 < k2 }
+                return BillMath.idString(p1) < BillMath.idString(p2)
+            }
+        }
+    }
+
+    /// The bill's split, or nil when it's too large (`Problem.tooLarge`). Over-claimed lines
+    /// count as unclaimed, and a discount above the lines comes off as the lines' sum.
+    static func split(_ input: Input) -> Result? {
+        guard let total = billTotal(input) else { return nil }
+        let people = Array(Set(input.participants))
+        var ledger = Ledger(ranks: Dictionary(uniqueKeysWithValues: people.map {
+            ($0, rank(billID: input.billID, participantID: $0))
+        }))
+        var shares = Dictionary(uniqueKeysWithValues: people.map { ($0, Share()) })
+        var unclaimed = Share()
+        func update(_ bucket: Bucket, _ change: (inout Share) -> Void) {
+            switch bucket {
+            case let .person(id): change(&shares[id, default: Share()])
+            case .unclaimed: change(&unclaimed)
+            }
+        }
+
+        // 1. Lines, in step order. An over-claimed line is all unclaimed.
+        let claims = countedClaims(input)
+        for line in stepOrder(input.lines) {
+            let whole = capacity(of: line)
+            var lineClaims = claims[line.id] ?? [:]
+            if claimedParts(lineClaims) > whole { lineClaims = [:] }
+            let weights = lineClaims.map { (Bucket.person($0.key), $0.value) }
+                + [(Bucket.unclaimed, whole - claimedParts(lineClaims))]
+            for (bucket, amount) in ledger.allocate(line.totalMinor, weights, .charge) where amount > 0 {
+                update(bucket) { $0.items += amount; $0.lines[line.id] = amount }
+            }
+        }
+
+        // 2. Service, tip, tax; 3. the discount, at most the lines' sum.
+        let itemsSum = linesSum(input.lines)
+        func weights(_ split: BillSplit) -> [(Bucket, Int64)] {
+            if split == .proRata && itemsSum > 0 {
+                return shares.map { (Bucket.person($0.key), $0.value.items) } + [(Bucket.unclaimed, unclaimed.items)]
+            }
+            return people.isEmpty ? [(Bucket.unclaimed, Int64(1))] : people.map { (Bucket.person($0), Int64(1)) }
+        }
+        let extras: [(Extra, WritableKeyPath<Share, Int64>)] = [
+            (input.service, \.service), (input.tip, \.tip), (input.tax, \.tax),
+        ]
+        for (extra, field) in extras where extra.amountMinor > 0 {
+            for (bucket, amount) in ledger.allocate(extra.amountMinor, weights(extra.split), .charge) {
+                update(bucket) { $0[keyPath: field] += amount }
+            }
+        }
+        let discount = min(input.discount.amountMinor, itemsSum)
+        if discount > 0 {
+            for (bucket, amount) in ledger.allocate(discount, weights(input.discount.split), .discount) {
+                update(bucket) { $0.discount += amount }
+            }
+        }
+        return Result(shares: shares, unclaimed: unclaimed, total: total)
+    }
+
+    // MARK: Claim actions (§2.5): each returns new absolute parts
+
+    /// The parts `participant` holds on the line (0 when none).
+    static func parts(of participant: UUID, line lineID: UUID, in input: Input) -> Int64 {
+        countedClaims(input)[lineID]?[participant] ?? 0
+    }
+
+    /// available(t) = q × partsPerUnit − the other participants' parts on the line, never below 0.
+    static func available(for participant: UUID, line lineID: UUID, in input: Input) -> Int64 {
+        guard let line = input.lines.first(where: { $0.id == lineID }), hasValidQuantity(line) else { return 0 }
+        var others = countedClaims(input)[lineID] ?? [:]
+        others[participant] = nil
+        return max(0, capacity(of: line) - claimedParts(others))
+    }
+
+    /// A tap: up to the next whole unit while there's more available, else back to none.
+    static func nextTapParts(current: Int64, available: Int64) -> Int64 {
+        guard current < available else { return 0 }
+        return min((current / partsPerUnit + 1) * partsPerUnit, available)
+    }
+
+    /// Claim All: everything the others haven't claimed.
+    static func claimAllParts(available: Int64) -> Int64 { max(0, available) }
+
+    /// Claim Part (½, ⅓, ¼ for `divisor` 2, 3, 4): one unit's share, at most what's available.
+    static func claimPartParts(_ divisor: Int64, available: Int64) -> Int64 {
+        min(partsPerUnit / max(1, divisor), max(0, available))
+    }
+
+    /// VoiceOver's increment: up to the next whole unit, never cycling back.
+    static func nextWholeUnitParts(current: Int64, available: Int64) -> Int64 {
+        current < available ? nextTapParts(current: current, available: available) : current
+    }
+
+    /// VoiceOver's decrement: down to the previous whole unit, or 0.
+    static func previousWholeUnitParts(current: Int64) -> Int64 {
+        current <= 0 ? 0 : (current - 1) / partsPerUnit * partsPerUnit
+    }
+
+    /// Share Among (managers): what the people outside `group` haven't claimed, shared evenly
+    /// by the group, the leftover parts one each in rank order. Returns one claim per member of
+    /// the group who's on the bill, in rank order, replacing theirs; everyone else keeps theirs.
+    static func shareAmong(_ group: [UUID], line lineID: UUID, in input: Input) -> [Claim] {
+        guard let line = input.lines.first(where: { $0.id == lineID }), hasValidQuantity(line) else { return [] }
+        let members = rankOrder(group.filter(Set(input.participants).contains), billID: input.billID)
+        guard !members.isEmpty else { return [] }
+        let outside = (countedClaims(input)[lineID] ?? [:]).filter { !members.contains($0.key) }
+        let pool = max(0, capacity(of: line) - claimedParts(outside))
+        let count = Int64(members.count)
+        return members.enumerated().map { index, member in
+            Claim(lineID: lineID, participantID: member,
+                  parts: pool / count + (Int64(index) < pool % count ? 1 : 0))
+        }
+    }
+
+    /// Split the Rest Evenly (managers): on every line with parts left, each participant gets
+    /// an even share of them, the leftover parts one each in rank order. Returns the claims
+    /// that change, lines in step order and people in rank order. Running it again changes nothing.
+    static func splitTheRestEvenly(_ input: Input) -> [Claim] {
+        let people = rankOrder(input.participants, billID: input.billID)
+        guard !people.isEmpty else { return [] }
+        let count = Int64(people.count)
+        let claims = countedClaims(input)
+        var changes: [Claim] = []
+        for line in stepOrder(input.lines) where hasValidQuantity(line) {
+            let held = claims[line.id] ?? [:]
+            let rest = capacity(of: line) - claimedParts(held)
+            guard rest > 0 else { continue }
+            for (index, person) in people.enumerated() {
+                let added = rest / count + (Int64(index) < rest % count ? 1 : 0)
+                if added > 0 {
+                    changes.append(Claim(lineID: line.id, participantID: person, parts: (held[person] ?? 0) + added))
+                }
+            }
+        }
+        return changes
+    }
+
+    // MARK: Cash at the table (§2.4)
+
+    /// The cash-friendly step for `code`: 50 for GBP, EUR and CHF; 100 for JPY, ISK and CLP;
+    /// 1,000 for KRW, PYG and UGX; 10,000 for VND; otherwise one major unit, 10^`exponent`
+    /// (pass `MinorUnits.exponent(code)`).
+    static func cashStep(code: String, exponent: Int) -> Int64 {
+        switch code.uppercased() {
+        case "GBP", "EUR", "CHF": return 50
+        case "JPY", "ISK", "CLP": return 100
+        case "KRW", "PYG", "UGX": return 1000
+        case "VND": return 10000
+        default: return (0..<max(0, exponent)).reduce(Int64(1)) { value, _ in value * 10 }
+        }
+    }
+
+    /// `amount` rounded up to a multiple of `step`; 0 for nothing owed or a credit.
+    static func cash(_ amount: Int64, step: Int64) -> Int64 {
+        amount <= 0 ? 0 : (amount + step - 1) / step * step
+    }
+
+    /// The "Put in" amount to show, or nil when there's nothing to suggest: a step of 1,
+    /// nothing owed, or an amount that's already cash-friendly.
+    static func cashSuggestion(_ amount: Int64, step: Int64) -> Int64? {
+        let rounded = cash(amount, step: step)
+        return step > 1 && amount > 0 && rounded != amount ? rounded : nil
+    }
+
+    /// "Rounded up for cash: x over the bill": Σ over the people of their cash amount minus Σ
+    /// of their totals. With nothing unclaimed that's Σ cash − the bill total.
+    static func cashOver(_ result: Result, step: Int64) -> Int64 {
+        result.shares.values.reduce(Int64(0)) { $0 + cash($1.total, step: step) - $1.total }
+    }
+}
+
+// MARK: - Amounts typed in the editor
+
+extension MinorUnits {
+    /// `text` as minor units of `code`, or nil when it isn't an amount.
+    ///
+    /// - The decimal mark is `locale`'s. Where that isn't ".", a "." is read as the decimal
+    ///   mark too, when the locale's mark isn't in the text and "." isn't the locale's grouping
+    ///   separator (plain-dot drafts, as `CurrencyFormat.parseInput` accepts).
+    /// - The locale's grouping separator is accepted in the whole part, in groups of three
+    ///   ("1,500"); spaces count as one where the locale groups with a space.
+    /// - Only ASCII digits; no sign, symbol or exponent. Extra decimals round half up, and the
+    ///   result is clamped to 0…`BillMath.maxMinor`, as the editor clamps.
+    static func parse(_ text: String, code: String, locale: Locale = .current) -> Int64? {
+        let spaces: Set<Character> = [" ", "\u{00A0}", "\u{202F}"]
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let decimal = locale.decimalSeparator?.first ?? "."
+        var grouping = locale.groupingSeparator.flatMap(\.first)
+        if let mark = grouping, mark == decimal { grouping = nil }
+        func isGrouping(_ character: Character) -> Bool {
+            guard let grouping else { return false }
+            return character == grouping || (spaces.contains(grouping) && spaces.contains(character))
+        }
+        var mark = decimal
+        if decimal != ".", !input.contains(decimal), grouping != "." { mark = "." }
+
+        let pieces = input.split(separator: mark, maxSplits: 2, omittingEmptySubsequences: false)
+        guard !input.isEmpty, pieces.count <= 2 else { return nil }
+        let whole = pieces[0]
+        let fraction = pieces.count == 2 ? pieces[1] : ""
+        let isDigit: (Character) -> Bool = { $0.isASCII && $0.isNumber }
+        guard fraction.allSatisfy(isDigit) else { return nil }
+        let groups = whole.split(omittingEmptySubsequences: false, whereSeparator: isGrouping)
+        guard groups.allSatisfy({ $0.allSatisfy(isDigit) }) else { return nil }
+        if groups.count > 1 {
+            guard (1...3).contains(groups[0].count), groups.dropFirst().allSatisfy({ $0.count == 3 }) else { return nil }
+        }
+        let digits = groups.joined()
+        guard !digits.isEmpty || !fraction.isEmpty else { return nil }
+
+        // Whole × 10^e + the first e decimals, half up on the next; at most 10⁹.
+        let places = Self.exponent(code)
+        let decimals = Array(fraction)
+        var minor: Int64 = 0
+        for digit in Array(digits.drop(while: { $0 == "0" })) + decimals.prefix(places) {
+            minor = minor * 10 + Int64(digit.wholeNumberValue ?? 0)
+            if minor > BillMath.maxMinor { return BillMath.maxMinor }
+        }
+        for _ in decimals.count..<max(decimals.count, places) {
+            minor *= 10
+            if minor > BillMath.maxMinor { return BillMath.maxMinor }
+        }
+        if decimals.count > places, (decimals[places].wholeNumberValue ?? 0) >= 5 { minor += 1 }
+        return min(minor, BillMath.maxMinor)
+    }
+}
