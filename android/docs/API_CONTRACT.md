@@ -895,7 +895,16 @@ Prefer: return=representation
 - Possible columns: `name`, `emoji`, `quantity`, `unit`, `category`, `sort_order`, `notes`, `price`, `recipe_source`, `due_at`, `link`.
 - **`is_checked`, `checked_by` and `checked_at` are always sent together** if any one of them changed.
 - **`assignee_id` and `assignee_name` are always sent together.**
-- **`link` is sent on its own**, as its string, or as explicit `null` when cleared. It is not grouped with any other column. Android: `SyncedItemFields.changes` (`core/sync/…/SyncedItemFields.kt:133-134`).
+- **`link` is its own field.** It is sent as its string, or as an explicit `null` when cleared.
+  - It's never tied to another column, but it rides in the same PATCH as any other fields that changed
+    with it (iOS `ServicesSharedListItemMerge.swift:264`; Android `SyncedItemFields.changes`,
+    `core/sync/…/SyncedItemFields.kt:133-134`).
+  - On a server without `20261107120000`, `PGRST204` therefore holds back every pending edit of that
+    item until the migration is deployed. ROLLOUT's "migration first" order prevents this, and there's no
+    runtime fallback, as with `due_at`.
+  - Known gap, shared with `due_at` and `assignee_*`: the full upsert used when there's no baseline
+    (`ServicesSharedListSyncEngine.swift:1650-1652`) can't clear a link, so a link cleared then can
+    come back on the next pull.
 - Nulls are explicit.
 
 Response handling:
