@@ -45,7 +45,8 @@ public sealed interface PeopleFilterChip {
             isChores: Boolean,
         ): List<PeopleFilterChip> {
             val withItems = people.filter { person -> items.any { it.assigneeKey == person.id } }
-            val open = items.filter { !it.isChecked }
+            // Open items only: crossed-out ones aren't still to get (design §7, People filter).
+            val open = items.filter { it.isOpen }
             val upForGrabs = open.count { it.assigneeKey == null }
             val leader = if (isChores) ListAssignments.leader(withItems, items) else null
             return buildList {

@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.AiSettings
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,7 @@ class DataStoreAppSettingsTest {
             is AppStyle -> AppStyle.LEDGER
             is AppColorScheme -> AppColorScheme.LIGHT
             is ListType -> ListType.TODO
+            is CrossOutGesture -> CrossOutGesture.LONG_PRESS
             else -> if (setting == AppSetting.CURRENCY_CODE) "USD" else "#34C759"
         } as T
 

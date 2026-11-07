@@ -16,6 +16,7 @@ import com.mwbm.clearlist.core.sync.SupabaseRows
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
@@ -179,6 +180,33 @@ class PersonalBackupTest {
                 createdAt = at,
             )
         assertEquals("B9UiFcA9Y9ppT/RGf0QwvTekt4bF4/9wYoOLWDKh/wY=", PersonalBackup.Snapshot.of(list, listOf(item), "user-1").fingerprint)
+    }
+
+    /**
+     * iOS `CrossOutSyncTests.bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup` (CrossOutTests.swift:329-331), the backup's
+     * part: a personal list's snapshot groups crossed-out rows on their own, unsigned, and an item never crossed out
+     * keeps the row (and so the fingerprint) it had before cross-outs.
+     */
+    @Test
+    fun `a personal backup's crossed-out rows go in their own column group`() {
+        val at = Instant.parse("2026-11-07T09:00:00Z")
+        val list = ClearList(name = "Party")
+        val items =
+            listOf(
+                ListItem(name = "Cups"),
+                ListItem(name = "Cake").toggledCrossedOut(list, "Sam", at),
+                ListItem(name = "Dip", dueDate = at),
+                ListItem(name = "Plates"),
+                ListItem(name = "Candles").withCrossedOut(true, null, at),
+            )
+        val snapshot = PersonalBackup.Snapshot.of(list, items, "user-1")
+        assertEquals(3, SupabaseRows.columnGroups(snapshot.items).size)
+        val crossed = snapshot.items.filter { "crossed_out_at" in it }
+        assertEquals(2, crossed.size)
+        assertTrue(crossed.all { it["crossed_out_at"] == JsonPrimitive("2026-11-07T09:00:00Z") && it["crossed_out_by"] == JsonNull })
+        val restored = PersonalBackup.Snapshot.of(list, items.map { it.withCrossOutCleared() }, "user-1")
+        assertNotEquals(snapshot.fingerprint, restored.fingerprint)
+        assertTrue(restored.items.none { "crossed_out_at" in it || "crossed_out_by" in it })
     }
 
     @Test

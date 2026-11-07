@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.featureslogic.ListNotifications
 import com.mwbm.clearlist.core.featureslogic.ReceiptMaintenance
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.sync.ListAlerts
 import java.io.File
 import java.util.UUID
@@ -64,6 +65,9 @@ class IosSettingsSourcesTest {
             "clearlist.receiptPhotosCleared" to "receipt photos are never stored on Android",
             "clearlist.uiTestSeedReceipts" to "iOS UI-test launch flag",
             "clearlist.uiTestSeedLinkPreview" to "iOS UI-test launch flag",
+            // UtilitiesCrossOut.swift:35-38: the double-tap window widened for XCUITest (CrossOutUITests); Compose's own
+            // double-tap timeout serves Android's tests.
+            "clearlist.uiTestTapWindow" to "iOS UI-test launch flag",
             // UtilitiesAppGroup.swift:576-584: the App Group inbox; Android's widget, share target and shortcuts run in-process (PLAN §2.3).
             "clearlist.sharedLists" to "App Group inbox",
             "clearlist.importQueue" to "App Group inbox",
@@ -110,8 +114,11 @@ class IosSettingsSourcesTest {
                     Triple("$file: $key", key, stored(literal.trim(), type))
                 }
             }
-        // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree.
-        assertEquals(22, declarations.map { it.second }.toSet().size, declarations.joinToString { it.first })
+        // 22 keys are declared with @AppStorage, some on several screens; each declaration must agree. Cross Out With
+        // (M2) is counted apart: UtilitiesCrossOut.swift names its key, and the list and settings screens declare it once
+        // their UI reads it (docs/plans/designs/M2-cross-out.md §4); its default is checked below wherever it's declared.
+        val declared = declarations.map { it.second }.toSet() - AppSetting.CROSS_OUT_GESTURE.key
+        assertEquals(22, declared.size, declarations.joinToString { it.first })
         for ((where, key, literal) in declarations) {
             // A screen Android doesn't have (iOS-only, with its reason above).
             if (key in iosOnly) continue
@@ -142,6 +149,12 @@ class IosSettingsSourcesTest {
         swift("ServicesLocationService.swift", "UserDefaults.standard.bool(forKey: Self.requestedAlwaysKey)")
         swift("ViewsComponentsAIHintBanner.swift", "AppStorage(wrappedValue: false, dismissKey, store: AIHintBanner.aiSuite)")
         swift("ModelsList.swift", "static let notSeeded = \"none\"")
+        // Cross Out With (UtilitiesCrossOut.swift:21, :27): the key, and anything unknown is Double Tap.
+        swift("UtilitiesCrossOut.swift", "static let defaultsKey = \"clearlist.crossOutGesture\"")
+        swift("UtilitiesCrossOut.swift", "CrossOutGesture(rawValue: raw) ?? .doubleTap")
+        swift("UtilitiesCrossOut.swift", "case doubleTap, longPress")
+        assertEquals("doubleTap", AppSetting.CROSS_OUT_GESTURE.default.raw)
+        assertEquals(listOf("doubleTap", "longPress"), CrossOutGesture.entries.map { it.raw })
     }
 
     /** A Swift default literal as the setting would store it. */

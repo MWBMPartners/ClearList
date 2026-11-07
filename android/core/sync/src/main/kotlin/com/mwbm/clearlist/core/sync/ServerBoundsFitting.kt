@@ -14,6 +14,8 @@ public fun ListItem.fitServerBounds(): ListItem =
         assignedTo = assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
         // Dropped, never cut (ServicesSharedListItemMerge.swift:100-101).
         link = ServerBounds.link(link),
+        // A display name, like the assignee's (ServicesSharedListItemMerge.swift:102-103).
+        crossedOutBy = crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
     )
 
 /** The list with its synced fields within [ServerBounds] (iOS `ClearList.fitServerBounds`); items separately. */

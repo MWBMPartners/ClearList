@@ -42,21 +42,6 @@ MANUAL = {
     "undoOrphanRemainsUsableUntilActuallyDeleted": "ios:SwiftData model lifetime",
     "inboxReceiptSharesTransactionAndSurvivesReload": "ios:App Group inbox (widget/extension writes); Android writes in-process",
     # Later milestones.
-    # Holiday plan M2 (SYNC_SPEC §9.14): until the Android port lands; an exact-name port replaces each.
-    **{name: "later:M2 cross out, Android port (core/sync CrossOutSyncTest)" for name in [
-        "crossOutTravelsWithWhoAndWhen",
-        "crossingOutSendsBothColumnsAndRestoringSendsNulls",
-        "crossOutStaysOutOfFullRowsUntilSet",
-        "remoteRowsReadTheCrossOutAndOlderServersSendNone",
-        "subSecondCrossOutDifferencesAreNotEdits",
-        "checkingACrossedOutItemClearsItInTheSamePatch",
-        "aTickOnOneDeviceAndACrossOutOnAnotherShowAsCollected",
-        "offlineCrossOutSurvivesRestartAndMergesARemoteRename",
-        "legacyJournalEntriesWithoutCrossOutKeysStillDecode",
-        "everySyncPathSurvivesAnAbsurdCrossedOutAt",
-        "crossedOutByIsBoundedToTheServerLimit",
-        "bulkItemRowsWithCrossOutGoInTheirOwnColumnGroup",
-    ]},
 }
 
 

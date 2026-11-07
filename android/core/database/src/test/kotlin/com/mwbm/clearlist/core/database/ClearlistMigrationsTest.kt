@@ -9,11 +9,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mwbm.clearlist.core.database.Fixtures.id
 import com.mwbm.clearlist.core.database.entity.ClearListEntity.Companion.PERSONAL_SCOPE
+import com.mwbm.clearlist.core.database.entity.toDomain
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 
 /**
  * The migration harness. Each future schema version adds a test here that
@@ -94,6 +97,53 @@ class ClearlistMigrationsTest {
                 assertEquals(null, item?.link)
                 db.listItemDao().upsert(item!!.copy(link = "https://example.com/kettle"))
                 assertEquals("https://example.com/kettle", db.listItemDao().item(PERSONAL_SCOPE, id(10))?.link)
+            } finally {
+                db.close()
+            }
+        }
+
+    /**
+     * Crossing out (M2): version 3 adds `list_items.crossedOutAt` and `crossedOutBy`, null for every item that was there,
+     * so none is crossed out; a link stored at version 2 is kept.
+     */
+    @Test
+    fun `the app opens a version 2 database file and keeps its items, none crossed out`() =
+        runTest {
+            helper.createDatabase(2).apply {
+                execSQL(
+                    "INSERT INTO lists (id, accountScope, name, emoji, listType, accentColorHex, isPinned, isArchived, isPermanent, " +
+                        "isTemplate, createdAt, updatedAt, isSharedRemotely, recurrenceFrequency, recurrenceHour, recurrenceMinute, " +
+                        "reminderEnabled, reminderHour, reminderMinute) VALUES ('${id(1)}', '', 'Groceries', '🛒', 'grocery', '#34C759', " +
+                        "0, 0, 0, 0, '2026-10-28T09:15:30.000000000Z', '2026-10-28T09:15:30.000000000Z', 0, 0, 20, 0, 0, 17, 0)",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt, link) VALUES ('${id(10)}', '', '${id(1)}', 'Milk', '', 1.0, 'each', 'dairy', 0, 0, 0, " +
+                        "'2026-10-28T09:15:30.000000000Z', 'https://example.com/milk')",
+                )
+                execSQL(
+                    "INSERT INTO list_items (id, accountScope, listId, name, emoji, quantity, unit, category, isChecked, isRecurring, " +
+                        "sortOrder, createdAt) VALUES ('${id(11)}', '', '${id(1)}', 'Bread', '', 1.0, 'each', 'bakery', 1, 0, 1, " +
+                        "'2026-10-28T09:15:30.000000000Z')",
+                )
+                close()
+            }
+
+            helper.runMigrationsAndValidate(3, listOf(ClearlistMigrations.MIGRATION_2_3)).close()
+
+            val db = ClearlistDatabase.open(context)
+            try {
+                val items = db.listItemDao().items(PERSONAL_SCOPE, id(1)).map { it.toDomain() }
+                assertEquals(listOf("Milk", "Bread"), items.sortedBy { it.sortOrder }.map { it.name })
+                assertTrue(items.none { it.crossedOutAt != null || it.crossedOutBy != null || it.isCrossedOut })
+                assertEquals("https://example.com/milk", items.first { it.name == "Milk" }.link)
+                val at = Instant.parse("2026-11-07T09:00:00.250Z")
+                val milk = db.listItemDao().item(PERSONAL_SCOPE, id(10))!!
+                db.listItemDao().upsert(milk.copy(crossedOutAt = at, crossedOutBy = "Sam"))
+                val crossed = db.listItemDao().item(PERSONAL_SCOPE, id(10))?.toDomain()
+                assertEquals(at, crossed?.crossedOutAt)
+                assertEquals("Sam", crossed?.crossedOutBy)
+                assertTrue(crossed?.isCrossedOut == true)
             } finally {
                 db.close()
             }

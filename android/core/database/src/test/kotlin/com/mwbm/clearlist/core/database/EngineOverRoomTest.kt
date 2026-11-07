@@ -390,6 +390,51 @@ class EngineOverRoomTest {
             assertFalse(second.engine.hasUnsentItems(LIST))
         }
 
+    /**
+     * Crossing out (docs/plans/designs/M2-cross-out.md §9.2; iOS `offlineCrossOutSurvivesRestartAndMergesARemoteRename`
+     * end to end): a cross-out made offline is journalled with who and when, survives the process dying (even when the
+     * row lost it), and goes out after a relaunch as the pair alone.
+     */
+    @Test
+    fun `a crossed-out item survives a restart in the journal and replays`() =
+        runTest {
+            val list = sharedList()
+            val milk = ListItem(id = MILK, name = "Milk")
+            backend.remoteLists[LIST] = serverList(list)
+            backend.remoteItems[LIST] = listOf(row(milk))
+            val first =
+                launch(offline = false) {
+                    saveList(list)
+                    saveItem(LIST, milk, ACCOUNT_A)
+                }
+
+            backend.offline = true
+            val crossed = milk.withCrossedOut(true, "Sam", Instant.parse("2026-11-07T09:00:00.400Z"))
+            first.store.saveItem(LIST, crossed, ACCOUNT_A)
+            first.engine.pushItem(crossed, list)
+            runCurrent()
+            assertTrue(backend.requests().isEmpty())
+            // The process dies; say the database lost the cross-out but the journal had reached the disk.
+            first.store.saveItem(LIST, milk, ACCOUNT_A)
+            first.quit()
+
+            backend.offline = true
+            val second = launch()
+            val restored = second.store.items(LIST, ACCOUNT_A).single()
+            assertTrue(restored.isCrossedOut)
+            assertEquals("Sam", restored.crossedOutBy)
+            assertEquals(Instant.parse("2026-11-07T09:00:00Z"), restored.crossedOutAt)
+            assertTrue(second.engine.hasUnsentItems(LIST))
+            second.engine.flushQueues()
+            runCurrent()
+            assertEquals(listOf("patch"), backend.requests())
+            assertEquals(
+                JsonObject(mapOf("crossed_out_at" to JsonPrimitive("2026-11-07T09:00:00Z"), "crossed_out_by" to JsonPrimitive("Sam"))),
+                backend.patches.single().second,
+            )
+            assertFalse(second.engine.hasUnsentItems(LIST))
+        }
+
     @Test
     fun `stop sharing keeps the list as a personal copy with new ids, its photo and recipe, and backs it up under the new id`() =
         runTest {

@@ -109,12 +109,12 @@ public object ListDetail {
     /** A sort order after every existing item. */
     public fun nextSortOrder(items: List<ListItem>): Int = (items.maxOfOrNull { it.sortOrder } ?: -1) + 1
 
-    /** Done and total for one assignee key (null: nobody's items). */
+    /** Done and total for one assignee key (null: nobody's items). Crossed-out items count in neither. */
     public fun progress(
         key: String?,
         items: List<ListItem>,
     ): Pair<Int, Int> {
-        val theirs = items.filter { it.assigneeKey == key }
+        val theirs = items.filter { it.assigneeKey == key && !it.isCrossedOut }
         return theirs.count { it.isChecked } to theirs.size
     }
 
@@ -166,15 +166,41 @@ public data class ListStats(
     val items: List<ListItem>,
     val budget: Double?,
 ) {
+    /** Every item, crossed out or not: what a template's "N items" copies (ModelsList.swift:308-311). */
     val totalCount: Int get() = items.size
     val checkedCount: Int get() = items.count { it.isChecked }
-    val uncheckedCount: Int get() = items.count { !it.isChecked }
 
-    /** 0…1; 0 for an empty list. */
-    val progress: Double get() = if (items.isEmpty()) 0.0 else checkedCount.toDouble() / items.size
+    /** Items still to get: neither checked nor crossed out ([ListItem.isOpen]); every "remaining" count (ModelsList.swift:275-279). */
+    val uncheckedCount: Int get() = items.count { it.isOpen }
 
-    /** The sum of priced items, or null when none has a price. */
-    val estimatedTotal: Double? get() = items.mapNotNull { it.estimatedPrice }.takeIf { it.isNotEmpty() }?.let(CurrencyFormat::sum)
+    /**
+     * The items that count toward "c of t" and progress: every item but the crossed-out ones (a checked item always
+     * counts, as a tick wins; ModelsList.swift:286-290).
+     */
+    val countedCount: Int get() = items.count { !it.isCrossedOut }
+
+    /** 0…1, checked of counted, so crossed-out items are left out; 0 when nothing counts (ModelsList.swift:292-298). */
+    val progress: Double get() {
+        val counted = countedCount
+        return if (counted == 0) 0.0 else checkedCount.toDouble() / counted
+    }
+
+    /**
+     * Nothing left to get: every item is checked or crossed out (true for an empty list; callers that need items check
+     * [totalCount]). Drives the "list is done" alert, as the server's `all_done` (ModelsList.swift:300-305).
+     */
+    val allCollected: Boolean get() = items.all { it.isChecked || it.isCrossedOut }
+
+    /**
+     * The sum of the priced items that count, or null when none has a price: crossed-out ones are left out (the budget
+     * bar and widget spend, decision D7; ModelsList.swift:312-318).
+     */
+    val estimatedTotal: Double? get() =
+        items
+            .filter { !it.isCrossedOut }
+            .mapNotNull { it.estimatedPrice }
+            .takeIf { it.isNotEmpty() }
+            ?.let(CurrencyFormat::sum)
 
     /** Spend toward the budget (0…1+), or null without a positive budget and a price. */
     val budgetUsageRatio: Double? get() {

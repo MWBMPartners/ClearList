@@ -22,5 +22,18 @@ public object ClearlistMigrations {
             }
         }
 
-    public val all: List<Migration> = listOf(MIGRATION_1_2)
+    /**
+     * Version 3 (holiday plan M2, crossing out): `list_items.crossedOutAt` and `crossedOutBy`, null for every item that was
+     * there, so none is crossed out (iOS `ListItem.crossedOutAt`/`crossedOutBy`, optionals with defaults,
+     * ModelsListItem.swift:23-29; docs/plans/designs/M2-cross-out.md §1.2).
+     */
+    public val MIGRATION_2_3: Migration =
+        object : Migration(2, 3) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE `list_items` ADD COLUMN `crossedOutAt` TEXT")
+                connection.execSQL("ALTER TABLE `list_items` ADD COLUMN `crossedOutBy` TEXT")
+            }
+        }
+
+    public val all: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
 }

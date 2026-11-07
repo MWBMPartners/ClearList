@@ -64,7 +64,9 @@ public data class HomeRowSummary(
             stats: ListStats,
             yours: Int,
             otherMember: String?,
-        ): HomeRowSummary = HomeRowSummary(list, stats.totalCount, stats.checkedCount, yours, otherMember)
+        ): HomeRowSummary =
+            // Crossed-out items aren't counted (design §7, list cards).
+            HomeRowSummary(list, stats.countedCount, stats.checkedCount, yours, otherMember)
 
         /**
          * The first member of a shared list who isn't the user, by display name (iOS `otherMember`: the first such
@@ -194,7 +196,8 @@ public object HomeTopCards {
                 val completedAt = list.completedAt ?: return@filter false
                 val counts = stats(list)
                 !list.isPermanent &&
-                    counts.totalCount > 0 &&
+                    // Something that counts: a list of crossed-out items only is never "done" (design §7, completion nudge).
+                    counts.countedCount > 0 &&
                     counts.progress >= 1.0 &&
                     java.time.Duration
                         .between(completedAt, now)

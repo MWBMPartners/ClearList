@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.ServerBounds
 import com.mwbm.clearlist.core.common.SupabaseTimestamp
 import com.mwbm.clearlist.core.common.SwiftText
+import com.mwbm.clearlist.core.featureslogic.ListStats
 import com.mwbm.clearlist.core.model.ActivityAction
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.InviteRole
@@ -504,7 +505,8 @@ public class SharedListSyncEngine(
         val alerts = alerts ?: return
         if (list.isSharedViewer) return
         if (baseline != null && fields.isChecked && !baseline.isChecked) {
-            launch { alerts.itemCollected(list.id, store.items(list.id, list.copyScope).all { it.isChecked }) }
+            // Crossed-out items don't hold the list open, as the server's `all_done` (ServicesSharedListSyncEngine.swift:711-714).
+            launch { alerts.itemCollected(list.id, ListStats(store.items(list.id, list.copyScope), null).allCollected) }
         }
         val me = myUserId
         val to = fields.assigneeId

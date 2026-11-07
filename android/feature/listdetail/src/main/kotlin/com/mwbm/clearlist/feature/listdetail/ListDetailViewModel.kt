@@ -703,6 +703,15 @@ public class ListDetailViewModel
             }
         }
 
+        /**
+         * Crosses an item out or restores it (iOS `toggleCrossOut`, Settings ▸ Lists ▸ Cross Out With): never a collected
+         * item or on a view-only copy; on a shared list it records who crossed it out. No purchase is recorded.
+         */
+        public fun toggleCrossOut(itemId: UUID) {
+            val list = currentList?.takeIf { !it.isSharedViewer } ?: return
+            viewModelScope.launch { repository.toggleCrossedOut(list, itemId) }
+        }
+
         /** A drag within an aisle (iOS `moveItems`): only in category order, from the ids the person saw. */
         public fun reorder(
             category: AisleCategory,

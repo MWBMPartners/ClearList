@@ -115,6 +115,10 @@ public data class ListItemEntity(
     val isChecked: Boolean = false,
     val checkedBy: String? = null,
     val checkedAt: Instant? = null,
+    /** When it was crossed out (iOS `ListItem.crossedOutAt`); version 3 (`ClearlistMigrations.MIGRATION_2_3`). */
+    val crossedOutAt: Instant? = null,
+    /** Who crossed it out, a display name (iOS `ListItem.crossedOutBy`); version 3. */
+    val crossedOutBy: String? = null,
     val notes: String? = null,
     val estimatedPrice: Double? = null,
     val isRecurring: Boolean = false,
@@ -249,6 +253,8 @@ public fun ListItemEntity.toDomain(): ListItem =
         isChecked = isChecked,
         checkedBy = checkedBy,
         checkedAt = checkedAt,
+        crossedOutAt = crossedOutAt,
+        crossedOutBy = crossedOutBy,
         notes = notes,
         estimatedPrice = estimatedPrice,
         isRecurring = isRecurring,
@@ -281,6 +287,8 @@ public fun ListItem.toEntity(
         isChecked = isChecked,
         checkedBy = checkedBy,
         checkedAt = checkedAt,
+        crossedOutAt = crossedOutAt,
+        crossedOutBy = crossedOutBy,
         notes = notes,
         estimatedPrice = estimatedPrice,
         isRecurring = isRecurring,

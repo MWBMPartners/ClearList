@@ -3,6 +3,7 @@ package com.mwbm.clearlist.core.data
 import com.mwbm.clearlist.core.common.CurrencyFormat
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,6 +141,13 @@ public class AppSetting<T> private constructor(
         /** Lists ▸ Smart Quantity Suggestions (ViewsSettingsView.swift:31, ViewsListDetailView.swift:175). */
         public val SMART_SUGGESTIONS: AppSetting<Boolean> = bool("clearlist.smartSuggestions", true)
 
+        /**
+         * Lists ▸ Cross Out With: a double tap (the default) or the long-press menu. Unknown → Double Tap
+         * (UtilitiesCrossOut.swift:18-27; the list screen reads it, docs/plans/designs/M2-cross-out.md §4).
+         */
+        public val CROSS_OUT_GESTURE: AppSetting<CrossOutGesture> =
+            choice("clearlist.crossOutGesture", CrossOutGesture.DOUBLE_TAP, CrossOutGesture::fromRaw) { it.raw }
+
         // Remembered by screens and services.
 
         /** "Continue without an account" was chosen, so the app opens without signing in (ClearlistApp.swift:73, ViewsAuthView.swift:154). */
@@ -199,6 +207,7 @@ public class AppSetting<T> private constructor(
                 TRAVEL_DETECTION_ENABLED,
                 DEFAULT_LIST_TYPE,
                 SMART_SUGGESTIONS,
+                CROSS_OUT_GESTURE,
                 SKIPPED_AUTH,
                 PENDING_INVITE_TOKEN,
                 OPEN_LIST_ID,

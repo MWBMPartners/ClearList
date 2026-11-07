@@ -402,7 +402,9 @@ public class ShoppingModeViewModel
             val sequence = checkOffSequence
             checkOffSequence = emptyList()
             viewModelScope.launch {
-                finisher.finish(listOf(list), sequence, itemCount = items.value.size, zone = clock.zone, locale = locale)
+                // Crossed-out items aren't part of the trip (iOS `itemCount: list.countedCount`, ViewsShoppingModeView.swift:430).
+                val itemCount = items.value.count { !it.isCrossedOut }
+                finisher.finish(listOf(list), sequence, itemCount = itemCount, zone = clock.zone, locale = locale)
                 if (location.offersToSaveStore()) {
                     session.update { it.copy(savingStore = true) }
                 } else {

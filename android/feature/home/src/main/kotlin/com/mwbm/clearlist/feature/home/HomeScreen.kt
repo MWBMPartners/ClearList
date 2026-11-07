@@ -399,7 +399,9 @@ private fun TopCards(
     for (list in cards.nudges) {
         CompletionNudgeCard(
             list,
-            state.content.stats(list).totalCount,
+            // "All N items checked off": the items that count, which on a finished list are the ticked ones, so crossed-out
+            // items aren't claimed (design §7, completion nudge; iOS `checkedCount`).
+            state.content.stats(list).countedCount,
             onArchive = {
                 actions.onDismissNudge(list)
                 requests.archive(list)

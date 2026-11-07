@@ -138,7 +138,8 @@ internal sealed interface ListEntry {
             buildList {
                 content.filterEmpty?.let { add(FilterEmpty(it)) }
                 for (section in content.sections) {
-                    add(SectionTitle(section.category, section.items.size))
+                    // The aisle's count leaves crossed-out rows out (iOS `CategorySectionHeader(count:)`, design §6).
+                    add(SectionTitle(section.category, section.items.count { !it.isCrossedOut }))
                     if (reordering) {
                         add(Reorder(section))
                     } else {

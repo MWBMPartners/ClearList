@@ -40,6 +40,15 @@ public data class SyncedItemFields(
      * Journals written before links decode it as null.
      */
     val link: String? = null,
+    /**
+     * Crossed out (`list_items.crossed_out_at`, 20261107130000): whole seconds, like [checkedAt]. With [crossedOutBy], one
+     * merge group, separate from the check group. The raw values travel even while the item is checked (a tick wins on
+     * display; the server's trigger clears the pair). Journals written before cross-outs decode both as null
+     * (ServicesSharedListItemMerge.swift:142-149).
+     */
+    val crossedOutAt: Long? = null,
+    /** Who crossed it out: a display name, like [checkedBy], within [ServerBounds.DISPLAY_NAME_LENGTH]. */
+    val crossedOutBy: String? = null,
 ) {
     /**
      * Remote state with every field the user changed locally since [base] kept.
@@ -74,13 +83,19 @@ public data class SyncedItemFields(
         if (local.assigneeId != base.assigneeId || local.assigneeName != base.assigneeName) {
             result = result.copy(assigneeId = local.assigneeId, assigneeName = local.assigneeName)
         }
+        // Crossed out, who and when: one group, independent of the check group. A local cross-out kept over a remote tick
+        // shows as collected (a tick wins), and the server's trigger drops it when it lands (ServicesSharedListItemMerge.swift:224-230).
+        if (local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy) {
+            result = result.copy(crossedOutAt = local.crossedOutAt, crossedOutBy = local.crossedOutBy)
+        }
         return result
     }
 
     /**
      * Every replicated column with explicit nulls, for full-row upserts. The
-     * assignee columns, `due_at` and `link` only once set: older servers lack
-     * them (ServicesSharedListItemMerge.swift:213-226).
+     * assignee columns, `due_at`, `link` and the cross-out pair only once set:
+     * older servers lack them (ServicesSharedListItemMerge.swift:234-252). The
+     * pair goes as a pair, with an explicit null for a missing half.
      */
     public fun fullBodyFields(): JsonObject =
         JsonObject(
@@ -103,10 +118,14 @@ public data class SyncedItemFields(
                 }
                 if (dueAt != null) put("due_at", stamp(dueAt))
                 if (link != null) put("link", JsonPrimitive(link))
+                if (crossedOutAt != null || crossedOutBy != null) {
+                    put("crossed_out_at", stamp(crossedOutAt))
+                    put("crossed_out_by", text(crossedOutBy))
+                }
             },
         )
 
-    /** The PATCH body: only changed columns, the check and assignee groups whole, clears as null. */
+    /** The PATCH body: only changed columns, the check, assignee and cross-out groups whole, clears as null. */
     public fun changes(since: SyncedItemFields): JsonObject {
         val base = since
         return JsonObject(
@@ -132,6 +151,11 @@ public data class SyncedItemFields(
                 if (dueAt != base.dueAt) put("due_at", stamp(dueAt))
                 // On its own, an explicit null when cleared (ServicesSharedListItemMerge.swift:264).
                 if (link != base.link) put("link", text(link))
+                // The cross-out pair always travels together; restoring sends both as null (ServicesSharedListItemMerge.swift:296-300).
+                if (crossedOutAt != base.crossedOutAt || crossedOutBy != base.crossedOutBy) {
+                    put("crossed_out_at", stamp(crossedOutAt))
+                    put("crossed_out_by", text(crossedOutBy))
+                }
             },
         )
     }
@@ -163,6 +187,14 @@ public data class SyncedItemFields(
             assignedTo = assigneeName,
             dueDate = if (item.dueDate?.let(ServerBounds::epochSeconds) == dueAt) item.dueDate else dueAt?.let(ServerBounds::instant),
             link = link,
+            // Whole seconds, keeping the local sub-second instant, as checkedAt (ServicesSharedListItemMerge.swift:324-329).
+            crossedOutAt =
+                if (item.crossedOutAt?.let(ServerBounds::epochSeconds) == crossedOutAt) {
+                    item.crossedOutAt
+                } else {
+                    crossedOutAt?.let(ServerBounds::instant)
+                },
+            crossedOutBy = crossedOutBy,
         )
 
     public companion object {
@@ -185,6 +217,9 @@ public data class SyncedItemFields(
                 assigneeName = item.assignedTo?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
                 dueAt = item.dueDate?.let(ServerBounds::epochSeconds),
                 link = ServerBounds.link(item.link),
+                // The raw pair, even while the item is checked (ServicesSharedListItemMerge.swift:168-169).
+                crossedOutAt = item.crossedOutAt?.let(ServerBounds::epochSeconds),
+                crossedOutBy = item.crossedOutBy?.let { ServerBounds.text(it, ServerBounds.DISPLAY_NAME_LENGTH) },
             )
 
         /**
@@ -214,6 +249,9 @@ public data class SyncedItemFields(
                 dueAt = SupabaseTimestamp.parse(remote.dueAt)?.let(ServerBounds::epochSeconds),
                 // A link another client stored outside the bounds is dropped on arrival (ServicesSharedListItemMerge.swift:179).
                 link = ServerBounds.link(remote.link),
+                // Clamped as checked_at is; the name as it is, as checked_by (ServicesSharedListItemMerge.swift:192-193).
+                crossedOutAt = SupabaseTimestamp.parse(remote.crossedOutAt)?.let(ServerBounds::epochSeconds),
+                crossedOutBy = remote.crossedOutBy,
             )
 
         private fun text(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull

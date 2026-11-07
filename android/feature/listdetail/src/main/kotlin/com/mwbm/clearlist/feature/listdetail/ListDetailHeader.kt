@@ -55,7 +55,8 @@ internal fun ListDetailHeader(
     val metrics = tokens.metrics.listDetail
     val list = content.list
     val listColors = tokens.listColors(list.accentColorHex)
-    val total = content.stats.totalCount
+    // Crossed-out items aren't counted (design §7, the header line).
+    val total = content.stats.countedCount
     val checked = content.stats.checkedCount
     val others = content.otherNames
     val participants = content.participants

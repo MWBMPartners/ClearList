@@ -446,7 +446,36 @@ public class ListRepository(
             change
         }
 
-    /** One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. */
+    /**
+     * Crosses an item out or restores it (iOS `ListDetailView.toggleCrossOut`, docs/plans/designs/M2-cross-out.md §5.1;
+     * `ListItem.toggledCrossedOut`): signed with the user's name on a shared list (as a tick is), unsigned on a personal
+     * one, and sent at once with no feed entry (decision D8), as a chip's bump is. A collected item, a view-only copy or a
+     * gone item: nothing changes, null.
+     */
+    public suspend fun toggleCrossedOut(
+        list: ClearList,
+        itemId: UUID,
+    ): ListItem? =
+        engine.localEdit {
+            if (!isMine(list)) return@localEdit null
+            val name = engine.myName
+            val (written, item) =
+                store.edit(list.key) { current ->
+                    if (current.isSharedViewer) return@edit null
+                    val item = item(itemId)?.takeIf { !it.isChecked } ?: return@edit null
+                    val changed = item.toggledCrossedOut(current, name, clock()).asStored(current)
+                    saveItem(changed)
+                    current.copy(updatedAt = clock()).asStored().also { saveList(it) } to changed
+                } ?: return@localEdit null
+            engine.pushItem(item, written)
+            engine.listEdited(written)
+            item
+        }
+
+    /**
+     * One more of an item already on the list (a chip or the More sheet; iOS `addOrIncrement`), sent at once. A crossed-out
+     * one comes back instead (iOS `bumpOrRestore`, [ListAdd.bumped]).
+     */
     public suspend fun bump(
         list: ClearList,
         itemId: UUID,

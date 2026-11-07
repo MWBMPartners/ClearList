@@ -180,6 +180,16 @@ class AttributionAndRowsTest {
         assertEquals("Added 2 min ago", ItemAttribution.addedText("2 min ago", null, isShared = false))
     }
 
+    /** iOS `CrossOutModelTests.theCrossedOutLineNamesWhoCrossedItOut` (CrossOutTests.swift:418-424). */
+    @Test
+    fun `the crossed out line names who crossed it out`() {
+        assertEquals("Crossed out by Sam", ItemAttribution.crossedOutText("Sam"))
+        assertEquals("Crossed out by Sam Lee", ItemAttribution.crossedOutText("  Sam Lee \n"))
+        assertNull(ItemAttribution.crossedOutText(" \n "))
+        assertNull(ItemAttribution.crossedOutText(""))
+        assertNull(ItemAttribution.crossedOutText(null))
+    }
+
     @Test
     fun `unchecking clears who and when`() {
         val checked = ListItem(name = "Milk").withChecked(true, "Sam", Instant.ofEpochSecond(1))

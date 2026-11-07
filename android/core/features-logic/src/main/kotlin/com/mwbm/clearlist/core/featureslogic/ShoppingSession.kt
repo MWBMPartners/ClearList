@@ -18,6 +18,12 @@ public interface ShoppingRow {
     public val category: AisleCategory
     public val isChecked: Boolean
 
+    /**
+     * Shown dimmed and struck through, never counted (iOS `ShoppingModeItem.isCrossedOut`,
+     * ViewsShoppingModeView.swift:457-458). A combined row never is: crossed-out items aren't merged in (decision D4).
+     */
+    public val isCrossedOut: Boolean get() = false
+
     /** An emoji someone chose for it, if any. */
     public fun shownEmoji(remembered: Map<String, String>): String?
 
@@ -39,6 +45,7 @@ public data class SoloRow(
     override val name: String get() = item.name
     override val category: AisleCategory get() = item.category
     override val isChecked: Boolean get() = item.isChecked
+    override val isCrossedOut: Boolean get() = item.isCrossedOut
 
     override fun shownEmoji(remembered: Map<String, String>): String? = ItemEmoji.shown(item.emoji, item.name, remembered)
 
@@ -112,7 +119,7 @@ public class CombinedShoppingSession(
     private val participating: MutableSet<UUID> =
         selectedListIds
             .flatMap { items[it].orEmpty() }
-            .filter { !it.isChecked }
+            .filter { it.isOpen }
             .map { it.id }
             .toMutableSet()
 
@@ -122,7 +129,10 @@ public class CombinedShoppingSession(
             !list.isArchived && !list.isSharedViewer && (list.id !in originallyShared || list.isSharedRemotely)
         }
 
-    /** Merged rows: items open at the start or added since, by aisle then name. */
+    /**
+     * Merged rows: items open at the start or added since, by aisle then name. Crossed-out items are left out (decision
+     * D4): a merged row can't show a partial cross-out (ModelsCombinedSession.swift:113-119).
+     */
     public fun allItems(
         snapshot: ShoppingSnapshot,
         locale: Locale = Locale.getDefault(),
@@ -131,7 +141,7 @@ public class CombinedShoppingSession(
         for (list in sourceLists(snapshot)) {
             // Each id once: a shared row can briefly arrive twice.
             for (item in snapshot.items[list.id].orEmpty().distinctBy { it.id }) {
-                if (item.isChecked && item.id !in participating) continue
+                if (item.isCrossedOut || (item.isChecked && item.id !in participating)) continue
                 val name = item.name.lowercase().trim()
                 // Length-prefixing keeps names and units containing separators distinct.
                 val key = "${name.toByteArray(Charsets.UTF_8).size}:$name${item.unit}"
@@ -189,7 +199,7 @@ public class CombinedShoppingSession(
     public fun refreshMembership(snapshot: ShoppingSnapshot) {
         val live = sourceLists(snapshot).flatMap { snapshot.items[it.id].orEmpty() }
         participating.retainAll(live.map { it.id }.toSet())
-        participating += live.filter { !it.isChecked }.map { it.id }
+        participating += live.filter { it.isOpen }.map { it.id }
     }
 
     /** Ticks every source of [item] that isn't yet; the changed items to save (their lists are marked updated). */
@@ -259,8 +269,9 @@ public object CompanionToggle {
             if (source.isEmpty() || sequence <= 0 || sequence <= (sequences[source] ?: 0)) return null
             sequences = sequences + (source to sequence)
         }
+        // A tick or an untick clears any cross-out, as `withChecked` does (ServicesExtensionItemMutation.swift:26-27).
         val updated =
-            item.copy(
+            item.withCrossOutCleared().copy(
                 isChecked = toggle.targetChecked,
                 checkedAt = if (toggle.targetChecked) toggle.requestedAt else null,
                 checkedBy = if (toggle.targetChecked && list.isSharedRemotely) myDisplayName else null,
@@ -351,12 +362,17 @@ public data class ShoppingLiveState(
         /** Rows the expanded notification shows at most. */
         public const val SHOWN_ROWS: Int = 5
 
-        /** The state shopping mode pushes: progress, the basket estimate and the current aisle's first rows (iOS `ShoppingLiveActivity.update`). */
+        /**
+         * The state shopping mode pushes: progress, the basket estimate and the current aisle's first rows (iOS
+         * `ShoppingLiveActivity.update`). Crossed-out rows are left out of every count and row (ViewsShoppingModeView.swift:476-480).
+         */
         public fun <R : ShoppingRow> of(
-            rows: List<R>,
-            currentSection: Pair<AisleCategory, List<R>>?,
+            allRows: List<R>,
+            currentAisle: Pair<AisleCategory, List<R>>?,
             remembered: Map<String, String> = emptyMap(),
         ): ShoppingLiveState {
+            val rows = allRows.filter { !it.isCrossedOut }
+            val currentSection = currentAisle?.let { (category, items) -> category to items.filter { !it.isCrossedOut } }
             val checked = rows.filter { it.isChecked }
             val estimate = CurrencyFormat.sum(checked.flatMap { it.basketPrices })
             return ShoppingLiveState(
@@ -383,9 +399,16 @@ public data class ShoppingLiveState(
             )
         }
 
-        /** Aisles whose every row is ticked. */
+        /**
+         * Aisles whose every row is ticked. Crossed-out rows are left out, so they neither hold an aisle open nor make one
+         * (ViewsShoppingModeView.swift:511-515).
+         */
         public fun completedAisles(rows: List<ShoppingRow>): Int =
-            rows.groupBy { it.category }.values.count { group -> group.all { it.isChecked } }
+            rows
+                .filter { !it.isCrossedOut }
+                .groupBy { it.category }
+                .values
+                .count { group -> group.all { it.isChecked } }
     }
 }
 

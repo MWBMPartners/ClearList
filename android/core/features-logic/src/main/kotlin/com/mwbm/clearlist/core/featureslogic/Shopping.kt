@@ -178,7 +178,7 @@ public object ShoppingItemOrdering {
     public fun confidentRoute(learned: LearnedStoreLayout?): LearnedStoreLayout? =
         learned?.takeIf { it.confidence >= AisleMemory.CONFIDENCE_THRESHOLD && it.aisleOrder.isNotEmpty() }
 
-    /** Unchecked rows, plus rows still flashing after a check-off. */
+    /** Unchecked rows, plus rows still flashing after a check-off. Crossed-out rows stay (dimmed, still swipeable to collect). */
     public fun visibleItems(
         items: List<ListItem>,
         recentlyChecked: Set<UUID>,
@@ -202,9 +202,16 @@ public object ShoppingItemOrdering {
         }
     }
 
-    /** Aisles with every row collected (the ongoing notification's progress). */
+    /**
+     * Aisles with every row collected (the ongoing notification's progress). Crossed-out rows are left out, so they
+     * neither hold an aisle open nor make one (ViewsShoppingModeView.swift:511-515).
+     */
     public fun completedAisles(items: List<ListItem>): Int =
-        items.groupBy { it.category }.values.count { rows -> rows.all { it.isChecked } }
+        items
+            .filter { !it.isCrossedOut }
+            .groupBy { it.category }
+            .values
+            .count { rows -> rows.all { it.isChecked } }
 }
 
 /** What finishing a shop does to one permanent list: a dated archive of what was bought, and the live list cleared. */

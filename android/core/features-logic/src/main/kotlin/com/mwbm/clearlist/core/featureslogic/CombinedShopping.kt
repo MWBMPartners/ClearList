@@ -28,7 +28,8 @@ public object CombineShopping {
     ): List<ShoppingChoice> =
         lists
             .filter { it.id != primaryId && !it.isSharedViewer && it.listType == ListType.GROCERY && !it.isArchived && !it.isTemplate }
-            .map { list -> ShoppingChoice(list, items[list.key].orEmpty().count { !it.isChecked }) }
+            // Items still to get: crossed-out ones aren't (iOS `uncheckedCount`, ModelsList.swift:275-279).
+            .map { list -> ShoppingChoice(list, items[list.key].orEmpty().count { it.isOpen }) }
             .filter { it.uncheckedCount > 0 }
             .sortedByDescending { it.list.updatedAt }
 

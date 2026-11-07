@@ -188,7 +188,10 @@ public object CsvExport {
             ?.key
 }
 
-/** Settings → Export Lists: every list as plain text (iOS `SettingsView.exportText`). */
+/**
+ * Settings → Export Lists: every list as plain text (iOS `SettingsView.exportText(of:)`, ViewsSettingsView.swift:915-935):
+ * each list's items to get (☐) in list order with crossed-out ones in place (✗), then what's collected (☑).
+ */
 public object ListsTextExport {
     /** [lists] with their items; newest-updated list first. */
     public fun text(
@@ -201,7 +204,8 @@ public object ListsTextExport {
             lines += "─".repeat(minOf(list.name.graphemeCount() + 4, 40))
             for (item in items.filter { !it.isChecked }.sortedBy { it.sortOrder }) {
                 val quantity = QuantityFormat.text(item.quantity, item.unit, locale)
-                lines += "☐ ${item.emoji} ${item.name}" + if (quantity.isEmpty()) "" else " ($quantity)"
+                val box = if (item.isCrossedOut) "✗" else "☐"
+                lines += "$box ${item.emoji} ${item.name}" + if (quantity.isEmpty()) "" else " ($quantity)"
             }
             for (item in items.filter { it.isChecked }.sortedByDescending { it.checkedAt ?: Instant.MIN }) {
                 lines += "☑ ${item.emoji} ${item.name}"
@@ -356,11 +360,13 @@ public object AiExport {
             put("exportedAt", date(exportedAt))
         }
 
+    /** What AI reads of a list: crossed-out items are left out, as from every other companion (ServicesAIExportService.swift:108-120, D3). */
     private fun list(
         list: ClearList,
-        items: List<ListItem>,
+        allItems: List<ListItem>,
     ): JsonElement =
         buildJsonObject {
+            val items = allItems.filter { !it.isCrossedOut }
             put("id", list.id.toString().uppercase())
             put("name", list.name)
             put("emoji", list.emoji)

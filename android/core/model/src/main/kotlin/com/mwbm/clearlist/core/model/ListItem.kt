@@ -21,6 +21,13 @@ public data class ListItem(
     /** The checker's display name, on shared lists. */
     val checkedBy: String? = null,
     val checkedAt: Instant? = null,
+    /**
+     * When it was crossed out: still on the list, struck through, not collected (see [isCrossedOut]; iOS
+     * `ListItem.crossedOutAt`, ModelsListItem.swift:23-27). Synced on shared lists (`list_items.crossed_out_at`).
+     */
+    val crossedOutAt: Instant? = null,
+    /** Who crossed it out (a display name, like [checkedBy]), on shared lists; null on personal lists (ModelsListItem.swift:28-29). */
+    val crossedOutBy: String? = null,
     val notes: String? = null,
     val estimatedPrice: Double? = null,
     val isRecurring: Boolean = false,
@@ -42,11 +49,65 @@ public data class ListItem(
     /** The newest widget/watch toggle accepted from each source, by sequence (iOS `extensionToggleSequencesJSON`). Device-only. */
     val extensionToggleSequences: Map<String, Long> = emptyMap(),
 ) {
-    /** Unchecking clears who and when (iOS `ListItem.isChecked` didSet). */
+    /**
+     * Crossed out: kept on the list, struck through, never collected and left out of every count. A tick wins: a checked
+     * item is never crossed out, even with a leftover [crossedOutAt] (an older build ticked it; ModelsListItem.swift:105-108).
+     */
+    val isCrossedOut: Boolean get() = crossedOutAt != null && !isChecked
+
+    /**
+     * Still to get: neither collected nor crossed out; every "remaining" count uses this. It reads the raw [crossedOutAt]:
+     * unchecked with a leftover one is crossed out, so not open (ModelsListItem.swift:110-112).
+     */
+    val isOpen: Boolean get() = !isChecked && crossedOutAt == null
+
+    /**
+     * Either way the cross-out is cleared, as the server's `list_items_cross_out` trigger does: a collected item is never
+     * crossed out, and an untick never brings a cross-out back (iOS `toggleChecked(by:)`, ModelsListItem.swift:135-139).
+     * Unchecking clears who and when (iOS `ListItem.isChecked` didSet).
+     */
     public fun withChecked(
         checked: Boolean,
         by: String?,
         at: Instant,
+    ): ListItem {
+        val cleared = withCrossOutCleared()
+        return if (checked) {
+            cleared.copy(isChecked = true, checkedBy = by, checkedAt = at)
+        } else {
+            cleared.copy(isChecked = false, checkedBy = null, checkedAt = null)
+        }
+    }
+
+    /**
+     * Crossed out by [by] at [at], or restored (iOS `setCrossedOut(_:by:at:)`, ModelsListItem.swift:114-120). A collected
+     * item can't be crossed out (this item comes back unchanged); restoring clears who and when.
+     */
+    public fun withCrossedOut(
+        crossedOut: Boolean,
+        by: String?,
+        at: Instant,
     ): ListItem =
-        if (checked) copy(isChecked = true, checkedBy = by, checkedAt = at) else copy(isChecked = false, checkedBy = null, checkedAt = null)
+        when {
+            !crossedOut -> withCrossOutCleared()
+            isChecked -> this
+            else -> copy(crossedOutAt = at, crossedOutBy = by)
+        }
+
+    /** Neither who nor when; this item itself when there's nothing to clear (iOS `clearCrossOut()`, ModelsListItem.swift:122-126). */
+    public fun withCrossOutCleared(): ListItem {
+        if (crossedOutAt == null && crossedOutBy == null) return this
+        return copy(crossedOutAt = null, crossedOutBy = null)
+    }
+
+    /**
+     * The list screen's action (iOS `toggleCrossedOut(in:myName:at:)`, ModelsListItem.swift:128-133): crosses out an
+     * unchecked item, or restores a crossed-out one. Signed with [myName] on a shared [list] (as [checkedBy] is), unsigned on
+     * a personal one. A checked item comes back unchanged.
+     */
+    public fun toggledCrossedOut(
+        list: ClearList,
+        myName: String,
+        at: Instant,
+    ): ListItem = withCrossedOut(!isCrossedOut, if (list.isSharedRemotely) myName else null, at)
 }

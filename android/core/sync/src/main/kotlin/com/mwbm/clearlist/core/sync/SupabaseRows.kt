@@ -48,8 +48,8 @@ public object SupabaseRows {
      * `deleted_at` is left out so a stale upsert can't revive an item a
      * collaborator deleted; `updated_at` is server-stamped; `added_by` only
      * matters on insert (the server freezes it). Optional columns
-     * (`assignee_*`, `due_at`, `link`) are present only once set, so rows can
-     * differ in keys: a bulk upsert sends them by [columnGroups].
+     * (`assignee_*`, `due_at`, `link`, `crossed_out_*`) are present only once
+     * set, so rows can differ in keys: a bulk upsert sends them by [columnGroups].
      */
     public fun item(
         item: ListItem,

@@ -125,7 +125,9 @@ public object WidgetSnapshots {
     /**
      * [lists] are the account's open lists in Home's order (neither archived nor templates, iOS `activeLists`), with
      * [items] by list. Amounts are kept within the server's bounds and an item shows only an emoji someone chose
-     * ([remembered], iOS `ItemEmoji.shown`). [nativeGroceryListId] is `clearlist.nativeGroceryListID`.
+     * ([remembered], iOS `ItemEmoji.shown`). [nativeGroceryListId] is `clearlist.nativeGroceryListID`. Crossed-out items
+     * are left out (decision D3), so the widget, the watch and the intents ignore them with no change to the snapshot
+     * format (iOS `ContentView.widgetSnapshots`, ContentView.swift:362-392).
      */
     public fun of(
         lists: List<ClearList>,
@@ -147,7 +149,7 @@ public object WidgetSnapshots {
                     estimatedSpend = ServerBounds.amount(ListStats(listItems, list.budget).estimatedTotal),
                     eventDate = list.eventDate,
                     items =
-                        ListDetail.orderedItems(listItems).map { item ->
+                        ListDetail.orderedItems(listItems).filter { !it.isCrossedOut }.map { item ->
                             WidgetItemSnapshot(
                                 id = item.id.toString(),
                                 name = item.name,

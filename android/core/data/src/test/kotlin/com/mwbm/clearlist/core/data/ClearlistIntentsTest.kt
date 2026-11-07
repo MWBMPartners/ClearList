@@ -10,7 +10,11 @@ import com.mwbm.clearlist.core.featureslogic.TravelImport
 import com.mwbm.clearlist.core.featureslogic.WidgetData
 import com.mwbm.clearlist.core.featureslogic.WidgetItemSnapshot
 import com.mwbm.clearlist.core.featureslogic.WidgetListSnapshot
+import com.mwbm.clearlist.core.featureslogic.WidgetSnapshots
 import com.mwbm.clearlist.core.model.AisleCategory
+import com.mwbm.clearlist.core.model.ClearList
+import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.network.DeepLink
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
@@ -319,6 +323,31 @@ class ClearlistIntentsTest {
             data.lists = WidgetData.EMPTY
             val none = assertFailsWith<ClearlistIntentError.NoGroceryList> { run(AppIntent.READ_GROCERY_LIST) }
             assertEquals("No grocery list found. Open Clearlist first to sync your lists.", none.message)
+        }
+
+    /**
+     * Crossing out (design §7, D3): the intents read the widget's snapshot, which leaves crossed-out items out
+     * (`WidgetSnapshots.of`, iOS `ContentView.widgetSnapshots`), so Siri's and the shortcuts' replies never count or name one.
+     */
+    @Test
+    fun `replies never count or name a crossed-out item`() =
+        runTest {
+            aiOn()
+            val list = ClearList(name = "Groceries", emoji = "🛒", listType = ListType.GROCERY, isSharedRemotely = false)
+            val items =
+                listOf(
+                    ListItem(name = "Milk", sortOrder = 0),
+                    ListItem(name = "Cheese", sortOrder = 1).withCrossedOut(true, null, now),
+                    ListItem(name = "Bread", sortOrder = 2, isChecked = true),
+                )
+            data.lists = WidgetSnapshots.of(listOf(list), mapOf(list.key to items), emptyMap(), "alice", list.id.toString())
+            assertEquals("You have 1 items: Milk.", say(AppIntent.READ_GROCERY_LIST))
+            assertEquals("You have 1 items left on your grocery list.", say(AppIntent.GROCERY_COUNT))
+            assertEquals("🛒 Groceries — 1 items remaining: Milk.", say(AppIntent.READ_LIST, "listName" to "Groceries"))
+            assertEquals("I couldn't find \"Cheese\" on your grocery list.", say(AppIntent.CHECK_OFF_ITEM, "itemName" to "Cheese"))
+            data.lists =
+                WidgetSnapshots.of(listOf(list), mapOf(list.key to items.drop(1)), emptyMap(), "alice", list.id.toString())
+            assertEquals("All 1 items are checked off. You're all done!", say(AppIntent.GROCERY_COUNT))
         }
 
     @Test

@@ -2,6 +2,7 @@ package com.mwbm.clearlist.core.data
 
 import com.mwbm.clearlist.core.model.AppColorScheme
 import com.mwbm.clearlist.core.model.AppStyle
+import com.mwbm.clearlist.core.model.CrossOutGesture
 import com.mwbm.clearlist.core.model.ListType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -53,6 +54,8 @@ class AppSettingsTest {
             "clearlist.defaultListType" to Row(ListType.GROCERY, StoredValue.Text::class),
             // ViewsSettingsView.swift:31
             "clearlist.smartSuggestions" to Row(true, StoredValue.Bool::class),
+            // UtilitiesCrossOut.swift:18-27
+            "clearlist.crossOutGesture" to Row(CrossOutGesture.DOUBLE_TAP, StoredValue.Text::class),
             // ClearlistApp.swift:73
             "clearlist.skippedAuth" to Row(false, StoredValue.Bool::class),
             // ClearlistApp.swift:77
@@ -84,6 +87,7 @@ class AppSettingsTest {
             is AppStyle -> AppStyle.COMPACT
             is AppColorScheme -> AppColorScheme.DARK
             is ListType -> ListType.PACKING
+            is CrossOutGesture -> CrossOutGesture.LONG_PRESS
             is List<*> -> listOf("A1", "b/2", "🧾")
             null -> Instant.parse("2026-10-28T09:15:30.123456789Z")
             else ->
@@ -174,6 +178,23 @@ class AppSettingsTest {
         // Numbers that aren't finite.
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.NaN))
         assertEquals(0.0, AppSetting.SHAKE_LAST_TRIGGER.reading(Double.POSITIVE_INFINITY))
+    }
+
+    /** iOS `CrossOutModelTests.crossOutGestureDefaultsToDoubleTap` (CrossOutTests.swift:521-530), as the setting reads it. */
+    @Test
+    fun `cross out gesture defaults to double tap`() {
+        fun reading(raw: Any): CrossOutGesture =
+            InMemoryAppSettings().also { it.putRaw("clearlist.crossOutGesture", raw) }[AppSetting.CROSS_OUT_GESTURE]
+
+        assertEquals("clearlist.crossOutGesture", AppSetting.CROSS_OUT_GESTURE.key)
+        assertEquals(CrossOutGesture.DOUBLE_TAP, InMemoryAppSettings()[AppSetting.CROSS_OUT_GESTURE])
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading(""))
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading("bogus"))
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading("DoubleTap"))
+        assertEquals(CrossOutGesture.DOUBLE_TAP, reading("doubleTap"))
+        assertEquals(CrossOutGesture.LONG_PRESS, reading("longPress"))
+        assertEquals(StoredValue.Text("longPress"), AppSetting.CROSS_OUT_GESTURE.encode(CrossOutGesture.LONG_PRESS))
+        assertTrue(AppSetting.CROSS_OUT_GESTURE.backedUp)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

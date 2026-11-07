@@ -51,16 +51,17 @@ public data class ArchiveContent(
  */
 public object ArchivedListDetail {
     /**
-     * "5 items · 3 collected · £12.40 estimated" (iOS `summary(of:)`): the estimate only when something is priced;
-     * null for an empty list, which the empty state speaks for.
+     * "5 items · 3 collected · £12.40 estimated" (iOS `summary(of:)`, ViewsArchivedListDetailView.swift:102-112): the
+     * estimate only when something is priced; null for an empty list, which the empty state speaks for. Crossed-out items
+     * aren't counted, nor priced.
      */
     public fun summary(
         stats: ListStats,
         currencyCode: String,
         locale: Locale = Locale.getDefault(),
     ): String? {
-        val total = stats.totalCount
-        if (total <= 0) return null
+        if (stats.totalCount <= 0) return null
+        val total = stats.countedCount
         val parts = mutableListOf("$total ${if (total == 1) "item" else "items"}", "${stats.checkedCount} collected")
         stats.estimatedTotal?.let { parts += "${CurrencyFormat.asCurrency(it, currencyCode, locale)} estimated" }
         return parts.joinToString(" · ")

@@ -141,9 +141,10 @@ public object ListSchedule {
     }
 
     /**
-     * Un-ticks what was ticked before the reset at [due], keeping the items and
-     * who's doing them. Ticks since belong to the new cycle and stay, so the
-     * same reset on two of the owner's devices changes nothing more.
+     * Un-ticks what was ticked before the reset at [due] (keeping the items and
+     * who's doing them), and restores what was crossed out before it. Ticks and
+     * cross-outs since belong to the new cycle and stay, so the same reset on two
+     * of the owner's devices changes nothing more (ModelsList.swift:250-268).
      */
     public fun resetForNewCycle(
         list: ClearList,
@@ -153,12 +154,13 @@ public object ListSchedule {
     ): Pair<ClearList, List<ListItem>> {
         val reset =
             items.map { item ->
-                if (item.isChecked &&
-                    (item.checkedAt ?: Instant.MIN) < due
-                ) {
-                    item.copy(isChecked = false, checkedAt = null, checkedBy = null)
-                } else {
-                    item
+                val crossedOutAt = item.crossedOutAt
+                when {
+                    // An untick never brings a leftover cross-out back (as `withChecked`).
+                    item.isChecked && (item.checkedAt ?: Instant.MIN) < due ->
+                        item.copy(isChecked = false, checkedAt = null, checkedBy = null).withCrossOutCleared()
+                    crossedOutAt != null && crossedOutAt < due -> item.withCrossOutCleared()
+                    else -> item
                 }
             }
         return list.copy(completedAt = null, lastResetAt = now, updatedAt = now) to reset
@@ -230,7 +232,8 @@ public object ListNotifications {
         now: Instant = Instant.now(),
     ): Pair<Notice, Trigger>? {
         if (!list.reminderEnabled || list.isArchived) return null
-        val remaining = items.count { !it.isChecked }
+        // Crossed-out items aren't still to tick (ServicesNotificationService.swift:77-79).
+        val remaining = items.count { it.isOpen }
         if (items.isEmpty() || remaining == 0) return null
         val trigger =
             ListSchedule.repeatingReminderTime(list)?.let { Trigger.Repeating(it) }
@@ -245,13 +248,16 @@ public object ListNotifications {
         return Notice("${list.emoji} ${list.name}", body, list.id) to trigger
     }
 
-    /** Which open items remind this device when due: all of a personal list's, and on a shared list the user's own and nobody's. */
+    /**
+     * Which open items remind this device when due: all of a personal list's, and on a shared list the user's own and
+     * nobody's. Checked and crossed-out items never remind (ServicesNotificationService.swift:122-129).
+     */
     public fun remindsHere(
         item: ListItem,
         list: ClearList,
         myUserId: String?,
     ): Boolean {
-        if (item.isChecked || item.dueDate == null || list.isArchived || list.isTemplate) return false
+        if (item.isChecked || item.isCrossedOut || item.dueDate == null || list.isArchived || list.isTemplate) return false
         if (!list.isSharedRemotely) return true
         return item.assigneeKey == null || (myUserId != null && item.assignedToUserId?.lowercase() == myUserId.lowercase())
     }

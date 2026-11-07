@@ -240,7 +240,8 @@ private fun ArchivedRow(
     val colors = tokens.colors
     val list = entry.list
     val accent = tokens.listBaseColor(list.accentColorHex)
-    val total = entry.stats.totalCount
+    // Crossed-out items aren't counted (ViewsArchivedListsView.swift, design §7 archive summaries).
+    val total = entry.stats.countedCount
     val restoreLabel = stringResource(R.string.archive_restore)
     SwipeActionsRow(
         Modifier.fillMaxWidth().testTag(archivedTag(list.name)),
