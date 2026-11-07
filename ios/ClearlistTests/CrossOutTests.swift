@@ -186,14 +186,14 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         let local = fields { $0.setCrossedOut(true, by: "Bea", at: nineAMDate) }
         let remote = fields { $0.isChecked = true; $0.checkedBy = "Al"; $0.checkedAt = nineAMDate.addingTimeInterval(60) }
 
-        // Each group is kept on its own side.
+        // The remote tick wins, so B takes the remote pair too (the trigger cleared
+        // it): B sends nothing (`aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent`).
         let merged = remote.merging(localEdits: local, since: base)
         #expect(merged.isChecked && merged.checkedBy == "Al")
-        #expect(merged.crossedOutAt == nineAM && merged.crossedOutBy == "Bea")
-        // B sends only its own group; the server's trigger drops it (the row is checked).
-        #expect(Set(merged.changes(since: remote).keys) == ["crossed_out_at", "crossed_out_by"])
+        #expect(merged.crossedOutAt == nil && merged.crossedOutBy == nil)
+        #expect(merged.changes(since: remote).isEmpty)
 
-        // Meanwhile B's copy holds both, and shows as collected: a tick wins.
+        // B's copy shows as collected.
         let list = ClearList(name: "Shared")
         let item = ListItem(name: "Milk", quantity: 1, category: .dairy, sortOrder: 0)
         item.list = list
@@ -203,12 +203,78 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         #expect(!item.isCrossedOut && !item.isOpen)
         #expect(list.uncheckedCount == 0 && list.countedCount == 1 && list.progress == 1)
 
+        // B's cross-out was already on its way when the tick landed: the trigger
+        // drops it, and until then B's copy holds both and still shows as
+        // collected (a tick wins).
+        var both = remote
+        both.crossedOutAt = nineAM
+        both.crossedOutBy = "Bea"
+        both.apply(to: item)
+        #expect(list.collectedItems.map(\.id) == [item.id])
+        #expect(!item.isCrossedOut && !item.isOpen)
+        #expect(list.uncheckedCount == 0 && list.countedCount == 1 && list.progress == 1)
+
         // B's next pull brings the normalised row and, with nothing unsent, takes it.
         let normalised = remote
-        let settled = normalised.merging(localEdits: SyncedItemFields(item), since: merged)
+        let settled = normalised.merging(localEdits: SyncedItemFields(item), since: both)
         #expect(settled == remote)
         settled.apply(to: item)
         #expect(item.isChecked && item.crossedOutAt == nil && item.crossedOutBy == nil)
+    }
+
+    /// M2 review item 4: a cross-out the trigger would drop still restamps the
+    /// row's `last_modified_by`, and the "collected" batch then credits the
+    /// cross-outer with the other person's tick. So when the remote tick wins,
+    /// the merge takes the remote pair and nothing is sent.
+    @Test func aRemoteTickTakesTheRemoteCrossOutSoNothingIsSent() throws {
+        let base = fields()
+        let crossed = fields { $0.setCrossedOut(true, by: "Bea", at: nineAMDate) }
+        let ticked = fields { $0.isChecked = true; $0.checkedBy = "Al"; $0.checkedAt = nineAMDate.addingTimeInterval(60) }
+        let merged = ticked.merging(localEdits: crossed, since: base)
+        #expect(merged == ticked)
+        #expect(merged.changes(since: ticked).isEmpty)
+
+        // The same through the offline journal: the entry has nothing left to send.
+        let itemID = UUID(), listID = UUID()
+        var journal = OfflineItemJournal()
+        journal.remember(base, itemID: itemID, listID: listID)
+        journal.record(itemID: itemID, listID: listID, fields: crossed, baseline: nil)
+        let pendingMerge = journal.merge(remote: ticked, itemID: itemID)
+        let pending = try #require(pendingMerge)
+        #expect(pending == ticked)
+        let entry = try #require(journal.entries[itemID.uuidString])
+        #expect(entry.fields.changes(since: try #require(entry.baseline)).isEmpty)
+
+        // Other edits beside the cross-out still survive the tick.
+        var renamed = crossed
+        renamed.name = "Oat milk"
+        let kept = ticked.merging(localEdits: renamed, since: base)
+        #expect(kept.name == "Oat milk" && kept.isChecked && kept.crossedOutAt == nil)
+        #expect(Set(kept.changes(since: ticked).keys) == ["name"])
+
+        // Without a remote tick, the local cross-out is kept (a remote note merges in).
+        let noted = fields { $0.notes = "semi-skimmed" }
+        let both = noted.merging(localEdits: crossed, since: base)
+        #expect(both.crossedOutAt == nineAM && both.crossedOutBy == "Bea" && both.notes == "semi-skimmed")
+        // An item already checked at the base isn't a new tick: a local clear stays.
+        var stale = ticked
+        stale.crossedOutAt = nineAM
+        stale.crossedOutBy = "Olive"
+        let cleared = stale.merging(localEdits: ticked, since: stale)
+        #expect(cleared.crossedOutAt == nil && cleared.crossedOutBy == nil)
+
+        // A local tick of a crossed-out item still sends both groups (rule 1),
+        // even when a remote rename arrives meanwhile.
+        let item = ListItem(name: "Milk", quantity: 1, category: .dairy, sortOrder: 0)
+        item.setCrossedOut(true, by: "Olive", at: nineAMDate)
+        let crossedBase = SyncedItemFields(item)
+        item.toggleChecked(by: "Sam")
+        var remoteRename = crossedBase
+        remoteRename.name = "Oat milk"
+        let mine = remoteRename.merging(localEdits: SyncedItemFields(item), since: crossedBase)
+        #expect(mine.isChecked && mine.crossedOutAt == nil && mine.crossedOutBy == nil && mine.name == "Oat milk")
+        #expect(Set(mine.changes(since: remoteRename).keys)
+                == ["is_checked", "checked_by", "checked_at", "crossed_out_at", "crossed_out_by"])
     }
 
     @Test func offlineCrossOutSurvivesRestartAndMergesARemoteRename() throws {
@@ -326,9 +392,13 @@ private func add(_ name: String, to list: ClearList, in context: ModelContext, c
         #expect(groups[1][0]["crossed_out_by"] as? String == "Sam")
         #expect(groups[1][1]["crossed_out_by"] is NSNull)
         #expect(groups[1].allSatisfy { $0["crossed_out_at"] as? String == "2026-11-07T09:00:00Z" })
-        // The personal backup's snapshot groups the same way.
+        // The personal backup's rows are the owner's alone, so every row sends
+        // every optional column (null when unset): one group (`SoleWriterRowsTests`).
         let snapshot = SupabaseSyncService.Snapshot(list, userID: "user-1")
-        #expect(SupabaseManager.columnGroups(snapshot.items).count == 3)
+        let backup = SupabaseManager.columnGroups(snapshot.items)
+        #expect(backup.count == 1 && backup[0].count == 5)
+        #expect(snapshot.items.filter { $0["crossed_out_at"] is String }.count == 2)
+        #expect(snapshot.items.filter { $0["crossed_out_at"] is NSNull }.count == 3)
     }
 }
 

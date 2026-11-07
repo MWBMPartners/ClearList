@@ -316,9 +316,10 @@ struct SyncedItemFields: Equatable, Codable {
         // Checked state, who and when travel together. The condition mirrors
         // `changes(since:)` so a local re-attribution (checkedBy/checkedAt changed
         // without isChecked flipping) is carried forward, not silently dropped.
-        if local.isChecked != base.isChecked
+        let localCheckEdit = local.isChecked != base.isChecked
             || local.checkedBy != base.checkedBy
-            || local.checkedAt != base.checkedAt {
+            || local.checkedAt != base.checkedAt
+        if localCheckEdit {
             result.isChecked = local.isChecked
             result.checkedBy = local.checkedBy
             result.checkedAt = local.checkedAt
@@ -328,21 +329,44 @@ struct SyncedItemFields: Equatable, Codable {
             result.assigneeID = local.assigneeID
             result.assigneeName = local.assigneeName
         }
-        // Crossed out, who and when: one group, independent of the check group.
-        // A local cross-out kept over a remote tick shows as collected (a tick
-        // wins), and the server's trigger drops it when it lands.
-        if local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy {
+        // Crossed out, who and when: one group, independent of the check group,
+        // except when the remote tick wins (the check group is the remote's, and
+        // it ticked an item that was open at the base). Then the remote pair is
+        // taken too: the server's trigger has cleared it, so a local cross-out
+        // sent now would only be dropped, and that write would still restamp the
+        // row's `last_modified_by` with this person, whose next "collected" batch
+        // would then claim the other person's tick. A local tick still sends its
+        // nulls (design §2.4 rule 1).
+        let remoteTickWins = !localCheckEdit && result.isChecked && !base.isChecked
+        if !remoteTickWins, local.crossedOutAt != base.crossedOutAt || local.crossedOutBy != base.crossedOutBy {
             result.crossedOutAt = local.crossedOutAt
             result.crossedOutBy = local.crossedOutBy
         }
         return result
     }
 
+    /// The optional item columns `fullBodyFields` leaves out until set, each with
+    /// the migration that adds it. A full row with a single writer, the owner's
+    /// own rows (the first share and the personal backup: API_CONTRACT §5.2, §8),
+    /// sends every one of them, null when unset (`soleWriterBodyFields`): those
+    /// rows have the same ids, so a value cleared after a backup must be cleared
+    /// on the server before the list is shared, or the next pull brings it back.
+    /// A server without a column answers PGRST204 to every such row, so a column
+    /// joins this list only once its migration is live or ROLLOUT requires it
+    /// before the apps ship.
+    static let optionalColumns = ["assignee_id", "assignee_name",       // 20261017120000 (live)
+                                  "due_at",                            // 20261019120000 (live)
+                                  "link",                              // 20261107120000
+                                  "crossed_out_at", "crossed_out_by"]  // 20261107130000
+
     /// Every replicated column → value, with explicit NULLs, for full-row upserts.
     /// The assignee columns only when set: a server without them (before
     /// 20261017120000) still accepts every unassigned item. Likewise `due_at`,
     /// `link` (20261107120000) and the cross-out pair (20261107130000), which
-    /// goes as a pair with an explicit null for a missing half.
+    /// goes as a pair with an explicit null for a missing half. Only once set,
+    /// too, because a shared list's full row (an insert, or the fallback when a
+    /// PATCH matched no live row) can land on a row other members write: a
+    /// merge-duplicates upsert with nulls would erase what they set.
     var fullBodyFields: [String: Any] {
         var fields = baseBodyFields
         if assigneeID != nil || assigneeName != nil {
@@ -355,6 +379,15 @@ struct SyncedItemFields: Equatable, Codable {
             fields["crossed_out_at"] = crossedOutAtValue
             fields["crossed_out_by"] = crossedOutBy.map { $0 as Any } ?? NSNull()
         }
+        return fields
+    }
+
+    /// `fullBodyFields` plus each of `optionalColumns` it left out, as an explicit
+    /// null: for a row only its owner writes (`SupabaseRows.item(soleWriter:)`).
+    /// Every such row has the same keys, so a bulk upsert is one column group.
+    var soleWriterBodyFields: [String: Any] {
+        var fields = fullBodyFields
+        for column in Self.optionalColumns where fields[column] == nil { fields[column] = NSNull() }
         return fields
     }
 
@@ -444,10 +477,13 @@ enum ItemAttribution {
     /// The row for an item the server hasn't seen yet. Every shared-list
     /// insert, including the existing items of a list being shared, is built
     /// here, so this is where the item is attributed to the person adding it:
-    /// once, and only to a real display name, never a placeholder.
-    static func firstPushRow(_ item: ListItem, listID: UUID, userID: String?, adderName: String?) -> [String: Any] {
+    /// once, and only to a real display name, never a placeholder. `soleWriter`
+    /// is for the first share, whose rows are still the owner's alone
+    /// (`SupabaseRows.item(soleWriter:)`).
+    static func firstPushRow(_ item: ListItem, listID: UUID, userID: String?, adderName: String?,
+                             soleWriter: Bool = false) -> [String: Any] {
         if item.addedBy == nil, let name = displayName(adderName) { item.addedBy = name }
-        return SupabaseRows.item(item, listID: listID, userID: userID)
+        return SupabaseRows.item(item, listID: listID, userID: userID, soleWriter: soleWriter)
     }
 
     /// A remote row applied locally: its name fills a missing local one, and

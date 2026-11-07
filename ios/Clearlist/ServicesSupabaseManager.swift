@@ -407,10 +407,18 @@ struct RemoteList: Decodable {
 /// The one body shape per table this app writes. Shared pushes, the first
 /// share and the personal backup all build rows here; callers bring the
 /// models within `ServerBounds` first.
+///
+/// `soleWriter`: the row is the owner's alone, so it sends every optional
+/// column, null when unset (API_CONTRACT §5.2, §8). Only the first share and
+/// the personal backup pass it: they upsert the same ids, so without the nulls
+/// a value cleared since the last backup would survive on the server and come
+/// back to every member with the next pull. Any other full row (a shared
+/// list's insert or PATCH fallback) leaves unset optional columns out, so it
+/// never erases what another member set.
 enum SupabaseRows {
     /// A `grocery_lists` row. Pin and archive are personal: only a personal
     /// list or the owner's copy writes them.
-    @MainActor static func list(_ list: ClearList, userID: String?) -> [String: Any] {
+    @MainActor static func list(_ list: ClearList, userID: String?, soleWriter: Bool = false) -> [String: Any] {
         var row: [String: Any] = [
             "id":               list.id.uuidString,
             "name":             list.name,
@@ -424,8 +432,10 @@ enum SupabaseRows {
             row["is_pinned"] = list.isPinned
             row["is_archived"] = list.isArchived
         }
-        // Only once set: a server without these columns still takes every other list.
-        for (column, value) in SyncedListMetadata(list).eventFields { row[column] = value }
+        // Only once set (a server without these columns still takes every other
+        // list), unless the owner is the only writer: then all of them.
+        let metadata = SyncedListMetadata(list)
+        for (column, value) in soleWriter ? metadata.soleWriterEventFields : metadata.eventFields { row[column] = value }
         if let userID { row["user_id"] = userID }
         return row
     }
@@ -433,9 +443,11 @@ enum SupabaseRows {
     /// A `list_items` row with every synced column (explicit NULLs). deleted_at
     /// is left out so a stale upsert can't revive an item a collaborator
     /// deleted; updated_at (the pull cursor) is server-stamped. added_by is
-    /// only ever stored on insert (the server freezes it afterwards).
-    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?) -> [String: Any] {
-        var row = SyncedItemFields(item).fullBodyFields
+    /// only ever stored on insert (the server freezes it afterwards). The
+    /// optional columns only once set, or all of them for a `soleWriter` row.
+    @MainActor static func item(_ item: ListItem, listID: UUID, userID: String?, soleWriter: Bool = false) -> [String: Any] {
+        let fields = SyncedItemFields(item)
+        var row = soleWriter ? fields.soleWriterBodyFields : fields.fullBodyFields
         row["id"] = item.id.uuidString
         row["list_id"] = listID.uuidString
         row["source"] = "manual"

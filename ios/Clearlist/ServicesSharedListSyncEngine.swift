@@ -386,9 +386,12 @@ final class SharedListSyncEngine: ObservableObject {
             for item in list.items { item.fitServerBounds() }
             try context.save()
 
+            // The rows are still the owner's alone (nobody has joined), so they
+            // carry every optional column, null when unset: a value cleared since
+            // the personal backup (the same ids) must not survive on the server.
             let items = list.items.map { outbound($0, listID: listID) }
             let sentMetadata = SyncedListMetadata(list)
-            try await supabase.upsertListRows([SupabaseRows.list(list, userID: myUserID)])
+            try await supabase.upsertListRows([SupabaseRows.list(list, userID: myUserID, soleWriter: true)])
             try requireAvailableList(list, id: listID)
             _ = listMetadataJournal.receive(sentMetadata, local: SyncedListMetadata(list), listID: listID)
             persistQueues()
@@ -1637,11 +1640,12 @@ final class SharedListSyncEngine: ObservableObject {
         let fullBody: [String: Any]
     }
 
-    /// Snapshot of an item the server hasn't seen yet, taken synchronously:
-    /// the model may be deleted mid-request.
+    /// Snapshot of an item the first share uploads, taken synchronously: the
+    /// model may be deleted mid-request. Its row is still the owner's alone.
     private func outbound(_ item: ListItem, listID: UUID) -> OutboundItem {
         OutboundItem(itemID: item.id, fields: SyncedItemFields(item),
-                     fullBody: ItemAttribution.firstPushRow(item, listID: listID, userID: myUserID, adderName: myDisplayNameIfLoaded))
+                     fullBody: ItemAttribution.firstPushRow(item, listID: listID, userID: myUserID,
+                                                            adderName: myDisplayNameIfLoaded, soleWriter: true))
     }
 
     private func send(_ out: OutboundItem, baseline: SyncedItemFields?) async throws {

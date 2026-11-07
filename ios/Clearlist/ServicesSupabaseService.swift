@@ -31,10 +31,13 @@ enum SupabaseSyncService {
             list.fitServerBounds()
             for item in list.items { item.fitServerBounds() }
             listID = list.id.uuidString
-            self.list = SupabaseRows.list(list, userID: userID)
+            // Only the owner writes these rows, so each carries every optional
+            // column, null when unset: a value cleared since the last backup is
+            // cleared on the server too, and can't return if the list is shared.
+            self.list = SupabaseRows.list(list, userID: userID, soleWriter: true)
             // Relationship order isn't stable across launches; the fingerprint must be.
             items = list.items.sorted { $0.id.uuidString < $1.id.uuidString }
-                .map { SupabaseRows.item($0, listID: list.id, userID: userID) }
+                .map { SupabaseRows.item($0, listID: list.id, userID: userID, soleWriter: true) }
             // `try?` can't catch JSONSerialization's exception for an invalid
             // object, so check first (rows are bounded; this is a backstop, and
             // jsonBody refuses such rows at upload time).

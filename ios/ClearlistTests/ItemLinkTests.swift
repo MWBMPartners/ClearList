@@ -295,11 +295,18 @@ private let kettle = "https://example.com/kettle"
             item.list = list
             context.insert(item)
         }
-        let snapshot = SupabaseSyncService.Snapshot(list, userID: "user-1")
-        let rows = SupabaseManager.columnGroups(snapshot.items)
+        // A shared list's full rows carry links and due dates only once set.
+        let shared = list.items.sorted { $0.sortOrder < $1.sortOrder }
+            .map { SupabaseRows.item($0, listID: list.id, userID: "user-1") }
+        let rows = SupabaseManager.columnGroups(shared)
         #expect(rows.count == 3)
         #expect(rows.map(\.count).reduce(0, +) == names.count)
         for group in rows { #expect(Set(group.map { Set($0.keys) }).count == 1) }
+        // The personal backup's rows are the owner's alone and carry every
+        // optional column (null when unset), so they are one group.
+        let snapshot = SupabaseSyncService.Snapshot(list, userID: "user-1")
+        let backup = SupabaseManager.columnGroups(snapshot.items)
+        #expect(backup.count == 1 && backup[0].count == names.count)
         _ = container
     }
 

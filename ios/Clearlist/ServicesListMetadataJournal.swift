@@ -59,6 +59,19 @@ struct SyncedListMetadata: Codable, Equatable {
         return fields
     }
 
+    /// `eventFields` with every event column, null when unset, for a list row
+    /// only its owner writes (`SupabaseRows.list(soleWriter:)`: the first share
+    /// and the personal backup): `event_at` and `event_place` (20261019120000,
+    /// live), `event_end_at` and the six `place_*` (20261107140000, which ROLLOUT
+    /// requires before the apps ship). An event, end or place removed after a
+    /// backup is then removed on the server too, before anyone joins.
+    var soleWriterEventFields: [String: Any] {
+        var fields = eventFields
+        let unset: [String: Any] = ["event_at": NSNull(), "event_end_at": NSNull(), "event_place": NSNull()]
+        fields.merge(unset.merging(Place.clearedColumns) { kept, _ in kept }) { set, _ in set }
+        return fields
+    }
+
     /// A whole-second UTC `Z` timestamp.
     private static func timestamp(_ seconds: Int) -> String {
         SupabaseTimestamp.string(from: ServerBounds.date(epochSeconds: seconds))
