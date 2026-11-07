@@ -12,6 +12,7 @@ import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.CustomEmojiStore
 import com.mwbm.clearlist.core.data.DueReminders
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.ReceiptSuggestionStore
@@ -29,6 +30,8 @@ import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.HouseholdMember
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.LinkImageFetcher
+import com.mwbm.clearlist.core.network.LinkPreview
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -37,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +49,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -68,6 +73,16 @@ public class ItemPhotoImage(
     override fun hashCode(): Int = jpeg.contentHashCode()
 }
 
+/** A link preview's picture: the page's image bytes (any type but SVG), compared by its bytes. */
+@Immutable
+public class LinkPicture(
+    public val bytes: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean = other is LinkPicture && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = bytes.contentHashCode()
+}
+
 /** What Item Details draws (iOS `ItemDetailSheet`'s item and `@State`). */
 public data class ItemDetailState(
     /** False until the list and its items have been read once. */
@@ -89,6 +104,10 @@ public data class ItemDetailState(
      * aren't given out: a view-only copy, a template, or a personal list with nobody but the user (iOS `canAssign`).
      */
     val people: List<AssignablePerson> = emptyList(),
+    /** What the link-preview function found on the item's link, once known (iOS `LinkPreviews.shared.previews[link]`); null shows none. */
+    val linkPreview: LinkPreview? = null,
+    /** The preview's picture, once fetched; null where there is none or it failed (iOS `LinkImageView` shows nothing then). */
+    val linkPicture: LinkPicture? = null,
 ) {
     /** iOS `isReadOnly`: a view-only shared copy (or nothing to edit) shows its details but changes nothing. */
     val isReadOnly: Boolean get() = item == null || list == null || list.isSharedViewer
@@ -152,6 +171,8 @@ public class ItemDetailViewModel
         private val receipts: ReceiptSuggestionStore,
         private val photoEncoder: ItemPhotoEncoder,
         private val dueReminders: DueReminders,
+        private val linkPreviews: LinkPreviews,
+        private val linkImages: LinkImageFetcher,
         private val clock: Clock,
     ) : ViewModel() {
         @AssistedFactory
@@ -209,6 +230,29 @@ public class ItemDetailViewModel
             }
         }
 
+        /** The item's link, which the preview follows (iOS `.task(id: link)`, ViewsItemLinkSection.swift:41-43). */
+        private val link: Flow<String?> = read.map { it?.item?.link }.distinctUntilChanged()
+
+        init {
+            // Loading is silent: a failed preview just doesn't appear, and nothing renames the item (unlike the add bar's).
+            viewModelScope.launch { link.collect { link -> if (link != null) linkPreviews.load(link) } }
+        }
+
+        private val preview: Flow<LinkPreview?> =
+            link.flatMapLatest { link -> if (link == null) flowOf(null) else linkPreviews.previews.map { it[link] } }.distinctUntilChanged()
+
+        /** The picture is fetched only for a person who opened the item, and only from a public https link (`LinkImageFetcher`). */
+        private val picture: Flow<LinkPicture?> =
+            preview
+                .map { it?.imageUrl }
+                .distinctUntilChanged()
+                .flatMapLatest { url ->
+                    flow {
+                        emit(null)
+                        if (url != null) emit(linkImages.fetch(url)?.let(::LinkPicture))
+                    }
+                }
+
         private val people =
             combine(store.householdMembers(), engine.members) { household, members ->
                 People(household, members[listId].orEmpty().map { ListMember(it.userId, it.role, it.displayName) })
@@ -220,8 +264,8 @@ public class ItemDetailViewModel
                 photo,
                 remembered,
                 combine(stats, settings.flow(AppSetting.CURRENCY_CODE), ::Pair),
-                people,
-            ) { current, image, emoji, (figures, currency), everyone ->
+                combine(people, preview, picture, ::Triple),
+            ) { current, image, emoji, (figures, currency), (everyone, found, linkImage) ->
                 ItemDetailState(
                     loaded = current != null,
                     list = current?.list,
@@ -232,6 +276,8 @@ public class ItemDetailViewModel
                     stats = figures,
                     currencyCode = currency,
                     people = current?.list?.let { list -> assignable(list, current.items, everyone) }.orEmpty(),
+                    linkPreview = found.takeIf { current?.item != null },
+                    linkPicture = linkImage.takeIf { current?.item != null },
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ItemDetailState.LOADING)
 
@@ -372,6 +418,15 @@ public class ItemDetailViewModel
             if (state.value.people.isEmpty()) return
             write { repository.assign(list, itemId, person) }
         }
+
+        // Link (iOS `ItemLinkSection`, ViewsItemLinkSection.swift)
+
+        /**
+         * The link field committed (iOS `ItemLinkSection.commit`): [link] is the normalised https link the section got from
+         * `LinkUrl.edit`, or null to remove it. The page's preview loads by itself once it's stored. A viewer's copy
+         * changes nothing.
+         */
+        public fun setLink(link: String?): Unit = edit { it.copy(link = link) }
 
         // Delete and closing
 

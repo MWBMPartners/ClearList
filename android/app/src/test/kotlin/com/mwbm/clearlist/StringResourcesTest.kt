@@ -433,6 +433,7 @@ class StringResourcesTest {
         val ANDROID_ONLY: Map<String, String> =
             mapOf(
                 // Words iOS's system controls say for themselves, which Android's own controls need from the app.
+                "link_paste" to "The Paste button beside the link field, which iOS's PasteButton labels itself for VoiceOver",
                 "sheet_grabber" to "A sheet's grabber, which UIKit's grabber labels itself for VoiceOver",
                 "sheet_expand" to "TalkBack's action on a sheet's grabber (UIKit's grabber offers its own)",
                 "archive_back" to "The back button, which UIKit's navigation bar labels \"Back\" itself",

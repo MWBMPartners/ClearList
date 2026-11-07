@@ -8,12 +8,14 @@ import com.mwbm.clearlist.core.catalog.QuickAddChip
 import com.mwbm.clearlist.core.catalog.SuggestionBank
 import com.mwbm.clearlist.core.catalog.SuggestionBankItem
 import com.mwbm.clearlist.core.common.CurrencyFormat
+import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.data.ActivityEntry
 import com.mwbm.clearlist.core.data.AisleMemoryStore
 import com.mwbm.clearlist.core.data.AppSetting
 import com.mwbm.clearlist.core.data.AppSettings
 import com.mwbm.clearlist.core.data.Dictation
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PurchaseHistoryRecorder
@@ -36,6 +38,7 @@ import com.mwbm.clearlist.core.featureslogic.EventForm
 import com.mwbm.clearlist.core.featureslogic.EventReplies
 import com.mwbm.clearlist.core.featureslogic.ItemSortOrder
 import com.mwbm.clearlist.core.featureslogic.LearnedStoreLayout
+import com.mwbm.clearlist.core.featureslogic.LinkItemNaming
 import com.mwbm.clearlist.core.featureslogic.ListAdd
 import com.mwbm.clearlist.core.featureslogic.ListAssignments
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
@@ -52,6 +55,7 @@ import com.mwbm.clearlist.core.model.ListKey
 import com.mwbm.clearlist.core.model.ListType
 import com.mwbm.clearlist.core.model.RsvpStatus
 import com.mwbm.clearlist.core.network.AuthClient
+import com.mwbm.clearlist.core.network.LinkPreview
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -85,6 +89,7 @@ import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 
 /** What a list's screen draws (iOS `ListDetailView`'s derived data and `@State`). */
 public data class ListDetailState(
@@ -116,6 +121,8 @@ public data class ListDetailState(
     val eventReplies: Map<String, String> = emptyMap(),
     /** The user's last reply couldn't be saved: the Event sheet says so under Who's Coming until it opens again. */
     val eventReplyFailed: Boolean = false,
+    /** Every link preview this device knows, by link: a row's chip shows the page's cached icon (iOS `LinkPreviews.shared.iconImage`). */
+    val linkPreviews: Map<String, LinkPreview> = emptyMap(),
 ) {
     public companion object {
         public val LOADING: ListDetailState =
@@ -164,6 +171,8 @@ public data class AddPanelState(
     val voiceAdded: VoiceAdded? = null,
     /** "Tip: Tap [mic] to add multiple items at once": the first five times a list opens, until the mic is first used. */
     val showsMicTip: Boolean = false,
+    /** A pasted link waits (up to 3 s) for its page title: the field waits and a spinner shows (iOS `addingLink`). */
+    val addingLink: Boolean = false,
 )
 
 /**
@@ -238,6 +247,7 @@ private data class Live(
     val rememberedEmoji: Map<String, String>,
     val toast: ListToast?,
     val event: EventReplyState,
+    val linkPreviews: Map<String, LinkPreview> = emptyMap(),
 )
 
 /** The event's replies as last read or shown, and whether the user's last reply failed. */
@@ -278,6 +288,7 @@ private data class Panel(
     val quantity: AmountDefault? = null,
     val variants: List<String> = emptyList(),
     val boughtTogether: AddPanel.BoughtTogetherOffer? = null,
+    val addingLink: Boolean = false,
 )
 
 /**
@@ -306,6 +317,7 @@ public class ListDetailViewModel
         private val aisleMemory: AisleMemoryStore,
         private val customItems: UserCustomItemStore,
         private val receipts: ReceiptSuggestionStore,
+        private val linkPreviews: LinkPreviews,
         itemDeleteUndos: ItemDeleteUndoFactory,
         private val clock: Clock,
         speech: SpeechRecognition,
@@ -349,6 +361,15 @@ public class ListDetailViewModel
 
         /** What dictation asks of the screen, as it happens. */
         public val voice: SharedFlow<VoiceEvent> = voiceEvents.asSharedFlow()
+
+        private val linkEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+        /**
+         * A pasted link became an item: the screen empties the bar, keeps the keyboard up and plays the success haptic
+         * (iOS `addLinkItem`'s `HapticFeedback.notification(.success)` and `AddItemPanel.addLink`, ViewsListDetailView.swift:1520-1522,
+         * :2424-2430).
+         */
+        public val linkAdded: SharedFlow<Unit> = linkEvents.asSharedFlow()
 
         /** "Forgotten something?" after a shake (iOS `shakeSuggestions` and `showShakeSuggest`), or none. */
         private val shakeSheet = MutableStateFlow<ShakeSuggest.Sheet?>(null)
@@ -416,6 +437,14 @@ public class ListDetailViewModel
                 chipPool.value =
                     AddPanel.chipPool(first.listType, store.items(first.key), customItems.forListType(first.listType), history, month())
             }
+            // The cached icons of the links on the list (iOS `.task(id: Set(list.items.compactMap(\.link)))`,
+            // ViewsListDetailView.swift:442-444): read from disk, never the network.
+            viewModelScope.launch {
+                items
+                    .map { rows -> rows.mapNotNullTo(HashSet()) { it.link } }
+                    .distinctUntilChanged()
+                    .collect { links -> linkPreviews.prime(links) }
+            }
             // A pending item a collaborator deleted first: the toast goes (iOS's didSave check), nothing more to do.
             viewModelScope.launch {
                 combine(items, undo.pending) { rows, pending -> pending?.takeIf { p -> rows.none { it.id == p.id } } }
@@ -441,7 +470,17 @@ public class ListDetailViewModel
                 choices,
                 learned,
                 people,
-                combine(engine.recentlyChangedItemIds, settings.flow(AppSetting.CURRENCY_CODE), remembered, toast, eventReplies, ::Live),
+                combine(
+                    combine(
+                        engine.recentlyChangedItemIds,
+                        settings.flow(AppSetting.CURRENCY_CODE),
+                        remembered,
+                        toast,
+                        eventReplies,
+                        ::Live,
+                    ),
+                    linkPreviews.previews,
+                ) { live, previews -> live.copy(linkPreviews = previews) },
             ) { read, chosen, route, everyone, live ->
                 val current = read.stored?.list
                 val pending = read.pending
@@ -477,6 +516,7 @@ public class ListDetailViewModel
                     alertsMuted = everyone.alertsMuted,
                     eventReplies = live.event.replies,
                     eventReplyFailed = live.event.failed,
+                    linkPreviews = live.linkPreviews,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ListDetailState.LOADING)
 
@@ -572,6 +612,7 @@ public class ListDetailViewModel
                     transcript = voice.dictation.transcript,
                     voiceAdded = voice.added,
                     showsMicTip = voice.tipShownCount <= MIC_TIP_OPENS,
+                    addingLink = typed.addingLink,
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, AddPanelState())
 
@@ -923,8 +964,9 @@ public class ListDetailViewModel
         /**
          * The one way the screen inserts an item (iOS `insertItem`): the person's remembered emoji for the name, the
          * given aisle else the catalog's, the given amount else the remembered one (with Smart Quantity Suggestions
-         * on), placed last, and given to the person the list is filtered to. Only the add panel's own adds [learns]
-         * the name for "Your Items"; chips, the More sheet, Bulk Add and frequently bought together don't.
+         * on), placed last, and given to the person the list is filtered to, and carrying [link] when it's for one. Only the
+         * add panel's own adds [learns] the name for "Your Items"; chips, the More sheet, Bulk Add and frequently bought
+         * together don't.
          */
         private suspend fun insert(
             content: ListDetailContent,
@@ -932,6 +974,7 @@ public class ListDetailViewModel
             category: AisleCategory? = null,
             amount: AmountDefault? = null,
             learns: Boolean = false,
+            link: String? = null,
         ): ListItem? {
             val emoji = rememberedEmoji.remembered().also { remembered.value = it }
             val history = purchases.records(name)
@@ -941,7 +984,11 @@ public class ListDetailViewModel
             val item =
                 repository
                     .addItems(content.list) { current, stored ->
-                        listOfNotNull(ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now))
+                        listOfNotNull(
+                            ListAdd.newItem(name, current, stored, emoji, history, smart, category, amount, person, now)?.let {
+                                if (link == null) it else it.copy(link = link)
+                            },
+                        )
                     }.firstOrNull() ?: return null
             added.tryEmit(item.id)
             if (learns) customItems.learn(item.name, item.emoji, item.category, content.list.listType, now)
@@ -961,9 +1008,61 @@ public class ListDetailViewModel
         ): Boolean {
             val content = writableContent() ?: return false
             if (name.isBlank()) return false
+            // A whole https link, with no aisle or amount chosen, is a link item (iOS `AddItemPanel.add`, :2406-2409): the
+            // bar waits for it and clears itself ([linkAdded]), so nothing is "added" yet.
+            if (category == null && amount == null) {
+                LinkUrl.pastedLink(name)?.let { link ->
+                    addLink(link)
+                    return false
+                }
+            }
             viewModelScope.launch {
                 val item = insert(content, name, category, amount, learns = true) ?: return@launch
                 offerBoughtTogether(content.list, item)
+            }
+            return true
+        }
+
+        /**
+         * A whole https link typed or pasted into the add bar (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2417-2430):
+         * the bar waits (up to 3 s) for the page's title, then the item is added ([addLinkItem]) and [linkAdded] fires.
+         * Ignored while another link waits, and on a view-only list.
+         */
+        public fun addLink(link: String) {
+            val content = writableContent() ?: return
+            if (panel.value.addingLink) return
+            panel.update { it.copy(addingLink = true) }
+            viewModelScope.launch {
+                val added =
+                    try {
+                        addLinkItem(content, link)
+                    } finally {
+                        panel.update { it.copy(addingLink = false) }
+                    }
+                if (added) linkEvents.tryEmit(Unit)
+            }
+        }
+
+        /**
+         * Adds an item for a pasted link, named after the page title when it arrives within 3 s, else after the host (a title
+         * that comes later renames it while the name is untouched). The name isn't learnt for "Your Items". False when
+         * nothing was added (iOS `addLinkItem`, ViewsListDetailView.swift:1510-1540).
+         */
+        private suspend fun addLinkItem(
+            content: ListDetailContent,
+            link: String,
+        ): Boolean {
+            val host = LinkUrl.displayHost(link) ?: link
+            val preview = linkPreviews.within(link, LINK_TITLE_WAIT)
+            val item = insert(content, LinkItemNaming.name(preview?.title, host), learns = false, link = link) ?: return false
+            if (preview == null) {
+                work.launch {
+                    val late = linkPreviews.load(link).await()
+                    repository.editItem(content.list, item.id) { current ->
+                        LinkItemNaming.lateName(current.name, host, current.link, link, late?.title)?.let { current.copy(name = it) }
+                            ?: current
+                    }
+                }
             }
             return true
         }
@@ -1083,6 +1182,12 @@ public class ListDetailViewModel
             }
             // Dictation fills the bar in jumps: never a paste (iOS skips the check while recording).
             if (!dictation.state.value.isRecording) {
+                // A pasted link is one item, never a bulk paste (iOS `textChanged`, ViewsListDetailView.swift:2445-2449).
+                AddBarPaste.link(old, new)?.let { link ->
+                    panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
+                    addLink(link)
+                    return null
+                }
                 AddBarPaste.items(old, new)?.let { pasted ->
                     // The bar is cleared, so the panel shows what it does for no text.
                     panel.update { it.copy(suggestions = emptyList(), liveEmoji = "", quantity = null, variants = emptyList()) }
@@ -1253,6 +1358,9 @@ public class ListDetailViewModel
         private companion object {
             /** The list opens the tip shows for (iOS `tipShownCount <= 5`). */
             const val MIC_TIP_OPENS = 5
+
+            /** How long a pasted link waits for its page's title (iOS `limit: .seconds(3)`, ViewsListDetailView.swift:1514). */
+            val LINK_TITLE_WAIT = 3.seconds
 
             /** Past [MIC_TIP_OPENS]: the tip's gone for good once the mic has recorded (iOS `tipShownCount = 6`). */
             const val MIC_TIP_RETIRED = 6

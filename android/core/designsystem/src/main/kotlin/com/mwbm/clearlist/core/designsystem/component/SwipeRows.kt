@@ -88,6 +88,8 @@ public data class SwipeAction(
  * checkbox) stay their own elements. Presses show a ripple, unless [interactionSource] is given: then the caller
  * draws its own press feedback from it (Home's rows shrink as iOS's `CardPressStyle` does).
  *
+ * [extraActions] are further TalkBack actions beside the swipe ones (iOS `accessibilityActions`, such as "Open Link").
+ *
  * Leading is the start side, so the buttons swap sides in right-to-left layouts.
  */
 @Composable
@@ -103,6 +105,7 @@ public fun SwipeActionsRow(
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
     contentDescription: String? = null,
+    extraActions: List<CustomAccessibilityAction> = emptyList(),
     content: @Composable () -> Unit,
 ) {
     SwipeActionsRowLayout(
@@ -118,6 +121,7 @@ public fun SwipeActionsRow(
         onLongClickLabel,
         interactionSource,
         contentDescription,
+        extraActions,
         content,
     )
 }
@@ -137,6 +141,7 @@ internal fun SwipeActionsRowLayout(
     onLongClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
     contentDescription: String? = null,
+    extraActions: List<CustomAccessibilityAction> = emptyList(),
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -178,7 +183,7 @@ internal fun SwipeActionsRowLayout(
             }
         }
     val actions =
-        (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { true.also { action.onClick() } } }
+        (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { true.also { action.onClick() } } } + extraActions
 
     Box(
         modifier

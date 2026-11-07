@@ -16,6 +16,12 @@ class LinkUrlTest {
         return base + "a".repeat(ofLength - base.length)
     }
 
+    /** A link of exactly [ofLength] code points whose path holds 3 emoji (astral: two UTF-16 chars, four UTF-8 bytes, one code point each). */
+    private fun astralLink(ofLength: Int): String {
+        val base = "https://example.com/"
+        return base + "\uD83D\uDE00".repeat(3) + "a".repeat(ofLength - base.length - 3)
+    }
+
     /** iOS `ItemLinkTests.linkRulesMatchTheSharedTable`. */
     @Test
     fun `link rules match the shared table`() {
@@ -44,6 +50,14 @@ class LinkUrlTest {
                 "https://127.0.0.1/" to null,
                 "https://2130706433/" to null,
                 "https://0x7f.1/" to null,
+                "https://127.0.0.0x1/" to null,
+                "https://1.0x7f/" to null,
+                "https://127.0.0.0X1/" to null,
+                "https://1.0x/" to null,
+                "https://example.0xAbC/" to null,
+                "https://10.0.0.1./" to null,
+                "https://example.0xg/" to "https://example.0xg/",
+                "https://example.0x1.com/" to "https://example.0x1.com/",
                 "https://[::1]/" to null,
                 "https://exa mple.com/" to null,
                 "https://example.com/a b" to null,
@@ -56,6 +70,8 @@ class LinkUrlTest {
                 "https://example.com\\\\@evil.com/" to null,
                 "https:/example.com" to null,
                 "https://" to null,
+                astralLink(ofLength = 2048) to astralLink(ofLength = 2048),
+                astralLink(ofLength = 2049) to null,
                 link(ofLength = 2048) to link(ofLength = 2048),
                 link(ofLength = 2049) to null,
             )

@@ -171,7 +171,7 @@ public object LinkUrl {
 
     /**
      * At most 253 characters and 2+ labels; each label 1–63 of `[a-z0-9-]`, not starting or ending with "-"; the last
-     * label has a letter (`UtilitiesLinkURL.swift:166-179`).
+     * label has a letter and isn't a number (all digits, or `0x` and hex digits) (`UtilitiesLinkURL.swift:166-179`).
      */
     private fun isValidHost(host: String): Boolean {
         if (host.length > 253) return false
@@ -181,7 +181,12 @@ public object LinkUrl {
             if (label.length !in 1..63 || label.first() == '-' || label.last() == '-') return false
             if (!label.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }) return false
         }
-        return labels.last().any { it in 'a'..'z' }
+        // The last label must not read as a number to a browser (WHATWG "ends in a number"): all digits (`127.1`,
+        // `2130706433`) or `0x` and hex digits (`127.0.0.0x1`) would be an IPv4 address; and it has a letter.
+        val last = labels.last()
+        if (last.all { it in '0'..'9' }) return false
+        if (last.startsWith("0x") && last.drop(2).all { it in '0'..'9' || it in 'a'..'f' }) return false
+        return last.any { it in 'a'..'z' }
     }
 
     private fun isAsciiLetter(scalar: Int): Boolean = scalar in 'a'.code..'z'.code || scalar in 'A'.code..'Z'.code

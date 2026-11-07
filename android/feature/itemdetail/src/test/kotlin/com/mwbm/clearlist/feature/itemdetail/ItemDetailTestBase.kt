@@ -13,6 +13,7 @@ import com.mwbm.clearlist.core.data.DueReminderAlarms
 import com.mwbm.clearlist.core.data.DueReminders
 import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.SharedListSyncEngine
 import com.mwbm.clearlist.core.database.ClearlistDatabase
@@ -33,6 +34,8 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.LinkImageFetcher
+import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
@@ -89,6 +92,15 @@ abstract class ItemDetailTestBase {
 
     /** Each `list-notify` the alert batcher made: the list, the kind and the items. */
     protected val notified: MutableList<Triple<UUID, ListAlertKind, List<UUID>>> = mutableListOf()
+
+    /** What `link-preview` answers, for the test to set (nothing found by default). */
+    protected var linkFetch: suspend (String) -> LinkPreviewOutcome = { LinkPreviewOutcome.Unavailable }
+    protected val linkAsked: MutableList<String> = mutableListOf()
+
+    private suspend fun askForPreview(link: String): LinkPreviewOutcome {
+        linkAsked += link
+        return linkFetch(link)
+    }
 
     protected fun id(n: Int): UUID = UUID.fromString("00000000-0000-4000-8000-%012d".format(n))
 
@@ -220,6 +232,11 @@ abstract class ItemDetailTestBase {
                 RoomReceiptSuggestionStore(db),
                 { uri -> encoded(uri) },
                 reminders,
+                LinkPreviews(backgroundScope, { true }, { link ->
+                    linkAsked += link
+                    linkFetch(link)
+                }, cache = null),
+                LinkImageFetcher(),
                 Clock.fixed(now, ZoneOffset.UTC),
             )
         }

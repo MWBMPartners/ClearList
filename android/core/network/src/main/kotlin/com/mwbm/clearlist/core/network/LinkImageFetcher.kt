@@ -2,7 +2,11 @@ package com.mwbm.clearlist.core.network
 
 import com.mwbm.clearlist.core.common.LinkUrl
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -43,6 +47,8 @@ public class LinkImageFetcher(
             .followSslRedirects(false)
             .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            // A host trickling bytes can't hold a thread: the whole exchange, body included, ends after this.
+            .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .cache(null)
             // A proxy would make the connection, and the address it reached couldn't be checked.
             .proxy(Proxy.NO_PROXY)
@@ -90,13 +96,21 @@ public class LinkImageFetcher(
                             .url(url)
                             .header("Accept", "image/*")
                             .build()
-                    client.newCall(request).execute().use { response ->
-                        val target = response.redirectTarget()
-                        if (target == null) {
-                            return@withContext image(response)?.also { bytes -> synchronized(cache) { cache[link] = bytes } }
+                    val call = client.newCall(request)
+                    val step =
+                        cancellable(call) {
+                            call.execute().use { response ->
+                                val target = response.redirectTarget()
+                                if (target == null) Step.Done(image(response)) else Step.Redirect(target)
+                            }
                         }
+                    when (step) {
+                        is Step.Done -> return@withContext step.bytes?.also { bytes -> synchronized(cache) { cache[link] = bytes } }
                         // A redirect the link rules refuse isn't followed: its own reply, not an image, is the answer.
-                        url = LinkUrl.normalized(target.toString(), allowSchemeless = false)?.let(::httpUrl) ?: return@withContext null
+                        is Step.Redirect ->
+                            url =
+                                LinkUrl.normalized(step.target.toString(), allowSchemeless = false)?.let(::httpUrl)
+                                    ?: return@withContext null
                     }
                 }
                 null
@@ -105,6 +119,40 @@ public class LinkImageFetcher(
             }
         }
     }
+
+    private sealed interface Step {
+        class Done(
+            val bytes: ByteArray?,
+        ) : Step
+
+        class Redirect(
+            val target: HttpUrl,
+        ) : Step
+    }
+
+    /**
+     * Runs the blocking [block] on [call], cancelling the call when the coroutine is cancelled (OkHttp's blocking
+     * `execute()` and body reads otherwise ignore it and hold their thread until the call times out).
+     */
+    private suspend fun <T> cancellable(
+        call: Call,
+        block: () -> T,
+    ): T =
+        coroutineScope {
+            val watcher =
+                launch {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        call.cancel()
+                    }
+                }
+            try {
+                block()
+            } finally {
+                watcher.cancel()
+            }
+        }
 
     /** [link] (already normal: https, no port) for OkHttp, its connections going to [port]. */
     private fun httpUrl(link: String): HttpUrl? =

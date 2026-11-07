@@ -15,6 +15,7 @@ import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.component.LocalSheetWindow
 import com.mwbm.clearlist.core.designsystem.component.SheetDetent
 import com.mwbm.clearlist.core.designsystem.component.inPlaceSheetWindow
+import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
 import org.junit.Rule
@@ -124,6 +125,25 @@ class ItemDetailStatesScreenshotTest(
     fun photo() =
         compose.captureItem("photo", style, dark = false) {
             ItemDetailSheet(cheese.copy(photo = ItemGallery.photo()), ItemDetailActions(), {})
+        }
+
+    /** The Link section with a preview card (picture, title, price), at the large detent (holiday plan M1; no iOS capture). */
+    @Test
+    fun link() =
+        compose.captureItem("link", style, dark = false) {
+            val link = "https://www.johnlewis.com/kettle/p1"
+            val state =
+                ItemGallery
+                    .state(ItemGallery.groceries, ItemGallery.cheese.copy(link = link), remembered = mapOf("cheddar cheese" to "🧀"))
+                    .copy(
+                        linkPreview =
+                            LinkPreview(
+                                title = "Le Creuset Signature Stainless Steel Kettle",
+                                price = LinkPreview.Price(23_900, "GBP"),
+                            ),
+                        linkPicture = LinkPicture(ItemGallery.photo().jpeg),
+                    )
+            ItemDetailSheet(state, ItemDetailActions(), {}, initialDetent = SheetDetent.Large)
         }
 
     /** A view-only copy's item: nothing to change, no Delete Item. */

@@ -65,6 +65,8 @@ import com.mwbm.clearlist.core.featureslogic.AssignablePerson
  * @param secondLine [ItemSecondLine.of].
  * @param compactMeta [ItemRowText.compactMeta]; drawn in Compact only.
  * @param isMine the item is assigned to the user and still to get.
+ * @param link the item's link as a [LinkChip] before the quantity pill (iOS `onOpenLink` and `item.link`,
+ *   ViewsComponentsItemRow.swift:77-81); none hides it. Like the checkbox it stays apart from the row's label.
  * @param labelledByRow the row around it has a label of its own ("Milk, details", iOS's `accessibilityLabel`), which
  *   TalkBack would read before the row's words rather than in place of them (Compose reads a merged element's
  *   description first, then its children's): the words are hidden from TalkBack, as iOS's label replaces them, and
@@ -85,6 +87,7 @@ public fun ItemRow(
     isMine: Boolean = false,
     isNewFromCollaborator: Boolean = false,
     labelledByRow: Boolean = false,
+    link: ItemLinkChip? = null,
     assignControl: @Composable RowScope.() -> Unit = {},
 ) {
     val words = if (labelledByRow) Modifier.semantics { hideFromAccessibility() } else Modifier
@@ -169,6 +172,7 @@ public fun ItemRow(
         if (compact && compactMeta != null) {
             BasicText(compactMeta, words, style = AppFont.appNumber(12f).copy(color = colors.textTertiary), maxLines = 1)
         }
+        if (link != null) LinkChip(name, link, isChecked)
         if (quantityText.isNotEmpty()) {
             BasicText(
                 quantityText,

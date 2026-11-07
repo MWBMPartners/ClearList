@@ -8,6 +8,7 @@ import com.mwbm.clearlist.core.data.FakeBackend
 import com.mwbm.clearlist.core.data.FakeSpeechRecognition
 import com.mwbm.clearlist.core.data.InMemoryAppSettings
 import com.mwbm.clearlist.core.data.ItemDeleteUndoFactory
+import com.mwbm.clearlist.core.data.LinkPreviews
 import com.mwbm.clearlist.core.data.ListRepository
 import com.mwbm.clearlist.core.data.ListStore
 import com.mwbm.clearlist.core.data.PendingItemDelete
@@ -31,12 +32,14 @@ import com.mwbm.clearlist.core.network.AuthClient
 import com.mwbm.clearlist.core.network.HttpResponse
 import com.mwbm.clearlist.core.network.HttpTransport
 import com.mwbm.clearlist.core.network.InMemorySessionStore
+import com.mwbm.clearlist.core.network.LinkPreviewOutcome
 import com.mwbm.clearlist.core.network.RealtimeClient
 import com.mwbm.clearlist.core.network.RealtimeSocket
 import com.mwbm.clearlist.core.network.RealtimeSocketFactory
 import com.mwbm.clearlist.core.network.SupabaseConfig
 import com.mwbm.clearlist.core.network.SupabaseSession
 import com.mwbm.clearlist.core.sync.InMemoryPreferenceStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -126,6 +129,22 @@ abstract class ViewModelTestBase {
         opened.forEach { it.close() }
     }
 
+    /** What `link-preview` answers, for the test to set (nothing found by default); [linkAsked] lists the links it was asked about. */
+    protected var linkFetch: suspend (String) -> LinkPreviewOutcome = { LinkPreviewOutcome.Unavailable }
+    protected val linkAsked = mutableListOf<String>()
+
+    /** The previews the view model loads through, signed in, with no cache files. */
+    protected fun linkPreviews(scope: CoroutineScope): LinkPreviews =
+        LinkPreviews(scope, { true }, { link ->
+            linkAsked += link
+            linkFetch(link)
+        }, cache = null)
+
+    private suspend fun askForPreview(link: String): LinkPreviewOutcome {
+        linkAsked += link
+        return linkFetch(link)
+    }
+
     /** The screen for [list] over what [seed] stored, signed in; Room, the engine and the view model on the test scheduler. */
     protected suspend fun TestScope.screen(
         list: ClearList = groceries,
@@ -184,6 +203,7 @@ abstract class ViewModelTestBase {
                 RoomAisleMemoryStore(db),
                 RoomUserCustomItemStore(db),
                 RoomReceiptSuggestionStore(db),
+                linkPreviews(backgroundScope),
                 ItemDeleteUndoFactory(repository, PendingItemDelete(prefs), backgroundScope),
                 Clock.fixed(now, ZoneOffset.UTC),
                 speech,

@@ -15,6 +15,8 @@ dependencies {
     // The stepper, pickers, price and photo rules (ItemDetail, ItemPhoto) and Purchase Intelligence (Analytics).
     implementation(project(":core:features-logic"))
     implementation(project(":core:designsystem"))
+    // Opening the item's link in a Custom Tab (LinkOpener).
+    implementation(project(":core:platform"))
     implementation(libs.androidx.compose.foundation)
     // The pickers' menus and the delete confirmation.
     implementation(libs.androidx.compose.material3)

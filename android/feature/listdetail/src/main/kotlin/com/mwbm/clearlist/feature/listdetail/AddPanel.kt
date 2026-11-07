@@ -167,6 +167,7 @@ internal fun BottomBar(
             listColorHex = list.accentColorHex,
             liveEmoji = panel.liveEmoji,
             isRecording = panel.isRecording,
+            isBusy = panel.addingLink,
             onMicTap = input.onMicTap,
             onCameraTap = actions.onScanText ?: {},
             onBarcodeTap = actions.onScanBarcode ?: {},

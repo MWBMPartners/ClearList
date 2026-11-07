@@ -1,0 +1,413 @@
+package com.mwbm.clearlist.feature.itemdetail
+
+import android.content.ClipData
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.mwbm.clearlist.core.common.LinkUrl
+import com.mwbm.clearlist.core.common.MinorUnits
+import com.mwbm.clearlist.core.designsystem.ClearlistTheme
+import com.mwbm.clearlist.core.network.LinkPreview
+import com.mwbm.clearlist.core.platform.openLink
+import kotlinx.coroutines.launch
+
+/**
+ * The Link section of Item Details (iOS `ItemLinkSection`, ViewsItemLinkSection.swift:12-208): add, paste, edit, open, copy
+ * and remove the item's https link, with a [preview] card (picture, title, price) when the link-preview function has one.
+ * Nothing shows for a view-only copy without a link. A copy that has one can open and copy it. Loading the preview is the
+ * view model's, silent: one that fails just doesn't appear.
+ *
+ * What the field commits goes through [LinkUrl.edit]: empty removes the link, a valid one (a scheme-less one gets
+ * `https://`) is stored normalised, and anything else shows the error and keeps the old link. Done on the keyboard, the
+ * paste button, or leaving the field with something typed commit. [onSetLink] stores the link, or removes it with null.
+ */
+@Composable
+internal fun LinkSection(
+    link: String?,
+    preview: LinkPreview?,
+    picture: LinkPicture?,
+    accent: Color,
+    readOnly: Boolean,
+    onSetLink: (String?) -> Unit,
+) {
+    if (link == null && readOnly) return
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    var showsError by rememberSaveable { mutableStateOf(false) }
+
+    fun commit() {
+        // The editor closing drops its focus, which commits again: only an open editor commits.
+        if (!editing) return
+        when (val edit = LinkUrl.edit(draft)) {
+            LinkUrl.Edit.Clear -> {
+                if (link != null) onSetLink(null)
+                editing = false
+                showsError = false
+            }
+            is LinkUrl.Edit.Set -> {
+                if (edit.link != link) onSetLink(edit.link)
+                editing = false
+                showsError = false
+            }
+            LinkUrl.Edit.Invalid -> showsError = true
+        }
+    }
+    Section(stringResource(R.string.link_title)) {
+        Card(Arrangement.spacedBy(0.dp)) {
+            when {
+                editing && !readOnly ->
+                    LinkEditor(draft, showsError, onDraft = { draft = it }, onCommit = ::commit, onPasted = {
+                        draft = it
+                        commit()
+                    })
+                link != null ->
+                    LinkRow(
+                        link,
+                        preview,
+                        picture,
+                        accent,
+                        readOnly,
+                        onEdit = {
+                            draft = link
+                            showsError = false
+                            editing = true
+                        },
+                        onRemove = {
+                            onSetLink(null)
+                            editing = false
+                        },
+                    )
+                else ->
+                    AddLinkButton(accent) {
+                        draft = ""
+                        showsError = false
+                        editing = true
+                    }
+            }
+        }
+    }
+}
+
+/** "Add Link" (iOS :52-66): the field's tint at 8% under the accent, as Add Photo is. */
+@Composable
+private fun AddLinkButton(
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag("item-link-add")
+            .clip(shape)
+            .background(accent.copy(alpha = 0.08f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Symbol("link", 15f, accent)
+        BasicText(stringResource(R.string.link_add), style = appText(15f, accent, FontWeight.Medium))
+    }
+}
+
+/** The field, the paste button and the error (iOS `editor`, :70-110). */
+@Composable
+private fun LinkEditor(
+    draft: String,
+    showsError: Boolean,
+    onDraft: (String) -> Unit,
+    onCommit: () -> Unit,
+    onPasted: (String) -> Unit,
+) {
+    val labels = systemLabels()
+    val tokens = ClearlistTheme.tokens
+    val focus = remember { FocusRequester() }
+    var wasFocused by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicTextField(
+                draft,
+                onDraft,
+                Modifier
+                    .weight(1f)
+                    .testTag("item-link-field")
+                    .focusRequester(focus)
+                    .onFocusChanged {
+                        // Done on the keyboard, or tapping away, commits what was typed (iOS :105-108).
+                        if (wasFocused && !it.isFocused && draft.isNotEmpty()) onCommit()
+                        wasFocused = it.isFocused
+                    },
+                textStyle = appText(16f, labels.primary),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                keyboardActions = KeyboardActions(onDone = { onCommit() }),
+                cursorBrush = SolidColor(tokens.colors.accent),
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (draft.isEmpty()) {
+                            BasicText(
+                                stringResource(R.string.link_placeholder),
+                                style = appText(16f, tokens.system.placeholder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        field()
+                    }
+                },
+            )
+            val paste = stringResource(R.string.link_paste)
+            Box(
+                Modifier
+                    .size(TOUCH)
+                    .testTag("item-link-paste")
+                    .clickable(role = Role.Button) {
+                        scope.launch {
+                            val text =
+                                clipboard
+                                    .getClipEntry()
+                                    ?.clipData
+                                    ?.takeIf { it.itemCount > 0 }
+                                    ?.getItemAt(0)
+                                    ?.coerceToText(context)
+                                    ?.toString()
+                            if (text != null) onPasted(text)
+                        }
+                    }.semantics { contentDescription = paste },
+                contentAlignment = Alignment.Center,
+            ) { Symbol("doc.on.clipboard", 18f, tokens.colors.accent) }
+        }
+        if (showsError) {
+            BasicText(
+                stringResource(R.string.link_error),
+                Modifier.testTag("item-link-error"),
+                style = appText(13f, tokens.system.red),
+            )
+        }
+    }
+}
+
+/** The link as stored: its icon, host and address, Open Link and the menu, then the preview card (iOS `linkRow`, :114-190). */
+@Composable
+private fun LinkRow(
+    link: String,
+    preview: LinkPreview?,
+    picture: LinkPicture?,
+    accent: Color,
+    readOnly: Boolean,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val labels = systemLabels()
+    val tokens = ClearlistTheme.tokens
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val host = LinkUrl.displayHost(link)
+    var menuOpen by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            LinkIcon(preview)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(
+                    host ?: link,
+                    style = appText(15f, labels.primary, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    link,
+                    style = appText(13f, labels.secondary),
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+            }
+            if (host != null) {
+                val open = stringResource(R.string.link_open)
+                Box(
+                    Modifier
+                        .size(TOUCH)
+                        .testTag("item-link-open")
+                        .clickable(role = Role.Button) { context.openLink(link) }
+                        .semantics { contentDescription = open },
+                    contentAlignment = Alignment.Center,
+                ) { Symbol("arrow.up.right.square", 18f, accent) }
+            }
+            val options = stringResource(R.string.link_options)
+            Box {
+                Box(
+                    Modifier
+                        .size(TOUCH)
+                        .testTag("item-link-menu")
+                        .clickable(role = Role.Button) { menuOpen = true }
+                        .semantics { contentDescription = options },
+                    contentAlignment = Alignment.Center,
+                ) { Symbol("ellipsis.circle", 18f, labels.secondary) }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = tokens.colors.surface,
+                ) {
+                    if (!readOnly) {
+                        LinkMenuItem(stringResource(R.string.link_edit), "pencil", tokens.colors.text) {
+                            menuOpen = false
+                            onEdit()
+                        }
+                    }
+                    LinkMenuItem(stringResource(R.string.link_copy), "doc.on.doc", tokens.colors.text) {
+                        menuOpen = false
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                androidx.compose.ui.platform
+                                    .ClipEntry(ClipData.newPlainText(link, link)),
+                            )
+                        }
+                    }
+                    if (!readOnly) {
+                        LinkMenuItem(stringResource(R.string.link_remove), "trash", tokens.system.red) {
+                            menuOpen = false
+                            onRemove()
+                        }
+                    }
+                }
+            }
+        }
+        if (host != null && preview != null) LinkPreviewCard(preview, picture, accent) { context.openLink(link) }
+    }
+}
+
+@Composable
+private fun LinkMenuItem(
+    title: String,
+    symbol: String,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { BasicText(title, style = appText(17f, color), maxLines = 1) },
+        onClick = onClick,
+        trailingIcon = { Symbol(symbol, 17f, color) },
+    )
+}
+
+/** The site's cached icon at 20 dp (radius 4), else a link glyph (iOS `icon(for:)`, :192-208). Decorative. */
+@Composable
+private fun LinkIcon(preview: LinkPreview?) {
+    val icon = preview?.icon
+    val bitmap = remember(icon) { icon?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
+    if (bitmap != null) {
+        Image(bitmap, contentDescription = null, modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).clearAndSetSemantics {})
+    } else {
+        Box(Modifier.size(20.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            Symbol("link", 16f, systemLabels().secondary)
+        }
+    }
+}
+
+/** The page's picture, title and price; tapping it opens the link (iOS `LinkPreviewCard`, :213-247). */
+@Composable
+private fun LinkPreviewCard(
+    preview: LinkPreview,
+    picture: LinkPicture?,
+    accent: Color,
+    onOpen: () -> Unit,
+) {
+    val hint = stringResource(R.string.link_preview_hint)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("item-link-preview")
+            .clickable(onClickLabel = hint, role = Role.Button, onClick = onOpen),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (picture != null) LinkPictureView(picture)
+        BasicText(
+            preview.title,
+            style = appText(15f, ClearlistTheme.colors.text, FontWeight.SemiBold),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        preview.price?.let { price ->
+            BasicText(MinorUnits.text(price.amountMinor, price.currency), style = appText(15f, accent, FontWeight.SemiBold))
+        }
+    }
+}
+
+/** The preview's picture, 160 tall with 12 corners; absent (no placeholder) when there is none (iOS `LinkImageView`, :249-279). */
+@Composable
+private fun LinkPictureView(picture: LinkPicture) {
+    val context = LocalContext.current
+    val loader = LocalPhotoImageLoader.current ?: SingletonImageLoader.get(context)
+    val request = remember(picture, context) { ImageRequest.Builder(context).data(picture.bytes).build() }
+    AsyncImage(
+        request,
+        contentDescription = null,
+        imageLoader = loader,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clearAndSetSemantics {},
+        contentScale = ContentScale.Crop,
+    )
+}
+
+/** Android's minimum touch target (iOS's buttons are 44 pt): docs/ACCESSIBILITY.md. */
+private val TOUCH = 48.dp

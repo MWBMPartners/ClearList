@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -365,6 +366,7 @@ public fun ListDetailScreen(
         panel = panel,
         addedItems = viewModel.addedItems,
         voice = viewModel.voice,
+        linkAdded = viewModel.linkAdded,
         shakeSheet = shakeSheet,
         listensForShakes = listensForShakes,
         presentingOver = presentingOver,
@@ -419,6 +421,8 @@ internal fun ListDetailScreen(
     addedItems: Flow<UUID> = emptyFlow(),
     /** What dictation asks of the screen: empty the add bar, the error haptic, the microphone alert. */
     voice: Flow<VoiceEvent> = emptyFlow(),
+    /** A pasted link became an item: the bar empties and keeps the keyboard up, with the success haptic. */
+    linkAdded: Flow<Unit> = emptyFlow(),
     /** "Forgotten something?" after a shake, or none. */
     shakeSheet: ShakeSuggest.Sheet? = null,
     /** Shakes are read (a grocery list the user can add to, with Shake to Suggest on). */
@@ -500,6 +504,16 @@ internal fun ListDetailScreen(
     LaunchedEffect(panel.transcript) { if (panel.isRecording) setText(panel.transcript) }
     LaunchedEffect(panel.voiceAdded) { if (panel.voiceAdded != null) haptics(ClearlistHaptic.SUCCESS) }
     val currentSetText by rememberUpdatedState(setText)
+    // A link became an item (iOS `AddItemPanel.addLink`, ViewsListDetailView.swift:2424-2430): like any add, but the field was
+    // disabled while it waited, so the keyboard is asked back once it's enabled again.
+    LaunchedEffect(linkAdded) {
+        linkAdded.collect {
+            haptics(ClearlistHaptic.SUCCESS)
+            currentSetText("")
+            withFrameNanos {}
+            focusRequester.requestFocus()
+        }
+    }
     LaunchedEffect(voice) {
         voice.collect { event ->
             when (event) {

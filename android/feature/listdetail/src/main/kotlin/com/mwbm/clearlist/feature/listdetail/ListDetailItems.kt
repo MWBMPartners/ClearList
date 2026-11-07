@@ -1,5 +1,6 @@
 package com.mwbm.clearlist.feature.listdetail
 
+import android.graphics.BitmapFactory
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.animation.core.RepeatMode
@@ -36,11 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -52,11 +55,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.catalog.ItemEmoji
 import com.mwbm.clearlist.core.catalog.ListIcon
+import com.mwbm.clearlist.core.common.LinkUrl
 import com.mwbm.clearlist.core.common.QuantityFormat
 import com.mwbm.clearlist.core.designsystem.ClearlistStyle
 import com.mwbm.clearlist.core.designsystem.ClearlistTheme
 import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.component.FormRowPosition
+import com.mwbm.clearlist.core.designsystem.component.ItemLinkChip
 import com.mwbm.clearlist.core.designsystem.component.ItemRow
 import com.mwbm.clearlist.core.designsystem.component.ItemRowText
 import com.mwbm.clearlist.core.designsystem.component.ItemSecondLine
@@ -75,6 +80,7 @@ import com.mwbm.clearlist.core.featureslogic.ItemSection
 import com.mwbm.clearlist.core.featureslogic.ListDetailContent
 import com.mwbm.clearlist.core.model.AisleCategory
 import com.mwbm.clearlist.core.model.ListItem
+import com.mwbm.clearlist.core.platform.openLink
 import com.mwbm.clearlist.core.sync.ItemAttribution
 
 /** A row's place in its section, for Soft's cards (iOS `RowPosition`). */
@@ -341,6 +347,10 @@ private fun ItemEntry(
         actions.assign(item.id, person)
     }
     val someoneElse = { onSomeoneElse(item) }
+    // "Open Link" for a viewer too (iOS context menu and accessibility action, ViewsListDetailView.swift:871-875, :901-905).
+    val context = LocalContext.current
+    val openLinkLabel = stringResource(R.string.menu_open_link)
+    val openLink = item.link?.takeIf { LinkUrl.displayHost(it) != null }?.let { link -> { context.openLink(link) } }
     val whosGettingIt = stringResource(R.string.menu_whos_getting_it)
     var assigning by remember { mutableStateOf(false) }
     val assignMenu =
@@ -358,6 +368,7 @@ private fun ItemEntry(
         } else {
             buildList {
                 actions.onOpenItem?.let { open -> add(MenuEntry(stringResource(R.string.menu_view_details), "info.circle") { open(item) }) }
+                openLink?.let { open -> add(MenuEntry(openLinkLabel, "safari") { open() }) }
                 if (canEdit) {
                     add(
                         MenuEntry(
@@ -381,6 +392,7 @@ private fun ItemEntry(
             onClick = open?.let { { it(item) } },
             // VoiceOver reads the row as "Milk, details" (ViewsListDetailView.swift:850), its checkbox apart.
             contentDescription = open?.let { stringResource(R.string.row_details, item.name) },
+            extraActions = openLink?.let { open -> listOf(CustomAccessibilityAction(openLinkLabel) { true.also { open() } }) }.orEmpty(),
         ) {
             RowChrome(
                 position,
@@ -441,6 +453,12 @@ internal fun ItemRowFor(
         } else {
             null
         }
+    val context = LocalContext.current
+    val link = item.link
+    val host = link?.let(LinkUrl::displayHost)
+    val iconBytes = link?.let { state.linkPreviews[it] }?.icon
+    // The page's cached favicon, decoded once per icon; a row never touches the network for it.
+    val icon = remember(iconBytes) { iconBytes?.bytes()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
     ItemRow(
         name = item.name,
         isChecked = item.isChecked,
@@ -466,6 +484,7 @@ internal fun ItemRowFor(
         isMine = assignee?.isMe == true,
         isNewFromCollaborator = item.id in state.recentlyChanged,
         labelledByRow = labelledByRow,
+        link = if (link != null && host != null) ItemLinkChip(host, icon) { context.openLink(link) } else null,
         assignControl = trailing,
     )
 }

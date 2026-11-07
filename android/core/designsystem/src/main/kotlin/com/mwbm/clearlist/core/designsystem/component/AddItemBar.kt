@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,7 +68,9 @@ import com.mwbm.clearlist.core.designsystem.type.AppFont
  * grey capsule, Ledger's ruled line, Tint's and Soft's capsules with a filled mic, Compact's bordered box. A plus in
  * the list's colour leads (the typed item's remembered [liveEmoji] instead, once there's text), then the field
  * (`add-item`), camera and barcode buttons and the mic, which turns red and pulses while [isRecording]. It keeps no
- * text of its own: the list screen owns [text], adds on [onSubmit] and keeps the keyboard up.
+ * text of its own: the list screen owns [text], adds on [onSubmit] and keeps the keyboard up. While [isBusy] (a link
+ * waits up to 3 s for its page title) the field waits and a spinner takes the camera's and barcode's place (iOS
+ * `isBusy`, ViewsListDetailView.swift:2605, :2635, :2643-2651).
  */
 @Composable
 public fun AddItemBar(
@@ -78,6 +81,7 @@ public fun AddItemBar(
     modifier: Modifier = Modifier,
     liveEmoji: String = "",
     isRecording: Boolean = false,
+    isBusy: Boolean = false,
     onMicTap: () -> Unit = {},
     onCameraTap: () -> Unit = {},
     onBarcodeTap: () -> Unit = {},
@@ -135,6 +139,7 @@ public fun AddItemBar(
                     focused = it.isFocused
                     onFocusChange(it.isFocused)
                 },
+            enabled = !isBusy,
             textStyle = bar.text.style(colors.text),
             singleLine = true,
             cursorBrush = SolidColor(colors.accent),
@@ -162,8 +167,21 @@ public fun AddItemBar(
                 }
             },
         )
-        BarIconButton("camera", stringResource(R.string.add_bar_camera), onCameraTap)
-        BarIconButton("barcode.viewfinder", stringResource(R.string.add_bar_barcode), onBarcodeTap)
+        if (isBusy) {
+            val adding = stringResource(R.string.add_bar_adding_link)
+            Box(
+                Modifier
+                    .size(bar.iconButtonWidth * 2, bar.iconButtonHeight)
+                    .testTag("add-item-link-progress")
+                    .semantics { contentDescription = adding },
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = colors.textSecondary, strokeWidth = 2.dp)
+            }
+        } else {
+            BarIconButton("camera", stringResource(R.string.add_bar_camera), onCameraTap)
+            BarIconButton("barcode.viewfinder", stringResource(R.string.add_bar_barcode), onBarcodeTap)
+        }
         MicButton(isRecording, listColors.base, listColors.onTile, onMicTap)
     }
 }

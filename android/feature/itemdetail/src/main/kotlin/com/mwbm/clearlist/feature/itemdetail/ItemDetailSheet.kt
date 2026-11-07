@@ -144,6 +144,8 @@ internal class ItemDetailActions(
     /** A photo came back from the system photo picker. */
     val addPhoto: (Uri) -> Unit = {},
     val removePhoto: () -> Unit = {},
+    /** The Link section's field committed: the normalised https link, or null to remove it. */
+    val setLink: (String?) -> Unit = {},
     val increaseQuantity: () -> Unit = {},
     val decreaseQuantity: () -> Unit = {},
     val setUnit: (String) -> Unit = {},
@@ -184,6 +186,7 @@ public fun ItemDetailSheet(
                 removeEmoji = viewModel::removeEmoji,
                 addPhoto = viewModel::addPhoto,
                 removePhoto = viewModel::removePhoto,
+                setLink = viewModel::setLink,
                 increaseQuantity = viewModel::increaseQuantity,
                 decreaseQuantity = viewModel::decreaseQuantity,
                 setUnit = viewModel::setUnit,
@@ -305,6 +308,8 @@ private fun ItemDetailContent(
     ) {
         Header(item, state.shownEmoji, accent, readOnly, onPickEmoji, actions.setName)
         PhotoSection(state.photo, accent, readOnly, actions.addPhoto, actions.removePhoto)
+        // Not disabled for a view-only copy, which can still open and copy a link (iOS :100-102).
+        LinkSection(item.link, state.linkPreview, state.linkPicture, accent, readOnly, actions.setLink)
         DetailsSection(item, state.people, state.currencyCode, accent, readOnly, locale, actions)
         state.stats?.let { PurchaseIntelligence(it, state.currencyCode, locale) }
         NotesSection(item.notes, readOnly, actions.setNotes)
@@ -1151,7 +1156,7 @@ private fun DeleteAlert(
 
 /** A titled section (iOS `sectionHeader`: 13 semibold, upper case, secondary, 6 above its card). */
 @Composable
-private fun Section(
+internal fun Section(
     title: String,
     content: @Composable () -> Unit,
 ) {
@@ -1168,7 +1173,7 @@ private fun Section(
 
 /** A details card: the field colour, 14 corners, 16 in. */
 @Composable
-private fun Card(
+internal fun Card(
     arrangement: Arrangement.Vertical,
     content: @Composable ColumnScope.() -> Unit,
 ) {

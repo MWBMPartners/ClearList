@@ -14,7 +14,21 @@
     <string name="item_add_photo">Add Photo</string>
     <string name="item_remove_photo">Remove Photo</string>
 
-    <!-- Details (:378-494). -->
+    <!-- Link (ViewsItemLinkSection.swift:27, :53, :73, :96, :159, :169, :172, :178, :187, :245). -->
+    <string name="link_title">Link</string>
+    <string name="link_add">Add Link</string>
+    <string name="link_placeholder">Paste or type a link</string>
+    <string name="link_error">Enter a link starting with https://</string>
+    <string name="link_open">Open Link</string>
+    <string name="link_options">Link Options</string>
+    <string name="link_edit">Edit Link</string>
+    <string name="link_copy">Copy Link</string>
+    <string name="link_remove">Remove Link</string>
+    <string name="link_preview_hint">Opens the page</string>
+    <!-- The Paste button beside the link field (iOS's PasteButton labels itself). -->
+    <string name="link_paste">Paste</string>
+
+    <!-- Details (ViewsItemDetailSheet.swift:378-494). -->
     <string name="item_details">Details</string>
     <!-- "Who's getting it" (ViewsItemDetailSheet.swift:334-375) -->
     <string name="item_whos_getting_it">Who\'s getting it</string>

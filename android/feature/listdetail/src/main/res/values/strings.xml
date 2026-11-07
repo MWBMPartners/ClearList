@@ -106,6 +106,8 @@
     <string name="swipe_restore">Restore</string>
     <string name="swipe_delete">Delete</string>
     <string name="menu_view_details">View Details</string>
+    <!-- The row's context menu and its accessibility action (ViewsListDetailView.swift:873, :903). -->
+    <string name="menu_open_link">Open Link</string>
     <string name="menu_mark_collected">Mark Collected</string>
     <string name="menu_mark_uncollected">Mark Uncollected</string>
     <!-- Android only: UIKit's reorder control reads "Reorder" and the row itself; TalkBack gets actions to move a row. -->

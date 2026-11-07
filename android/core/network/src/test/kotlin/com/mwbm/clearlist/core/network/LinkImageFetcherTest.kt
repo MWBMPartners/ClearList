@@ -1,6 +1,11 @@
 package com.mwbm.clearlist.core.network
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Call
@@ -212,5 +217,27 @@ class LinkImageFetcherTest {
             assertNull(fetcher().fetch("https://images.example/huge.jpg"))
             image(bytes = ByteArray(4096), chunked = true)
             assertNull(fetcher(maxBytes = 2048).fetch("https://images.example/streamed.jpg"))
+        }
+
+    /** A host that trickles its picture can't hold a thread: cancelling the coroutine cancels the blocking call (review 5). */
+    @Test
+    fun `cancelling a fetch cancels its call at once`() =
+        runBlocking<Unit> {
+            server.enqueue(
+                MockResponse
+                    .Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "image/jpeg")
+                    .body(Buffer().write(ByteArray(64 * 1024)))
+                    .throttleBody(1, 1, TimeUnit.SECONDS)
+                    .build(),
+            )
+            val job = async(Dispatchers.Default) { fetcher().fetch("https://images.example/slow.jpg") }
+            // Long enough for the connection and the first bytes.
+            delay(1_000)
+            val started = System.nanoTime()
+            withTimeout(5_000) { job.cancelAndJoin() }
+            assertTrue(job.isCancelled)
+            assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(3), "took ${(System.nanoTime() - started) / 1_000_000} ms")
         }
 }

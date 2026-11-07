@@ -14,6 +14,7 @@ import com.mwbm.clearlist.core.featureslogic.ShareOutStrategy
 import com.mwbm.clearlist.core.model.ClearList
 import com.mwbm.clearlist.core.model.ListItem
 import com.mwbm.clearlist.core.model.RecurrenceFrequency
+import com.mwbm.clearlist.core.network.LinkPreview
 import com.mwbm.clearlist.testing.screenshot.captureRoot
 import com.mwbm.clearlist.testing.screenshot.captureScreen
 import com.mwbm.clearlist.testing.screenshot.setContentForCapture
@@ -207,6 +208,60 @@ class ListDetailDueScreenshotTest(
     fun due() {
         val state = Gallery.state(Gallery.loml, Gallery.dueLomlItems)
         compose.captureListScreen("due", style, dark, state, panel = Gallery.panel(Gallery.loml, Gallery.dueLomlItems))
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dark={1}")
+        fun cases(): List<Array<Any>> = ClearlistStyle.entries.flatMap { listOf(arrayOf<Any>(it, false), arrayOf<Any>(it, true)) }
+    }
+}
+
+/**
+ * Rows with a link chip (holiday plan M1; iOS `LinkChip`, ViewsComponentsItemRow.swift:225-272), in each style, light and
+ * dark: a chip with a cached favicon, one with the link glyph, a long host cut in the middle, and a collected item's
+ * dimmed one. The iOS gallery doesn't seed links, so there is no iOS capture of it.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rGB-$SCREENSHOT_QUALIFIERS")
+class ListDetailLinkScreenshotTest(
+    private val style: ClearlistStyle,
+    private val dark: Boolean,
+) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    /** A 16 px orange square standing in for a site's favicon, as the server would send it. */
+    private fun favicon(): LinkPreview.Icon {
+        val bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFFE8710A.toInt())
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return LinkPreview.Icon(
+            "image/png",
+            java.util.Base64
+                .getEncoder()
+                .encodeToString(out.toByteArray()),
+        )
+    }
+
+    @Test
+    fun link() {
+        val kettle = "https://www.johnlewis.com/kettle/p1"
+        val long = "https://a-very-long-shop-name.example.co.uk/p/2"
+        val items =
+            Gallery.lomlItems.mapIndexed { index, item ->
+                when (index) {
+                    0 -> item.copy(link = kettle)
+                    1 -> item.copy(link = long)
+                    2 -> item.copy(link = "https://example.com/thailand", quantity = 2.0)
+                    3 -> item.copy(link = "https://example.org/titanique", isChecked = true)
+                    else -> item
+                }
+            }
+        val state = Gallery.state(Gallery.loml, items).copy(linkPreviews = mapOf(kettle to LinkPreview(title = "Kettle", icon = favicon())))
+        compose.captureListScreen("link", style, dark, state, panel = Gallery.panel(Gallery.loml, items))
     }
 
     companion object {

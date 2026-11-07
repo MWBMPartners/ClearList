@@ -290,6 +290,10 @@ class SyncedItemFieldsTest {
         // Counted in scalars, not UTF-16 units: 2048 of them with an emoji in the path still fit.
         val emoji = link(ofLength = 2047) + "🍎"
         assertEquals(emoji, ServerBounds.link(emoji))
+        // Exactly 2048 code points with three emoji in the path fit; one more is dropped (the server's CHECK counts code points).
+        val emojis = link(ofLength = 2045) + "🍎🍏🍐"
+        assertEquals(emojis, ServerBounds.link(emojis))
+        assertNull(ServerBounds.link(emojis + "a"))
         // Dropped, never cut: a cut URL is another page.
         assertNull(ServerBounds.link(link(ofLength = 2049)))
         for (bad in listOf(
