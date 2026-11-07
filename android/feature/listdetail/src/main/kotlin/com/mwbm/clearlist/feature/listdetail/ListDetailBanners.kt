@@ -197,7 +197,6 @@ internal fun EventCard(
     onOpen: () -> Unit,
 ) {
     val clock = LocalNow.current
-    val now = clock()
     val zone = LocalZone.current()
     val colors = ClearlistTheme.colors
     val accent = listAccent(list)
@@ -218,9 +217,8 @@ internal fun EventCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         list.eventDate?.let { date ->
-            // On `main` the pill shows while the event is ahead and says "It's time!" once it's reached, until the card
-            // is drawn again (ClearList PR #3's hour of celebration isn't on `main`; M9f's note).
-            if (date > now) LiveCountdownPill(date, accent, clock = clock)
+            // The pill counts down, says "It's time!" for the hour after, then goes (iOS ListEventCard, ViewsListEventSheet.swift:171-173).
+            LiveCountdownPill(date, accent, clock = clock)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Symbol("calendar", style.fontSize.value, colors.text)
                 // The face of that weight: a copy with another weight would keep the regular face.

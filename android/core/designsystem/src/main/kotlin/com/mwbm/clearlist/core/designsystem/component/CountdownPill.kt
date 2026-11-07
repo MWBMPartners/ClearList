@@ -8,8 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -29,18 +27,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mwbm.clearlist.core.designsystem.R
-import com.mwbm.clearlist.core.designsystem.StyleMetrics
 import com.mwbm.clearlist.core.designsystem.motion.ClearlistMotion
 import com.mwbm.clearlist.core.designsystem.type.AppFont
+import com.mwbm.clearlist.core.featureslogic.EventPhase
 import com.mwbm.clearlist.core.featureslogic.EventText
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 
 /**
- * The live countdown to a list's event (iOS `CountdownPill`, ViewsListEventSheet.swift:88-119): a timer and
- * [text] ("2d 14h 05m", "14:05:32") in the list's [accentColor] on a 14% wash with a hairline, or a party popper
- * and "It's time!" once [text] is null. Digits roll as they change, as SwiftUI's numeric text does.
+ * The live countdown to a list's event (iOS `CountdownPill`, ViewsListEventSheet.swift:109-145): a timer and
+ * [text] ("2d 14h 05m", "14:05:32") in the list's [accentColor], or a party popper
+ * and "It's time!" once [text] is null, on the style's selected [glassPill] (the list's colour at 18%; iOS
+ * ViewsListEventSheet.swift:136). Digits roll as they change, as SwiftUI's numeric text does.
  * [LiveCountdownPill] ticks it.
  */
 @Composable
@@ -54,8 +53,7 @@ public fun CountdownPill(
     Row(
         modifier
             .clearAndSetSemantics { contentDescription = label }
-            .background(accentColor.copy(alpha = 0.14f), StyleMetrics.Capsule)
-            .border(0.5.dp, accentColor.copy(alpha = 0.18f), StyleMetrics.Capsule)
+            .glassPill(accent = accentColor, selected = true)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -70,8 +68,14 @@ public fun CountdownPill(
 
 /**
  * [CountdownPill] counting down to [date] with `EventText.liveCountdown`: each minute until the final day, then
- * each second, on the boundaries `EventText.countdownTicks` gives (iOS redraws on a `TimelineView` every 60 s or
- * 1 s). It stops at "It's time!". [clock] is for tests.
+ * each second, on the boundaries `EventText.countdownTicks` gives (iOS `CountdownSchedule`,
+ * ViewsListEventSheet.swift:83-104). "It's time!" shows for `EventPhase.celebrationWindow`, then the pill goes
+ * (iOS `phase != .over`, :121). [clock] is for tests.
+ *
+ * Platform difference: iOS passes `showsSeconds: context.cadence <= .seconds` and a `.lowFrequency` schedule so an
+ * always-on display drops the seconds (:119-120). Android has no always-on cadence for a composable, so seconds show
+ * whenever the screen is drawing, which is iOS's `.normal` mode. The confetti and success haptic at zero (:140-142)
+ * are not ported here.
  */
 @Composable
 public fun LiveCountdownPill(
@@ -80,16 +84,17 @@ public fun LiveCountdownPill(
     modifier: Modifier = Modifier,
     clock: () -> Instant = Instant::now,
 ) {
-    val text by produceState(EventText.liveCountdown(date, clock()), date) {
+    val now by produceState(clock(), date) {
         while (true) {
-            val now = clock()
-            value = EventText.liveCountdown(date, now)
-            if (value == null) break
-            val next = EventText.countdownTicks(date, now).drop(1).firstOrNull() ?: break
+            val current = clock()
+            value = current
+            val next = EventText.countdownTicks(date, current).drop(1).firstOrNull() ?: break
             delay(Duration.between(clock(), next).toMillis().coerceAtLeast(0))
         }
     }
-    CountdownPill(text, accentColor, modifier)
+    if (EventPhase.of(date, now) != EventPhase.OVER) {
+        CountdownPill(EventText.liveCountdown(date, now, showsSeconds = true), accentColor, modifier)
+    }
 }
 
 /** Each character slides up into place when it changes (SwiftUI `.contentTransition(.numericText())`, snappy 0.2 s). */

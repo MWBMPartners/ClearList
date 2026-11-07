@@ -111,10 +111,11 @@ class ComponentSourcesTest {
             ".font(.appNumber(size: 14, weight: .semibold))",
             ".padding(.horizontal, 10)",
             ".padding(.vertical, 5)",
-            "accentColor.opacity(0.14)",
-            "accentColor.opacity(0.18), lineWidth: 0.5",
+            ".glassPill(accent: accentColor, selected: true)",
             ".snappy(duration: 0.2)",
-            "by: soon ? 1 : 60",
+            "TimelineView(CountdownSchedule(date: date))",
+            "showsSeconds: context.cadence <= .seconds",
+            "if phase != .over {",
         )) {
             assertTrue(text, pill.contains(text))
         }

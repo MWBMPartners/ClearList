@@ -283,6 +283,15 @@ class ComponentBehaviourTest {
     }
 
     @Test
+    fun `the countdown pill is gone once the celebration is over`() {
+        val event = Instant.parse("2026-10-22T12:00:02Z")
+        show { LiveCountdownPill(event, Color.Red, clock = { event.plusSeconds(3_601) }) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithContentDescription("Event time reached").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Countdown: 00:00:01", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `a sheet swiped down past halfway is dismissed`() {
         var dismissed = 0
         lateinit var state: ClearlistSheetState
